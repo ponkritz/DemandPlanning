@@ -1289,6 +1289,11 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-preview-title{font-size:22px;line-height:1.2}
 .pir-preview-subtitle{font-size:13px;color:#1b2430}.pir-meeting-preview.dark .pir-preview-subtitle{color:#fff}
 .pir-preview-footer{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid #e3e7ec;font-size:11px;color:#6b778a}.pir-meeting-preview.dark .pir-preview-footer{color:#fff;border-top-color:rgba(255,255,255,.4)}
+/* PIR-104, PIR-105: the Org name above the PI name; the footer of the other slides (n / N, centre text, Org name). */
+.pir-preview-org{font-size:13px;font-weight:600}
+.pir-meeting-preview.pir-footer-preview{aspect-ratio:auto;padding:2px 20px 8px}
+/* PIR-106: the Slides list — ↑ ↓ and Show per kind of slide. */
+.pir-meeting-editor .pir-slides{margin-top:0}.pir-meeting-editor .pir-slides table{min-width:0;width:100%}.pir-meeting-editor .pir-slides td{vertical-align:top;font-size:12px}.pir-meeting-editor .pir-slides td.nowrap{white-space:nowrap}.pir-meeting-editor .pir-slides .check{display:inline-flex;gap:4px;align-items:center;margin:0}
 @media(max-width:760px){.pir-meeting-editor,.pir-meeting-editor .form-row{grid-template-columns:1fr}}
 /* PIR-100: the discussion colours' preview — the slide text on each background, as in the meeting file. */
 .pir-tone-preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;max-width:480px}.pir-tone-preview span{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#1b2430;font-size:12px}.pir-tone-preview strong{display:block;font-size:11px}
@@ -1371,3 +1376,4 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-bulk-preview{position:static;max-width:760px}
 /* EPS-11, SET-38: the Product Owner of an Epic (PO & Team mapping → Product Owners) — one person picker, full width. */
 .po-owner-field .search-select{width:100%}.po-owner-field .search-select input{width:100%}
+input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-width:0;cursor:pointer;background:var(--surface)}.pir-colour::-webkit-color-swatch-wrapper{padding:0}.pir-colour::-webkit-color-swatch{border:0;border-radius:5px}.pir-colour::-moz-color-swatch{border:0;border-radius:5px}

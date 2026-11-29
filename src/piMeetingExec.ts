@@ -6,11 +6,16 @@
 // print-friendly colours, each with a table of the same numbers; every value goes through text().
 // PIR-64…PIR-66: every slide is a 16:9 canvas — each maker gives blocks (piMeetingLayout.ts) that run on to "(n of N)"
 // slides; the charts are drawn at the canvas width in CSS px (a viewBox of the same size, so 1 unit = 1 px).
+// PIR-108, PIR-109 (product owner, 29 Nov 2026: "Analytics — minimalistic"): every analytics slide starts with a row of
+// KPI cards (the slide's 2–4 key numbers, the tiles of the group dividers), then its chart (left) and its table (right)
+// side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
+// values and legend only. The figures are the ones of before: only the layout changed.
 import { movedLabel } from './piMeetingMoved.ts'
 import { carriedForward, carriedTo, closedInPi, epicGroups, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings } from './piMeetingSettings.ts'
+import { shownKinds } from './piMeetingSlides.ts'
 import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
-import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Tile } from './piMeetingLayout.ts'
+import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Piece, type TableSpec, type Tile } from './piMeetingLayout.ts'
 import { isNoneText } from './piReview.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
 
@@ -41,12 +46,21 @@ function legendSvg(series: { name: string; colour: string }[]) {
 }
 // Horizontal bars, one row a label: stacked parts (series) or one value. 2px gaps between parts; the total at the end.
 // PIR-66: split by bars — as many as fit on the slide, the next ones on the next (the same scale on every part).
+// PIR-109: width — narrower beside its table (halfWidth); axis — the axis name under the bars.
 export const barRow = 28
-export function barChart(label: string, rows: { label: string; parts: number[]; total?: string }[], series: { name: string; colour: string }[]): Block {
-  const left = 300, right = 170, area = W - left - right, legend = series.length > 1 ? legendHeight : 0
+// The space between the chart and the table, and the width of each.
+export const sideGap = 24
+export const halfWidth = (contentWidth - sideGap) / 2
+const chartFoot = 22
+type BarRow = { label: string; parts: number[]; total?: string }
+type Series = { name: string; colour: string }[]
+function barDrawer(label: string, rows: readonly BarRow[], series: Series, opts: { width?: number; axis?: string } = {}) {
+  const width = opts.width ?? W, narrow = width < W
+  const left = narrow ? 150 : 300, right = narrow ? 120 : 170, area = width - left - right, legend = series.length > 1 ? legendHeight : 0, foot = opts.axis ? chartFoot : 0
   const max = Math.max(1, ...rows.map((entry) => entry.parts.reduce((sum, value) => sum + value, 0)))
-  const draw = (part: typeof rows) => {
-    const height = legend + part.length * barRow + 6
+  const heightOf = (count: number) => legend + count * barRow + 6 + foot
+  const draw = (part: readonly BarRow[]): Piece => {
+    const height = heightOf(part.length)
     const bars = part.map((entry, at) => {
       const y = legend + 2 + at * barRow
       let x = left
@@ -60,11 +74,16 @@ export function barChart(label: string, rows: { label: string; parts: number[]; 
       const sum = entry.parts.reduce((total, value) => total + value, 0)
       return `<text x="${left - 8}" y="${y + 19}" text-anchor="end" class="label">${text(clip(entry.label, fits(left - 12)))}<title>${text(entry.label)}</title></text>${parts}<text x="${(x + 4).toFixed(1)}" y="${y + 19}" class="value">${text(clip(entry.total ?? number(sum, 1), fits(right - 8)))}</text>`
     }).join('')
-    return { html: `<figure class="chart"><svg class="chart" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${text(label)}">${legend ? legendSvg(series) : ''}<line x1="${left}" y1="${legend}" x2="${left}" y2="${height}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}</svg></figure>`, height }
+    const axis = opts.axis ? `<text x="${(left + area / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle" class="label">${text(opts.axis)}</text>` : ''
+    return { html: `<figure class="chart"><svg class="chart" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${text(label)}">${legend ? legendSvg(series) : ''}<line x1="${left}" y1="${legend}" x2="${left}" y2="${height - foot}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}${axis}</svg></figure>`, height }
   }
+  return { draw, heightOf, fixedHeight: legend + 6 + foot }
+}
+export function barChart(label: string, rows: BarRow[], series: Series, opts: { width?: number; axis?: string } = {}): Block {
+  const { draw, fixedHeight } = barDrawer(label, rows, series, opts)
   const from = (start: number): Block => ({
     take(room, alone) {
-      let count = Math.min(rows.length - start, Math.floor((room - legend - 6) / barRow))
+      let count = Math.min(rows.length - start, Math.floor((room - fixedHeight) / barRow))
       if (count < 1) { if (!alone) return {}; count = 1 }
       return { piece: draw(rows.slice(start, start + count)), ...(start + count < rows.length ? { rest: from(start + count) } : {}) }
     },
@@ -73,8 +92,9 @@ export function barChart(label: string, rows: { label: string; parts: number[]; 
 }
 // A line chart of a trend: the points, the peak labelled, the spikes marked, and the spike line (spikeFactor × average).
 export const lineHeight = 240
-export function lineChart(trend: Trend): Block {
-  const left = 56, right = 64, top = 30, bottom = 44, height = lineHeight, plotW = W - left - right, plotH = height - top - bottom
+// PIR-109: width — narrower beside the table of the spikes (halfWidth).
+export function lineChart(trend: Trend, width = W): Block {
+  const left = 56, right = 64, top = 30, bottom = 44, height = lineHeight, plotW = width - left - right, plotH = height - top - bottom
   const values = trend.points.map((point) => point.value)
   const limit = spikeFactor * trend.average
   const max = Math.max(1, ...values, limit) * 1.1
@@ -89,8 +109,36 @@ export function lineChart(trend: Trend): Block {
     const tag = peak ? `<text x="${x(at).toFixed(1)}" y="${(y(point.value) - 12).toFixed(1)}" text-anchor="middle" class="value">${text(`Peak ${number(point.value, 1)}${unit}`)}</text>` : ''
     return `${dot}${tag}<text x="${x(at).toFixed(1)}" y="${height - 22}" text-anchor="middle" class="label">${text(clip(point.label, Math.min(14, room)))}</text>`
   }).join('')
-  const spikeLine = trend.average > 0 ? `<line x1="${left}" y1="${y(limit).toFixed(1)}" x2="${W - right}" y2="${y(limit).toFixed(1)}" stroke="${chartColours.spike}" stroke-width="1" stroke-dasharray="4 4"></line><text x="${left + 4}" y="${(y(limit) - 4).toFixed(1)}" class="label">${text(`${spikeFactor} × average = ${number(limit, 1)}${unit}`)}</text>` : ''
-  return fixed(`<figure class="chart"><svg class="chart" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${text(`${trend.measure}: line chart`)}"><line x1="${left}" y1="${top + plotH}" x2="${W - right}" y2="${top + plotH}" stroke="${chartColours.axis}" stroke-width="1"></line><text x="${left - 8}" y="${top + plotH + 4}" text-anchor="end" class="label">0</text><text x="${left - 8}" y="${top + 4}" text-anchor="end" class="label">${text(number(max, 0))}</text>${spikeLine}<polyline points="${path}" fill="none" stroke="${chartColours.line}" stroke-width="2"></polyline>${marks}</svg></figure>`, height)
+  const spikeLine = trend.average > 0 ? `<line x1="${left}" y1="${y(limit).toFixed(1)}" x2="${width - right}" y2="${y(limit).toFixed(1)}" stroke="${chartColours.spike}" stroke-width="1" stroke-dasharray="4 4"></line><text x="${left + 4}" y="${(y(limit) - 4).toFixed(1)}" class="label">${text(`${spikeFactor} × average = ${number(limit, 1)}${unit}`)}</text>` : ''
+  return fixed(`<figure class="chart"><svg class="chart" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${text(`${trend.measure}: line chart`)}"><line x1="${left}" y1="${top + plotH}" x2="${width - right}" y2="${top + plotH}" stroke="${chartColours.axis}" stroke-width="1"></line><text x="${left - 8}" y="${top + plotH + 4}" text-anchor="end" class="label">0</text><text x="${left - 8}" y="${top + 4}" text-anchor="end" class="label">${text(number(max, 0))}</text>${spikeLine}<polyline points="${path}" fill="none" stroke="${chartColours.line}" stroke-width="2"></polyline>${marks}</svg></figure>`, height)
+}
+
+// ---- PIR-109: the chart (left) and the table (right) side by side ----
+// count rows shared by both; chart(start, n) and sheet(start, n, last) draw rows start…start+n−1 (the table's totals row
+// with the last part); after — what follows the last part (the note). As many rows as fit, the next ones on the next
+// slide, each slide the same rows in both.
+const pieceOfBlock = (block: Block): Piece => block.take(Number.MAX_SAFE_INTEGER, true).piece!
+function sideBySide(count: number, chart: (start: number, size: number) => Piece, sheet: (start: number, size: number, last: boolean) => Piece, after?: Block): Block {
+  const tail = after ? pieceOfBlock(after) : undefined
+  const pieceOf = (start: number, size: number): Piece => {
+    const last = start + size >= count, left = chart(start, size), right = sheet(start, size, last)
+    return { html: `<div class="side-by-side"><div class="side-chart">${left.html}</div><div class="side-table">${right.html}</div></div>${last && tail ? tail.html : ''}`, height: Math.max(left.height, right.height) + (last && tail ? gap + tail.height : 0) }
+  }
+  const from = (start: number): Block => ({
+    take(room, alone) {
+      let size = 0
+      while (start + size < count && pieceOf(start, size + 1).height <= room) size += 1
+      if (!size) { if (!alone) return {}; size = 1 }
+      return { piece: pieceOf(start, size), ...(start + size < count ? { rest: from(start + size) } : {}) }
+    },
+  })
+  return from(0)
+}
+// A bar chart beside its table: the same rows (bars and table rows), the table at half the width.
+function barsBesideTable(chart: { label: string; rows: BarRow[]; series: Series; axis: string }, spec: TableSpec, after?: Block): Block {
+  const bars = barDrawer(chart.label, chart.rows, chart.series, { width: halfWidth, axis: chart.axis })
+  return sideBySide(chart.rows.length, (start, size) => bars.draw(chart.rows.slice(start, start + size)),
+    (start, size, last) => { const { foot, ...rest } = spec; return pieceOfBlock(table({ ...rest, width: halfWidth, rows: spec.rows.slice(start, start + size), ...(last && foot ? { foot } : {}) })) }, after)
 }
 
 // ---- the Epics in the chosen order ----
@@ -100,7 +148,8 @@ const html = (value: string, plain: string, sort?: number | string): Cell => ({ 
 // PIR-92: a Feature's title in a table, with the label "Moved to PI 27.1" when it was moved to a later PI (sorted by title).
 export const movedTag = (movedTo: string) => `<span class="moved">${text(movedLabel(movedTo))}</span>`
 export const featureTitleCell = (title: string, movedTo?: string): Cell => movedTo ? { html: `${text(title)} ${movedTag(movedTo)}`, plain: `${title} ${movedLabel(movedTo)}`, value: title } : cellOf(title)
-const sortable = (label: string, columns: Column[], rows: Cell[][], foot = ''): Block => table({ label, columns, rows, sortable: true, ...(foot ? { foot } : {}) })
+const sortableSpec = (label: string, columns: Column[], rows: Cell[][], foot = ''): TableSpec => ({ label, columns, rows, sortable: true, ...(foot ? { foot } : {}) })
+const sortable = (label: string, columns: Column[], rows: Cell[][], foot = ''): Block => table(sortableSpec(label, columns, rows, foot))
 // PIR-68: the Product Owner column of a per-Epic table (display names only; "—" for an Epic without one) — only when the
 // meeting has Product Owners; the other columns then give it their share (the widths still add up to 100).
 const ownerColumn: Column = { label: 'Product Owner', width: 16 }
@@ -122,12 +171,13 @@ export function executiveSlides(meeting: Meeting): Slide[] {
   const why = !exec ? noData : exec.span ? '' : exec.spanWhy
   const head = tiles([{ label: 'Features in the PI', value: number(meeting.features.length) }, { label: 'Closed in the PI', value: closedTotal == null ? '—' : number(closedTotal), detail: closedTotal == null ? why : 'Closed / Done with the Closed Date in the PI' }, { label: 'Carried forward', value: number(sum((line) => line.carried)), detail: nextText || 'Move to next PI = Yes: none' }, { label: 'Ad-hoc Features covered', value: number(sum((line) => line.adhoc)), detail: 'tagged ad-hoc' }])
   if (!list.length) return single('executive', 'EXECUTIVE SUMMARY', 'Executive summary', [head, ...(why ? [missingBlock(`Closed in the PI: ${why}`)] : []), paragraph('muted', 'No Features in the PI.')])
-  const chart = barChart('Features per Epic: closed in the PI, carried forward, other', list.map((line) => { const closed = line.closed ?? 0, carried = line.group.features.filter((feature) => carriedForward(feature) && !(line.closed != null && closedInPi(feature, exec?.span))).length; return { label: line.group.name, parts: [closed, carried, Math.max(0, line.features - closed - carried)], total: `${line.features}` } }), [{ name: 'Closed in the PI', colour: chartColours.closed }, { name: 'Carried forward', colour: chartColours.carried }, { name: 'Other', colour: chartColours.other }])
+  const chart = { label: 'Features per Epic: closed in the PI, carried forward, other', axis: 'Number of Features', rows: list.map((line) => { const closed = line.closed ?? 0, carried = line.group.features.filter((feature) => carriedForward(feature) && !(line.closed != null && closedInPi(feature, exec?.span))).length; return { label: line.group.name, parts: [closed, carried, Math.max(0, line.features - closed - carried)], total: `${line.features}` } }), series: [{ name: 'Closed in the PI', colour: chartColours.closed }, { name: 'Carried forward', colour: chartColours.carried }, { name: 'Other', colour: chartColours.other }] }
   const po = showsOwners(meeting)
-  const rows = sortable('Executive summary per Epic', [{ label: 'Epic', width: po ? 28 : 40 }, ...(po ? [ownerColumn] : []), { label: 'Epic ID', width: po ? 8 : 12, num: true }, { label: 'Features', width: po ? 10 : 12, num: true }, { label: 'Closed in the PI', width: po ? 14 : 12, num: true }, { label: 'Carried forward', width: po ? 12 : 12, num: true }, { label: 'Ad-hoc', width: po ? 12 : 12, num: true }],
+  // PIR-109: the columns at half the width — the number columns wider, so their headings take at most two lines.
+  const rows = sortableSpec('Executive summary per Epic', [{ label: 'Epic', width: po ? 20 : 28 }, ...(po ? [{ ...ownerColumn, width: 14 }] : []), { label: 'Epic ID', width: po ? 10 : 12, num: true }, { label: 'Features', width: po ? 12 : 14, num: true }, { label: 'Closed in the PI', width: 16, num: true }, { label: 'Carried forward', width: 16, num: true }, { label: 'Ad-hoc', width: po ? 12 : 14, num: true }],
     list.map((line) => [cellOf(line.group.name), ...(po ? [ownerCell(meeting, line.group.epicId)] : []), cellOf(line.group.epicId != null ? `#${line.group.epicId}` : '—', line.group.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(line.features), line.closed == null ? cellOf('—', -1) : cellOf(line.closed), cellOf(line.carried), cellOf(line.adhoc)]),
     `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${list.reduce((total, line) => total + line.features, 0)}</td><td class="num">${closedTotal == null ? '—' : closedTotal}</td><td class="num">${sum((line) => line.carried)}</td><td class="num">${sum((line) => line.adhoc)}</td></tr>`)
-  return single('executive', 'EXECUTIVE SUMMARY', 'Executive summary', [head, ...(why ? [missingBlock(`Closed in the PI: ${why}`)] : []), chart, rows, note(`${orderNote(meeting)} A Feature both closed and carried forward counts as closed in the chart. Carried forward: the latest review headed for ${meeting.pi} says Move to next PI = Yes, or the Feature was moved to a later PI in Azure DevOps (counted once).`)])
+  return single('executive', 'EXECUTIVE SUMMARY', 'Executive summary', [head, ...(why ? [missingBlock(`Closed in the PI: ${why}`)] : []), barsBesideTable(chart, rows, note(`${orderNote(meeting)} A Feature both closed and carried forward counts as closed in the chart. Carried forward: the latest review headed for ${meeting.pi} says Move to next PI = Yes, or the Feature was moved to a later PI in Azure DevOps (counted once).`))])
 }
 
 // PIR-60: Review completion per Epic — % reviewed (a review headed for the PI), the not reviewed count linking to the
@@ -137,14 +187,16 @@ export function completionSlides(meeting: Meeting): Slide[] {
   const reviewedOf = (group: EpicGroup<MeetingFeature>) => group.features.filter((feature) => feature.status === 'reviewed').length
   const share = (done: number, all: number) => all ? Math.round(done / all * 1000) / 10 : 0
   const total = meeting.features.length, done = meeting.features.filter((feature) => feature.status === 'reviewed').length, po = showsOwners(meeting)
-  const goto = (count: number) => count ? `<button type="button" class="goto" data-goto="not-reviewed">${text(count)}</button>` : '0'
-  const head = tiles([{ label: 'Reviewed', value: `${number(share(done, total), 1)} %`, detail: `${done} of ${total} Features have a review headed for ${meeting.pi}` }, { label: 'Not reviewed', value: number(total - done), detail: 'listed on “Features not reviewed”' }])
+  // PIR-106: the number opens the list only while that slide is shown.
+  const listed = shownKinds(meeting.settings).includes('not-reviewed')
+  const goto = (count: number) => count && listed ? `<button type="button" class="goto" data-goto="not-reviewed">${text(count)}</button>` : text(count)
+  const head = tiles([{ label: 'Reviewed', value: `${number(share(done, total), 1)} %`, detail: `${done} of ${total} Features have a review headed for ${meeting.pi}` }, { label: 'Not reviewed', value: number(total - done), detail: listed ? 'listed on “Features not reviewed”' : 'the list of them is hidden in this deck' }])
   if (!groups.length) return single('completion', 'REVIEW COMPLETION', 'Review completion per Epic', [head, paragraph('muted', 'No Features in the PI.')])
   return single('completion', 'REVIEW COMPLETION', 'Review completion per Epic', [head,
-    barChart('Share of Features reviewed per Epic (%)', groups.map((group) => ({ label: group.name, parts: [share(reviewedOf(group), group.features.length)], total: `${number(share(reviewedOf(group), group.features.length), 1)} %` })), [{ name: 'Reviewed %', colour: chartColours.bar }]),
-    sortable('Review completion per Epic', [{ label: 'Epic', width: po ? 32 : 44 }, ...(po ? [ownerColumn] : []), { label: 'Features', width: po ? 13 : 14, num: true }, { label: 'Reviewed', width: po ? 13 : 14, num: true }, { label: 'Reviewed %', width: po ? 13 : 14, num: true }, { label: 'Not reviewed', width: po ? 13 : 14, num: true }],
+    barsBesideTable({ label: 'Share of Features reviewed per Epic (%)', axis: 'Features reviewed (%)', rows: groups.map((group) => ({ label: group.name, parts: [share(reviewedOf(group), group.features.length)], total: `${number(share(reviewedOf(group), group.features.length), 1)} %` })), series: [{ name: 'Reviewed %', colour: chartColours.bar }] },
+    sortableSpec('Review completion per Epic', [{ label: 'Epic', width: po ? 32 : 44 }, ...(po ? [ownerColumn] : []), { label: 'Features', width: po ? 13 : 14, num: true }, { label: 'Reviewed', width: po ? 13 : 14, num: true }, { label: 'Reviewed %', width: po ? 13 : 14, num: true }, { label: 'Not reviewed', width: po ? 13 : 14, num: true }],
       groups.map((group) => { const count = reviewedOf(group), left = group.features.length - count; return [cellOf(group.name), ...(po ? [ownerCell(meeting, group.epicId)] : []), cellOf(group.features.length), cellOf(count), cellOf(`${number(share(count, group.features.length), 1)} %`, share(count, group.features.length)), html(goto(left), String(left), left)] })),
-    note(`${orderNote(meeting)} A Not reviewed number opens the list of the Features not reviewed.`)])
+    note(`${orderNote(meeting)}${listed ? ' A Not reviewed number opens the list of the Features not reviewed.' : ''}`))])
 }
 
 // PIR-52: PI-over-PI trend — closed, carried forward, ad-hoc and hours vs the previous PI, worked out the same way.
@@ -162,7 +214,10 @@ export function piTrendSlides(meeting: Meeting): Slide[] {
     return [{ html: text(label), plain: label, head: true }, cellOf(previous == null ? '—' : format(previous)), cellOf(current == null ? '—' : format(current)),
       html(`${change}${spike ? ' <span class="spike-tag">spike</span>' : ''}${why ? ` <small class="muted">${text(why)}</small>` : ''}`, `${changeText}${spike ? ' spike' : ''}${why ? ` ${why}` : ''}`)]
   }
-  return single('pi-trend', 'PI-OVER-PI TREND', `PI-over-PI trend: ${before.pi} → ${meeting.pi}`, [table({ label: 'PI-over-PI trend', columns: [{ label: 'Measure', width: 26 }, { label: before.pi, width: 14, num: true }, { label: meeting.pi, width: 14, num: true }, { label: 'Change', width: 46, lines: 3 }], rows: [
+  // PIR-108: the four measures of this PI as KPI cards, each with the previous PI's value and the change.
+  const card = (label: string, current: number | null, previous: number | null, format: (value: number) => string = (value) => number(value)): Tile => ({ label, value: current == null ? '—' : format(current), detail: `${before.pi}: ${previous == null ? '—' : format(previous)}${current != null && previous != null ? ` · ${current > previous ? `▲ ${format(current - previous)}` : current < previous ? `▼ ${format(previous - current)}` : '= no change'}` : ''}` })
+  const cards = tiles([card('Features closed in the PI', now.closed, before.closed), card('Carried forward', now.carried, before.carried), card('Ad-hoc Features', now.adhoc, before.adhoc), card('Actual hours', now.hours, before.hours, hours)])
+  return single('pi-trend', 'PI-OVER-PI TREND', `PI-over-PI trend: ${before.pi} → ${meeting.pi}`, [cards, table({ label: 'PI-over-PI trend', columns: [{ label: 'Measure', width: 26 }, { label: before.pi, width: 14, num: true }, { label: meeting.pi, width: 14, num: true }, { label: 'Change', width: 46, lines: 3 }], rows: [
     row('Features closed in the PI', now.closed, before.closed, now.closed == null ? exec.spanWhy : before.why.closed),
     row('Carried forward', now.carried, before.carried, before.why.carried),
     row('Ad-hoc Features', now.adhoc, before.adhoc, ''),
@@ -244,11 +299,10 @@ export const groupSeries = [
   { name: 'Closed', colour: chartColours.closed, pick: (counts: GroupCounts) => counts.closed },
   { name: 'Carried forward', colour: chartColours.carried, pick: (counts: GroupCounts) => counts.carried },
 ] as const
-// The chart beside the table: a frame (as the app's ChartFrame: legend, data labels, the axis name), one cluster of four
-// horizontal bars per group, the value at each bar's end ("—" when not known), the same scale on every slide.
-export const halfWidth = (contentWidth - 24) / 2
-const frameInner = halfWidth - 2 - 24, clusterBar = 10, clusterGap = 2, clusterRow = 4 * clusterBar + 3 * clusterGap + 12, chartFoot = 22
-export const groupChartHeight = (count: number) => 2 + 24 + legendHeight + count * clusterRow + chartFoot
+// The chart beside the table: legend, data labels, the axis name (PIR-109: no frame), one cluster of four horizontal bars
+// per group, the value at each bar's end ("—" when not known), the same scale on every slide.
+const frameInner = halfWidth, clusterBar = 10, clusterGap = 2, clusterRow = 4 * clusterBar + 3 * clusterGap + 12
+export const groupChartHeight = (count: number) => legendHeight + count * clusterRow + chartFoot
 function groupChart(rows: readonly { label: string; short?: string; counts: GroupCounts }[], max: number): string {
   const left = 132, right = 36, area = frameInner - left - right, height = legendHeight + rows.length * clusterRow + chartFoot
   const bars = rows.map((row, at) => {
@@ -261,7 +315,7 @@ function groupChart(rows: readonly { label: string; short?: string; counts: Grou
     }).join('')
   }).join('')
   const legend = legendSvg(groupSeries.map((series) => ({ name: series.name, colour: series.colour })))
-  return `<figure class="chart chart-frame"><svg class="chart" viewBox="0 0 ${frameInner} ${height}" width="${frameInner}" height="${height}" role="img" aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">${legend}<line x1="${left}" y1="${legendHeight}" x2="${left}" y2="${height - chartFoot}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}<text x="${left + area / 2}" y="${height - 6}" text-anchor="middle" class="label">Number of Features</text></svg></figure>`
+  return `<figure class="chart"><svg class="chart" viewBox="0 0 ${frameInner} ${height}" width="${frameInner}" height="${height}" role="img" aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">${legend}<line x1="${left}" y1="${legendHeight}" x2="${left}" y2="${height - chartFoot}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}<text x="${left + area / 2}" y="${height - 6}" text-anchor="middle" class="label">Number of Features</text></svg></figure>`
 }
 // The chart (left) and the table (right) side by side, split by groups when they do not fit (each slide the same groups
 // in both); the totals row and the note with the last part.
@@ -269,22 +323,8 @@ function chartAndTable(rows: readonly { label: string; short?: string; counts: G
   const max = Math.max(1, ...rows.flatMap((row) => groupSeries.map((series) => series.pick(row.counts) ?? 0)))
   const cell = (value: number | null) => value == null ? cellOf('—', -1) : cellOf(value)
   const foot = `<tr><th scope="row">All groups</th>${groupSeries.map((series) => `<td class="num">${series.pick(total) == null ? '—' : series.pick(total)}</td>`).join('')}</tr>`
-  const tableOf = (part: typeof rows, last: boolean) => table({ label: 'Features per group', width: halfWidth, columns: [{ label: 'Group', width: 24 }, ...groupSeries.map((series) => ({ label: series.name, width: 19, num: true }))], rows: part.map((row) => [cellOf(row.label), ...groupSeries.map((series) => cell(series.pick(row.counts)))]), ...(last ? { foot } : {}) }).take(Number.MAX_SAFE_INTEGER, true).piece!
-  const noteBlock = note(noteText).take(Number.MAX_SAFE_INTEGER, true).piece!
-  const pieceOf = (start: number, count: number) => {
-    const part = rows.slice(start, start + count), last = start + count >= rows.length, sheet = tableOf(part, last)
-    const height = Math.max(groupChartHeight(part.length), sheet.height) + (last ? gap + noteBlock.height : 0)
-    return { html: `<div class="side-by-side">${groupChart(part, max)}<div class="side-table">${sheet.html}</div></div>${last ? noteBlock.html : ''}`, height }
-  }
-  const from = (start: number): Block => ({
-    take(room, alone) {
-      let count = 0
-      while (start + count < rows.length && pieceOf(start, count + 1).height <= room) count += 1
-      if (!count) { if (!alone) return {}; count = 1 }
-      return { piece: pieceOf(start, count), ...(start + count < rows.length ? { rest: from(start + count) } : {}) }
-    },
-  })
-  return from(0)
+  const tableOf = (part: typeof rows, last: boolean) => pieceOfBlock(table({ label: 'Features per group', width: halfWidth, columns: [{ label: 'Group', width: 24 }, ...groupSeries.map((series) => ({ label: series.name, width: 19, num: true }))], rows: part.map((row) => [cellOf(row.label), ...groupSeries.map((series) => cell(series.pick(row.counts)))]), ...(last ? { foot } : {}) }))
+  return sideBySide(rows.length, (start, size) => ({ html: groupChart(rows.slice(start, start + size), max), height: groupChartHeight(size) }), (start, size, last) => tableOf(rows.slice(start, start + size), last), note(noteText))
 }
 // PIR-98: the Features per group slide — after the Agenda, with groups only.
 export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { label: string; team?: { short: string }; features: MeetingFeature[] }[]): Slide[] {
@@ -292,7 +332,10 @@ export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { la
   const span = execOf(meeting)?.span, why = spanWhyOf(meeting)
   const rows = sections.map((section) => ({ label: section.label, ...(section.team?.short ? { short: section.team.short } : {}), counts: groupCounts(section.features, span) }))
   const total = groupCounts(sections.flatMap((section) => section.features), span)
-  return single('groups', `FEATURES PER GROUP · ${plural(sections.length, 'GROUP', 'GROUPS')}`, 'Features per group', [...(why ? [missingBlock(`Created during the PI and Closed: ${why}`)] : []),
+  // PIR-108: the totals of all groups as KPI cards (the numbers of the totals row).
+  const known = (value: number | null) => value == null ? '—' : number(value)
+  const cards = tiles([{ label: 'In the PI', value: known(total.inPi), detail: 'Features of all groups' }, { label: 'Created during the PI', value: known(total.created), detail: total.created == null ? why : 'Created Date in the PI' }, { label: 'Closed', value: known(total.closed), detail: total.closed == null ? why : 'Closed / Done, Closed Date in the PI' }, { label: 'Carried forward', value: known(total.carried), detail: 'moved, or Move to next PI = Yes' }])
+  return single('groups', `FEATURES PER GROUP · ${plural(sections.length, 'GROUP', 'GROUPS')}`, 'Features per group', [cards, ...(why ? [missingBlock(`Created during the PI and Closed: ${why}`)] : []),
     chartAndTable(rows, total, `In the PI: every Feature of the group in ${meeting.pi}, moved ones included. Created during the PI: the Created Date within the PI’s dates. Closed: Closed / Done with the Closed Date within the PI. Carried forward: moved to a later PI or Move to next PI = Yes, counted once.`)])
 }
 // PIR-54: Releases in the PI — per ticked stream the releases and their Release Classification counts.
@@ -306,10 +349,12 @@ export function releaseSlides(meeting: Meeting): Slide[] {
   const total = known.reduce((sum, entry) => sum + (entry.releases ?? 0), 0)
   const classes = (entry: MeetingExec['releases'][number]) => entry.releases == null ? '—' : entry.classWhy ? `— (${entry.classWhy})` : [...entry.classes.map(([name, count]) => `${name} ${count}`), ...(entry.unclassified ? [`not classified ${entry.unclassified}`] : [])].join(' · ') || '—'
   const head: Tile[] = [{ label: 'Releases in the PI', value: known.length ? number(total) : '—', detail: exec.span ? `${exec.span.start} – ${exec.span.end}` : exec.spanWhy }, { label: 'Streams', value: number(exec.releases.length), detail: exec.releases.map((entry) => entry.stream).join(', ') }]
+  const spec = sortableSpec('Releases per stream', [{ label: 'Stream', width: streamPo ? 20 : 25 }, ...(streamPo ? [{ label: 'Product Owner', width: 18 }] : []), { label: 'Releases', width: streamPo ? 14 : 15, num: true }, { label: 'Release Classification', width: streamPo ? 48 : 60, lines: 3 }], exec.releases.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), entry.releases == null ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.releases), cellOf(classes(entry))]))
+  const releasesNote = note('Counted from the Release Details data of each stream: a release with its date (approval, else the stream’s own completion date) inside the PI’s dates, each once.')
+  // PIR-109: a bar per stream beside the table, the same streams in both (a stream without data "—", no bar).
   return single('releases', 'RELEASES', 'Releases in the PI', [tiles(head),
-    ...(known.length ? [barChart('Releases per stream', known.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: number(entry.releases ?? 0) })), [{ name: 'Releases', colour: chartColours.bar }])] : []),
-    sortable('Releases per stream', [{ label: 'Stream', width: streamPo ? 20 : 25 }, ...(streamPo ? [{ label: 'Product Owner', width: 18 }] : []), { label: 'Releases', width: 12, num: true }, { label: 'Release Classification', width: streamPo ? 50 : 63 }], exec.releases.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), entry.releases == null ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.releases), cellOf(classes(entry))])),
-    note('Counted from the Release Details data of each stream: a release with its date (approval, else the stream’s own completion date) inside the PI’s dates, each once.')])
+    ...(known.length ? [barsBesideTable({ label: 'Releases per stream', axis: 'Number of releases', rows: exec.releases.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: entry.releases == null ? '—' : number(entry.releases) })), series: [{ name: 'Releases', colour: chartColours.bar }] }, spec, releasesNote)]
+      : [table(spec), releasesNote])])
 }
 
 // PIR-55: Hours per Epic — actual hours (Completed Work of the month Tasks in the PI's months, by the Feature's Epic) and
@@ -323,9 +368,9 @@ export function hoursSlides(meeting: Meeting): Slide[] {
   const order = settingsOf(meeting).epicOrder, po = showsOwners(meeting)
   const list = [...figures.byEpic].sort((a, b) => (a.key === 'unmapped' ? 1 : 0) - (b.key === 'unmapped' ? 1 : 0) || (order === 'features' ? (featureCount.get(b.epicId) ?? 0) - (featureCount.get(a.epicId) ?? 0) : 0) || (a.epicId ?? Infinity) - (b.epicId ?? Infinity) || a.title.localeCompare(b.title))
   return single('hours', `HOURS · ${figures.months.map(monthLabel).join(', ').toUpperCase()}`, 'Hours per Epic', [tiles([{ label: 'Actual hours', value: hours(figures.total), detail: 'booked on Epics in the PI’s months' }, { label: 'Epics', value: number(list.length), detail: 'with hours' }]),
-    barChart('Actual hours per Epic', list.map((entry) => ({ label: entry.title, parts: [entry.hours], total: `${hours(entry.hours)} · ${number(entry.share, 1)} %` })), [{ name: 'Actual hours', colour: chartColours.bar }]),
-    sortable('Hours per Epic', [{ label: 'Epic', width: po ? 32 : 46 }, ...(po ? [{ ...ownerColumn, width: 18 }] : []), { label: 'Epic ID', width: po ? 14 : 18, num: true }, { label: 'Actual hours', width: 18, num: true }, { label: 'Allocation %', width: 18, num: true }], list.map((entry) => [cellOf(entry.title), ...(po ? [ownerCell(meeting, entry.epicId)] : []), cellOf(entry.epicId != null ? `#${entry.epicId}` : '—', entry.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(hours(entry.hours), entry.hours), cellOf(`${number(entry.share, 1)} %`, entry.share)]), `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${text(hours(figures.total))}</td><td class="num">100 %</td></tr>`),
-    note('Actuals only: the Completed Work of the Time Writing month Tasks in the PI’s months (a month belongs to the PI that holds its 15th day), by the Feature’s Epic, as Team overview counts them. Allocation % = the Epic’s hours ÷ the hours of all Epics.')])
+    barsBesideTable({ label: 'Actual hours per Epic', axis: 'Actual hours', rows: list.map((entry) => ({ label: entry.title, parts: [entry.hours], total: `${hours(entry.hours)} · ${number(entry.share, 1)} %` })), series: [{ name: 'Actual hours', colour: chartColours.bar }] },
+      sortableSpec('Hours per Epic', [{ label: 'Epic', width: po ? 30 : 40 }, ...(po ? [{ ...ownerColumn, width: 19 }] : []), { label: 'Epic ID', width: po ? 15 : 18, num: true }, { label: 'Actual hours', width: po ? 18 : 21, num: true }, { label: 'Allocation %', width: po ? 18 : 21, num: true }], list.map((entry) => [cellOf(entry.title), ...(po ? [ownerCell(meeting, entry.epicId)] : []), cellOf(entry.epicId != null ? `#${entry.epicId}` : '—', entry.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(hours(entry.hours), entry.hours), cellOf(`${number(entry.share, 1)} %`, entry.share)]), `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${text(hours(figures.total))}</td><td class="num">100 %</td></tr>`),
+      note('Actuals only: the Completed Work of the Time Writing month Tasks in the PI’s months (a month belongs to the PI that holds its 15th day), by the Feature’s Epic, as Team overview counts them. Allocation % = the Epic’s hours ÷ the hours of all Epics.'))])
 }
 export function utilizationSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
@@ -333,9 +378,9 @@ export function utilizationSlides(meeting: Meeting): Slide[] {
   const figures = exec.utilization
   if (figures.why && !figures.byMonth.length) return single('utilization', 'UTILIZATION', 'Utilization', [missingBlock(figures.why)])
   return single('utilization', 'UTILIZATION', 'Utilization', [tiles([{ label: 'Team utilization', value: percent(figures.percent), detail: figures.why || `${hours(figures.actual)} actual ÷ ${hours(figures.capacity)} available` }, { label: 'People', value: number(figures.people), detail: 'with Time Writing in the PI’s months' }]),
-    barChart('Utilization per month (%)', figures.byMonth.map((entry) => ({ label: monthLabel(entry.month), parts: [entry.percent ?? 0], total: percent(entry.percent) })), [{ name: 'Utilization %', colour: chartColours.bar }]),
-    sortable('Utilization per month', [{ label: 'Month', width: 34 }, { label: 'Actual hours', width: 22, num: true }, { label: 'Available capacity', width: 22, num: true }, { label: 'Utilization', width: 22, num: true }], figures.byMonth.map((entry) => [cellOf(monthLabel(entry.month), entry.month), cellOf(hours(entry.actual), entry.actual), cellOf(hours(entry.capacity), entry.capacity), cellOf(percent(entry.percent), entry.percent ?? -1)])),
-    note('The Dashboard’s formula: actual (utilized) hours ÷ available capacity (contractual hours less absence) for the PI’s months, the team as a whole.')])
+    barsBesideTable({ label: 'Utilization per month (%)', axis: 'Utilization (%)', rows: figures.byMonth.map((entry) => ({ label: monthLabel(entry.month), parts: [entry.percent ?? 0], total: percent(entry.percent) })), series: [{ name: 'Utilization %', colour: chartColours.bar }] },
+      sortableSpec('Utilization per month', [{ label: 'Month', width: 28 }, { label: 'Actual hours', width: 24, num: true }, { label: 'Available capacity', width: 24, num: true }, { label: 'Utilization', width: 24, num: true }], figures.byMonth.map((entry) => [cellOf(monthLabel(entry.month), entry.month), cellOf(hours(entry.actual), entry.actual), cellOf(hours(entry.capacity), entry.capacity), cellOf(percent(entry.percent), entry.percent ?? -1)])),
+      note('The Dashboard’s formula: actual (utilized) hours ÷ available capacity (contractual hours less absence) for the PI’s months, the team as a whole.'))])
 }
 
 // PIR-56: Trends, peaks and spikes — one slide per measure: the line, the peak labelled, the spikes marked and listed.
@@ -346,8 +391,12 @@ export function trendSlides(meeting: Meeting): Slide[] {
     const unit = trend.unit ? ` ${trend.unit}` : ''
     if (trend.why) return single('trends', 'TRENDS, PEAKS AND SPIKES', trend.measure, [missingBlock(trend.why)])
     const spikes = trend.spikes.map((at) => trend.points[at])
-    return single('trends', 'TRENDS, PEAKS AND SPIKES', trend.measure, [lineChart(trend), paragraph('rule', `Rule: a spike is a point above ${spikeFactor} × the PI’s average (average ${number(trend.average, 1)}${unit}; spike above ${number(spikeFactor * trend.average, 1)}${unit}).${trend.peak != null ? ` Peak: ${trend.points[trend.peak].label}, ${number(trend.points[trend.peak].value, 1)}${unit}.` : ''}`, { font: 13, lineHeight: 18, max: 3 }),
-      spikes.length ? table({ label: 'Spikes', columns: [{ label: 'Spike', width: 20 }, { label: 'Value', width: 15, num: true }, { label: 'Top contributors', width: 65 }], rows: spikes.map((point) => [cellOf(point.label), cellOf(`${number(point.value, 1)}${unit}`), cellOf(point.detail || '—')]) }) : paragraph('muted', 'No spike in this PI.')])
+    // PIR-108: the average, the peak and the number of spikes as KPI cards; PIR-109: the line chart beside the spikes.
+    const peak = trend.peak != null ? trend.points[trend.peak] : undefined
+    const cards = tiles([{ label: 'Average', value: `${number(trend.average, 1)}${unit}`, detail: `of the ${plural(trend.points.length, 'point')}` }, { label: 'Peak', value: peak ? `${number(peak.value, 1)}${unit}` : '—', detail: peak ? peak.label : 'no point above 0' }, { label: 'Spikes', value: number(spikes.length), detail: `above ${number(spikeFactor * trend.average, 1)}${unit} (${spikeFactor} × the average)` }])
+    const chart = pieceOfBlock(lineChart(trend, halfWidth))
+    const right = pieceOfBlock(spikes.length ? table({ label: 'Spikes', width: halfWidth, columns: [{ label: 'Spike', width: 24 }, { label: 'Value', width: 20, num: true }, { label: 'Top contributors', width: 56, lines: 3 }], rows: spikes.map((point) => [cellOf(point.label), cellOf(`${number(point.value, 1)}${unit}`), cellOf(point.detail || '—')]) }) : paragraph('muted', 'No spike in this PI.', { width: halfWidth }))
+    return single('trends', 'TRENDS, PEAKS AND SPIKES', trend.measure, [cards, fixed(`<div class="side-by-side"><div class="side-chart">${chart.html}</div><div class="side-table">${right.html}</div></div>`, Math.max(chart.height, right.height)), paragraph('rule', `Rule: a spike is a point above ${spikeFactor} × the PI’s average (average ${number(trend.average, 1)}${unit}; spike above ${number(spikeFactor * trend.average, 1)}${unit}).${peak ? ` Peak: ${peak.label}, ${number(peak.value, 1)}${unit}.` : ''}`, { font: 13, lineHeight: 18, max: 3 })])
   })
 }
 
@@ -370,15 +419,15 @@ export const accentOf = (settings: MeetingSettings | undefined) => settings && i
 // Executive slides' styles (the charts, the sortable headers, the dark title slide); `accent` set per build.
 // PIR-67: the dark title slide keeps its colours in print too (print-color-adjust: exact).
 export const execStyle = (accent: string) => `.slide-title.dark{background:${accent};color:#fff}
-.slide-title.dark h1,.slide-title.dark .eyebrow,.slide-title.dark .muted,.slide-title.dark footer{color:#fff}
+.slide-title.dark h1,.slide-title.dark .eyebrow,.slide-title.dark .muted,.slide-title.dark footer,.slide-title.dark .org,.slide-title.dark .qms,.slide-title.dark .title-meta dt,.slide-title.dark .title-meta dd{color:#fff}
 .slide-title.dark footer{border-top-color:rgba(255,255,255,.4)}
 figure.chart{margin:0}
 svg.chart{display:block}
 svg.chart .label{font-size:12px;fill:#3b4757}
 svg.chart .value{font-size:12px;font-weight:600;fill:#1b2430}
 svg.chart .value.small{font-size:11px}
-.side-by-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start}
-figure.chart-frame{padding:12px;border:1px solid #d5dbe3;border-radius:8px;background:#fff}
+.side-by-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 ${sideGap}px;align-items:start}
+.side-chart,.side-table{min-width:0}
 .up{color:#1b5e20;font-weight:600}.down{color:#b71c1c;font-weight:600}.same{color:#56657a}
 .spike-tag{display:inline-block;padding:0 6px;border-radius:8px;line-height:17px;background:#fdecea;color:#b71c1c;font-size:12px;font-weight:700}
 th button.sort{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:flex-start;max-width:100%;vertical-align:top}

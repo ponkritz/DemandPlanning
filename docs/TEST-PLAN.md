@@ -2620,7 +2620,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-PIR-62 My PI Review reads the Discussions with the date from Git** — Req PIR-63, PIR-17, PIR-33, PIR-35 — L1 `pi-review-edit.test.mjs` ("KB-140: a read started with an older "PI Review starts from" that answers last does not overwrite the read with the date in use, nor does a read a fresh one replaced (TC-PIR-62)") ; E2E `my-pi-review-read.e2e.mjs` ("TC-PIR-62: My PI Review reads the Discussions again when "PI Review starts from" comes from Git during the read …": the page starts reading with this browser's date, the earlier date from Git arrives during the read, the second read answers first and the first read last; 201 stays Reviewed with Edit review…, 1 of 4 reviewed; back from PI Review nothing is read again — failed on v14.3.0: 201 fell back to Review… once the first read answered).
 
 **TC-PIR-63 Not read with Retry on My PI Review** — Req PIR-63 — L1 `pi-review-edit.test.mjs` ("KB-140: a read that has not answered after 90 s is shown as not read (discussionStuck, TC-PIR-63)") ; E2E `my-pi-review-read.e2e.mjs` (same scenario: Azure DevOps answers 503 for 204, its row shows Not read with Retry and the reason in the tooltip; Retry reads it again and the row shows Not reviewed) ; browser check: a Discussion whose read does not answer turns into Not read with Retry after 90 s.
-**TC-PIR-64 Every slide a 16:9 page, nothing outside it** — Req PIR-64, PIR-65, PIR-66, PIR-67, PIR-45, PIR-46 — L1 `pi-meeting-layout.test.mjs` ("PIR-64: the canvas is 1280 × 720 (16:9); the body is what the header and footer leave": 1280 / 720 = 16 / 9, the body 564 px under a one-line title, 530 px under two; "PIR-65: lines are counted word by word at a generous character width; a long text is cut into parts": the line count, a long word broken, the parts of at most N lines with nothing lost; "PIR-65: a table runs on by rows …": 40 rows over slides, each part within the body, the header on each, the total row on the last, a long cell clamped to 2 lines with the full text in its title, 17 one-line rows a slide; "PIR-65, PIR-66: points, review columns and bar charts run on …": long points in parts of at most 6 lines, Learnings carried on "(continued)", a 40-bar chart as 19 + 19 + 2 bars with the legend on each, "(n of N)" titles) and `pi-meeting.test.mjs` ("PIR-45, PIR-65: long lists run over several slides — as many rows as fit on the 16:9 slide": 30 Learnings as 17 + 13, 30 Features not reviewed as 17 + 13) ; E2E `pi-meeting-16x9.e2e.mjs` ("TC-PIR-64: every slide is a 16:9 page — …"): a meeting built in Node with 24 Epics of long names, 72 Features with long titles, a review long enough for six slides, 36 long-running rows and 25 repeat carry-overs; at 1366 × 768 and 1920 × 1200 every slide is 16:9 (±0.5 %), centred and letterboxed in the window, no element outside the slide box, neither the slide nor its body scrolls, the same layout at both sizes (scaled, not reflowed), no console error or policy report and no request; the Overview's thumbnails are 16:9; printed with page.pdf() the PDF has one page a slide, all 16:9 (960 × 540 pt).
+**TC-PIR-64 Every slide a 16:9 page, nothing outside it** — Req PIR-64, PIR-65, PIR-66, PIR-67, PIR-45, PIR-46, PIR-105 — L1 `pi-meeting-layout.test.mjs` ("PIR-64: the canvas is 1280 × 720 (16:9); the body is what the header and footer leave": 1280 / 720 = 16 / 9, the body 564 px under a one-line title, 530 px under two; "PIR-65: lines are counted word by word at a generous character width; a long text is cut into parts": the line count, a long word broken, the parts of at most N lines with nothing lost; "PIR-65: a table runs on by rows …": 40 rows over slides, each part within the body, the header on each, the total row on the last, a long cell clamped to 2 lines with the full text in its title, 17 one-line rows a slide; "PIR-65, PIR-66: points, review columns and bar charts run on …": long points in parts of at most 6 lines, Learnings carried on "(continued)", a 40-bar chart as 19 + 19 + 2 bars with the legend on each, "(n of N)" titles) and `pi-meeting.test.mjs` ("PIR-45, PIR-65: long lists run over several slides — as many rows as fit on the 16:9 slide": 30 Learnings as 17 + 13, 30 Features not reviewed as 17 + 13) ; E2E `pi-meeting-16x9.e2e.mjs` ("TC-PIR-64: every slide is a 16:9 page — …"): a meeting built in Node with 24 Epics of long names, 72 Features with long titles, a review long enough for six slides, 36 long-running rows and 25 repeat carry-overs; at 1366 × 768 and 1920 × 1200 every slide is 16:9 (±0.5 %), centred and letterboxed in the window (PIR-105: at 92 % of the fit, centred across, raised by 4 vh), no element outside the slide box, neither the slide nor its body scrolls, the same layout at both sizes (scaled, not reflowed), no console error or policy report and no request; the Overview's thumbnails are 16:9; printed with page.pdf() the PDF has one page a slide, all 16:9 (960 × 540 pt).
 
 **TC-PIR-65 Who may post: the Product Owner of the Feature’s Epic** — Req PIR-70, CON-113, PIR-13 — L1 `epic-owners.test.mjs` ("PIR-70: the Product Owner is matched by work email (any case), never by name; the Epic of a Feature or a story (TC-PIR-65)", "PIR-70: who may post a Feature’s review — assignee, lead, the Product Owner of its Epic, nobody else (TC-PIR-65)": the truth table assignee / lead / Product Owner / Product Owner of another Epic / someone else / no Add a comment / View as / sample data / roles not loaded / no Epic setup; the write guard refuses before sending while the app knows no Product Owner, allows the Product Owner on their Epic’s Feature, refuses on another Epic’s); `pi-review-form.test.mjs` (TC-CON-70, the reason names the Product Owner).
 
@@ -2696,6 +2696,20 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-PIR-107 A deck without groups is still valid** — Req PIR-96, PIR-98 — L1 `pi-meeting-groups.test.mjs` ("PIR-96, PIR-98: a deck without groups is still valid — no Agenda, no Features per group, no sections; the PI-wide slides as before (TC-PIR-107)": no Agenda, Features per group or section; General / Misc alone changes nothing; an older settings object without General / Misc or colours builds the same deck with the default colours); `pi-meeting-teams.test.mjs` (TC-PIR-91) ; E2E `pi-meeting-executive.e2e.mjs` (TC-PIR-61).
 
 **TC-PIR-108 The Scrum Master sets up the groups with General / Misc and the discussion colours and conducts the meeting** — Req PIR-96, PIR-97, PIR-98, PIR-99, PIR-100, PIR-101, PIR-102, PIR-103 — **UAT** — E2E `pi-meeting-executive.e2e.mjs` ("TC-PIR-108: the Scrum Master sets up the groups with General / Misc and the discussion colours (a low-contrast colour refused) and conducts the meeting — Features per group beside its chart, the slides by Assigned To with the Team and a Story review, Topics without When": Git holds Quality Tools; ＋ Add group… Platform Services (Audits); Edit General / Misc — no short name, Tools disabled, Business Management ticked; saved as `meeting.general`; Struggles colour #8b0000 refused with the reason, #ffe3e0 saved; Conduct PI Meeting: Title, Agenda, Features per group, Summary …; the chart left of the table, the counts and totals, within the 16:9 slide; the General / Misc divider's KPI cards; #201 with "Rita Gomez · 2 Features"; #202 with its Team and hours and Ken Ito's Story review after the owner's, the Learnings and Struggles on their colours; Topics for discussion without When, by Assigned To; no request leaves the file; also at 4× slower CPU) ; browser check (1440 px, light, print): the Features per group slide, a Feature slide with a Story review, printed one 16:9 page each.
+
+**TC-PIR-109 The title page: the six fields in order, empty ones left out, the Title and Subtitle while it is not used** — Req PIR-104, PIR-58 — L1 `pi-meeting-deck.test.mjs` ("PIR-104: the title page — Org name, PI name and number, QMS, Author, Dept, Date in that order, empty ones left out; the Title and Subtitle while it is not in use (TC-PIR-109)": the defaults "PI {PI}" and "{date}"; the rule — a new setup, all empty, the default with spaces: not in use; each of the six changes: in use; an old file with Title and Subtitle only builds the same h1 and subtitle; with the title page the Org name above the h1 "PI 26.4 Review", then QMS, Author, Dept, Date in that order and no Subtitle; an empty PI name and Date left out, the slide named by the Org name; written only when they differ, read back the same, "title slide" in the changes) ; E2E `pi-meeting-executive.e2e.mjs` (TC-PIR-114).
+
+**TC-PIR-110 The footer: none on the title slide, n / N left, the Org name right, the optional centre text** — Req PIR-105, PIR-58, PIR-64 — L1 `pi-meeting-deck.test.mjs` ("PIR-105: the footer — no footer on the title slide; the slide number at the left corner, the Org name at the right, the optional centre text (TC-PIR-110)": no footer on the title slide; every other slide "n / N", the centre text and the Org name in that order, the grid with the number left and the Org name right; without Org name or text the corners empty; a footer text of the file kept, a file without one has none; the presenting controls in a band below the slide); `pi-meeting-exec.test.mjs` (TC-PIR-60: the footer of every slide but the title) ; E2E `pi-meeting-executive.e2e.mjs` (TC-PIR-61, TC-PIR-114: the number within 60 px of the left corner, the Org name of the right, the controls below the slide).
+
+**TC-PIR-111 The slides rearranged and hidden: the Title fixed, the group sections one block, read tolerantly** — Req PIR-106, PIR-107, PIR-41 — L1 `pi-meeting-deck.test.mjs` ("PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group sections one block, read tolerantly, unknown and new kinds (TC-PIR-111)": the default order and every kind named; all shown by default; ↑ ↓ never move the Title nor above it; the deck in the setup's order without the hidden kinds, the Title never hidden; Review completion's number opens nothing with Features not reviewed hidden; the group sections moved as one block; unknown kinds left out, repeated once, the Title first, missing kinds at their default place; not a list: the default with a note; written only when not the default, read back the same, "slides" in the changes) ; E2E `pi-meeting-executive.e2e.mjs` (TC-PIR-114).
+
+**TC-PIR-112 Analytics: KPI cards first, chart beside table, the figures unchanged** — Req PIR-108, PIR-109, PIR-66, PIR-98 — L1 `pi-meeting-exec.test.mjs` ("PIR-108, PIR-109: the analytics figures are those of before — every table row and every earlier KPI card unchanged; the new KPI cards are the slide’s own numbers (TC-PIR-112)": every table row, the KPI cards and the values at the bars' ends of Executive summary, Review completion, PI-over-PI trend, Releases, Hours, Utilization and Trends equal to those recorded from the build before the change; PI-over-PI's cards are its current column; the trend's cards the rule's average and peak; KPI cards first, the chart (580 px) left of the table, the axis names, no frame); `pi-meeting-groups.test.mjs` (TC-PIR-100: Features per group with its totals as KPI cards and the chart without a frame) ; E2E `pi-meeting-executive.e2e.mjs` (TC-PIR-114: on each analytics slide the cards first, the chart left of the table, nothing outside the 16:9 slide, also at 4× slower CPU).
+
+**TC-PIR-113 The title-page fields: one line, capped, placeholders, escaped** — Req PIR-104, PIR-43 — L1 `pi-meeting-deck.test.mjs` ("PIR-104: the title-page fields — one line, a length cap each, placeholders only from the list; every value escaped (TC-PIR-113)": the caps 80, 80, 120, 80, 80, 40 accepted and one more refused with the label; two lines and an unknown placeholder refused; a non-text value of the file refused; hostile Org name, PI name, QMS, Author, Dept and footer text written as text on the title slide and in every footer, only the file's own script).
+
+**TC-PIR-114 The Scrum Master sets the title page, the footer and the slides and conducts the meeting** — Req PIR-104, PIR-105, PIR-106, PIR-107, PIR-108, PIR-109 — **UAT** — E2E `pi-meeting-executive.e2e.mjs` ("TC-PIR-114: the Scrum Master sets the title page, the footer and the slides (one moved, one hidden) and conducts the meeting — the title page, n / N left and the Org name right, the analytics slides with KPI cards and chart beside table inside 16:9": PI name "PI {PI}" and Date "{date}" pre-filled, the note that the Title and Subtitle are shown until the title page is used; Org name, PI name, QMS, Author "{builtBy}", Dept filled — the preview and the footer preview follow; the Slides list: Title's ↑ ↓ and Show disabled with "always first and shown", Agenda cannot move above it; Learnings moved above Features not reviewed, Repeat carry-overs hidden; saved to Git with `orgName` … and `hiddenSlides: ["repeat"]`, the summary naming the hidden kind; the deck: the title page in the order of the fields with no footer, Repeat carry-overs left out, Learnings before Features not reviewed, the footer number at the left and the Org name at the right with the controls below the slide, every analytics slide with its KPI cards first, its chart left of its table and nothing outside the slide; no request).
+
+**TC-PIR-135 Colours chosen with the colour picker** — Req PIR-125 — E2E `pi-meeting-executive.e2e.mjs` ("TC-PIR-61: …" and "TC-PIR-108: …": the Accent, Learnings and Struggles colours are colour pickers (`input[type=color]`) set to a colour, a dark Struggles colour refused with the contrast, a light one saved); browser check: each opens the system colour picker, no hex field.
 
 **TC-CON-71 "PI Review: set up the review form"** — Req CON-114, PIR-31, CON-94, CON-101 — L1 `pi-review-setup.test.mjs` ("CON-114, PIR-31: who may change the form setup, and why not (TC-CON-71)": Scrum Master and Tool Owner in the starting matrix, not Admin; permissions 8; an older file gets it as the starting matrix does; Not set stays after saving; none without a roles file); `access.test.mjs` (an older file's Scrum Master gets it).
 
@@ -3644,7 +3658,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-38 | TC-PIR-40 |
 | PIR-39 | TC-PIR-41 |
 | PIR-40 | TC-PIR-42, TC-PIR-46, TC-PIR-47 |
-| PIR-41 | TC-PIR-43, TC-PIR-46 |
+| PIR-41 | TC-PIR-43, TC-PIR-46, TC-PIR-111 |
 | PIR-42 | TC-PIR-42, TC-PIR-46, TC-PIR-50 |
 | PIR-43 | TC-PIR-44 |
 | PIR-44 | TC-PIR-43, TC-PIR-46 |
@@ -3661,15 +3675,15 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-55 | TC-PIR-54, TC-PIR-61 |
 | PIR-56 | TC-PIR-55, TC-PIR-61 |
 | PIR-57 | TC-PIR-58, TC-PIR-61, TC-PIR-85 |
-| PIR-58 | TC-PIR-59, TC-PIR-60, TC-PIR-61, TC-PIR-86 |
+| PIR-58 | TC-PIR-59, TC-PIR-60, TC-PIR-61, TC-PIR-86, TC-PIR-109, TC-PIR-110 |
 | PIR-59 | TC-PIR-59, TC-PIR-60, TC-PIR-61 |
 | PIR-60 | TC-PIR-52, TC-PIR-60, TC-PIR-61 |
 | PIR-61 | TC-PIR-60, TC-PIR-61 |
 | PIR-62 | TC-PIR-53, TC-PIR-60, TC-PIR-61 |
 | PIR-63 | TC-PIR-62, TC-PIR-63 |
-| PIR-64 | TC-PIR-64 |
+| PIR-64 | TC-PIR-64, TC-PIR-110 |
 | PIR-65 | TC-PIR-64 |
-| PIR-66 | TC-PIR-64 |
+| PIR-66 | TC-PIR-64, TC-PIR-112 |
 | PIR-67 | TC-PIR-64 |
 | PIR-68 | TC-PIR-67, TC-PIR-68 |
 | PIR-69 | TC-PIR-66, TC-PIR-68 |
@@ -3697,12 +3711,19 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-95 | TC-PIR-93, TC-PIR-97, TC-PIR-98 |
 | PIR-96 | TC-PIR-87, TC-PIR-90, TC-PIR-92, TC-PIR-99, TC-PIR-107, TC-PIR-108 |
 | PIR-97 | TC-PIR-99, TC-PIR-108 |
-| PIR-98 | TC-PIR-100, TC-PIR-107, TC-PIR-108 |
+| PIR-98 | TC-PIR-100, TC-PIR-107, TC-PIR-108, TC-PIR-112 |
 | PIR-99 | TC-PIR-101, TC-PIR-102, TC-PIR-108 |
 | PIR-100 | TC-PIR-103, TC-PIR-108 |
 | PIR-101 | TC-PIR-105, TC-PIR-108 |
 | PIR-102 | TC-PIR-104, TC-PIR-108 |
 | PIR-103 | TC-PIR-105, TC-PIR-106, TC-PIR-108 |
+| PIR-104 | TC-PIR-109, TC-PIR-113, TC-PIR-114 |
+| PIR-105 | TC-PIR-64, TC-PIR-110, TC-PIR-114 |
+| PIR-106 | TC-PIR-111, TC-PIR-114 |
+| PIR-107 | TC-PIR-111, TC-PIR-114 |
+| PIR-108 | TC-PIR-112, TC-PIR-114 |
+| PIR-109 | TC-PIR-112, TC-PIR-114 |
+| PIR-125 | TC-PIR-135 |
 | CON-115 | TC-LST-07, TC-LST-10 |
 | CON-116 | TC-CON-72 |
 | CON-117 | TC-CON-73 |
@@ -3823,7 +3844,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-37 | TC-OND-01…34, TC-OND-40…65, TC-OND-90…103, TC-OND-120…126, TC-OND-128, TC-OND-129, TC-OND-131…143, TC-CHT-01…42, TC-CHT-50…72, TC-UI-20, TC-UI-25 |
 | UC-38 | TC-PGB-01…23, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-DSH-01…23, TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-TVL-12, TC-TVL-23 |
 | UC-39 | TC-TVL-01…33 |
-| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…108, TC-EPS-10, TC-UI-27, TC-SET-21, TC-SET-24, TC-SET-25 |
+| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…114, TC-EPS-10, TC-UI-27, TC-SET-21, TC-SET-24, TC-SET-25 |
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
 
 ## 8. Result record

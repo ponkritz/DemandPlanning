@@ -24,7 +24,15 @@
 //   red) — each #rrggbb with a contrast of at least 4.5:1 for the slide text (deckText); a colour of the file that fails is
 //   left out with a note (colourNotes, never written) and the default used; only the validated, lower-case value ever
 //   reaches the file's styles.
+// - PIR-104 the title page (product owner, 29 Nov 2026): Org name, PI name and number (default "PI {PI}"), QMS, Author,
+//   Dept and Date (default "{date}"), each one line with the placeholders, an empty one left out of the slide. While none of
+//   them is in use (usesTitlePage: Org name, QMS, Author and Dept empty, PI name and Date empty or their defaults — every
+//   file written before) the title slide shows the Title and Subtitle as before. PIR-105: the footer text is the optional
+//   centre text of the footer (default empty; a footer text saved in the file stays shown).
+// - PIR-106, PIR-107 the order of the slide kinds and the hidden ones (piMeetingSlides.ts; meeting.slideOrder,
+//   meeting.hiddenSlides), read tolerantly.
 // Pure: nothing here touches the DOM, Git or the network.
+import { defaultSlideOrder, readSlides, sameOrder, type SlideKind } from './piMeetingSlides.ts'
 
 export type EpicOrder = 'id' | 'features'
 export type TitleTheme = 'light' | 'dark'
@@ -55,6 +63,18 @@ export interface MeetingSettings {
   teamNotes?: string[]
   // PIR-100: the colours of the file that were left out (the default used), and why. Never written.
   colourNotes?: string[]
+  // PIR-104: the title page — each one line with the placeholders; empty: left out of the slide.
+  orgName: string
+  piTitle: string
+  qms: string
+  author: string
+  dept: string
+  titleDate: string
+  // PIR-106: the slide kinds in the order the deck shows them (the Title first) and the hidden ones.
+  slideOrder: SlideKind[]
+  hiddenSlides: SlideKind[]
+  // PIR-107: why the file's slide order or hidden slides were not used. Never written.
+  slideNotes?: string[]
 }
 // PIR-86, PIR-96: a group — its name, an optional short name ("PLS") and its Epics (IDs; each Epic in one group only).
 export interface MeetingGroup { name: string; short: string; epics: number[] }
@@ -65,6 +85,9 @@ export const defaultLongRunning = 6
 export const maxLongRunning = 120
 export const defaultAccent = '#0b5394'
 export const maxTitle = 120, maxSubtitle = 200, maxFooter = 160, maxTeam = 60, maxStreams = 40, maxLongRunningEpics = 200
+// PIR-104: the length caps of the title-page fields (one constant each) and the defaults of PI name and Date.
+export const maxOrgName = 80, maxPiTitle = 80, maxQms = 120, maxAuthor = 80, maxDept = 80, maxTitleDate = 40
+export const defaultPiTitle = 'PI {PI}', defaultTitleDate = '{date}'
 // PIR-86, PIR-87: the groups' limits and the default Agenda sentence (product owner, 27 Nov 2026).
 export const maxGroups = 20, maxGroupName = 60, maxShortName = 12, maxGroupEpics = 50, maxAgenda = 200
 export const defaultAgenda = 'The following teams will present the Features they have been working on during PI {PI}'
@@ -76,10 +99,31 @@ export const deckText = '#1b2430'
 export const defaultLearningsColour = '#e8f5e9', defaultStrugglesColour = '#fdecea'
 export const defaultMeetingSettings = (): MeetingSettings => ({
   streams: [], longRunningMonthsDefault: defaultLongRunning, longRunningMonths: {}, epicOrder: 'id',
-  title: 'PI Review Meeting — PI {PI}', subtitle: 'Built {date}, {time} by {builtBy}', footer: 'PI Review Meeting — PI {PI} · built {date}, {time}', team: '',
+  title: 'PI Review Meeting — PI {PI}', subtitle: 'Built {date}, {time} by {builtBy}', footer: '', team: '',
   accent: defaultAccent, titleTheme: 'light', teams: [], general: { name: defaultGeneralName, epics: [] }, agenda: defaultAgenda,
   learningsColour: defaultLearningsColour, strugglesColour: defaultStrugglesColour,
+  orgName: '', piTitle: defaultPiTitle, qms: '', author: '', dept: '', titleDate: defaultTitleDate,
+  slideOrder: [...defaultSlideOrder], hiddenSlides: [],
 })
+// PIR-104: the title-page fields in the order the title slide shows them (Org name above the PI name).
+export const titlePageFields = [
+  { key: 'orgName', label: 'Org name', max: maxOrgName },
+  { key: 'piTitle', label: 'PI name and number', max: maxPiTitle },
+  { key: 'qms', label: 'QMS', max: maxQms },
+  { key: 'author', label: 'Author', max: maxAuthor },
+  { key: 'dept', label: 'Dept', max: maxDept },
+  { key: 'titleDate', label: 'Date', max: maxTitleDate },
+] as const
+export type TitlePageKey = typeof titlePageFields[number]['key']
+// PIR-104: the title page is in use when Org name, QMS, Author or Dept holds a text, or PI name and number or Date holds
+// a text other than its default; otherwise (every file written before, and a new setup until it is edited) the title
+// slide shows the Title and Subtitle as before.
+export function usesTitlePage(settings: Partial<Pick<MeetingSettings, TitlePageKey>> | undefined): boolean {
+  if (!settings) return false
+  const filled = (value: string | undefined) => Boolean(value?.trim())
+  return filled(settings.orgName) || filled(settings.qms) || filled(settings.author) || filled(settings.dept)
+    || (filled(settings.piTitle) && settings.piTitle!.trim() !== defaultPiTitle) || (filled(settings.titleDate) && settings.titleDate!.trim() !== defaultTitleDate)
+}
 // PIR-86: how a group is named on the Agenda slide and its divider: "Name (SHORT)" with a short name, else the name.
 export const groupLabel = (group: Pick<MeetingGroup, 'name' | 'short'>) => group.short ? `${group.name} (${group.short})` : group.name
 export const epicOrderLabel: Record<EpicOrder, string> = { id: 'Epic ID (ascending)', features: 'Number of Features (most first)' }
@@ -134,6 +178,7 @@ export function meetingSettingsProblems(settings: MeetingSettings): string[] {
   line('Title', settings.title, maxTitle, true)
   line('Subtitle', settings.subtitle, maxSubtitle)
   line('Footer text', settings.footer, maxFooter)
+  for (const field of titlePageFields) line(field.label, settings[field.key] ?? '', field.max)
   if (settings.team.length > maxTeam || /[\r\n{}]/.test(settings.team)) problems.push(`Team name: one line of at most ${maxTeam} characters, without { }.`)
   const colour = colourProblem(settings.accent, settings.titleTheme)
   if (colour) problems.push(colour)
@@ -234,6 +279,8 @@ export function readGeneral(value: unknown, groups: readonly MeetingGroup[]): { 
 }
 // PIR-90: the one line while entries of the file were left out (shown in the panel and the pop-up until saved again).
 export const groupNotesNote = (notes: readonly string[]) => `Not all of the groups saved in Git can be used — the meeting leaves out: ${notes.join(' ')} Save the groups to write only the ones shown.`
+// PIR-107: the one line while the file's slide order or hidden slides could not be used.
+export const slideNotesNote = (notes: readonly string[]) => `Not all of the slide setup saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the slides shown.`
 // PIR-100: the one line while a colour of the file was left out.
 export const colourNotesNote = (notes: readonly string[]) => `Not all of the discussion colours saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the colours shown.`
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
@@ -265,6 +312,8 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     return (found as string).trim().toLowerCase()
   }
   const learningsColour = colourOf('learningsColour', 'Learnings colour'), strugglesColour = colourOf('strugglesColour', 'Struggles colour')
+  // PIR-107: the slide order and the hidden slides — tolerant (unknown kinds left out, missing ones at their place).
+  const slides = readSlides(input.slideOrder, input.hiddenSlides)
   let agenda = base.agenda
   if (typeof input.agenda === 'string') {
     const problems = meetingSettingsProblems({ ...base, agenda: input.agenda.trim() })
@@ -279,6 +328,9 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     title: text('title'), subtitle: text('subtitle'), footer: text('footer'), team: text('team'),
     accent: text('accent').toLowerCase(), titleTheme: (input.titleTheme ?? base.titleTheme) as TitleTheme,
     teams, general, agenda, learningsColour, strugglesColour,
+    orgName: text('orgName'), piTitle: text('piTitle'), qms: text('qms'), author: text('author'), dept: text('dept'), titleDate: text('titleDate'),
+    slideOrder: slides.slideOrder, hiddenSlides: slides.hiddenSlides,
+    ...(slides.notes.length ? { slideNotes: slides.notes } : {}),
     ...(oldPiLimits ? { oldPiLimits: true } : {}),
     ...(notes.length ? { teamNotes: notes } : {}),
     ...(colourNotes.length ? { colourNotes } : {}),
@@ -294,6 +346,8 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   if (settings.longRunningMonthsDefault !== base.longRunningMonthsDefault) out.longRunningMonthsDefault = settings.longRunningMonthsDefault
   if (Object.keys(settings.longRunningMonths).length) out.longRunningMonths = Object.fromEntries(Object.entries(settings.longRunningMonths).sort((a, b) => Number(a[0]) - Number(b[0])))
   for (const key of ['epicOrder', 'title', 'subtitle', 'footer', 'team', 'accent', 'titleTheme'] as const) if (settings[key] !== base[key]) out[key] = settings[key]
+  // PIR-104: the title-page fields that differ from their defaults (an older settings object without them writes none).
+  for (const field of titlePageFields) { const value = settings[field.key]; if (value !== undefined && value !== base[field.key]) out[field.key] = value }
   // PIR-86, PIR-87: the groups in their order ("short" only when set); the Agenda sentence when it is not the default.
   if (settings.teams.length) out.teams = settings.teams.map((team) => ({ name: team.name, ...(team.short ? { short: team.short } : {}), epics: [...team.epics] }))
   // PIR-97: General / Misc — only what differs (its name, its Epics).
@@ -302,9 +356,12 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   if (settings.agenda !== base.agenda) out.agenda = settings.agenda
   // PIR-100: the discussion colours when they are not the defaults.
   for (const key of ['learningsColour', 'strugglesColour'] as const) if (settings[key] && settings[key] !== base[key]) out[key] = settings[key]
+  // PIR-106: the slide order when it is not the default, the hidden slides when there are any.
+  if (settings.slideOrder && !sameOrder(settings.slideOrder, base.slideOrder)) out.slideOrder = [...settings.slideOrder]
+  if (settings.hiddenSlides?.length) out.hiddenSlides = [...settings.hiddenSlides]
   return Object.keys(out).length ? out : undefined
 }
-export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
+export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && Boolean(a?.slideNotes?.length) === Boolean(b?.slideNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
 // N months of an Epic: its own value, else the default.
 export const longRunningOf = (settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>, epicId: number | undefined) => (epicId != null ? settings.longRunningMonths[String(epicId)] : undefined) ?? settings.longRunningMonthsDefault
 // PIR-85: the date N calendar months after a day (YYYY-MM-DD; the month's last day when it is shorter: 31 Aug + 6 → 28 Feb).
@@ -325,12 +382,13 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.streams.join('|') !== after.streams.join('|')) changes.push('release-based streams')
   if (before.longRunningMonthsDefault !== after.longRunningMonthsDefault || JSON.stringify(before.longRunningMonths) !== JSON.stringify(after.longRunningMonths) || Boolean(before.oldPiLimits) !== Boolean(after.oldPiLimits)) changes.push('long-running after (months)')
   if (before.epicOrder !== after.epicOrder) changes.push('Epic order')
-  if (before.title !== after.title || before.subtitle !== after.subtitle || before.team !== after.team) changes.push('title slide')
+  if (before.title !== after.title || before.subtitle !== after.subtitle || before.team !== after.team || titlePageFields.some((field) => (before[field.key] ?? '') !== (after[field.key] ?? ''))) changes.push('title slide')
   if (before.footer !== after.footer) changes.push('footer')
   if (before.accent !== after.accent || before.titleTheme !== after.titleTheme) changes.push('colours')
   if (JSON.stringify(before.teams) !== JSON.stringify(after.teams) || JSON.stringify(before.general) !== JSON.stringify(after.general) || Boolean(before.teamNotes?.length) !== Boolean(after.teamNotes?.length)) changes.push('groups')
   // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PO & Team mapping → Groups).
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
+  if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')
   return changes
 }
