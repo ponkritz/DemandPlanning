@@ -25,7 +25,8 @@ import { assigneeOf, comparePeople, displayName, lines, plural, text } from './p
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { isAdhocTask } from './workItemEdit.ts'
-import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
+import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
+import { defaultSlideOrder, shownKinds, type SlideKind } from './piMeetingSlides.ts'
 import type { StoryReview, TeamMember } from './piMeetingTeam.ts'
 import { movedLabel } from './piMeetingMoved.ts'
 import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGroupSlides, featureTitleCell, groupTiles, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, topicSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
@@ -86,16 +87,19 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
 }
 
 // ---- the slides ----
-export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'not-reviewed' | 'learnings' | 'struggles'
-export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string }
+export type { SlideKind } from './piMeetingSlides.ts'
+// PIR-104: titlePage — the title slide of the title-page fields: the Org name above the PI name (each left out when empty;
+// title is then what the overview and the slide's label name it).
+export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string; titlePage?: { org: string; name: string } }
 // PIR-41: the order of the slides — one list (product owner, 25 Nov 2026: Summary first, then the Features to discuss in
 // the meeting, then all other Features, then the Themes). PIR-51…PIR-57 (product owner, 26 Nov 2026): the executive slides
 // after the Summary and before Discuss during Meeting. PIR-86…PIR-89 (product owner, 27 Nov 2026): with presenting teams,
 // the Agenda after the Title, and the team sections ('team': each team's divider, then its Discuss during Meeting and
 // reviewed Features; then Other Features) after the executive slides, in place of the PI-wide Discuss and reviewed
 // slides. Without teams both are empty: the deck as before. PIR-96…PIR-98 (product owner, 29 Nov 2026): the teams are
-// Groups; with groups the Features per group slide right after the Agenda ('groups').
-export const slideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles']
+// Groups; with groups the Features per group slide right after the Agenda ('groups'). PIR-106 (29 Nov 2026): this is the
+// default order — the Meeting presentation setup may rearrange and hide the kinds (piMeetingSlides.ts).
+export const slideOrder: readonly SlideKind[] = defaultSlideOrder
 const isDiscuss = (feature: MeetingFeature) => feature.review?.reviewMode === 'Discuss during Meeting'
 const reviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status === 'reviewed')
 const notReviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status !== 'reviewed')
@@ -124,16 +128,26 @@ export function meetingValues(meeting: Meeting) {
   return { pi: meeting.pi, date: at < 0 ? meeting.builtAt : meeting.builtAt.slice(0, at), time: at < 0 ? '' : meeting.builtAt.slice(at + 2), builtBy: displayName(meeting.builtBy), team: (meeting.settings?.team || meeting.team || '').trim() }
 }
 const settingsOf = (meeting: Meeting) => meeting.settings ?? defaultMeetingSettings()
-// PIR-58: the title slide from the template — Title and Subtitle with the placeholders filled (then escaped).
-export const meetingSlideTitle = (meeting: Meeting) => fillPlaceholders(settingsOf(meeting).title, meetingValues(meeting)) || meetingTitle(meeting.pi)
+// PIR-104: a title-page field with the placeholders filled (plain text — escaped where it is written).
+export const titleField = (meeting: Meeting, key: 'orgName' | 'piTitle' | 'qms' | 'author' | 'dept' | 'titleDate') => fillPlaceholders(settingsOf(meeting)[key] ?? '', meetingValues(meeting))
+// PIR-58: the title slide from the template — Title and Subtitle with the placeholders filled (then escaped). PIR-104:
+// with the title page in use, the PI name and number (else the Org name, else the built-in title).
+export const meetingSlideTitle = (meeting: Meeting) => usesTitlePage(settingsOf(meeting)) ? titleField(meeting, 'piTitle') || titleField(meeting, 'orgName') || meetingTitle(meeting.pi) : fillPlaceholders(settingsOf(meeting).title, meetingValues(meeting)) || meetingTitle(meeting.pi)
+// PIR-105: the centre text of the footer (optional) and its right corner, the Org name (empty: nothing there).
 export const meetingFooter = (meeting: Meeting) => fillPlaceholders(settingsOf(meeting).footer, meetingValues(meeting))
+export const meetingFooterOrg = (meeting: Meeting) => titleField(meeting, 'orgName')
 // PIR-64: the title slide fits its canvas — the title at most 3 lines, the subtitle 2, each paragraph clamped (the full
-// text in a title).
+// text in a title). PIR-104: with the title page, the Org name (1 line) and the PI name (2 lines) in the header, then QMS
+// (2 lines), Author, Dept and Date (1 line each), each left out when empty.
 const titleSlide = (meeting: Meeting): Slide[] => {
   const unread = meeting.features.filter((feature) => feature.status === 'unread' || feature.status === 'error').length
-  const subtitle = fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting))
+  const page = usesTitlePage(settingsOf(meeting))
+  const subtitle = page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting))
   const clamped = (className: string, value: string, max: number, font: number) => { const need = wrapLines(value, contentWidth, font), shown = Math.min(max, need); return `<p class="${className}${className ? ' ' : ''}${clampClass(shown)}"${titleAttr(value, need > shown)}>${text(value)}</p>` }
-  return [{ kind: 'title', eyebrow: 'PI REVIEW', title: meetingSlideTitle(meeting), body: `${subtitle ? clamped('lead subtitle', subtitle, 2, 20) : ''}
+  const qms = page ? titleField(meeting, 'qms') : ''
+  const meta = page ? ([['Author', titleField(meeting, 'author')], ['Dept', titleField(meeting, 'dept')], ['Date', titleField(meeting, 'titleDate')]] as const).filter(([, value]) => value) : []
+  const metaHtml = meta.length ? `<dl class="title-meta">${meta.map(([label, value]) => `<div><dt>${label}</dt><dd class="${clampClass(1)}"${titleAttr(value, wrapLines(value, contentWidth - 120, 18) > 1)}>${text(value)}</dd></div>`).join('')}</dl>\n` : ''
+  return [{ kind: 'title', eyebrow: 'PI REVIEW', title: meetingSlideTitle(meeting), ...(page ? { titlePage: { org: titleField(meeting, 'orgName'), name: titleField(meeting, 'piTitle') } } : {}), body: `${subtitle ? clamped('lead subtitle', subtitle, 2, 20) : ''}${qms ? clamped('lead qms', qms, 2, 20) : ''}${metaHtml}
 ${clamped('', `A snapshot of the PI reviews at that moment: it does not update. Only the comments headed “Feature Review for ${meeting.pi}” and written on or after ${formatDate(meeting.start)} (when PI Review starts) count.`, 3, 15)}${unread ? clamped('warning', `${plural(unread, 'Discussion was', 'Discussions were')} not read when it was built: ${unread === 1 ? 'that Feature is' : 'those Features are'} listed as not reviewed.`, 2, 15) : ''}
 ${clamped('muted', 'Keys: → or Space next, ← back, Home first, End last, O the slide overview. Print: one 16:9 slide a page.', 2, 15)}` }]
 }
@@ -287,7 +301,7 @@ function sectionSlides(meeting: Meeting, section: GroupSection, at: number, tota
     // PIR-94: the moved Features count in their group's Features in the PI.
     tiles(groupTiles(meeting, features, moved)),
     tiles([
-      { label: 'Reviewed', value: String(counts.reviewed), detail: notReviewed ? `${notReviewed} not reviewed — in “Features not reviewed”` : features.length ? 'every Feature' : '' },
+      { label: 'Reviewed', value: String(counts.reviewed), detail: notReviewed ? `${notReviewed} not reviewed${shownKinds(meeting.settings).includes('not-reviewed') ? ' — in “Features not reviewed”' : ''}` : features.length ? 'every Feature' : '' },
       { label: 'Discuss during Meeting', value: String(counts.discuss), detail: counts.discuss ? 'one slide each, next' : '' },
       { label: 'Offline Review', value: String(counts.offline), detail: counts.noMode ? `${counts.noMode} not given` : '' },
     ]),
@@ -327,7 +341,8 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   team: teamSlides, discuss: withoutTeams(discussOf), reviewed: withoutTeams(reviewedOf),
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
 }
-export const meetingSlides = (meeting: Meeting): Slide[] => slideOrder.flatMap((kind) => slideMakers[kind](meeting))
+// PIR-106: the kinds in the setup's order, the hidden ones left out (the Title always first).
+export const meetingSlides = (meeting: Meeting): Slide[] => shownKinds(meeting.settings).flatMap((kind) => slideMakers[kind](meeting))
 
 // ---- the file ----
 // PIR-46: the navigation — ← / →, Space, Page Up / Down, Home / End, O (or the button) for the slide overview, Escape
@@ -409,7 +424,7 @@ body{margin:0;font:15px/21px system-ui,-apple-system,"Segoe UI",Roboto,Arial,san
 .js body{overflow:hidden;background:#2f3640}
 .js main{position:fixed;inset:0;overflow:hidden}
 .js .slide{display:none;margin:0}
-.js .slide.current{display:flex;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--scale,1));box-shadow:none}
+.js .slide.current{display:flex;position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% - 4vh)) scale(calc(var(--scale,1) * .92));box-shadow:none}
 .slide header{flex:none;margin:0 0 14px}
 .eyebrow{margin:0 0 4px;font-size:12px;line-height:16px;letter-spacing:.08em;font-weight:600;color:#56657a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 h1,h2{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -421,9 +436,18 @@ h3{margin:0 0 4px;font-size:13px;line-height:18px;text-transform:uppercase;lette
 h3 small{font-size:11px;text-transform:none;letter-spacing:0}
 .slide .body{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:${gap}px;overflow:hidden}
 .body>*{flex:none;margin:0}
-.slide footer{flex:none;display:flex;gap:24px;height:32px;margin-top:8px;padding-top:8px;border-top:1px solid #e3e7ec;font-size:12px;line-height:16px;color:#6b778a;white-space:nowrap;overflow:hidden}
-.footer-text{min-width:0;max-width:680px;overflow:hidden;text-overflow:ellipsis}
-.slide-number{flex:none}
+.slide footer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:24px;height:32px;margin-top:8px;padding-top:8px;border-top:1px solid #e3e7ec;font-size:12px;line-height:16px;color:#6b778a;white-space:nowrap;overflow:hidden}
+.slide footer>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.slide-number{text-align:left;font-variant-numeric:tabular-nums}
+.footer-text{text-align:center}
+.footer-org{text-align:right}
+.title-page h1{margin:12px 0 18px;max-height:104px;-webkit-line-clamp:2}
+.org{margin:72px 0 0;font-size:24px;line-height:32px;--lh:32px;font-weight:600;color:#3b4757}
+.qms{font-size:20px;--lh:28px;color:#3b4757}
+.title-meta{display:grid;gap:4px;margin:0}
+.title-meta div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:baseline}
+.title-meta dt{font-size:12px;line-height:16px;text-transform:uppercase;letter-spacing:.06em;color:#56657a}
+.title-meta dd{margin:0;font-size:18px;--lh:24px;color:#1b2430}
 .c{display:-webkit-box;-webkit-box-orient:vertical;box-sizing:content-box;overflow:hidden;overflow-wrap:anywhere;line-height:var(--lh);max-height:calc(var(--lh) * var(--n))}
 ${Array.from({ length: maxClamp }, (_, at) => `.l${at + 1}{--n:${at + 1};-webkit-line-clamp:${at + 1}}`).join('')}
 p{margin:0}
@@ -517,11 +541,17 @@ export async function buildMeetingHtml(meeting: Meeting): Promise<string> {
   const footer = meetingFooter(meeting)
   const [scriptHash, styleHash] = await Promise.all([sha256Base64(script), sha256Base64(style)])
   // PIR-64: the title clamped to the lines it was counted with (the full title in the header's title when cut).
-  const sections = slides.map((slide, at) => `<section class="slide slide-${slide.kind}${slide.kind === 'title' && dark ? ' dark' : ''}" id="slide-${at + 1}" aria-roledescription="slide" aria-label="${at + 1} of ${total}: ${text(slide.title)}">
-<header class="t${slide.kind === 'title' ? 3 : titleLines(slide.title)}"${titleAttr(slide.title, slide.kind === 'title' ? wrapLines(slide.title, contentWidth, 44) > 3 : titleCut(slide.title))}><p class="eyebrow">${text(slide.eyebrow)}</p>${slide.kind === 'title' ? `<h1>${text(slide.title)}</h1>` : `<h2>${text(slide.title)}</h2>`}</header>
+  // PIR-104: the title page — the Org name above the PI name (2 lines), each left out when empty.
+  const headOf = (slide: Slide) => slide.titlePage ? `<p class="eyebrow">${text(slide.eyebrow)}</p>${slide.titlePage.org ? `<p class="org ${clampClass(1)}"${titleAttr(slide.titlePage.org, wrapLines(slide.titlePage.org, contentWidth, 24) > 1)}>${text(slide.titlePage.org)}</p>` : ''}${slide.titlePage.name ? `<h1>${text(slide.titlePage.name)}</h1>` : ''}`
+    : `<p class="eyebrow">${text(slide.eyebrow)}</p>${slide.kind === 'title' ? `<h1>${text(slide.title)}</h1>` : `<h2>${text(slide.title)}</h2>`}`
+  const cutOf = (slide: Slide) => slide.titlePage ? wrapLines(slide.titlePage.name, contentWidth, 44) > 2 : slide.kind === 'title' ? wrapLines(slide.title, contentWidth, 44) > 3 : titleCut(slide.title)
+  // PIR-105: no footer on the title slide; on every other slide the slide number n / N at the left corner, the optional
+  // centre text and the Org name at the right corner (empty: nothing there).
+  const org = meetingFooterOrg(meeting)
+  const sections = slides.map((slide, at) => `<section class="slide slide-${slide.kind}${slide.titlePage ? ' title-page' : ''}${slide.kind === 'title' && dark ? ' dark' : ''}" id="slide-${at + 1}" aria-roledescription="slide" aria-label="${at + 1} of ${total}: ${text(slide.title)}">
+<header class="t${slide.kind === 'title' ? 3 : titleLines(slide.title)}"${titleAttr(slide.titlePage?.name ?? slide.title, cutOf(slide))}>${headOf(slide)}</header>
 <div class="body">${slide.body}</div>
-<footer><span class="footer-text">${text(footer)}</span><span class="slide-number">${at + 1} / ${total}</span></footer>
-</section>`).join('\n')
+${slide.kind === 'title' ? '' : `<footer><span class="slide-number">${at + 1} / ${total}</span><span class="footer-text">${text(footer)}</span><span class="footer-org">${text(org)}</span></footer>\n`}</section>`).join('\n')
   return `<!doctype html>
 <html lang="en">
 <head>

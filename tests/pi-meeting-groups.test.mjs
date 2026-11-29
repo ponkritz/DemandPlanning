@@ -112,7 +112,9 @@ test('PIR-98: the four counts per group — In the PI (moved too), Created durin
   const slide = slides[2], body = plain(slide.body)
   assert.equal(slide.title, 'Features per group')
   assert.equal(slide.eyebrow, 'FEATURES PER GROUP · 3 GROUPS')
-  assert.match(body, /^<div class="side-by-side"><figure class="chart chart-frame"><svg[^>]*aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">[\s\S]*<\/figure><div class="side-table"><table class="t"/)
+  // PIR-108, PIR-109: the KPI cards (the totals) first, then the chart without a frame beside the table.
+  assert.match(body, /^<dl class="tiles n4"><div class="tile"><dt>In the PI<\/dt><dd><strong>9<\/strong>[\s\S]*<dt>Created during the PI<\/dt><dd><strong>3<\/strong>[\s\S]*<dt>Closed<\/dt><dd><strong>2<\/strong>[\s\S]*<dt>Carried forward<\/dt><dd><strong>3<\/strong>[\s\S]*<\/dl>\n<div class="side-by-side"><div class="side-chart"><figure class="chart"><svg[^>]*aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">[\s\S]*<\/figure><\/div><div class="side-table"><table class="t"/)
+  assert.doesNotMatch(body, /chart-frame/)
   for (const name of ['In the PI', 'Created during the PI', 'Closed', 'Carried forward', 'Number of Features']) assert.ok(body.includes(`>${name}</text>`), name)
   assert.deepEqual([...body.matchAll(/<tr><td>([^<]*)<\/td>((?:<td class="num"[^>]*>[^<]*<\/td>){4})<\/tr>/g)].map((found) => `${found[1]}: ${[...found[2].matchAll(/>([^<]*)<\/td>/g)].map((cell) => cell[1]).join(' ')}`), ['Platform Services (PLS): 3 2 2 2', 'Quality Tools (QTL): 3 1 0 1', 'General / Misc: 3 0 0 0'])
   assert.match(body, /<tfoot><tr><th scope="row">All groups<\/th><td class="num">9<\/td><td class="num">3<\/td><td class="num">2<\/td><td class="num">3<\/td><\/tr><\/tfoot>/)

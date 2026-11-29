@@ -150,7 +150,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await dialog.getByText('Fix the problems above first.').waitFor()
   await dialog.getByLabel('Accent colour', { exact: true }).fill('#1b5e20')
   await until(async () => (await dialog.locator('.notice').count()) === 0, 'the contrast notice to go')
-  await dialog.getByRole('img', { name: 'Title slide preview' }).getByText('Confidential · Quality · PI 26.4').waitFor()
+  await dialog.getByRole('img', { name: 'Footer preview' }).getByText('Confidential · Quality · PI 26.4').waitFor()
   await shot(dialog, 'pi-exec-6-settings-editor')
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'hidden' })
@@ -178,9 +178,10 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
     'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features',
   ])
   assert.equal(titles[15], '#201 Lab rig upgrade', 'then Discuss during Meeting')
-  // The title slide: dark, the accent colour; the footer text and n / N on every slide.
+  // The title slide: dark, the accent colour, no footer (PIR-105); the footer text and n / N on every other slide.
   assert.match(await current(file).getAttribute('class'), /slide-title dark/)
-  for (let at = 0; at < total; at += 1) {
+  assert.equal(await file.locator('.slide').first().locator('footer').count(), 0)
+  for (let at = 1; at < total; at += 1) {
     const footer = file.locator('.slide').nth(at).locator('footer')
     assert.equal(await text(footer.locator('.footer-text')), 'Confidential · Quality · PI 2026.4')
     assert.equal(await text(footer.locator('.slide-number')), `${at + 1} / ${total}`)
@@ -489,6 +490,8 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
   const editor = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
   assert.equal(await editor.getByLabel('Learnings colour', { exact: true }).inputValue(), '#e8f5e9')
+  // PIR-125 (TC-PIR-135): the three colours are colour pickers, not typed #rrggbb.
+  for (const name of ['Accent colour', 'Learnings colour', 'Struggles colour']) assert.equal(await editor.getByLabel(name, { exact: true }).getAttribute('type'), 'color')
   await editor.getByLabel('Struggles colour', { exact: true }).fill('#8b0000')
   await editor.locator('.notice', { hasText: /Struggles colour #8b0000: the slide text \(#1b2430\) on it has a contrast of 1\.\d\d:1, below the 4\.5:1 of WCAG AA/ }).waitFor()
   await editor.getByRole('button', { name: 'Save to Git' }).click()
@@ -520,7 +523,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await go('Features per group')
   assert.deepEqual((await current(file).locator('.side-table tbody tr').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ').trim()), ['Quality Tools (QTL) 2 0 1 1', 'Platform Services (PLS) 3 0 0 1', 'General / Misc 2 1 0 0'])
   assert.equal(await text(current(file).locator('.side-table tfoot tr')), 'All groups 7 1 1 2')
-  const [chart, sheet] = await Promise.all([current(file).locator('figure.chart-frame').boundingBox(), current(file).locator('.side-table').boundingBox()])
+  const [chart, sheet] = await Promise.all([current(file).locator('.side-chart').boundingBox(), current(file).locator('.side-table').boundingBox()])
   assert.ok(chart.x + chart.width <= sheet.x, 'the chart left of the table')
   assert.equal(await fits(), true)
   await shot(file, 'pi-groups-3-features-per-group')
@@ -549,6 +552,129 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.equal(await text(current(file).locator('tr.group')), 'Rita Gomez · 2 points')
   assert.match(await text(current(file).locator('tr.tone-learnings')), /#201 Lab rig upgrade Learning Calibrate first Ken Ito/)
   await shot(file, 'pi-groups-6-topics')
+  assert.deepEqual(requests, [], 'no request leaves the file')
+  assert.deepEqual(problems, [])
+  await close()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-104…PIR-109 (TC-PIR-114 UAT): the deck's layout. Git holds two groups (Quality Tools: Tools #100, Platform Services:
+// Audits #110). The Scrum Master fills in the title page (a synthetic organisation), keeps the Date default, moves
+// Learnings above Features not reviewed, hides Repeat carry-overs (the Title row cannot be moved or hidden, and says why)
+// and saves to Git; the meeting then shows the title page without a footer, the slide number left and the Org name right
+// on every other slide, the new order without the hidden kind, and every analytics slide with its KPI cards first and its
+// chart left of its table, inside the 16:9 slide.
+test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slides (one moved, one hidden) and conducts the meeting — the title page, n / N left and the Org name right, the analytics slides with KPI cards and chart beside table inside 16:9', async () => {
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n`, 'custom-streams.json': serializeCustomStreams([{ name: 'Platform', rule: 'dp', fuzzy: false, epics: [100] }]) } })
+  const { page, context, errors } = await open(gh)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+
+  await navigate(page, 'Feature & PI setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  if (await tab.count()) await tab.click()
+  const panel = page.locator('article.pir-meeting-setup')
+  await panel.getByText('The default order; every slide shown').waitFor()
+  await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
+  // The title page: the PI name and the Date start with their defaults; while unused the Title and Subtitle are shown.
+  assert.equal(await dialog.getByLabel('PI name and number', { exact: true }).inputValue(), 'PI {PI}')
+  assert.equal(await dialog.getByLabel('Date', { exact: true }).inputValue(), '{date}')
+  await dialog.getByText('the title slide shows the Title and Subtitle below.', { exact: false }).waitFor()
+  await dialog.getByLabel('Org name', { exact: true }).fill('Example Quality Org')
+  await dialog.getByLabel('PI name and number', { exact: true }).fill('PI {PI} Review')
+  await dialog.getByLabel('QMS', { exact: true }).fill('QMS-0042 rev. 3')
+  await dialog.getByLabel('Author', { exact: true }).fill('{builtBy}')
+  await dialog.getByLabel('Dept', { exact: true }).fill('Quality Engineering')
+  await dialog.getByText('In use: the Title and Subtitle below are not shown.', { exact: false }).waitFor()
+  const preview = dialog.getByRole('img', { name: 'Title slide preview' })
+  await preview.getByText('Example Quality Org').waitFor()
+  await preview.getByText('PI 26.4 Review').waitFor()
+  await preview.getByText('Dept: Quality Engineering').waitFor()
+  const footerPreview = dialog.getByRole('img', { name: 'Footer preview' })
+  assert.deepEqual(await footerPreview.locator('.pir-preview-footer > span').allInnerTexts(), ['2 / 24', '', 'Example Quality Org'])
+  await dialog.getByRole('checkbox', { name: 'Platform' }).check()
+  // The Slides list: one row per kind; the Title fixed, with the reason.
+  const slides = dialog.getByRole('table', { name: 'Slides' })
+  const names = async () => (await slides.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((name) => name.split(/\n| · /)[0])
+  assert.deepEqual((await names()).slice(0, 4), ['Title', 'Agenda', 'Features per group', 'Summary'])
+  assert.equal(await slides.getByRole('button', { name: 'Move Title up' }).isDisabled(), true)
+  assert.equal(await slides.getByRole('button', { name: 'Move Title down' }).isDisabled(), true)
+  assert.equal(await slides.getByRole('button', { name: 'Move Agenda up' }).isDisabled(), true, 'nothing above the Title')
+  assert.equal(await slides.getByRole('checkbox', { name: 'Show Title' }).isDisabled(), true)
+  await slides.getByText('always first and shown').waitFor()
+  await slides.getByRole('button', { name: 'Move Learnings up' }).click()
+  await until(async () => { const list = await names(); return list.indexOf('Learnings') === list.indexOf('Features not reviewed') - 1 }, 'Learnings above Features not reviewed')
+  await slides.getByRole('checkbox', { name: 'Show Repeat carry-overs' }).uncheck()
+  await slides.scrollIntoViewIfNeeded()
+  await shot(dialog, 'pi-layout-3-slides-setup')
+  await dialog.getByRole('button', { name: 'Save to Git' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await until(() => /"orgName": "Example Quality Org"/.test(gh.read('pi-review-form.json') ?? ''), 'the title page in Git')
+  const saved = JSON.parse(gh.read('pi-review-form.json')).meeting
+  assert.deepEqual({ orgName: saved.orgName, piTitle: saved.piTitle, qms: saved.qms, author: saved.author, dept: saved.dept, titleDate: saved.titleDate, hiddenSlides: saved.hiddenSlides }, { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', qms: 'QMS-0042 rev. 3', author: '{builtBy}', dept: 'Quality Engineering', titleDate: undefined, hiddenSlides: ['repeat'] })
+  assert.equal(saved.slideOrder.indexOf('learnings'), saved.slideOrder.indexOf('not-reviewed') - 1)
+  await panel.getByText(/; hidden: Repeat carry-overs$/).waitFor()
+  await shot(panel, 'pi-layout-7-settings-panel')
+
+  // Conduct the meeting.
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const html = readFileSync(await download.path(), 'utf8')
+  assert.doesNotMatch(html, /@example\.com|https?:/)
+  const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push((await file.locator('.slide').nth(at).getAttribute('aria-label')).replace(/^\d+ of \d+: /, ''))
+  assert.equal(titles[0], 'PI 2026.4 Review')
+  assert.ok(!titles.includes('Repeat carry-overs'), 'the hidden kind is left out')
+  assert.equal(titles.indexOf('Learnings'), titles.indexOf('Features not reviewed') - 1, 'the new order')
+  const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
+  // The title page: Org name, PI name and number, QMS, Author, Dept, Date — in that order; no footer.
+  const title = current(file)
+  assert.match(await title.getAttribute('class'), /slide-title title-page/)
+  assert.equal(await text(title.locator('p.org')), 'Example Quality Org')
+  assert.equal(await text(title.locator('h1')), 'PI 2026.4 Review')
+  assert.equal(await text(title.locator('p.qms')), 'QMS-0042 rev. 3')
+  assert.deepEqual(await title.locator('dl.title-meta dt').allTextContents(), ['Author', 'Dept', 'Date'])
+  const meta = await title.locator('dl.title-meta dd').allTextContents()
+  assert.deepEqual(meta.slice(0, 2), ['Rita Gomez', 'Quality Engineering'])
+  assert.match(meta[2], /^\d{1,2} [A-Z][a-z]{2} \d{4}$/, 'the build’s date')
+  const tops = await Promise.all(['p.org', 'h1', 'p.qms', 'dl.title-meta'].map(async (selector) => (await title.locator(selector).boundingBox()).y))
+  assert.deepEqual([...tops].sort((a, b) => a - b), tops, 'top to bottom in the order of the fields')
+  assert.equal(await title.locator('footer').count(), 0)
+  assert.equal(await fits(), true)
+  await shot(file, 'pi-layout-1-title-slide')
+  const go = async (name) => { const at = titles.indexOf(name); assert.ok(at >= 0, name); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  // The footer: n / N at the left corner, the Org name at the right corner; the controls below the slide, never over it.
+  await go('Summary')
+  const footer = current(file).locator('footer')
+  assert.equal(await text(footer.locator('.slide-number')), `${titles.indexOf('Summary') + 1} / ${total}`)
+  assert.equal(await text(footer.locator('.footer-org')), 'Example Quality Org')
+  const [slideBox, numberBox, orgText, controls] = await Promise.all([current(file).boundingBox(), footer.locator('.slide-number').boundingBox(), footer.locator('.footer-org').evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node); const box = range.getBoundingClientRect(); return { x: box.x, width: box.width } }), file.locator('.controls').boundingBox()])
+  assert.ok(numberBox.x - slideBox.x < 60, 'the number at the left corner')
+  assert.ok(slideBox.x + slideBox.width - (orgText.x + orgText.width) < 60, 'the Org name at the right corner')
+  assert.ok(controls.y >= slideBox.y + slideBox.height, 'the controls below the slide, not over the footer')
+  await shot(footer, 'pi-layout-2-footer')
+  // Every analytics slide: the KPI cards first, then (with a chart) the chart left of the table; inside the 16:9 slide.
+  for (const name of ['Features per group', 'Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)']) {
+    await go(name)
+    assert.equal(await current(file).locator('.body > :first-child').evaluate((node) => node.matches('dl.tiles')), true, `${name}: KPI cards first`)
+    const pair = current(file).locator('.side-by-side')
+    if (await pair.count()) {
+      const [chart, sheet] = await Promise.all([pair.first().locator('.side-chart').boundingBox(), pair.first().locator('.side-table').boundingBox()])
+      assert.ok(chart.x + chart.width <= sheet.x, `${name}: the chart left of the table`)
+    }
+    assert.equal(await current(file).locator('.chart-frame').count(), 0, `${name}: no frame`)
+    assert.equal(await fits(), true, `${name}: inside the 16:9 slide`)
+    if (name === 'Executive summary') await shot(file, 'pi-layout-4-executive-summary')
+    if (name === 'Hours per Epic') await shot(file, 'pi-layout-5-hours')
+    if (name === 'Features per group') await shot(file, 'pi-layout-6-features-per-group')
+  }
+  assert.match(await text(current(file).locator('.tiles')), /Peak 220 h .*Spikes 1/)
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
   await close()

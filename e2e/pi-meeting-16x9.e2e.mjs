@@ -110,8 +110,10 @@ test('TC-PIR-64: every slide is a 16:9 page — at two window sizes nothing leav
       const where = `slide ${at + 1} "${found.title}" at ${viewport.width}×${viewport.height}`
       assert.ok(Math.abs(found.width / found.height / (16 / 9) - 1) <= 0.005, `${where}: ${found.width}×${found.height} is not 16:9`)
       assert.ok(found.left >= -0.5 && found.top >= -0.5 && found.right <= found.window[0] + 0.5 && found.bottom <= found.window[1] + 0.5, `${where}: the slide is not inside the window`)
-      assert.ok(Math.abs(found.left + found.right - found.window[0]) <= 1 && Math.abs(found.top + found.bottom - found.window[1]) <= 1, `${where}: the slide is not centred`)
-      assert.ok(Math.abs(found.width - found.window[0]) <= 1 || Math.abs(found.height - found.window[1]) <= 1, `${where}: the slide does not fill the window (letterboxed)`)
+      // PIR-105: centred across, raised by 4 % of the window's height and at 92 % of the fit, so the presenting controls
+      // have their own band below the slide.
+      assert.ok(Math.abs(found.left + found.right - found.window[0]) <= 1 && Math.abs(found.top + found.bottom - 0.92 * found.window[1]) <= 1, `${where}: the slide is not centred across and raised by 4 vh`)
+      assert.ok(Math.abs(found.width - 0.92 * found.window[0]) <= 1 || Math.abs(found.height - 0.92 * found.window[1]) <= 1, `${where}: the slide is not 92 % of the window's fit (letterboxed)`)
       assert.deepEqual(found.out, [], `${where}: outside the slide`)
       assert.deepEqual(found.scroll, [0, 0, 0, 0], `${where}: the slide or its body overflows`)
       seen.push(found.layout)

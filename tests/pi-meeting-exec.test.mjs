@@ -283,10 +283,11 @@ test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the te
   const tags = html.match(/<[a-z][^<>]*>/gi).map((tag) => tag.replace(/"[^"]*"/g, '""'))
   assert.deepEqual(tags.filter((tag) => /^<(?:img|iframe|object|embed|link|form|base|a)\b|\son[a-z]+=|\s(?:src|href|action|style)=/i.test(tag)), [], 'no markup from the data, no inline style or event attribute')
   const slides = slidesOf(meeting), total = slides.length
-  const footers = [...html.matchAll(/<footer><span class="footer-text">([^<]*)<\/span><span class="slide-number">(\d+) \/ (\d+)<\/span><\/footer>/g)]
-  assert.equal(footers.length, total)
-  assert.deepEqual(footers.map((found) => found[1])[0], 'Confidential · &lt;b&gt;Q&amp;A&lt;/b&gt; · PI 26.4')
-  assert.deepEqual(footers.map((found) => `${found[2]}/${found[3]}`), slides.map((_, at) => `${at + 1}/${total}`))
+  // PIR-105: the footer on every slide but the title slide — the number at the left, the centre text, the Org name right.
+  const footers = [...html.matchAll(/<footer><span class="slide-number">(\d+) \/ (\d+)<\/span><span class="footer-text">([^<]*)<\/span><span class="footer-org">([^<]*)<\/span><\/footer>/g)]
+  assert.equal(footers.length, total - 1)
+  assert.deepEqual(footers.map((found) => found[3])[0], 'Confidential · &lt;b&gt;Q&amp;A&lt;/b&gt; · PI 26.4')
+  assert.deepEqual(footers.map((found) => `${found[1]}/${found[2]}`), slides.slice(1).map((_, at) => `${at + 2}/${total}`))
   assert.match(html, /<section class="slide slide-title dark"/)
   assert.match(html, /\.slide-title\.dark\{background:#1b5e20;color:#fff\}/)
   assert.doesNotMatch(html, /#0b5394/, 'the accent colour replaces the built-in blue')
@@ -303,4 +304,80 @@ test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the te
   // Without the executive figures every new slide says why, never a number.
   const bare = slidesOf({ ...meetingOf(), exec: undefined })
   for (const kind of ['pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running']) assert.match(bare.find((slide) => slide.kind === kind).body, /class="missing"><strong>—<\/strong> <span>Not worked out/, kind)
+})
+
+// PIR-108, PIR-109 (TC-PIR-112): the analytics slides got KPI cards and their chart beside their table — a layout change
+// only. The figures of every table (body and totals rows, all "(n of N)" parts in order) and of the KPI cards that were
+// there before are exactly those of the build before the change (recorded from it on this dataset).
+const figuresOf = (slides, kind) => {
+  const bodies = slides.filter((slide) => slide.kind === kind).map((slide) => plain(slide.body))
+  const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const rows = bodies.flatMap((body) => [...body.matchAll(/<tr(?: class="[^"]*")?>([\s\S]*?)<\/tr>/g)].filter((row) => !/<th scope="col"/.test(row[1])).map((row) => [...row[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((cell) => strip(cell[1])).join(' | ')))
+  const cards = bodies.flatMap((body) => [...body.matchAll(/<div class="tile"><dt>([\s\S]*?)<\/dt><dd><strong>([\s\S]*?)<\/strong>/g)].map((found) => `${found[1]}: ${found[2]}`))
+  const values = bodies.flatMap((body) => [...body.matchAll(/<text[^>]*class="value(?: small)?">([^<]*)</g)].map((found) => found[1]))
+  return { rows, cards, values }
+}
+const analytics = ['executive', 'completion', 'pi-trend', 'releases', 'hours', 'utilization', 'trends']
+const before = {
+  executive: {
+    rows: ["Tools | #100 | 4 | 1 | 2 | 2", "Audits | #110 | 5 | 1 | 0 | 0", "All Epics |  | 9 | 2 | 2 | 2"],
+    cards: ["Features in the PI: 9", "Closed in the PI: 2", "Carried forward: 2", "Ad-hoc Features covered: 2"],
+    values: ["4", "5"],
+  },
+  completion: {
+    rows: ["Tools | 4 | 3 | 75 % | 1", "Audits | 5 | 1 | 20 % | 4"],
+    cards: ["Reviewed: 44.4 %", "Not reviewed: 5"],
+    values: ["75 %", "20 %"],
+  },
+  "pi-trend": {
+    rows: ["Features closed in the PI | 1 | 2 | ▲ 1 spike", "Carried forward | 1 | 2 | ▲ 1 spike 1 Discussion was not read: counted as not carried forward.", "Ad-hoc Features | 1 | 2 | ▲ 1 spike", "Actual hours | — | 300 h | No Time Writing data for Jun 2026, Jul 2026, Aug 2026."],
+    cards: [],
+    values: [],
+  },
+  releases: {
+    rows: ["DP | 2 | Major 1 · MLD 1", "IOCC | — No Release Details data: not fetched yet. | —"],
+    cards: ["Releases in the PI: 2", "Streams: 2"],
+    values: ["2"],
+  },
+  hours: {
+    rows: ["Tools | #100 | 240 h | 80 %", "Audits | #110 | 60 h | 20 %", "All Epics |  | 300 h | 100 %"],
+    cards: ["Actual hours: 300 h", "Epics: 2"],
+    values: ["240 h · 80 %", "60 h · 20 %"],
+  },
+  utilization: {
+    rows: ["Sep 2026 | 60 h | 176 h | 34.1 %", "Oct 2026 | 60 h | 176 h | 34.1 %", "Nov 2026 | 180 h | 336 h | 53.6 %"],
+    cards: ["Team utilization: 43.6 %", "People: 2"],
+    values: ["34.1 %", "34.1 %", "53.6 %"],
+  },
+  trends: {
+    rows: ["Nov 2026 | 180 h | Tools 160 h, Audits 20 h", "Sprint 2 | 1 | Tools 1"],
+    cards: [],
+    values: ["Peak 180 h", "Peak 1", "Peak 1"],
+  },
+}
+test('PIR-108, PIR-109: the analytics figures are those of before — every table row and every earlier KPI card unchanged; the new KPI cards are the slide’s own numbers (TC-PIR-112)', async () => {
+  const slides = meetingSlides(meetingOf())
+  const now = Object.fromEntries(analytics.map((kind) => [kind, figuresOf(slides, kind)]))
+  if (process.env.PIR_FIGURES) { (await import('node:fs')).writeFileSync(process.env.PIR_FIGURES, JSON.stringify(now)); return }
+  for (const kind of analytics) {
+    assert.deepEqual(now[kind].rows, before[kind].rows, `${kind}: the table figures`)
+    for (const card of before[kind].cards) assert.ok(now[kind].cards.includes(card), `${kind}: ${card}`)
+    // The values at the bars' ends; Releases now also draws the stream without data ("—", no bar) beside its table row.
+    assert.deepEqual(kind === 'releases' ? now[kind].values.filter((value) => value !== '—') : now[kind].values, before[kind].values, `${kind}: the chart values`)
+  }
+  // The new KPI cards are the slide's own numbers: PI-over-PI the current PI's column, Trends the rule's average and peak.
+  assert.deepEqual(now['pi-trend'].cards, ['Features closed in the PI: 2', 'Carried forward: 2', 'Ad-hoc Features: 2', 'Actual hours: 300 h'])
+  assert.deepEqual(now['pi-trend'].rows.map((row) => row.split(' | ')[2]), now['pi-trend'].cards.map((card) => card.split(': ')[1]))
+  const trend = slides.find((slide) => slide.kind === 'trends')
+  assert.match(plain(trend.body), /average 100 h; spike above 150 h\)\. Peak: Nov 2026, 180 h\./)
+  assert.deepEqual(now.trends.cards.slice(0, 3), ['Average: 100 h', 'Peak: 180 h', 'Spikes: 1'])
+  // Every analytics slide: KPI cards first, then the chart left of the table (side by side); no chart frame.
+  for (const kind of ['executive', 'completion', 'releases', 'hours', 'utilization', 'trends']) {
+    const body = plain(slides.find((slide) => slide.kind === kind).body)
+    assert.match(body, /^<dl class="tiles n\d">/, kind)
+    assert.match(body, /<div class="side-by-side"><div class="side-chart"><figure class="chart"><svg[^>]*width="580"[\s\S]*<\/figure><\/div><div class="side-table">(?:<table class="t|<p class="muted)/, kind)
+  }
+  assert.match(plain(slides.find((slide) => slide.kind === 'pi-trend').body), /^<dl class="tiles n4">[\s\S]*<\/dl>\n<table class="t"/)
+  for (const [kind, axis] of [['executive', 'Number of Features'], ['completion', 'Features reviewed (%)'], ['releases', 'Number of releases'], ['hours', 'Actual hours'], ['utilization', 'Utilization (%)']]) assert.ok(slides.find((slide) => slide.kind === kind).body.includes(`class="label">${axis}</text>`), `${kind}: the axis name`)
+  assert.doesNotMatch(slides.map((slide) => slide.body).join(''), /chart-frame/)
 })

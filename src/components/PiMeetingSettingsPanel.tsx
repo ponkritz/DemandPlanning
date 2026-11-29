@@ -4,7 +4,8 @@ import { ReleaseSettingsContext } from '../useStreamEpics'
 import { allStreams } from '../streams'
 import { meetingStreamEpics } from '../piMeetingSources'
 import { MultiSelect } from './MultiSelect'
-import { colourNotesNote, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitleTheme } from '../piMeetingSettings'
+import { colourNotesNote, defaultAccent, defaultLearningsColour, defaultStrugglesColour, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, defaultPiTitle, defaultTitleDate, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, slideNotesNote, titlePageFields, usesTitlePage, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitlePageKey, type TitleTheme } from '../piMeetingSettings'
+import { completeHidden, completeOrder, defaultSlideOrder, moveKind, sameOrder, slideKindLabel, slideKindNote, type SlideKind } from '../piMeetingSlides'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
 
@@ -20,12 +21,37 @@ import type { AzureWorkItem } from '../domain'
 // name and the Epics ticked for it) and ＋ Add group… (a pop-up: name, short name, Epics — an Epic of another group
 // cannot be ticked, with why). Entries of the file left out show a note there. The Meeting presentation keeps a one-line
 // link to it and the Agenda sentence (in Edit meeting presentation…).
+// PIR-125: the colours are chosen with the browser's colour picker (an <input type="color">, always #rrggbb);
+// a colour from the file that is not #rrggbb opens the picker on the default.
+const pickable = (value: string, fallback: string) => /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback
 // PIR-100: the discussion colours (Learnings, Struggles) in Edit meeting presentation…, refused below 4.5:1 with the
 // slide text, with the reason.
+// PIR-104…PIR-107: the title page (Org name, PI name and number, QMS, Author, Dept, Date — the Title and Subtitle while
+// they are empty), the footer (n / N left, the optional centre text, the Org name right) and the Slides list (↑ ↓ to
+// reorder a slide kind — the accepted exception of the groups editor —, Show per kind; the Title fixed with the reason).
 const example = { pi: 'PI 26.4', date: '26 Nov 2026', time: '14:30 CET', builtBy: 'Rita Gomez', team: '' }
+
+// PIR-104: the help under each title-page field.
+const titleHelp: Partial<Record<TitlePageKey, string>> = {
+  orgName: 'Above the PI name; also at the right corner of every footer. E.g. “Quality Engineering Org”.',
+  piTitle: `The title of the slide; default “${defaultPiTitle}”.`,
+  qms: 'One line, e.g. a document number of the quality system.',
+  titleDate: `Default “${defaultTitleDate}” (the build’s date).`,
+}
 
 const useEpicTitle = (items: AzureWorkItem[]) => useMemo(() => { const titles = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])); return (id: number) => titles.get(id) ? `${titles.get(id)} (#${id})` : `Epic #${id}` }, [items])
 const saver = (store: PiFormStore, by: string) => async (next: MeetingSettings, changes: string[]) => { await store.save({ ...store.setup, meeting: next, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review Meeting presentation: ${changes.join(', ')}`) }
+
+// PIR-104: the title slide as the summary and the preview name it — the title-page fields filled (empty ones left out),
+// else the Title and Subtitle.
+const titlePageText = (settings: Pick<MeetingSettings, TitlePageKey>, values: typeof example) => titlePageFields.map((field) => fillPlaceholders(settings[field.key] ?? '', values)).filter(Boolean).join(' · ')
+const titleSummary = (settings: MeetingSettings) => usesTitlePage(settings) ? titlePageText(settings, example) : `${fillPlaceholders(settings.title, example)}${settings.subtitle ? ` · ${fillPlaceholders(settings.subtitle, example)}` : ''}`
+// PIR-106: the slides as the summary names them.
+function slidesSummary(settings: MeetingSettings) {
+  const order = completeOrder(settings.slideOrder ?? defaultSlideOrder), hidden = completeHidden(settings.hiddenSlides ?? [])
+  const shape = sameOrder(order, defaultSlideOrder) ? 'The default order' : `Own order: ${order.filter((kind) => !hidden.includes(kind)).map((kind) => slideKindLabel[kind]).join(', ')}`
+  return `${shape}${hidden.length ? `; hidden: ${hidden.map((kind) => slideKindLabel[kind]).join(', ')}` : '; every slide shown'}`
+}
 
 // SET-39: onOpenGroups — the link "Groups: PO & Team mapping →" (Admin → PO & Team mapping → Groups).
 export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGroups }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void }) {
@@ -41,12 +67,14 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
   </>}>
     {settings.oldPiLimits && <Notice tone="warning">{oldPiLimitsNote}</Notice>}
     {settings.colourNotes?.length ? <Notice tone="warning">{colourNotesNote(settings.colourNotes)}</Notice> : null}
+    {settings.slideNotes?.length ? <Notice tone="warning">{slideNotesNote(settings.slideNotes)}</Notice> : null}
     <SettingsSummary rows={[
       ['Release-based streams', settings.streams.length ? settings.streams.join(', ') : 'None ticked (the Releases slide says “No release-based streams chosen”)'],
       ['Long-running after (months)', `${monthsLabel(settings.longRunningMonthsDefault)} by default${own.length ? `; ${own.map(([epic, count]) => `${epicTitle(Number(epic))}: ${monthsLabel(count)}`).join('; ')}` : ''}`],
       ['Order Epics by', epicOrderLabel[settings.epicOrder]],
-      ['Title slide', `${fillPlaceholders(settings.title, example)}${settings.subtitle ? ` · ${fillPlaceholders(settings.subtitle, example)}` : ''} (${settings.titleTheme})`],
-      ['Footer', `${fillPlaceholders(settings.footer, example) || '(none)'} · n / N`],
+      ['Title slide', `${titleSummary(settings)} (${settings.titleTheme})`],
+      ['Footer', `n / N (left) · ${fillPlaceholders(settings.footer, example) || 'no centre text'} · ${fillPlaceholders(settings.orgName ?? '', example) || 'no Org name'} (right); not on the title slide`],
+      ['Slides', slidesSummary(settings)],
       ['Accent colour', <span key="accent" className="pir-accent"><span className="pir-swatch" aria-hidden="true" style={{ background: settings.accent }} />{settings.accent}</span>],
       ['Discussion colours', <span key="tones" className="pir-accent"><span className="pir-swatch" aria-hidden="true" style={{ background: settings.learningsColour }} />Learnings {settings.learningsColour} · <span className="pir-swatch" aria-hidden="true" style={{ background: settings.strugglesColour }} />Struggles {settings.strugglesColour}</span>],
       ['Team name', settings.team || '(the Azure DevOps project)'],
@@ -91,7 +119,8 @@ const generalSummary = (general: GeneralGroup) => `${general.name} (${general.ep
 function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSave, onClose }: { settings: MeetingSettings; blocked: string; streamEpics: (streams: string[]) => Record<string, number[]>; epicTitle: (id: number) => string; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
   // PIR-85: the PI-based limits of an older file are dropped at this save (the note says so), so it can be saved as is.
   // PIR-90: so are the groups that could not be used; PIR-100: and the colours of the file that could not be used.
-  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, colourNotes: _colours, ...rest } = settings; return rest })
+  // PIR-107: so are the slide order and the hidden slides of the file that could not be used (the default is shown).
+  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, colourNotes: _colours, slideNotes: _slides, ...rest } = settings; return { ...rest, slideOrder: completeOrder(rest.slideOrder ?? defaultSlideOrder), hiddenSlides: completeHidden(rest.hiddenSlides ?? []) } })
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [failure, setFailure] = useState('')
@@ -113,23 +142,31 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
   const why = blocked || (busy ? 'Saving to Git…' : !changes.length ? 'Nothing changed yet.' : tried && problems.length ? 'Fix the problems above first.' : '')
   const setLong = (epic: number, value: string) => { const next = { ...draft.longRunningMonths }; if (value === '') delete next[String(epic)]; else next[String(epic)] = Number(value); set({ longRunningMonths: next }) }
   const contrastHint = (value: string) => isHexColour(value) ? `Contrast with the slide text ${contrastRatio(value, deckText).toFixed(2)}:1 (at least 4.5:1).` : ''
+  const page = usesTitlePage(draft), fill = (key: TitlePageKey) => fillPlaceholders(draft[key] ?? '', values)
+  const meta = ([['Author', fill('author')], ['Dept', fill('dept')], ['Date', fill('titleDate')]] as const).filter(([, value]) => value)
+  const order = draft.slideOrder, hidden = draft.hiddenSlides
+  const setShown = (kind: SlideKind, shown: boolean) => set({ hiddenSlides: completeHidden(shown ? hidden.filter((entry) => entry !== kind) : [...hidden, kind]) })
   return <Modal title="Edit the meeting presentation" eyebrow="SETTINGS · PI REVIEW MEETING" wide onClose={() => { if (!busy) onClose() }}>
     <div className="pir-meeting-editor">
       <section aria-label="Title slide and footer">
-        <h3>Title slide and footer</h3>
+        <h3>Title page</h3>
+        {titlePageFields.map((field) => <label key={field.key}>{field.label} (optional)<input aria-label={field.label} maxLength={field.max} value={draft[field.key] ?? ''} onChange={(event) => set({ [field.key]: event.target.value })} />{titleHelp[field.key] && <small>{titleHelp[field.key]}</small>}</label>)}
+        <small>On the title slide in this order, each left out when empty; placeholders {meetingPlaceholders.join(' ')}. {page ? 'In use: the Title and Subtitle below are not shown.' : `While Org name, QMS, Author and Dept are empty and PI name and Date are “${defaultPiTitle}” and “${defaultTitleDate}” (or empty), the title slide shows the Title and Subtitle below.`}</small>
+        <h3>Title and Subtitle (while the title page is not used)</h3>
         <label>Title<input aria-label="Title" required maxLength={maxTitle} value={draft.title} onChange={(event) => set({ title: event.target.value })} /><small>Placeholders: {meetingPlaceholders.join(' ')}.</small></label>
         <label>Subtitle (optional)<input aria-label="Subtitle" maxLength={maxSubtitle} value={draft.subtitle} onChange={(event) => set({ subtitle: event.target.value })} /><small>For example “Built {'{date}'}, {'{time}'} by {'{builtBy}'}”.</small></label>
-        <label>Footer text (optional)<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>On every slide, followed by the slide number “n / N”; e.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
+        <h3>Footer</h3>
+        <label>Footer text (optional)<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>In the middle of the footer of every slide but the title slide; the slide number “n / N” is at the left corner, the Org name at the right corner. E.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
         <label>Team name (optional)<input aria-label="Team name" maxLength={maxTeam} value={draft.team} onChange={(event) => set({ team: event.target.value })} /><small>{'{team}'}; without it the Azure DevOps project of the Time Writing connection.</small></label>
         <div className="form-row">
-          <label>Accent colour<input aria-label="Accent colour" required maxLength={7} value={draft.accent} onChange={(event) => set({ accent: event.target.value.trim() })} /><small>#rrggbb; headings, the title and links. {isHexColour(draft.accent) ? `Contrast with white ${contrastRatio(draft.accent, '#ffffff').toFixed(2)}:1 (at least 4.5:1).` : ''}</small></label>
+          <label>Accent colour<input type="color" className="pir-colour" aria-label="Accent colour" value={pickable(draft.accent, defaultAccent)} onChange={(event) => set({ accent: event.target.value.toLowerCase() })} /><small>Headings, the title and links. {isHexColour(draft.accent) ? `Contrast with white ${contrastRatio(draft.accent, '#ffffff').toFixed(2)}:1 (at least 4.5:1).` : ''}</small></label>
           <label>Title slide<select aria-label="Title slide" value={draft.titleTheme} onChange={(event) => set({ titleTheme: event.target.value as TitleTheme })}><option value="light">Light (white, the title in the accent colour)</option><option value="dark">Dark (the accent colour, white text)</option></select><small>Printed light either way.</small></label>
         </div>
         {colour && <Notice tone="error">{colour}</Notice>}
         <h3>Discussion points</h3>
         <div className="form-row">
-          <label>Learnings colour<input aria-label="Learnings colour" required maxLength={7} value={draft.learningsColour} onChange={(event) => set({ learningsColour: event.target.value.trim() })} /><small>#rrggbb; the background of the Learnings. {contrastHint(draft.learningsColour)}</small></label>
-          <label>Struggles colour<input aria-label="Struggles colour" required maxLength={7} value={draft.strugglesColour} onChange={(event) => set({ strugglesColour: event.target.value.trim() })} /><small>#rrggbb; the background of the Struggles. {contrastHint(draft.strugglesColour)}</small></label>
+          <label>Learnings colour<input type="color" className="pir-colour" aria-label="Learnings colour" value={pickable(draft.learningsColour, defaultLearningsColour)} onChange={(event) => set({ learningsColour: event.target.value.toLowerCase() })} /><small>The background of the Learnings. {contrastHint(draft.learningsColour)}</small></label>
+          <label>Struggles colour<input type="color" className="pir-colour" aria-label="Struggles colour" value={pickable(draft.strugglesColour, defaultStrugglesColour)} onChange={(event) => set({ strugglesColour: event.target.value.toLowerCase() })} /><small>The background of the Struggles. {contrastHint(draft.strugglesColour)}</small></label>
         </div>
         {toneProblems.length > 0 && <Notice tone="error">{toneProblems.join(' ')}</Notice>}
         <div className="pir-tone-preview" role="img" aria-label="Discussion colours preview">
@@ -140,14 +177,31 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         <h3>Preview</h3>
         <div className={`pir-meeting-preview${draft.titleTheme === 'dark' ? ' dark' : ''}`} aria-label="Title slide preview" role="img" style={isHexColour(draft.accent) ? (draft.titleTheme === 'dark' ? { background: draft.accent } : { color: draft.accent }) : undefined}>
           <span className="pir-preview-eyebrow">PI REVIEW</span>
-          <strong className="pir-preview-title">{fillPlaceholders(draft.title, values) || '—'}</strong>
-          {draft.subtitle && <span className="pir-preview-subtitle">{fillPlaceholders(draft.subtitle, values)}</span>}
-          <span className="pir-preview-footer"><span>{fillPlaceholders(draft.footer, values)}</span><span>1 / 24</span></span>
+          {page ? <>
+            {fill('orgName') && <span className="pir-preview-org">{fill('orgName')}</span>}
+            {fill('piTitle') && <strong className="pir-preview-title">{fill('piTitle')}</strong>}
+            {fill('qms') && <span className="pir-preview-subtitle">{fill('qms')}</span>}
+            {meta.map(([label, value]) => <span key={label} className="pir-preview-subtitle">{label}: {value}</span>)}
+          </> : <>
+            <strong className="pir-preview-title">{fillPlaceholders(draft.title, values) || '—'}</strong>
+            {draft.subtitle && <span className="pir-preview-subtitle">{fillPlaceholders(draft.subtitle, values)}</span>}
+          </>}
         </div>
+        <div className="pir-meeting-preview pir-footer-preview" aria-label="Footer preview" role="img"><span className="pir-preview-footer"><span>2 / 24</span><span>{fillPlaceholders(draft.footer, values)}</span><span>{fill('orgName')}</span></span></div>
+        <small>The footer of every slide but the title slide.</small>
       </section>
       <section aria-label="Content">
         <h3>Agenda</h3>
         <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PO &amp; Team mapping). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
+        <h3>Slides</h3>
+        <div className="azure-table pir-slides"><table aria-label="Slides"><thead><tr><th className="num">Order</th><th>Slide</th><th>Show</th></tr></thead><tbody>
+          {order.map((kind, at) => { const label = slideKindLabel[kind], fixedTitle = kind === 'title'; return <tr key={kind}>
+            <td className="num nowrap">{at + 1} <button type="button" className="text-button" aria-label={`Move ${label} up`} disabled={fixedTitle || at <= 1} onClick={() => set({ slideOrder: moveKind(order, kind, -1) })}>↑</button><button type="button" className="text-button" aria-label={`Move ${label} down`} disabled={fixedTitle || at === order.length - 1} onClick={() => set({ slideOrder: moveKind(order, kind, 1) })}>↓</button></td>
+            <td>{label}{slideKindNote[kind] && <small> · {slideKindNote[kind]}</small>}</td>
+            <td><label className="check"><input type="checkbox" aria-label={`Show ${label}`} checked={fixedTitle || !hidden.includes(kind)} disabled={fixedTitle} onChange={(event) => setShown(kind, event.target.checked)} />Show</label></td>
+          </tr> })}
+        </tbody></table></div>
+        <small>One row per kind of slide, in the order the deck shows them; a hidden kind is left out of the deck. The Title is always first and shown; the group sections move as one block. Every slide shown in this order by default.</small>
         <h3>Order and streams</h3>
         <label>Order Epics by<select aria-label="Order Epics by" value={draft.epicOrder} onChange={(event) => set({ epicOrder: event.target.value as EpicOrder })}>{(Object.keys(epicOrderLabel) as EpicOrder[]).map((key) => <option key={key} value={key}>{epicOrderLabel[key]}</option>)}</select><small>Every per-Epic slide and chart; the tables of the file can be re-sorted while presenting.</small></label>
         <fieldset className="pir-streams"><legend>Release-based streams (optional)</legend>
