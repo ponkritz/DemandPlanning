@@ -64,7 +64,7 @@ test('PIR-41: the slides come in one fixed order — Title, Summary, Discuss dur
   // PIR-51…PIR-57: the executive slides after the Summary, before Discuss during Meeting.
   const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
   // PIR-86…PIR-89: 'agenda' and 'team' (the team sections) are empty without presenting teams (TC-PIR-91).
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'summary', 'summary-epics', ...executive, 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles'])
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles'])
   assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder].sort(), 'each slide type is one function')
   const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind))
   assert.deepEqual(slides.map((slide) => `${slide.kind}: ${slide.title}`), [

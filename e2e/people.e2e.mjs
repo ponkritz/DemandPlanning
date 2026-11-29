@@ -6,7 +6,7 @@ import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
 // Admin → People & access → People (CAP-58…CAP-62; TC-CAP-30…TC-CAP-34, TC-CAP-31 UAT): a read-only list with filters,
 // a drawer to edit a person (profile with the planning data, app access roles in access.json), the bulk edit, the
-// warnings in one line, Default Time tracking started in the ⋯ menu, the Team tree tab, and the month's capacity on
+// warnings in one line, Default Time tracking started in the ⋯ menu, the Team tree (PO & Team mapping → Team members, SET-40), and the month's capacity on
 // Capacity & time. Every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -176,12 +176,14 @@ test('TC-CAP-33 / TC-CAP-34: fewer boxes — one warning line, Default Time trac
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   assert.match(await text(page.locator('.people-table tr[data-row-key="Chen Wei"]')), /Active since (?:June 1, 2026|1 June 2026)$/, 'the Status follows the default')
-  // CAP-62: Team tree tab.
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Team tree' }).click()
+  // CAP-62, SET-40: the Team tree — no longer a tab of People & access, but PO & Team mapping → Team members.
+  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Team tree' }).count(), 0)
+  await navigate(page, 'PO & Team mapping')
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Team members' }).click()
   const tree = page.locator('.team-tree')
   await tree.waitFor()
   assert.match(await text(tree.locator(':scope > ul > li').first()), /\S/, 'the reporting lines')
-  assert.equal(await page.locator('.people-table').count(), 0, 'the tree is its own tab')
+  assert.equal(await page.locator('.people-table').count(), 0, 'the tree is its own section')
   // CAP-61: the capacity of the month and the regional holidays are on Capacity & time → Capacity.
   await navigate(page, 'Capacity & time')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Capacity', exact: true }).click()

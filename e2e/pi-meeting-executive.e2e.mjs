@@ -73,14 +73,17 @@ function fakeAzure(state) {
     if (path.endsWith('/_apis/work/teamsettings/iterations')) return json({ value: [] })
     if (path.endsWith('/_apis/wit/classificationnodes/iterations')) return json(tree())
     if (/\/teams\/[^/]+\/members/.test(path)) return json({ value: [] })
+    // PIR-93: a work item's history (updates) — 'fail' answers 500; none known: no updates.
+    const history = /\/_apis\/wit\/workItems\/(\d+)\/updates$/.exec(path)
+    if (history) { const id = Number(history[1]), list = state.updates?.[id]; state.reads?.push({ id, method: request.method() }); return list === 'fail' ? json({ message: 'Server error' }, 500) : json({ count: (list ?? []).length, value: list ?? [] }) }
     const found = /\/_apis\/wit\/workItems\/(\d+)\/comments$/.exec(path)
     if (found) { const list = state.comments[Number(found[1])] ?? []; return json({ comments: list, count: list.length }) }
     return json({ value: [] })
   }
 }
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; if (!value.roles['Scrum Master'].areas.includes('insights')) value.roles['Scrum Master'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
-async function open(gh, more = []) {
-  const state = { world: [...world(), ...more], comments: comments() }
+async function open(gh, more = [], extra = {}) {
+  const state = { world: [...world(), ...more], comments: comments(), ...extra }
   const profile = { id: 'tw-exec', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, init: ({ connection }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -95,7 +98,7 @@ async function open(gh, more = []) {
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  return { page, context, errors }
+  return { page, context, errors, state }
 }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 async function openFile(html, name) {
@@ -239,31 +242,45 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await context.close()
 })
 
-// PIR-86…PIR-90 (TC-PIR-92 UAT): the presenting teams. Synthetic teams "Quality Tools (QTL)" (Tools #100) and "Platform
-// Services (PLS)" (Audits #110); Plans #120 with Feature 231 belongs to no team (Other Features). Git starts with a
-// malformed team (no Epics): it is left out with a visible note, and the save writes only the teams shown.
-test('TC-PIR-92: the Scrum Master sets up the presenting teams (an Epic of another team cannot be ticked, the order changed, Save to Git) and conducts the meeting — the Agenda after the title, one section per team in order, Other Features last', async () => {
+// PIR-86…PIR-90, PIR-96, PIR-97 (TC-PIR-92 UAT): the groups (formerly presenting teams). Synthetic groups "Quality Tools
+// (QTL)" (Tools #100) and "Platform Services (PLS)" (Audits #110); Plans #120 with Feature 231 belongs to no group
+// (General / Misc). Git starts with a malformed group (no Epics): it is left out with a visible note, and the save writes
+// only the groups shown.
+test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group cannot be ticked, the order changed, Save to Git) and conducts the meeting — the Agenda after the title, one section per group in order, General / Misc last', async () => {
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { teams: [{ name: 'Lab Systems', epics: [] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const { page, context, errors } = await open(gh, [raw(120, 'Epic', 'Plans', 'Project'), raw(231, 'Feature', 'Capacity plan', pi, 120)])
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/231"]').waitFor()
 
-  // Admin → Feature & PI setup → PI Review form → Meeting presentation: the malformed team is named in a note.
+  // Admin → Feature & PI setup → PI Review form → Meeting presentation: the Agenda sentence stays in Edit meeting
+  // presentation…; the groups are only a link to PO & Team mapping → Groups (SET-39).
   await navigate(page, 'Feature & PI setup')
   const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
   if (await tab.count()) await tab.click()
-  const panel = page.locator('article.pir-meeting-setup')
-  await panel.locator('.notice', { hasText: 'Presenting team 1: Lab Systems: choose at least one Epic — left out.' }).waitFor()
+  const meeting = page.locator('article.pir-meeting-setup')
+  await meeting.getByRole('button', { name: 'Edit meeting presentation…' }).waitFor()
+  assert.equal(await meeting.getByRole('button', { name: 'Edit groups…' }).count(), 0, 'the groups editor moved')
+  await meeting.getByRole('button', { name: 'Edit meeting presentation…' }).click()
+  const presentation = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
+  assert.equal(await presentation.getByLabel('Agenda sentence', { exact: true }).inputValue(), 'The following teams will present the Features they have been working on during PI {PI}')
+  await presentation.getByRole('button', { name: 'Cancel' }).click()
+  await presentation.waitFor({ state: 'detached' })
+  await meeting.getByRole('button', { name: 'PO & Team mapping →' }).click()
+  await page.locator('header.topbar h1', { hasText: 'PO & Team mapping' }).waitFor()
+  // PO & Team mapping → Groups (the link opens that section): the malformed group is named in a note.
+  const panel = page.locator('article.pir-groups-setup')
+  await panel.locator('.notice', { hasText: 'Group 1: Lab Systems: choose at least one Epic — left out.' }).waitFor()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Groups', selected: true }).waitFor()
   await panel.getByText('None (no Agenda slide; the Features by Epic, as before)').waitFor()
-  await panel.getByRole('button', { name: 'Edit presenting teams…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit the presenting teams' })
-  assert.equal(await dialog.getByLabel('Agenda sentence', { exact: true }).inputValue(), 'The following teams will present the Features they have been working on during PI {PI}')
-  await dialog.getByText('No presenting teams: the meeting has no Agenda slide').waitFor()
-  // ＋ Add team… twice; the second team's picker refuses Audits (in Platform Services) with the reason.
+  await panel.getByRole('button', { name: 'Edit groups…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit the groups' })
+  await dialog.getByText('No groups: the meeting has no Agenda slide').waitFor()
+  assert.equal(await dialog.getByLabel('Agenda sentence', { exact: true }).count(), 0, 'the Agenda sentence is in Edit meeting presentation…')
+  // ＋ Add group… twice; the second group's picker refuses Audits (in Platform Services) with the reason.
   const addTeam = async (name, short, epic, refused) => {
-    await dialog.getByRole('button', { name: '＋ Add team…' }).click()
-    const one = page.getByRole('dialog', { name: 'Add a presenting team' })
+    await dialog.getByRole('button', { name: '＋ Add group…' }).click()
+    const one = page.getByRole('dialog', { name: 'Add a group' })
     await one.getByLabel('Name', { exact: true }).fill(name)
     await one.getByLabel('Short name', { exact: true }).fill(short)
     await one.getByRole('button', { name: 'Epics: None' }).click()
@@ -274,26 +291,26 @@ test('TC-PIR-92: the Scrum Master sets up the presenting teams (an Epic of anoth
     }
     await one.getByRole('checkbox', { name: epic }).check()
     await one.getByRole('button', { name: new RegExp(`^Epics: ${epic.replace(/[()#]/g, '\\$&')}`) }).click()
-    await one.getByRole('button', { name: 'Add team', exact: true }).click()
+    await one.getByRole('button', { name: 'Add group', exact: true }).click()
     await one.waitFor({ state: 'hidden' })
   }
   await addTeam('Platform Services', 'PLS', 'Audits (#110)')
-  await addTeam('Quality Tools', 'QTL', 'Tools (#100)', { epic: 'Audits (#110)', why: 'in Platform Services (PLS) (an Epic belongs to one team only)' })
-  const table = dialog.getByRole('table', { name: 'Presenting teams' })
+  await addTeam('Quality Tools', 'QTL', 'Tools (#100)', { epic: 'Audits (#110)', why: 'in Platform Services (PLS) (an Epic belongs to one group only)' })
+  const table = dialog.getByRole('table', { name: 'Groups' })
   const names = () => table.locator('tbody tr td:nth-child(2)').allInnerTexts()
-  assert.deepEqual(await names(), ['Platform Services', 'Quality Tools'])
+  assert.deepEqual(await names(), ['Platform Services', 'Quality Tools', 'General / Misc'], 'General / Misc built in, last')
   // ↑ moves Quality Tools first.
   await table.getByRole('button', { name: 'Move Quality Tools up' }).click()
-  await until(async () => (await names()).join('|') === 'Quality Tools|Platform Services', 'the new order')
+  await until(async () => (await names()).join('|') === 'Quality Tools|Platform Services|General / Misc', 'the new order')
   await shot(dialog, 'pi-teams-1-editor')
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await until(() => /Quality Tools/.test(gh.read('pi-review-form.json') ?? ''), 'the teams in Git')
   const saved = JSON.parse(gh.read('pi-review-form.json'))
   assert.equal(saved.schema, 2)
-  assert.deepEqual(saved.meeting.teams, [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], 'the malformed team is gone')
-  await panel.getByText('1. Quality Tools (QTL) (1 Epic) · 2. Platform Services (PLS) (1 Epic)').waitFor()
-  assert.equal(await panel.locator('.notice', { hasText: 'Presenting team 1' }).count(), 0)
+  assert.deepEqual(saved.meeting.teams, [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], 'the malformed group is gone')
+  await panel.getByText('1. Quality Tools (QTL) (1 Epic) · 2. Platform Services (PLS) (1 Epic) · 3. General / Misc (the Features of no group, last)').waitFor()
+  assert.equal(await panel.locator('.notice', { hasText: 'Group 1' }).count(), 0)
   await shot(panel, 'pi-teams-2-panel')
 
   // Conduct the meeting.
@@ -305,31 +322,233 @@ test('TC-PIR-92: the Scrum Master sets up the presenting teams (an Epic of anoth
   const total = await file.locator('.slide').count()
   const titles = []
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
-  assert.deepEqual(titles.slice(0, 3), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Summary'])
+  assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.ok(from > 2, 'the executive slides before the team sections')
+  assert.ok(from > 3, 'the executive slides before the group sections')
   assert.deepEqual(titles.slice(from + 1), [
     'Quality Tools', '#201 Lab rig upgrade', '#202 Fixture library refresh',
     'Platform Services', '#212 Calibration plan',
-    'Other Features',
+    'General / Misc',
     'Features not reviewed', 'Learnings', 'Struggles',
   ])
   // The Agenda: the sentence for this PI and the teams in their order, "Name (SHORT)".
   await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `2 / ${total}` }).waitFor()
   assert.equal(await text(current(file).locator('p.big')), 'The following teams will present the Features they have been working on during PI 2026.4')
-  assert.deepEqual(await current(file).locator('ul.agenda li').allInnerTexts(), ['Quality Tools (QTL)', 'Platform Services (PLS)'])
+  assert.deepEqual(await current(file).locator('ul.agenda li').allInnerTexts(), ['Quality Tools (QTL)', 'Platform Services (PLS)', 'General / Misc'])
   await shot(file, 'pi-teams-3-agenda')
-  // A divider: the team, its short name, its Features in the PI; the team's slides name it in the eyebrow.
+  // A divider: the group, its short name, its numbers as KPI cards; the group's slides name it in the eyebrow.
   const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   await go('Platform Services')
-  assert.equal(await text(current(file).locator('.eyebrow')), 'PRESENTING TEAM · 2 OF 2')
-  assert.match(await text(current(file)), /PLS.*Features in the PI 3 Reviewed 1 2 not reviewed — in “Features not reviewed”.*Epics: Audits \(#110\)/)
+  assert.equal(await text(current(file).locator('.eyebrow')), 'GROUP · 2 OF 3')
+  assert.match(await text(current(file)), /PLS.*In the PI 3 .*Carried forward 1 .*Reviewed 1 2 not reviewed — in “Features not reviewed”.*Epics: Audits \(#110\)/)
   await shot(file, 'pi-teams-4-divider')
   await go('#201 Lab rig upgrade')
   assert.equal(await text(current(file).locator('.eyebrow')), 'QTL · DISCUSS DURING MEETING · 1 OF 1')
-  await go('Other Features')
-  assert.match(await text(current(file)), /Features in the PI 1 Reviewed 0 1 not reviewed/)
+  await go('General / Misc')
+  assert.match(await text(current(file)), /In the PI 1 .*Reviewed 0 1 not reviewed/)
+  assert.deepEqual(requests, [], 'no request leaves the file')
+  assert.deepEqual(problems, [])
+  await close()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-91…PIR-95 (TC-PIR-98 UAT): Features moved to a later PI in Azure DevOps. Synthetic Features now in PI 2027.1: 214
+// (Audits) was in PI 2026.4 Sprint 1 and has a review headed for PI 2026.4 with Move = No; 216 (Tools) was in PI 2026.3
+// and PI 2026.4, without a review; 217 was never in PI 2026.4; 215's history cannot be read (500). 202 (in PI 2026.4
+// now) came from PI 2026.3. The history is the work item's updates (GET), mocked like the other reads.
+const iterationUpdate = (rev, from, to) => ({ id: rev, rev, revisedDate: `${dayFromToday(-90 + rev)}T08:00:00Z`, fields: { 'System.IterationPath': { ...(from ? { oldValue: from } : {}), newValue: to } } })
+const updates = () => ({
+  202: [iterationUpdate(1, '', 'Project\\PI 2026.3'), iterationUpdate(2, 'Project\\PI 2026.3', 'Project\\PI 2026.4\\Sprint 2')],
+  214: [iterationUpdate(1, '', 'Project\\PI 2026.4\\Sprint 1'), iterationUpdate(2, 'Project\\PI 2026.4\\Sprint 1', 'Project\\PI 2027.1')],
+  215: 'fail',
+  216: [iterationUpdate(1, '', 'Project\\PI 2026.3'), iterationUpdate(2, 'Project\\PI 2026.3', 'project\\pi 2026.4'), iterationUpdate(3, 'project\\pi 2026.4', 'Project\\PI 2027.1')],
+  217: [iterationUpdate(1, '', 'Project\\PI 2027.1')],
+})
+test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a later PI — each in its PI labelled "Moved to PI 2027.1", counted as carried forward once, the unreadable history left out and said', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const later = 'Project\\PI 2027.1'
+  const more = [raw(214, 'Feature', 'Audit trail export', later, 110), raw(215, 'Feature', 'Gauge database', later, 100), raw(216, 'Feature', 'Rig booking tool', later, 100), raw(217, 'Feature', 'Next year plan', later, 110)]
+  const comments214 = { 214: [review(41, -20, { learnings: 'Scope grew', mode: 'Offline Review', move: 'No' })] }
+  const { page, context, errors, state } = await open(gh, more, { updates: updates(), reads: [] })
+  Object.assign(state.comments, comments214)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+  // PIR-95: the PI Review page itself is unchanged — the moved Features are not in its table.
+  assert.equal(await page.locator('.pir-table tr[data-row-key="example/project/214"]').count(), 0)
+  const panel = page.locator('article.table-panel', { has: page.getByRole('heading', { name: 'PI Review Meetings' }) })
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  // The job result says how many Features were left out and why.
+  await panel.locator('.notice', { hasText: '1 Feature now in a later PI was not checked for a move out of this PI or the previous one (the history could not be read): left out.' }).waitFor()
+  // Only GETs of the updates, for the Features now in a later PI than PI 2026.3 / PI 2026.4.
+  assert.deepEqual([...new Set(state.reads.map((entry) => entry.method))], ['GET'])
+  assert.deepEqual([...new Set(state.reads.map((entry) => entry.id))].sort(), [201, 202, 211, 212, 213, 214, 215, 216, 217])
+  const html = readFileSync(await download.path(), 'utf8')
+  const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
+  assert.ok(titles.includes('#214 Audit trail export'), 'the moved Feature with its review has its slide')
+  assert.ok(!titles.some((title) => /Gauge database|Next year plan/.test(title)))
+  const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  await go('#214 Audit trail export')
+  assert.equal(await text(current(file).locator('p.moved')), 'Moved to PI 2027.1')
+  await shot(file, 'pi-moved-1-feature')
+  // Executive summary: 202 and 212 (Move = Yes), 214 (moved, its review says No) and 216 (moved) — each once.
+  await go('Executive summary')
+  assert.match(await text(current(file).locator('.tiles')), /Features in the PI 7 .*Carried forward 4 4 to PI 2027\.1/)
+  // Review completion: 7 Features, 4 with a review.
+  await go('Review completion per Epic')
+  assert.match(await text(current(file)), /4 of 7 Features have a review headed for PI 2026\.4/)
+  // PI-over-PI: PI 2026.3 ended before PI Review starts — only its moved Features count (202, 216).
+  await go('PI-over-PI trend: PI 2026.3 → PI 2026.4')
+  assert.match(await text(current(file)), /Carried forward 2 4 ▲ 2 .*only the Features moved to a later PI count/)
+  // Repeat carry-overs: 216 moved out of PI 2026.3 and PI 2026.4, labelled; 202 by its reviews.
+  await go('Repeat carry-overs')
+  assert.match(await text(current(file)), /216 Rig booking tool Moved to PI 2027\.1 Tools 2 PI 2026\.3 → PI 2026\.4/)
+  assert.match(await text(current(file)), /202 Fixture library refresh Tools 2/)
+  await shot(file, 'pi-moved-2-repeat')
+  // Features not reviewed: 216 with its label.
+  await go('Features not reviewed')
+  assert.match(await text(current(file)), /216 Rig booking tool Moved to PI 2027\.1 Tools/)
+  assert.deepEqual(requests, [], 'no request leaves the file')
+  assert.deepEqual(problems, [])
+  await close()
+
+  // Built again in the same page load: only the unreadable history is read again.
+  state.reads.length = 0
+  // The download comes after the histories were read.
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  assert.deepEqual([...new Set(state.reads.map((entry) => entry.id))], [215])
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-96…PIR-103 (TC-PIR-108 UAT): the groups with General / Misc, the Features per group slide, the slides by Assigned To
+// with the Team, a member's Story review and the discussion colours. Synthetic: Git starts with the group "Quality Tools
+// (QTL)" (Tools #100); the Scrum Master adds "Platform Services (PLS)" (Audits #110) and ticks Business Management #130
+// for General / Misc (its Feature 232 created during the PI); Plans #120 (Feature 231) is in no group. Ken Ito has the
+// User Story 401 under #202 with a month Task of 16 h and a comment headed "Story Review for PI 2026.4".
+test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and the discussion colours (a low-contrast colour refused) and conducts the meeting — Features per group beside its chart, the slides by Assigned To with the Team and a Story review, Topics without When', async () => {
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }] } }
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
+  const story = 'Story Review for PI 2026.4\nLearnings of PI 2026.4:\n- Pair on the rig\nStruggles of PI 2026.4:\n- Parts late'
+  const more = [
+    raw(120, 'Epic', 'Plans', 'Project'), raw(130, 'Epic', 'Business Management', 'Project'),
+    raw(231, 'Feature', 'Capacity plan', pi, 120), raw(232, 'Feature', 'Budget review', pi, 130, { 'System.AssignedTo': ken, 'System.CreatedDate': `${dayFromToday(-10)}T08:00:00Z` }),
+    raw(401, 'User Story', 'Rig booking story', 'Project', 202, { 'System.AssignedTo': ken }),
+    raw(402, 'Task', monthTitle(months.at(-1)), 'Project', 401, { 'System.AssignedTo': ken, 'Microsoft.VSTS.Scheduling.OriginalEstimate': 16, 'Microsoft.VSTS.Scheduling.CompletedWork': 16 }),
+  ]
+  const { page, context, errors, state } = await open(gh, more)
+  state.comments[401] = [{ id: 51, text: story, createdBy: ken, createdDate: `${dayFromToday(-2)}T10:00:00Z` }]
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/232"]').waitFor()
+
+  // PO & Team mapping → Groups → Edit groups…: ＋ Add group… Platform Services; General / Misc (built in, last) gets
+  // Business Management (SET-39).
+  await navigate(page, 'PO & Team mapping')
+  const groupsTab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Groups' })
+  if (await groupsTab.count()) await groupsTab.click()
+  const groups = page.locator('article.pir-groups-setup')
+  await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (the Features of no group, last)').waitFor()
+  await groups.getByRole('button', { name: 'Edit groups…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit the groups' })
+  await dialog.getByRole('button', { name: '＋ Add group…' }).click()
+  const one = page.getByRole('dialog', { name: 'Add a group' })
+  await one.getByLabel('Name', { exact: true }).fill('Platform Services')
+  await one.getByLabel('Short name', { exact: true }).fill('PLS')
+  await one.getByRole('button', { name: 'Epics: None' }).click()
+  await one.getByRole('checkbox', { name: 'Audits (#110)' }).check()
+  await one.getByRole('button', { name: /^Epics: Audits/ }).click()
+  await one.getByRole('button', { name: 'Add group', exact: true }).click()
+  await one.waitFor({ state: 'hidden' })
+  await dialog.getByRole('button', { name: 'Edit General / Misc' }).click()
+  const general = page.getByRole('dialog', { name: 'Edit General / Misc' })
+  assert.equal(await general.getByLabel('Short name', { exact: true }).count(), 0, 'General / Misc has no short name')
+  await general.getByRole('button', { name: 'Epics (optional): None' }).click()
+  // An Epic of a group cannot be ticked for General / Misc.
+  assert.equal(await general.getByRole('checkbox', { name: /^Tools \(#100\)/ }).isDisabled(), true)
+  await general.getByRole('checkbox', { name: 'Business Management (#130)' }).check()
+  await general.getByRole('button', { name: /^Epics \(optional\): Business Management/ }).click()
+  await general.getByRole('button', { name: 'Save group', exact: true }).click()
+  await general.waitFor({ state: 'hidden' })
+  await dialog.getByRole('table', { name: 'Groups' }).getByText('Business Management (#130), every Epic in no group, and Features without an Epic').waitFor()
+  await shot(dialog, 'pi-groups-1-editor')
+  await dialog.getByRole('button', { name: 'Save to Git' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await until(() => /Business Management|"general"/.test(gh.read('pi-review-form.json') ?? '') && /Platform Services/.test(gh.read('pi-review-form.json') ?? ''), 'the groups in Git')
+  assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.general, { epics: [130] })
+
+  // Feature & PI setup → PI Review form → Edit meeting presentation…: a dark red Struggles colour is refused with the
+  // reason, a light one saved.
+  await navigate(page, 'Feature & PI setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  if (await tab.count()) await tab.click()
+  const panel = page.locator('article.pir-meeting-setup')
+  await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
+  assert.equal(await editor.getByLabel('Learnings colour', { exact: true }).inputValue(), '#e8f5e9')
+  await editor.getByLabel('Struggles colour', { exact: true }).fill('#8b0000')
+  await editor.locator('.notice', { hasText: /Struggles colour #8b0000: the slide text \(#1b2430\) on it has a contrast of 1\.\d\d:1, below the 4\.5:1 of WCAG AA/ }).waitFor()
+  await editor.getByRole('button', { name: 'Save to Git' }).click()
+  await editor.getByText('Fix the problems above first.').waitFor()
+  await editor.getByLabel('Struggles colour', { exact: true }).fill('#ffe3e0')
+  await until(async () => (await editor.locator('.notice').count()) === 0, 'the contrast notice to go')
+  await shot(editor, 'pi-groups-2-colours')
+  await editor.getByRole('button', { name: 'Save to Git' }).click()
+  await editor.waitFor({ state: 'hidden' })
+  await until(() => /"strugglesColour": "#ffe3e0"/.test(gh.read('pi-review-form.json') ?? ''), 'the colour in Git')
+  await panel.getByText('Learnings #e8f5e9 · Struggles #ffe3e0').waitFor()
+
+  // Conduct the meeting: the Story Discussions are read in the same job.
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/232"]').waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const html = readFileSync(await download.path(), 'utf8')
+  assert.doesNotMatch(html, /@example\.com|https?:/)
+  const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
+  assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
+  const from = titles.indexOf('Long-running Features')
+  assert.deepEqual(titles.slice(from + 1), ['Quality Tools', '#201 Lab rig upgrade', '#202 Fixture library refresh', 'Platform Services', '#212 Calibration plan', 'General / Misc', 'Features not reviewed', 'Learnings', 'Struggles'])
+  const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
+  // Features per group: the chart left, the table right, the four numbers and the totals; within the 16:9 slide.
+  await go('Features per group')
+  assert.deepEqual((await current(file).locator('.side-table tbody tr').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ').trim()), ['Quality Tools (QTL) 2 0 1 1', 'Platform Services (PLS) 3 0 0 1', 'General / Misc 2 1 0 0'])
+  assert.equal(await text(current(file).locator('.side-table tfoot tr')), 'All groups 7 1 1 2')
+  const [chart, sheet] = await Promise.all([current(file).locator('figure.chart-frame').boundingBox(), current(file).locator('.side-table').boundingBox()])
+  assert.ok(chart.x + chart.width <= sheet.x, 'the chart left of the table')
+  assert.equal(await fits(), true)
+  await shot(file, 'pi-groups-3-features-per-group')
+  // A divider: the same four numbers as KPI cards.
+  await go('General / Misc')
+  assert.match(await text(current(file).locator('.tiles').first()), /In the PI 2 .*Created during the PI 1 .*Closed 0 .*Carried forward 0/)
+  assert.match(await text(current(file)), /Epics: Business Management \(#130\); and the Features of the PI whose Epic belongs to no group/)
+  await shot(file, 'pi-groups-4-divider')
+  // The Feature slides by Assigned To: Rita Gomez's run starts with the person heading; the Team with the hours; Ken
+  // Ito's Story review after the owner's, the Learnings and Struggles on their colours.
+  await go('#201 Lab rig upgrade')
+  assert.equal(await text(current(file).locator('p.person')), 'Rita Gomez · 2 Features')
+  await go('#202 Fixture library refresh')
+  assert.equal(await current(file).locator('p.person').count(), 0)
+  const tools = 40 * (months.length - 1) + 200
+  assert.equal(await text(current(file).locator('p.team')), `Team · hours in the PI Rita Gomez (owner) ${tools.toLocaleString('en')} h · Ken Ito 16 h`)
+  assert.match(await text(current(file).locator('p.story-head')), /^Story review · Ken Ito · #401 Rig booking story · /)
+  const tones = await current(file).locator('section.tone').evaluateAll((nodes) => nodes.map((node) => `${node.querySelector('h3').textContent} ${getComputedStyle(node).backgroundColor}`))
+  assert.deepEqual(tones, ['Learnings rgb(232, 245, 233)', 'Struggles rgb(255, 227, 224)', 'Learnings rgb(232, 245, 233)', 'Struggles rgb(255, 227, 224)'], 'the owner’s, then the Story review’s')
+  assert.match(await text(current(file)), /Review by Rita Gomez, .* Story review · Ken Ito · #401 Rig booking story · .* Pair on the rig .* Parts late/)
+  assert.equal(await fits(), true)
+  await shot(file, 'pi-groups-5-feature-team-story')
+  // Topics for discussion: by Assigned To, no When; Raised by only when someone else wrote the review.
+  await go('Topics for discussion')
+  assert.deepEqual(await current(file).locator('thead th').allInnerTexts(), ['Feature', 'Point', 'Raised', 'Raised by'])
+  assert.equal(await text(current(file).locator('tr.group')), 'Rita Gomez · 2 points')
+  assert.match(await text(current(file).locator('tr.tone-learnings')), /#201 Lab rig upgrade Learning Calibrate first Ken Ito/)
+  await shot(file, 'pi-groups-6-topics')
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
   await close()

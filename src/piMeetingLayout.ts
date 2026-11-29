@@ -112,22 +112,29 @@ export function tiles(list: readonly Tile[]): Block {
 export interface Column { label: string; width: number; num?: boolean; lines?: number }
 // A cell: its HTML (built from text() values) and its plain text (what is measured and put in the title when cut); value:
 // the sort value; head: a row header (th scope="row").
-export interface Cell { html: string; plain: string; value?: number | string; num?: boolean; head?: boolean }
+// PIR-99: span — a heading row across the whole table (a row of that one cell, e.g. a person's name); on the next slide
+// it is repeated "(continued)" above the rest of its rows.
+export interface Cell { html: string; plain: string; value?: number | string; num?: boolean; head?: boolean; span?: boolean }
 export const cellOf = (value: string | number, sort?: number | string): Cell => ({ html: text(value), plain: String(value), ...(sort != null ? { value: sort } : typeof value === 'number' ? { value } : {}) })
 // Table type: 14 px on 19 px lines, 5 px above and below, a 1 px rule — a row is 19 × lines + 11 px; the header row
 // 12 px on 16 px lines (at most 2), 6 px above and below; the total row 33 px (its 2 px rule).
 export const rowLine = 19, headLine = 16, footRow = 33, cellPadX = 16
 const rowHeight = (lines: number) => rowLine * lines + 11
 const headHeight = (lines: number) => headLine * lines + 13
-export interface TableSpec { label: string; columns: Column[]; rows: Cell[][]; foot?: string; sortable?: boolean; className?: string }
+// PIR-100: rowClass — a class per row (e.g. the background of a Learning or a Struggle). PIR-98: width — the table's width
+// in px when it is narrower than the slide (beside a chart).
+export interface TableSpec { label: string; columns: Column[]; rows: Cell[][]; foot?: string; sortable?: boolean; className?: string; rowClass?: readonly string[]; width?: number }
 export function table(spec: TableSpec): Block {
-  const widthOf = (column: Column) => contentWidth * column.width / 100 - cellPadX
+  const tableWidth = spec.width ?? contentWidth
+  const widthOf = (column: Column) => tableWidth * column.width / 100 - cellPadX
   const headLines = Math.max(1, ...spec.columns.map((column) => Math.min(2, wrapLines(`${column.label}${spec.sortable ? ' ▲' : ''}`, widthOf(column), 12))))
   const head = spec.columns.map((column, at) => {
     const need = wrapLines(`${column.label}${spec.sortable ? ' ▲' : ''}`, widthOf(column), 12), label = `<span class="${clampClass(Math.min(headLines, need))}"${titleAttr(column.label, need > headLines)}>${text(column.label)}</span>`
     return `<th scope="col"${column.num ? ' class="num"' : ''}${spec.sortable ? ' aria-sort="none"' : ''}>${spec.sortable ? `<button type="button" class="sort" data-col="${at}">${label}<span class="arrow" aria-hidden="true"></span></button>` : label}</th>`
   }).join('')
-  const rows = spec.rows.map((cells) => {
+  const groupRow = (cell: Cell, continued: boolean) => `<tr class="group"><th scope="colgroup" colspan="${spec.columns.length}"><div class="${clampClass(1)}"${titleAttr(cell.plain, wrapLines(cell.plain, tableWidth - cellPadX, 14) > 1)}>${cell.html}${continued ? ' <small>(continued)</small>' : ''}</div></th></tr>`
+  const rows: { html: string; height: number; group?: Cell }[] = spec.rows.map((cells, index) => {
+    if (cells.length === 1 && cells[0].span) return { html: groupRow(cells[0], false), height: rowHeight(1), group: cells[0] }
     let lines = 1
     const html = cells.map((cell, at) => {
       const column = spec.columns[at] ?? { label: '', width: 10 }, max = column.lines ?? 2, need = wrapLines(cell.plain, widthOf(column), 14), shown = Math.min(max, need)
@@ -135,8 +142,11 @@ export function table(spec: TableSpec): Block {
       const tag = cell.head ? 'th scope="row"' : 'td'
       return `<${tag}${column.num || cell.num ? ' class="num"' : ''}${cell.value != null ? ` data-value="${text(cell.value)}"` : ''}><div class="${clampClass(shown)}"${titleAttr(cell.plain, need > shown)}>${cell.html}</div></${cell.head ? 'th' : 'td'}>`
     }).join('')
-    return { html: `<tr>${html}</tr>`, height: rowHeight(lines) }
+    const rowClass = spec.rowClass?.[index]
+    return { html: `<tr${rowClass ? ` class="${rowClass}"` : ''}>${html}</tr>`, height: rowHeight(lines) }
   })
+  // The heading row a part continues under ("(continued)"), when it does not start with one of its own.
+  const leadOf = (start: number) => { if (!start || rows[start]?.group) return undefined; for (let at = start - 1; at >= 0; at -= 1) { const group = rows[at].group; if (group) return { html: groupRow(group, true), height: rowHeight(1) } } return undefined }
   const colgroup = `<colgroup>${spec.columns.map((column) => `<col class="w${Math.round(column.width)}">`).join('')}</colgroup>`
   const build = (part: typeof rows, foot: boolean): Piece => ({
     html: `<table class="t${spec.sortable ? ' sortable' : ''}${spec.className ? ` ${spec.className}` : ''}" aria-label="${text(spec.label)}">${colgroup}<thead><tr>${head}</tr></thead><tbody>\n${part.map((row) => row.html).join('\n')}\n</tbody>${foot && spec.foot ? `<tfoot>${spec.foot}</tfoot>` : ''}</table>`,
@@ -144,14 +154,14 @@ export function table(spec: TableSpec): Block {
   })
   const from = (start: number): Block => ({
     take(room, alone) {
-      const left = rows.slice(start)
-      let used = headHeight(headLines) + 2, count = 0
+      const left = rows.slice(start), lead = leadOf(start)
+      let used = headHeight(headLines) + 2 + (lead?.height ?? 0), count = 0
       while (count < left.length && used + left[count].height <= room) { used += left[count].height; count += 1 }
       // The total row goes with the last rows: one row less here when it does not fit after them.
       if (count === left.length && spec.foot && used + footRow > room) count -= 1
       if (count <= 0) { if (!alone) return {}; count = Math.min(1, left.length) }
       const last = start + count >= rows.length
-      return { piece: build(left.slice(0, count), last), ...(last ? {} : { rest: from(start + count) }) }
+      return { piece: build([...(lead ? [lead] : []), ...left.slice(0, count)], last), ...(last ? {} : { rest: from(start + count) }) }
     },
   })
   return from(0)
@@ -190,21 +200,27 @@ export function pointList(points: readonly Point[], className = 'themes'): Block
 // A section of a review (Learnings, Struggles, Additional Remarks, a field of the form): its heading (13 px on 18 px
 // lines and 4 px: 22 px), then its points (3 px apart) — one point a paragraph, more a list.
 export const sectionHead = 22
-export interface Section { label: string; points: Point[]; list: boolean; empty?: string }
-export function sectionOf(label: string, all: readonly string[], width: number, empty = '—'): Section {
-  const list = all.length > 1
-  return { label, list, points: pointsOf(all.map((line) => ({ text: line })), list ? width - 20 : width), ...(all.length ? {} : { empty }) }
+// PIR-100: tone — a section on its background colour (Learnings, Struggles): 8 px padding all round (16 px of height, the
+// text 24 px narrower).
+export type Tone = 'learnings' | 'struggles'
+export const tonePad = 16, toneInset = 24
+export interface Section { label: string; points: Point[]; list: boolean; empty?: string; tone?: Tone }
+export function sectionOf(label: string, all: readonly string[], width: number, empty = '—', tone?: Tone): Section {
+  const list = all.length > 1, inner = tone ? width - toneInset : width
+  return { label, list, points: pointsOf(all.map((line) => ({ text: line })), list ? inner - 20 : inner), ...(all.length ? {} : { empty }), ...(tone ? { tone } : {}) }
 }
+const padOf = (section: Section) => section.tone ? tonePad : 0
 const pointHeight = (point: Point) => point.lines * pointLine + 3
 const sectionHtml = (section: Section, points: readonly Point[], continued: boolean) => {
   const head = `<h3>${text(section.label)}${continued ? ' <small>(continued)</small>' : ''}</h3>`
-  if (!points.length) return `<section class="part">${head}${section.empty ? `<p class="muted ${clampClass(1)}">${text(section.empty)}</p>` : ''}</section>`
+  const open = `<section class="part${section.tone ? ` tone tone-${section.tone}` : ''}">`
+  if (!points.length) return `${open}${head}${section.empty ? `<p class="muted ${clampClass(1)}">${text(section.empty)}</p>` : ''}</section>`
   const shown = points.map((point) => `<div class="${clampClass(point.lines)}">${point.html}</div>`)
-  return `<section class="part">${head}${section.list || points.length > 1 || points[0].more ? `<ul>${points.map((point, at) => `<li${point.more ? ' class="more"' : ''}>${shown[at]}</li>`).join('')}</ul>` : `<p class="${clampClass(points[0].lines)}">${points[0].html}</p>`}</section>`
+  return `${open}${head}${section.list || points.length > 1 || points[0].more ? `<ul>${points.map((point, at) => `<li${point.more ? ' class="more"' : ''}>${shown[at]}</li>`).join('')}</ul>` : `<p class="${clampClass(points[0].lines)}">${points[0].html}</p>`}</section>`
 }
 // How many of the points fit in `room` px after the heading (at least one when `alone`).
-function fitPoints(points: readonly Point[], room: number, alone: boolean) {
-  let used = sectionHead, count = 0
+function fitPoints(points: readonly Point[], room: number, alone: boolean, pad = 0) {
+  let used = sectionHead + pad, count = 0
   while (count < points.length && used + pointHeight(points[count]) <= room) { used += pointHeight(points[count]); count += 1 }
   if (!count && points.length && alone) { count = 1; used += pointHeight(points[0]) }
   return { count, used }
@@ -214,8 +230,9 @@ export function section(value: Section): Block {
   const from = (start: number): Block => ({
     take(room, alone) {
       const left = value.points.slice(start)
-      if (!left.length) return sectionHead + pointLine + 3 <= room || alone ? { piece: { html: sectionHtml(value, [], start > 0), height: sectionHead + pointLine + 3 } } : {}
-      const { count, used } = fitPoints(left, room, alone)
+      const empty = sectionHead + pointLine + 3 + padOf(value)
+      if (!left.length) return empty <= room || alone ? { piece: { html: sectionHtml(value, [], start > 0), height: empty } } : {}
+      const { count, used } = fitPoints(left, room, alone, padOf(value))
       if (!count) return {}
       return { piece: { html: sectionHtml(value, left.slice(0, count), start > 0), height: used }, ...(start + count < value.points.length ? { rest: from(start + count) } : {}) }
     },
@@ -229,8 +246,8 @@ export function columns(left: Section, right: Section, className = ''): Block {
   const from = (a: number, b: number): Block => ({
     take(room, alone) {
       const restA = left.points.slice(a), restB = right.points.slice(b)
-      const fitA = restA.length ? fitPoints(restA, room, alone) : { count: 0, used: a ? 0 : sectionHead + pointLine + 3 }
-      const fitB = restB.length ? fitPoints(restB, room, alone) : { count: 0, used: b ? 0 : sectionHead + pointLine + 3 }
+      const fitA = restA.length ? fitPoints(restA, room, alone, padOf(left)) : { count: 0, used: a ? 0 : sectionHead + pointLine + 3 + padOf(left) }
+      const fitB = restB.length ? fitPoints(restB, room, alone, padOf(right)) : { count: 0, used: b ? 0 : sectionHead + pointLine + 3 + padOf(right) }
       const progress = fitA.count + fitB.count
       if (!progress && (restA.length || restB.length)) return {}
       const height = Math.max(fitA.used, fitB.used)

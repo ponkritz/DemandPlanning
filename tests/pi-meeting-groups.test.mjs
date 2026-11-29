@@ -1,0 +1,295 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildMeetingHtml, byPersonOrder, groupSections, meetingCounts, meetingFeatures, meetingSlides, slideOrder, toneStyle } from '../src/piMeeting.ts'
+import { meetingExec } from '../src/piMeetingData.ts'
+import { groupCounts, groupTiles, topicItems } from '../src/piMeetingExec.ts'
+import { contrastRatio, deckText, defaultGeneralName, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, discussionColourProblem, generalProblem, groupsProblems, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, readGeneral, safeDiscussionColour, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
+import { featureTeams, maxStoryDiscussions, storiesToRead, storyReadNote, storyReviews } from '../src/piMeetingTeam.ts'
+import { isStoryReviewFor, storyReviewHeadingIn } from '../src/piReview.ts'
+import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { assigneeOf, comparePeople } from '../src/piMeetingText.ts'
+
+// PIR-96…PIR-103 (product owner, 29 Nov 2026; TC-PIR-99…TC-PIR-107): the groups of the PI Review Meeting with General /
+// Misc, the Features per group slide, the slides by Assigned To, the discussion colours, the Team and the Story reviews.
+// Synthetic data only: the groups "Platform Services (PLS)" (Audits #110) and "Quality Tools (QTL)" (Tools #100), the
+// Business Management Epic #130 ticked for General / Misc, Plans #120 in no group; PI 26.4 runs 7 Sep to 29 Nov 2026.
+const plain = (html) => html.replace(/<(div|span) class="c l\d+"(?: title="[^"]*")?>([\s\S]*?)<\/\1>(?=<\/t[dh]>|<\/li>)/g, '$2').replace(/ class="c l\d+"(?: title="[^"]*")?/g, '').replace(/ class="([^"]*?) c l\d+"(?: title="[^"]*")?/g, ' class="$1"')
+const base = { organization: 'o', project: 'p', areaPath: 'p', tags: '', url: '', syncedAt: '' }
+const wi = (id, workItemType, title, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType, title, state: 'Active', assignedTo: 'Rita Gomez <rita.gomez@example.com>', iterationPath: 'p', ...extra })
+const tools = wi(100, 'Epic', 'Tools'), audits = wi(110, 'Epic', 'Audits'), plans = wi(120, 'Epic', 'Plans'), business = wi(130, 'Epic', 'Business Management')
+const epics = { 100: tools, 110: audits, 120: plans, 130: business }
+const feature = (id, epicId, extra = {}) => wi(id, 'Feature', `Feature ${id}`, { ...(epicId ? { parentId: epicId } : {}), iterationPath: 'p\\PI 26.4', createdDate: '2026-08-01T00:00:00Z', ...extra })
+const ken = 'Ken Ito <ken.ito@example.com>', ana = 'Ana Silva', lee = 'Lee Park'
+const pi = [
+  feature(201, 110, { createdDate: '2026-09-07T08:00:00Z', state: 'Closed', closedDate: '2026-11-29T21:00:00Z' }), // created on the PI's first day, closed on its last
+  feature(202, 110, { createdDate: '2026-09-06T23:00:00Z', state: 'Closed', closedDate: '2026-11-30T01:00:00Z', assignedTo: ken }), // created the day before, closed the day after
+  feature(203, 110, { createdDate: '2026-11-29T10:00:00Z', state: 'Done', closedDate: '2026-10-01T10:00:00Z', assignedTo: '' }), // created the last day, Done in the PI
+  feature(204, 100, { assignedTo: ken, state: 'Resolved', closedDate: '2026-10-01T10:00:00Z' }), // a Closed Date but not Closed / Done
+  feature(205, 100, { assignedTo: ana }),
+  feature(206, 130, { assignedTo: lee }), feature(207, 120), feature(208, 0, { assignedTo: ana }),
+]
+const moved = { item: feature(209, 100, { iterationPath: 'p\\PI 27.1', assignedTo: ana, createdDate: '2026-10-02T00:00:00Z' }), epic: tools, movedTo: 'PI 27.1', wasIn: ['p\\PI 26.4', 'p\\PI 27.1'] }
+const rows = [...pi.map((item) => ({ item, ...(item.parentId ? { epic: epics[item.parentId] } : {}) })), moved]
+const setup = builtInFormSetup(), start = '2026-09-01'
+const headed = (move, mode, author = 'Rita Gomez <rita.gomez@example.com>', learnings = 'book the rig early', struggles = 'vendor late') => ({ text: `Feature Review for PI 26.4\nLearnings of PI 26.4:\n- ${learnings}\nStruggles of PI 26.4:\n- ${struggles}\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${mode}\nAdditional Remarks (If Any):\n- order spares`, author })
+const done = (...comments) => ({ state: 'done', comments: comments.map((comment, at) => ({ id: at + 1, date: `2026-11-0${at + 1}T09:00:00Z`, ...comment })), capped: false, readAt: '2026-11-26T10:00:00Z' })
+const discussions = {
+  'o/p/201': done(headed('Yes', 'Discuss during Meeting')), 'o/p/202': done(headed('No', 'Offline Review', ken)), 'o/p/203': done(headed('Yes', 'Offline Review')),
+  'o/p/204': done(headed('No', 'Discuss during Meeting', 'Ana Silva')), 'o/p/205': done(headed('No', 'Discuss during Meeting', ana)), 'o/p/206': done(headed('No', 'Offline Review', lee)),
+  'o/p/208': done(headed('No', 'Offline Review', ana)), 'o/p/209': done(headed('No', 'Discuss during Meeting', ana)),
+}
+const features = meetingFeatures(rows, (key) => discussions[key], setup, start, 'PI 26.4')
+const node = (path, from, to) => ({ name: path.split('\\').at(-1), path: `\\p\\Iteration\\${path}`, attributes: { startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` } })
+const iterations = [node('PI 26.3', '2026-06-08', '2026-09-06'), node('PI 26.4', '2026-09-07', '2026-11-29')]
+const exec = meetingExec({ pi: 'PI 26.4', features, iterations, items: Object.values(epics), today: '2026-11-27', start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], previousFeatures: [], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '' })
+const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
+const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130] }, ...extra })
+const meetingOf = (settings = grouped(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings, exec, ...extra })
+const slideOf = (slides, title) => slides.find((slide) => slide.title === title)
+
+test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Feature of no group, always last and only with Features; the name editable; read tolerantly (TC-PIR-99)', () => {
+  const sections = groupSections(meetingOf())
+  assert.deepEqual(sections.map((section) => [section.label, section.features.map((entry) => entry.id)]), [
+    ['Platform Services (PLS)', [201, 202, 203]], ['Quality Tools (QTL)', [204, 205, 209]], ['General / Misc', [206, 207, 208]],
+  ], 'Business Management (ticked), Plans (in no group) and a Feature without an Epic')
+  assert.equal(sections.at(-1).general.name, 'General / Misc')
+  // The name is editable; no Feature left for it: no section.
+  assert.equal(groupSections(meetingOf(grouped({ general: { name: 'Other work', epics: [130] } }))).at(-1).label, 'Other work')
+  assert.deepEqual(groupSections(meetingOf(grouped({ teams: [pls, { ...qtl, epics: [100, 120, 130] }] }), { features: features.filter((entry) => entry.id !== 208) })).map((section) => section.label), ['Platform Services (PLS)', 'Quality Tools (QTL)'])
+  // No groups: no sections, whatever General / Misc holds.
+  assert.deepEqual(groupSections(meetingOf(grouped({ teams: [] }))), [])
+  // The Agenda names it last; its divider names its ticked Epics and the rule.
+  const slides = meetingSlides(meetingOf())
+  assert.deepEqual([...plain(slides.find((slide) => slide.kind === 'agenda').body).matchAll(/<li>([^<]*)<\/li>/g)].map((found) => found[1]), ['Platform Services (PLS)', 'Quality Tools (QTL)', 'General / Misc'])
+  const divider = slideOf(slides, 'General / Misc')
+  assert.equal(divider.eyebrow, 'GROUP · 3 OF 3')
+  assert.match(plain(divider.body), /Epics: Business Management \(#130\); and the Features of the PI whose Epic belongs to no group, and those without an Epic\./)
+  // The setting: written only when it differs, read back; an Epic of a group or a name of a group refused; tolerant read.
+  assert.equal(serializeMeetingSettings(defaultMeetingSettings()), undefined)
+  assert.deepEqual(serializeMeetingSettings(grouped()).general, { epics: [130] })
+  assert.deepEqual(serializeMeetingSettings(grouped({ general: { name: 'Other work', epics: [] } })).general, { name: 'Other work' })
+  const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped() })
+  assert.deepEqual(parsePiFormSetup(saved).meeting.general, { name: 'General / Misc', epics: [130] })
+  assert.deepEqual(JSON.parse(saved).meeting.teams, [{ name: 'Platform Services', short: 'PLS', epics: [110] }, { name: 'Quality Tools', short: 'QTL', epics: [100] }], 'the groups keep the stored key `teams`')
+  assert.match(generalProblem({ name: 'General / Misc', epics: [110] }, new Set([110])), /Epic #110 already belongs to another group/)
+  assert.match(generalProblem({ name: 'quality tools', epics: [] }, new Set(), new Set(['quality tools'])), /is used twice/)
+  assert.equal(generalProblem({ name: ' ', epics: [] }), 'General / Misc name: enter a name.')
+  assert.deepEqual(groupsProblems([pls], { name: 'General / Misc', epics: [110] }), ['General / Misc: Epic #110 already belongs to another group (an Epic belongs to one group only).'])
+  assert.deepEqual(readGeneral({ name: 'Misc', epics: [110] }, [pls]), { general: { name: 'General / Misc', epics: [] }, notes: ['General / Misc: Misc: Epic #110 already belongs to another group (an Epic belongs to one group only) — the default is used.'] })
+  assert.deepEqual(readGeneral('x', []).notes, ['General / Misc: not an object — the default is used.'])
+  assert.deepEqual(parseMeetingSettings({ teams: [pls], general: { epics: [110] } }).general, { name: 'General / Misc', epics: [] }, 'never refused')
+  assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ general: { name: 'Other', epics: [130] } })), ['groups'])
+})
+
+// SET-39: the groups are set in PO & Team mapping → Groups; the Agenda sentence stays in Edit meeting presentation…
+// (its own change in the commit), and the data stays where it was (meeting.teams, meeting.general, meeting.agenda).
+test('SET-39: the Agenda sentence is a change of its own, apart from the groups; the groups keep their keys (TC-SET-25)', () => {
+  assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ agenda: 'The groups of PI {PI}' })), ['Agenda sentence'])
+  assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl, pls] })), ['groups'], 'the order of the groups')
+  assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl], agenda: '' })), ['groups', 'Agenda sentence'])
+  const saved = JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped({ agenda: 'The groups of PI {PI}' }) })).meeting
+  assert.deepEqual([saved.teams.length, saved.general, saved.agenda], [2, { epics: [130] }, 'The groups of PI {PI}'], 'no migration: the same keys of pi-review-form.json')
+})
+
+test('PIR-98: the four counts per group — In the PI (moved too), Created during the PI (both ends), Closed (Closed / Done in the PI), Carried forward once; the slide with the chart beside the table and the divider’s KPI cards (TC-PIR-100)', async () => {
+  const span = exec.span
+  const [platform, quality, general] = groupSections(meetingOf())
+  // 201 created on the first day (in), 202 the day before (out), 203 on the last day (in). Closed: 201 on the last day
+  // (in), 202 the day after (out), 203 Done in the PI (in). Carried forward: 201 and 203 Move = Yes.
+  assert.deepEqual(groupCounts(platform.features, span), { inPi: 3, created: 2, closed: 2, carried: 2 })
+  // 209 moved to PI 27.1 (In the PI, created in the PI, carried forward once although reviewed Move = No); 204 Resolved
+  // with a Closed Date is not closed.
+  assert.deepEqual(groupCounts(quality.features, span), { inPi: 3, created: 1, closed: 0, carried: 1 })
+  assert.deepEqual(groupCounts(general.features, span), { inPi: 3, created: 0, closed: 0, carried: 0 })
+  // A Feature both moved and Move = Yes counts once.
+  assert.equal(groupCounts([{ ...features.find((entry) => entry.id === 201), movedTo: 'PI 27.1' }], span).carried, 1)
+  // Without the PI's dates Created and Closed are "—", never 0.
+  assert.deepEqual(groupCounts(platform.features, undefined), { inPi: 3, created: null, closed: null, carried: 2 })
+  // The slide: right after the Agenda; the chart (left) and the table (right) side by side; the totals row.
+  assert.equal(slideOrder.indexOf('groups'), slideOrder.indexOf('agenda') + 1)
+  const slides = meetingSlides(meetingOf())
+  assert.deepEqual(slides.slice(0, 3).map((slide) => slide.kind), ['title', 'agenda', 'groups'])
+  const slide = slides[2], body = plain(slide.body)
+  assert.equal(slide.title, 'Features per group')
+  assert.equal(slide.eyebrow, 'FEATURES PER GROUP · 3 GROUPS')
+  assert.match(body, /^<div class="side-by-side"><figure class="chart chart-frame"><svg[^>]*aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">[\s\S]*<\/figure><div class="side-table"><table class="t"/)
+  for (const name of ['In the PI', 'Created during the PI', 'Closed', 'Carried forward', 'Number of Features']) assert.ok(body.includes(`>${name}</text>`), name)
+  assert.deepEqual([...body.matchAll(/<tr><td>([^<]*)<\/td>((?:<td class="num"[^>]*>[^<]*<\/td>){4})<\/tr>/g)].map((found) => `${found[1]}: ${[...found[2].matchAll(/>([^<]*)<\/td>/g)].map((cell) => cell[1]).join(' ')}`), ['Platform Services (PLS): 3 2 2 2', 'Quality Tools (QTL): 3 1 0 1', 'General / Misc: 3 0 0 0'])
+  assert.match(body, /<tfoot><tr><th scope="row">All groups<\/th><td class="num">9<\/td><td class="num">3<\/td><td class="num">2<\/td><td class="num">3<\/td><\/tr><\/tfoot>/)
+  assert.match(body, /Carried forward: moved to a later PI or Move to next PI = Yes, counted once\./)
+  // Without the PI's dates: "—" with the reason.
+  const bare = plain(meetingSlides(meetingOf(grouped(), { exec: { ...exec, span: undefined, spanWhy: 'The PI’s dates are not known.' } }))[2].body)
+  assert.match(bare, /class="missing"><strong>—<\/strong> <span>Created during the PI and Closed: The PI’s dates are not known\.<\/span>/)
+  assert.match(bare, /<tr><td>Platform Services \(PLS\)<\/td><td class="num" data-value="3">3<\/td><td class="num" data-value="-1">—<\/td><td class="num" data-value="-1">—<\/td><td class="num" data-value="2">2<\/td><\/tr>/)
+  // Many groups run on to "(n of N)" slides, each within the 16:9 slide, the same groups in the chart and the table.
+  const many = Array.from({ length: 20 }, (_, at) => ({ name: `Group ${at + 1}`, short: '', epics: [1000 + at] }))
+  const pages = meetingSlides(meetingOf(grouped({ teams: many }))).filter((entry) => entry.kind === 'groups')
+  assert.ok(pages.length >= 2)
+  assert.match(pages[0].title, /^Features per group \(1 of \d+\)$/)
+  for (const page of pages) assert.equal((page.body.match(/<text x="[\d.]+" y="[\d.]+" text-anchor="end" class="label">/g) ?? []).length, (page.body.match(/<tr><td>/g) ?? []).length)
+  // The divider: the same four numbers as KPI cards, then Reviewed / Discuss / Offline.
+  const divider = plain(slideOf(slides, 'Platform Services').body)
+  assert.match(divider, /<dt>In the PI<\/dt><dd><strong>3<\/strong>[\s\S]*<dt>Created during the PI<\/dt><dd><strong>2<\/strong>[\s\S]*<dt>Closed<\/dt><dd><strong>2<\/strong>[\s\S]*<dt>Carried forward<\/dt><dd><strong>2<\/strong>/)
+  assert.match(divider, /<dt>Reviewed<\/dt><dd><strong>3<\/strong>/)
+  assert.deepEqual(groupTiles(meetingOf(), quality.features).map((tile) => `${tile.label} ${tile.value} ${tile.detail}`)[0], 'In the PI 3 1 moved to a later PI')
+  // The file holds no style attribute and no request.
+  const html = await buildMeetingHtml(meetingOf())
+  assert.doesNotMatch(html, /\sstyle=|https?:/)
+})
+
+test('PIR-99: inside a group the Feature slides by Assigned To — people in name order, Unassigned last, a person heading on the first slide of each run, today’s order within a person (TC-PIR-101)', () => {
+  assert.equal(assigneeOf(''), 'Unassigned')
+  assert.equal(assigneeOf(ken), 'Ken Ito')
+  assert.deepEqual(['Unassigned', 'rita Gomez', 'Ana Silva', 'Ken Ito'].sort(comparePeople), ['Ana Silva', 'Ken Ito', 'rita Gomez', 'Unassigned'])
+  const slides = meetingSlides(meetingOf())
+  const section = (from, to) => slides.slice(slides.findIndex((slide) => slide.title === from) + 1, to ? slides.findIndex((slide) => slide.title === to) : undefined)
+  // Platform Services: Ken Ito (202), Rita Gomez (201, Discuss), Unassigned (203).
+  const platform = section('Platform Services', 'Quality Tools')
+  assert.deepEqual(platform.map((slide) => `${slide.title} · ${slide.eyebrow}`), [
+    '#202 Feature 202 · PLS · REVIEWED · AUDITS · 1 OF 2', '#201 Feature 201 · PLS · DISCUSS DURING MEETING · 1 OF 1', '#203 Feature 203 · PLS · REVIEWED · AUDITS · 2 OF 2',
+  ])
+  assert.deepEqual(platform.map((slide) => /<p class="person[^"]*">([^<]*)<\/p>/.exec(slide.body)?.[1] ?? ''), ['Ken Ito · 1 Feature', 'Rita Gomez · 1 Feature', 'Unassigned · 1 Feature'])
+  // Quality Tools: Ana Silva — 205 and 209 (both Discuss, by ID), then Ken Ito — 204 (Discuss); the heading only on a
+  // person's first slide.
+  const quality = section('Quality Tools', 'General / Misc')
+  assert.deepEqual(quality.map((slide) => slide.title), ['#205 Feature 205', '#209 Feature 209', '#204 Feature 204'])
+  assert.deepEqual(quality.map((slide) => /<p class="person[^"]*">([^<]*)<\/p>/.exec(slide.body)?.[1] ?? ''), ['Ana Silva · 2 Features', '', 'Ken Ito · 1 Feature'])
+  assert.deepEqual(quality.map((slide) => slide.eyebrow), ['QTL · DISCUSS DURING MEETING · 1 OF 3', 'QTL · DISCUSS DURING MEETING · 2 OF 3', 'QTL · DISCUSS DURING MEETING · 3 OF 3'])
+  // Within a person: Discuss during Meeting first, then the reviewed ones by Epic.
+  assert.deepEqual(byPersonOrder({ ...meetingOf(), features: features.filter((entry) => [204, 202].includes(entry.id)).map((entry) => ({ ...entry, assignedTo: 'Ken Ito' })) }).map((entry) => entry.id), [204, 202])
+  // Without groups the PI-wide slides keep their order (no person heading).
+  const flat = meetingSlides(meetingOf(defaultMeetingSettings()))
+  assert.equal(flat.some((slide) => /class="person/.test(slide.body)), false)
+  assert.deepEqual(flat.filter((slide) => slide.kind === 'discuss').map((slide) => slide.title), ['#204 Feature 204', '#205 Feature 205', '#209 Feature 209', '#201 Feature 201'])
+})
+
+test('PIR-99: Topics for discussion grouped by Assigned To, without When; Raised by only when someone else wrote the review (TC-PIR-102)', () => {
+  const items = topicItems(meetingOf())
+  assert.deepEqual([...new Set(items.map((item) => item.person))], ['Ana Silva', 'Ken Ito', 'Rita Gomez'])
+  assert.equal(items.some((item) => 'when' in item), false, 'no date')
+  assert.deepEqual(items.filter((item) => item.id === 204).map((item) => item.by), ['Ana Silva', 'Ana Silva', 'Ana Silva'], '204 is Ken Ito’s, reviewed by Ana Silva')
+  assert.deepEqual([...new Set(items.filter((item) => item.id !== 204).map((item) => item.by))], [''], 'the Assigned To wrote it: not repeated')
+  const slide = meetingSlides(meetingOf()).find((entry) => entry.kind === 'topics'), body = plain(slide.body)
+  assert.doesNotMatch(body, />When</)
+  assert.match(body, /<th scope="col">Raised by<\/th>/)
+  assert.deepEqual([...body.matchAll(/<tr class="group"><th scope="colgroup" colspan="4">([^<]*)<small>([^<]*)<\/small>/g)].map((found) => `${found[1]}${found[2]}`), ['Ana Silva · 6 points', 'Ken Ito · 3 points', 'Rita Gomez · 3 points'])
+  // A Learning's row on the light green, a Struggle's on the light red, a Remark plain.
+  assert.match(body, /<tr class="tone-learnings"><td[^>]*>[\s\S]*?Learning<\/td><td>book the rig early/)
+  assert.match(body, /<tr class="tone-struggles"><td[^>]*>[\s\S]*?Struggle<\/td><td>vendor late/)
+  assert.match(body, /<tr><td[^>]*>[\s\S]*?Remark<\/td><td>order spares/)
+  // A long list runs on: the person's heading repeated "(continued)".
+  const long = features.map((entry) => entry.id === 205 ? { ...entry, review: { ...entry.review, learnings: Array.from({ length: 30 }, (_, at) => `point ${at + 1}`).join('\n') } } : entry)
+  const pages = meetingSlides({ ...meetingOf(), features: long }).filter((entry) => entry.kind === 'topics')
+  assert.ok(pages.length >= 2)
+  assert.match(plain(pages[1].body), /<tr class="group"><th scope="colgroup" colspan="4">Ana Silva <small>· \d+ points<\/small> <small>\(continued\)<\/small>/)
+})
+
+test('PIR-100: the discussion colours — #rrggbb with 4.5:1 for the slide text, refused with the reason, read tolerantly, only the validated value in the file’s styles (TC-PIR-103)', async () => {
+  assert.equal(deckText, '#1b2430')
+  assert.equal(defaultLearningsColour, '#e8f5e9')
+  assert.equal(defaultStrugglesColour, '#fdecea')
+  assert.ok(contrastRatio(defaultLearningsColour, deckText) >= 4.5 && contrastRatio(defaultStrugglesColour, deckText) >= 4.5)
+  assert.equal(discussionColourProblem('Learnings colour', '#e8f5e9'), '')
+  assert.match(discussionColourProblem('Struggles colour', '#5a1010'), /^Struggles colour #5a1010: the slide text \(#1b2430\) on it has a contrast of 1\.\d\d:1, below the 4\.5:1 of WCAG AA/)
+  assert.match(discussionColourProblem('Learnings colour', 'green'), /is not a colour written #rrggbb/)
+  assert.match(meetingSettingsProblems({ ...defaultMeetingSettings(), learningsColour: '#333333' }).join(' '), /Learnings colour #333333/)
+  // Written only when not the default; read back lower case; a bad colour of the file left out with a note.
+  assert.deepEqual(serializeMeetingSettings({ ...defaultMeetingSettings(), strugglesColour: '#ffe0e0' }), { strugglesColour: '#ffe0e0' })
+  assert.equal(parseMeetingSettings({ learningsColour: '#D7F0DA' }).learningsColour, '#d7f0da')
+  const hostile = parseMeetingSettings({ learningsColour: 'red;}body{display:none', strugglesColour: '#101010' })
+  assert.equal(hostile.learningsColour, '#e8f5e9')
+  assert.equal(hostile.strugglesColour, '#fdecea')
+  assert.equal(hostile.colourNotes.length, 2)
+  assert.match(hostile.colourNotes[1], /Struggles colour #101010: .* — the default #fdecea is used\.$/)
+  assert.deepEqual(meetingSettingsChanges(hostile, { ...hostile, colourNotes: undefined }), ['discussion colours'])
+  // Even a value that bypassed the reader never reaches the styles.
+  assert.equal(safeDiscussionColour('red;}x{', '#e8f5e9'), '#e8f5e9')
+  assert.equal(safeDiscussionColour('#ABCDEF', '#e8f5e9'), '#abcdef')
+  assert.doesNotMatch(toneStyle({ learningsColour: 'red;}body{display:none}', strugglesColour: '#000000' }), /red|display:none|#000000/)
+  // The deck: the Learnings and Struggles of a Feature slide on their colours; Additional Remarks not.
+  const settings = grouped({ learningsColour: '#d7f0da', strugglesColour: '#ffe0e0' })
+  const html = await buildMeetingHtml(meetingOf(settings))
+  assert.match(html, /\.tone-learnings,\.themes\.tone-learnings li,tr\.tone-learnings td\{background:#d7f0da\}/)
+  assert.match(html, /\.tone-struggles,\.themes\.tone-struggles li,tr\.tone-struggles td\{background:#ffe0e0\}/)
+  const slide = meetingSlides(meetingOf(settings)).find((entry) => entry.title === '#201 Feature 201')
+  assert.match(slide.body, /<section class="part tone tone-learnings"><h3>Learnings<\/h3>/)
+  assert.match(slide.body, /<section class="part tone tone-struggles"><h3>Struggles<\/h3>/)
+  assert.match(slide.body, /<section class="part"><h3>Additional Remarks<\/h3>/)
+  assert.match(meetingSlides(meetingOf(settings)).find((entry) => entry.kind === 'learnings').body, /<ul class="themes tone tone-learnings">/)
+  assert.match(meetingSlides(meetingOf(settings)).find((entry) => entry.kind === 'struggles').body, /<ul class="themes tone tone-struggles">/)
+})
+
+test('PIR-102: the Team of a Feature — everyone Assigned To a User Story or Task under it (not Removed), the owner first, with the hours of the PI’s month Tasks (TC-PIR-104)', async () => {
+  const items = [...pi,
+    wi(301, 'User Story', 'Rig booking', { parentId: 201, assignedTo: ken }), wi(302, 'Task', 'Book the rig', { parentId: 301, assignedTo: lee }),
+    wi(303, 'Task', 'September 2026 | Time Writing', { parentId: 201, assignedTo: ken, completedWork: 12 }), wi(304, 'Task', 'October 2026 | Time Writing', { parentId: 301, assignedTo: ken, completedWork: 8.5 }),
+    wi(305, 'Task', 'August 2026 | Time Writing', { parentId: 201, assignedTo: ken, completedWork: 40 }), // not a month of the PI
+    wi(306, 'Task', 'November 2026 | Time Writing', { parentId: 201, assignedTo: 'Rita Gomez <rita.gomez@example.com>', completedWork: 20 }),
+    wi(307, 'User Story', 'Removed story', { parentId: 201, assignedTo: 'Zoe Removed', state: 'Removed' }), wi(308, 'Task', 'Unassigned task', { parentId: 201, assignedTo: '' }),
+    wi(309, 'Task', 'Regular work', { parentId: 201, assignedTo: ana, completedWork: 5 }), // not a month Task: no hours
+  ]
+  const teams = featureTeams(items, [{ id: 201, assignedTo: 'Rita Gomez <rita.gomez@example.com>' }, { id: 205, assignedTo: '' }], ['2026-09', '2026-10', '2026-11'])
+  assert.deepEqual(teams.get(201), [{ name: 'Rita Gomez', hours: 20, owner: true }, { name: 'Ana Silva', hours: 0 }, { name: 'Ken Ito', hours: 20.5 }, { name: 'Lee Park', hours: 0 }])
+  assert.equal(teams.has(205), false, 'nobody: no Team')
+  // The PI's months not known: the people without hours.
+  assert.deepEqual(featureTeams(items, [{ id: 201, assignedTo: '' }], null).get(201).map((member) => `${member.name} ${member.hours}`), ['Ana Silva null', 'Ken Ito null', 'Lee Park null', 'Rita Gomez null'])
+  // On the slide: after the facts, the owner marked, display names only.
+  const withTeam = features.map((entry) => entry.id === 201 ? { ...entry, team: teams.get(201) } : entry)
+  const slide = meetingSlides(meetingOf(grouped(), { features: withTeam })).find((entry) => entry.title === '#201 Feature 201')
+  assert.match(plain(slide.body), /<p class="team"><strong>Team · hours in the PI<\/strong> <span class="member">Rita Gomez <small>\(owner\)<\/small> <span class="num">20 h<\/span><\/span> · <span class="member">Ana Silva <span class="num">0 h<\/span><\/span> · <span class="member">Ken Ito <span class="num">20\.5 h<\/span><\/span>/)
+  assert.ok(slide.body.indexOf('class="team') > slide.body.indexOf('<dl class="facts"') && slide.body.indexOf('class="team') < slide.body.indexOf('tone-learnings'))
+  assert.doesNotMatch(await buildMeetingHtml(meetingOf(grouped(), { features: withTeam })), /@example\.com/)
+})
+
+test('PIR-101, PIR-103: Story reviews — headed "Story Review for PI …" on the member’s User Story, split like a Feature review, shown after the owner’s, never counted as a review; the Stories read capped (TC-PIR-105)', () => {
+  // The heading: strict, the word Story; a Feature heading or the words alone are no Story review.
+  assert.deepEqual(storyReviewHeadingIn('**Story Review for PI 26.4**\nLearnings:\n- a'), { pi: 'PI 26.4', body: 'Learnings:\n- a' })
+  assert.equal(storyReviewHeadingIn('Feature Review for PI 26.4\nLearnings: a'), undefined)
+  assert.equal(storyReviewHeadingIn('Story Review\nLearnings: a'), undefined)
+  assert.equal(storyReviewHeadingIn('Story Review for PI 26.4 was postponed'), undefined)
+  assert.equal(isStoryReviewFor({ text: 'Story Review for PI 2026.4\nLearnings: a' }, 'PI 26.4'), true)
+  assert.equal(isStoryReviewFor({ text: 'Story Review for PI 26.3\nLearnings: a' }, 'PI 26.4'), false)
+  const story = (id, parentId, assignedTo, state = 'Active') => wi(id, 'User Story', `Story ${id}`, { parentId, assignedTo, state })
+  const stories = storiesToRead([...pi, story(311, 201, ken), story(312, 201, lee), story(313, 205, ana), story(314, 201, 'X', 'Removed'), wi(315, 'Task', 'Task', { parentId: 311 })], [201, 205])
+  assert.deepEqual(stories.stories.map((entry) => [entry.story.id, entry.featureId]), [[311, 201], [312, 201], [313, 205]])
+  assert.equal(stories.over, 0)
+  const capped = storiesToRead([...pi, ...Array.from({ length: maxStoryDiscussions + 5 }, (_, at) => story(1000 + at, 201, ken))], [201])
+  assert.equal(capped.stories.length, maxStoryDiscussions)
+  assert.equal(capped.over, 5)
+  assert.equal(storyReadNote(2, 5, 'the read failed'), ' 2 Story Discussions were not read (the read failed): their Story reviews are left out. 5 User Stories over the limit of 200 were not read for Story reviews.')
+  assert.equal(storyReadNote(0, 0), '')
+  const storyComment = (text, date = '2026-11-10T09:00:00Z', author = ken) => ({ id: Number(date.slice(8, 10)), date, text, author })
+  const storyDiscussions = {
+    'o/p/311': done(storyComment('Story Review for PI 26.4\nLearnings of PI 26.4:\n- pair on the rig\nStruggles of PI 26.4:\n- parts late\nAdditional Remarks (If Any):\n- none yet', '2026-11-05T09:00:00Z'), storyComment('Story Review for PI 26.4\nLearnings of PI 26.4:\n- pair on the rig early\nStruggles of PI 26.4:\n- parts late')),
+    'o/p/312': done(storyComment('Learnings: not headed', '2026-11-05T09:00:00Z', lee)),
+    'o/p/313': { state: 'error', error: 'Server error' },
+  }
+  const reviews = storyReviews(stories.stories, (key) => storyDiscussions[key], setup, start, 'PI 26.4')
+  assert.deepEqual([...reviews.keys()], [201])
+  assert.deepEqual(reviews.get(201).map((entry) => ({ ...entry, date: '' })), [{ storyId: 311, storyTitle: 'Story 311', author: 'Ken Ito', date: '', from: 'Headings', learnings: 'pair on the rig early', struggles: 'parts late', remarks: '' }], 'the latest one; not headed: none')
+  // Before the start date: ignored.
+  assert.equal(storyReviews(stories.stories, (key) => storyDiscussions[key], setup, '2026-11-20', 'PI 26.4').size, 0)
+  // On the slide: after the owner's review and byline, under the member's name, on the same colours.
+  const withStories = features.map((entry) => entry.id === 201 ? { ...entry, storyReviews: reviews.get(201) } : entry)
+  const meeting = meetingOf(grouped(), { features: withStories })
+  const slide = meetingSlides(meeting).find((entry) => entry.title === '#201 Feature 201'), body = plain(slide.body)
+  assert.match(body, /<p class="byline">Review by Rita Gomez, [^<]*<\/p>\n<p class="story-head">Story review · Ken Ito · #311 Story 311 · [^<]*<\/p>\n<div class="columns"><section class="part tone tone-learnings"><h3>Learnings<\/h3><p>pair on the rig early<\/p><\/section><section class="part tone tone-struggles"><h3>Struggles<\/h3><p>parts late<\/p><\/section><\/div>/)
+  // Never a review of the Feature: the counts and Review completion are the same with or without Story reviews.
+  assert.deepEqual(meetingCounts(withStories), meetingCounts(features))
+  assert.equal(meetingSlides(meeting).find((entry) => entry.kind === 'completion').body, meetingSlides(meetingOf()).find((entry) => entry.kind === 'completion').body)
+})
+
+test('PIR-96, PIR-98: a deck without groups is still valid — no Agenda, no Features per group, no sections; the PI-wide slides as before (TC-PIR-107)', async () => {
+  const flat = meetingOf(defaultMeetingSettings())
+  const slides = meetingSlides(flat)
+  assert.equal(slides.some((slide) => ['agenda', 'groups', 'team'].includes(slide.kind)), false)
+  assert.ok(slides.some((slide) => slide.kind === 'discuss') && slides.some((slide) => slide.kind === 'reviewed'))
+  // General / Misc set without any group: still the deck without groups.
+  assert.deepEqual(meetingSlides(meetingOf({ ...defaultMeetingSettings(), general: { name: 'Misc', epics: [130] } })).map((slide) => slide.title), slides.map((slide) => slide.title))
+  // An older settings object without general / colours (an older caller) builds the same deck.
+  const older = { ...defaultMeetingSettings() }
+  delete older.general; delete older.learningsColour; delete older.strugglesColour
+  assert.deepEqual(meetingSlides(meetingOf(older)).map((slide) => slide.title), slides.map((slide) => slide.title))
+  const html = await buildMeetingHtml(meetingOf(older))
+  assert.match(html, /\.tone-learnings,[^{]*\{background:#e8f5e9\}/)
+})

@@ -6,15 +6,17 @@
 // print-friendly colours, each with a table of the same numbers; every value goes through text().
 // PIR-64…PIR-66: every slide is a 16:9 canvas — each maker gives blocks (piMeetingLayout.ts) that run on to "(n of N)"
 // slides; the charts are drawn at the canvas width in CSS px (a viewBox of the same size, so 1 unit = 1 px).
-import { carriedForward, closedInPi, epicGroups, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
+import { movedLabel } from './piMeetingMoved.ts'
+import { carriedForward, carriedTo, closedInPi, epicGroups, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings } from './piMeetingSettings.ts'
-import { displayName, lines, plural, text } from './piMeetingText.ts'
-import { charWidth, cellOf, contentWidth, fixed, flowSlides, paragraph, table, tiles, type Block, type Cell, type Column, type Tile } from './piMeetingLayout.ts'
+import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
+import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Tile } from './piMeetingLayout.ts'
 import { isNoneText } from './piReview.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
 
-// Light, print-friendly series colours (validated categorical slots 1 and 2, a neutral grey for "other").
-export const chartColours = { closed: '#257de0', carried: '#f47230', other: '#c4ccd6', bar: '#257de0', line: '#257de0', spike: '#c62828', grid: '#e3e7ec', axis: '#8a96a8' }
+// Light, print-friendly series colours (validated categorical slots 1 and 2, a neutral grey for "other"; PIR-98: slot 3
+// for Created during the PI and a darker grey for In the PI).
+export const chartColours = { closed: '#257de0', carried: '#f47230', created: '#1baf7a', total: '#8a96a8', other: '#c4ccd6', bar: '#257de0', line: '#257de0', spike: '#c62828', grid: '#e3e7ec', axis: '#8a96a8' }
 const settingsOf = (meeting: Meeting): MeetingSettings => meeting.settings ?? defaultMeetingSettings()
 const noData = 'Not worked out: the executive figures were not given to this meeting.'
 const execOf = (meeting: Meeting): MeetingExec | undefined => meeting.exec
@@ -95,6 +97,9 @@ export function lineChart(trend: Trend): Block {
 const groupsOf = (meeting: Meeting) => epicGroups(meeting.features, settingsOf(meeting).epicOrder)
 const orderNote = (meeting: Meeting) => `Epics by ${settingsOf(meeting).epicOrder === 'features' ? 'number of Features (most first)' : 'Epic ID'}; click a column header to re-sort.`
 const html = (value: string, plain: string, sort?: number | string): Cell => ({ html: value, plain, ...(sort != null ? { value: sort } : {}) })
+// PIR-92: a Feature's title in a table, with the label "Moved to PI 27.1" when it was moved to a later PI (sorted by title).
+export const movedTag = (movedTo: string) => `<span class="moved">${text(movedLabel(movedTo))}</span>`
+export const featureTitleCell = (title: string, movedTo?: string): Cell => movedTo ? { html: `${text(title)} ${movedTag(movedTo)}`, plain: `${title} ${movedLabel(movedTo)}`, value: title } : cellOf(title)
 const sortable = (label: string, columns: Column[], rows: Cell[][], foot = ''): Block => table({ label, columns, rows, sortable: true, ...(foot ? { foot } : {}) })
 // PIR-68: the Product Owner column of a per-Epic table (display names only; "—" for an Epic without one) — only when the
 // meeting has Product Owners; the other columns then give it their share (the widths still add up to 100).
@@ -112,7 +117,7 @@ export function executiveSlides(meeting: Meeting): Slide[] {
   const sum = (pick: (line: EpicLine) => number) => list.reduce((total, line) => total + pick(line), 0)
   const closedTotal = exec?.span ? sum((line) => line.closed ?? 0) : null
   const next = new Map<string, number>()
-  for (const feature of meeting.features.filter(carriedForward)) { const pi = feature.review?.movePi || 'the next PI (not named)'; next.set(pi, (next.get(pi) ?? 0) + 1) }
+  for (const feature of meeting.features.filter(carriedForward)) { const pi = carriedTo(feature); next.set(pi, (next.get(pi) ?? 0) + 1) }
   const nextText = [...next].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([pi, count]) => `${count} to ${pi}`).join(', ')
   const why = !exec ? noData : exec.span ? '' : exec.spanWhy
   const head = tiles([{ label: 'Features in the PI', value: number(meeting.features.length) }, { label: 'Closed in the PI', value: closedTotal == null ? '—' : number(closedTotal), detail: closedTotal == null ? why : 'Closed / Done with the Closed Date in the PI' }, { label: 'Carried forward', value: number(sum((line) => line.carried)), detail: nextText || 'Move to next PI = Yes: none' }, { label: 'Ad-hoc Features covered', value: number(sum((line) => line.adhoc)), detail: 'tagged ad-hoc' }])
@@ -122,7 +127,7 @@ export function executiveSlides(meeting: Meeting): Slide[] {
   const rows = sortable('Executive summary per Epic', [{ label: 'Epic', width: po ? 28 : 40 }, ...(po ? [ownerColumn] : []), { label: 'Epic ID', width: po ? 8 : 12, num: true }, { label: 'Features', width: po ? 10 : 12, num: true }, { label: 'Closed in the PI', width: po ? 14 : 12, num: true }, { label: 'Carried forward', width: po ? 12 : 12, num: true }, { label: 'Ad-hoc', width: po ? 12 : 12, num: true }],
     list.map((line) => [cellOf(line.group.name), ...(po ? [ownerCell(meeting, line.group.epicId)] : []), cellOf(line.group.epicId != null ? `#${line.group.epicId}` : '—', line.group.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(line.features), line.closed == null ? cellOf('—', -1) : cellOf(line.closed), cellOf(line.carried), cellOf(line.adhoc)]),
     `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${list.reduce((total, line) => total + line.features, 0)}</td><td class="num">${closedTotal == null ? '—' : closedTotal}</td><td class="num">${sum((line) => line.carried)}</td><td class="num">${sum((line) => line.adhoc)}</td></tr>`)
-  return single('executive', 'EXECUTIVE SUMMARY', 'Executive summary', [head, ...(why ? [missingBlock(`Closed in the PI: ${why}`)] : []), chart, rows, note(`${orderNote(meeting)} A Feature both closed and carried forward counts as closed in the chart. Carried forward: the latest review headed for ${meeting.pi} says Move to next PI = Yes.`)])
+  return single('executive', 'EXECUTIVE SUMMARY', 'Executive summary', [head, ...(why ? [missingBlock(`Closed in the PI: ${why}`)] : []), chart, rows, note(`${orderNote(meeting)} A Feature both closed and carried forward counts as closed in the chart. Carried forward: the latest review headed for ${meeting.pi} says Move to next PI = Yes, or the Feature was moved to a later PI in Azure DevOps (counted once).`)])
 }
 
 // PIR-60: Review completion per Epic — % reviewed (a review headed for the PI), the not reviewed count linking to the
@@ -171,27 +176,125 @@ export function repeatSlides(meeting: Meeting): Slide[] {
   if (!exec) return single('repeat', 'RISK', 'Repeat carry-overs', [missingBlock(noData)])
   if (!exec.streaks.length) return single('repeat', 'RISK', 'Repeat carry-overs', [exec.streakWhy ? missingBlock(exec.streakWhy) : paragraph('', 'None: no Feature was carried forward in two or more PIs in a row.')])
   const rows = [...exec.streaks].sort((a, b) => b.pis.length - a.pis.length || a.id - b.id)
-  return single('repeat', `RISK · ${plural(rows.length, 'FEATURE')}`, 'Repeat carry-overs', [paragraph('warning', 'Risk: these Features were carried forward (Move to next PI = Yes) in two or more PIs in a row.', { padding: 16, max: 2 }),
-    showsOwners(meeting) ? sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 28 }, { label: 'Epic', width: 14 }, { ...ownerColumn, width: 14 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 26 }], rows.map((entry) => [cellOf(entry.id), cellOf(entry.title), cellOf(entry.epic), ownerCell(meeting, entry.epicId), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))
-      : sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 34 }, { label: 'Epic', width: 18 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 30 }], rows.map((entry) => [cellOf(entry.id), cellOf(entry.title), cellOf(entry.epic), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))])
+  return single('repeat', `RISK · ${plural(rows.length, 'FEATURE')}`, 'Repeat carry-overs', [paragraph('warning', 'Risk: these Features were carried forward (Move to next PI = Yes, or moved to a later PI in Azure DevOps) in two or more PIs in a row.', { padding: 16, max: 2 }),
+    showsOwners(meeting) ? sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 28 }, { label: 'Epic', width: 14 }, { ...ownerColumn, width: 14 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 26 }], rows.map((entry) => [cellOf(entry.id), featureTitleCell(entry.title, entry.movedTo), cellOf(entry.epic), ownerCell(meeting, entry.epicId), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))
+      : sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 34 }, { label: 'Epic', width: 18 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 30 }], rows.map((entry) => [cellOf(entry.id), featureTitleCell(entry.title, entry.movedTo), cellOf(entry.epic), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))])
 }
 
-// PIR-60: Topics for discussion — each point (Learnings, Struggles, Additional Remarks lines) of the Features marked
-// "Discuss during Meeting", with who raised it (the review's author, display name only) and when.
+// PIR-60, PIR-99: Topics for discussion — each point (Learnings, Struggles, Additional Remarks lines) of the Features
+// marked "Discuss during Meeting", grouped by the Feature's Assigned To (display name; people in name order, "Unassigned"
+// last; within a person by Epic in the chosen order, then by ID), without a date; who raised it (the review's author,
+// display name only) only when it is not the Assigned To.
 export function topicItems(meeting: Meeting) {
   const order = new Map(groupsOf(meeting).map((group, at) => [group.key, at]))
   const keyOf = (feature: MeetingFeature) => feature.epicId != null ? `#${feature.epicId}` : feature.epic ? `name:${feature.epic}` : ''
   return meeting.features.filter((feature) => feature.status === 'reviewed' && feature.review?.reviewMode === 'Discuss during Meeting')
-    .sort((a, b) => (order.get(keyOf(a)) ?? 0) - (order.get(keyOf(b)) ?? 0) || a.id - b.id)
-    .flatMap((feature) => (['learnings', 'struggles', 'remarks'] as const).flatMap((which) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, title: feature.title, point: which === 'learnings' ? 'Learning' : which === 'struggles' ? 'Struggle' : 'Remark', text: line, by: displayName(feature.review!.author), when: feature.review!.date }))))
+    .sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || (order.get(keyOf(a)) ?? 0) - (order.get(keyOf(b)) ?? 0) || a.id - b.id)
+    .flatMap((feature) => {
+      const person = assigneeOf(feature.assignedTo), author = displayName(feature.review!.author)
+      return (['learnings', 'struggles', 'remarks'] as const).flatMap((which) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, title: feature.title, point: which === 'learnings' ? 'Learning' : which === 'struggles' ? 'Struggle' : 'Remark', ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), text: line, person, by: author === person ? '' : author })))
+    })
 }
 export function topicSlides(meeting: Meeting): Slide[] {
   const items = topicItems(meeting)
   if (!items.length) return single('topics', 'TOPICS FOR DISCUSSION', 'Topics for discussion', [paragraph('muted', 'No point was raised in a review marked “Discuss during Meeting”.')])
-  return single('topics', `TOPICS FOR DISCUSSION · ${plural(items.length, 'POINT')}`, 'Topics for discussion', [sortable('Topics for discussion', [{ label: 'Feature', width: 26 }, { label: 'Point', width: 9 }, { label: 'Raised', width: 37, lines: 3 }, { label: 'By', width: 12 }, { label: 'When', width: 16 }],
-    items.map((item) => [html(`<span class="fid">#${item.id}</span> ${text(item.title)}`, `#${item.id}xxx ${item.title}`, item.id), cellOf(item.point), cellOf(item.text), cellOf(item.by), cellOf(item.when)]))])
+  // A heading row per person ("Rita Gomez · 3 points"; repeated "(continued)" on the next slide); a Learning's row on its
+  // light green, a Struggle's on its light red (PIR-100).
+  const rows: Cell[][] = [], classes: string[] = []
+  const perPerson = new Map<string, number>()
+  for (const item of items) perPerson.set(item.person, (perPerson.get(item.person) ?? 0) + 1)
+  let last: string | undefined
+  for (const item of items) {
+    if (item.person !== last) { const count = plural(perPerson.get(item.person) ?? 0, 'point'); rows.push([{ html: `${text(item.person)} <small>· ${text(count)}</small>`, plain: `${item.person} · ${count}`, span: true }]); classes.push(''); last = item.person }
+    rows.push([html(`<span class="fid">#${item.id}</span> ${text(item.title)}${item.movedTo ? ` ${movedTag(item.movedTo)}` : ''}`, `#${item.id}xxx ${item.title}${item.movedTo ? ` ${movedLabel(item.movedTo)}` : ''}`, item.id), cellOf(item.point), cellOf(item.text), cellOf(item.by)])
+    classes.push(item.point === 'Learning' ? 'tone-learnings' : item.point === 'Struggle' ? 'tone-struggles' : '')
+  }
+  return single('topics', `TOPICS FOR DISCUSSION · ${plural(items.length, 'POINT')}`, 'Topics for discussion', [table({ label: 'Topics for discussion', columns: [{ label: 'Feature', width: 30 }, { label: 'Point', width: 10 }, { label: 'Raised', width: 44, lines: 3 }, { label: 'Raised by', width: 16 }], rows, rowClass: classes }),
+    note('Grouped by the Feature’s Assigned To; Raised by only when someone else wrote the review.')])
 }
 
+// ---- PIR-98: Features per group ----
+// The four numbers of a group (the Features per group slide and each group's divider): In the PI — every Feature of the
+// group in the PI, moved ones included (PIR-94); Created during the PI — the Created Date within the PI's dates; Closed —
+// Closed / Done with the Closed Date within the PI (the executive summary's rule, PIR-51); Carried forward — moved to a
+// later PI OR Move to next PI = Yes, counted once (PIR-94). Created and Closed are null without the PI's dates.
+export interface GroupCounts { inPi: number; created: number | null; closed: number | null; carried: number }
+export const groupCounts = (features: readonly MeetingFeature[], span: { start: string; end: string } | undefined): GroupCounts => ({
+  inPi: features.length,
+  created: span ? features.filter((feature) => inSpan(span, feature.createdDate)).length : null,
+  closed: span ? features.filter((feature) => closedInPi(feature, span)).length : null,
+  carried: features.filter(carriedForward).length,
+})
+const spanWhyOf = (meeting: Meeting) => { const exec = execOf(meeting); return !exec ? noData : exec.span ? '' : exec.spanWhy }
+// PIR-98: the KPI cards of a group's divider — the same four numbers.
+export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[], moved = features.filter((feature) => feature.movedTo).length): Tile[] {
+  const counts = groupCounts(features, execOf(meeting)?.span), why = spanWhyOf(meeting)
+  return [
+    { label: 'In the PI', value: number(counts.inPi), detail: moved ? `${moved} moved to a later PI` : 'Features of the group' },
+    { label: 'Created during the PI', value: counts.created == null ? '—' : number(counts.created), detail: counts.created == null ? why : 'Created Date in the PI' },
+    { label: 'Closed', value: counts.closed == null ? '—' : number(counts.closed), detail: counts.closed == null ? why : 'Closed / Done, Closed Date in the PI' },
+    { label: 'Carried forward', value: number(counts.carried), detail: 'moved, or Move to next PI = Yes' },
+  ]
+}
+// The four measures in their colours (the deck's categorical colours; Closed and Carried forward as on the executive
+// summary).
+export const groupSeries = [
+  { name: 'In the PI', colour: chartColours.total, pick: (counts: GroupCounts) => counts.inPi },
+  { name: 'Created during the PI', colour: chartColours.created, pick: (counts: GroupCounts) => counts.created },
+  { name: 'Closed', colour: chartColours.closed, pick: (counts: GroupCounts) => counts.closed },
+  { name: 'Carried forward', colour: chartColours.carried, pick: (counts: GroupCounts) => counts.carried },
+] as const
+// The chart beside the table: a frame (as the app's ChartFrame: legend, data labels, the axis name), one cluster of four
+// horizontal bars per group, the value at each bar's end ("—" when not known), the same scale on every slide.
+export const halfWidth = (contentWidth - 24) / 2
+const frameInner = halfWidth - 2 - 24, clusterBar = 10, clusterGap = 2, clusterRow = 4 * clusterBar + 3 * clusterGap + 12, chartFoot = 22
+export const groupChartHeight = (count: number) => 2 + 24 + legendHeight + count * clusterRow + chartFoot
+function groupChart(rows: readonly { label: string; short?: string; counts: GroupCounts }[], max: number): string {
+  const left = 132, right = 36, area = frameInner - left - right, height = legendHeight + rows.length * clusterRow + chartFoot
+  const bars = rows.map((row, at) => {
+    const y = legendHeight + 4 + at * clusterRow
+    const label = `<text x="${left - 8}" y="${y + 2 * clusterBar + clusterGap + 4}" text-anchor="end" class="label">${text(clip(row.short || row.label, fits(left - 12)))}<title>${text(row.label)}</title></text>`
+    return label + groupSeries.map((series, index) => {
+      const value = series.pick(row.counts), top = y + index * (clusterBar + clusterGap)
+      const width = value ? Math.max(2, value / max * area) : 0
+      return `${value ? `<rect x="${left}" y="${top}" width="${width.toFixed(1)}" height="${clusterBar}" rx="2" fill="${series.colour}"><title>${text(`${row.label}: ${series.name} ${value}`)}</title></rect>` : ''}<text x="${(left + width + 4).toFixed(1)}" y="${top + clusterBar - 1}" class="value small">${value == null ? '—' : text(number(value))}</text>`
+    }).join('')
+  }).join('')
+  const legend = legendSvg(groupSeries.map((series) => ({ name: series.name, colour: series.colour })))
+  return `<figure class="chart chart-frame"><svg class="chart" viewBox="0 0 ${frameInner} ${height}" width="${frameInner}" height="${height}" role="img" aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">${legend}<line x1="${left}" y1="${legendHeight}" x2="${left}" y2="${height - chartFoot}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}<text x="${left + area / 2}" y="${height - 6}" text-anchor="middle" class="label">Number of Features</text></svg></figure>`
+}
+// The chart (left) and the table (right) side by side, split by groups when they do not fit (each slide the same groups
+// in both); the totals row and the note with the last part.
+function chartAndTable(rows: readonly { label: string; short?: string; counts: GroupCounts }[], total: GroupCounts, noteText: string): Block {
+  const max = Math.max(1, ...rows.flatMap((row) => groupSeries.map((series) => series.pick(row.counts) ?? 0)))
+  const cell = (value: number | null) => value == null ? cellOf('—', -1) : cellOf(value)
+  const foot = `<tr><th scope="row">All groups</th>${groupSeries.map((series) => `<td class="num">${series.pick(total) == null ? '—' : series.pick(total)}</td>`).join('')}</tr>`
+  const tableOf = (part: typeof rows, last: boolean) => table({ label: 'Features per group', width: halfWidth, columns: [{ label: 'Group', width: 24 }, ...groupSeries.map((series) => ({ label: series.name, width: 19, num: true }))], rows: part.map((row) => [cellOf(row.label), ...groupSeries.map((series) => cell(series.pick(row.counts)))]), ...(last ? { foot } : {}) }).take(Number.MAX_SAFE_INTEGER, true).piece!
+  const noteBlock = note(noteText).take(Number.MAX_SAFE_INTEGER, true).piece!
+  const pieceOf = (start: number, count: number) => {
+    const part = rows.slice(start, start + count), last = start + count >= rows.length, sheet = tableOf(part, last)
+    const height = Math.max(groupChartHeight(part.length), sheet.height) + (last ? gap + noteBlock.height : 0)
+    return { html: `<div class="side-by-side">${groupChart(part, max)}<div class="side-table">${sheet.html}</div></div>${last ? noteBlock.html : ''}`, height }
+  }
+  const from = (start: number): Block => ({
+    take(room, alone) {
+      let count = 0
+      while (start + count < rows.length && pieceOf(start, count + 1).height <= room) count += 1
+      if (!count) { if (!alone) return {}; count = 1 }
+      return { piece: pieceOf(start, count), ...(start + count < rows.length ? { rest: from(start + count) } : {}) }
+    },
+  })
+  return from(0)
+}
+// PIR-98: the Features per group slide — after the Agenda, with groups only.
+export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { label: string; team?: { short: string }; features: MeetingFeature[] }[]): Slide[] {
+  if (!sections.length) return []
+  const span = execOf(meeting)?.span, why = spanWhyOf(meeting)
+  const rows = sections.map((section) => ({ label: section.label, ...(section.team?.short ? { short: section.team.short } : {}), counts: groupCounts(section.features, span) }))
+  const total = groupCounts(sections.flatMap((section) => section.features), span)
+  return single('groups', `FEATURES PER GROUP · ${plural(sections.length, 'GROUP', 'GROUPS')}`, 'Features per group', [...(why ? [missingBlock(`Created during the PI and Closed: ${why}`)] : []),
+    chartAndTable(rows, total, `In the PI: every Feature of the group in ${meeting.pi}, moved ones included. Created during the PI: the Created Date within the PI’s dates. Closed: Closed / Done with the Closed Date within the PI. Carried forward: moved to a later PI or Move to next PI = Yes, counted once.`)])
+}
 // PIR-54: Releases in the PI — per ticked stream the releases and their Release Classification counts.
 export function releaseSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
@@ -273,6 +376,9 @@ figure.chart{margin:0}
 svg.chart{display:block}
 svg.chart .label{font-size:12px;fill:#3b4757}
 svg.chart .value{font-size:12px;font-weight:600;fill:#1b2430}
+svg.chart .value.small{font-size:11px}
+.side-by-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start}
+figure.chart-frame{padding:12px;border:1px solid #d5dbe3;border-radius:8px;background:#fff}
 .up{color:#1b5e20;font-weight:600}.down{color:#b71c1c;font-weight:600}.same{color:#56657a}
 .spike-tag{display:inline-block;padding:0 6px;border-radius:8px;line-height:17px;background:#fdecea;color:#b71c1c;font-size:12px;font-weight:700}
 th button.sort{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:flex-start;max-width:100%;vertical-align:top}

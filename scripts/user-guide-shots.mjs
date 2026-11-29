@@ -661,7 +661,9 @@ const shots = {
     await drawer.waitFor({ state: 'detached' })
     for (const name of ['Chen Wei', 'Diya Sharma']) await page.getByRole('checkbox', { name: `Select ${name}` }).check()
     await shot(page, 'people-bulk', { clip: { x: 240, y: 0, width: 1200, height: 900 } })
-    await page.getByRole('tab', { name: 'Team tree' }).click()
+    // SET-40: the Team tree is PO & Team mapping → Team members.
+    await navigate(page, 'PO & Team mapping')
+    await page.getByRole('tab', { name: 'Team members' }).click()
     await shot(page, 'team-tree')
     await context.close()
   },

@@ -21,12 +21,14 @@ import { piName } from './myWork.ts'
 import { formatDate, formatDateTime } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
-import { displayName, lines, plural, text } from './piMeetingText.ts'
+import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { isAdhocTask } from './workItemEdit.ts'
-import { defaultMeetingSettings, fillPlaceholders, teamLabel, type MeetingSettings, type PresentingTeam } from './piMeetingSettings.ts'
-import { accentOf, completionSlides, execStyle, executiveSlides, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, topicSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
+import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
+import type { StoryReview, TeamMember } from './piMeetingTeam.ts'
+import { movedLabel } from './piMeetingMoved.ts'
+import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGroupSlides, featureTitleCell, groupTiles, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, topicSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
 import type { MeetingExec } from './piMeetingData.ts'
 export { displayName, scrub, text } from './piMeetingText.ts'
 export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFileName, meetingFolder, meetingPath, meetingsFolder, meetingStamp, piSlug } from './piMeetingFile.ts'
@@ -41,8 +43,11 @@ export interface MeetingReview {
   author: string; date: string; from: SplitFrom; learnings: string; struggles: string; move: string; moveValue?: MoveValue; movePi: string
   mode: string; reviewMode?: ReviewMode; remarks: string; fields: { label: string; text: string }[]; text: string
 }
-// PIR-51: closedDate, createdDate and adhoc (tagged ad-hoc) for the executive slides.
-export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview }
+// PIR-51: closedDate, createdDate and adhoc (tagged ad-hoc) for the executive slides. PIR-91, PIR-92: movedTo — a Feature
+// moved to a later PI in Azure DevOps ("PI 27.1": its history shows it in this PI), wasIn — the PIs its Iteration Path
+// was in. PIR-102: team — the Team of the Feature (the owner first) with their hours in the PI; PIR-103: storyReviews —
+// the members' Story reviews for the PI (piMeetingTeam.ts; both set when the meeting is built from the fetched data).
+export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; storyReviews?: StoryReview[] }
 // pi: "PI 26.4"; builtAt: the build's date and time as shown (the builder's clock and time zone); builtBy: a display name;
 // start: "PI Review starts from" (YYYY-MM-DD).
 // PIR-51…PIR-62: exec — the executive figures worked out at build time (piMeetingData.ts); settings — the Meeting
@@ -60,9 +65,10 @@ export const meetingTitle = (pi: string) => `${meetingName} — ${pi}`
 // PIR-42: the Features of the PI with their review, taken from the Discussions read (only the comments on or after the
 // start date count — applied here again, whatever the Discussion was read with). PIR-49: pi — the PI of the meeting
 // ("PI 26.4"); only a review headed for it counts.
-export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: AzureWorkItem }[], discussionOf: (key: string) => Discussion | undefined, setup: PiFormSetup, start: string, pi: string): MeetingFeature[] {
-  return rows.map(({ item, epic }) => {
-    const base = { id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}) }
+// PIR-91: a row may be a Feature moved to a later PI (movedTo, wasIn from its history).
+export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?: string[] }[], discussionOf: (key: string) => Discussion | undefined, setup: PiFormSetup, start: string, pi: string): MeetingFeature[] {
+  return rows.map(({ item, epic, movedTo, wasIn }) => {
+    const base = { id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
     const entry = discussionOf(item.key)
     if (entry?.state === 'error') return { ...base, status: 'error', error: entry.error }
     if (entry?.state !== 'done') return { ...base, status: 'unread' }
@@ -80,15 +86,16 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
 }
 
 // ---- the slides ----
-export type SlideKind = 'title' | 'agenda' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'not-reviewed' | 'learnings' | 'struggles'
+export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'not-reviewed' | 'learnings' | 'struggles'
 export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string }
 // PIR-41: the order of the slides — one list (product owner, 25 Nov 2026: Summary first, then the Features to discuss in
 // the meeting, then all other Features, then the Themes). PIR-51…PIR-57 (product owner, 26 Nov 2026): the executive slides
 // after the Summary and before Discuss during Meeting. PIR-86…PIR-89 (product owner, 27 Nov 2026): with presenting teams,
 // the Agenda after the Title, and the team sections ('team': each team's divider, then its Discuss during Meeting and
 // reviewed Features; then Other Features) after the executive slides, in place of the PI-wide Discuss and reviewed
-// slides. Without teams both are empty: the deck as before.
-export const slideOrder: readonly SlideKind[] = ['title', 'agenda', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles']
+// slides. Without teams both are empty: the deck as before. PIR-96…PIR-98 (product owner, 29 Nov 2026): the teams are
+// Groups; with groups the Features per group slide right after the Agenda ('groups').
+export const slideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles']
 const isDiscuss = (feature: MeetingFeature) => feature.review?.reviewMode === 'Discuss during Meeting'
 const reviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status === 'reviewed')
 const notReviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status !== 'reviewed')
@@ -155,6 +162,10 @@ const epicSlides = (meeting: Meeting): Slide[] => {
 // PIR-44: one Feature's review — ID, Title, Epic, Assigned to, State; Learnings and Struggles; Move to next PI with the
 // reason; the Review meeting advice, Additional Remarks and the fields added in PI Review Setup; when and by whom.
 // PIR-65: as blocks — a long review runs on to "(n of N)" slides, Learnings and Struggles side by side on each.
+// PIR-100: the Learnings on their light green and the Struggles on their light red background (the settings' colours).
+// PIR-102: the Team (the owner first, each with the hours booked in the PI) after the facts; PIR-103: the members' Story
+// reviews after the owner's review, each under the member's name. PIR-99: person — the heading of a person's run of
+// Feature slides (group sections only), on its first slide.
 const factWidth = (count: number) => (contentWidth - 32 * (count - 1)) / count
 function facts(list: { label: string; value: string }[], className: string, max: number): Block {
   const width = factWidth(list.length)
@@ -162,23 +173,43 @@ function facts(list: { label: string; value: string }[], className: string, max:
   const html = list.map(({ label, value }) => { const shown = value || '—', need = wrapLines(shown, width, 15), use = Math.min(max, need); most = Math.max(most, use); return `<div><dt>${text(label)}</dt><dd class="${clampClass(use)}"${titleAttr(shown, need > use)}>${text(shown)}</dd></div>` }).join('')
   return fixed(`<dl class="${className}">${html}</dl>`, 16 + 20 * most)
 }
-function featureBlocks(feature: MeetingFeature, owner = ''): Block[] {
+const hoursText = (hours: number | null) => hours == null ? '— h' : `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`
+// PIR-102: "Team · hours in the PI  Rita Gomez (owner) 40 h · Ken Ito 12 h", at most two lines (the whole list in a title).
+export function teamBlock(team: readonly TeamMember[]): Block {
+  const plain = `Team · hours in the PI ${team.map((member) => `${member.name}${member.owner ? ' (owner)' : ''} ${hoursText(member.hours)}`).join(' · ')}`
+  return paragraph('team', plain, { font: 14, lineHeight: 20, max: 2, html: `<strong>Team · hours in the PI</strong> ${team.map((member) => `<span class="member">${text(member.name)}${member.owner ? ' <small>(owner)</small>' : ''} <span class="num">${text(hoursText(member.hours))}</span></span>`).join(' · ')}` })
+}
+const reviewColumns = (learnings: string, struggles: string, className: string) => columns(sectionOf('Learnings', lines(learnings), columnWidth, '—', 'learnings'), sectionOf('Struggles', lines(struggles), columnWidth, '—', 'struggles'), className)
+function storyBlocks(review: StoryReview): Block[] {
+  const suggested = review.from === 'Keywords'
+  return [
+    paragraph('story-head', `Story review · ${review.author} · #${review.storyId} ${review.storyTitle} · ${review.date}`, { font: 14, lineHeight: 20, max: 1, padding: 6 }),
+    reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : ''),
+    ...(review.remarks ? [section(sectionOf('Additional Remarks', lines(review.remarks), contentWidth))] : []),
+  ]
+}
+function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[] {
   const review = feature.review!
   const suggested = review.from === 'Keywords'
   const full = (label: string, value: string) => section(sectionOf(label, lines(value), contentWidth))
   return [
+    ...(person ? [paragraph('person', person, { font: 14, lineHeight: 20, max: 1, padding: 8 })] : []),
+    // PIR-92: a Feature moved to a later PI says so first.
+    ...(feature.movedTo ? [paragraph('moved', movedLabel(feature.movedTo), { font: 14, lineHeight: 20, max: 1, padding: 6 })] : []),
     facts([{ label: 'Epic', value: feature.epic || noEpic }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: displayName(feature.assignedTo || 'Unassigned') }, { label: 'State', value: feature.state }], 'facts', 1),
+    ...(feature.team?.length ? [teamBlock(feature.team)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
-      columns(sectionOf('Learnings', lines(review.learnings), columnWidth), sectionOf('Struggles', lines(review.struggles), columnWidth), suggested ? 'suggested' : ''),
+      reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : ''),
       facts([{ label: 'Move to next PI', value: review.move }, { label: 'Review meeting', value: review.mode }], 'facts wide', 2),
       ...(review.remarks ? [full('Additional Remarks', review.remarks)] : []),
       ...review.fields.map((field) => full(field.label, field.text)),
     ]),
     paragraph('byline', `Review by ${displayName(review.author)}, ${review.date}`, { font: 14, lineHeight: 20, max: 1 }),
+    ...(feature.storyReviews ?? []).flatMap(storyBlocks),
   ]
 }
-const featureSlides = (kind: SlideKind, eyebrow: string, owner = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner))
+const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person))
 const discussOf = (meeting: Meeting): Slide[] => {
   const features = reviewed(meeting).filter(isDiscuss).sort(epicOrderOf(meeting))
   return features.flatMap((feature, at) => featureSlides('discuss', `DISCUSS DURING MEETING · ${at + 1} OF ${features.length}`, ownerOfEpic(meeting, feature.epicId))(feature))
@@ -191,53 +222,83 @@ const reviewedOf = (meeting: Meeting): Slide[] => {
   // PIR-68: the Epic heading (the eyebrow) names the Epic's Product Owner too.
   return features.flatMap((feature) => { const epic = epicName(feature), at = (seen.get(epic) ?? 0) + 1, owner = ownerOfEpic(meeting, feature.epicId); seen.set(epic, at); return featureSlides('reviewed', `REVIEWED · ${epic.toUpperCase()}${owner ? ` · PO ${owner.toUpperCase()}` : ''} · ${at} OF ${perEpic.get(epic)}`, owner)(feature) })
 }
-// ---- PIR-86…PIR-89: the presenting teams ----
-// A team section: a presenting team (none: Other Features) and its Features of the PI.
-export interface TeamSection { team?: PresentingTeam; features: MeetingFeature[] }
-// PIR-86, PIR-88: the sections in the teams' order — a Feature belongs to the team of its Epic (an Epic is in one team
-// only); the Features of no team's Epic (and those without an Epic) in a last "Other Features" section, only if any. No
-// teams: no sections.
-export function teamSections(meeting: Meeting): TeamSection[] {
-  const teams = settingsOf(meeting).teams
-  if (!teams.length) return []
-  const teamOf = new Map<number, number>()
-  teams.forEach((team, at) => { for (const epic of team.epics) if (!teamOf.has(epic)) teamOf.set(epic, at) })
-  const sections: TeamSection[] = teams.map((team) => ({ team, features: [] })), other: MeetingFeature[] = []
-  for (const feature of meeting.features) { const at = feature.epicId != null ? teamOf.get(feature.epicId) : undefined; if (at === undefined) other.push(feature); else sections[at].features.push(feature) }
-  return other.length ? [...sections, { features: other }] : sections
+// PIR-99: a group's Feature slides by Assigned To — people in name order ("Unassigned" last), within a person today's
+// order (Discuss during Meeting first, then the other reviewed Features by Epic); each person's run starts with a small
+// heading on its first slide ("Rita Gomez · 2 Features"). The eyebrows count as before within the group.
+export function byPersonOrder(meeting: Meeting): MeetingFeature[] {
+  const order = epicOrderOf(meeting)
+  return reviewed(meeting).sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || Number(!isDiscuss(a)) - Number(!isDiscuss(b)) || order(a, b))
 }
-// PIR-87: the Agenda slide — the sentence of the template (placeholders filled, then escaped) and the presenting teams as a
-// bulleted list in their order, "Name (SHORT)" with a short name. Many teams run on to "Agenda (n of N)".
+function byPersonSlides(meeting: Meeting): Slide[] {
+  const sorted = byPersonOrder(meeting)
+  const discuss = sorted.filter(isDiscuss).length, perEpic = new Map<string, number>(), perPerson = new Map<string, number>()
+  for (const feature of sorted) { if (!isDiscuss(feature)) perEpic.set(epicName(feature), (perEpic.get(epicName(feature)) ?? 0) + 1); perPerson.set(assigneeOf(feature.assignedTo), (perPerson.get(assigneeOf(feature.assignedTo)) ?? 0) + 1) }
+  const seen = new Map<string, number>()
+  let discussAt = 0, last: string | undefined
+  return sorted.flatMap((feature) => {
+    const name = assigneeOf(feature.assignedTo), person = name !== last ? `${name} · ${plural(perPerson.get(name) ?? 0, 'Feature')}` : ''
+    last = name
+    const owner = ownerOfEpic(meeting, feature.epicId)
+    if (isDiscuss(feature)) { discussAt += 1; return featureSlides('discuss', `DISCUSS DURING MEETING · ${discussAt} OF ${discuss}`, owner, person)(feature) }
+    const epic = epicName(feature), at = (seen.get(epic) ?? 0) + 1
+    seen.set(epic, at)
+    return featureSlides('reviewed', `REVIEWED · ${epic.toUpperCase()}${owner ? ` · PO ${owner.toUpperCase()}` : ''} · ${at} OF ${perEpic.get(epic)}`, owner, person)(feature)
+  })
+}
+// ---- PIR-86…PIR-89, PIR-96, PIR-97: the groups ----
+// A group section: a group (general: General / Misc instead) and its Features of the PI; label: as the Agenda names it.
+export interface GroupSection { team?: MeetingGroup; general?: GeneralGroup; label: string; features: MeetingFeature[] }
+// PIR-86, PIR-88, PIR-97: the sections in the groups' order — a Feature belongs to the group of its Epic (an Epic is in
+// one group only); the Features of the Epics ticked for General / Misc, of the Epics in no group and those without an
+// Epic are in General / Misc, always last and only when it has Features. No groups: no sections (General / Misc alone
+// makes none).
+export function groupSections(meeting: Meeting): GroupSection[] {
+  const settings = settingsOf(meeting), groups = settings.teams
+  if (!groups.length) return []
+  const general = settings.general ?? defaultMeetingSettings().general
+  const groupOf = new Map<number, number>()
+  groups.forEach((group, at) => { for (const epic of group.epics) if (!groupOf.has(epic)) groupOf.set(epic, at) })
+  const sections: GroupSection[] = groups.map((team) => ({ team, label: groupLabel(team), features: [] })), rest: MeetingFeature[] = []
+  for (const feature of meeting.features) { const at = feature.epicId != null ? groupOf.get(feature.epicId) : undefined; if (at === undefined) rest.push(feature); else sections[at].features.push(feature) }
+  return rest.length ? [...sections, { general, label: general.name, features: rest }] : sections
+}
+// PIR-87: the Agenda slide — the sentence of the template (placeholders filled, then escaped) and the groups as a
+// bulleted list in their order, "Name (SHORT)" with a short name, General / Misc last when it has Features. Many groups
+// run on to "Agenda (n of N)".
 const agendaSlides = (meeting: Meeting): Slide[] => {
   const settings = settingsOf(meeting)
   if (!settings.teams.length) return []
   const sentence = fillPlaceholders(settings.agenda, meetingValues(meeting))
-  return flowSlides('agenda', 'AGENDA', 'Agenda', [...(sentence ? [paragraph('big', sentence, { font: 20, lineHeight: 28, max: 3 })] : []), pointList(pointsOf(settings.teams.map((team) => ({ text: teamLabel(team) })), contentWidth - 28), 'agenda')])
+  return flowSlides('agenda', 'AGENDA', 'Agenda', [...(sentence ? [paragraph('big', sentence, { font: 20, lineHeight: 28, max: 3 })] : []), pointList(pointsOf(groupSections(meeting).map((section) => ({ text: section.label })), contentWidth - 28), 'agenda')])
 }
+// PIR-98: the Features per group slide, right after the Agenda (with groups only).
+const groupCountSlides = (meeting: Meeting): Slide[] => featuresPerGroupSlides(meeting, groupSections(meeting))
 // An Epic as the divider names it: its title from the PI's Features ("Tools (#100)"), else "Epic #100".
 const epicLabel = (meeting: Meeting, id: number) => { const title = meeting.features.find((feature) => feature.epicId === id)?.epic; return title ? `${title} (#${id})` : `Epic #${id}` }
-// PIR-88: a team's divider — its name, short name, the number of its Features in the PI (reviewed, to discuss, offline)
-// and its Epics; then its Features with their reviews by the slide functions of the whole PI (Discuss during Meeting,
-// then the reviewed Features by Epic) given only the team's Features, the eyebrow naming the team. Its Features not
-// reviewed stay in the one "Features not reviewed" list (PIR-60 links to it).
-function sectionSlides(meeting: Meeting, section: TeamSection, at: number, teams: number): Slide[] {
-  const { team, features } = section, counts = meetingCounts(features)
-  const notReviewed = counts.none + counts.unread
-  const divider = flowSlides('team', team ? `PRESENTING TEAM · ${at + 1} OF ${teams}` : 'OTHER FEATURES', team ? team.name : 'Other Features', [
+// PIR-88, PIR-98: a group's divider — its name, short name, the four numbers of the Features per group slide as KPI cards
+// (In the PI, Created during the PI, Closed, Carried forward), then Reviewed, Discuss during Meeting and Offline Review,
+// and its Epics; then its Features with their reviews by Assigned To (PIR-99), the eyebrow naming the group. Its Features
+// not reviewed stay in the one "Features not reviewed" list (PIR-60 links to it).
+function sectionSlides(meeting: Meeting, section: GroupSection, at: number, total: number): Slide[] {
+  const { team, general, features } = section, counts = meetingCounts(features)
+  const notReviewed = counts.none + counts.unread, moved = features.filter((feature) => feature.movedTo).length
+  const divider = flowSlides('team', `GROUP · ${at + 1} OF ${total}`, team ? team.name : section.label, [
     ...(team?.short ? [paragraph('big', team.short, { font: 20, lineHeight: 28, max: 1 })] : []),
+    // PIR-94: the moved Features count in their group's Features in the PI.
+    tiles(groupTiles(meeting, features, moved)),
     tiles([
-      { label: 'Features in the PI', value: String(counts.features) },
       { label: 'Reviewed', value: String(counts.reviewed), detail: notReviewed ? `${notReviewed} not reviewed — in “Features not reviewed”` : features.length ? 'every Feature' : '' },
       { label: 'Discuss during Meeting', value: String(counts.discuss), detail: counts.discuss ? 'one slide each, next' : '' },
       { label: 'Offline Review', value: String(counts.offline), detail: counts.noMode ? `${counts.noMode} not given` : '' },
     ]),
-    team ? paragraph('muted', `Epics: ${team.epics.map((id) => epicLabel(meeting, id)).join(', ')}`, { max: 3 }) : paragraph('muted', 'The Features of the PI whose Epic belongs to no presenting team, and those without an Epic.'),
+    team ? paragraph('muted', `Epics: ${team.epics.map((id) => epicLabel(meeting, id)).join(', ')}`, { max: 3 })
+      : paragraph('muted', `${general?.epics.length ? `Epics: ${general.epics.map((id) => epicLabel(meeting, id)).join(', ')}; and the` : 'The'} Features of the PI whose Epic belongs to no group, and those without an Epic.`, { max: 3 }),
     ...(features.length ? [] : [paragraph('muted', 'No Feature of the PI is under these Epics.')]),
   ])
-  const scoped: Meeting = { ...meeting, features }, prefix = (team ? team.short || team.name : 'Other Features').toUpperCase()
-  return [...divider, ...[...discussOf(scoped), ...reviewedOf(scoped)].map((slide) => ({ ...slide, eyebrow: `${prefix} · ${slide.eyebrow}` }))]
+  const scoped: Meeting = { ...meeting, features }, prefix = (team ? team.short || team.name : section.label).toUpperCase()
+  return [...divider, ...byPersonSlides(scoped).map((slide) => ({ ...slide, eyebrow: `${prefix} · ${slide.eyebrow}` }))]
 }
-const teamSlides = (meeting: Meeting): Slide[] => { const sections = teamSections(meeting), teams = settingsOf(meeting).teams.length; return sections.flatMap((section, at) => sectionSlides(meeting, section, at, teams)) }
+const teamSlides = (meeting: Meeting): Slide[] => { const sections = groupSections(meeting); return sections.flatMap((section, at) => sectionSlides(meeting, section, at, sections.length)) }
 const withoutTeams = (make: (meeting: Meeting) => Slide[]) => (meeting: Meeting): Slide[] => settingsOf(meeting).teams.length ? [] : make(meeting)
 const why = (feature: MeetingFeature, start: string) => feature.status === 'none' ? `No review headed for this PI since ${formatDate(start)}` : feature.status === 'error' ? 'The Discussion could not be read' : 'The Discussion was not read'
 const notReviewedSlides = (meeting: Meeting): Slide[] => {
@@ -245,7 +306,7 @@ const notReviewedSlides = (meeting: Meeting): Slide[] => {
   if (!features.length) return [{ kind: 'not-reviewed', eyebrow: 'NOT REVIEWED', title: 'Features not reviewed', body: '<p>None: every Feature of the PI has a review.</p>' }]
   return flowSlides('not-reviewed', `NOT REVIEWED · ${plural(features.length, 'FEATURE')}`, 'Features not reviewed', [table({ label: 'Features not reviewed',
     columns: po ? [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 28 }, { label: 'Epic', width: 16 }, { label: 'Product Owner', width: 14 }, { label: 'Assigned to', width: 14 }, { label: 'Why', width: 20 }] : [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 34 }, { label: 'Epic', width: 20 }, { label: 'Assigned to', width: 16 }, { label: 'Why', width: 22 }],
-    rows: features.map((feature) => [cellOf(feature.id), cellOf(feature.title), cellOf(epicName(feature)), ...(po ? [cellOf(ownerOfEpic(meeting, feature.epicId) || '—')] : []), cellOf(displayName(feature.assignedTo || 'Unassigned')), cellOf(why(feature, meeting.start))]) })])
+    rows: features.map((feature) => [cellOf(feature.id), featureTitleCell(feature.title, feature.movedTo), cellOf(epicName(feature)), ...(po ? [cellOf(ownerOfEpic(meeting, feature.epicId) || '—')] : []), cellOf(displayName(feature.assignedTo || 'Unassigned')), cellOf(why(feature, meeting.start))]) })])
 }
 // PIR-45: the Themes — every Learning, then every Struggle, each with its Feature ID; a "None" answer is left out.
 export function themeItems(meeting: Meeting, which: 'learnings' | 'struggles'): { id: number; text: string; suggested: boolean }[] {
@@ -255,13 +316,14 @@ const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meetin
   const items = themeItems(meeting, which)
   if (!items.length) return [{ kind: which, eyebrow: 'THEMES', title: label, body: `<p class="muted">${text(`No ${label.toLowerCase()} were written.`)}</p>` }]
   // PIR-65: each point a row; a long point runs on (its next lines without the Feature ID), the list over "(n of N)".
-  return flowSlides(which, `THEMES · ${plural(items.length, label.slice(0, -1).toUpperCase(), label.toUpperCase())}`, label, [pointList(pointsOf(items.map((item) => ({ text: item.text, prefix: `<span class="fid">#${item.id}</span>`, ...(item.suggested ? { suffix: '<small class="muted">(suggested)</small>', suffixText: '(suggested)' } : {}) })), contentWidth - 72))])
+  // PIR-100: each point on the background colour of its kind (Learnings light green, Struggles light red).
+  return flowSlides(which, `THEMES · ${plural(items.length, label.slice(0, -1).toUpperCase(), label.toUpperCase())}`, label, [pointList(pointsOf(items.map((item) => ({ text: item.text, prefix: `<span class="fid">#${item.id}</span>`, ...(item.suggested ? { suffix: '<small class="muted">(suggested)</small>', suffixText: '(suggested)' } : {}) })), contentWidth - 88), `themes tone tone-${which}`)])
 }
 export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
-  title: titleSlide, agenda: agendaSlides, summary: summarySlide, 'summary-epics': epicSlides,
+  title: titleSlide, agenda: agendaSlides, groups: groupCountSlides, summary: summarySlide, 'summary-epics': epicSlides,
   executive: executiveSlides, completion: completionSlides, 'pi-trend': piTrendSlides, repeat: repeatSlides, topics: topicSlides,
   releases: releaseSlides, hours: hoursSlides, utilization: utilizationSlides, trends: trendSlides, 'long-running': longRunningSlides,
-  // PIR-88: with presenting teams, Discuss during Meeting and the reviewed Features are shown in the team sections.
+  // PIR-88: with groups, Discuss during Meeting and the reviewed Features are shown in the group sections.
   team: teamSlides, discuss: withoutTeams(discussOf), reviewed: withoutTeams(reviewedOf),
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
 }
@@ -374,6 +436,8 @@ p{margin:0}
 .note,.rule{font-size:13px;--lh:18px;color:#56657a}
 .rule{font-weight:600}
 .byline{font-size:14px;--lh:20px;color:#56657a}
+.moved{align-self:flex-start;padding:2px 10px;border:1px solid #c27c0e;border-radius:12px;background:#fff6e5;font-size:14px;--lh:20px;font-weight:600;color:#7a4b00}
+td .moved,p .moved{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;font-size:12px;--lh:16px;line-height:16px;vertical-align:baseline}
 .tiles{display:grid;grid-auto-rows:${tileHeight}px;gap:${gap}px;margin:0}
 .tiles.n1{grid-template-columns:minmax(0,1fr)}.tiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{height:${tileHeight}px;overflow:hidden;padding:10px 16px;border:1px solid #d5dbe3;border-radius:8px;background:#f7f9fb}
@@ -406,6 +470,12 @@ ${widthStyle()}
 .agenda{margin:0;padding:0 0 0 28px;list-style:disc}
 .agenda li{padding:5px 0;font-size:15px}
 .agenda li.more{list-style:none}
+.person{align-self:flex-start;padding:4px 12px;border-left:4px solid #0b5394;background:#f2f5f8;font-size:14px;--lh:20px;font-weight:600}
+.team{font-size:14px;--lh:20px}
+.team small{font-size:12px;color:#56657a}
+.story-head{padding:3px 0;border-top:1px solid #e3e7ec;font-size:14px;--lh:20px;font-weight:600;color:#3b4757}
+table.t tr.group th{padding:6px 8px;background:#eef2f6;font-size:14px;font-weight:700;color:#1b2430;text-align:left}
+table.t tr.group th small{font-weight:400;color:#56657a}
 .controls{display:none}
 .js .controls{display:flex;position:fixed;right:12px;bottom:12px;z-index:2;gap:6px;align-items:center;padding:4px;border:1px solid #d5dbe3;border-radius:8px;background:rgba(255,255,255,.94);box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .controls button,#overview button{font:inherit;padding:6px 12px;border:1px solid #c4ccd6;border-radius:6px;background:#fff;color:#1b2430;cursor:pointer}
@@ -423,13 +493,26 @@ ${widthStyle()}
 @page{size:${slideWidth}px ${slideHeight}px;margin:0}
 @media print{html,body,.js body{margin:0;background:#fff;overflow:visible}.js main{position:static;overflow:visible}.slide,.js .slide,.js .slide.current{display:flex;position:relative;left:auto;top:auto;transform:none;margin:0;box-shadow:none;break-inside:avoid;break-after:page;page-break-after:always}.slide:last-of-type{break-after:auto;page-break-after:auto}.controls,.js .controls,#overview{display:none}}
 `
+// PIR-100: the backgrounds of the Learnings and the Struggles (sections, Themes rows, Topics rows), each colour validated
+// again here (#rrggbb and 4.5:1 with the slide text, else the default) — the text on them in the slide text colour.
+export function toneStyle(settings: Pick<MeetingSettings, 'learningsColour' | 'strugglesColour'>): string {
+  const learnings = safeDiscussionColour(settings.learningsColour, defaultLearningsColour), struggles = safeDiscussionColour(settings.strugglesColour, defaultStrugglesColour)
+  return `.tone-learnings,.themes.tone-learnings li,tr.tone-learnings td{background:${learnings}}
+.tone-struggles,.themes.tone-struggles li,tr.tone-struggles td{background:${struggles}}
+section.tone{padding:8px 12px;border-radius:6px}
+.themes.tone li{padding:5px 8px;border-bottom-color:#fff}
+.tone h3,.tone .muted,.tone .fid,tr.tone-learnings .fid,tr.tone-struggles .fid{color:#1b2430}
+`
+}
 // PIR-43: the whole file. One self-contained HTML file: the slides (every value through text()), the navigation script
 // and the styles inline, the Content-Security-Policy of the interactive HTML file (no request of any kind).
 export async function buildMeetingHtml(meeting: Meeting): Promise<string> {
   const slides = meetingSlides(meeting), title = meetingTitle(meeting.pi), total = slides.length
   // PIR-59: the accent colour (validated) in place of the built-in blue; a dark title slide when chosen.
   const accent = accentOf(meeting.settings), dark = settingsOf(meeting).titleTheme === 'dark'
-  const script = inlineScript(meetingScript), style = inlineStyle(`${meetingStyle.replaceAll('#0b5394', accent)}${execStyle(accent)}`)
+  // PIR-100: the discussion colours — only validated #rrggbb values reach the styles (never the text of the file).
+  const tones = toneStyle(settingsOf(meeting))
+  const script = inlineScript(meetingScript), style = inlineStyle(`${meetingStyle.replaceAll('#0b5394', accent)}${execStyle(accent)}${tones}`)
   // PIR-58: the footer text of the template on every slide, with the slide number n / N.
   const footer = meetingFooter(meeting)
   const [scriptHash, styleHash] = await Promise.all([sha256Base64(script), sha256Base64(style)])

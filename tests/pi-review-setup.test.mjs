@@ -157,7 +157,7 @@ test('CON-114, PIR-31: who may change the form setup, and why not (TC-CON-71)', 
 })
 
 test('PIR-19, PIR-29: a newer form setup in Git is loaded quietly, except on Admin → Feature & PI setup → PI Review form (TC-PIR-22)', () => {
-  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json'), { pages: ['admin:epics'], quiet: 'piForm', loader: 'piForm' })
+  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json'), { pages: ['admin:epics', 'admin:mappings'], quiet: 'piForm', loader: 'piForm' })
   assert.equal(fileLabel('data/pi-review-form.json', 'data/planning-data.json'), 'PI Review form')
 })
 

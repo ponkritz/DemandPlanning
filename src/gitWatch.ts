@@ -101,6 +101,8 @@ export interface RemoteChange { path: string; sha: string | null; by?: string; a
 export interface FilePages { pages: string[]; quiet?: 'menu' | 'views' | 'planning' | 'access' | 'piForm' | 'lists'; loader: string }
 const reportPages = ['mydash', 'overview', 'pulse', 'capactual', 'planover']
 const featurePages = ['board', 'windchill', 'mywork', 'activities', 'admin:epics']
+// SET-38: the Epic setup also holds the Product Owners (Admin → PO & Team mapping).
+const epicSetupPages = [...featurePages, 'admin:mappings']
 const releasePages = ['board', 'windchill', 'home', 'admin:connections']
 export function pagesOfFile(path: string, planningPath: string, dashboardsReading: (pageId: string) => string[] = () => []): FilePages {
   const folder = folderOf(planningPath)
@@ -123,7 +125,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // GIT-28: qe-mapping.json is no longer read by the app (QE Mapping removed): a change to it never raises a notice.
   if (name === 'qe-mapping.json') return { pages: [], loader: 'none' }
   if (name === 'feature-setup.json' || /^feature-setup\/[^/]+\.json$/.test(name)) return { pages: featurePages, loader: 'featureSetup' }
-  if (name === 'epic-setup.json') return { pages: featurePages, loader: 'epicSetup' }
+  if (name === 'epic-setup.json') return { pages: epicSetupPages, loader: 'epicSetup' }
   if (name === 'custom-streams.json') return { pages: releasePages, loader: 'customStreams' }
   // CON-120, CON-122: a person's Other views and the unassigned list are synced like the connection setup.
   if (/^other-views\/[^/]+\.json$/.test(name)) return { pages: ['admin:connections', 'admin:storage'], loader: 'connections' }
@@ -134,8 +136,9 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // TVL-02: the Tool Validations master list is shown on its Release page (a read-only view of the board page).
   if (name === 'tool-validations.json') return { pages: ['board'], loader: 'toolValidations' }
   // PIR-19: the PI Review form setup is loaded quietly on every page (the form, the comment and the split follow it);
-  // only Admin → Feature & PI setup (PIR-29, SET-26: the PI Review form), where someone may be editing it, shows the notice.
-  if (name === 'pi-review-form.json') return { pages: ['admin:epics'], quiet: 'piForm', loader: 'piForm' }
+  // only Admin → Feature & PI setup (PIR-29, SET-26: the PI Review form) and PO & Team mapping (SET-39: its Groups), where
+  // someone may be editing it, show the notice.
+  if (name === 'pi-review-form.json') return { pages: ['admin:epics', 'admin:mappings'], quiet: 'piForm', loader: 'piForm' }
   // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature & PI
   // setup, where someone may be refreshing one, shows the notice.
   if (name === 'shared-lists.json') return { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' }

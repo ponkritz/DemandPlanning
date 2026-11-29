@@ -67,7 +67,7 @@ body{background:var(--bg)}
 .ghost{background:var(--surface);color:var(--text);border:1px solid var(--line)}
 .ghost:hover{background:var(--surface-2)}
 .text-button{color:var(--link);font-weight:600}
-input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+input,select,textarea{border:1px solid var(--field-border);border-radius:8px;background:var(--surface);color:var(--text)}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--focus)}
 label{color:var(--text-2);font-weight:600}
 
@@ -103,7 +103,7 @@ td small{color:var(--text-3)}
 /* Team / Individual switch: a segmented control on the canvas, not a card */
 .view-switch{background:transparent;border:0;box-shadow:none;padding:0;margin:4px 0 18px;gap:10px}
 .view-switch>span{font-size:12.5px;font-weight:500;color:var(--text-2);margin-right:0}
-.viz-range,.segmented{display:inline-flex;padding:3px;gap:2px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px}
+.viz-range,.segmented{display:inline-flex;padding:3px;gap:2px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px}.segmented{border-color:var(--field-border)}
 .viz-range button,.viz-range button.primary,.viz-range button.ghost,.viz-filters button,.viz-filters button.primary,.viz-filters button.ghost,.segmented button,.segmented button.primary,.segmented button.ghost{border:0;border-radius:7px;padding:6px 14px;font-size:12.5px;font-weight:600;background:transparent;color:var(--text-2);box-shadow:none}
 .viz-range button[aria-pressed="true"],.viz-filters button[aria-pressed="true"],.segmented button[aria-pressed="true"],.segmented button[aria-checked="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px #10182814,0 1px 3px #1018280f}
 :root[data-theme="dark"] .viz-range button[aria-pressed="true"],.viz-filters button[aria-pressed="true"],.segmented button[aria-pressed="true"],:root[data-theme="dark"] .segmented button[aria-checked="true"]{background:var(--line)}
@@ -622,7 +622,7 @@ details.act-leave{border:1px solid var(--line);border-radius:10px;padding:8px 12
 .pack-bullets li>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .pack-gen{background:var(--surface)}
 .pack-typed{margin-left:12px}.pack-typed::before{content:'◦'!important;color:#773b93!important}
-.pack-typed textarea{flex:1;min-width:0;font:inherit;font-size:12.5px;line-height:1.4;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;field-sizing:content;min-height:0}.pack-typed{align-items:flex-start!important}.pack-typed .pack-plus,.pack-typed .pack-remove{margin-top:3px}
+.pack-typed textarea{flex:1;min-width:0;font:inherit;font-size:12.5px;line-height:1.4;padding:4px 8px;border:1px solid var(--field-border);border-radius:6px;background:var(--surface);resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;field-sizing:content;min-height:0}.pack-typed{align-items:flex-start!important}.pack-typed .pack-plus,.pack-typed .pack-remove{margin-top:3px}
 .pack-typed textarea:focus{border-color:#773b93;outline:none;box-shadow:0 0 0 2px color-mix(in srgb,#773b93 20%,transparent)}
 .pack-plus,.pack-remove{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:14px;line-height:1;cursor:pointer;opacity:.55;transition:opacity .15s,color .15s,border-color .15s}
 .pack-remove{font-size:11px}
@@ -1162,7 +1162,7 @@ div.chart-grid:not(.od-insights){margin-bottom:18px}
 /* CHT-41: a value's colour — Default / Colour 1…5 / Own colour…, the picker and the #rrggbb field; notes under the row. */
 .od-color{grid-template-columns:14px minmax(0,1fr) auto}
 .od-color .od-color-pick{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;overflow:visible;white-space:normal}.od-color-pick select{max-width:9rem}
-.od-color-pick input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:pointer}
+.od-color-pick input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--field-border);border-radius:6px;background:var(--surface);cursor:pointer}
 .od-color-hex{width:6.5rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .od-color-note{grid-column:2/-1;font-size:11px}.od-color-warn{color:var(--warning-text)}
 @media(max-width:719px){.od-color{grid-template-columns:14px minmax(0,1fr)}.od-color .od-color-pick{grid-column:1/-1;justify-content:flex-start}}
@@ -1290,9 +1290,11 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-preview-subtitle{font-size:13px;color:#1b2430}.pir-meeting-preview.dark .pir-preview-subtitle{color:#fff}
 .pir-preview-footer{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:6px;border-top:1px solid #e3e7ec;font-size:11px;color:#6b778a}.pir-meeting-preview.dark .pir-preview-footer{color:#fff;border-top-color:rgba(255,255,255,.4)}
 @media(max-width:760px){.pir-meeting-editor,.pir-meeting-editor .form-row{grid-template-columns:1fr}}
-/* PIR-86…PIR-89: the presenting teams pop-up and its one-team pop-up. */
+/* PIR-100: the discussion colours' preview — the slide text on each background, as in the meeting file. */
+.pir-tone-preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;max-width:480px}.pir-tone-preview span{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#1b2430;font-size:12px}.pir-tone-preview strong{display:block;font-size:11px}
+/* PIR-86…PIR-89, PIR-96, PIR-97: the groups pop-up (General / Misc its last row) and its one-group pop-up. */
 .pir-teams-editor{display:grid;gap:10px;min-width:0}.pir-teams-editor label{display:grid;gap:3px}.pir-teams-editor small{font-size:11px;color:var(--muted)}
-.pir-teams-editor .pir-teams{margin-top:0}.pir-teams-editor .pir-teams table{min-width:0;width:100%}.pir-teams-editor .pir-teams td{vertical-align:top;font-size:12px}.pir-teams-editor .pir-teams td.nowrap{white-space:nowrap}
+.pir-teams-editor .pir-teams{margin-top:0}.pir-teams-editor .pir-teams table{min-width:0;width:100%}.pir-teams-editor .pir-teams td{vertical-align:top;font-size:12px}.pir-teams-editor .pir-teams td.nowrap{white-space:nowrap}.pir-teams-editor .pir-general-row td{border-top:2px solid var(--line)}
 /* UI-24: a wide table's sticky horizontal scroll bar — fixed at the bottom of the screen above the sticky footer (its
    place and width set by StickyScrollbar.tsx from the table's box and the footer's real top edge), in the theme's
    colours; the native scroll bar follows color-scheme (dark theme) and the system colours (high contrast). */
@@ -1367,5 +1369,5 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-bulk-grid tbody tr.pir-bulk-active td{background:var(--surface-2)}.pir-bulk-grid tbody tr.pir-bulk-active td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .pir-bulk-result{min-width:180px}.pir-bulk-result small{display:block;margin-top:4px}.pir-bulk-result .danger-text{color:var(--danger-text)}.pir-bulk-grid textarea[aria-invalid="true"]{border-color:var(--danger-line)}
 .pir-bulk-preview{position:static;max-width:760px}
-/* EPS-11: the Product Owner of an Epic (Setup per Epic) — one person picker, as wide as a name and its email. */
-.efe-owner .efe-inline .search-select{width:min(100%,360px)}.efe-owner .efe-inline .search-select input{width:100%}
+/* EPS-11, SET-38: the Product Owner of an Epic (PO & Team mapping → Product Owners) — one person picker, full width. */
+.po-owner-field .search-select{width:100%}.po-owner-field .search-select input{width:100%}

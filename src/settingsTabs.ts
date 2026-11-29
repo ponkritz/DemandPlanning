@@ -4,10 +4,12 @@ import type { Scope } from './components/ScopeChip'
 // sections shown one at a time (SET-14). The last page and the last section of each page are remembered here.
 // SET-15: the group is headed Admin and holds the shared setup; My settings (what each person sets for themselves)
 // opens from the person's name in the sidebar.
-// SET-26: Admin has seven pages — Overview, Streams, Feature & PI setup, People & access, Capacity & time, Pages &
+// SET-26, SET-37: Admin has eight pages — Overview, Streams, Feature & PI setup, PO & Team mapping, People & access, Capacity & time, Pages &
 // reports, Data & history. Every older page key ('options', 'pireview', 'pack', 'audit', 'access', 'tables', 'history'…)
 // and every moved section is still accepted (SET-28: `moved` below).
-export type AdminTab = 'home' | 'connections' | 'epics' | 'resources' | 'capacity' | 'pages' | 'storage'
+// SET-37: an eighth page, PO & Team mapping ('mappings'), right after Feature & PI setup — Product Owners (from Setup per
+// Epic), Groups (from PI Review form → Meeting presentation) and Team members (the Team tree of People & access).
+export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'resources' | 'capacity' | 'pages' | 'storage'
 export type LegacyTab = 'options' | 'pireview' | 'pack' | 'audit' | 'access' | 'masters' | 'features' | 'tables' | 'history'
 export type SettingsTab = AdminTab | 'my' | 'look' | LegacyTab
 export const settingsTabKey = 'demand-planning-settings-tab-v1'
@@ -35,9 +37,16 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     // PIR-29, PIR-33: the review start date and the PI Review form (formerly the page PI Review Setup).
     { key: 'pireview', label: 'PI Review form', scope: 'everyone', needs: ['pireview.setup'] },
   ],
+  // SET-37…SET-41: the mappings, each with the rights it had where it was before (SET-27). Product Owners: shown as Setup
+  // per Epic was (read only without "Edit the Epic setup"); Groups: "PI Review: set up the review form"; Team members:
+  // "Edit people".
+  mappings: [
+    { key: 'owners', label: 'Product Owners', scope: 'everyone', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
+    { key: 'groups', label: 'Groups', scope: 'everyone', needs: ['pireview.setup'] },
+    { key: 'members', label: 'Team members', scope: 'everyone', needs: ['people.edit'] },
+  ],
   resources: [
     { key: 'people', label: 'People', scope: 'everyone', needs: ['people.edit'] },
-    { key: 'tree', label: 'Team tree', scope: 'everyone', needs: ['people.edit'] },
     // SET-30: with "Access for emails not in Azure DevOps".
     { key: 'rights', label: 'Role rights', scope: 'everyone' },
   ],
@@ -70,12 +79,12 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'sample', label: 'Demo data', scope: 'computer' },
   ],
 }
-const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature & PI setup', resources: 'People & access', capacity: 'Capacity & time', pages: 'Pages & reports', storage: 'Data & history' }
+const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature & PI setup', mappings: 'PO & Team mapping', resources: 'People & access', capacity: 'Capacity & time', pages: 'Pages & reports', storage: 'Data & history' }
 // needs: the union of its sections' permissions; a page with a section for everyone (or no sections) is for everyone.
 const unionOf = (sections: AdminSection[]): Action[] | undefined => !sections.length || sections.some((section) => !section.needs) ? undefined : [...new Set(sections.flatMap((section) => section.needs ?? []))]
 
 // The Admin pages in menu order; needs: shown only to people allowed at least one of these permissions (CON-94, SET-27).
-export const settingsPages: { key: AdminTab; label: string; needs?: Action[] }[] = (['home', 'connections', 'epics', 'resources', 'capacity', 'pages', 'storage'] as const)
+export const settingsPages: { key: AdminTab; label: string; needs?: Action[] }[] = (['home', 'connections', 'epics', 'mappings', 'resources', 'capacity', 'pages', 'storage'] as const)
   .map((key) => { const needs = unionOf(adminSections[key]); return { key, label: labels[key], ...(needs ? { needs } : {}) } })
 export const mySettingsLabel = 'My settings'
 // SET-18: Look & feel — the settings of how the app looks, one page with a tab each (opened from the profile menu).
@@ -115,6 +124,8 @@ const moved: Record<string, { tab: SettingsTab; section?: string }> = {
   'options:counts': { tab: 'connections', section: 'counts' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
   // PI Review Setup is the section PI Review form of Feature & PI setup.
   pireview: { tab: 'epics', section: 'pireview' },
+  // SET-41: the Team tree of People & access is Team members of PO & Team mapping.
+  'resources:tree': { tab: 'mappings', section: 'members' },
   // Capacity roles moved from People & roles to Capacity & time → Capacity.
   'resources:capacity-roles': { tab: 'capacity', section: 'capacity' },
   // Capacity & time: five sections instead of seven; Historical hours moved to Data & history.
