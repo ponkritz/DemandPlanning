@@ -2,6 +2,19 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v8.6.0 — 2026-11-29
+
+**Added**
+- **PI Review Meeting title page** — Org name, PI name and number (default "PI {PI}"), QMS, Author, Dept and Date (default "{date}") in Edit meeting presentation…, shown on the title slide in that order, empty ones left out; until one is filled in, the title slide keeps its Title and Subtitle (PIR-104).
+- **Footer on every slide but the title** — the slide number "n / N" at the left corner, the optional footer text in the middle (empty for a new setup; a saved one stays) and the Org name at the right corner; the presenting controls sit below the slide (PIR-105).
+- **Rearrange and hide slides** — a Slides list in Edit meeting presentation… with ↑ ↓ and Show per kind of slide; the Title always first and shown, the group sections one block; saved with the PI Review form in Git and read tolerantly (PIR-106, PIR-107).
+
+**Changed**
+- **Analytics slides, minimalistic** — Executive summary, Features per group, Review completion, PI-over-PI trend, Releases, Hours per Epic, Utilization and Trends start with KPI cards and show the chart left of the table, without frames; the figures are unchanged (PIR-108, PIR-109; PIR-41, PIR-58, PIR-64, PIR-66, PIR-98 updated).
+- **Colour pickers** — the Accent, Learnings and Struggles colours of the meeting presentation are chosen with the colour picker instead of typing #rrggbb; the contrast checks stay (PIR-125).
+
+DF-640…DF-644, SM-395, LIM-285, LIM-286; TC-PIR-109…TC-PIR-114.
+
 ## v8.5.0 — 2026-11-29
 
 **Added**
