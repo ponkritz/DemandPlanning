@@ -4,6 +4,7 @@ import { cleanProductOwner, copyEpicFields, parseEpicSetup, productOwnerOf, seri
 import { epicIdOf, featureOwner, keepsOwner, meetingOwners, noOwnerKey, offeredOwners, ownedEpics, ownedFeatures, ownerName, ownerOptions, ownerStreamKeys, sameOwnerEmail, streamOwners } from '../src/epicOwners.ts'
 import { isEpicOwner, postReview, reviewPostBlock } from '../src/piReviewPost.ts'
 import { guardAzureWrites, guardEpicOwners, reviewPostAllowed } from '../src/azureDevOps.ts'
+import { ownerEditBlock, ownerRows } from '../src/ownerMapping.ts'
 import { meetingSlides } from '../src/piMeeting.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 
@@ -154,4 +155,26 @@ test('PIR-68: the meeting shows each Epic’s Product Owner by name, never the e
   const slide = meetingSlides(reviewed).find((entry) => entry.kind === 'reviewed')
   assert.match(slide.eyebrow, /^REVIEWED · TOOLS · PO RITA GOMEZ · 1 OF 1$/)
   assert.match(slide.body, /Product Owner/)
+})
+
+// SET-38: Admin → PO & Team mapping → Product Owners — one row per Epic, the same data and right as EPS-11.
+test('SET-38: the Product Owners table — every Epic once by ID with its Product Owner; Edit blocked with the reason of before (TC-SET-24)', () => {
+  const removed = wi(130, 'Epic', { state: 'Removed', title: 'Old' })
+  const rows = ownerRows([wi(120, 'Epic'), wi(100, 'Epic'), removed, wi(201, 'Feature', { parentId: 100 })], file([...setup.epics, { epicId: 140, epicTitle: 'Saved only', fields: [], productOwner: ben }]))
+  assert.deepEqual(rows.map((row) => row.epicId), [100, 110, 120, 140], 'by Epic ID; a Removed Epic left out, an Epic of the setup only kept')
+  assert.deepEqual(rows.map((row) => row.epic), ['Epic 100', 'Audits', 'Epic 120', 'Saved only'], 'the fetched title, else the saved one')
+  assert.deepEqual(rows.map((row) => row.owner?.email ?? ''), [rita.email, ben.email, '', ben.email])
+  assert.deepEqual(ownerRows([], null), [])
+  // Saved as before: withProductOwner into epic-setup.json, the rest of the file unchanged.
+  const saved = parseEpicSetup(serializeEpicSetup(withProductOwner(setup, 120, 'Labs', rita)))
+  assert.deepEqual(productOwnerOf(saved, 120), rita)
+  assert.equal(saved.epics.find((entry) => entry.epicId === 120).fields[0].label, 'Site', 'the Feature fields of the Epic kept')
+  const ok = { connected: true, readOnly: false, isSample: false, canEdit: true, draft: null, file: setup }
+  assert.equal(ownerEditBlock(ok), '')
+  assert.equal(ownerEditBlock({ ...ok, connected: false }), 'Connect Git storage to set the Product Owner.')
+  assert.equal(ownerEditBlock({ ...ok, readOnly: true }), 'View only: your Git token can read but not save.')
+  assert.equal(ownerEditBlock({ ...ok, isSample: true }), 'Synthetic sample data: the Product Owner is not saved.')
+  assert.equal(ownerEditBlock({ ...ok, canEdit: false }), 'View only: your role is not allowed “Edit the Epic setup”.')
+  assert.equal(ownerEditBlock({ ...ok, draft: withProductOwner(setup, 120, 'Labs', ben) }), 'Save or discard the unsaved changes of Setup per Epic first.')
+  assert.equal(ownerEditBlock({ ...ok, draft: parseEpicSetup(serializeEpicSetup(setup)) }), '', 'a draft equal to the file is no change')
 })

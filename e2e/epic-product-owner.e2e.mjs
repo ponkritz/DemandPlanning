@@ -6,8 +6,8 @@ import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
 // EPS-11, PIR-68…PIR-71 (TC-PIR-68, UAT): the Product Owner of an Epic. The Tool Owner sets Rita Gomez as the Product
-// Owner of the Epic "DP releases" in Admin → Feature & PI setup → Setup per Epic (saved to a mocked GitHub with the Epic
-// setup); the Product Owner filter of PI Review narrows the rows; the meeting file shows her name (never her email). Then
+// Owner of the Epic "DP releases" in Admin → PO & Team mapping → Product Owners (SET-38; saved to a mocked GitHub with the
+// Epic setup); the Product Owner filter of PI Review narrows the rows; the meeting file shows her name (never her email). Then
 // Rita — a Team Member without "PI Review: post the review of a Feature" — opens My PI Review → My Epics (as Product
 // Owner) and posts the review of a Feature of her Epic assigned to someone else (the Discussion POST checked). A fake
 // dev.azure.com dated around today. Synthetic data only; every step waits for what it needs, never for a time.
@@ -85,21 +85,32 @@ const rowOf = (page, id) => page.locator('.pir-table tbody tr').filter({ has: pa
 test('TC-PIR-68: the Tool Owner sets an Epic’s Product Owner; PI Review filters by it and the meeting names her; the Product Owner (a Team Member) posts the review of a Feature of her Epic assigned to someone else from My PI Review → My Epics', async () => {
   const gh = fakeGitHub({ files: { 'access.json': policy() } })
 
-  // 1. The Tool Owner: Admin → Feature & PI setup → Setup per Epic → DP releases → Product Owner Rita Gomez, Save to Git.
+  // 1. The Tool Owner: Admin → PO & Team mapping → Product Owners → DP releases → Edit → Rita Gomez, Save to Git.
   const owner = await open(gh, 'owner@example.com')
-  await navigate(owner.page, 'Feature & PI setup')
-  await owner.page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Setup per Epic' }).click()
-  await owner.page.locator('.efe-epics button', { hasText: '#100' }).click()
-  const field = owner.page.getByRole('combobox', { name: 'Product Owner' })
+  await navigate(owner.page, 'PO & Team mapping')
+  await owner.page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Product Owners' }).click()
+  const table = owner.page.locator('.po-mapping')
+  await table.locator('tbody tr', { hasText: 'DP releases' }).waitFor()
+  await table.getByRole('button', { name: 'Edit the Product Owner of DP releases' }).click()
+  const poDialog = owner.page.getByRole('dialog', { name: 'Product Owner of DP releases' })
+  const field = poDialog.getByRole('combobox', { name: 'Product Owner' })
   await field.click()
   await field.fill('Rita')
   await owner.page.getByRole('option', { name: /^Rita Gomez/ }).click()
-  await owner.page.getByRole('region', { name: 'Unsaved changes' }).getByRole('button', { name: 'Save to Git' }).click()
+  await poDialog.getByRole('button', { name: 'Save to Git' }).click()
+  await poDialog.waitFor({ state: 'detached' })
   await until(() => /"productOwner"/.test(gh.read('epic-setup.json') ?? ''), 'the Epic setup saved to Git')
   const saved = JSON.parse(gh.read('epic-setup.json'))
   assert.deepEqual(saved.epics.find((entry) => entry.epicId === 100).productOwner, { email: 'rita.gomez@example.com', name: 'Rita Gomez' }, 'stored by work email, with the name')
-  await owner.page.locator('.efe-epics button', { hasText: '#100' }).filter({ hasText: 'PO Rita Gomez' }).waitFor()
-  await shot(owner.page.locator('.efe'), 'epic-po-setup-per-epic-1440-light')
+  await table.locator('tbody tr', { hasText: 'DP releases' }).filter({ hasText: 'Rita Gomez' }).waitFor()
+  await shot(table, 'epic-po-mapping-1440-light')
+  // Setup per Epic no longer shows or edits the Product Owner (SET-38).
+  await navigate(owner.page, 'Feature & PI setup')
+  await owner.page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Setup per Epic' }).click()
+  await owner.page.locator('.efe-epics button', { hasText: '#100' }).click()
+  await owner.page.locator('.efe-epics button', { hasText: '#100' }).waitFor()
+  assert.equal(await owner.page.getByRole('combobox', { name: 'Product Owner' }).count(), 0)
+  assert.equal(await owner.page.locator('.efe-epics', { hasText: 'PO Rita Gomez' }).count(), 0)
 
   // 2. PI Review: the Product Owner filter keeps the Features of Rita's Epic; the column names her.
   await navigate(owner.page, 'PI Review')

@@ -10,6 +10,7 @@ import type { SetupStep } from '../setupGuide'
 import { useBulkEpic } from '../useStreamEpics'
 import { NamingPatternsPanel } from '../components/NamingPatternsPanel'
 import { EpicSetupPanel } from '../components/EpicSetupPanel'
+import { ProductOwnersPanel } from '../components/ProductOwnersPanel'
 import { SharedListsPanel, type SharedListsEnv } from '../components/SharedListsPanel'
 import { StoryTemplatesPanel } from '../components/StoryTemplatesPanel'
 import { MyStoryTemplatesPanel } from '../components/MyStoryTemplatesPanel'
@@ -66,7 +67,7 @@ const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month:
 
 // The Windchill host and views setup is hidden (Windchill exports are imported under Release Details instead).
 // Everyone sets up their own connections and tokens here; the shared sections need the role right to manage them.
-export function AdminPage({ store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, pagesMenu, listsOwner = false, only }: PageProps & { only?: PageSettingsOnly; piReview?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
+export function AdminPage({ store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only }: PageProps & { only?: PageSettingsOnly; piReview?: ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
   const [everything, setEverything] = useState<{ busy: boolean; loaded?: string[]; failed?: string[] }>({ busy: false })
   // GIT-33, GIT-34: Load everything runs as the background job of the forced load (Jobs done); one at a time.
   const loadJobRunning = useSyncExternalStore(subscribeJobs, anyLoadRunning)
@@ -82,13 +83,13 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const historyPeople = history.file ? [...new Set(history.file.rows.filter((row) => !groupOf(row.person)).map((row) => history.file!.people[row.person] || row.person))] : []
   const allResources = resourceRows(azureResources(azure.items, month, capacity), [...new Set(azure.items.map((item) => item.assignedTo).filter(Boolean))], historyPeople, profiles)
   // CAP-51: the people come from Azure DevOps — the members of the Time Writing connection's team (read when People &
-  // access opens and after every Azure refresh) and everyone Assigned To a fetched work item; names and work emails are
+  // access or PO & Team mapping opens — its Team members, SET-40 — and after every Azure refresh) and everyone Assigned To a fetched work item; names and work emails are
   // Azure's and are not typed here.
   const [team, setTeam] = useState<{ key: string; members: { name: string; email?: string }[]; error?: string } | null>(null)
   const [teamRead, setTeamRead] = useState(0)
   const teamKey = azure.config && azure.pat && !azure.isSample ? `${azure.config.organization}/${azure.config.project}/${azure.config.team}|${azure.items.length}|${teamRead}` : ''
   useEffect(() => {
-    if (!teamKey || requested !== 'resources' || !azure.config) return
+    if (!teamKey || (requested !== 'resources' && requested !== 'mappings') || !azure.config) return
     let live = true
     fetchTeamMembers(azure.config, azure.pat).then((members) => { if (live) setTeam({ key: teamKey, members }) }, (failure: unknown) => { if (live) setTeam({ key: teamKey, members: [], error: failure instanceof Error ? failure.message : String(failure) }) })
     return () => { live = false }
@@ -364,12 +365,17 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
             : team ? `${team.members.length} team member${team.members.length === 1 ? '' : 's'} read from ${azure.config.team}.` : 'Reading the team from Azure DevOps…'}</p>
         </>}
         saves={{ profiles: savePeopleProfiles, roles: saveRoles, defaultJoined: setDefaultJoined }} />,
-      // CAP-62: the reporting lines on their own tab.
-      tree: <Panel className="admin-section" eyebrow="PEOPLE & ACCESS" title="Team tree" info="Who reports to whom, from Reports to in People. People without a manager, and managers typed in by name who are not in the list (marked “not on the board”), are at the top.">
-        {resources.some((person) => profiles[person.name]?.reportsTo) ? <TeamTree names={names} profiles={profiles} /> : <EmptyState title="No reporting lines yet." detail="Open a person in People, choose Edit and set Reports to." />}
-      </Panel>,
       // CON-134 (AR-011): Role rights with "Access for emails not in Azure DevOps".
       rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} />,
+    } as Record<string, ReactNode>,
+    // SET-37…SET-40: PO & Team mapping — Epic → Product Owner, Epic → Group, Person → Team (the moved sections).
+    mappings: {
+      owners: <ProductOwnersPanel epicSetup={epicSetup} git={git} items={azure.items} />,
+      groups: piGroups,
+      // CAP-62, SET-40: the reporting lines (formerly People & access → Team tree).
+      members: <Panel className="admin-section" title="Team tree" info="Who reports to whom, from Reports to in People & access → People.">
+        {resources.some((person) => profiles[person.name]?.reportsTo) ? <TeamTree names={names} profiles={profiles} /> : <EmptyState title="No reporting lines yet." detail="Open a person in People & access → People, choose Edit and set Reports to." />}
+      </Panel>,
     } as Record<string, ReactNode>,
     epics: {
       // SET-34: in a Release Details page's settings, the Release Classification of its stream — Setup per Epic opened on
@@ -407,10 +413,11 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       ...(look ? [{ key: 'start', label: 'Start view and menu', scope: 'you' as const, node: <StartViewPanel startView={look.startView} onStartView={look.onStartView} onCustomizeMenu={look.onCustomizeMenu} /> }] : []),
     ]} />}
     {tab === 'pages' && <SectionTabs page="pages" sections={sections('pages', nodes.pages)} />}
-    {tab === 'resources' && !can('people.edit') && <Notice tone="info">People and the team tree are edited by roles allowed “Edit people” (Role rights).</Notice>}
+    {tab === 'resources' && !can('people.edit') && <Notice tone="info">People are edited by roles allowed “Edit people” (Role rights).</Notice>}
     {tab === 'capacity' && <SectionTabs page="capacity" sections={sections('capacity', nodes.capacity)} />}
     {tab === 'resources' && <SectionTabs page="resources" sections={sections('resources', nodes.resources)} />}
     {tab === 'epics' && <SectionTabs page="epics" sections={sections('epics', nodes.epics)} />}
+    {tab === 'mappings' && <SectionTabs page="mappings" sections={sections('mappings', nodes.mappings)} />}
   </Page>
 }
 

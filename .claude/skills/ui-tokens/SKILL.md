@@ -10,6 +10,7 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--text` — `src/index.css`, also `--text-2`, `--text-3` (body, secondary, tertiary text)
 - `--surface` — `src/index.css`, also `--surface-2`, `--bg` (backgrounds)
 - `--line` — `src/index.css`, also `--line-soft`, `--card-border` (borders)
+- `--field-border` — `src/index.css` (the border of form fields and the segmented control: 3:1 against every surface, UI-32)
 - `--accent` — `src/index.css`, also `--accent-hover`, `--accent-soft`, `--accent-text`, `--link`, `--focus`
 - `--success` — `src/index.css`, also `--success-soft`, `--success-line`, `--success-text`
 - `--warning` — `src/index.css`, also `--warning-soft`, `--warning-line`, `--warning-text`
@@ -21,6 +22,7 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 ## Rules
 
 - **Colours: only tokens.** Every colour in CSS or TSX is `var(--token)`. No hex, `rgb()` or named colour. A fallback in `var(--x, #…)` must equal the token's light value. Tokens already switch for dark mode (`[data-theme="dark"]` and `prefers-color-scheme`) — never write a dark-mode colour yourself.
+- **Field borders**: inputs, pick lists, text areas and the segmented control use `var(--field-border)` (already set globally — do not override a field's border with `--line` or `--line-soft`, which are too faint for a field outline).
 - Work items: Epic `var(--epic)`, Feature `var(--feature)`, User Story `var(--story)` — never their hex.
 - A new token is added to `src/index.css` for light **and** both dark blocks, in the same change, and named in the PR.
 - **Type scale — nothing else:**

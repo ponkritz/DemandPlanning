@@ -38,7 +38,7 @@ The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pul
 ## Pattern — tabs
 
 ```tsx
-<SectionTabs page="resources" sections={[{ key: 'people', label: 'People', node: <PeoplePanel /> }, { key: 'tree', label: 'Team tree', node: <TeamTree /> }]} />
+<SectionTabs page="mappings" sections={[{ key: 'owners', label: 'Product Owners', node: <ProductOwnersPanel /> }, { key: 'members', label: 'Team members', node: <TeamTree /> }]} />
 <ResultTabs id="dp-releases" main={<ReleasesTable />} raw={<SourceTable />} rawCount={source.length} />
 ```
 

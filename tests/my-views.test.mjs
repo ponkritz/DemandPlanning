@@ -45,8 +45,8 @@ test('My views: on a server with a PAT, never named after a stream, never a stre
 })
 
 test('Admin and My settings: the pages, and older links opening where they moved (SET-15, TC-SET-06)', () => {
-  // SET-26: seven pages (SET-15's eleven merged); SET-27: a page needs a right for one of its sections.
-  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
+  // SET-26, SET-37: eight pages (SET-15's eleven merged, PO & Team mapping added); SET-27: a page needs a right for one of its sections.
+  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
   assert.deepEqual(settingsPagesFor(() => false).map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'People & access', 'Pages & reports', 'Data & history'])
   assert.deepEqual(resolveSettings('connections', 'servers'), { tab: 'my', section: 'servers' })
   assert.deepEqual(resolveSettings('connections', 'email'), { tab: 'my', section: 'email' })

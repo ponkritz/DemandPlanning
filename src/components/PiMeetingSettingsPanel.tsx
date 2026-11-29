@@ -4,7 +4,7 @@ import { ReleaseSettingsContext } from '../useStreamEpics'
 import { allStreams } from '../streams'
 import { meetingStreamEpics } from '../piMeetingSources'
 import { MultiSelect } from './MultiSelect'
-import { colourProblem, contrastRatio, defaultLongRunning, defaultMeetingSettings, epicOrderLabel, fillPlaceholders, isHexColour, maxAgenda, maxFooter, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTeamName, maxTeams, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, teamLabel, teamNotesNote, teamProblem, type EpicOrder, type MeetingSettings, type PresentingTeam, type TitleTheme } from '../piMeetingSettings'
+import { colourNotesNote, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitleTheme } from '../piMeetingSettings'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
 
@@ -14,26 +14,33 @@ import type { AzureWorkItem } from '../domain'
 // with the reason for everyone without "PI Review: set up the review form" and in View as, with the sample, without Git
 // (the reasons of the PI Review form, PIR-31) — they read it only. PIR-85: the long-running limits are months; a file
 // still holding the PI-based ones of PIR-57 shows a one-line note (they are not used) until saved again.
-// PIR-86…PIR-90: the presenting teams — a summary row and Edit presenting teams… (the same rights and reasons): a pop-up
-// with the Agenda sentence and a small table of the teams (order ↑ ↓, Edit…, Remove) and ＋ Add team… (a pop-up: name,
-// short name, Epics — an Epic of another team cannot be ticked, with why). Entries of the file left out show a note.
+// PIR-86…PIR-90, PIR-96, PIR-97, SET-39: the groups (formerly "presenting teams") are set in Admin → PO & Team mapping →
+// Groups (PiGroupsPanel below: a summary and Edit groups…, the same rights and reasons, the same file and save): a pop-up
+// with a small table of the groups (order ↑ ↓, Edit…, Remove), the built-in General / Misc row last (Edit… only: its
+// name and the Epics ticked for it) and ＋ Add group… (a pop-up: name, short name, Epics — an Epic of another group
+// cannot be ticked, with why). Entries of the file left out show a note there. The Meeting presentation keeps a one-line
+// link to it and the Agenda sentence (in Edit meeting presentation…).
+// PIR-100: the discussion colours (Learnings, Struggles) in Edit meeting presentation…, refused below 4.5:1 with the
+// slide text, with the reason.
 const example = { pi: 'PI 26.4', date: '26 Nov 2026', time: '14:30 CET', builtBy: 'Rita Gomez', team: '' }
 
-export function PiMeetingSettingsPanel({ store, block, by, items = [] }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[] }) {
+const useEpicTitle = (items: AzureWorkItem[]) => useMemo(() => { const titles = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])); return (id: number) => titles.get(id) ? `${titles.get(id)} (#${id})` : `Epic #${id}` }, [items])
+const saver = (store: PiFormStore, by: string) => async (next: MeetingSettings, changes: string[]) => { await store.save({ ...store.setup, meeting: next, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review Meeting presentation: ${changes.join(', ')}`) }
+
+// SET-39: onOpenGroups — the link "Groups: PO & Team mapping →" (Admin → PO & Team mapping → Groups).
+export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGroups }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void }) {
   const [editing, setEditing] = useState(false)
   const settings = store.setup.meeting ?? defaultMeetingSettings()
   const releaseSettings = useContext(ReleaseSettingsContext)
-  const epicTitle = useMemo(() => { const titles = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])); return (id: number) => titles.get(id) ? `${titles.get(id)} (#${id})` : `Epic #${id}` }, [items])
+  const epicTitle = useEpicTitle(items)
   const own = Object.entries(settings.longRunningMonths).sort((a, b) => Number(a[0]) - Number(b[0]))
-  const [editingTeams, setEditingTeams] = useState(false)
-  const knownEpics = useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
-  const save = async (next: MeetingSettings, changes: string[]) => { await store.save({ ...store.setup, meeting: next, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review Meeting presentation: ${changes.join(', ')}`) }
+  const save = saver(store, by)
   return <Panel className="admin-section pir-meeting-setup" eyebrow="PI REVIEW" title="Meeting presentation" info={<>
-    <p>How <strong>Conduct PI Meeting</strong> (PI Review) builds the PI Review Meeting file: the release-based streams whose releases and long-running Features it shows, when a Feature of those streams counts as long-running (a number of months since the Created Date, per Epic), the title slide and the footer of every slide, the colours, the order of the Epics on every per-Epic slide, and the presenting teams (an Agenda slide after the title, then one section per team with its Features).</p>
+    <p>How <strong>Conduct PI Meeting</strong> (PI Review) builds the PI Review Meeting file: the release-based streams whose releases and long-running Features it shows, when a Feature of those streams counts as long-running (a number of months since the Created Date, per Epic), the title slide and the footer of every slide, the colours (the accent and the backgrounds of the Learnings and Struggles), the order of the Epics on every per-Epic slide, and the Agenda sentence above the groups (the groups themselves are set in PO &amp; Team mapping → Groups).</p>
     <p>Placeholders in the title, subtitle and footer: {meetingPlaceholders.join(' ')} — {'{PI}'} is the PI’s number (“26.4”), {'{team}'} the team name below (else the Azure DevOps project). Saved with the PI Review form in Git; a meeting built after saving uses it.</p>
   </>}>
     {settings.oldPiLimits && <Notice tone="warning">{oldPiLimitsNote}</Notice>}
-    {settings.teamNotes?.length ? <Notice tone="warning">{teamNotesNote(settings.teamNotes)}</Notice> : null}
+    {settings.colourNotes?.length ? <Notice tone="warning">{colourNotesNote(settings.colourNotes)}</Notice> : null}
     <SettingsSummary rows={[
       ['Release-based streams', settings.streams.length ? settings.streams.join(', ') : 'None ticked (the Releases slide says “No release-based streams chosen”)'],
       ['Long-running after (months)', `${monthsLabel(settings.longRunningMonthsDefault)} by default${own.length ? `; ${own.map(([epic, count]) => `${epicTitle(Number(epic))}: ${monthsLabel(count)}`).join('; ')}` : ''}`],
@@ -41,33 +48,61 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [] }: { store
       ['Title slide', `${fillPlaceholders(settings.title, example)}${settings.subtitle ? ` · ${fillPlaceholders(settings.subtitle, example)}` : ''} (${settings.titleTheme})`],
       ['Footer', `${fillPlaceholders(settings.footer, example) || '(none)'} · n / N`],
       ['Accent colour', <span key="accent" className="pir-accent"><span className="pir-swatch" aria-hidden="true" style={{ background: settings.accent }} />{settings.accent}</span>],
+      ['Discussion colours', <span key="tones" className="pir-accent"><span className="pir-swatch" aria-hidden="true" style={{ background: settings.learningsColour }} />Learnings {settings.learningsColour} · <span className="pir-swatch" aria-hidden="true" style={{ background: settings.strugglesColour }} />Struggles {settings.strugglesColour}</span>],
       ['Team name', settings.team || '(the Azure DevOps project)'],
-      ['Presenting teams', settings.teams.length ? settings.teams.map((team, at) => `${at + 1}. ${teamLabel(team)} (${team.epics.length} Epic${team.epics.length === 1 ? '' : 's'})`).join(' · ') : 'None (no Agenda slide; the Features by Epic, as before)'],
-      ...(settings.teams.length ? [['Agenda sentence', fillPlaceholders(settings.agenda, example) || '(none)'] as [string, string]] : []),
+      ['Agenda sentence', `${fillPlaceholders(settings.agenda, example) || '(none)'}${settings.teams.length ? '' : ' (shown with groups only)'}`],
+      ['Groups', onOpenGroups ? <button key="groups" type="button" className="text-button" onClick={onOpenGroups}>PO &amp; Team mapping →</button> : 'PO & Team mapping → Groups'],
     ]} />
-    <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit meeting presentation…</button><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditingTeams(true)}>Edit presenting teams…</button><WriteBlocked reason={block} /></div>
+    <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit meeting presentation…</button><WriteBlocked reason={block} /></div>
     {editing && <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle}
       onSave={async (next, changes) => { await save(next, changes); setEditing(false) }}
       onClose={() => setEditing(false)} />}
-    {editingTeams && <PresentingTeamsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle}
-      onSave={async (next, changes) => { await save(next, changes); setEditingTeams(false) }}
-      onClose={() => setEditingTeams(false)} />}
   </Panel>
 }
 
+// SET-39 (PIR-86, PIR-89, PIR-90, PIR-96, PIR-97): Admin → PO & Team mapping → Groups — Epic → Group: the groups in their
+// order with their Epics (General / Misc last), the note of the entries left out, and Edit groups… (pireview.setup;
+// disabled with the reason of the PI Review form otherwise, PIR-31). Saved in pi-review-form.json (meeting.teams,
+// meeting.general), the same save as before.
+export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[] }) {
+  const [editing, setEditing] = useState(false)
+  const settings = store.setup.meeting ?? defaultMeetingSettings()
+  const general = settings.general ?? defaultMeetingSettings().general
+  const epicTitle = useEpicTitle(items)
+  const knownEpics = useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
+  const save = saver(store, by)
+  return <Panel className="admin-section pir-groups-setup" title="Groups" info="The groups of the PI Review Meeting in the order they present. A Feature belongs to the group of its Epic; General / Misc is last."
+    action={<button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit groups…</button>}>
+    {settings.teamNotes?.length ? <Notice tone="warning">{groupNotesNote(settings.teamNotes)}</Notice> : null}
+    <WriteBlocked reason={block} />
+    <SettingsSummary rows={[
+      ['Groups', settings.teams.length ? [...settings.teams.map((team, at) => `${at + 1}. ${groupLabel(team)} (${team.epics.length} Epic${team.epics.length === 1 ? '' : 's'})`), `${settings.teams.length + 1}. ${generalSummary(general)}`].join(' · ') : 'None (no Agenda slide; the Features by Epic, as before)'],
+      ...settings.teams.map((team): [string, string] => [groupLabel(team), team.epics.map(epicTitle).join(', ')]),
+      ...(settings.teams.length ? [[general.name, [...general.epics.map(epicTitle), 'every Epic in no group'].join(', ')] as [string, string]] : []),
+    ]} />
+    {editing && <GroupsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle}
+      onSave={async (next, changes) => { await save(next, changes); setEditing(false) }}
+      onClose={() => setEditing(false)} />}
+  </Panel>
+}
+// PIR-97: General / Misc as the summary names it.
+const generalSummary = (general: GeneralGroup) => `${general.name} (${general.epics.length ? `${general.epics.length} Epic${general.epics.length === 1 ? '' : 's'} and ` : ''}the Features of no group, last)`
+
 function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSave, onClose }: { settings: MeetingSettings; blocked: string; streamEpics: (streams: string[]) => Record<string, number[]>; epicTitle: (id: number) => string; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
   // PIR-85: the PI-based limits of an older file are dropped at this save (the note says so), so it can be saved as is.
-  // PIR-90: so are the presenting teams that could not be used.
-  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, ...rest } = settings; return rest })
+  // PIR-90: so are the groups that could not be used; PIR-100: and the colours of the file that could not be used.
+  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, colourNotes: _colours, ...rest } = settings; return rest })
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [failure, setFailure] = useState('')
   const set = (change: Partial<MeetingSettings>) => { setDraft((current) => ({ ...current, ...change })); setFailure('') }
   const problems = meetingSettingsProblems(draft)
-  const changes = meetingSettingsChanges(settings, draft)
+  // The groups' notes are not a change of this pop-up.
+  const changes = meetingSettingsChanges({ ...settings, teamNotes: undefined }, draft)
   const epics = [...new Set(Object.values(streamEpics(draft.streams)).flat())].sort((a, b) => a - b)
   const streams = allStreams().map((stream) => stream.name)
   const colour = colourProblem(draft.accent, draft.titleTheme)
+  const toneProblems = [discussionColourProblem('Learnings colour', draft.learningsColour), discussionColourProblem('Struggles colour', draft.strugglesColour)].filter(Boolean)
   const values = { ...example, team: draft.team || 'Project' }
   async function save() {
     setTried(true); setFailure('')
@@ -77,6 +112,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
   }
   const why = blocked || (busy ? 'Saving to Git…' : !changes.length ? 'Nothing changed yet.' : tried && problems.length ? 'Fix the problems above first.' : '')
   const setLong = (epic: number, value: string) => { const next = { ...draft.longRunningMonths }; if (value === '') delete next[String(epic)]; else next[String(epic)] = Number(value); set({ longRunningMonths: next }) }
+  const contrastHint = (value: string) => isHexColour(value) ? `Contrast with the slide text ${contrastRatio(value, deckText).toFixed(2)}:1 (at least 4.5:1).` : ''
   return <Modal title="Edit the meeting presentation" eyebrow="SETTINGS · PI REVIEW MEETING" wide onClose={() => { if (!busy) onClose() }}>
     <div className="pir-meeting-editor">
       <section aria-label="Title slide and footer">
@@ -90,6 +126,17 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
           <label>Title slide<select aria-label="Title slide" value={draft.titleTheme} onChange={(event) => set({ titleTheme: event.target.value as TitleTheme })}><option value="light">Light (white, the title in the accent colour)</option><option value="dark">Dark (the accent colour, white text)</option></select><small>Printed light either way.</small></label>
         </div>
         {colour && <Notice tone="error">{colour}</Notice>}
+        <h3>Discussion points</h3>
+        <div className="form-row">
+          <label>Learnings colour<input aria-label="Learnings colour" required maxLength={7} value={draft.learningsColour} onChange={(event) => set({ learningsColour: event.target.value.trim() })} /><small>#rrggbb; the background of the Learnings. {contrastHint(draft.learningsColour)}</small></label>
+          <label>Struggles colour<input aria-label="Struggles colour" required maxLength={7} value={draft.strugglesColour} onChange={(event) => set({ strugglesColour: event.target.value.trim() })} /><small>#rrggbb; the background of the Struggles. {contrastHint(draft.strugglesColour)}</small></label>
+        </div>
+        {toneProblems.length > 0 && <Notice tone="error">{toneProblems.join(' ')}</Notice>}
+        <div className="pir-tone-preview" role="img" aria-label="Discussion colours preview">
+          <span style={isHexColour(draft.learningsColour) ? { background: draft.learningsColour } : undefined}><strong>Learnings</strong> Book the rig early</span>
+          <span style={isHexColour(draft.strugglesColour) ? { background: draft.strugglesColour } : undefined}><strong>Struggles</strong> The vendor was late</span>
+        </div>
+        <small>On the Feature slides, the Story reviews, Topics for discussion and the Learnings and Struggles slides; Additional Remarks stay white.</small>
         <h3>Preview</h3>
         <div className={`pir-meeting-preview${draft.titleTheme === 'dark' ? ' dark' : ''}`} aria-label="Title slide preview" role="img" style={isHexColour(draft.accent) ? (draft.titleTheme === 'dark' ? { background: draft.accent } : { color: draft.accent }) : undefined}>
           <span className="pir-preview-eyebrow">PI REVIEW</span>
@@ -99,6 +146,8 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         </div>
       </section>
       <section aria-label="Content">
+        <h3>Agenda</h3>
+        <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PO &amp; Team mapping). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
         <h3>Order and streams</h3>
         <label>Order Epics by<select aria-label="Order Epics by" value={draft.epicOrder} onChange={(event) => set({ epicOrder: event.target.value as EpicOrder })}>{(Object.keys(epicOrderLabel) as EpicOrder[]).map((key) => <option key={key} value={key}>{epicOrderLabel[key]}</option>)}</select><small>Every per-Epic slide and chart; the tables of the file can be re-sorted while presenting.</small></label>
         <fieldset className="pir-streams"><legend>Release-based streams (optional)</legend>
@@ -107,6 +156,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         </fieldset>
         <h3>Long-running after (months)</h3>
         {settings.oldPiLimits && <Notice tone="warning">{oldPiLimitsNote}</Notice>}
+        {settings.colourNotes?.length ? <Notice tone="warning">{colourNotesNote(settings.colourNotes)}</Notice> : null}
         <div className="azure-table pir-long-running"><table aria-label="Long-running after (months) per Epic"><thead><tr><th>Epic</th><th>Months</th></tr></thead><tbody>
           <tr><td>Default (every other Epic)</td><td><input type="number" aria-label="Long-running after, default" required min={1} max={maxLongRunning} step={1} value={draft.longRunningMonthsDefault} onChange={(event) => set({ longRunningMonthsDefault: event.target.value === '' ? defaultLongRunning : Number(event.target.value) })} /></td></tr>
           {epics.map((epic) => <tr key={epic}><td>{epicTitle(epic)}</td><td><input type="number" aria-label={`Long-running after, ${epicTitle(epic)}`} min={1} max={maxLongRunning} step={1} placeholder={`${draft.longRunningMonthsDefault} (default)`} value={draft.longRunningMonths[String(epic)] ?? ''} onChange={(event) => setLong(epic, event.target.value)} /></td></tr>)}
@@ -120,20 +170,21 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
   </Modal>
 }
 
-// PIR-86, PIR-87, PIR-89: the presenting teams and the Agenda sentence — a small table (at most 20 teams) in their order,
-// ↑ ↓ to move one, Edit… and Remove per row, ＋ Add team… (a pop-up), then Save to Git (one commit, nothing on a click).
-function PresentingTeamsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClose }: { settings: MeetingSettings; blocked: string; knownEpics: number[]; epicTitle: (id: number) => string; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
+// PIR-86, PIR-89, PIR-96, PIR-97: the groups — a small table (at most 20 groups) in their
+// order, ↑ ↓ to move one, Edit… and Remove per row, General / Misc last (Edit… only), ＋ Add group… (a pop-up), then
+// Save to Git (one commit, nothing on a click).
+function GroupsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClose }: { settings: MeetingSettings; blocked: string; knownEpics: number[]; epicTitle: (id: number) => string; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
   // PIR-90: the entries of the file that could not be used are dropped at this save (the note says so).
-  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, ...rest } = settings; return rest })
+  const [draft, setDraft] = useState<MeetingSettings>(() => { const { oldPiLimits: _old, teamNotes: _notes, ...rest } = settings; return { ...rest, general: rest.general ?? defaultMeetingSettings().general } })
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
   const [failure, setFailure] = useState('')
-  const [team, setTeam] = useState<{ at: number } | null>(null)
+  const [team, setTeam] = useState<{ at: number } | { general: true } | null>(null)
   const set = (change: Partial<MeetingSettings>) => { setDraft((current) => ({ ...current, ...change })); setFailure('') }
-  const teams = draft.teams
+  const teams = draft.teams, general = draft.general
   const problems = meetingSettingsProblems(draft)
-  // The PI-based limits of the other editor are not a change of this pop-up.
-  const changes = meetingSettingsChanges({ ...settings, oldPiLimits: undefined }, draft)
+  // The PI-based limits and the colour notes of the other editor are not a change of this pop-up.
+  const changes = meetingSettingsChanges({ ...settings, oldPiLimits: undefined, colourNotes: undefined }, { ...draft, colourNotes: undefined })
   async function save() {
     setTried(true); setFailure('')
     if (blocked || problems.length || !changes.length) return
@@ -142,49 +193,61 @@ function PresentingTeamsEditor({ settings, blocked, knownEpics, epicTitle, onSav
   }
   const why = blocked || (busy ? 'Saving to Git…' : !changes.length ? 'Nothing changed yet.' : tried && problems.length ? 'Fix the problems above first.' : '')
   const move = (at: number, step: number) => { const next = [...teams]; [next[at], next[at + step]] = [next[at + step], next[at]]; set({ teams: next }) }
-  const full = teams.length >= maxTeams ? `At most ${maxTeams} presenting teams.` : ''
-  return <Modal title="Edit the presenting teams" eyebrow="SETTINGS · PI REVIEW MEETING" wide onClose={() => { if (!busy) onClose() }}>
+  const full = teams.length >= maxGroups ? `At most ${maxGroups} groups.` : ''
+  const editing = team && 'at' in team ? team.at : -2
+  return <Modal title="Edit the groups" eyebrow="SETTINGS · PI REVIEW MEETING" wide onClose={() => { if (!busy) onClose() }}>
     <div className="pir-teams-editor">
-      {settings.teamNotes?.length ? <Notice tone="warning">{teamNotesNote(settings.teamNotes)}</Notice> : null}
-      <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the teams on the Agenda slide. Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
-      <div className="azure-table pir-teams"><table aria-label="Presenting teams"><thead><tr><th className="num">Order</th><th>Name</th><th>Short name</th><th>Epics</th><th>Actions</th></tr></thead><tbody>
+      {settings.teamNotes?.length ? <Notice tone="warning">{groupNotesNote(settings.teamNotes)}</Notice> : null}
+      <div className="azure-table pir-teams"><table aria-label="Groups"><thead><tr><th className="num">Order</th><th>Name</th><th>Short name</th><th>Epics</th><th>Actions</th></tr></thead><tbody>
         {teams.length ? teams.map((entry, at) => <tr key={`${at}:${entry.name}`}>
           <td className="num nowrap">{at + 1} <button type="button" className="text-button" aria-label={`Move ${entry.name} up`} disabled={at === 0} onClick={() => move(at, -1)}>↑</button><button type="button" className="text-button" aria-label={`Move ${entry.name} down`} disabled={at === teams.length - 1} onClick={() => move(at, 1)}>↓</button></td>
           <td>{entry.name}</td>
           <td>{entry.short || '—'}</td>
           <td>{entry.epics.map(epicTitle).join(', ')}</td>
           <td className="nowrap"><button type="button" className="ghost" aria-label={`Edit ${entry.name}`} onClick={() => setTeam({ at })}>Edit…</button> <button type="button" className="text-button danger-text" aria-label={`Remove ${entry.name}`} onClick={() => set({ teams: teams.filter((_, index) => index !== at) })}>Remove</button></td>
-        </tr>) : <tr><td colSpan={5} className="muted">No presenting teams: the meeting has no Agenda slide and shows the Features by Epic, as before.</td></tr>}
+        </tr>) : <tr><td colSpan={5} className="muted">No groups: the meeting has no Agenda slide and shows the Features by Epic, as before.</td></tr>}
+        <tr className="pir-general-row">
+          <td className="num nowrap">Last</td>
+          <td>{general.name}</td>
+          <td>—</td>
+          <td>{[...general.epics.map(epicTitle), 'every Epic in no group, and Features without an Epic'].join(', ')}</td>
+          <td className="nowrap"><button type="button" className="ghost" aria-label={`Edit ${general.name}`} onClick={() => setTeam({ general: true })}>Edit…</button></td>
+        </tr>
       </tbody></table></div>
-      <small>The teams present in this order: the Agenda slide lists them, then each has a section — a divider with its number of Features in the PI, then its Features and their reviews. A Feature belongs to the team of its Epic; the Features of no team’s Epic come last, under Other Features.</small>
-      <div className="button-row"><button type="button" className="ghost" disabled={Boolean(full)} title={full || undefined} onClick={() => setTeam({ at: -1 })}>＋ Add team…</button><WriteBlocked reason={full} /></div>
+      <small>The groups present in this order: the Agenda slide lists them, the Features per group slide counts their Features, then each has a section — a divider with its numbers, then its Features and their reviews by Assigned To. A Feature belongs to the group of its Epic; {general.name} is built in and always last: the Epics ticked for it and every Feature whose Epic is in no group (shown only when it has Features).</small>
+      <div className="button-row"><button type="button" className="ghost" disabled={Boolean(full)} title={full || undefined} onClick={() => setTeam({ at: -1 })}>＋ Add group…</button><WriteBlocked reason={full} /></div>
     </div>
     {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(blocked) || busy} onClick={() => void save()}>Save to Git</button></div>
-    {team && <TeamEditor team={team.at >= 0 ? teams[team.at] : undefined} others={teams.filter((_, index) => index !== team.at)} knownEpics={knownEpics} epicTitle={epicTitle}
-      onDone={(entry) => { set({ teams: team.at >= 0 ? teams.map((current, index) => index === team.at ? entry : current) : [...teams, entry] }); setTeam(null) }} onClose={() => setTeam(null)} />}
+    {team && 'general' in team && <GroupEditor general={general} others={teams} knownEpics={knownEpics} epicTitle={epicTitle}
+      onDone={(entry) => { set({ general: { name: entry.name, epics: entry.epics } }); setTeam(null) }} onClose={() => setTeam(null)} />}
+    {team && 'at' in team && <GroupEditor team={editing >= 0 ? teams[editing] : undefined} others={teams.filter((_, index) => index !== editing)} generalOf={general} knownEpics={knownEpics} epicTitle={epicTitle}
+      onDone={(entry) => { set({ teams: editing >= 0 ? teams.map((current, index) => index === editing ? entry : current) : [...teams, entry] }); setTeam(null) }} onClose={() => setTeam(null)} />}
   </Modal>
 }
 
-// PIR-86, PIR-89: one presenting team — Name, Short name (optional) and its Epics (the Epics of the fetched data and the
-// ones already chosen; an Epic of another team cannot be ticked, the list says which team has it).
-function TeamEditor({ team, others, knownEpics, epicTitle, onDone, onClose }: { team?: PresentingTeam; others: PresentingTeam[]; knownEpics: number[]; epicTitle: (id: number) => string; onDone: (team: PresentingTeam) => void; onClose: () => void }) {
-  const [draft, setDraft] = useState<PresentingTeam>(() => team ? { ...team, epics: [...team.epics] } : { name: '', short: '', epics: [] })
+// PIR-86, PIR-89, PIR-97: one group — Name, Short name (optional) and its Epics (the Epics of the fetched data and the ones
+// already chosen; an Epic of another group, or of General / Misc, cannot be ticked, the list says which has it). For
+// General / Misc (general): its Name and the Epics ticked for it (optional), no short name.
+function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, onDone, onClose }: { team?: MeetingGroup; general?: GeneralGroup; generalOf?: GeneralGroup; others: MeetingGroup[]; knownEpics: number[]; epicTitle: (id: number) => string; onDone: (team: MeetingGroup) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState<MeetingGroup>(() => general ? { name: general.name, short: '', epics: [...general.epics] } : team ? { ...team, epics: [...team.epics] } : { name: '', short: '', epics: [] })
   const [tried, setTried] = useState(false)
-  const owner = useMemo(() => new Map(others.flatMap((entry) => entry.epics.map((epic) => [epic, entry] as const))), [others])
+  const owner = useMemo(() => new Map<number, string>([...others.flatMap((entry) => entry.epics.map((epic) => [epic, groupLabel(entry)] as const)), ...(generalOf ? generalOf.epics.map((epic) => [epic, generalOf.name] as const) : [])]), [others, generalOf])
   const epics = [...new Set([...knownEpics, ...draft.epics, ...owner.keys()])].sort((a, b) => a - b)
   const clean = { ...draft, name: draft.name.trim(), short: draft.short.trim() }
-  const problem = teamProblem(clean, new Set(owner.keys()), new Set(others.map((entry) => entry.name.trim().toLowerCase())))
+  const names = new Set([...others.map((entry) => entry.name.trim().toLowerCase()), ...(generalOf ? [generalOf.name.trim().toLowerCase()] : [])])
+  const problem = general ? generalProblem({ name: clean.name, epics: clean.epics }, new Set(owner.keys()), names) : groupProblem(clean, new Set(owner.keys()), names)
   const done = () => { setTried(true); if (!problem) onDone(clean) }
-  return <Modal title={team ? `Edit ${team.name}` : 'Add a presenting team'} eyebrow="SETTINGS · PRESENTING TEAM" onClose={onClose}>
+  const title = general ? `Edit ${general.name}` : team ? `Edit ${team.name}` : 'Add a group'
+  return <Modal title={title} eyebrow="SETTINGS · GROUP" onClose={onClose}>
     <div className="pir-teams-editor">
-      <label>Name<input aria-label="Name" required maxLength={maxTeamName} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>For example “Platform Services”.</small></label>
-      <label>Short name (optional)<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>
-      <MultiSelect label="Epics" options={epics.map((epic) => [String(epic), epicTitle(epic)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${teamLabel(other)} (an Epic belongs to one team only)` : '' }} />
-      <small>A Feature of the PI belongs to the team of its Epic.{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
+      <label>Name<input aria-label="Name" required maxLength={maxGroupName} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>{general ? `Default “${defaultGeneralName}”; always the last group.` : 'For example “Platform Services”.'}</small></label>
+      {!general && <label>Short name (optional)<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>}
+      <MultiSelect label={general ? 'Epics (optional)' : 'Epics'} options={epics.map((epic) => [String(epic), epicTitle(epic)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${other} (an Epic belongs to one group only)` : '' }} />
+      <small>{general ? 'Its Epics (e.g. Business Management) and every Feature whose Epic is in no group.' : 'A Feature of the PI belongs to the group of its Epic.'}{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
     </div>
     {tried && problem && <Notice tone="error">{problem}</Notice>}
-    <div className="modal-actions"><WriteBlocked reason={tried && problem ? 'Fix the problem above first.' : ''} /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="button" className="primary" onClick={done}>{team ? 'Save team' : 'Add team'}</button></div>
+    <div className="modal-actions"><WriteBlocked reason={tried && problem ? 'Fix the problem above first.' : ''} /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="button" className="primary" onClick={done}>{general || team ? 'Save group' : 'Add group'}</button></div>
   </Modal>
 }
