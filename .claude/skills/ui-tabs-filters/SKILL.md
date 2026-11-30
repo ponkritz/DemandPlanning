@@ -11,6 +11,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - `ResultTabs` — `src/components/ResultTabs.tsx` (views of one result, e.g. Releases | Source data (n); remembered per page)
 - `MultiSelect` — `src/components/MultiSelect.tsx` (a filter with several values; nothing ticked = All)
 - `.segmented` — `src/fresh.css` (two to four exclusive options, `role="radiogroup"`, buttons with `role="radio"` and `aria-checked`)
+- `Segmented` — `src/components/ui.tsx` (the segmented control with the keyboard of a radio group: one Tab stop, ← → ↑ ↓ Home End choose, disabled options skipped and greyed; `label`, `options: { key, label, disabled?, title? }[]`, `value`, `onChange`). New segmented controls use it; the hand-built ones are brought onto it area by area
 - `.inline-select` — `src/fresh.css` (a labelled `<select>` inside a toolbar, e.g. Group by)
 
 ## Rules
@@ -26,9 +27,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 ```tsx
 <div className="button-row" role="group" aria-label="Release filters">
   <MultiSelect label="Stream" options={streams.map((s) => [s.key, s.name])} value={chosen} onChange={setChosen} />
-  <div className="segmented" role="radiogroup" aria-label="Show">
-    {(['month', 'all'] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={show === value} className={show === value ? 'active' : ''} onClick={() => setShow(value)}>{value === 'month' ? 'Selected month' : 'All months'}</button>)}
-  </div>
+  <Segmented label="Show" value={show} onChange={setShow} options={[{ key: 'month', label: 'Selected month' }, { key: 'all', label: 'All months' }]} />
   <input type="search" placeholder="Search…" aria-label="Search releases" value={text} onChange={(e) => setText(e.target.value)} />
   <button type="button" className="ghost" onClick={resetFilters}>Reset filters</button>
 </div>
@@ -51,6 +50,7 @@ The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pul
 ## Checklist
 
 - [ ] `SectionTabs` / `ResultTabs` only.
+- [ ] A new segmented control is `Segmented` (arrow keys, one Tab stop); a disabled option has its reason in visible text next to it.
 - [ ] Filter bar order: MultiSelect → segmented → search → Reset filters.
 - [ ] Period defaults to the top-bar month; one period control at most.
 - [ ] An Epic filter is `MultiSelect` with `search` and "#id title" options.

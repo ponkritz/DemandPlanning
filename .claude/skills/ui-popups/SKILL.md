@@ -1,14 +1,16 @@
 ---
 name: ui-popups
-description: How to build pop-ups in the Demand Planning app with Modal — eyebrow and title, default / wide / full sizes, footer order, keyboard and click-outside behaviour, confirmations instead of window.confirm, and the page ⚙ settings pop-up (UI-STANDARDS §4). Use for any dialog, confirmation or bulk-action window.
+description: How to build pop-ups in the Demand Planning app with Modal — eyebrow and title, default / wide / full sizes, footer order, keyboard and click-outside behaviour, unsaved changes, confirmations instead of window.confirm, the page ⚙ settings pop-up and the slide viewer (UI-STANDARDS §4, §4b). Use for any dialog, confirmation or bulk-action window.
 ---
 
-# Pop-ups (UI-STANDARDS §4)
+# Pop-ups (UI-STANDARDS §4, §4b)
 
 ## Building blocks
 
 - `Modal` — `src/components/ui.tsx` (props: `eyebrow` (required), `title`, `onClose`, `wide`, `full`, `form`, `blocking`)
 - `PageSettingsDialog` — `src/components/PageSettings.tsx` (the ⚙ "Settings for <page>" pop-up)
+- `Segmented` — `src/components/ui.tsx` (Fit to window / Actual size of a slide viewer)
+- `MeetingDeck` — `src/components/PiMeetingDeck.tsx` (the slide viewer as built for the PI Review Meeting: copy its parts)
 
 ## Rules
 
@@ -18,9 +20,11 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
   - `wide` — a table or a multi-column editor;
   - `full` — a long list or a bulk action: the window less a 20 px margin, header and actions fixed, only the part with class `modal-scroll` scrolls (whole screen on a phone).
 - **Footer**: `<div className="modal-actions">` — Cancel (`ghost`) first, the main action (`primary`) last (see `ui-forms`).
-- `Modal` already handles: focus moves in, Tab stays inside, Escape and × close, focus returns to the opener. Do not re-implement any of it.
+- `Modal` already handles: focus moves in, Tab stays inside, Escape and × close, focus returns to the opener. Do not re-implement any of it. When the opener was disabled or is gone by the time the pop-up opens or closes (a button disabled while a background job prepares the pop-up; a Remove button removed by the removal), pass `restoreFocus={() => element}` — as `Drawer` does.
 - **Click beside**: a pop-up with input stays open (default `form={true}`); a pop-up without input passes `form={false}` to close on that click.
 - `blocking` only for a pop-up that must be answered (no ×, Escape does nothing) — rare; name it in the PR.
+- **Unsaved changes in a `full` pop-up**: Close, × and Escape ask first in a pop-up naming what would be lost — **Keep editing** (`ghost`) then **Discard changes** (`danger-button`); without changes they close at once (pass the asking `onClose` to `Modal`).
+- **Slide viewer** (§4b): a `full` `Modal`, one 16:9 slide at a time; under it **Previous** / **Next** (`ghost`), "n / N", `Segmented` **Fit to window** (default) / **Actual size**; ← → Home End with the focus on the slides; a polite live region says "Slide n of N: {title}"; `restoreFocus` returns the focus to the opener when it was disabled while the deck was prepared.
 - **Confirmations** of a write or a removal: a `Modal` that **names what will change** (like the Close pop-up). `window.confirm` only for a single, undoable, local change.
 
 ## Pattern — confirmation of a removal
@@ -59,3 +63,5 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
 - [ ] Right size (default / `wide` / `full` with `modal-scroll`).
 - [ ] `.modal-actions`: Cancel first, one primary (or `danger-button`) last.
 - [ ] Confirmations name what changes; no `window.confirm` for writes.
+- [ ] A `full` pop-up with unsaved changes asks Keep editing / Discard changes on Close, × and Escape.
+- [ ] A slide viewer has Fit to window / Actual size, ← → Home End, the slide's name announced and the focus back on its opener.

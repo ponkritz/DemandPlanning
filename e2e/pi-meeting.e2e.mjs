@@ -158,8 +158,16 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   const overview = file.getByRole('navigation', { name: 'Slide overview' })
   await overview.waitFor()
   assert.deepEqual((await overview.locator('button').allInnerTexts()).map((entry) => entry.replace(/^\d+\s*/, '').trim()), titles)
+  // TC-PIR-236 (KB-229): the overview is modal — the slides and the controls under it are inert, so Tab never reaches them.
+  await file.locator('main[inert]').waitFor({ state: 'attached' })
+  await file.locator('.controls[inert]').waitFor({ state: 'attached' })
+  for (let step = 0; step < 3; step += 1) {
+    await file.keyboard.press('Tab')
+    assert.equal(await file.evaluate(() => Boolean(document.activeElement?.closest('main, .controls'))), false, 'Tab does not reach the slides or the controls under the overview')
+  }
   await file.keyboard.press('Escape')
   await overview.waitFor({ state: 'hidden' })
+  await file.locator('main:not([inert])').waitFor({ state: 'attached' })
   await file.keyboard.press('o')
   await overview.getByRole('button', { name: /Lab rig upgrade/ }).click()
   await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()

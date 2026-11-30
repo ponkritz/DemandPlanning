@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from './ui'
+import { FileButton, Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from './ui'
 import { DataTable, type DataColumn } from './DataTable'
 import { recordJob } from '../backgroundJobs'
 import { downloadPptx } from '../download'
@@ -11,7 +11,10 @@ import { builtInDeckTemplate, checkDeckTemplate, deckPlaceholders, maxDeckTempla
 // confirmation naming what changes); History in GitHub. Only the holders of "PI Review: set up the review form" with a Git
 // token that can save change it (block: the PI Review form's reason, PIR-31) — the rest read the summary. The results go
 // to Background jobs; a warning about the stored template (unknown placeholders) stays on the panel. The placeholders are
-// listed in a table below (the one list, deckPlaceholders).
+// listed in a table below (the one list, deckPlaceholders). PIR-110 (changed 30 Nov 2026, KB-220, KB-221, KB-227): Upload / Replace
+// template… is the panel's action (a real button, FileButton), the reason line under it says why it is disabled (also
+// while saving), and the texts name every use of the template — Download .pptx, Conduct PI Meeting (with its Git copy)
+// and Open PI Meeting (PIR-167…PIR-173).
 export interface DeckTemplateGit {
   connected: boolean; isSample: boolean; config: { owner: string; repo: string } | null
   readMeetingTemplate: () => Promise<Uint8Array | null>
@@ -23,6 +26,8 @@ export interface DeckTemplateGit {
 type Stored = { state: 'unknown' | 'loading' | 'none' | 'present' | 'error'; size?: number; warnings?: string[]; error?: string }
 const jobKey = 'pireview:meeting-template', jobLabel = 'PI Review Meeting template'
 const kb = (bytes = 0) => `${Math.max(1, Math.round(bytes / 1024))} KB`
+// PM-12 (KB-221): every place the template's look is used — not the .pptx only (PIR-167…PIR-173).
+const builtInUse = 'Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look'
 
 export function PiDeckTemplatePanel({ git, block, accent }: { git?: DeckTemplateGit; block: string; accent?: string }) {
   // The template as last read or saved, for the read round it belongs to (a new round: loading).
@@ -67,20 +72,25 @@ export function PiDeckTemplatePanel({ git, block, accent }: { git?: DeckTemplate
     try {
       const result = await git.writeMeetingTemplate(null, 'Remove PI Review Meeting template')
       if (result.keptNewer) recordJob(jobKey, jobLabel, { text: 'Not removed: a newer template saved by someone else is in Storage and is kept.', failed: true })
-      else { setStored({ state: 'none' }); recordJob(jobKey, jobLabel, { text: 'Template removed from Storage: Download .pptx uses the built-in layout.' }) }
+      else { setStored({ state: 'none' }); recordJob(jobKey, jobLabel, { text: `Template removed from Storage: ${builtInUse}.` }) }
     } catch (failure) { recordJob(jobKey, jobLabel, { text: failure instanceof Error ? failure.message : String(failure), failed: true }) }
     finally { setBusy(false); setRemoving(false) }
   }
   const where = git?.config ? `${git.config.owner}/${git.config.repo}` : 'the data repository'
-  const templateText = !connected ? 'Not read: Git storage is not connected (or sample data is loaded) — Download .pptx uses the built-in layout.'
-    : stored.state === 'present' ? `In Storage (${kb(stored.size)}), ${meetingTemplateFile} in ${where}` : stored.state === 'none' ? 'None: Download .pptx uses the built-in layout' : stored.state === 'error' ? `Could not be read: ${stored.error}` : 'Loading the template…'
-  const why = block || (busy ? 'Saving to Git…' : '')
+  const templateText = !connected ? `Not read: Git storage is not connected (or sample data is loaded) — ${builtInUse}.`
+    : stored.state === 'present' ? `In Storage (${kb(stored.size)}), ${meetingTemplateFile} in ${where}` : stored.state === 'none' ? `None: ${builtInUse}` : stored.state === 'error' ? `Could not be read: ${stored.error}` : <span role="status">Loading the template…</span>
+  // PM-85: the visible reason says why the button is disabled — the missing right, or a save running.
+  const why = block || (busy ? 'Saving the template to Git — see Background jobs.' : '')
+  const uploadLabel = stored.state === 'present' ? 'Replace template…' : 'Upload template…'
   return <>
-    <Panel className="admin-section pir-deck-template" eyebrow="PI REVIEW" title="Meeting template (PowerPoint)" info={<>
-      <p><strong>Download .pptx</strong> on PI Review builds the PI Review Meeting as a PowerPoint deck from this template. The first three slides of the .pptx are the layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the person divider</strong> (one per Assigned To), <strong>slide 3 the Feature slide</strong> (one per Feature). A template of more than three slides gives its <strong>last slide</strong> as the deck’s closing slide (copied as it is, its placeholders filled); the slides between are ignored. Type the placeholders of the table below into their text boxes; long text shrinks to fit its box; a box holding {'{Learnings}'} or {'{Struggles}'} without a fill of its own gets the Learnings or Struggles colour.</p>
+    <Panel className="admin-section pir-deck-template" eyebrow="PI REVIEW" title="Meeting template (PowerPoint)"
+      action={<FileButton label={uploadLabel} inputLabel="Upload a PI Review Meeting template (.pptx)" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" disabled={Boolean(why)} title={why || undefined} onFile={(file) => void upload(file)} />}
+      info={<>
+      <p><strong>Download .pptx</strong> on PI Review builds the PI Review Meeting as a PowerPoint deck from this template; <strong>Conduct PI Meeting</strong> (and its copy in Git) and <strong>Open PI Meeting</strong> take the template’s look for the HTML deck too. Meetings already saved in Git keep the look they were built with. The first three slides of the .pptx are the layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the person divider</strong> (one per Assigned To), <strong>slide 3 the Feature slide</strong> (one per Feature). A template of more than three slides gives its <strong>last slide</strong> as the deck’s closing slide (copied as it is, its placeholders filled); the slides between are ignored. Type the placeholders of the table below into their text boxes; long text shrinks to fit its box; a box holding {'{Learnings}'} or {'{Struggles}'} without a fill of its own gets the Learnings or Struggles colour.</p>
       <p>Every other slide (Agenda, Summary, the analytics slides, Themes …) is written as PowerPoint text and tables on the Feature slide’s layout (its background and title). Charts are not drawn in PowerPoint: their table carries the figures. Every slide but the title gets the slide number and the Org name — from {'{SlideNo}'} and {'{OrgName}'} on the slide, else the layout’s footer, else the corners.</p>
-      <p>The file is kept only in Storage, never in the app; a .pptm (macros), a file over {maxDeckTemplateBytes / 1024 / 1024} MB and one that is not safe to read are refused. Without a template the built-in layout is used — Download built-in template gives it as a starting point.</p>
+      <p>The file is kept only in Storage, never in the app; a .pptm (macros), a file over {maxDeckTemplateBytes / 1024 / 1024} MB and one that is not safe to read are refused. Pictures, objects, video and audio linked from outside the file are removed from every deck (the panel names them after the upload), so opening a deck fetches nothing; hyperlinks in the text are kept. Without a template the built-in layout is used — Download built-in template gives it as a starting point.</p>
     </>}>
+      <WriteBlocked reason={why} />
       {stored.state === 'present' && stored.warnings?.length ? <Notice tone="warning">{stored.warnings.join(' ')}</Notice> : null}
       <SettingsSummary rows={[
         ['Template', templateText],
@@ -88,15 +98,12 @@ export function PiDeckTemplatePanel({ git, block, accent }: { git?: DeckTemplate
       ]} />
       {git && <SaveQueueStatus state={git.queueState(meetingTemplateFile)} onRetry={() => void git.retryQueued(meetingTemplateFile)} />}
       <div className="button-row">
-        {why ? <button type="button" className="ghost" disabled title={why}>{stored.state === 'present' ? 'Replace template…' : 'Upload template…'}</button>
-          : <label className="ghost file-button">{stored.state === 'present' ? 'Replace template…' : 'Upload template…'}<input type="file" aria-label="Upload a PI Review Meeting template (.pptx)" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = '' }} /></label>}
         {stored.state === 'present' && <button type="button" className="text-button danger-text" disabled={Boolean(why)} title={why || undefined} onClick={() => setRemoving(true)}>Remove template</button>}
         <button type="button" className="text-button" onClick={() => downloadPptx(builtInDeckTemplate({ accent }), 'pi-meeting-built-in-template.pptx')}>Download built-in template</button>
         {git?.meetingTemplateHistory && stored.state === 'present' && <a className="text-button" href={git.meetingTemplateHistory} target="_blank" rel="noreferrer">History in GitHub</a>}
       </div>
-      <WriteBlocked reason={block} />
-      {removing && <Modal eyebrow="PI REVIEW · TEMPLATE" title="Remove the meeting template?" onClose={() => setRemoving(false)} form={false}>
-        <p>This removes {meetingTemplateFile} from Storage ({where}) for everyone. Download .pptx then uses the built-in layout; the file stays in the repository’s history.</p>
+      {removing && <Modal eyebrow="PI REVIEW · TEMPLATE" title="Remove the meeting template?" onClose={() => setRemoving(false)} form={false} restoreFocus={() => document.querySelector<HTMLElement>('.pir-deck-template .panel-heading > button')}>
+        <p>This removes {meetingTemplateFile} from Storage ({where}) for everyone. Then {builtInUse}; meetings already saved in Git keep the look they were built with, and the file stays in the repository’s history.</p>
         <div className="modal-actions">
           <button type="button" className="ghost" onClick={() => setRemoving(false)}>Cancel</button>
           <button type="button" className="danger-button" disabled={busy} onClick={() => void remove()}>Remove template</button>

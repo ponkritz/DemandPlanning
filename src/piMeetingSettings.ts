@@ -33,6 +33,7 @@
 //   meeting.hiddenSlides), read tolerantly.
 // Pure: nothing here touches the DOM, Git or the network.
 import { defaultSlideOrder, readSlides, sameOrder, type SlideKind } from './piMeetingSlides.ts'
+import { sameStream } from './streams.ts'
 
 export type EpicOrder = 'id' | 'features'
 export type TitleTheme = 'light' | 'dark'
@@ -75,6 +76,9 @@ export interface MeetingSettings {
   hiddenSlides: SlideKind[]
   // PIR-107: why the file's slide order or hidden slides were not used. Never written.
   slideNotes?: string[]
+  // PIR-58 (changed 30 Nov 2026, PM-59): the other values of the file that could not be used (the default used), and why.
+  // Never written.
+  fieldNotes?: string[]
 }
 // PIR-86, PIR-96: a group — its name, an optional short name ("PLS") and its Epics (IDs; each Epic in one group only).
 export interface MeetingGroup { name: string; short: string; epics: number[] }
@@ -283,18 +287,23 @@ export const groupNotesNote = (notes: readonly string[]) => `Not all of the grou
 export const slideNotesNote = (notes: readonly string[]) => `Not all of the slide setup saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the slides shown.`
 // PIR-100: the one line while a colour of the file was left out.
 export const colourNotesNote = (notes: readonly string[]) => `Not all of the discussion colours saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the colours shown.`
+// PIR-58 (changed 30 Nov 2026, PM-59): the one line while other values of the file were left out.
+export const fieldNotesNote = (notes: readonly string[]) => `Not all of the Meeting presentation settings saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the values shown.`
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-// The strict reader of the `meeting` part (missing parts take the defaults; anything malformed is refused with the reason).
+// The reader of the `meeting` part (missing parts take the defaults). PIR-58 (changed 30 Nov 2026, PM-59): every value is
+// read tolerantly — one that cannot be used takes its default with a note (fieldNotes), so one bad value (a hand-edited
+// accent, a title that is too long) never refuses the whole pi-review-form.json and its review form.
 export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json'): MeetingSettings {
   const base = defaultMeetingSettings()
   if (value === undefined) return base
   const input = record(value)
-  if (!input) throw new Error(`${file}: meeting (the Meeting presentation settings) is not an object.`)
-  const text = (key: keyof MeetingSettings) => { const found = input[key]; if (found === undefined) return base[key] as string; if (typeof found !== 'string') throw new Error(`${file}: meeting.${key} is not a text.`); return found.trim() }
-  const streams = input.streams === undefined ? [] : input.streams
-  if (!Array.isArray(streams) || !streams.every((entry) => typeof entry === 'string')) throw new Error(`${file}: meeting.streams is not a list of stream names.`)
-  const longRunning = input.longRunningMonths === undefined ? {} : record(input.longRunningMonths)
-  if (!longRunning) throw new Error(`${file}: meeting.longRunningMonths is not a map of Epic IDs to months.`)
+  if (!input) return { ...base, fieldNotes: [`${file}: meeting is not an object — the defaults are used.`] }
+  const fieldNotes: string[] = []
+  const text = (key: keyof MeetingSettings) => { const found = input[key]; if (found === undefined) return base[key] as string; if (typeof found !== 'string') { fieldNotes.push(`meeting.${key} is not a text — the default is used.`); return base[key] as string } return found.trim() }
+  let streams = input.streams === undefined ? [] : input.streams
+  if (!Array.isArray(streams) || !streams.every((entry) => typeof entry === 'string')) { fieldNotes.push('The release-based streams are not a list of stream names — none is used.'); streams = [] }
+  let longRunning = input.longRunningMonths === undefined ? {} : record(input.longRunningMonths)
+  if (!longRunning) { fieldNotes.push('Long-running after (months) per Epic is not a map of Epic IDs to months — the default is used.'); longRunning = {} }
   // PIR-85: the PI-based limits of PIR-57 are not read (a number of PIs is not a number of months): the defaults apply.
   const oldPiLimits = input.longRunningDefault !== undefined || input.longRunning !== undefined
   // PIR-90: the groups, General / Misc and the Agenda sentence are read tolerantly — what cannot be used is left out with a
@@ -320,7 +329,7 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     if (problems.length) notes.push(`The Agenda sentence: ${problems.join(' ').replace(/\.$/, '')} — the default is used.`)
     else agenda = input.agenda.trim()
   } else if (input.agenda !== undefined) notes.push('The Agenda sentence is not a text — the default is used.')
-  const settings: MeetingSettings = {
+  const read: MeetingSettings = {
     streams: [...new Set((streams as string[]).map((entry) => entry.trim()).filter(Boolean))],
     longRunningMonthsDefault: input.longRunningMonthsDefault === undefined ? base.longRunningMonthsDefault : input.longRunningMonthsDefault as number,
     longRunningMonths: Object.fromEntries(Object.entries(longRunning).map(([epic, count]) => [epic.trim(), count as number])),
@@ -335,9 +344,44 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     ...(notes.length ? { teamNotes: notes } : {}),
     ...(colourNotes.length ? { colourNotes } : {}),
   }
-  const problems = meetingSettingsProblems(settings)
-  if (problems.length) throw new Error(`${file}: the Meeting presentation settings cannot be used: ${problems.join(' ')}`)
-  return settings
+  // PM-59: each value checked on its own against the defaults (the accent with the title slide kept); one that fails takes
+  // the default, with the reason. An Epic's long-running months that fail are left out one by one.
+  const settings: MeetingSettings = { ...read }
+  const baseline = { ...base, teams: read.teams, general: read.general, agenda: read.agenda, learningsColour: read.learningsColour, strugglesColour: read.strugglesColour, slideOrder: read.slideOrder, hiddenSlides: read.hiddenSlides }
+  const known = new Set(meetingSettingsProblems(baseline))
+  const problemsOf = (change: Partial<MeetingSettings>) => meetingSettingsProblems({ ...baseline, ...change }).filter((problem) => !known.has(problem))
+  const own = Object.entries(read.longRunningMonths), kept = own.filter(([epic, count]) => !problemsOf({ longRunningMonths: { [epic]: count } }).length)
+  if (kept.length < own.length) { fieldNotes.push(`Long-running after (months): ${own.length - kept.length} Epic${own.length - kept.length === 1 ? '' : 's'} without a valid Epic ID or a whole number from 1 to ${maxLongRunning} — the default is used for ${own.length - kept.length === 1 ? 'it' : 'them'}.`); settings.longRunningMonths = Object.fromEntries(kept) }
+  const keys: (keyof MeetingSettings)[] = ['title', 'subtitle', 'footer', 'team', ...titlePageFields.map((field) => field.key), 'titleTheme', 'epicOrder', 'streams', 'longRunningMonthsDefault', 'longRunningMonths', 'accent']
+  for (const key of keys) {
+    const problems = problemsOf(key === 'accent' ? { accent: settings.accent, titleTheme: settings.titleTheme } : { [key]: settings[key] })
+    if (problems.length) { fieldNotes.push(`${problems.join(' ').replace(/\.$/, '')} — the default is used.`); Object.assign(settings, { [key]: key === 'longRunningMonths' ? {} : base[key] }) }
+  }
+  // Whatever still cannot be used together (none known): the defaults, with the reason — the file is never refused.
+  const left = problemsOf(settings)
+  if (left.length) return { ...base, fieldNotes: [...fieldNotes, `${left.join(' ').replace(/\.$/, '')} — the defaults are used.`] }
+  return fieldNotes.length ? { ...settings, fieldNotes } : settings
+}
+// PIR-58 (changed 30 Nov 2026, PM-53): two saves of the meeting settings meanwhile merge key by key (as written in the
+// file, a default not written): each key of the side that changed it, the later save's where both did — so Edit groups…
+// (groups, General / Misc) and Edit meeting presentation… (the other keys) saved at about the same time both survive.
+export function mergeMeetingSettings(base: MeetingSettings | undefined, mine: MeetingSettings | undefined, theirs: MeetingSettings | undefined, mineLater: boolean): MeetingSettings | undefined {
+  if (!mine && !theirs) return undefined
+  const written = (settings: MeetingSettings | undefined) => (settings ? serializeMeetingSettings(settings) : undefined) ?? {}
+  const before = written(base), ours = written(mine), others = written(theirs), same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const out: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(before), ...Object.keys(ours), ...Object.keys(others)])) {
+    const value = same(ours[key], others[key]) ? ours[key] : same(ours[key], before[key]) ? others[key] : same(others[key], before[key]) ? ours[key] : mineLater ? ours[key] : others[key]
+    if (value !== undefined) out[key] = value
+  }
+  return Object.keys(out).length ? parseMeetingSettings(out) : defaultMeetingSettings()
+}
+// PIR-85 (changed 30 Nov 2026, PM-18): tick or untick one release-based stream — the saved streams are kept as written
+// (also one no longer in the stream list, or written in another case); a ticked stream is added once (letter case and
+// spaces ignored), an unticked one removed.
+export function tickStream(saved: readonly string[], name: string, ticked: boolean): string[] {
+  const kept = saved.filter((entry) => !sameStream(entry, name))
+  return ticked ? (kept.length < saved.length ? [...saved] : [...saved, name]) : kept
 }
 // Only what differs from the defaults is written (a file stays short; a default changed later applies).
 export function serializeMeetingSettings(settings: MeetingSettings): Record<string, unknown> | undefined {
@@ -361,7 +405,7 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   if (settings.hiddenSlides?.length) out.hiddenSlides = [...settings.hiddenSlides]
   return Object.keys(out).length ? out : undefined
 }
-export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && Boolean(a?.slideNotes?.length) === Boolean(b?.slideNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
+export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && Boolean(a?.slideNotes?.length) === Boolean(b?.slideNotes?.length) && Boolean(a?.fieldNotes?.length) === Boolean(b?.fieldNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
 // N months of an Epic: its own value, else the default.
 export const longRunningOf = (settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>, epicId: number | undefined) => (epicId != null ? settings.longRunningMonths[String(epicId)] : undefined) ?? settings.longRunningMonthsDefault
 // PIR-85: the date N calendar months after a day (YYYY-MM-DD; the month's last day when it is shorter: 31 Aug + 6 → 28 Feb).
@@ -390,5 +434,7 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
   if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')
+  // PM-59: the values of the file that could not be used are written as shown at this save.
+  if (Boolean(before.fieldNotes?.length) !== Boolean(after.fieldNotes?.length)) changes.push('values that could not be used')
   return changes
 }

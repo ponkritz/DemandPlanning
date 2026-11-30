@@ -51,6 +51,13 @@ export function withEntry(notes, version, date, changes) {
   return at < 0 ? `${notes.trimEnd()}\n\n${entry}` : `${notes.slice(0, at)}${entry}${notes.slice(at)}`
 }
 
+// --pr-check: the version a pull request must leave in package.json — the base's, or the newest release commit
+// ("Release vX.Y.Z", written by CI on main) that the branch has taken in since the base (subjects newest first).
+export const versionToKeep = (baseVersion, subjects) => {
+  for (const subject of subjects) { const release = /^Release v(\d+\.\d+\.\d+)\b/.exec(subject.trim()); if (release) return release[1] }
+  return baseVersion
+}
+
 export const setVersion = (packageText, version) => packageText.replace(/("version":\s*")\d+\.\d+\.\d+(")/, `$1${version}$2`)
 
 const noteFiles = () => existsSync(path(changesDir)) ? readdirSync(path(changesDir)).filter((name) => name.endsWith('.md') && name !== 'README.md').sort() : []
@@ -82,7 +89,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const added = git('diff', '--name-only', '--diff-filter=A', `${base}...HEAD`, '--', changesDir).split('\n').filter((file) => file.endsWith('.md') && !file.endsWith('/README.md'))
       // A base without package.json is the first import of the app into a repository: no version to keep.
       const baseFiles = git('ls-tree', '--name-only', base).split('\n')
-      const before = baseFiles.includes('package.json') ? JSON.parse(git('show', `${base}:package.json`)).version : undefined
+      const baseVersion = baseFiles.includes('package.json') ? JSON.parse(git('show', `${base}:package.json`)).version : undefined
+      // The base of the event can be older than main: a release commit made right after the base was recorded and
+      // merged into the branch since carries the version the branch must keep (KB-209).
+      const before = versionToKeep(baseVersion, git('log', '--format=%s', `${base}..HEAD`).split('\n'))
       const now = JSON.parse(readFileSync(path('package.json'), 'utf8')).version
       const problems = []
       if (!added.length) problems.push(`Add a change note ${changesDir}/<name>.md (see ${changesDir}/README.md).`)

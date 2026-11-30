@@ -33,8 +33,10 @@ export interface PulseFill {
 }
 
 // ---- XML helpers (only what the slides need) ----
-// Characters XML 1.0 does not allow (control characters other than tab and line breaks) are dropped.
-export const escapeXml = (text: string) => [...text].filter((char) => char.charCodeAt(0) >= 32 || char === '\t' || char === '\n' || char === '\r').join('').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
+// Characters XML 1.0 does not allow are dropped: control characters other than tab and line breaks, U+FFFE, U+FFFF and a
+// lone surrogate (PM-41, KB-193: before, U+FFFE / U+FFFF passed and the .pptx needed repair). Also for pptx.ts.
+export const xmlAllowed = (char: string) => { const code = char.codePointAt(0) ?? 0; return code === 9 || code === 10 || code === 13 || (code >= 32 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || code >= 0x10000 }
+export const escapeXml = (text: string) => [...text].filter(xmlAllowed).join('').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
 export const unescapeXml = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, code: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[code]!)
 interface Shape { start: number; end: number; xml: string; x: number; y: number; cx: number; cy: number; text: string; paragraphs: string[] }
 function shapesOf(slide: string): Shape[] {
@@ -83,14 +85,15 @@ function setParagraphs(shape: Shape, keep: number, paragraphs: string[], lines: 
   if (!body) return shape.xml
   const head = body[1].slice(0, body[1].indexOf(shape.paragraphs[0] ?? '</p:txBody>'))
   const kept = shape.paragraphs.slice(0, keep).join('')
-  const xml = shape.xml.replace(body[0], `<p:txBody>${head}${kept}${paragraphs.join('') || paragraphLike(shape.paragraphs.at(-1) ?? '<a:p/>', '')}</p:txBody>`)
+  // PM-22 (KB-192): a function replacer, so "$'", "$&" or "$$" in the text is written as it is (a replacement string would expand them).
+  const xml = shape.xml.replace(body[0], () => `<p:txBody>${head}${kept}${paragraphs.join('') || paragraphLike(shape.paragraphs.at(-1) ?? '<a:p/>', '')}</p:txBody>`)
   return withAutofit(xml, fitScale(lines, shape.cx, shape.cy, sizeOf(shape.xml)))
 }
 // The paragraph to copy for list lines: the first one with a run after the kept ones, else the last one.
 const patternOf = (shape: Shape, from = 0) => shape.paragraphs.slice(from).find((paragraph) => /<a:r>/.test(paragraph)) ?? shape.paragraphs.at(-1) ?? '<a:p/>'
 const fillList = (shape: Shape, lines: string[], keep = 0) => setParagraphs(shape, keep, lines.map((line) => paragraphLike(patternOf(shape, keep), line)), lines)
 // Replaces one shape's text in place (title, status word, …), keeping the first run's formatting.
-const setRunText = (xml: string, find: RegExp, text: string) => xml.replace(find, `<a:t>${escapeXml(text)}</a:t>`)
+const setRunText = (xml: string, find: RegExp, text: string) => xml.replace(find, () => `<a:t>${escapeXml(text)}</a:t>`)
 
 const statusLook: Record<OverallStatus, { symbol: string; circle: string; text?: string }> = {
   'On Track': { symbol: '✓', circle: '0E7A11' },
@@ -112,7 +115,7 @@ export function fillPulseSlide(slide: string, fill: PulseFill): { xml: string; m
   const title = shapes.find((shape) => /performance pulse update/i.test(shape.text))
   change(title, 'title', (shape) => shape.xml
     .replace(/<a:t>([^<]*)\|([^<]*Performance Pulse update[^<]*)<\/a:t>/i, (all, _before: string, after: string) => fill.department.trim() ? `<a:t>${escapeXml(fill.department.trim())}|${after}</a:t>` : all)
-    .replace(/<a:t>[A-Z][a-z]+ \d{4} Update<\/a:t>/, `<a:t>${escapeXml(fill.monthLine)}</a:t>`))
+    .replace(/<a:t>[A-Z][a-z]+ \d{4} Update<\/a:t>/, () => `<a:t>${escapeXml(fill.monthLine)}</a:t>`))
   const body = (label: string, what: string, lines: string[]) => { const found = labelled(shapes, label); change(found && bodyBelow(shapes, found, pulseLabels), what, (shape) => fillList(shape, lines)) }
   body('SUMMARY', 'Summary', fill.summary)
   body('Demonstrated value', 'Key takeaways', fill.takeaways)
@@ -194,12 +197,36 @@ export async function slidesOf(files: Map<string, Uint8Array>) {
   const targets = new Map([...rels.matchAll(/<Relationship\b[^>]*>/g)].map((match) => [/Id="([^"]+)"/.exec(match[0])?.[1] ?? '', /Target="([^"]+)"/.exec(match[0])?.[1] ?? '']))
   return [...presentation.matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map((match) => `ppt/${(targets.get(match[1]) ?? '').replace(/^\/?ppt\//, '')}`).filter((path) => files.has(path))
 }
+// PM-71 (KB-194): the one safe opening of an uploaded PowerPoint template, for the Monthly pack (PCK-08) and the PI Review
+// Meeting (PIR-110; SM-400…SM-409) alike — size cap, at most 100 MB unpacked (the zip reader's cap) and 2,000 parts, no
+// part with an unsafe name ("..", a leading "/" or "\", a drive letter, a control character), a presentation (not a
+// .potx or .ppsx), no macros or ActiveX, no DOCTYPE or ENTITY in any XML part. Before, the Monthly pack's check had only
+// the size cap and the zip reader's cap.
+export const maxTemplateEntries = 2000
+const unsafeName = (name: string) => /(^|\/)\.\.(\/|$)/.test(name) || /^[/\\]/.test(name) || name.includes('\\') || /^[A-Za-z]:/.test(name) || [...name].some((char) => char.charCodeAt(0) < 32)
+export async function openPptxSafely(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[] }> {
+  if (bytes.length > maxTemplateBytes) return { problems: [`The template is larger than ${maxTemplateBytes / 1024 / 1024} MB.`] }
+  let files: Map<string, Uint8Array>
+  try { files = await unzip(bytes) } catch (failure) {
+    return { problems: [/too large/i.test(failure instanceof Error ? failure.message : '') ? 'The template unpacks to more than 100 MB: it is refused.' : 'This is not a PowerPoint (.pptx) file.'] }
+  }
+  const decoder = new TextDecoder()
+  const problems: string[] = []
+  if (files.size > maxTemplateEntries) problems.push(`The template holds more than ${maxTemplateEntries} parts: it is refused.`)
+  if ([...files.keys()].some(unsafeName)) problems.push('The template holds a part with an unsafe name (“..”, a leading “/” or “\\”): it is refused.')
+  const types = decoder.decode(files.get('[Content_Types].xml') ?? new Uint8Array())
+  if (!files.has('ppt/presentation.xml') || !types) return { problems: [...problems, 'This is not a PowerPoint (.pptx) file.'] }
+  if (/macroEnabled/i.test(types) || [...files.keys()].some((name) => /vbaProject\.bin$/i.test(name) || /^ppt\/activeX\//i.test(name))) problems.push('The template holds macros or ActiveX controls (a .pptm): save it as a PowerPoint Presentation (.pptx) without macros.')
+  else if (!/presentationml\.presentation\.main\+xml/.test(types)) problems.push('This is not a PowerPoint Presentation (.pptx) — a template (.potx) or show (.ppsx)? Save it as .pptx.')
+  for (const [name, data] of files) if (/\.(xml|rels)$/i.test(name) && /<!DOCTYPE|<!ENTITY/i.test(decoder.decode(data))) { problems.push('The template holds an XML part with a DOCTYPE or ENTITY declaration: it is refused.'); break }
+  return { files, problems }
+}
+
 // Checks an uploaded template: a PowerPoint file with a Performance Pulse slide and a 2x2 slide this export can fill.
 export async function checkTemplate(bytes: Uint8Array): Promise<{ problems: string[]; warnings: string[] }> {
-  if (bytes.length > maxTemplateBytes) return { problems: [`The template is larger than ${maxTemplateBytes / 1024 / 1024} MB.`], warnings: [] }
-  let files: Map<string, Uint8Array>
-  try { files = await unzip(bytes) } catch { return { problems: ['This is not a PowerPoint (.pptx) file.'], warnings: [] } }
-  if (!files.has('ppt/presentation.xml')) return { problems: ['This is not a PowerPoint (.pptx) file.'], warnings: [] }
+  const opened = await openPptxSafely(bytes)
+  if (!opened.files || opened.problems.length) return { problems: opened.problems, warnings: [] }
+  const files = opened.files
   const decoder = new TextDecoder()
   const slides = (await slidesOf(files)).map((path) => decoder.decode(files.get(path)!))
   const pulse = slides.find((slide) => /KPI PULSE/i.test(slide)), grid = slides.find((slide) => /Actions\/Deliverables Realized/i.test(slide))
@@ -210,7 +237,10 @@ export async function checkTemplate(bytes: Uint8Array): Promise<{ problems: stri
 }
 // The template with the pack's text: every other part of the file is kept as it is. The file properties name nobody.
 export async function fillTemplate(bytes: Uint8Array, fill: PulseFill, now = new Date()): Promise<{ bytes: Uint8Array; missing: string[] }> {
-  const files = await unzip(bytes)
+  // PM-71: checked again before use (it may have been changed in Storage since it was uploaded).
+  const opened = await openPptxSafely(bytes)
+  if (!opened.files || opened.problems.length) throw new Error(`The PowerPoint template cannot be used: ${opened.problems.join(' ')}`)
+  const files = opened.files
   const decoder = new TextDecoder(), encoder = new TextEncoder()
   const missing: string[] = []
   for (const path of await slidesOf(files)) {

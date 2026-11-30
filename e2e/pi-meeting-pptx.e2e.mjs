@@ -101,20 +101,27 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
-  await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
+  await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.getByText('Slide 1: Title · slide 2: person divider · slide 3: Feature slide · last slide (of more than three): closing slide').waitFor()
   const reference = page.locator('article', { has: page.getByRole('heading', { name: 'Template placeholders' }) })
   for (const name of ['{OrgName}', '{ScrumMaster}', '{SlideNo}', '{GroupName}', '{FeatureTitle}', '{Learnings}', '{Struggles}']) await reference.getByRole('cell', { name, exact: true }).waitFor()
-  // Upload a synthetic template: saved to Storage, the unknown placeholder named.
-  const bytes = syntheticDeckTemplate()
-  await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(bytes) })
+  // Upload a synthetic template: saved to Storage, the unknown placeholder named. TC-PIR-230 (KB-220): with the keyboard
+  // only — Tab from the panel's ⓘ reaches Upload template… (the panel's action) and Enter opens the file picker.
+  // The file chooser is listened for before the keys are pressed (its interception is set up asynchronously).
+  const bytes = syntheticDeckTemplate(), choosing = page.waitForEvent('filechooser')
+  await panel.locator('.panel-heading h2 button').focus()
+  await page.keyboard.press('Tab')
+  await panel.locator('.panel-heading > button:focus', { hasText: 'Upload template…' }).waitFor()
+  await page.keyboard.press('Enter')
+  const chooser = await choosing
+  await chooser.setFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(bytes) })
   await panel.getByText(/^In Storage \(\d+ KB\), pi-meeting-template\.pptx in example\/storage$/).waitFor()
   await panel.getByText('Unknown placeholders, left as written: {Mystery}.', { exact: false }).waitFor()
   assert.equal(template.puts, 1)
   assert.deepEqual(new Uint8Array(template.bytes), bytes, 'the file saved as uploaded')
   await panel.getByRole('button', { name: 'Remove template' }).waitFor()
   await shot(panel, 'pi-pptx-1-template-panel')
-  await panel.getByRole('button', { name: 'Replace template…' }).or(panel.getByText('Replace template…')).first().waitFor()
+  await panel.getByRole('button', { name: 'Replace template…', exact: true }).waitFor()
 
   // PI Review → Download .pptx.
   await navigate(page, 'PI Review')
@@ -177,7 +184,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
-  await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
+  await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate()) })
   await panel.getByText(/^In Storage \(\d+ KB\), pi-meeting-template\.pptx in example\/storage$/).waitFor()
   await panel.getByText('Slide 4 is ignored; slide 5 is the closing slide.', { exact: false }).waitFor()
@@ -250,7 +257,7 @@ test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team
   const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
-  await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
+  await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate({ look: true })) })
   await panel.getByText(/^In Storage \(\d+ KB\), pi-meeting-template\.pptx in example\/storage$/).waitFor()
 

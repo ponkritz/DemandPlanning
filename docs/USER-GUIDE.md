@@ -789,7 +789,9 @@ Instead of typing the headings yourself, fill in the review form; the app writes
 
 #### Conduct the PI Review meeting (PI Review leads, Scrum Master, Tool Owner)
 
-**Conduct PI Meeting** at the top right of **PI Review** builds the presentation for the PI Review meeting from the reviews of the chosen PI. You see it if you may post the review of any Feature or set up the review form.
+**Conduct PI Meeting** at the top right of **PI Review** builds the presentation for the PI Review meeting from the reviews of the chosen PI. You see it with the right **PI Review Meeting: conduct** (by default Tool Owner, Admin, Scrum Master and People Manager; since 30 Nov 2026 the Scrum Master also sees PI Review in the menu by default).
+
+In the meeting on screen (**Open PI Meeting** → **Conduct**), **Download HTML** saves a copy in Git only when **Also save a copy to Git** next to it is ticked — it is ticked when the meeting opens; untick it to download the file only. Where no copy can be saved (View as, the synthetic sample, no Git storage, a read-only Git token) the box is unticked and greyed out, and the reason is shown next to it.
 
 1. **Choose the PI** and press **Conduct PI Meeting**. The build runs under **Background jobs** ("PI Review Meeting · PI 26.4"): it reads the Discussions not read yet, builds the slides and downloads the file **PI-Review-Meeting-PI-26.4-<date>-<time>.html**.
 2. **A copy is kept in Git** — in the data repository, `pi-review/meetings/PI-26.4/`. In View as, with the synthetic sample, without Git storage or with a read-only Git token the copy is not saved: the **PI Review Meetings** panel says why before you build, and the file is still downloaded. If saving fails, the panel says so; your download is not affected.

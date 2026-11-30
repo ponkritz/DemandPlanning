@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMeetingHtml, byPersonOrder, groupSections, meetingCounts, meetingFeatures, meetingSlides, personSections, slideOrder, toneStyle } from '../src/piMeeting.ts'
+import { readFile } from 'node:fs/promises'
+import { buildMeetingHtml, byPersonOrder, groupSections, meetingCounts, meetingFeatures, meetingSlides, personSections, savedMeetingsKey, slideOrder, toneStyle } from '../src/piMeeting.ts'
 import { meetingExec } from '../src/piMeetingData.ts'
 import { groupCounts, groupTiles, topicItems } from '../src/piMeetingExec.ts'
 import { contrastRatio, deckText, defaultGeneralName, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, discussionColourProblem, generalProblem, groupsProblems, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, readGeneral, safeDiscussionColour, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
@@ -333,4 +334,74 @@ test('PIR-96, PIR-98, PIR-166: a deck without groups is still valid — no Agend
   assert.deepEqual(meetingSlides(meetingOf(older)).map((slide) => slide.title), slides.map((slide) => slide.title))
   const html = await buildMeetingHtml(meetingOf(older))
   assert.match(html, /\.tone-learnings,[^{]*\{background:#e8f5e9\}/)
+})
+
+// PM-14, PM-15, PM-19, PM-20, PM-21, PM-23 (30 Nov 2026, KB-210…KB-215; TC-PIR-220…TC-PIR-225): the slide content of the
+// independent review's "slide content correctness" findings. Synthetic data only.
+const reviewOf = (mode = 'Offline Review') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
+const plainFeature = (id, assignedTo, extra = {}) => ({ id, title: `Feature ${id}`, epic: 'Tools', epicId: 100, assignedTo, state: 'Active', status: 'reviewed', review: reviewOf(), ...extra })
+const plainMeeting = (list, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: list, settings: defaultMeetingSettings(), ...extra })
+
+test('PM-14: with a Product Owner the four facts of a Feature slide sit on four columns, as measured (TC-PIR-220)', async () => {
+  const meeting = plainMeeting([plainFeature(201, 'Rita Gomez')], { owners: { 100: 'Lee Park' } })
+  const html = await buildMeetingHtml(meeting)
+  assert.match(html, /\.facts\.n4\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/)
+  const feature = meetingSlides(meeting).find((slide) => /<dt>Product Owner<\/dt>/.test(slide.body))
+  assert.match(feature.body, /<dl class="facts n4"><div><dt>Epic<\/dt>[\s\S]*?<dt>Product Owner<\/dt>[\s\S]*?<dt>Assigned to<\/dt>[\s\S]*?<dt>State<\/dt>/)
+  // Without Product Owners: three facts on the three columns, as before.
+  const three = meetingSlides(plainMeeting([plainFeature(201, 'Rita Gomez')])).find((slide) => /<dt>State<\/dt>/.test(slide.body))
+  assert.match(three.body, /<dl class="facts"><div><dt>Epic/)
+})
+
+test('PM-15: the tooltip of a clamped Feature cell in Topics for discussion reads "#id Title", no filler (TC-PIR-221)', () => {
+  const long = 'Calibration of every rig in the lab with the vendor before the audit week and the spares ordered for each line of the plant'
+  const slide = meetingSlides(plainMeeting([plainFeature(201, 'Rita Gomez', { title: long, review: reviewOf('Discuss during Meeting') })])).find((entry) => entry.kind === 'topics')
+  assert.match(slide.body, new RegExp(`title="#201 ${long}"`), 'clamped: the whole "#id Title" as the tooltip')
+  assert.doesNotMatch(slide.body, /xxx/)
+})
+
+test('PM-19: person sections use the arrangement’s key — letter case merges, e-mail-only names stay "Unknown" (nothing from the address), a person called "Unassigned" is not the unassigned Features (TC-PIR-222)', () => {
+  const meeting = plainMeeting([
+    plainFeature(201, 'Ana Silva'), plainFeature(202, 'ana silva'), plainFeature(203, 'ken.ito@example.com'), plainFeature(204, 'lee.park@example.com'),
+    plainFeature(205, 'Unassigned'), plainFeature(206, ''),
+  ])
+  const sections = personSections(meeting)
+  assert.deepEqual(sections.map((section) => [section.name, section.key, section.features.map((entry) => entry.id)]), [
+    ['Ana Silva', 'person:ana silva', [201, 202]], ['Unknown', 'person:unknown', [203, 204]],
+    ['Unassigned', 'person:unassigned', [206]], ['Unassigned', 'person:unassigned (named)', [205]],
+  ])
+  assert.equal(new Set(sections.map((section) => section.key)).size, sections.length, 'one section per key: Move and Hide act on one')
+  // The slides carry the same keys (one divider per section); no e-mail address reaches them.
+  const slides = meetingSlides(meeting).filter((slide) => slide.kind === 'team')
+  assert.deepEqual([...new Set(slides.map((slide) => slide.section))], sections.map((section) => section.key))
+  assert.equal(slides.filter((slide) => slide.item === 'divider').length, sections.length)
+  assert.doesNotMatch(slides.map((slide) => slide.body).join(''), /@example\.com|ken\.ito|lee\.park/, 'nothing derived from an e-mail address')
+  assert.equal(assigneeOf('Rita Gomez <rita.gomez@example.com>'), 'Rita Gomez', 'a display name is kept')
+})
+
+test('PM-20: an Assigned To of only spaces is "Unassigned" on the divider, the Feature slide and the Features not reviewed (TC-PIR-223)', () => {
+  const meeting = plainMeeting([plainFeature(201, '   '), plainFeature(202, ' \t ', { status: 'none', review: undefined })])
+  const slides = meetingSlides(meeting)
+  assert.equal(personSections(meeting)[0].name, 'Unassigned')
+  assert.match(slides.find((slide) => /<dt>Assigned to<\/dt>/.test(slide.body)).body, /<dt>Assigned to<\/dt><dd[^>]*>Unassigned<\/dd>/)
+  assert.match(plain(slides.find((slide) => slide.kind === 'not-reviewed').body), /<td>Unassigned<\/td>/)
+  assert.doesNotMatch(slides.map((slide) => slide.body).join(''), /Unknown/)
+})
+
+test('PM-21: Summary by Epic has a row per Epic ID — two Epics with the same title stay two rows, each with its Product Owner (TC-PIR-224)', () => {
+  const meeting = plainMeeting([plainFeature(201, 'Ana Silva'), plainFeature(202, 'Ken Ito', { epicId: 140 })], { owners: { 100: 'Lee Park', 140: 'Rita Gomez' } })
+  const body = plain(meetingSlides(meeting).find((slide) => slide.title === 'Summary by Epic').body)
+  assert.deepEqual([...body.matchAll(/<tr><td>(Tools)<\/td><td>([^<]+)<\/td><td class="num"[^>]*>(\d+)<\/td>/g)].map((found) => found.slice(1).join(' · ')), ['Tools · Lee Park · 1', 'Tools · Rita Gomez · 1'])
+})
+
+test('PM-23: the list of saved meetings is read for the repository and branch as well as the PI (TC-PIR-225)', async () => {
+  const folder = 'pi-review/meetings/PI-26.4', repo = { owner: 'example', repo: 'planning-data', branch: 'main' }
+  assert.notEqual(savedMeetingsKey(folder, repo), savedMeetingsKey(folder, { ...repo, repo: 'other-data' }))
+  assert.notEqual(savedMeetingsKey(folder, repo), savedMeetingsKey(folder, { ...repo, branch: 'test' }))
+  assert.notEqual(savedMeetingsKey(folder, repo), savedMeetingsKey('pi-review/meetings/PI-27.1', repo))
+  assert.equal(savedMeetingsKey(folder, repo), savedMeetingsKey(folder, { ...repo }))
+  // The hook keys its listing with it and no longer switches the dependency rule off.
+  const source = await readFile(new URL('../src/usePiMeeting.ts', import.meta.url), 'utf8')
+  assert.match(source, /savedMeetingsKey\(folder, git\?\.config\)/)
+  assert.doesNotMatch(source, /eslint-disable-line react-hooks\/exhaustive-deps/)
 })

@@ -134,9 +134,30 @@ export function readArrangement(text: string | null | undefined, pi: string): { 
   const items = Object.fromEntries(Object.entries(rawItems).slice(0, maxEntries).filter(([key]) => key.length <= maxId).map(([key, list]) => [key, ids(list)] as const).filter(([, list]) => list.length))
   return { arrangement: { sections: ids(input.sections), items, hidden: ids(input.hidden), shown: ids(input.shown) }, savedBy: typeof input.savedBy === 'string' ? input.savedBy.slice(0, 120) : '', note: '' }
 }
-// PIR-187: the queued Git write (GIT-17) — when someone else saved the arrangement in between, the later save wins as a
-// whole (an arrangement is one decision, not merged entry by entry): a newer one saved by someone else is kept.
-export const mergeArrangementText = (_base: string | null, mine: string, theirs: string, mineLater: boolean) => mineLater ? mine : theirs
+// PIR-187 (changed 30 Nov 2026, product-owner decision D1 "Keep theirs, tell me"; PM-02, KB-180): the queued Git write
+// (GIT-17) calls this only when the file in Git is no longer the one the deck was opened with (its base) — someone else
+// saved an arrangement of the PI since. Theirs is kept as a whole, whatever the click times (an arrangement is one
+// decision, not merged entry by entry); the caller says so and offers to reload it. Before, the later click won, so a
+// save from an older copy always replaced the newer arrangement.
+export const mergeArrangementText = (_base: string | null, _mine: string, theirs: string) => theirs
+
+// PIR-183, PIR-187 (PM-05, PM-46; KB-181): the arrangement as read when the deck is built — base: the text read (null:
+// none saved), what a save is compared with; blocked: why this deck must not save (the read failed, or the file is of
+// another schema, broken or for another PI — a save would replace a file this version did not read); note: what is
+// shown on the deck. read null: no arrangement is read (no Git storage, sample data) — the reason (unread) is the note.
+export interface SavedArrangement { arrangement: MeetingArrangement; savedBy: string; note: string; base: string | null; blocked: string }
+export async function readSavedArrangement(read: ((pi: string) => Promise<string | null>) | null, pi: string, unread = ''): Promise<SavedArrangement> {
+  if (!read) return { arrangement: emptyArrangement(), savedBy: '', note: unread, base: null, blocked: '' }
+  let text: string | null
+  try { text = await read(pi) }
+  catch (failure) {
+    const why = failure instanceof Error ? failure.message : String(failure)
+    return { arrangement: emptyArrangement(), savedBy: '', note: `The slide arrangement of ${pi} could not be read from Git (${why}): the setup order is used.`, base: null, blocked: `The saved slide arrangement of ${pi} could not be read, so saving would replace it unseen. Close the meeting and open it again.` }
+  }
+  const found = readArrangement(text, pi)
+  if (found.note) return { ...found, base: text, blocked: `${found.note.replace(/: the setup order is used\.$/, '')}: saving would replace that file, so it is off. Ask an Admin to check ${pi}’s arrangement.json in the Git data repository.` }
+  return { ...found, base: text ?? null, blocked: '' }
+}
 
 // ---- PIR-180, PIR-187: who conducts and saves ----
 // PIR-180: Conduct (and Conduct PI Meeting, Download .pptx) — the holders of "PI Review Meeting: conduct" (pireview.conduct).
@@ -152,22 +173,59 @@ export function arrangementSaveBlock(state: ArrangementSaveState): string {
   if (state.readOnly) return 'Your Git token can read but not save: the slide arrangement is shown here only.'
   return ''
 }
-// PIR-187: the one write of the arrangement — the rights and save checks are made here, before anything reaches Git, so
-// no caller can save it without them. Returns what is in Git afterwards (a newer one saved by someone else is kept).
-export interface ArrangementTarget { writeMeetingArrangement: (pi: string, text: string, commitMessage: string) => Promise<{ text: string }> }
-export async function saveArrangement(target: ArrangementTarget | undefined, state: ArrangementSaveState, pi: string, value: MeetingArrangement, savedBy: string): Promise<{ arrangement: MeetingArrangement; keptNewer: boolean; savedBy: string }> {
-  const why = arrangementSaveBlock(state) || (target ? '' : 'Git storage is not connected (Admin → Data & history): the slide arrangement is shown here only.')
+// PIR-187: the one write of the arrangement — the rights and save checks are made here, before anything reaches Git; the
+// Git storage writer checks the right, View as, sample data and the token once more itself (meetingWrites.ts, PM-49). pi: the PI the deck was built for (PM-01, KB-179: never the PI chosen on the page
+// now); from: what the deck read when it was built (PM-02, PM-05) — its base, sent with the write so a newer
+// arrangement saved by someone else since is kept (mergeArrangementText), and why it must not save. Returns what is in
+// Git afterwards (text: the next save's base; keptNewer: theirs was kept and mine not saved).
+export interface ArrangementTarget { writeMeetingArrangement: (pi: string, text: string, commitMessage: string, base?: string | null) => Promise<{ text: string }> }
+export async function saveArrangement(target: ArrangementTarget | undefined, state: ArrangementSaveState, pi: string, value: MeetingArrangement, savedBy: string, from?: { base: string | null; blocked: string }): Promise<{ arrangement: MeetingArrangement; keptNewer: boolean; savedBy: string; text: string }> {
+  const why = arrangementSaveBlock(state) || from?.blocked || (target ? '' : 'Git storage is not connected (Admin → Data & history): the slide arrangement is shown here only.')
   if (why || !target) throw new Error(why)
   const text = serializeArrangement(pi, value, savedBy)
-  const result = await target.writeMeetingArrangement(pi, text, `PI Review Meeting slide arrangement — ${pi}`)
+  const result = await target.writeMeetingArrangement(pi, text, `PI Review Meeting slide arrangement — ${pi}`, from?.base)
   const kept = readArrangement(result.text, pi)
-  return { arrangement: kept.arrangement, keptNewer: result.text !== text, savedBy: kept.savedBy }
+  // The same arrangement saved by someone else counts as saved (nothing of mine is lost).
+  const keptNewer = result.text !== text && JSON.stringify(kept.arrangement) !== JSON.stringify(value)
+  return { arrangement: kept.arrangement, keptNewer, savedBy: kept.savedBy, text: result.text }
+}
+
+// PIR-187, PIR-188 (changed 30 Nov 2026; PM-01, KB-179): a deck belongs to the PI it was built for. It is shown only
+// while that PI is chosen on the page (a build that ends after the PI was changed is not opened), and its Save and
+// Download use its own PI.
+export const deckFor = <T extends { pi: string }>(deck: T | null, chosen: string): T | null => deck && deck.pi === chosen ? deck : null
+// The save of a deck's arrangement as one step (decision D1, "Keep theirs, tell me"): saved — the deck's next base is
+// what is in Git; kept — someone else saved a newer arrangement since the deck was opened: theirs is kept in Git, mine is
+// not saved, and the text says who and offers to reload it; failed — refused (a reason of arrangementSaveBlock, or the
+// deck's read failed) or Git failed. text: the Background jobs line.
+export interface DeckArrangement { pi: string; base: string | null; blocked: string }
+export type DeckSaveResult =
+  | { outcome: 'saved'; text: string; arrangement: MeetingArrangement; savedBy: string; base: string }
+  | { outcome: 'kept'; text: string; arrangement: MeetingArrangement; savedBy: string; base: string }
+  | { outcome: 'failed'; text: string }
+export async function saveDeckArrangementTo(target: ArrangementTarget | undefined, state: ArrangementSaveState, deck: DeckArrangement, value: MeetingArrangement, savedBy: string): Promise<DeckSaveResult> {
+  const pi = deck.pi
+  try {
+    const result = await saveArrangement(target, state, pi, value, savedBy, { base: deck.base, blocked: deck.blocked })
+    if (result.keptNewer) return { outcome: 'kept', arrangement: result.arrangement, savedBy: result.savedBy, base: result.text, text: `Not saved: ${result.savedBy || 'someone else'} saved a newer slide arrangement of ${pi} after you opened the meeting, and theirs is kept in Git. Your changes are still on screen: choose Reload their arrangement on the meeting to see theirs.` }
+    return { outcome: 'saved', arrangement: result.arrangement, savedBy: result.savedBy, base: result.text, text: `Saved the slide arrangement of ${pi} to Git: everyone presenting or downloading ${pi} gets it.` }
+  } catch (failure) {
+    return { outcome: 'failed', text: `The slide arrangement of ${pi} was not saved: ${failure instanceof Error ? failure.message : String(failure)}` }
+  }
 }
 
 // ---- PIR-181: the Review scope ----
 // full — the whole deck (the holders of pireview.conduct or pireview.post: Scrum Master, Admin, Tool Owner, People Manager and the PI
 // Review leads, who already read and post every Feature's review); otherwise own — the Features assigned to the person
 // (work email, else display name — the rule of My PI Review) and those under the Epics they are the Product Owner of.
+// CON-151 (product owner, 30 Nov 2026, decision D5): "Download HTML" in Conduct asks before the Git copy — the tick box
+// "Also save a copy to Git", on by default for Conduct; off and disabled, with the reason (meetingSaveBlock), where the
+// copy cannot be saved. The copy is written only when the box is ticked and available.
+export const gitCopyLabel = 'Also save a copy to Git'
+export const gitCopyNotTicked = 'No copy saved to Git (“Also save a copy to Git” was not ticked).'
+export function gitCopyChoice(saveWhy: string, ticked: boolean): { available: boolean; checked: boolean; reason: string } {
+  return { available: !saveWhy, checked: !saveWhy && ticked, reason: saveWhy }
+}
 export type MeetingScope = { full: true } | { full: false; email: string; name: string; epics: number[] }
 export const hasFullScope = (can: (action: 'pireview.conduct' | 'pireview.post') => boolean) => can('pireview.conduct') || can('pireview.post')
 export function inScope(scope: MeetingScope, item: { assignedTo: string; assignedToEmail?: string }, epicId?: number): boolean {

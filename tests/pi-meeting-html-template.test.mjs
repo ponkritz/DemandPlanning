@@ -73,7 +73,8 @@ test('PIR-168: theme colours and fonts, the colour map and modifiers, positions 
   // The Feature slide's title placeholder: its place from the master (12192000 × 6858000 EMU → 1280 × 720 px), the
   // master's title style (bold, accent1, the theme's major font, the HTML deck's fonts after it).
   const feature = sections.find((entry) => entry.template === 'feature' && entry.label.startsWith('#201'))
-  const titleBox = /<div class="sh ([^"]+)"><div class="tb [^"]+"><p class="[^"]+"><span class="([^"]+)">#201 Lab rig upgrade<\/span>/.exec(feature.html)
+  // KB-229: the title placeholder is the slide's heading (role="heading", level 2).
+  const titleBox = /<div class="sh ([^"]+)" role="heading" aria-level="2"><div class="tb [^"]+"><p class="[^"]+"><span class="([^"]+)">#201 Lab rig upgrade<\/span>/.exec(feature.html)
   assert.equal(rules(style, titleBox[1]), 'left:48px;top:31.5px;width:1184px;height:94.5px')
   assert.match(rules(style, titleBox[2]), /^font-family:"Georgia",system-ui,[^;]+;font-size:18\.7px;color:#8b1e3f;font-weight:700$/)
   // A text box: the minor font; the Learnings as one paragraph per line on the Learnings colour (PIR-117).
@@ -191,4 +192,36 @@ test('PIR-173: the HTML deck stays within its size — one copy of each picture 
   const { html } = await build(meeting, syntheticDeckTemplate({ look: true }))
   assert.equal([...html.matchAll(/data:image\/png;base64/g)].length, 1, 'the picture is one class of the style sheet')
   assert.equal(sectionsOf(html).filter((entry) => entry.template === 'feature').length, 30)
+})
+
+test('PIR-169, PIR-173: a template picture is named by its alternative text (escaped), else hidden as decoration; title placeholders are headings (TC-PIR-235)', async () => {
+  const pic = (id, descr) => `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"${descr === undefined ? '' : ` descr="${descr}"`}/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="100000" y="100000"/><a:ext cx="1000000" cy="500000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
+  const template = await changed(syntheticDeckTemplate({ look: true }), { 'ppt/slides/slide1.xml': (xml) => xml.replace('</p:spTree>', `${pic(91, 'Team logo &lt;b&gt; &quot;Q&quot; rita.gomez@example.com')}${pic(92)}</p:spTree>`) })
+  const { html } = await build(meetingOf(), template)
+  const title = sectionsOf(html).find((entry) => entry.template === 'title')
+  const named = [...title.html.matchAll(/<div class="pic [^"]+" role="img" aria-label="([^"]*)"><\/div>/g)].map((found) => found[1])
+  assert.equal(named.length, 1, 'the picture with alternative text is an image')
+  assert.match(named[0], /^Team logo &lt;b&gt; &quot;Q&quot; /, 'escaped like every text')
+  assert.doesNotMatch(named[0], /@example\.com/, 'e-mail addresses taken out (PIR-43)')
+  assert.equal([...title.html.matchAll(/<div class="pic [^"]+" aria-hidden="true"><\/div>/g)].length, 1, 'the picture without one is decoration')
+  assert.ok(await isMeetingHtml(html), 'still a file of this version (the policy and the head unchanged)')
+})
+
+test('PM-28: the footer text without a template placeholder reads on the slide’s background — the theme’s light text on a dark divider, the grey only where it reads (TC-PIR-226)', async () => {
+  // No footer placeholders, and the divider (a dark gradient) without its own {SlideNo}: it gets the deck's footer.
+  const strip = (xml) => xml.replace(/<p:sp><p:nvSpPr><p:cNvPr id="\d+" name="(?:sldNum|ftr) \d+"\/>[\s\S]*?<\/p:sp>/g, '')
+  const template = await changed(syntheticDeckTemplate({ look: true }), { 'ppt/slideMasters/slideMaster1.xml': strip, 'ppt/slideLayouts/slideLayout1.xml': strip, 'ppt/slides/slide2.xml': (xml) => xml.replace('{SlideNo} of {SlideCount}', 'Divider') })
+  const { html } = await build(meetingOf({ footer: 'Internal' }), template)
+  const style = styleOf(html), sections = sectionsOf(html)
+  const colourOf = (section) => { const found = /<span class="footer-text ([^"]+)">Internal<\/span>/.exec(section.html); return /color:(#[0-9a-f]{6})/.exec(rules(style, found[1]))[1] }
+  const divider = sections.find((entry) => entry.template === 'divider'), feature = sections.find((entry) => entry.template === 'feature'), summary = sections.find((entry) => entry.kind === 'summary')
+  assert.match(divider.html, /<footer class="tf">/, 'the divider gets the deck’s footer')
+  const hex = (value) => ({ r: parseInt(value.slice(1, 3), 16), g: parseInt(value.slice(3, 5), 16), b: parseInt(value.slice(5, 7), 16), a: 1 })
+  assert.notEqual(colourOf(divider), '#6b778a', 'not the fixed grey on the dark divider')
+  assert.equal(colourOf(divider), '#ffffff', 'the theme’s light text on the dark gradient')
+  assert.equal(colourOf(feature), '#000000', 'the grey reads only 4.0:1 on the cream Feature slide (#f4f1ea): the theme’s dark text')
+  assert.ok(contrast(hex(colourOf(feature)), hex('#f4f1ea')) >= 4.5)
+  assert.equal(colourOf(summary), '#6b778a', 'the grey on the deck’s own white slides')
+  const number = /<span class="slide-number ([^"]+)">/.exec(divider.html)[1]
+  assert.match(rules(style, number), /color:#ffffff/, 'the slide number in the corner too')
 })

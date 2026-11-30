@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { nextVersion, parseChange, prOf, setVersion, withEntry } from '../scripts/release-changes.mjs'
+import { nextVersion, parseChange, prOf, setVersion, versionToKeep, withEntry } from '../scripts/release-changes.mjs'
 import { releaseEntry } from '../scripts/release-entry.mjs'
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -57,4 +57,11 @@ test('CI-11: the release commit is written after every merge by a job that insta
     assert.match(block, /needs\.release-commit\.outputs\.sha \|\| github\.sha/, `${name} builds the release commit`)
   }
   assert.match(workflow, /node scripts\/release-changes\.mjs --pr-check "\$BASE_SHA"/, 'a pull request must add a note and leave the version alone')
+})
+
+test('CI-09: a pull request keeps the version of the newest release commit it took in from main, even when the event base is older (TC-CI-05, KB-209)', () => {
+  assert.equal(versionToKeep('14.28.0', []), '14.28.0', 'no release since the base: the base version')
+  assert.equal(versionToKeep('14.28.0', ['Merge remote-tracking branch', 'Release v14.29.0 [skip ci]', 'PI Review Meeting: …', 'Release v14.28.5 [skip ci]']), '14.29.0', 'the newest release commit in the branch wins')
+  assert.equal(versionToKeep('14.28.0', ['Bump the version to Release v99.0.0']), '14.28.0', 'only a subject that starts with "Release v" counts')
+  assert.equal(versionToKeep(undefined, []), undefined, 'first import: no version to keep')
 })

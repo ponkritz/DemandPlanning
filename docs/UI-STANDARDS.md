@@ -59,6 +59,10 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
   **Add …**, **Create N Features**, **Close N items**, **Remove …**. Not: Apply, OK, Done, Confirm.
 - **Errors**: one `Notice tone="error"` above the buttons, saying what is wrong and what to do. A disabled main button
   always says why — a line of text next to it (not only a tooltip).
+- **File upload** (approved 2026-11-30): a file chosen from this computer (**Upload …**, **Replace …**) is the shared
+  `FileButton` (`components/ui.tsx`): a real button, reached with Tab and opened with Enter or Space, that opens the file
+  picker of a hidden input — never a `<label>` around a hidden file input. Where it is a panel's main action it sits in the
+  panel's `action` slot with the reason line (§3, `WriteBlocked`) under the heading when it is disabled.
 - **Missing permission** (CON-102): a button that would change Azure DevOps is disabled, not hidden, when the viewer
   lacks its action; the reason comes from `useWriteBlock()` (`src/useCan.ts`) and is shown with `WriteBlocked`
   (`src/components/ui.tsx`) next to the button — for a table of row buttons once above the table, each row button
@@ -89,6 +93,9 @@ value yet: the first change that needs one adds it to `src/components` and to th
   dimmed page shows, rounded corners, the header (eyebrow, title, ×) fixed at the top and the actions fixed at the
   bottom, only the list between them scrolling (its part marked `modal-scroll`); the whole screen at phone width.
   Keyboard and closing rules as every pop-up. Never hand-build a dialog for this.
+- **Unsaved changes in a full-size pop-up** (approved 2026-11-30): when a `full` pop-up holds changes that are not
+  saved, **Close**, **×** and **Escape** ask first in a pop-up naming what would be lost — **Keep editing** (`ghost`, first)
+  and **Discard changes** (`danger-button`, last) — as the drawer does (§4a); without changes they close at once.
 - **Confirmations** of a write or a removal use a pop-up that names what will change (like the Close pop-up), not
   `window.confirm`. `window.confirm` is acceptable only for a single, undoable, local change.
 
@@ -99,6 +106,10 @@ value yet: the first change that needs one adds it to `src/components` and to th
 **§4a Drawers.** One record of a table, viewed beside the page it belongs to, uses `Drawer` (`components/ui.tsx`), opened by a click on the table row or Enter / Space on it (`DataTable` `onRowOpen`) — not a pop-up. It slides in from the right (about 520 px; the full width on a phone), over a dimmed overlay. Header: eyebrow `AREA · CONTEXT` in ALL CAPS, the record's own ID as the title (sentence case for a new record, e.g. "New row"), optional ‹ › for the previous / next record in the table's current order with "n of m", and ×. Body: read-only by default — the record's facts first, then label / value pairs (with each field's help under its label), then its History. Footer, always visible, right-aligned: in view mode a destructive text button (**Remove …**) on the left and **Edit** (primary); in edit mode the form fields replace the values in place and the footer is **Cancel** then the main action (§3, e.g. **Save to Git**), with the error and Retry above the buttons. Escape, × and a click on the overlay close it; with unsaved edits closing or moving to another record asks first in a pop-up (**Keep editing** / **Discard changes**). Keyboard as in §4 (focus moves in, Tab stays inside, focus returns to the row). No sliding when the system asks for reduced motion. A missing permission disables Edit and Remove with the reason as a `WriteBlocked` line in the footer (§3). Use a drawer for viewing and editing one record of a list; keep `Modal` for confirmations, multi-record editors and settings.
 
 Approved by the product owner on 2026-11-23.
+
+## 4b. Slide viewer
+
+**§4b Slide viewer** (approved 2026-11-30). A deck of slides shown in the app (the PI Review Meeting's Open PI Meeting) is a `full` pop-up (§4) showing **one slide at a time** at its own 16:9 size, scaled. Under the slide: **Previous** / **Next** (`ghost`), the counter "n / N", and a segmented control (`Segmented`, §7) **Fit to window** (the default: the whole slide in the pop-up) / **Actual size** (the slide at its own size in a scrolling area, so browser zoom enlarges its text). With the focus on the slides **← → Home End** (and Page Up / Page Down) move between slides; the keys are named in a help line. A change of slide announces **"Slide n of N: {title}"** in a polite live region. Closing returns the focus to the button that opened the viewer (`Modal` `restoreFocus` when that button was disabled while the deck was prepared). A viewer that also edits (arranging slides) follows the unsaved-changes rule of §4.
 
 ## 5. Tables
 
@@ -142,7 +153,8 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
 | Destructive | `text-button danger-text` in a row; `danger-button` for a page-level irreversible action | Remove, Delete, Reset |
 
 - Symbols, only these: **＋** add, **↻** refresh / read again, **✕** remove a chip or line, **→** go to, **⋯** more
-  actions, **▸ / ▾** expand, **⚙** open the setup of this page. No other emoji or symbols in labels.
+  actions, **▸ / ▾** expand, **⚙** open the setup of this page, **↑ / ↓** move a row or item up / down in its list
+  (a `text-button` whose accessible name is "Move {item} up" / "Move {item} down"). No other emoji or symbols in labels.
 - An icon-only button has an `aria-label` naming the action and its object.
 - **Setup of a page** (approved 2026-11-25): a page whose setup lives on an Admin page offers it as an icon-only **⚙**
   button (`ghost`) in the **page actions** (§1), last; its `aria-label` and title are the setup page's name (e.g. "PI
@@ -299,6 +311,8 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-11-30 | §6 Buttons: **↑ / ↓** added to the symbols — move a row or item in its list, each a `text-button` named "Move {item} up" / "Move {item} down". §3 Forms: **file upload** is the shared `FileButton` (a real button, keyboard reachable — never a label around a hidden input). §4 Pop-ups: **unsaved changes in a full-size pop-up** — Close / × / Escape ask Keep editing / Discard changes. §4b **Slide viewer** added: Fit to window / Actual size, ← → Home End, "Slide n of N: title" announced, focus back to the opener. First used by the PI Review Meeting (independent review `PM-48`, `PM-11`, `PM-13`, `PM-64`, `PM-83`). | Product owner, 2026-11-30 |
+| 2026-11-30 | §12 Pre-ticked — **an exception**: in the PI Review Meeting's Conduct footer **"Also save a copy to Git"** (CON-151) is **ticked by default**, although the copy is shared with everyone who reads the data repository; unticked and disabled with the reason where the copy cannot be saved. | Product owner, 2026-11-30 (decision D5) |
 | 2026-11-30 | §3 Forms (and §7 Filters): **one Epic picker** — several Epics: the shared `MultiSelect` showing "#id title"; one Epic: a searchable select showing "#id title"; the pickers that differ today are listed in KNOWN-ISSUES OI-22, to be brought in line by the stream-setup changes (review findings `SE-51`, `SE-57`). | Product owner, 2026-11-30 |
 | 2026-11-25 | §4 Pop-ups: **full-size pop-up** — `Modal` `full` for long lists and bulk actions: the window less a 20 px margin with the page dimmed behind, rounded corners, header and actions fixed and only the list scrolling, the whole screen on a phone; first used by the DP and IOCC bulk Create Features ("make the Bulk create Pop Up screen as full screen size… but still like a Pop Up", UI-30). | Product owner, 2026-11-25 |
 | 2026-11-25 | §5 Tables: **Group by and Filter by column** — built once into `DataTable` and switched on per table (the On-Demand Table pages first): one row under the toolbar with Filter by column, Group by / then by (up to four levels), Expand all / Collapse all; the filter row under the headings (text, or a pick list for a column with a list); group rows ▸ / ▾ with column, value, "(blank)" last and the count; part of the table's view with **Start collapsed** in the Save view for everyone pop-up ("Add Group by, Filter by Column options to the Table page defaults … Along with Group by we will need collapse and Expand as well", UI-25…UI-28, OND-132). | Product owner, 2026-11-25 |

@@ -515,6 +515,12 @@ test('TC-PIR-28, TC-PIR-141: “No Learnings” and “No Struggles” — not t
   const learnings = dialog.getByRole('textbox', { name: /^Learnings/ }), struggles = dialog.getByRole('textbox', { name: /^Struggles/ })
   assert.deepEqual([await noLearnings.isChecked(), await noStruggles.isChecked()], [false, false], 'not pre-ticked (UI-STANDARDS §12)')
   assert.equal(await dialog.getByRole('checkbox', { name: 'No learnings or struggles' }).count(), 0, 'PIR-131: the combined tick box is split')
+  // PIR-131 (30 Nov 2026): each tick box sits on its field's label line, right of the label, above the text box.
+  for (const [tick, box] of [[noLearnings, learnings], [noStruggles, struggles]]) {
+    const [t, b] = [await tick.boundingBox(), await box.boundingBox()]
+    assert.ok(t && b && t.y + t.height <= b.y + 1 && b.y - (t.y + t.height) < 40, 'the tick box is on the label line just above its text box')
+  }
+  if (shots) { mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' }); await dialog.screenshot({ path: `${shots}/pir-no-tick-beside-label.png` }) }
   await learnings.fill('A first thought')
   // PIR-131: one of the two — only its own field.
   await noLearnings.check()

@@ -479,7 +479,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.equal(await general.getByRole('checkbox', { name: /^Tools \(#100\)/ }).isDisabled(), true)
   await general.getByRole('checkbox', { name: 'Business Management (#130)' }).check()
   await general.getByRole('button', { name: /^Epics \(optional\): Business Management/ }).click()
-  await general.getByRole('button', { name: 'Save group', exact: true }).click()
+  await general.getByRole('button', { name: 'Update group', exact: true }).click()
   await general.waitFor({ state: 'hidden' })
   await dialog.getByRole('table', { name: 'Groups' }).getByText('Business Management (#130), every Epic in no group, and Features without an Epic').waitFor()
   await shot(dialog, 'pi-groups-1-editor')

@@ -19,7 +19,7 @@ test('View as: a person gets the roles of their work email (else the default rol
   const unknown = viewAsRights(policy, { kind: 'person', name: 'New Starter' })
   assert.deepEqual(unknown.roles, ['Team Member'], 'no email known: the default role')
   const asRole = viewAsRights(policy, { kind: 'role', role: 'Scrum Master' })
-  assert.deepEqual([asRole.roles, asRole.areas.has('insights'), asRole.areas.has('health')], [['Scrum Master'], false, true])
+  assert.deepEqual([asRole.roles, asRole.areas.has('insights'), asRole.areas.has('health')], [['Scrum Master'], true, true], 'CON-150: the Scrum Master sees Team insights')
   assert.equal(viewAsLabel({ kind: 'role', role: 'Scrum Master' }), 'the role Scrum Master')
   assert.equal(viewAsLabel({ kind: 'person', name: 'Pat Manager', email: 'pm@example.com' }), 'Pat Manager')
   const people = viewAsPeople([{ assignedTo: 'Pat Manager', assignedToEmail: 'PM@example.com' }, { assignedTo: 'Ex Colleague' }, { assignedTo: '' }], policy)

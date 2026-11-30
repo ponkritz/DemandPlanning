@@ -33,14 +33,14 @@
 // three layout slides. XML is never parsed by a DOM: text is found with fixed patterns and every value is written as
 // escaped XML text (escapeXml: & < > " and control characters), with e-mail addresses and identity ids taken out (scrub).
 // Pure: no DOM, Git or network.
-import { unzip, zipBytes } from './xlsx.ts'
-import { endOf, escapeXml, fitScale, maxTemplateBytes, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
+import { zipBytes } from './xlsx.ts'
+import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
 import { byPersonOrder, deckKinds, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type GroupSection, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
-import { defaultMeetingSettings, fillPlaceholders, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
+import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
-import { arrangeEntries, personKey, titleSection, unitOf, type Unit } from './piMeetingArrange.ts'
+import { arrangeEntries, titleSection, unitOf, type Unit } from './piMeetingArrange.ts'
 import { groupTiles } from './piMeetingExec.ts'
 import { ownerOfEpic } from './piMeetingData.ts'
 import { movedLabel } from './piMeetingMoved.ts'
@@ -48,7 +48,7 @@ import { footerHeight, headerHeight, padBottom, padTop, padX, slack, slideHeight
 
 export { meetingTemplateFile } from './piMeetingFile.ts'
 export const maxDeckTemplateBytes = maxTemplateBytes
-export const maxTemplateEntries = 2000
+export { maxTemplateEntries }
 
 // ---- the placeholders (PIR-111): the one list, shown in the setup as a reference table ----
 // PIR-159: slide 2 is the person divider ('Person divider', until then the Group divider; its placeholders kept).
@@ -94,7 +94,6 @@ export type Values = Record<string, string>
 // ---- the template: checked as untrusted input (SM-400…SM-409) ----
 const decoder = new TextDecoder(), encoder = new TextEncoder()
 const read = (files: Map<string, Uint8Array>, path: string) => { const bytes = files.get(path); return bytes ? decoder.decode(bytes) : '' }
-const unsafeName = (name: string) => /(^|\/)\.\.(\/|$)/.test(name) || /^[/\\]/.test(name) || name.includes('\\') || /^[A-Za-z]:/.test(name) || [...name].some((char) => char.charCodeAt(0) < 32)
 export const relsOf = (path: string) => path.replace(/([^/]+)$/, '_rels/$1.rels')
 export const resolve = (from: string, target: string) => { if (target.startsWith('/')) return target.slice(1); const parts = from.split('/').slice(0, -1); for (const part of target.split('/')) { if (part === '..') parts.pop(); else if (part !== '.') parts.push(part) } return parts.join('/') }
 export interface Rel { id: string; type: string; target: string; external: boolean; xml: string }
@@ -105,23 +104,59 @@ const unrepeatable = ['chart', 'chartUserShapes', 'diagramData', 'diagramLayout'
 export const layoutNames = ['Title', 'Person divider', 'Feature'] as const
 
 export interface TemplateCheck { problems: string[]; warnings: string[]; unknown: string[] }
-export async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[] }> {
-  if (bytes.length > maxDeckTemplateBytes) return { problems: [`The template is larger than ${maxDeckTemplateBytes / 1024 / 1024} MB.`] }
-  let files: Map<string, Uint8Array>
-  try { files = await unzip(bytes) } catch (failure) {
-    return { problems: [/too large/i.test(failure instanceof Error ? failure.message : '') ? 'The template unpacks to more than 100 MB: it is refused.' : 'This is not a PowerPoint (.pptx) file.'] }
+// PM-71: the same safe opening as the Monthly pack's template (pptxTemplate.ts openPptxSafely).
+export const openTemplate = openPptxSafely
+
+// ---- PM-52 (KB-191; SM-405, SM-411, SM-432; DF-650, DF-711): links to content outside the file ----
+// Decision D6 was not answered by the product owner; this is the RECOMMENDED DEFAULT, which the product owner may change:
+// hyperlinks in the text are kept (they open only when clicked); every other relationship to something outside the file —
+// a linked picture, a linked (OLE) object, linked video or audio, any other external link — is removed from every part
+// that goes into the .pptx (masters, layouts, notes and handout masters, theme, the copied slides), with the pictures and
+// objects that used it, so opening the deck never fetches anything. The HTML deck never links outside (data: pictures
+// only, PIR-170). After the upload the panel names what is removed (externalLinksWarning).
+export type StrippedKind = 'picture' | 'object' | 'media' | 'link'
+export interface StrippedLink { part: string; kind: StrippedKind }
+const kindOf = (rel: Rel): StrippedKind => typeIs(rel, 'image') ? 'picture' : typeIs(rel, 'oleObject') || typeIs(rel, 'package') ? 'object' : /\/(?:video|audio|media)$/.test(rel.type) ? 'media' : 'link'
+const dropsOf = (rel: Rel) => rel.external && !typeIs(rel, 'hyperlink')
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// The part without what used a removed relationship: a picture or object frame that refers to it goes, any other
+// reference (a background's linked picture) loses the attribute.
+function unlink(xml: string, ids: string[]) {
+  let out = xml
+  for (const id of ids) {
+    const ref = new RegExp(`\\br:[A-Za-z]+="${escapeRe(id)}"`)
+    out = out.replace(/<p:graphicFrame\b[\s\S]*?<\/p:graphicFrame>/g, (frame) => ref.test(frame) ? '' : frame)
+      .replace(/<p:pic\b[^>]*>[\s\S]*?<\/p:pic>/g, (pic) => ref.test(pic) ? '' : pic)
+      .replace(new RegExp(`\\s+r:[A-Za-z]+="${escapeRe(id)}"`, 'g'), () => '')
   }
-  const problems: string[] = []
-  if (files.size > maxTemplateEntries) problems.push(`The template holds more than ${maxTemplateEntries} parts: it is refused.`)
-  const bad = [...files.keys()].filter(unsafeName)
-  if (bad.length) problems.push('The template holds a part with an unsafe name (“..”, a leading “/” or “\\”): it is refused.')
-  const types = read(files, '[Content_Types].xml')
-  if (!files.has('ppt/presentation.xml') || !types) return { problems: [...problems, 'This is not a PowerPoint (.pptx) file.'] }
-  if (/macroEnabled/i.test(types) || [...files.keys()].some((name) => /vbaProject\.bin$/i.test(name) || /^ppt\/activeX\//i.test(name))) problems.push('The template holds macros or ActiveX controls (a .pptm): save it as a PowerPoint Presentation (.pptx) without macros.')
-  else if (!/presentationml\.presentation\.main\+xml/.test(types)) problems.push('This is not a PowerPoint Presentation (.pptx) — a template (.potx) or show (.ppsx)? Save it as .pptx.')
-  for (const [name, data] of files) if (/\.(xml|rels)$/i.test(name) && /<!DOCTYPE|<!ENTITY/i.test(decoder.decode(data))) { problems.push('The template holds an XML part with a DOCTYPE or ENTITY declaration: it is refused.'); break }
-  return { files, problems }
+  return out
 }
+export function stripExternalLinks(files: Map<string, Uint8Array>): StrippedLink[] {
+  const stripped: StrippedLink[] = []
+  for (const [name, data] of [...files]) {
+    if (!/\.rels$/i.test(name)) continue
+    const xml = decoder.decode(data)
+    const dropped = relations(xml).filter(dropsOf)
+    if (!dropped.length) continue
+    files.set(name, encoder.encode(xml.replace(/<Relationship\b[^>]*?(?:\/>|>\s*<\/Relationship>)/g, (tag) => relations(tag).some(dropsOf) ? '' : tag)))
+    const part = name.replace(/(^|\/)_rels\/([^/]+)\.rels$/, '$1$2'), source = part !== name ? files.get(part) : undefined
+    if (source) files.set(part, encoder.encode(unlink(decoder.decode(source), dropped.map((rel) => rel.id))))
+    stripped.push(...dropped.map((rel) => ({ part: part === name ? name : part, kind: kindOf(rel) })))
+  }
+  return stripped
+}
+const partLabel = (part: string) => /slideMasters\//.test(part) ? 'slide master' : /slideLayouts\//.test(part) ? 'slide layout' : /notesMasters\//.test(part) ? 'notes master' : /handoutMasters\//.test(part) ? 'handout master' : /theme\//.test(part) ? 'theme' : /slides\/slide(\d+)\.xml$/.exec(part) ? `slide ${/slides\/slide(\d+)\.xml$/.exec(part)![1]}` : part
+const kindLabels: Record<StrippedKind, [string, string]> = { picture: ['linked picture', 'linked pictures'], object: ['linked object', 'linked objects'], media: ['linked video or audio', 'linked videos or audio'], link: ['other external link', 'other external links'] }
+export function externalLinksWarning(stripped: StrippedLink[]): string {
+  if (!stripped.length) return ''
+  const counts = (['picture', 'object', 'media', 'link'] as const).map((kind) => [kind, stripped.filter((entry) => entry.kind === kind).length] as const).filter(([, count]) => count)
+  const where = [...new Set(stripped.map((entry) => partLabel(entry.part)))]
+  return `Content linked from outside the file is removed from every deck, so opening it fetches nothing: ${counts.map(([kind, count]) => `${count} ${kindLabels[kind][count === 1 ? 0 : 1]}`).join(', ')} (${where.join(', ')}). Insert pictures and objects into the file to keep them; hyperlinks in the text are kept.`
+}
+// The parts of the template that go into a deck: everything but its slides, notes and comments, and the slides used.
+const deckParts = (files: Map<string, Uint8Array>, used: string[]) => new Map([...files].filter(([name]) => !/^ppt\/(?:slides|notesSlides|comments)\//.test(name) || used.some((path) => name === path || name === relsOf(path))))
+// PM-40 (KB-196): the comment authors (ppt/commentAuthors.xml, ppt/authors.xml) are left out, as the comments are.
+const authorPart = /^ppt\/(?:commentAuthors|authors)\.xml$/
 // The three layout slides (paths) and their own problems.
 // PIR-160: closing — the template's last slide when it has more than three (none when it holds a part that cannot be
 // copied: then a warning, and the deck has no closing slide).
@@ -164,6 +199,9 @@ export async function checkDeckTemplate(bytes: Uint8Array, fileName = 'template.
   // PIR-160: the closing slide's own placeholders count too (it may have none: it is copied as it is).
   if (layouts.closing) for (const name of namesOf(layouts.closing)) if (!known.has(name)) unknown.add(name)
   warnings.push(...layouts.warnings)
+  // PM-52: what is removed from every deck (D6, the recommended default).
+  const linked = externalLinksWarning(stripExternalLinks(deckParts(opened.files, [...layouts.slides, ...(layouts.closing ? [layouts.closing] : [])])))
+  if (linked) warnings.push(linked)
   if (unknown.size) warnings.unshift(`Unknown placeholders, left as written: ${[...unknown].map((name) => `{${name}}`).join(' ')}.`)
   return { problems, warnings, unknown: [...unknown] }
 }
@@ -297,7 +335,7 @@ export function arrangedPlan(meeting: Meeting): { slide: DeckSlide; unit: Unit }
       // (PIR-166: with or without groups; without groups {GroupName} of a Feature slide is empty).
       const groups = groupOfFeature(meeting)
       for (const section of personSections(meeting)) {
-        const key = personKey(section.name)
+        const key = section.key
         plan.push({ slide: { from: 'group', values: personValues(meeting, section) }, unit: { kind, section: key, item: 'divider' } })
         for (const feature of byPersonOrder({ ...meeting, features: section.features })) { const group = groups.get(feature.id); plan.push({ slide: { from: 'feature', kind: 'team', values: featureValues(meeting, feature, group ? group.team?.name ?? group.label : '') }, unit: { kind, section: key, item: `feature:${feature.id}` } }) }
       }
@@ -503,7 +541,8 @@ export function nativeSlideXml(slide: Slide, geo: Geometry, tones: Tones, footer
 
 // ---- the built-in template (PIR-118): the HTML deck's look, three slides of placeholders ----
 export function builtInDeckTemplate(options: { accent?: string; present?: ReadonlySet<string> } = {}): Uint8Array {
-  const accent = (options.accent ?? defaultMeetingSettings().accent).replace('#', '').toUpperCase()
+  // PM-42 (KB-195): only a #rrggbb colour reaches the XML; anything else gives the default accent.
+  const accent = (isHexColour(options.accent) ? options.accent : defaultMeetingSettings().accent).replace('#', '').toUpperCase()
   const present = options.present ?? new Set(deckPlaceholders.map((entry) => entry.name))
   const geo: Geometry = { ex: 9525, ey: 9525, ef: 1, footerPh: {} }
   const tile = 'F2F4F8'
@@ -616,26 +655,29 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
     const out = new SlideWriter(geometryOf(files, nativeLayout))
     out.id = Math.max(1, ...[...xml.matchAll(/<p:cNvPr id="(\d+)"/g)].map((match) => Number(match[1]))) + 10
     drawFooter(out, footer)
-    return xml.replace(/<\/p:spTree>/, `${out.shapes.join('')}</p:spTree>`)
+    // PM-22 (KB-192): a function replacer — the footer's Org name may hold "$'" or "$&", which a replacement string expands.
+    return xml.replace(/<\/p:spTree>/, () => `${out.shapes.join('')}</p:spTree>`)
   }
   const keptRels = (xml: string) => xml.replace(/<Relationship\b[^>]*>/g, (tag) => /\/(?:notesSlide|comments)"/.test(tag) ? '' : tag)
+  // PM-17 (KB-197): a layout or closing slide hidden in the template (show="0") is shown in the deck, as in the HTML.
+  const shown = (xml: string) => xml.replace(/(<p:sld\b[^>]*?)\s+show="(?:0|false)"/, '$1')
   const total = fullPlan.length
   let charts = 0
   const made = fullPlan.map((entry, at): { xml: string; rels: string } => {
     const footer: Footer = { slideNo: at + 1, slideCount: total, org, centre }
     const common = commonValues(meeting, at + 1, total)
-    if (entry.from === 'title') return { xml: fillSlideXml(sources.title, common), rels: keptRels(relsXml.title) }
-    if (entry.from === 'closing') return { xml: fillSlideXml(read(files, entry.path), common), rels: keptRels(read(files, relsOf(entry.path))) }
-    if (entry.from === 'group') return { xml: footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }), footer), rels: keptRels(relsXml.group) }
-    if (entry.from === 'feature') return { xml: footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones), footer), rels: keptRels(relsXml.feature) }
+    if (entry.from === 'title') return { xml: shown(fillSlideXml(sources.title, common)), rels: keptRels(relsXml.title) }
+    if (entry.from === 'closing') return { xml: shown(fillSlideXml(read(files, entry.path), common)), rels: keptRels(read(files, relsOf(entry.path))) }
+    if (entry.from === 'group') return { xml: shown(footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }), footer)), rels: keptRels(relsXml.group) }
+    if (entry.from === 'feature') return { xml: shown(footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones), footer)), rels: keptRels(relsXml.feature) }
     const done = nativeSlideXml(entry.slide, geo, tones, footer)
     if (done.chart) charts += 1
     return { xml: done.xml, rels: pptxParts.rels([['rId1', 'slideLayout', `../${nativeLayout.replace(/^ppt\//, '')}`]]) }
   })
-  // The package: the template's parts without its slides (and their notes and comments), then the deck's slides.
-  const out = new Map([...files].filter(([name]) => !/^ppt\/(?:slides|notesSlides|comments)\//.test(name)))
+  // The package: the template's parts without its slides (and their notes, comments and comment authors), then the deck's slides.
+  const out = new Map([...files].filter(([name]) => !/^ppt\/(?:slides|notesSlides|comments)\//.test(name) && !authorPart.test(name)))
   made.forEach((slide, at) => { out.set(`ppt/slides/slide${at + 1}.xml`, encoder.encode(slide.xml)); out.set(`ppt/slides/_rels/slide${at + 1}.xml.rels`, encoder.encode(slide.rels)) })
-  const presentationRels = read(files, 'ppt/_rels/presentation.xml.rels').replace(/<Relationship\b[^>]*\/relationships\/slide"[^>]*>/g, '')
+  const presentationRels = read(files, 'ppt/_rels/presentation.xml.rels').replace(/<Relationship\b[^>]*\/relationships\/slide"[^>]*>/g, '').replace(/<Relationship\b[^>]*\/(?:commentAuthors|authors)"[^>]*>/g, '')
   const taken = Math.max(0, ...[...presentationRels.matchAll(/\bId="rId(\d+)"/g)].map((match) => Number(match[1])))
   const slideRels = made.map((_, at) => `<Relationship Id="rId${taken + 1 + at}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${at + 1}.xml"/>`).join('')
   out.set('ppt/_rels/presentation.xml.rels', encoder.encode(presentationRels.replace('</Relationships>', `${slideRels}</Relationships>`)))
@@ -643,7 +685,7 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const presentation = read(files, 'ppt/presentation.xml').replace(/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>|<p:sldIdLst\/>/, ids)
     .replace(/<p:custShowLst>[\s\S]*?<\/p:custShowLst>/, '').replace(/<p:ext uri="\{521415D9-36F7-43E2-AB2F-B90AF26B5E84\}">[\s\S]*?<\/p:ext>/, '')
   out.set('ppt/presentation.xml', encoder.encode(presentation))
-  const types = read(files, '[Content_Types].xml').replace(/<Override\b[^>]*PartName="\/ppt\/(?:slides|notesSlides|comments)\/[^"]*"[^>]*\/>/g, '')
+  const types = read(files, '[Content_Types].xml').replace(/<Override\b[^>]*PartName="\/ppt\/(?:slides|notesSlides|comments)\/[^"]*"[^>]*\/>|<Override\b[^>]*PartName="\/ppt\/(?:commentAuthors|authors)\.xml"[^>]*\/>/g, '')
     .replace('</Types>', `${made.map((_, at) => `<Override PartName="/ppt/slides/slide${at + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}</Types>`)
   out.set('[Content_Types].xml', encoder.encode(types))
   const app = files.get('docProps/app.xml')
@@ -651,6 +693,8 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   // The file properties name nobody (as the Monthly pack's).
   const core = files.get('docProps/core.xml')
   if (core) out.set('docProps/core.xml', encoder.encode(decoder.decode(core).replace(/<cp:lastModifiedBy>[^<]*<\/cp:lastModifiedBy>/, '<cp:lastModifiedBy></cp:lastModifiedBy>').replace(/<dc:creator>[^<]*<\/dc:creator>/, '<dc:creator></dc:creator>').replace(/(<dcterms:modified[^>]*>)[^<]*(<\/dcterms:modified>)/, `$1${now.toISOString().replace(/\.\d+Z$/, 'Z')}$2`)))
+  // PM-52: no link to content outside the file (D6, the recommended default: hyperlinks kept).
+  stripExternalLinks(out)
   const entries = [...out.entries()].sort(([a], [b]) => Number(b === '[Content_Types].xml') - Number(a === '[Content_Types].xml'))
   return { bytes: zipBytes(entries), slides: made.length, builtIn: !template, charts, warnings: [] }
 }

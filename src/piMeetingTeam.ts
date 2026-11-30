@@ -12,7 +12,7 @@ import { shownDateOf } from './azureDevOps.ts'
 import { formatDateTime } from './format.ts'
 import { commentsFrom, latestStoryReviewFor, reviewSplit, storyReviewHeadingIn, type Discussion, type SplitFrom } from './piReview.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
-import { displayName } from './piMeetingText.ts'
+import { assigneeOf, displayName, unassigned, unknown } from './piMeetingText.ts'
 import type { AzureWorkItem } from './domain'
 
 // PIR-103: at most this many User Stories have their Discussion read for Story reviews in one build (the rest are left
@@ -24,7 +24,8 @@ export interface TeamMember { name: string; hours: number | null; owner?: boolea
 export interface StoryReview { storyId: number; storyTitle: string; author: string; date: string; from: SplitFrom; learnings: string; struggles: string; remarks: string }
 
 const removed = (item: Pick<AzureWorkItem, 'state'>) => item.state.trim().toLowerCase() === 'removed'
-const person = (value: string | undefined) => { const name = value?.trim() ? displayName(value) : ''; return name && name !== 'Unassigned' && name !== 'Unknown' ? name : '' }
+// PM-20: the meeting's one rule for a person (assigneeOf): no Assigned To, or no readable name, names nobody.
+const person = (value: string | undefined) => { const name = assigneeOf(value); return name !== unassigned && name !== unknown ? name : '' }
 const round = (value: number) => Math.round(value * 100) / 100
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b)
 

@@ -27,8 +27,8 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
   const set = <K extends keyof ReviewForm>(key: K, value: ReviewForm[K]) => onChange({ ...form, [key]: value })
   const paragraph = (key: string, label: string, required: boolean, value: string, onText: (text: string) => void, rows = 3, disabled = false) =>
     <label key={key}>{label}<textarea rows={rows} required={required} disabled={disabled} value={value} onChange={(event) => onText(event.target.value)} /></label>
-  // PIR-27, PIR-131: "No Learnings" and "No Struggles" — one tick box under each of the two fields, not pre-ticked;
-  // ticked it writes "None" in that field and disables its text box (the tick box under it says why), unticked it
+  // PIR-27, PIR-131: "No Learnings" and "No Struggles" — one tick box beside the label of each of the two fields, not pre-ticked;
+  // ticked it writes "None" in that field and disables its text box (the tick box beside its label says why), unticked it
   // restores what was typed.
   const noneBox = (id: string) => { const none = noneChoiceOf(setup, id); return none && <label key={`no-${id}`} className="checkbox-label pir-review-none"><input type="checkbox" checked={isNoneTicked(form, id)} onChange={(event) => onChange(withNoText(form, setup, id as NoneField, event.target.checked))} />{none.label}</label> }
   const choice = (name: string, options: readonly string[], value: string, required: boolean, onPick: (value: string) => void) =>
@@ -56,8 +56,14 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
     </fieldset>
     const disabled = isNoneTicked(form, field.id)
     const box = noneBox(field.id)
-    const text = paragraph(field.id, labelOf(field), !optional(field) && !disabled, fieldValue(form, field.id), (value) => onChange(withFieldValue(form, field.id, value)), field.id === 'remarks' ? 2 : 3, disabled)
-    return box ? <div key={field.id} className="pir-review-paragraph">{text}{box}</div> : text
+    if (!box) return paragraph(field.id, labelOf(field), !optional(field) && !disabled, fieldValue(form, field.id), (value) => onChange(withFieldValue(form, field.id, value)), field.id === 'remarks' ? 2 : 3, disabled)
+    // PIR-131 (product owner, 30 Nov 2026: "Move the Check Box next to Learnings"): the "No Learnings" / "No Struggles"
+    // tick box sits on the field's label line, right of the label; the text area below.
+    const textId = `${idPrefix}-${field.id}`
+    return <div key={field.id} className="pir-review-paragraph">
+      <div className="pir-review-paragraph-head"><label htmlFor={textId}>{labelOf(field)}</label>{box}</div>
+      <textarea id={textId} rows={3} required={!optional(field) && !disabled} disabled={disabled} value={fieldValue(form, field.id)} onChange={(event) => onChange(withFieldValue(form, field.id, event.target.value))} />
+    </div>
   }
   const helps = [
     ...setup.fields.flatMap((field) => field.id === 'move' ? [[field.label, [moveDefaultNote(setup), 'With Yes, Moves to (the next PI) and the Reason — why it moves, or what is left — are asked; with No they are hidden and the reason is not posted.', field.help].filter(Boolean).join(' ')] as const] : helpOf(field) ? [[field.label, helpOf(field)] as const] : []),

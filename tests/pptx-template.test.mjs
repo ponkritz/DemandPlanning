@@ -13,6 +13,8 @@ const bullet = '<a:pPr marL="171450" indent="-171450"><a:buFont typeface="Arial"
 const shape = (x, y, cx, cy, paragraphs, geometry = 'rect', fill = '') => `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Shape"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="${geometry}"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr wrap="square"><a:noAutofit/></a:bodyPr><a:lstStyle/>${paragraphs.join('')}</p:txBody></p:sp>`
 const text = (x, y, cx, cy, ...lines) => shape(x, y, cx, cy, lines.map((line) => para(run(line))))
 const slide = (shapes) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>${shapes.join('')}</p:spTree></p:cSld></p:sld>`
+// PM-71: the content types of a PowerPoint Presentation (the Monthly pack's check now opens the file as the meeting's does).
+const packTypes = '<?xml version="1.0"?><Types><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>'
 function template() {
   const pulse = slide([
     shape(232321, 61722, 8138160, 719137, [para(run('Department name| Performance Pulse update')), para(run('September 2026 Update'))]),
@@ -33,7 +35,7 @@ function template() {
   const grid = slide(['Actions/Deliverables Realized', 'Observations, Challenges &amp; Risks', 'Focus Areas for Next Months', 'Support Requested / Topics to Highlight']
     .map((title, index) => shape(501035 + (index % 2) * 4070022, 767877 + Math.floor(index / 2) * 2044584, 3908620, 1883987, [para(run(title, ' sz="1000" b="1"')), para('<a:endParaRPr lang="en-US" sz="600"/>', bullet)])))
   return zip([
-    ['[Content_Types].xml', '<?xml version="1.0"?><Types/>'],
+    ['[Content_Types].xml', packTypes],
     ['ppt/presentation.xml', '<p:presentation xmlns:r="r"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/></p:sldIdLst></p:presentation>'],
     ['ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="rId2" Type="slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="slide" Target="slides/slide2.xml"/></Relationships>'],
     ['ppt/slides/slide1.xml', pulse], ['ppt/slides/slide2.xml', grid],
@@ -69,7 +71,7 @@ test('Monthly pack in the team template: page 1 the Performance Pulse, page 2 th
 
 test('template checks and shrink to fit: not a .pptx, a template without the slides, and the scale for long text (TC-PCK-06)', async () => {
   assert.deepEqual((await checkTemplate(new TextEncoder().encode('hello'))).problems, ['This is not a PowerPoint (.pptx) file.'])
-  const bare = zip([['ppt/presentation.xml', '<p:presentation/>'], ['ppt/_rels/presentation.xml.rels', '<Relationships/>']])
+  const bare = zip([['[Content_Types].xml', packTypes], ['ppt/presentation.xml', '<p:presentation/>'], ['ppt/_rels/presentation.xml.rels', '<Relationships/>']])
   assert.equal((await checkTemplate(bare)).problems.length, 2, 'no Performance Pulse and no 2x2 slide')
   assert.equal(fitScale(['short'], 2_000_000, 1_000_000, 800), 1, 'short text keeps its size')
   const long = Array.from({ length: 30 }, (_, index) => `Risk number ${index} with a fairly long description of what can go wrong`)
@@ -94,4 +96,14 @@ test('PCK-08: no status chosen is written as "Not set" with a grey circle, never
   assert.ok(!textOf(pulse).split('|').includes('On Track'), 'not On Track')
   assert.ok(textOf(pulse).split('|').includes('–'), 'a neutral symbol')
   assert.match(pulse, /prst="ellipse"[\s\S]*?<a:srgbClr val="7F7F7F"\/>/, 'the circle is grey')
+})
+
+test('PCK-08: "$\'", "$&" and "$$" in the texts of the Monthly pack are written as typed (TC-PIR-203)', async () => {
+  const typed = { ...fill, department: "Ops $' dept", monthLine: 'October 2026 $& Update', summary: ["Spend $' rose", 'Cost $$ fell'], kpis: [{ label: "Share $' of", value: '$&5' }] }
+  const out = await fillTemplate(template(), typed, new Date('2026-11-02T10:00:00Z'))
+  const pulse = new TextDecoder().decode((await unzip(out.bytes)).get('ppt/slides/slide1.xml'))
+  // KB-192 (PM-22): before, the texts were String.replace replacement strings, so "$'" copied the rest of the slide's XML.
+  assert.equal((pulse.match(/<\/p:sld>/g) ?? []).length, 1)
+  const words = textOf(pulse)
+  for (const expected of ["Ops $' dept|", 'October 2026 $&amp; Update', "Spend $' rose", 'Cost $$ fell', "Share $' of", '$&amp;5']) assert.ok(words.includes(expected), expected)
 })

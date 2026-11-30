@@ -14,6 +14,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 - `useWriteBlock` — `src/useCan.ts` (`why(action)`: one button's reason; `note(...actions)`: one line for a toolbar or table; `noteFor(where, ...actions)`: a Git save)
 - `SaveQueueStatus` — `src/components/ui.tsx` (waiting / failed saves of a shared Git file, with Retry)
 - `MultiSelect` — `src/components/MultiSelect.tsx`, `PersonPicker` — `src/components/PersonPicker.tsx` (multi-value and person fields)
+- `FileButton` — `src/components/ui.tsx` (a file chosen from this computer — Upload template…, Replace template…: a real button that opens the file picker of a hidden input, so it is reached and used with the keyboard; `label`, `accept`, `onFile`, `inputLabel`, `disabled`, `title`)
 
 ## Rules
 
@@ -24,6 +25,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 - **Main action label**: a verb with its object — **Save**, **Save to Git** (when the result is a commit), **Add …**, **Create N Features**, **Close N items**, **Remove …**. Never Apply, OK, Done, Confirm.
 - **Errors**: one `<Notice tone="error">` above the buttons saying what is wrong and what to do. It stays until fixed and is also kept as a Background jobs entry once the form closes.
 - **Disabled main button always says why** in visible text next to it — not only a tooltip.
+- **File upload** (§3): the shared `FileButton` — a real button, reached with Tab, Enter opens the file picker; never a `<label>` around a hidden file input. As a panel's main action it goes in the panel's `action` slot with `WriteBlocked` under the heading.
 - **Missing permission (CON-102)**: a button that changes Azure DevOps is **disabled, not hidden**; reason from `useWriteBlock()`, shown with `WriteBlocked` next to it. A table of row buttons: one `WriteBlocked` line above the table; each row button carries the same reason as `title`.
 - **Epic picker** (one way everywhere): **several Epics** → `MultiSelect` with `search`, options ``[String(epic.id), `#${epic.id} ${epic.title}`]``; **one Epic** → a searchable select with the same "#id title" options. There is no shared searchable select yet: the first change that needs one adds it to `src/components` and lists it under Building blocks here. Never a typed Epic ID, comma-separated IDs, a checkbox list or chips + "Add Epic…" select of its own, a plain `<select>` without search, or "title (#id)".
 - **Exception**: a per-object ⋯ menu (chart, block, row) is **hidden** for people who cannot set that object up, when the page-level ⋯ keeps the same actions disabled with their reason.
@@ -50,12 +52,24 @@ const blocked = why('capacity.settings')
 
 Copy the label / input / help markup from an existing editor in the same area so field spacing matches; never add inline `style` for spacing.
 
+## Pattern — upload a file (a panel's action)
+
+```tsx
+const why = block || (busy ? 'Saving the template to Git — see Background jobs.' : '')
+<Panel eyebrow="PI REVIEW" title="Meeting template (PowerPoint)" info={…}
+  action={<FileButton label={present ? 'Replace template…' : 'Upload template…'} inputLabel="Upload a PI Review Meeting template (.pptx)" accept=".pptx" disabled={Boolean(why)} title={why || undefined} onFile={(file) => void upload(file)} />}>
+  <WriteBlocked reason={why} />
+  {/* summary, then the other actions (Remove …, Download …) */}
+</Panel>
+```
+
 ## Do not
 
 - Inline editing of shared settings, or saving on change.
 - Primary first, two primaries, or the verbs Apply / OK / Done / Confirm.
 - A hand-built error box (`div.error`, red text).
 - A disabled button with only a `title` tooltip, or a write button hidden because of a permission.
+- A `<label>` around a hidden `<input type="file">` as an upload button (Tab never reaches it) — use `FileButton`.
 - An Epic chosen any other way than the Epic picker (typed IDs, own checkbox list, chips + select, plain select).
 
 ## Checklist
@@ -64,4 +78,5 @@ Copy the label / input / help markup from an existing editor in the same area so
 - [ ] One column, labels above, help below, "(optional)" on optional fields.
 - [ ] Cancel (ghost) then one primary with a verb + object.
 - [ ] Error Notice above the buttons; every disabled button says why; `WriteBlocked` for permissions.
+- [ ] A file upload is a `FileButton` (Tab reaches it, Enter opens the file picker).
 - [ ] Epics chosen with the Epic picker: several → `MultiSelect` with `search`; one → a searchable select; options "#id title".

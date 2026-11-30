@@ -10,6 +10,7 @@ import { clearRemovalInGit, removeViewInGit, viewDataFiles as viewDataFilesInGit
 import { deleteWindchillExportInGit, windchillExportFiles as windchillExportFilesInGit } from './windchillRemoval'
 import { packTemplateFile } from './pptxTemplate'
 import { meetingTemplateFile } from './piMeetingFile'
+import { arrangementTarget, writeMeetingFile, writeTemplateBytes, type MeetingWriter } from './meetingWrites'
 import { applySnapshots, parseSnapshot, serializeSnapshot, snapshotDigest, snapshotFile, snapshotFileName, snapshotFolder, type SnapshotFile, type ViewSnapshot } from './gitSnapshots'
 import { formatDateTime } from './format'
 import { applyWindchillSnapshots, parseWindchillSnapshot, windchillDigest, windchillFolder, windchillSnapshotFile, type WindchillSnapshotFile, type WindchillSource } from './windchillSnapshots'
@@ -45,7 +46,7 @@ import { dashboardPath, mergeDashboardText } from './dashboardPages'
 import { freezeSnapshot, listSnapshots as listLteSnapshots, uploadSnapshot } from './cloudSnapshots'
 import { appBuild } from './buildInfo'
 import type { Snapshot } from './domain'
-import { mergeHistoryText, mergeKpiTrackerText, mergeViewsBackupText, mergeViewsDefaultsText, retryTransient, saveStamp, SaveQueue, stampMessage, type QueuedOutcome, writeQueuedBinary, writeQueuedText, type Merge, type QueueState } from './gitSaveQueue'
+import { mergeHistoryText, mergeKpiTrackerText, mergeViewsBackupText, mergeViewsDefaultsText, retryTransient, saveStamp, SaveQueue, stampMessage, type QueuedOutcome, writeQueuedText, type Merge, type QueueState } from './gitSaveQueue'
 import { beginSave, emptyWatch, endSave, fileLabel, newerFiles, rememberOwn, watchedFolders, watchFocusGapMs, watchIntervalMs, type FolderEntry, type RemoteChange, type WatchState } from './gitWatch'
 
 export type GitStatus = 'off' | 'loading' | 'synced' | 'empty' | 'saving' | 'error' | 'conflict'
@@ -101,11 +102,13 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   const [queueStates, setQueueStates] = useState<Record<string, QueueState>>({})
   const queued = useRef(new Set<string>())
   useEffect(() => queue.current.subscribe(() => setQueueStates(Object.fromEntries([...queued.current].map((path) => [path, queue.current.state(path)])))), [])
-  function queueText(target: GitConfig, key: string, text: string, commitMessage: string, merge: Merge, at = saveStamp()) {
+  function queueText(target: GitConfig, key: string, text: string, commitMessage: string, merge: Merge, at = saveStamp(), from?: string | null) {
     queued.current.add(target.path)
     // KB-80: the base is the version the change was made from — the one read or written here when it is queued — so
     // a save queued behind another save of this browser, or retried after later saves, is merged, never written over them.
-    const base = seenText.current[target.path] ?? null
+    // from (PIR-187, KB-180): the version the caller made the change from when it knows it (the arrangement a deck was
+    // opened with) — a later read of the file here does not make an older copy look current.
+    const base = from !== undefined ? from : seenText.current[target.path] ?? null
     return saving(target.path, () => queue.current.enqueue(target.path, at, () => saving(target.path, async () => {
       const result = await writeQueuedText(target, key, { text, base, at, message: commitMessage, merge })
       rememberSaved(target.path, result.sha, result.replaced); seenText.current[target.path] = result.text
@@ -972,50 +975,40 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (html == null) throw new Error(`${path} is no longer in the data repository.`)
     return html
   }
-  async function writeMeeting(path: string, html: string, commitMessage: string) {
-    if (!config || !token) throw new Error('Connect Git storage first.')
-    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    if (readOnly) throw new Error('Your Git token is read-only: it cannot save files.')
-    if (!isMeetingPath(path)) throw new Error('Not a PI Review Meeting file.')
-    return writeTextFile(siblingConfig(config, path), token, html, null, commitMessage)
-  }
+  // PM-49 (KB-190): the three meeting writers check the right themselves, with one refusal list (meetingWrites.ts).
+  const meetingWriter = (): MeetingWriter => ({ config, token, isSample, readOnly })
+  const writeMeeting = (path: string, html: string, commitMessage: string) => writeMeetingFile(meetingWriter(), path, html, commitMessage)
   // PIR-183, PIR-187: this PI's slide arrangement (pi-review/meetings/PI-<pi>/arrangement.json) — read by everyone who
-  // opens the meeting; written through the queue (GIT-17: a newer arrangement saved by someone else in between is kept,
-  // mergeArrangementText). Only that path; never with the synthetic sample or a read-only token, never in View as
-  // (writeTextFile refuses). Who may save it is checked by saveArrangement (piMeetingArrange.ts) before this is called.
+  // opens the meeting; written through the queue (GIT-17: an arrangement saved by someone else since the deck was opened
+  // is kept, mergeArrangementText). Only that path; never with the synthetic sample or a read-only token, never in View as,
+  // never without "PI Review Meeting: conduct" — checked here (arrangementTarget, PM-49), as well as by saveArrangement.
   async function readMeetingArrangement(pi: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     const path = arrangementPath(pi)
     if (!isArrangementPath(path)) throw new Error('Not a PI Review Meeting arrangement file.')
     return (await trackRead(siblingConfig(config, path), token)).text
   }
-  async function writeMeetingArrangement(pi: string, text: string, commitMessage: string) {
-    if (!config || !token) throw new Error('Connect Git storage first.')
-    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    if (readOnly) throw new Error('Your Git token is read-only: it cannot save files.')
-    const path = arrangementPath(pi)
-    if (!isArrangementPath(path)) throw new Error('Not a PI Review Meeting arrangement file.')
-    return queueText(siblingConfig(config, path), token, text, commitMessage, mergeArrangementText)
+  // base (PIR-187, KB-180): the arrangement the deck was opened with (null: none was saved then).
+  async function writeMeetingArrangement(pi: string, text: string, commitMessage: string, base?: string | null) {
+    const { target, token: key } = arrangementTarget(meetingWriter(), pi)
+    return queueText(target, key, text, commitMessage, mergeArrangementText, undefined, base)
   }
   // The PowerPoint templates — the Monthly pack's (monthly-pack-template.pptx, PCK-08) and the PI Review Meeting's
   // (pi-meeting-template.pptx, PIR-110): kept only in this private data repository, never in the app's source; read when
-  // the deck is exported, replaced or removed from their Admin panel. One read and one queued write for both.
+  // the deck is exported, replaced or removed from their Admin panel. One read and one queued write for both; the write
+  // only to the file of its kind, with the same refusals as the meeting (read-only token, View as, the right: PM-49).
   const readTemplateFile = useCallback(async (file: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
     return readBinaryFile(siblingConfig(config, file), token)
   }, [config, token])
-  async function writeTemplateFile(file: string, bytes: Uint8Array | null, commitMessage: string) {
-    if (!config || !token) throw new Error('Connect Git storage first.')
-    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, file), at = saveStamp()
-    queued.current.add(target.path)
-    const result = await queue.current.enqueue(target.path, at, () => writeQueuedBinary(target, token, { bytes, at, message: commitMessage }))
-    return { ...result, commitUrl: result.commitUrl || historyUrl(target) }
+  async function writeTemplateFile(kind: 'meetingTemplate' | 'packTemplate', bytes: Uint8Array | null, commitMessage: string) {
+    const result = await writeTemplateBytes(meetingWriter(), kind, bytes, commitMessage, (path, at, run) => { queued.current.add(path); return queue.current.enqueue(path, at, run) })
+    return { ...result, commitUrl: result.commitUrl || historyUrl(result.target) }
   }
   const readPackTemplate = useCallback(() => readTemplateFile(packTemplateFile), [readTemplateFile])
-  const writePackTemplate = (bytes: Uint8Array | null, commitMessage: string) => writeTemplateFile(packTemplateFile, bytes, commitMessage)
+  const writePackTemplate = (bytes: Uint8Array | null, commitMessage: string) => writeTemplateFile('packTemplate', bytes, commitMessage)
   const readMeetingTemplate = useCallback(() => readTemplateFile(meetingTemplateFile), [readTemplateFile])
-  const writeMeetingTemplate = (bytes: Uint8Array | null, commitMessage: string) => writeTemplateFile(meetingTemplateFile, bytes, commitMessage)
+  const writeMeetingTemplate = (bytes: Uint8Array | null, commitMessage: string) => writeTemplateFile('meetingTemplate', bytes, commitMessage)
   // A person's own Feature setup (feature-setup/<email>.json): read and saved like the shared one.
   const readPersonalFeatureSetup = useCallback(async (email: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')

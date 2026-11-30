@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingPptx, builtInDeckTemplate, checkDeckTemplate, chartNote, deckPlaceholders, deckPlan, featureValues, fillSlideXml, maxDeckTemplateBytes, meetingTemplateFile, parseHtml, textOf } from '../src/piMeetingPptx.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
-import { maxTemplateBytes } from '../src/pptxTemplate.ts'
+import { checkTemplate as checkPackTemplate, fillTemplate as fillPackTemplate, maxTemplateBytes } from '../src/pptxTemplate.ts'
+import { writePptx } from '../src/pptx.ts'
+import { buildMeetingHtml, isMeetingHtml } from '../src/piMeeting.ts'
+import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { unzip, zip } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 
@@ -21,6 +24,7 @@ const groups = { teams: [{ name: 'Tools team', short: 'TT', epics: [100] }] }
 const meetingOf = (settings = {}, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: { ...defaultMeetingSettings(), ...page, ...settings }, ...extra })
 const filesOf = async (bytes) => { const files = await unzip(bytes); return { files, text: (path) => decoder.decode(files.get(path)) } }
 const texts = (xml) => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
+const emptyPulse = { department: '', monthLine: '', summary: [], status: '', takeaways: [], nextSteps: [], decision: [], risks: [], mitigation: [], leadership: [], kpis: [], twoByTwo: { deliverables: [], observations: [], focus: [], support: [] } }
 const slideCount = (presentation) => [...presentation.matchAll(/<p:sldId /g)].length
 
 test('PIR-110: an uploaded template is checked as untrusted input — .pptx only, size cap, zip bomb, unsafe names, DOCTYPE, macros, three slides, no unrepeatable parts (TC-PIR-115)', async () => {
@@ -193,4 +197,105 @@ test('PIR-114: the slide HTML reader takes the app’s own blocks — text with 
   assert.equal(node.children.length, 2)
   assert.equal(textOf(node.children[0]), 'A & Bx<y')
   assert.equal(textOf(node.children[1]), '')
+})
+
+// ---- Independent review, 30 Nov 2026: write guards and template safety (TC-PIR-201…TC-PIR-207) ----
+// A character XML 1.0 does not allow: a control character other than tab and line breaks, U+FFFE, U+FFFF, a lone surrogate.
+const xmlProblem = (xml) => [...xml].some((char) => { const code = char.codePointAt(0); return (code < 32 && ![9, 10, 13].includes(code)) || code === 0xfffe || code === 0xffff || (code >= 0xd800 && code <= 0xdfff) })
+const deckOf = async (template, meeting = meetingOf(groups)) => filesOf((await buildMeetingPptx(meeting, template)).bytes)
+const allText = (files) => [...files.entries()].filter(([name]) => /\.(xml|rels)$/.test(name)).map(([, data]) => decoder.decode(data)).join('\n')
+
+test('PIR-110, PIR-112, PIR-172: links to content outside the file — linked pictures, objects and media are removed from every part of the .pptx, hyperlinks kept, the upload names what is removed, the HTML deck links nothing (recommended default D6; TC-PIR-201)', async () => {
+  const template = syntheticDeckTemplate({ extLinks: true, unknown: false })
+  const check = await checkDeckTemplate(template, 'linked.pptx')
+  assert.deepEqual(check.problems, [], 'not refused: stripped')
+  const warning = check.warnings.find((entry) => /linked from outside the file/.test(entry))
+  assert.equal(warning, 'Content linked from outside the file is removed from every deck, so opening it fetches nothing: 1 linked picture, 1 linked object, 1 linked video or audio (slide master, slide layout, slide 5). Insert pictures and objects into the file to keep them; hyperlinks in the text are kept.')
+  const { files, text } = await deckOf(template)
+  const everything = allText(files)
+  // KB-191: before, the master's linked picture, the layout's linked object and the closing slide's linked video went into every deck.
+  assert.doesNotMatch(everything, /pictures\.example\.invalid|media\.example\.invalid|linked\.xlsx/, 'no linked picture, object or media left')
+  for (const [name, data] of files) if (/\.rels$/.test(name)) for (const tag of decoder.decode(data).match(/<Relationship\b[^>]*>/g) ?? []) if (/TargetMode="External"/.test(tag)) assert.match(tag, /\/hyperlink"/, `${name}: only hyperlinks stay external`)
+  assert.match(everything, /team\.example\.invalid\/site/, 'the hyperlink in the text is kept')
+  assert.doesNotMatch(text('ppt/slideMasters/slideMaster1.xml'), /Linked logo|r:link=/, 'the linked picture goes with its relationship')
+  assert.doesNotMatch(text('ppt/slideLayouts/slideLayout1.xml'), /Linked sheet|oleObj/, 'the linked object goes with its relationship')
+  const closing = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(text).find((xml) => /Thank you/.test(xml))
+  assert.ok(closing && !/videoFile|Linked video/.test(closing), 'the linked video of the closing slide goes')
+  assert.ok(!xmlProblem(everything))
+  // The HTML deck from the same template requests nothing outside the file.
+  const drawn = await meetingLook(meetingOf(groups), template)
+  const html = await buildMeetingHtml(meetingOf(groups), drawn.look)
+  assert.doesNotMatch(html, /example\.invalid|linked\.xlsx/)
+  assert.ok(await isMeetingHtml(html))
+  // A template without external links gets no such warning.
+  assert.ok(!(await checkDeckTemplate(syntheticDeckTemplate(), 'x.pptx')).warnings.some((entry) => /linked from outside/.test(entry)))
+})
+
+test('PIR-110, PCK-08: each untrusted-template check on its own, for the meeting and the Monthly pack alike, at upload and when the deck is built (TC-PIR-202)', async () => {
+  const cases = [
+    [{ macroType: true }, /macros or ActiveX/], [{ vba: true }, /macros or ActiveX/], [{ activeX: true }, /macros or ActiveX/],
+    [{ potx: true }, /a template \(\.potx\) or show \(\.ppsx\)/], [{ manyParts: true }, /more than 2000 parts/],
+    [{ ole: true }, /The Feature slide \(slide 3\) holds a chart, SmartArt, an embedded object/], [{ smartArt: true }, /The Feature slide \(slide 3\) holds a chart, SmartArt/],
+    [{ webImage: true }, /The Feature slide \(slide 3\) links a picture on the web/], [{ unsafe: true }, /unsafe name/], [{ doctype: true }, /DOCTYPE or ENTITY/],
+  ]
+  for (const [options, reason] of cases) {
+    const bytes = syntheticDeckTemplate(options)
+    assert.match((await checkDeckTemplate(bytes, 'x.pptx')).problems.join(' '), reason, JSON.stringify(options))
+    // Refused again when a deck is built from it (it may have been changed in Storage since the upload).
+    await assert.rejects(buildMeetingPptx(meetingOf(groups), bytes), (failure) => /The PowerPoint template cannot be used/.test(failure.message) && reason.test(failure.message), `build ${JSON.stringify(options)}`)
+  }
+  // PM-71 (KB-194): the Monthly pack's template is opened with the same checks (before: only the size cap).
+  for (const options of [{ macroType: true }, { vba: true }, { activeX: true }, { potx: true }, { manyParts: true }, { unsafe: true }, { doctype: true }]) {
+    assert.ok((await checkPackTemplate(syntheticDeckTemplate(options))).problems.length, `pack ${JSON.stringify(options)}`)
+    await assert.rejects(fillPackTemplate(syntheticDeckTemplate(options), emptyPulse), /cannot be used/, `pack fill ${JSON.stringify(options)}`)
+  }
+})
+
+test('PIR-104, PIR-112, PIR-113: "$\'", "$&" and "$$" in the Org name and the Feature texts are written as typed — no replacement pattern expands into the slide (TC-PIR-203)', async () => {
+  const meeting = meetingOf({ ...groups, orgName: "Budget $' Org $& $$ end" })
+  const { files, text } = await deckOf(syntheticDeckTemplate(), meeting)
+  const slides = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(text)
+  // KB-192: before, "$'" put the rest of the slide's XML into the footer's text and the .pptx needed repair.
+  for (const xml of slides) { assert.equal((xml.match(/<\/p:sld>/g) ?? []).length, 1); assert.ok(!/<a:t>[^<]*<p:/.test(xml)) }
+  assert.ok(slides.some((xml) => xml.includes("<a:t>Budget $' Org $&amp; $$ end</a:t>")), 'the footer of a Feature slide holds the Org name as typed')
+})
+
+test('PIR-112, PIR-113, PCK-08: characters XML 1.0 does not allow (control characters, U+FFFE, U+FFFF, a lone surrogate) never reach a slide (TC-PIR-204)', async () => {
+  const odd = 'A\u0001B\u000BC\uFFFED\uFFFFE\uD800F😀'
+  const meeting = meetingOf(groups, { features: features.map((feature, at) => at === 0 ? { ...feature, title: `Rig ${odd}` } : feature) })
+  for (const template of [syntheticDeckTemplate(), null]) {
+    const { files } = await deckOf(template, meeting)
+    const everything = allText(files)
+    // KB-193: before, U+FFFE, U+FFFF and a lone surrogate passed escapeXml.
+    assert.ok(!xmlProblem(everything), template ? 'team template (fillSlideXml and nativeSlideXml)' : 'built-in template')
+    assert.match(everything, /Rig ABCDEF😀/)
+  }
+  const plain = await unzip(writePptx([{ title: `Pack ${odd}`, columns: 1, rows: 1, boxes: [{ title: odd, lines: [odd], col: 0, row: 0 }] }]))
+  assert.ok(!xmlProblem(allText(plain)), 'the Monthly pack’s own writer (pptx.ts)')
+})
+
+test('PIR-118: the built-in template takes only a #rrggbb accent (TC-PIR-205)', async () => {
+  const theme = async (accent) => decoder.decode((await unzip(builtInDeckTemplate({ accent }))).get('ppt/theme/theme1.xml'))
+  assert.match(await theme('#12ab34'), /<a:accent1><a:srgbClr val="12AB34"\/><\/a:accent1>/)
+  // KB-195: before, any text was written into the theme's XML.
+  for (const bad of ['"/><evil/><x a="', 'red', '#12ab3', undefined]) assert.match(await theme(bad), new RegExp(`<a:accent1><a:srgbClr val="${defaultMeetingSettings().accent.replace('#', '').toUpperCase()}"/></a:accent1>`), String(bad))
+})
+
+test('PIR-112, PIR-160, PIR-171: a layout or closing slide hidden in the template is shown in the deck, as in the HTML deck (TC-PIR-206)', async () => {
+  const { files, text } = await deckOf(syntheticDeckTemplate({ hidden: true }))
+  const slides = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+  assert.ok(slides.length > 5)
+  // KB-197: before, every Title, divider, Feature and closing slide of such a template was hidden in PowerPoint.
+  for (const name of slides) assert.doesNotMatch(text(name), /<p:sld\b[^>]*\bshow="(?:0|false)"/, name)
+})
+
+test('PIR-112, LIM-173: the template’s comment authors are not copied into the deck (TC-PIR-207)', async () => {
+  const template = syntheticDeckTemplate({ comments: true })
+  assert.match(decoder.decode((await unzip(template)).get('ppt/commentAuthors.xml')), /Template Reviewer/)
+  const { files, text } = await deckOf(template)
+  // KB-196: before, ppt/commentAuthors.xml (with the names) went into every deck.
+  assert.equal(files.has('ppt/commentAuthors.xml'), false)
+  assert.doesNotMatch(text('ppt/_rels/presentation.xml.rels'), /commentAuthors/)
+  assert.doesNotMatch(text('[Content_Types].xml'), /commentAuthors/)
+  assert.doesNotMatch(allText(files), /Template Reviewer/)
 })
