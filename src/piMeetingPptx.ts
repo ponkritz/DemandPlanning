@@ -37,7 +37,7 @@ import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import { shownKinds } from './piMeetingSlides.ts'
 import { groupTiles } from './piMeetingExec.ts'
-import { ownerOfEpic } from './piMeetingData.ts'
+import { isClosedState, ownerOfEpic } from './piMeetingData.ts'
 import { movedLabel } from './piMeetingMoved.ts'
 import { footerHeight, headerHeight, padBottom, padTop, padX, slack, slideHeight, slideWidth, titleLines } from './piMeetingLayout.ts'
 
@@ -67,11 +67,15 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'CarriedForward', layout: 'Group', filled: 'Features carried forward' },
   { name: 'FeatureId', layout: 'Feature', filled: 'The Feature’s ID' },
   { name: 'FeatureTitle', layout: 'Feature', filled: 'The Feature’s title' },
+  { name: 'FeatureDescription', layout: 'Feature', filled: 'The Azure DevOps Description after the opening Feature DoD paragraph' },
+  { name: 'DefinitionOfDone', layout: 'Feature', filled: 'The opening Feature DoD paragraph of the Azure DevOps Description' },
   { name: 'Epic', layout: 'Feature', filled: 'Its Epic (“No Epic” without one)' },
   { name: 'ProductOwner', layout: 'Feature', filled: 'The Epic’s Product Owner' },
   { name: 'AssignedTo', layout: 'Feature', filled: 'Assigned To (display name)' },
   { name: 'State', layout: 'Feature', filled: 'Its state (and “Moved to …” for a moved Feature)' },
+  { name: 'ExpectedStatusAtPIClosure', layout: 'Feature', filled: 'Done if closed, On Hold if marked, Not completed if open and moved or marked to move, otherwise blank' },
   { name: 'MoveToNextPI', layout: 'Feature', filled: 'Move to next PI of the review, with the reason' },
+  { name: 'ReasonForNotCompletingFeature', layout: 'Feature', filled: 'The optional Move to next PI reason from the Feature’s review for this PI' },
   { name: 'ReviewMode', layout: 'Feature', filled: 'Review meeting: Discuss during Meeting or Offline Review' },
   { name: 'Learnings', layout: 'Feature', filled: 'The Learnings, one paragraph each; then the members’ Story reviews under their names' },
   { name: 'Struggles', layout: 'Feature', filled: 'The Struggles, as the Learnings' },
@@ -238,6 +242,13 @@ export function groupValues(meeting: Meeting, section: GroupSection): Values {
   return { GroupName: section.team?.name ?? section.label, GroupShort: section.team?.short ?? '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried }
 }
 const point = (list: string[]) => list.join('\n')
+function expectedStatusAtPiClosure(feature: MeetingFeature): string {
+  const state = feature.state.trim().toLowerCase()
+  if (state === 'closed') return 'Done'
+  if (feature.onHold || /\[on-hold\]/i.test(feature.title)) return 'On Hold'
+  if (state && state !== 'removed' && !isClosedState(state) && (feature.review?.moveValue === 'Yes' || feature.movedTo)) return 'Not completed'
+  return ''
+}
 // PIR-113: a Feature's values — its review's Learnings and Struggles, then each member's Story review under the
 // member's name ("Story review · Ken Ito · #301 Title"), the remarks and the form's own fields.
 export function featureValues(meeting: Meeting, feature: MeetingFeature, group = ''): Values {
@@ -246,9 +257,13 @@ export function featureValues(meeting: Meeting, feature: MeetingFeature, group =
   const own = (which: 'learnings' | 'struggles') => review && review.from !== 'None' ? lines(review[which]) : []
   const remarks = review ? [...(review.from === 'None' ? [`Comment: ${review.text.replace(/\s*\n\s*/g, ' ').trim()}`] : []), ...(review.remarks ? lines(review.remarks) : []), ...review.fields.map((field) => `${field.label}: ${field.text.replace(/\s*\n\s*/g, ' ').trim()}`)] : []
   const values: Values = {
-    GroupName: group, FeatureId: String(feature.id), FeatureTitle: feature.title, Epic: feature.epic || 'No Epic', ProductOwner: ownerOfEpic(meeting, feature.epicId),
+    GroupName: group, FeatureId: String(feature.id), FeatureTitle: feature.title,
+    FeatureDescription: feature.description ?? '', DefinitionOfDone: feature.definitionOfDone ?? '',
+    Epic: feature.epic || 'No Epic', ProductOwner: ownerOfEpic(meeting, feature.epicId),
     AssignedTo: assigneeOf(feature.assignedTo), State: `${feature.state}${feature.movedTo ? ` · ${movedLabel(feature.movedTo)}` : ''}`,
-    MoveToNextPI: review?.move ?? '', ReviewMode: review?.mode ?? '', Learnings: point([...own('learnings'), ...story('learnings')]), Struggles: point([...own('struggles'), ...story('struggles')]),
+    ExpectedStatusAtPIClosure: expectedStatusAtPiClosure(feature),
+    MoveToNextPI: review?.move ?? '', ReasonForNotCompletingFeature: review?.moveReason ?? '', ReviewMode: review?.mode ?? '',
+    Learnings: point([...own('learnings'), ...story('learnings')]), Struggles: point([...own('struggles'), ...story('struggles')]),
     Remarks: point(remarks), Team: feature.team?.length ? `${teamText(feature.team)}${feature.teamFrom ? ` (${teamNote(feature.teamFrom)})` : ''}` : '', ReviewedBy: review ? `${displayName(review.author)}, ${review.date}` : '',
   }
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, clean(value)]))
@@ -497,8 +512,7 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   group.text(padX, 110, 1184, 36, [{ runs: [{ text: '{GroupShort}', px: 20 }] }])
   ;[['In the PI', 'InThePI'], ['Created during the PI', 'Created'], ['Closed', 'Closed'], ['Carried forward', 'CarriedForward']].forEach(([label, name], at) => group.text(padX + at * (287 + 12), 170, 287, 112, [{ runs: [{ text: label, px: 13, tone: 'muted' }] }, { runs: [{ text: `{${name}}`, px: 28, bold: true }] }], tile, 'Card'))
   footer(group)
-  // Slide 3: the Feature — its facts, Team, Learnings | Struggles (their fills from the setup), Move to next PI and Review
-  // meeting, Remarks, who reviewed it.
+  // Slide 3: the Feature's facts and context, then the review.
   const feature = new SlideWriter(geo)
   feature.text(padX, padTop - 4, 1184, 24, [{ runs: [{ text: 'FEATURE · {GroupName}', px: 12, bold: true, tone: 'accent' }] }])
   feature.text(padX, padTop + 16, 1184, 76, [{ runs: [{ text: '#{FeatureId} {FeatureTitle}', px: 28, bold: true }] }])
@@ -506,8 +520,12 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   const factW = (1184 - 32 * (facts.length - 1)) / facts.length
   facts.forEach(([label, name], at) => feature.text(padX + at * (factW + 32), 128, factW, 48, [{ runs: [{ text: label, px: 12, bold: true, tone: 'muted' }] }, { runs: [{ text: `{${name}}`, px: 15 }] }]))
   if (present.has('Team')) feature.text(padX, 180, 1184, 30, [{ runs: [{ text: 'Team · hours in the PI  ', px: 14, bold: true }, { text: '{Team}', px: 14 }] }])
-  feature.text(padX, 216, 580, 250, [{ runs: [{ text: 'Learnings', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Learnings}', px: 15 }], bullet: true }])
-  feature.text(padX + 604, 216, 580, 250, [{ runs: [{ text: 'Struggles', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Struggles}', px: 15 }], bullet: true }])
+  const context = ([['FeatureDescription', 'Feature description'], ['DefinitionOfDone', 'Definition of Done']] as const).filter(([name]) => present.has(name))
+  const contextWidth = context.length === 1 ? 1184 : 580
+  const contextHeight = context.length ? 112 : 0
+  context.forEach(([name, label], at) => feature.text(padX + at * 604, 216, contextWidth, contextHeight - 8, [{ runs: [{ text: label, px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: `{${name}}`, px: 15 }] }]))
+  feature.text(padX, 216 + contextHeight, 580, 250 - contextHeight, [{ runs: [{ text: 'Learnings', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Learnings}', px: 15 }], bullet: true }])
+  feature.text(padX + 604, 216 + contextHeight, 580, 250 - contextHeight, [{ runs: [{ text: 'Struggles', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Struggles}', px: 15 }], bullet: true }])
   feature.text(padX, 476, 1184, 30, [{ runs: [{ text: 'Move to next PI  ', px: 14, bold: true }, { text: '{MoveToNextPI}', px: 14 }, { text: '   ·   Review meeting  ', px: 14, bold: true }, { text: '{ReviewMode}', px: 14 }] }])
   feature.text(padX, 512, 1184, 120, [{ runs: [{ text: 'Additional Remarks', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Remarks}', px: 15 }] }])
   feature.text(padX, 636, 1184, 24, [{ runs: [{ text: 'Review by {ReviewedBy}', px: 13, tone: 'muted' }] }])
@@ -562,6 +580,9 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const present = new Set(Object.entries(commonValues(meeting, 1, 1)).filter(([key, value]) => value && (usesTitlePage(settings) || !['QMS', 'Author', 'Dept', 'Date'].includes(key))).map(([key]) => key))
   if (Object.values(meeting.owners ?? {}).some(Boolean)) present.add('ProductOwner')
   if (meeting.features.some((feature) => feature.team?.length)) present.add('Team')
+  for (const name of ['FeatureDescription', 'DefinitionOfDone']) {
+    if (plan.some((slide) => slide.from === 'feature' && slide.values[name])) present.add(name)
+  }
   const bytes = template ?? builtInDeckTemplate({ accent: settings.accent, present })
   const opened = await openTemplate(bytes)
   if (!opened.files || opened.problems.length) throw new Error(`The PowerPoint template cannot be used: ${opened.problems.join(' ')}`)
