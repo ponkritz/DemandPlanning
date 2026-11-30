@@ -2,7 +2,7 @@ import { shownDateOf } from '../azureDevOps'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Info, Modal, Notice, WriteBlocked } from '../components/ui'
 import { formatDateTime } from '../format'
-import { buildReviewComment, fieldValue, moveDefaultNote, noneChoice, reviewBlocks, reviewFormProblems, reviewHeadingFor, reviewSummary, withFieldValue, withNoTexts, type ReviewBlock, type ReviewForm, type ReviewMove } from '../piReviewPost'
+import { buildReviewComment, fieldValue, isNoneTicked, moveDefaultNote, noneChoiceOf, noneChoices, reviewBlocks, reviewFormProblems, reviewHeadingFor, reviewSummary, withFieldValue, withNoText, type NoneField, type ReviewBlock, type ReviewForm, type ReviewMove } from '../piReviewPost'
 import { reviewFooter } from '../piReview'
 import { ConvertPi } from './OldFormatParts'
 import { oldFormatNote } from '../piReviewOldFormat'
@@ -27,12 +27,10 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
   const set = <K extends keyof ReviewForm>(key: K, value: ReviewForm[K]) => onChange({ ...form, [key]: value })
   const paragraph = (key: string, label: string, required: boolean, value: string, onText: (text: string) => void, rows = 3, disabled = false) =>
     <label key={key}>{label}<textarea rows={rows} required={required} disabled={disabled} value={value} onChange={(event) => onText(event.target.value)} /></label>
-  // PIR-27: "No learnings or struggles" — before the first of the two fields, not pre-ticked; ticked it writes "None" in
-  // them and disables their text boxes, unticked it restores what was typed.
-  const none = noneChoice(setup)
-  const noneTicked = Boolean(form.noTexts)
-  const noneBox = none && <div key="no-texts" className="pir-review-none"><label className="checkbox-label"><input type="checkbox" checked={noneTicked} onChange={(event) => onChange(withNoTexts(form, setup, event.target.checked))} />{none.label}</label></div>
-  const firstNone = setup.fields.find((field) => none?.fields.includes(field.id as 'learnings'))?.id
+  // PIR-27, PIR-131: "No Learnings" and "No Struggles" — one tick box under each of the two fields, not pre-ticked;
+  // ticked it writes "None" in that field and disables its text box (the tick box under it says why), unticked it
+  // restores what was typed.
+  const noneBox = (id: string) => { const none = noneChoiceOf(setup, id); return none && <label key={`no-${id}`} className="checkbox-label pir-review-none"><input type="checkbox" checked={isNoneTicked(form, id)} onChange={(event) => onChange(withNoText(form, setup, id as NoneField, event.target.checked))} />{none.label}</label> }
   const choice = (name: string, options: readonly string[], value: string, required: boolean, onPick: (value: string) => void) =>
     <div className="segmented" role="radiogroup" aria-label={name}>{options.map((option) => <label key={option} className={value === option ? 'active' : undefined}><input type="radio" name={`${idPrefix}-${name}`} required={required} checked={value === option} onChange={() => onPick(option)} />{option}</label>)}</div>
   // PIR-18: in the Close pop-up every paragraph is optional.
@@ -56,17 +54,19 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
       <legend>{labelOf(field)}</legend>
       {choice(field.id === 'review' ? 'Review meeting' : field.label, field.options, fieldValue(form, field.id), !optional(field), (value) => onChange(withFieldValue(form, field.id, value)))}
     </fieldset>
-    const disabled = noneTicked && Boolean(none?.fields.includes(field.id as 'learnings'))
-    return paragraph(field.id, labelOf(field), !optional(field), fieldValue(form, field.id), (text) => onChange(withFieldValue(form, field.id, text)), field.id === 'remarks' ? 2 : 3, disabled)
+    const disabled = isNoneTicked(form, field.id)
+    const box = noneBox(field.id)
+    const text = paragraph(field.id, labelOf(field), !optional(field) && !disabled, fieldValue(form, field.id), (value) => onChange(withFieldValue(form, field.id, value)), field.id === 'remarks' ? 2 : 3, disabled)
+    return box ? <div key={field.id} className="pir-review-paragraph">{text}{box}</div> : text
   }
   const helps = [
     ...setup.fields.flatMap((field) => field.id === 'move' ? [[field.label, [moveDefaultNote(setup), 'With Yes, Moves to (the next PI) and the Reason — why it moves, or what is left — are asked; with No they are hidden and the reason is not posted.', field.help].filter(Boolean).join(' ')] as const] : helpOf(field) ? [[field.label, helpOf(field)] as const] : []),
-    ...(none ? [[none.label, none.help] as const] : []),
+    ...noneChoices(setup).map((none) => [none.label, none.help] as const),
   ]
   return <div className="pir-review-columns">
     <div className="pir-review-fields">
       <div className="pir-review-help"><Info label="How to fill in">{about && <p>{about}</p>}<ul>{helps.map(([label, help]) => <li key={label}><strong>{label}</strong>: {help}</li>)}</ul></Info></div>
-      {setup.fields.flatMap((field) => field.id === firstNone ? [noneBox, fieldNode(field)] : [fieldNode(field)])}
+      {setup.fields.map(fieldNode)}
     </div>
     <section className="pir-review-preview" aria-label="Preview">
       <h3>Preview <Info iconOnly label="About the preview">The comment posted, as you, to the Feature’s Discussion in Azure DevOps, as it will look there: the heading “Feature Review for” the reviewed PI first (only a comment with it counts as the PI review, for that PI only), then a bulleted list, each paragraph’s lines as bullets under its heading (what you type is sent as text: &lt;, &gt; and &amp; shown as typed). The last line marks it as posted from this app; PI Review ignores it.</Info></h3>

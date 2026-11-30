@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bulkBlock, bulkSummary, bulkTargets, composeRow, failedJobs, nextPiFor, oldFormatStays, ownReviewIn, rowProblems, rowResultOf, rowStartOf, runBulkReview, sameReviewText, samePiProblem, startBulkForm } from '../src/piReviewBulk.ts'
+import { bulkBlock, bulkSummary, bulkTargets, applyTextToAll, bulkActionsOf, composeRow, failedJobs, nextPiFor, oldFormatStays, ownReviewIn, rowProblems, rowResultOf, rowStartOf, rowsWithText, rowTextFieldsOf, rowTextOf, runBulkReview, sameReviewText, samePiProblem, startBulkForm, withRowNone, withRowText } from '../src/piReviewBulk.ts'
 import { rateLimitWait } from '../src/azureClient.ts'
 import { commentText } from '../src/workItemEdit.ts'
 import { buildReviewComment, emptyReviewForm, postReview, updateReview } from '../src/piReviewPost.ts'
@@ -182,7 +182,7 @@ function grid(discussions, others = false) {
   return startBulkForm(items.map((item) => ({ item })), 'Q\\PI 26.4', items, setup, { list: tree }, today, (item, movePi) => rowStartOf(discussions[item.id], 'Q\\PI 26.4', rita, setup, movePi, others))
 }
 
-test('PIR-83: each row starts from that Feature’s review — mine (replaced), someone else’s (a new comment of mine), my old-format comment (a new comment, it stays), else the defaults; the shared fields default to Keep each Feature’s own (TC-PIR-83)', () => {
+test('PIR-83, PIR-132: each row starts from that Feature’s review, preloaded into its fields — mine (replaced), someone else’s (a new comment of mine), my old-format comment (a new comment, it stays), else the defaults (TC-PIR-83, TC-PIR-142)', () => {
   const writing = grid({
     201: read([headed(61, mineValues)]),
     202: read([headed(62, { ...mineValues, learnings: 'Ben’s learning', move: 'Yes', moveReason: 'Vendor', movePi: 'PI 27.1', mode: 'Discuss during Meeting' }, { author: 'Ben Okafor', authorEmail: 'ben.okafor@example.com' })]),
@@ -191,35 +191,90 @@ test('PIR-83: each row starts from that Feature’s review — mine (replaced), 
   })
   assert.deepEqual(writing.rows.map((row) => row.start.from), ['mine', 'other', 'old', 'none'])
   assert.deepEqual(writing.targets.map((target) => target.replace?.commentId), [61, undefined, undefined, undefined])
-  assert.deepEqual(writing.rows.map((row) => row.values.move), ['No', 'Yes', 'Yes', 'No'])
+  assert.deepEqual(writing.rows.map((row) => row.values.move), ['No', 'Yes', 'Yes', 'No'], 'Move = No pre-selected without a review (PIR-13)')
   assert.equal(writing.rows[1].values.moveReason, 'Vendor')
   assert.equal(writing.rows[1].values.choices.review, 'Discuss during Meeting')
-  assert.equal(writing.rows[2].start.form.learnings, 'calibrate the rig')
+  // PIR-132: the paragraphs of each row — split from its review into Learnings, Struggles and Additional Remarks.
+  assert.deepEqual(writing.rows.map((row) => row.values.texts), [
+    { learnings: 'Calibrate first', struggles: 'Parts late', remarks: '' },
+    { learnings: 'Ben’s learning', struggles: 'Parts late', remarks: '' },
+    { learnings: 'calibrate the rig', struggles: 'parts late', remarks: '' },
+    { learnings: '', struggles: '', remarks: '' },
+  ])
+  assert.deepEqual(writing.rows.map((row) => row.values.none), [[], [], [], []])
   assert.match(writing.rows[2].values.moveReason, /shifted to PI\.27\.1/)
   assert.equal(writing.rows[3].values.choices.review, '', 'the advice has no default')
-  assert.deepEqual(writing.shared.modes, { learnings: 'own', struggles: 'own', remarks: 'own' })
-  // Nobody has a review: the shared text goes to all.
-  assert.deepEqual(grid({ 204: read([]), 205: read([]) }).shared.modes, { learnings: 'shared', struggles: 'shared', remarks: 'shared' })
+  assert.equal('shared' in writing, false, 'no shared paragraphs (PIR-130)')
   // A lead showing another person's Features: never mine — the row starts from the latest review and posts a new one.
   const lead = grid({ 201: read([headed(61, mineValues)]) }, true)
   assert.equal(lead.rows[0].start.from, 'other')
   assert.equal(lead.targets[0].replace, undefined)
+  assert.equal(lead.rows[0].values.texts.learnings, 'Calibrate first')
 })
 
-test('PIR-82, PIR-83: a row’s review — its own paragraphs (Keep each Feature’s own) or the shared text (Use the shared text; a row without its own always), its own Move, Reason and advice (TC-PIR-82)', () => {
+// PIR-131, PIR-132: a review with "None" (one field, or both as the combined PIR-27 tick box wrote it) starts ticked.
+test('PIR-131, PIR-132: a row preloads “No Learnings” / “No Struggles” from a review whose text is exactly None (also the combined PIR-27 wording) and posts None for each ticked field (TC-PIR-141, TC-PIR-142)', () => {
+  const writing = grid({
+    201: read([headed(61, { ...mineValues, learnings: 'None', struggles: 'None' })]),
+    202: read([headed(62, { ...mineValues, struggles: 'None' })]),
+    203: read([headed(63, { ...mineValues, learnings: 'None so far' })]),
+  })
+  const [both, one, almost] = writing.rows
+  assert.deepEqual(both.values.none, ['learnings', 'struggles'])
+  assert.deepEqual([both.values.texts.learnings, both.values.texts.struggles], ['', ''], 'unticked: empty')
+  assert.deepEqual(one.values.none, ['struggles'])
+  assert.equal(one.values.texts.learnings, 'Calibrate first')
+  assert.deepEqual(almost.values.none, [], 'only exactly “None”')
+  assert.equal(rowResultOf(both, setup).kind, 'unchanged', 'untouched: the same comment')
+  assert.equal(rowResultOf(one, setup).kind, 'unchanged')
+  // Ticked: that field posts None, the other keeps its text; unticked: the typed text again.
+  const ticked = { ...almost, values: withRowNone(almost.values, 'struggles', true) }
+  const form = composeRow(ticked, setup)
+  assert.deepEqual([form.learnings, form.struggles], ['None so far', 'None'])
+  assert.match(buildReviewComment(form, setup), /<li>Struggles of PI 26\.4:<ul><li>None<\/li><\/ul><\/li>/)
+  assert.equal(rowResultOf(ticked, setup).kind, 'replace')
+  assert.deepEqual(rowResultOf(ticked, setup).problems, [])
+  assert.equal(composeRow({ ...ticked, values: withRowNone(ticked.values, 'struggles', false) }, setup).struggles, 'Parts late')
+  assert.equal(rowTextOf(ticked.values, 'struggles'), 'None')
+  // A required paragraph left empty is a problem of that row; "No …" ticked is not.
+  const empty = { ...almost, values: withRowText(almost.values, 'learnings', '') }
+  assert.match(rowResultOf(empty, setup).problems.join(' '), /Enter the Learnings/)
+  assert.deepEqual(rowResultOf({ ...empty, values: withRowNone(empty.values, 'learnings', true) }, setup).problems, [])
+})
+
+test('PIR-82, PIR-130: a row’s review — its own paragraphs, its own Move, Reason and advice (TC-PIR-82, TC-PIR-140)', () => {
   const writing = grid({ 201: read([headed(61, mineValues)]), 204: read([]) })
-  const shared = { ...writing.shared, form: { ...writing.shared.form, learnings: 'Shared learning', struggles: 'Shared struggle', remarks: 'Shared remark' } }
   const [mine, none] = writing.rows
-  const own = composeRow(mine, shared, setup)
-  assert.equal(own.learnings, 'Calibrate first', 'kept its own')
-  assert.equal(own.remarks, 'Shared remark', 'its own is empty: the shared text')
-  assert.equal(composeRow(none, shared, setup).learnings, 'Shared learning')
-  const all = { ...shared, modes: { ...shared.modes, learnings: 'shared' } }
-  assert.equal(composeRow(mine, all, setup).learnings, 'Shared learning')
-  assert.equal(composeRow(mine, all, setup).struggles, 'Parts late', 'Struggles still its own')
-  const yes = composeRow({ ...none, values: { ...none.values, move: 'Yes', moveReason: 'Audit left', choices: { review: 'Offline Review' } } }, shared, setup)
+  const own = composeRow(mine, setup)
+  assert.deepEqual([own.learnings, own.struggles, own.remarks], ['Calibrate first', 'Parts late', ''], 'its own, preloaded')
+  const typed = { ...none, values: withRowText(withRowText(withRowText(none.values, 'learnings', 'Book the rig'), 'struggles', 'Vendor late'), 'remarks', 'Ask QA') }
+  const yes = composeRow({ ...typed, values: { ...typed.values, move: 'Yes', moveReason: 'Audit left', choices: { review: 'Offline Review' } } }, setup)
+  assert.deepEqual([yes.learnings, yes.struggles, yes.remarks], ['Book the rig', 'Vendor late', 'Ask QA'])
   assert.deepEqual([yes.move, yes.movePi, yes.moveReason, yes.mode, yes.reviewedPi], ['Yes', 'PI 27.1', 'Audit left', 'Offline Review', 'PI 26.4'])
   assert.match(buildReviewComment(yes, setup), /^<p>Feature Review for PI 26\.4<\/p>.*shifted to PI 27\.1 : Yes<ul><li>Audit left<\/li><\/ul>/)
+  assert.match(buildReviewComment(yes, setup), /Additional Remarks:?<ul><li>Ask QA<\/li><\/ul>/)
+  assert.equal(composeRow(mine, setup, 'PI 26.4').reviewedPi, 'PI 26.4', 'headed for the shared reviewed PI')
+  // The paragraph columns: the form setup's paragraphs, in its order (a paragraph added in the setup too).
+  assert.deepEqual(rowTextFieldsOf(setup).map((field) => field.id), ['learnings', 'struggles', 'remarks'])
+})
+
+// PIR-133: Apply to all… of a paragraph column — every row gets the text (or the "No …" tick); the rows that have text
+// already are named first.
+test('PIR-133: Apply to all… for a paragraph — the rows with text are named first; the text or the “No …” tick goes to every row (TC-PIR-143)', () => {
+  const writing = grid({ 201: read([headed(61, mineValues)]), 202: read([headed(62, { ...mineValues, struggles: 'None' })]), 204: read([]) })
+  assert.deepEqual(rowsWithText(writing.rows, 'learnings').map((row) => row.target.item.id), [201, 202])
+  assert.deepEqual(rowsWithText(writing.rows, 'struggles').map((row) => row.target.item.id), [201, 202], 'a ticked “No …” counts as text')
+  assert.deepEqual(rowsWithText(writing.rows, 'remarks'), [], 'nobody has Remarks: no question')
+  const applied = applyTextToAll(writing.rows, 'learnings', { text: 'Book the rig early' })
+  assert.deepEqual(applied.map((row) => row.values.texts.learnings), ['Book the rig early', 'Book the rig early', 'Book the rig early'])
+  assert.deepEqual(applied.map((row) => row.values.texts.struggles), ['Parts late', '', ''], 'the other columns stay')
+  const none = applyTextToAll(writing.rows, 'struggles', { text: '', none: true })
+  assert.deepEqual(none.map((row) => row.values.none), [['struggles'], ['struggles'], ['struggles']])
+  assert.equal(none[0].values.texts.struggles, 'Parts late', 'what was typed is kept for unticking')
+  const cleared = applyTextToAll(none, 'struggles', { text: 'Vendor late' })
+  assert.deepEqual(cleared.map((row) => [row.values.none, row.values.texts.struggles]), [[[], 'Vendor late'], [[], 'Vendor late'], [[], 'Vendor late']], 'a text unticks')
+  // The results with the per-row texts: mine changed → Replace, a new one → Post.
+  assert.deepEqual(applied.map((row) => rowResultOf(row, setup).kind), ['replace', 'replace', 'post'])
 })
 
 test('PIR-82: per row, the Reason is optional with Yes (as the single form) but Moves to is checked; No needs none and its reason is not posted (TC-PIR-82)', () => {
@@ -238,17 +293,19 @@ test('PIR-84: the preview of each row — Replace (my review changed), Unchanged
     203: read([{ id: 63, text: 'Struggles: parts late\nLearnings: calibrate first\nMoving to next PI: No', date: '2026-11-19T09:00:00Z', author: 'Rita Gomez', authorEmail: 'rita.gomez@example.com' }]),
     204: read([]),
   })
-  const shared = { ...writing.shared, form: { ...writing.shared.form, learnings: 'L', struggles: 'S' } }
   const [untouched, changed, old, none] = writing.rows
-  assert.equal(rowResultOf(untouched, shared, setup).kind, 'unchanged')
-  assert.deepEqual(rowResultOf(untouched, shared, setup).problems, [])
+  assert.equal(rowResultOf(untouched, setup).kind, 'unchanged')
+  assert.deepEqual(rowResultOf(untouched, setup).problems, [])
   const edited = { ...changed, values: { ...changed.values, move: 'Yes', moveReason: 'Vendor' } }
-  assert.equal(rowResultOf(edited, shared, setup).kind, 'replace')
-  assert.equal(rowResultOf(old, shared, setup).kind, 'post')
+  assert.equal(rowResultOf(edited, setup).kind, 'replace')
+  // PIR-130: a paragraph changed in the row → Replace; the old-format row preloaded from it → Post (its comment stays).
+  assert.equal(rowResultOf({ ...changed, values: withRowText(changed.values, 'remarks', 'Ask QA') }, setup).kind, 'replace')
+  assert.equal(old.values.texts.learnings, 'calibrate first')
+  assert.equal(rowResultOf(old, setup).kind, 'post')
   assert.match(oldFormatStays, /^New \(old-format comment stays — use Convert… to replace it\)$/)
-  assert.equal(rowResultOf(none, shared, setup).kind, 'post')
-  assert.match(rowResultOf(none, shared, setup).problems.join(' '), /Review meeting/, 'the advice is still to choose')
-  const blocked = rowResultOf(changed, shared, setup, 'Read only while viewing as Ben Okafor.')
+  assert.equal(rowResultOf(none, setup).kind, 'post')
+  assert.match(rowResultOf(none, setup).problems.join(' '), /Review meeting/, 'the advice is still to choose')
+  const blocked = rowResultOf(changed, setup, 'Read only while viewing as Ben Okafor.')
   assert.deepEqual([blocked.kind, blocked.reason, blocked.problems], ['blocked', 'Read only while viewing as Ben Okafor.', []])
   // Unchanged compares the comment as Azure DevOps holds it, read as plain text (spaces and line breaks aside).
   assert.equal(sameReviewText(buildReviewComment({ ...form }, setup), commentText(buildReviewComment({ ...form }, setup)).replace(/\n/g, '\n\n  ')), true)
@@ -278,4 +335,20 @@ test('PIR-80: my review of the PI in a Discussion — headed for it in either la
   assert.equal(ownReviewIn({ state: 'error', error: 'x' }, 'Q\\PI 26.4', rita), undefined)
   assert.equal(ownReviewIn(undefined, 'Q\\PI 26.4', rita), undefined)
   assert.equal(ownReviewIn(read([headed]), 'Q\\PI 26.4', rita, undefined, true), undefined)
+})
+
+// PIR-134 (product owner, 29 Nov 2026): the actions of My PI Review by the number ticked — 0 or 1: the row actions, no
+// Update review for…; 2 or more: no row actions, "Update review for {n}…" in the Actions heading; the bar only counts.
+test('PIR-134: My PI Review actions for 0, 1 and 2+ ticked — row actions or the one Update review for n… in the Actions heading (TC-PIR-144)', async () => {
+  assert.deepEqual([0, 1, 2, 5].map((count) => bulkActionsOf(count)), [{ rowActions: true, update: false }, { rowActions: true, update: false }, { rowActions: false, update: true }, { rowActions: false, update: true }])
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/pages/MyPiReviewPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /heading: updateButton/, 'the button is the Actions heading')
+  assert.match(page, /if \(!actions\.rowActions\) return null/, 'no row actions with 2 or more ticked')
+  const bar = page.slice(page.indexOf('className="bulk-bar"'), page.indexOf('</div>}', page.indexOf('className="bulk-bar"')))
+  assert.doesNotMatch(bar, /Update review for/, 'the bar keeps only “n selected · Clear selection”')
+  assert.match(bar, /Clear selection/)
+  const dialog = readFileSync(new URL('../src/pages/BulkReviewDialog.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(dialog, /Starts from|For all Features|Use the shared text|Keep each Feature/, 'PIR-130: no Starts from, no shared paragraphs')
+  assert.doesNotMatch(dialog, /window\.confirm/, 'Apply to all… asks in a Modal')
 })

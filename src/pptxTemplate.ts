@@ -34,8 +34,8 @@ export interface PulseFill {
 
 // ---- XML helpers (only what the slides need) ----
 // Characters XML 1.0 does not allow (control characters other than tab and line breaks) are dropped.
-const escapeXml = (text: string) => [...text].filter((char) => char.charCodeAt(0) >= 32 || char === '\t' || char === '\n' || char === '\r').join('').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
-const unescapeXml = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, code: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[code]!)
+export const escapeXml = (text: string) => [...text].filter((char) => char.charCodeAt(0) >= 32 || char === '\t' || char === '\n' || char === '\r').join('').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
+export const unescapeXml = (text: string) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, code: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[code]!)
 interface Shape { start: number; end: number; xml: string; x: number; y: number; cx: number; cy: number; text: string; paragraphs: string[] }
 function shapesOf(slide: string): Shape[] {
   const list: Shape[] = []
@@ -57,14 +57,14 @@ function bodyBelow(shapes: Shape[], label: Shape, labels: string[]) {
     && shape.x >= label.x - 50_000 && shape.x <= label.x + Math.max(label.cx, 200_000) && !labels.some((name) => norm(shape.text) === norm(name)))
     .sort((a, b) => a.y - b.y)[0]
 }
-const pPrOf = (paragraph: string) => /<a:pPr\b[^>]*\/>|<a:pPr\b[\s\S]*?<\/a:pPr>/.exec(paragraph)?.[0] ?? ''
-const rPrOf = (paragraph: string) => /<a:rPr\b[^>]*\/>|<a:rPr\b[\s\S]*?<\/a:rPr>/.exec(paragraph)?.[0] ?? (/<a:endParaRPr\b[^>]*\/>|<a:endParaRPr\b[\s\S]*?<\/a:endParaRPr>/.exec(paragraph)?.[0] ?? '<a:rPr lang="en-US"/>').replace(/a:endParaRPr/g, 'a:rPr')
-const endOf = (paragraph: string) => /<a:endParaRPr\b[^>]*\/>|<a:endParaRPr\b[\s\S]*?<\/a:endParaRPr>/.exec(paragraph)?.[0] ?? ''
+export const pPrOf = (paragraph: string) => /<a:pPr\b[^>]*\/>|<a:pPr\b[\s\S]*?<\/a:pPr>/.exec(paragraph)?.[0] ?? ''
+export const rPrOf = (paragraph: string) => /<a:rPr\b[^>]*\/>|<a:rPr\b[\s\S]*?<\/a:rPr>/.exec(paragraph)?.[0] ?? (/<a:endParaRPr\b[^>]*\/>|<a:endParaRPr\b[\s\S]*?<\/a:endParaRPr>/.exec(paragraph)?.[0] ?? '<a:rPr lang="en-US"/>').replace(/a:endParaRPr/g, 'a:rPr')
+export const endOf = (paragraph: string) => /<a:endParaRPr\b[^>]*\/>|<a:endParaRPr\b[\s\S]*?<\/a:endParaRPr>/.exec(paragraph)?.[0] ?? ''
 // A paragraph like the pattern (its bullet / numbering, spacing and run formatting) with new text.
 function paragraphLike(pattern: string, line: string, rPr = rPrOf(pattern)) {
   return line ? `<a:p>${pPrOf(pattern)}<a:r>${rPr.replace(/\s*dirty="\d"/, '')}<a:t>${escapeXml(line)}</a:t></a:r></a:p>` : `<a:p>${pPrOf(pattern)}${endOf(pattern) || rPr.replace(/a:rPr/g, 'a:endParaRPr')}</a:p>`
 }
-const sizeOf = (xml: string) => Number(/<a:rPr\b[^>]*\bsz="(\d+)"/.exec(xml)?.[1] ?? /\bsz="(\d+)"/.exec(xml)?.[1] ?? 1000)
+export const sizeOf = (xml: string) => Number(/<a:rPr\b[^>]*\bsz="(\d+)"/.exec(xml)?.[1] ?? /\bsz="(\d+)"/.exec(xml)?.[1] ?? 1000)
 // Shrink on overflow: the scale PowerPoint would use for this text (estimated from the box size, the font size and the
 // text length), so the slide opens with all text inside the box.
 export function fitScale(lines: string[], cx: number, cy: number, sz: number) {
@@ -73,7 +73,7 @@ export function fitScale(lines: string[], cx: number, cy: number, sz: number) {
   for (let scale = 1; scale >= 0.3; scale -= 0.025) if (rows(scale) * size * scale * 1.2 <= height) return Math.round(scale * 1000) / 1000
   return 0.3
 }
-function withAutofit(shapeXml: string, scale: number) {
+export function withAutofit(shapeXml: string, scale: number) {
   const fit = scale < 1 ? `<a:normAutofit fontScale="${Math.round(scale * 100_000)}" lnSpcReduction="${scale < 0.8 ? 20000 : 10000}"/>` : '<a:normAutofit/>'
   return shapeXml.replace(/<a:bodyPr([^>]*)\/>/, `<a:bodyPr$1>${fit}</a:bodyPr>`).replace(/(<a:bodyPr[^>]*>)([\s\S]*?)(<\/a:bodyPr>)/, (_, open: string, inner: string, close: string) => `${open}${inner.replace(/<a:(?:noAutofit|spAutoFit)\/>|<a:normAutofit[^>]*\/>/g, '')}${fit}${close}`)
 }
@@ -187,7 +187,7 @@ export function fillTwoByTwoSlide(slide: string, fill: PulseFill['twoByTwo']): {
 }
 
 // ---- The file ----
-async function slidesOf(files: Map<string, Uint8Array>) {
+export async function slidesOf(files: Map<string, Uint8Array>) {
   const decoder = new TextDecoder()
   const presentation = decoder.decode(files.get('ppt/presentation.xml') ?? new Uint8Array())
   const rels = decoder.decode(files.get('ppt/_rels/presentation.xml.rels') ?? new Uint8Array())

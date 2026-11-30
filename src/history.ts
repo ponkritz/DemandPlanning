@@ -53,7 +53,8 @@ const columns = {
   month: /^month\s*\(date\)$/i,
   monthText: /^month$/i,
   epic: /^epic\s*(no|nr|id|number)\.?$/i,
-  feature: /^feature\s*(id|no|nr|number)\.?$/i,
+  // HIS-10, PIR-157: "Feature" alone also names the Feature column (Feature ID, Feature No, …).
+  feature: /^feature(\s*(id|no|nr|number)\.?)?$/i,
   stream: /^stream/i,
   activity: /^(project\s*\/\s*release title|activity|title|topic explanation)$/i,
   type: /^(service\s*\/\s*project\s*\/\s*release|type)$/i,

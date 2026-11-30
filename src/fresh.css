@@ -1254,6 +1254,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-review-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .pir-review-fields{display:grid;gap:12px;min-width:0}.pir-review-fields>label,.pir-review-fields fieldset>label{display:grid}.pir-review-fields .segmented{justify-self:start}.pir-review-fields .segmented label{display:flex}.pir-review-fields small{font-size:11px;color:var(--muted)}.pir-review-fields textarea{width:100%;resize:vertical}
 .pir-review-fields fieldset{display:grid;gap:8px}.pir-review-fields legend{font-size:12px;font-weight:600;margin-bottom:6px;color:var(--text)}
+.pir-review-paragraph{display:grid;gap:6px}.pir-review-paragraph>label:not(.checkbox-label){display:grid}
 .pir-review-preview{display:grid;gap:6px;min-width:0;position:sticky;top:0}.pir-review-preview h3,.close-review h3{margin:0;font-size:14px;color:var(--heading)}
 .pir-review-preview pre{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:min(460px,55vh);overflow:auto}
 .pir-review-comment{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:13px;overflow-wrap:anywhere;max-height:min(460px,55vh);overflow:auto}.pir-review-comment ul,.pir-review-comment ol{margin:0;padding-left:22px}.pir-review-comment>ul{list-style:disc}.pir-review-comment li ul{list-style:circle}.pir-review-comment p{margin:8px 0 0;color:var(--muted)}.pir-review-none{display:grid;gap:2px}
@@ -1365,12 +1366,10 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 /* PIR-82…PIR-84: the per-Feature grid of the bulk review — the shared paragraphs in two columns on a wide screen, the
    grid scrolling sideways in its box when it is wider (its first two columns kept narrow), the row "All Features" with
    Apply to all / Fill down, the active row marked (its Preview below), the Result pill with its detail. */
-.pir-bulk-shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px 16px;align-items:start}.pir-bulk-shared h3{grid-column:1/-1;margin:0;font-size:14px;color:var(--heading)}.pir-bulk-shared>.checkbox-label{grid-column:1/-1}
-.pir-bulk-shared-field{display:grid;gap:6px}.pir-bulk-shared-field textarea{width:100%}
-.pir-bulk-grid{overflow-x:auto}.pir-bulk-grid table{min-width:960px}.pir-bulk-grid td{vertical-align:top}.pir-bulk-grid td:nth-child(2){min-width:160px;overflow-wrap:anywhere}
-.pir-bulk-grid select,.pir-bulk-grid input{min-width:7.5em;width:100%}.pir-bulk-grid select{min-width:10em}.pir-bulk-scroll>small.pir-next-pi{display:block}.pir-bulk-grid textarea{min-width:14em;width:100%}
+.pir-bulk-grid{overflow-x:auto}.pir-bulk-grid table{min-width:1500px}.pir-bulk-grid td{vertical-align:top}.pir-bulk-grid td:nth-child(2){min-width:160px;overflow-wrap:anywhere}
+.pir-bulk-grid select,.pir-bulk-grid input:not([type="checkbox"]){min-width:7.5em;width:100%}.pir-bulk-grid select{min-width:10em}.pir-bulk-scroll>small.pir-next-pi{display:block}.pir-bulk-grid textarea{min-width:14em;width:100%}
 .pir-bulk-all th,.pir-bulk-all td{background:var(--surface-2);font-weight:400;vertical-align:top}.pir-bulk-all th small{display:block;font-weight:400}
-.pir-bulk-all-cell{display:grid;gap:4px}.pir-bulk-all-cell .button-row{gap:6px;flex-wrap:wrap}
+.pir-bulk-all-cell,.pir-bulk-text-cell{display:grid;gap:4px}.pir-bulk-text-cell textarea{min-width:16em}.pir-bulk-grid .checkbox-label{display:flex;align-items:center;gap:6px;white-space:nowrap}.pir-bulk-grid textarea:disabled{color:var(--muted)}.pir-bulk-all-cell .button-row{gap:6px;flex-wrap:wrap}
 .pir-bulk-grid tbody tr.pir-bulk-active td{background:var(--surface-2)}.pir-bulk-grid tbody tr.pir-bulk-active td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .pir-bulk-result{min-width:180px}.pir-bulk-result small{display:block;margin-top:4px}.pir-bulk-result .danger-text{color:var(--danger-text)}.pir-bulk-grid textarea[aria-invalid="true"]{border-color:var(--danger-line)}
 .pir-bulk-preview{position:static;max-width:760px}

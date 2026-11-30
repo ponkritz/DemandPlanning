@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildReviewComment, emptyReviewForm, escapeHtml, formSetupProblems, myReviewOf, noneChoice, otherPiHint, paragraphItems, prefilledOtherPi, reviewCountOf, reviewPeriodOf, withNoTexts, nextPi, nextPiOf, pisPerYear, otherPersonBlock, personOf, piDates, piText, postReview, readBackReview, reviewFormFrom, reviewFormProblems, reviewPageBlock, reviewPostBlock, reviewSummary, piPeriods, leftOutNote } from '../src/piReviewPost.ts'
+import { buildReviewComment, emptyReviewForm, escapeHtml, formSetupProblems, myReviewOf, isNoneTicked, noneChoiceOf, noneChoices, otherPiHint, withNoText, withNoneFromTexts, paragraphItems, prefilledOtherPi, reviewCountOf, reviewPeriodOf, withNoTexts, nextPi, nextPiOf, pisPerYear, otherPersonBlock, personOf, piDates, piText, postReview, readBackReview, reviewFormFrom, reviewFormProblems, reviewPageBlock, reviewPostBlock, reviewSummary, piPeriods, leftOutNote } from '../src/piReviewPost.ts'
 import { reviewModeOf, reviewSplit, splitReviewComment, reviewFooter } from '../src/piReview.ts'
 import { piPathOf } from '../src/myWork.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
@@ -386,32 +386,54 @@ test('PIR-26, PIR-49: Review… keeps the latest review as the prefill and says 
   assert.equal(reviewFormFrom(reviewSplit(commentText(buildReviewComment({ ...form, reviewedPi: 'PI 26.4' }))), 'PI 26.5').struggles, 'Vendor late')
 })
 
-// PIR-27: "No learnings or struggles".
-test('PIR-27: “No learnings or struggles” sets both to None (written under both headings, read back as None), untick restores what was typed; one field removed or both (TC-PIR-28)', () => {
+// PIR-27, PIR-131: "No Learnings" and "No Struggles" — one tick box per field.
+test('PIR-131: “No Learnings” and “No Struggles” — each sets its own field to None (written under its heading, read back as None), untick restores what was typed; one field removed or both (TC-PIR-28, TC-PIR-141)', () => {
   const builtIn = builtInFormSetup()
-  assert.deepEqual(noneChoice(builtIn), { label: 'No learnings or struggles', help: 'Sets Learnings and Struggles to “None”.', fields: ['learnings', 'struggles'] })
-  const typed = { ...form, learnings: 'half a thought', struggles: '', reviewedPi: 'PI 27.1' }
-  const ticked = withNoTexts(typed, builtIn, true)
+  assert.deepEqual(noneChoices(builtIn), [{ field: 'learnings', label: 'No Learnings', help: 'Sets Learnings to “None”.' }, { field: 'struggles', label: 'No Struggles', help: 'Sets Struggles to “None”.' }])
+  assert.equal(noneChoiceOf(builtIn, 'remarks'), undefined, 'no tick box for Additional Remarks')
+  const typed = { ...form, learnings: 'half a thought', struggles: 'Vendor late', reviewedPi: 'PI 27.1' }
+  // One of the two: only that field is None; the other keeps its text.
+  const learningsOnly = withNoText(typed, builtIn, 'learnings', true)
+  assert.deepEqual([learningsOnly.learnings, learningsOnly.struggles], ['None', 'Vendor late'])
+  assert.deepEqual([isNoneTicked(learningsOnly, 'learnings'), isNoneTicked(learningsOnly, 'struggles')], [true, false])
+  assert.match(buildReviewComment(learningsOnly), /<li>Learnings of PI 27\.1:<ul><li>None<\/li><\/ul><\/li><li>Struggles of PI 27\.1:<ul><li>Vendor late<\/li><\/ul><\/li>/)
+  assert.deepEqual(reviewFormProblems(learningsOnly), [], 'passes the form checks and the read-back check')
+  const ticked = withNoText(learningsOnly, builtIn, 'struggles', true)
   assert.deepEqual([ticked.learnings, ticked.struggles], ['None', 'None'])
   assert.match(buildReviewComment(ticked), /^<p>Feature Review for PI 27\.1<\/p><ul><li>Learnings of PI 27\.1:<ul><li>None<\/li><\/ul><\/li><li>Struggles of PI 27\.1:<ul><li>None<\/li><\/ul><\/li>/, 'the “◦ None” nested bullets')
   const back = readBackReview(buildReviewComment(ticked))
   assert.deepEqual([back.learnings, back.struggles], ['None', 'None'], 'read back as None, shown as None')
-  assert.deepEqual(reviewFormProblems(ticked), [], 'passes the form checks and the read-back check')
-  assert.deepEqual(withNoTexts(withNoTexts(ticked, builtIn, true), builtIn, false), typed, 'unticking restores what was typed (ticking twice changes nothing)')
-  // One removed: only the other, said in the label; both removed: no tick box.
+  assert.deepEqual(reviewFormProblems(ticked), [])
+  assert.deepEqual(withNoText(withNoText(ticked, builtIn, 'struggles', false), builtIn, 'learnings', false), typed, 'unticking restores what was typed')
+  assert.equal(withNoText(ticked, builtIn, 'learnings', true), ticked, 'ticking twice changes nothing')
+  assert.deepEqual(withNoTexts(withNoTexts(typed, builtIn, true), builtIn, false), typed, 'both at once (the setup check)')
+  // One removed: only the other has a tick box; both removed: none.
   const noStruggles = builtInFormSetup(); noStruggles.fields = noStruggles.fields.filter((field) => field.id !== 'struggles')
-  assert.equal(noneChoice(noStruggles).label, 'No learnings (sets only Learnings: Struggles is not in this form)')
-  const one = withNoTexts(typed, noStruggles, true)
-  assert.deepEqual([one.learnings, one.struggles], ['None', ''])
+  assert.deepEqual(noneChoices(noStruggles).map((choice) => choice.label), ['No Learnings'])
+  assert.equal(withNoText(typed, noStruggles, 'struggles', true), typed, 'no Struggles in the form: nothing changes')
   assert.deepEqual(formSetupProblems(noStruggles), [])
   const noLearnings = builtInFormSetup(); noLearnings.fields = noLearnings.fields.filter((field) => field.id !== 'learnings')
-  assert.equal(noneChoice(noLearnings).label, 'No struggles (sets only Struggles: Learnings is not in this form)')
+  assert.deepEqual(noneChoices(noLearnings).map((choice) => choice.label), ['No Struggles'])
   const neither = builtInFormSetup(); neither.fields = neither.fields.filter((field) => field.id !== 'learnings' && field.id !== 'struggles')
-  assert.equal(noneChoice(neither), null)
+  assert.deepEqual(noneChoices(neither), [])
   assert.equal(withNoTexts(typed, neither, true), typed)
-  // Relabelled: the label follows ("Lessons" → "No lessons or struggles").
+  // Relabelled: the label follows ("Lessons" → "No Lessons").
   const relabelled = builtInFormSetup(); relabelled.fields[0].label = 'Lessons'
-  assert.equal(noneChoice(relabelled).label, 'No lessons or struggles')
+  assert.equal(noneChoices(relabelled)[0].label, 'No Lessons')
   // A comment written by hand with "None" reads None too.
   assert.equal(splitReviewComment('Learnings:\nNone\nStruggles : None').struggles, 'None')
+})
+
+// PIR-131, PIR-132: a review read back with "None" starts with that tick box ticked — also one written with the combined
+// "No learnings or struggles" of PIR-27 (both None); unticking then gives an empty text.
+test('PIR-131: a review with None in Learnings or Struggles (also the combined PIR-27 wording) prefills its “No …” tick box (TC-PIR-141)', () => {
+  const builtIn = builtInFormSetup()
+  const combined = reviewFormFrom(reviewSplit(commentText(buildReviewComment(withNoTexts({ ...form, reviewedPi: 'PI 26.4' }, builtIn, true)))), 'PI 26.5')
+  assert.deepEqual([combined.learnings, combined.struggles, isNoneTicked(combined, 'learnings'), isNoneTicked(combined, 'struggles')], ['None', 'None', true, true])
+  assert.deepEqual(withNoText(combined, builtIn, 'learnings', false).learnings, '', 'unticked: empty')
+  const one = reviewFormFrom(reviewSplit(commentText(buildReviewComment({ ...form, learnings: 'Calibrate first', struggles: 'None', reviewedPi: 'PI 26.4' }))), 'PI 26.5')
+  assert.deepEqual([isNoneTicked(one, 'learnings'), isNoneTicked(one, 'struggles'), one.learnings], [false, true, 'Calibrate first'])
+  const almost = reviewFormFrom(reviewSplit(commentText(buildReviewComment({ ...form, learnings: 'None so far', reviewedPi: 'PI 26.4' }))), 'PI 26.5')
+  assert.equal(isNoneTicked(almost, 'learnings'), false, 'only exactly “None”')
+  assert.deepEqual(withNoneFromTexts({ ...form, struggles: ' None ' }, builtIn).noTexts, { struggles: '' })
 })

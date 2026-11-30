@@ -284,7 +284,8 @@ const partOf = (title: string, at: number, of: number) => of > 1 ? `${title} (${
 export function flowSlides(kind: SlideKind, eyebrow: string, title: string, blocks: readonly Block[]): Slide[] {
   const room = bodyRoom(titleLines(`${title} (88 of 88)`))
   const pages = flow(blocks, room)
-  return pages.map((pieces, at) => ({ kind, eyebrow, title: partOf(title, at, pages.length), body: pieces.map((piece) => piece.html).join('\n') }))
+  // PIR-112: the pieces with their heights too, so the PowerPoint deck places each block where the HTML slide has it.
+  return pages.map((pieces, at) => ({ kind, eyebrow, title: partOf(title, at, pages.length), body: pieces.map((piece) => piece.html).join('\n'), parts: pieces.map((piece) => ({ html: piece.html, height: piece.height })) }))
 }
 
 // The column widths used by tables (class "wN": N % of the width).

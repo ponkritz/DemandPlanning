@@ -1,3 +1,4 @@
+import type { HistoryFile } from '../history'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
@@ -79,7 +80,9 @@ const keywordNote = 'Suggested texts are a guess: check them against the whole C
 const Suggested = ({ text }: { text: string }) => <span className="pir-clip pir-suggested"><span className="pir-suggested-mark">(suggested)</span> {oneLine(text)}</span>
 
 // PIR-35: self — who I am (my work email, else my name: My PI Review's "me"), for reading my own Features' Discussions.
-export function PiReviewPage({ azure, store, self, git }: { azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit }) {
+// PIR-150: history — the imported Historical hours, read only by the meeting build (the page's Features and reviews are
+// Azure DevOps only, HIS-05).
+export function PiReviewPage({ azure, store, self, git, history }: { azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null }) {
   const { config, pat, items, isSample } = azure
   const poster = useReviewViewer()
   // PIR-19, PIR-20: the form setup in use — its headings split the comments, its added fields are columns of their own.
@@ -236,7 +239,7 @@ export function PiReviewPage({ azure, store, self, git }: { azure: AzureWorkspac
   // PIR-51…PIR-57: the data of the executive slides (all fetched items, the iterations, capacity, Release Details, Epic setup).
   const epicFile = useEpicSetupFile()
   const capacity = capacityContext(store.state)
-  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '' }
+  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '' }
   const meeting = usePiMeeting({ pi, rows, setup, start, inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context })
   const notice = !iterations.done ? null : fallback.why === 'overlap' || ((fallback.why === 'fallback' || fallback.why === 'none') && !remembered) ? fallback.note : ''
 

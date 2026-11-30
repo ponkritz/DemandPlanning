@@ -42,6 +42,10 @@ const master = `${header}<p:sldMaster ${NS}>${emptyTree}<p:clrMap bg1="lt1" tx1=
 const layout = `${header}<p:sldLayout ${NS} type="blank" preserve="1">${emptyTree}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`
 const rels = (entries: [string, string, string][]) => `${header}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${entries.map(([id, type, target]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`).join('')}</Relationships>`
 
+// The plain package parts (namespaces, theme, master, blank layout, relationships), shared with the PI Review Meeting's
+// built-in PowerPoint layout (piMeetingPptx.ts, PIR-112).
+export const pptxParts = { NS, header, theme, master, layout, rels, W, H }
+
 export function writePptx(slides: PptxSlide[]): Uint8Array {
   const list = slides.length ? slides : [{ title: 'Empty', columns: 1, rows: 1, boxes: [] }]
   const files: [string, string][] = [
