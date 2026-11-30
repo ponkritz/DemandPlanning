@@ -45,7 +45,7 @@ async function exercise(page, nativeDownload) {
   })
   await configure(page)
   await navigate(page, 'Documentation')
-  await page.getByRole('tab', { name: 'Tool Validation Package', exact: true }).click()
+  await page.getByRole('button', { name: 'Tool Validation Package', exact: true }).click()
   await page.getByRole('button', { name: 'Load documents', exact: true }).click()
   await page.getByRole('button', { name: 'Download Example.docx', exact: true }).waitFor()
   assert.match(await page.locator('.content').innerText(), /Blank templates/)
@@ -77,7 +77,7 @@ test('TC-DOC-05: Web shows configuration guidance then downloads private origina
   const { page, context, errors } = await openPage(app)
   try {
     await navigate(page, 'Documentation')
-    await page.getByRole('tab', { name: 'Tool Validation Package', exact: true }).click()
+    await page.getByRole('button', { name: 'Tool Validation Package', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: 'Load documents', exact: true }).isDisabled(), true)
     assert.match(await page.locator('.content').innerText(), /Configure your GitHub PAT/)
     await exercise(page)

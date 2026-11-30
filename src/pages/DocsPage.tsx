@@ -4,7 +4,6 @@ import { Markdown } from '../components/Markdown'
 import { parseMarkdown, plainText } from '../markdown'
 import { mediaUrl, projectDocs } from '../docs'
 import { downloadMarkdown } from '../download'
-import { ResultTabs } from '../components/ResultTabs'
 import { ToolValidationPackage } from '../components/ToolValidationPackage'
 import type { GitStorage } from '../useGitStorage'
 
@@ -15,10 +14,9 @@ const files = projectDocs.map((doc) => doc.file)
 const initialDoc = () => { try { const saved = localStorage.getItem(docKey); return saved && files.includes(saved) ? saved : files[0] } catch { return files[0] } }
 
 export function DocsPage({ git, onConfigure }: { git: GitStorage; onConfigure: () => void }) {
-  return <Page className="docs-page">
-    <ResultTabs id="documentation" mainLabel="Project documentation" main={<ProjectDocumentation />} extra={[
-      { key: 'validation', label: 'Tool Validation Package', node: <ToolValidationPackage key={git.accessScope} git={git} onConfigure={onConfigure} /> },
-    ]} />
+  const [showPackage, setShowPackage] = useState(false)
+  return <Page className="docs-page" actions={<button type="button" className="ghost" onClick={() => setShowPackage(!showPackage)}>{showPackage ? 'Back to project documentation' : 'Tool Validation Package'}</button>}>
+    {showPackage ? <ToolValidationPackage key={git.accessScope} git={git} onConfigure={onConfigure} /> : <ProjectDocumentation />}
   </Page>
 }
 
