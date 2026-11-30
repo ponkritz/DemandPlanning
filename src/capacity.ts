@@ -40,7 +40,22 @@ export function normalizeStandardHours(value: unknown): StandardHourLine[] {
 }
 export const standardHoursTotal = (lines: StandardHourLine[] | undefined) => Math.round((lines ?? defaultStandardHours).reduce((sum, line) => sum + line.hours, 0) * 100) / 100
 export interface MonthLock { planOn?: string; actualsOn?: string; planLocked?: boolean; actualsLocked?: boolean; reason?: string; updatedAt?: string; updatedBy?: string }
-export interface CapacitySettings { planLockDay?: number; actualsLockDay?: number; monthLocks?: Record<string, MonthLock>; absenceEpicId: number; hoursPerDay: number; overloadedAt: number; availableBelow: number; npraHoursPerMonth: number; defaultJoinedOn?: string; sharedTime?: SharedTimeRule[]; standardHours?: StandardHourLine[]; oldCalcExcludedScopes?: SharedTimeScope[]; profiles?: Record<string, ResourceProfile>
+export const defaultTeamCapacityDeductions = { travel: 0, breaks: 0, meetings: 0 }
+export type TeamCapacityDeductions = typeof defaultTeamCapacityDeductions
+
+function normalizeTeamCapacityDeductions(value: unknown): TeamCapacityDeductions | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const input = value as Record<string, unknown>
+  const hours = (key: keyof TeamCapacityDeductions) => {
+    const raw = input[key]
+    const number = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : 0
+    return Number.isFinite(number) && number > 0 ? number : 0
+  }
+  const deductions = { travel: hours('travel'), breaks: hours('breaks'), meetings: hours('meetings') }
+  return deductions.travel || deductions.breaks || deductions.meetings ? deductions : undefined
+}
+
+export interface CapacitySettings { teamCapacityDeductions?: TeamCapacityDeductions; planLockDay?: number; actualsLockDay?: number; monthLocks?: Record<string, MonthLock>; absenceEpicId: number; hoursPerDay: number; overloadedAt: number; availableBelow: number; npraHoursPerMonth: number; defaultJoinedOn?: string; sharedTime?: SharedTimeRule[]; standardHours?: StandardHourLine[]; oldCalcExcludedScopes?: SharedTimeScope[]; profiles?: Record<string, ResourceProfile>
   // CAP-41/42: custom calculation profiles and the default profile's id; CAP-43: the locked figures per month.
   calculationProfiles?: CalculationProfile[]; defaultProfileId?: string; figureLocks?: Record<string, FigureLock[]>
   // CAP-52: the names of the figures per calculation profile (cards, columns, formula); undefined = the built-in names.
@@ -152,6 +167,7 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const sharedTime = normalizeSharedTime((value as { sharedTime?: unknown } | null)?.sharedTime)
   const settings = { absenceEpicId: Math.trunc(number('absenceEpicId', 1)), hoursPerDay: number('hoursPerDay', 0.25), overloadedAt: number('overloadedAt', 1), availableBelow: number('availableBelow', 0), npraHoursPerMonth: number('npraHoursPerMonth', 0), defaultJoinedOn: defaultJoinedOf((value as { defaultJoinedOn?: unknown } | null)?.defaultJoinedOn), ...(sharedTime.length ? { sharedTime } : {}) }
   const locks = normalizeLocks(value)
+  const deductions = normalizeTeamCapacityDeductions((value as Partial<CapacitySettings> | null)?.teamCapacityDeductions)
   // CAP-36: kept only once set (an empty breakup is 0 h); without one the default 32 h applies.
   const standard = (value as { standardHours?: unknown } | null)?.standardHours
   // CAP-37: the shared-time groups left out of the Old Calculation (kept only when some are).
@@ -166,7 +182,7 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const calculationProfiles = normalizeCalculationProfiles(raw.calculationProfiles)
   const defaultProfileId = typeof raw.defaultProfileId === 'string' && ['current-v4', 'old-calculation', ...calculationProfiles.map((profile) => profile.id)].includes(raw.defaultProfileId) && raw.defaultProfileId !== 'current-v4' ? raw.defaultProfileId : undefined
   const figureLocks = normalizeFigureLocks(raw.figureLocks)
-  const withLocks = { ...settings, ...locks, ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}) }
+  const withLocks = { ...settings, ...locks, ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}) }
   return withLocks.availableBelow < withLocks.overloadedAt ? withLocks : { ...withLocks, availableBelow: defaultCapacitySettings.availableBelow, overloadedAt: defaultCapacitySettings.overloadedAt }
 }
 const lockDay = (value: unknown) => { const day = Number(value); return Number.isInteger(day) && day >= 1 && day <= 28 ? day : undefined }

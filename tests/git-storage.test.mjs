@@ -93,6 +93,21 @@ test('delete: the file as it is now, one commit; a missing file is not an error'
   await assert.rejects(deleteFile(target, 't', 'x', async (_url, init = {}) => init.method === 'DELETE' ? response(403, {}) : response(200, { sha: 'cur' })), /refused to delete/)
 })
 
+test('TC-CAP-36: monthly Team Capacity deductions round-trip through the shared planning file independently of Old Calculation', () => {
+  const standardHours = [{ label: 'Standard hours', hours: 32 }]
+  const roundTrip = (teamCapacityDeductions) => parsePlanning(serializePlanning(planningData({
+    ...state, capacitySettings: { standardHours, teamCapacityDeductions },
+  }))).capacitySettings
+  const saved = roundTrip({ travel: '2.25', breaks: 4.5, meetings: 8 })
+  assert.deepEqual(saved.teamCapacityDeductions, { travel: 2.25, breaks: 4.5, meetings: 8 })
+  assert.deepEqual(saved.standardHours, standardHours)
+  assert.deepEqual(roundTrip({ travel: -1, breaks: true, meetings: 3 }).teamCapacityDeductions, { travel: 0, breaks: 0, meetings: 3 })
+  for (const deductions of [undefined, { travel: 0, breaks: 0, meetings: 0 }, { travel: 'broken', meetings: Infinity }]) {
+    assert.equal('teamCapacityDeductions' in roundTrip(deductions), false)
+    assert.deepEqual(roundTrip(deductions).standardHours, standardHours)
+  }
+})
+
 test('capacity settings, holidays and common activities travel in the Git planning file', () => {
   const capacitySettings = { absenceEpicId: 37778, hoursPerDay: 8, overloadedAt: 100, availableBelow: 80, sharedTime: [{ id: 900, kind: 'activity', scope: 'everyone', label: 'PI Planning' }, { id: 60, kind: 'holiday', scope: 'India' }] }
   const data = planningData({ ...state, capacitySettings })

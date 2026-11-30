@@ -640,6 +640,10 @@ A block's **⋯** also has Move up, Move down, Edit… and Remove…; drag its b
 
 ## Reports
 
+### Team Capacity
+
+Open **Data Insights → Team Capacity**. Choose a year, quarter or month and narrow the team by role, region or member. Use stream and Product Owner to focus on the work, and select a member to see their monthly Time Writing Tasks. The summary compares planned and actual work with available hours. For example, in a 20-weekday month, 160 full hours minus 8 holiday hours and 16 standard hours leaves 136. An 8-hour PTO plan reduces this to 128 until actual hours arrive. A recorded zero restores the 136. In **Admin → Capacity & time → Capacity**, authorized users can set the shared monthly hours for travel, breaks and meetings. Each starts at zero.
+
 ### Team overview
 
 **Data Insights → Team overview** shows the team at a glance for a period and a group of people.

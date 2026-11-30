@@ -28,8 +28,8 @@ test('page registry has unique ids, known groups and header text for every page'
   assert.equal(new Set(pages.map((page) => page.id)).size, pages.length)
   for (const page of pages) { assert.ok(pageGroups.includes(page.group) || (page.id === 'home' && page.group === 'Home'), page.id); assert.ok(page.label.trim() && page.detail.trim(), page.id) }
   assert.equal(pageMeta('overview').label, 'Team overview')
-  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['mydash', 'pulse', 'activities', 'planover', 'capactual', 'baselines', 'windchill', 'snapshots', 'admin'])
-  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['mydash', 'overview', 'pulse', 'pireview', 'kpitracker'])
+  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['mydash', 'teamcapacity', 'pulse', 'activities', 'planover', 'capactual', 'baselines', 'windchill', 'snapshots', 'admin'])
+  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['mydash', 'teamcapacity', 'overview', 'pulse', 'pireview', 'kpitracker'])
   assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.label), ['Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review', 'Backlogs'])
 })
 test('NAV-53: QMS-0025 ends My Work, Backlog Health sits before Documentation in Data & governance, I&D Board holds no page and its remembered collapsed state is forgotten (TC-NAV-53)', () => {
