@@ -12,7 +12,7 @@ import { Panel, Notice } from './ui'
 // STR-02: the custom Azure streams too (not those like DP, whose releases come from the paths only).
 const patternStreams = () => allStreams().filter((stream) => stream.source === 'azure' && stream.rule !== 'dp' && stream.rule !== 'cp').map((stream) => stream.name)
 // QV-60 mode "mine" (My settings → My naming patterns): my own patterns for IOCC, Content and Tool Validations, kept on
-// this computer; where set they are used for me instead of the shared ones.
+// this computer; where set they name the releases of my Release pages instead of the shared ones (counts: shared, SE-06).
 export function NamingPatternsPanel({ store, canManage, mode = 'shared' }: { store: PageProps['store']; canManage: boolean; mode?: 'shared' | 'mine' }) {
   const personal = mode === 'mine'
   useSyncExternalStore(subscribeMyPatterns, myPatternsVersion)
@@ -46,7 +46,7 @@ export function NamingPatternsPanel({ store, canManage, mode = 'shared' }: { sto
   return <Panel className={`connection-panel naming-patterns${personal ? ' my-naming-patterns' : ''}`} eyebrow={personal ? 'MY RELEASE NAMES' : 'RELEASE NAMES'} title={personal ? 'My naming patterns' : 'Release naming patterns'} info={<ul><li>How a release is named from a document’s Title, per stream, tried in order; the first that fits wins. A Title no pattern fits keeps the stream’s own rule.</li><li><code>*</code> is any text, <code>{'{…}'}</code> marks the release name (it may hold <code>*</code> and text), spaces match any spaces; case is ignored.</li><li>Content: <code>{'{*_RELEASE}*'}</code> — the name is the Title up to and including _RELEASE; the rest is the document. IOCC: <code>{'*Conformance Verification {*}'}</code> and <code>{'*Test Tools {*}'}</code>, each with its label as the group.</li><li>Shared with everyone in the planning data: Save to Git after applying.</li></ul>}>
     <div className="form-row">
       <label>Stream<select aria-label="Stream for naming patterns" value={stream} onChange={(event) => { setStream(event.target.value); setDraft(null) }}>{choices.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-      <span className="muted">{personal ? own ? 'Your own patterns (used for you instead of the shared ones)' : `No patterns of your own: the ${saved?.[stream] ? 'shared' : defaultNamingPatterns[stream] ? 'built-in' : ''} patterns apply${sharedRows.length ? '' : ' — none: the stream’s own rule'}` : isBuiltIn ? (defaultNamingPatterns[stream] ? 'Built-in patterns' : 'No patterns: the stream’s own rule') : 'Saved patterns'}</span>
+      <span className="muted">{personal ? own ? 'Your own patterns (they name the releases on your Release pages; every count uses the shared ones)' : `No patterns of your own: the ${saved?.[stream] ? 'shared' : defaultNamingPatterns[stream] ? 'built-in' : ''} patterns apply${sharedRows.length ? '' : ' — none: the stream’s own rule'}` : isBuiltIn ? (defaultNamingPatterns[stream] ? 'Built-in patterns' : 'No patterns: the stream’s own rule') : 'Saved patterns'}</span>
     </div>
     <div className="naming-rows">
       {rows.map((row, index) => <div key={index} className="naming-row">

@@ -1,4 +1,6 @@
-import { dataSets, defaultStreams, sameStream, type ReleaseRule, type StreamDef } from './streams.ts'
+import { connectionPresets } from './connectionPresets.ts'
+import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
+import { dataSets, defaultStreams, profileForStream, sameStream, streamNamedBy, toolQueries, type ReleaseRule, type StreamDef } from './streams.ts'
 
 // STR-01…06: streams of our own, added by the Tool Owner (streams.manage, CON-93) without a release of the app. They are
 // kept in the shared setup in Git next to the stream mapping (azure-views.json), in a file of their own
@@ -32,21 +34,57 @@ export interface CustomStreamsFile { schema: 1; kind: typeof kind; streams: Cust
 
 const reserved = () => [...defaultStreams.flatMap((stream) => [stream.name, ...(stream.aliases ?? [])]), ...dataSets.map((set) => set.name), 'Time Writing', 'QMS-0025', 'BRITE']
 const cleanName = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+// STR-05 (SE-09): stream names are keys of plain records (naming patterns, settings per stream): a name that is a
+// property of every object ("constructor", "toString", "__proto__" …) would read that property instead of nothing.
+const prototypeName = (name: string) => name in Object.prototype
+// STR-08 (SE-08): the Azure DevOps connections a built-in stream reads by name — the team's preset connections and the
+// name Add query gives the Tool Validations documents query — always; the Stream mapping passes the ones set up as well.
+// names: the connection's view name and name, as streamOfProfile reads them.
+export interface TakenName { names: string[]; stream: string }
+const presetNames = (): TakenName[] => [
+  ...connectionPresets.flatMap((preset) => { const names = [preset.viewName, preset.name].filter(Boolean), stream = preset.role === 'release-source' ? streamNamedBy(names, 'azure', defaultStreams) : undefined; return stream ? [{ names, stream: stream.name }] : [] }),
+  { names: ['Tool Validations Signed documents'], stream: 'Tool Validations' },
+]
+// STR-08: the connections the built-in Azure DevOps streams read now (Tool Validations: both its queries), for the
+// Stream mapping's ＋ Add stream… and Edit.
+export function takenConnections(profiles: AzureConnectionProfileSummary[]): TakenName[] {
+  return defaultStreams.filter((stream) => stream.source === 'azure').flatMap((stream) => {
+    const used = stream.rule === 'tool' ? (({ tools, documents }) => [tools, documents])(toolQueries(stream, profiles)) : [profileForStream(stream, profiles)]
+    return used.flatMap((profile) => profile ? [{ names: [profile.viewName, profile.reason].filter((name): name is string => Boolean(name)), stream: stream.name }] : [])
+  })
+}
+// The built-in stream's connection a custom name (or earlier name) would take over: the longest name wins
+// (streamNamedBy), so "DP Completed" would win "DP [Completed Releases]" from DP. undefined when it takes none.
+function takenFrom(candidate: string, source: StreamDef['source'] | undefined, taken: TakenName[]): TakenName | undefined {
+  const mine: StreamDef = { name: candidate, source: source ?? 'azure', rule: 'path', fuzzy: false }
+  return [...presetNames(), ...taken].find((entry) => {
+    const owner = defaultStreams.find((stream) => sameStream(stream.name, entry.stream))
+    return owner && (!source || owner.source === source) && streamNamedBy(entry.names, undefined, [owner, mine]) === mine
+  })
+}
 // The checks of one stream against the others (STR-05): a name of 2 to 40 characters with a letter or digit, not a
-// built-in stream, data set or other reserved name (nor one of their earlier names), not another custom stream's name
-// or alias; a known rule. Returns the problem, '' when it is fine.
-export function customStreamProblem(entry: { name: unknown; rule: unknown; aliases?: unknown }, others: Pick<CustomStreamEntry, 'name' | 'aliases'>[] = []): string {
+// built-in stream, data set or other reserved name (nor one of their earlier names), not a property name of every
+// object, not a name that would take a built-in stream's connection (STR-08), not another custom stream's
+// name or alias; a known rule. Returns the problem, '' when it is fine.
+export function customStreamProblem(entry: { name: unknown; rule: unknown; aliases?: unknown }, others: Pick<CustomStreamEntry, 'name' | 'aliases'>[] = [], taken: TakenName[] = []): string {
   const name = cleanName(entry.name)
   if (!name) return 'Give the stream a name.'
   if (name.length < 2 || name.length > 40 || !/[a-z0-9]/i.test(name)) return `“${name}”: a stream name has 2 to 40 characters with a letter or digit.`
   const clash = reserved().find((known) => sameStream(known, name))
   if (clash) return `“${name}” is the name of the built-in ${dataSets.some((set) => set.name === clash) ? 'data set' : 'stream or page'} “${clash}”: choose another name.`
+  if (prototypeName(name)) return `“${name}” cannot be used as a stream name: choose another name.`
   const rule = typeof entry.rule === 'string' ? entry.rule : ''
   if (!ruleOptions.some((option) => option.key === rule)) return rule === 'cp' ? `“${name}”: CP’s release-folder tree rule cannot be used by a custom stream; choose another rule.` : `“${name}”: unknown release rule “${String(entry.rule ?? '')}”. The rules are ${ruleOptions.map((option) => option.key).join(', ')}.`
   const aliases = Array.isArray(entry.aliases) ? entry.aliases.map(cleanName).filter(Boolean) : []
   for (const alias of aliases) {
     const known = reserved().find((other) => sameStream(other, alias))
     if (known) return `“${name}”: the earlier name “${alias}” is the built-in “${known}”.`
+    if (prototypeName(alias)) return `“${name}”: the earlier name “${alias}” cannot be used: choose another one.`
+  }
+  const source = ruleOptions.find((option) => option.key === rule)?.source
+  for (const candidate of [name, ...aliases]) {
+    const lost = takenFrom(candidate, source, taken)
+    if (lost) return `“${name}”: ${candidate === name ? 'the name' : `the earlier name “${candidate}”`} would take “${lost.names[0]}” from the built-in stream ${lost.stream}: choose a name that does not start with “${lost.stream}”.`
   }
   for (const other of others) {
     const names = [other.name, ...(other.aliases ?? [])]
@@ -113,19 +151,19 @@ export function customStreamDefs(entries: CustomStreamEntry[]): StreamDef[] {
 // Add, change (rename) and remove (STR-01, STR-06): each returns the new list or throws the problem. A rename keeps
 // the old name as an earlier name (alias), so the connection or export named after it, and its data, stay with the
 // stream. Removing a stream takes only its definition: its connection, export and data are kept (then under Other views).
-export function addCustomStream(list: CustomStreamEntry[], entry: CustomStreamEntry): CustomStreamEntry[] {
+export function addCustomStream(list: CustomStreamEntry[], entry: CustomStreamEntry, taken: TakenName[] = []): CustomStreamEntry[] {
   if (list.length >= maxCustomStreams) throw new Error(`At most ${maxCustomStreams} custom streams.`)
-  const problem = customStreamProblem(entry, list)
+  const problem = customStreamProblem(entry, list, taken)
   if (problem) throw new Error(problem)
   return [...list, clean(entry as unknown as Record<string, unknown>)]
 }
-export function changeCustomStream(list: CustomStreamEntry[], name: string, entry: CustomStreamEntry): CustomStreamEntry[] {
+export function changeCustomStream(list: CustomStreamEntry[], name: string, entry: CustomStreamEntry, taken: TakenName[] = []): CustomStreamEntry[] {
   const at = list.findIndex((item) => sameStream(item.name, name))
   if (at < 0) throw new Error(`“${name}” is not a custom stream.`)
   const old = list[at], renamed = !sameStream(old.name, entry.name)
   const aliases = renamed ? [old.name, ...(entry.aliases ?? [])] : entry.aliases
   const next = { ...entry, ...(aliases?.length ? { aliases } : {}) }
-  const problem = customStreamProblem(next, list.filter((_, index) => index !== at))
+  const problem = customStreamProblem(next, list.filter((_, index) => index !== at), taken)
   if (problem) throw new Error(problem)
   return list.map((item, index) => index === at ? clean(next as unknown as Record<string, unknown>) : item)
 }

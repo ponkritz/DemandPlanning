@@ -4,41 +4,65 @@
 // slide 3 the Feature slide (placeholders, one split over two runs as PowerPoint often saves them, a Struggles box with
 // its own fill, a table cell holding {Learnings}), slide 4 an extra slide that is ignored, slide 5 the closing slide
 // ({OrgName} and {PI}), a notes slide and a section list. No company content: the real template is kept only in the private Storage repository.
-import { zip } from '../src/xlsx.ts'
+import { zipBytes } from '../src/xlsx.ts'
 
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const rels = (list) => `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([id, type, target, extra = '']) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"${extra}/>`).join('')}</Relationships>`
-const tree = (shapes) => `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld>`
+const tree = (shapes, bg = '') => `<p:cSld>${bg}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld>`
 let id = 1
 const run = (text, extra = '') => `<a:r><a:rPr lang="en-US" sz="1400"${extra}/><a:t>${text}</a:t></a:r>`
 const para = (...runs) => `<a:p>${runs.join('')}</a:p>`
 const box = (x, y, cx, cy, paragraphs, fill = '<a:noFill/>') => `<p:sp><p:nvSpPr><p:cNvPr id="${++id}" name="Box ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs.join('')}</p:txBody></p:sp>`
 const ph = (type, idx, x, y, cx, cy, text = '') => `<p:sp><p:nvSpPr><p:cNvPr id="${++id}" name="${type} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="${type}"${idx ? ` idx="${idx}"` : ''}/></p:nvPr></p:nvSpPr><p:spPr>${x == null ? '' : `<a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>`}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${para(run(text))}</p:txBody></p:sp>`
-const slide = (shapes) => `${head}<p:sld ${NS}>${tree(shapes)}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
+const slide = (shapes, bg = '') => `${head}<p:sld ${NS}>${tree(shapes, bg)}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
 const table = (cells) => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${++id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="457200" y="5200000"/><a:ext cx="6000000" cy="600000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${cells.map(() => '<a:gridCol w="3000000"/>').join('')}</a:tblGrid><a:tr h="300000">${cells.map((text) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${para(run(text))}</a:txBody><a:tcPr/></a:tc>`).join('')}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
 
+// navy — the team template's Feature slide as drawn in a real deck: navy rectangles in a column on the left, a navy box of
+// fixed text in the theme's light colour (bg1, through the colour map), a navy rectangle with a separate text box on top
+// that has no fill and no colour of its own ("Next steps"), and a navy table: its first row coloured by the theme
+// ("Owner", {AssignedTo}), its second row without a colour of its own, as a dark table style would show it ("Due", {State}).
+const navyFill = '<a:solidFill><a:schemeClr val="tx2"/></a:solidFill>'
+const lightRun = (text) => `<a:r><a:rPr lang="en-US" sz="1400" b="1" dirty="0"><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r>`
+const navyCell = (content) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${para(content)}</a:txBody><a:tcPr>${navyFill}</a:tcPr></a:tc>`
+const navyParts = () => [0, 1, 2].map((at) => box(0, 1300000 + at * 1000000, 300000, 800000, [], navyFill)).join('')
+  + box(9000000, 4700000, 2700000, 900000, [para(lightRun('Status board'))], navyFill)
+  + box(6600000, 4700000, 2200000, 900000, [], navyFill) + box(6700000, 4800000, 2000000, 600000, [para(run('Next steps'))])
+  + `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${++id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="6600000" y="5700000"/><a:ext cx="5000000" cy="600000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid><a:gridCol w="2000000"/><a:gridCol w="3000000"/></a:tblGrid><a:tr h="300000">${navyCell(lightRun('Owner'))}${navyCell(lightRun('{AssignedTo}'))}</a:tr><a:tr h="300000">${navyCell(run('Due'))}${navyCell(run('{State}'))}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+
 // options: slides — how many slides (default 5; 4: the extra slide is the closing slide); macro — a vbaProject.bin; chart — a chart on the Feature slide;
-// doctype — a DOCTYPE in a part; unsafe — an entry named "../evil.xml"; unknown — an unknown placeholder on the Title.
+// doctype — a DOCTYPE in a part; unsafe — an entry named "../evil.xml"; unknown — an unknown placeholder on the Title;
+// navy — see navyParts; look — PIR-167…PIR-170: a theme (colours, Georgia / Verdana), the master's own background colour, accent bar and text
+// styles, a picture background on slide 1, a gradient on slide 2 (slide 3 inherits the master's), a solid closing
+// background, real PNG pictures and a footer box styled by the master.
+// A 1 × 1 PNG and a theme of synthetic colours and fonts (PIR-167…PIR-170).
+export const tinyPng = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (char) => char.charCodeAt(0))
+const syntheticTheme = `${head}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Synthetic"><a:themeElements><a:clrScheme name="Synthetic"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F3864"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="8B1E3F"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Synthetic"><a:majorFont><a:latin typeface="Georgia"/></a:majorFont><a:minorFont><a:latin typeface="Verdana"/></a:minorFont></a:fontScheme><a:fmtScheme name="Synthetic"><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`
 export function syntheticDeckTemplate(options = {}) {
   id = 1
   const count = options.slides ?? 5
-  const master = `${head}<p:sldMaster ${NS}>${tree(ph('title', 0, 457200, 300000, 11277600, 900000) + ph('sldNum', 12, 10000000, 6400000, 1700000, 300000) + ph('ftr', 11, 457200, 6400000, 5000000, 300000))}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`
+  const look = Boolean(options.look)
+  const lookBar = look ? `<p:sp><p:nvSpPr><p:cNvPr id="80" name="Accent bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="190500" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr></p:sp>` : ''
+  const masterBg = look ? '<p:bg><p:bgPr><a:solidFill><a:srgbClr val="F4F1EA"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' : ''
+  const txStyles = look ? '<p:txStyles><p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="3200" b="1"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:defRPr></a:lvl1pPr></p:bodyStyle><p:otherStyle><a:lvl1pPr><a:defRPr sz="1100"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles>' : ''
+  const master = `${head}<p:sldMaster ${NS}>${tree(lookBar + ph('title', 0, 457200, 300000, 11277600, 900000) + ph('sldNum', 12, 10000000, 6400000, 1700000, 300000) + ph('ftr', 11, 457200, 6400000, 5000000, 300000), masterBg)}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>${txStyles}</p:sldMaster>`
   const layout = `${head}<p:sldLayout ${NS} type="titleOnly" preserve="1">${tree(ph('title', 0) + ph('sldNum', 12) + ph('ftr', 11))}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`
-  const titleSlide = slide(box(457200, 1500000, 11277600, 1200000, [para(run('{PITitle}', ' b="1"'))]) + box(457200, 2900000, 11277600, 600000, [para(run(`{OrgName} · QMS {QMS}${options.unknown === false ? '' : ' · {Mystery}'}`))]) + box(457200, 3600000, 11277600, 600000, [para(run('Author: {Author} · Dept: {Dept} · {Date}'))]) + box(457200, 4300000, 11277600, 600000, [para(run('Scrum Master {ScrumMaster}'))]))
-  const groupSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Group {GroupName} ({GroupShort})'))]) + box(457200, 2600000, 11277600, 600000, [para(run('In the PI {InThePI} · Created {Created} · Closed {Closed} · Carried forward {CarriedForward}'))]) + box(457200, 6300000, 3000000, 300000, [para(run('{SlideNo} of {SlideCount}'))]) + '<p:pic><p:nvPicPr><p:cNvPr id="90" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="100000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+  const titleBg = look ? '<p:bg><p:bgPr><a:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>' : ''
+  const titleSlide = slide(box(457200, 1500000, 11277600, 1200000, [para(run('{PITitle}', ' b="1"'))]) + box(457200, 2900000, 11277600, 600000, [para(run(`{OrgName} · QMS {QMS}${options.unknown === false ? '' : ' · {Mystery}'}`))]) + box(457200, 3600000, 11277600, 600000, [para(run('Author: {Author} · Dept: {Dept} · {Date}'))]) + box(457200, 4300000, 11277600, 600000, [para(run('Scrum Master {ScrumMaster}'))]) + (look ? box(457200, 5000000, 11277600, 500000, [para(run('Quality &amp; Compliance · Fixed subtitle', ' i="1"'))]) : ''), titleBg)
+  const groupSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Group {GroupName} ({GroupShort})'))]) + box(457200, 2600000, 11277600, 600000, [para(run('In the PI {InThePI} · Created {Created} · Closed {Closed} · Carried forward {CarriedForward}'))]) + box(457200, 6300000, 3000000, 300000, [para(run('{SlideNo} of {SlideCount}'))]) + '<p:pic><p:nvPicPr><p:cNvPr id="90" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="100000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>', look ? '<p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos="0"><a:schemeClr val="tx2"/></a:gs><a:gs pos="100000"><a:schemeClr val="accent1"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>' : '')
   const featureSlide = slide(ph('title', 0, null, null, null, null, '#{FeatureId} {FeatureTitle}')
     + box(457200, 1300000, 11277600, 500000, [para(run('{Epic} · {AssignedTo} · {State} · PO {ProductOwner}'))])
     + box(457200, 1900000, 5500000, 2000000, [para(run('{Learn'), run('ings}'))])
     + box(6200000, 1900000, 5500000, 2000000, [para(run('{Struggles}'))], '<a:solidFill><a:srgbClr val="FFEE00"/></a:solidFill>')
     + box(457200, 4000000, 11277600, 500000, [para(run('Move: {MoveToNextPI} · {ReviewMode} · {Remarks} · {Team} · {ReviewedBy} · {GroupName}'))])
-    + table(['Learnings', '{Learnings}']))
+    + table(['Learnings', '{Learnings}'])
+    + (options.navy ? navyParts() : ''))
   const extraSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Ignored extra slide'))]))
-  const closingSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Thank you · {OrgName} · {PI}'))]))
+  const closingSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Thank you · {OrgName} · {PI}'))]), look ? '<p:bg><p:bgPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' : '')
   const slides = [titleSlide, groupSlide, featureSlide, extraSlide, closingSlide].slice(0, count)
   const featureRels = [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ...(options.chart ? [['rId3', 'chart', '../charts/chart1.xml']] : [])]
-  const slideRels = [[['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId9', 'notesSlide', '../notesSlides/notesSlide1.xml']], [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'image', '../media/image1.png']], featureRels, [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']], [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']]]
+  const slideRels = [[['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId9', 'notesSlide', '../notesSlides/notesSlide1.xml'], ...(look ? [['rId3', 'image', '../media/image2.png']] : [])], [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'image', '../media/image1.png']], featureRels, [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']], [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']]]
   const types = `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation${options.macro ? '.macroEnabled' : ''}.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/notesSlides/notesSlide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>${slides.map((_, at) => `<Override PartName="/ppt/slides/slide${at + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}</Types>`
   const sections = `<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p14:section name="Default" id="{00000000-0000-0000-0000-000000000001}"><p14:sldIdLst>${slides.map((_, at) => `<p14:sldId id="${256 + at}"/>`).join('')}</p14:sldIdLst></p14:section></p14:sectionLst></p:ext></p:extLst>`
   const files = [
@@ -47,16 +71,18 @@ export function syntheticDeckTemplate(options = {}) {
     ['ppt/presentation.xml', `${head}${options.doctype ? '<!DOCTYPE p:presentation [<!ENTITY x "y">]>' : ''}<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slides.map((_, at) => `<p:sldId id="${256 + at}" r:id="rId${at + 2}"/>`).join('')}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>${sections}</p:presentation>`],
     ['ppt/_rels/presentation.xml.rels', rels([['rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'], ...slides.map((_, at) => [`rId${at + 2}`, 'slide', `slides/slide${at + 1}.xml`])])],
     ['ppt/slideMasters/slideMaster1.xml', master],
-    ['ppt/slideMasters/_rels/slideMaster1.xml.rels', rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']])],
+    ['ppt/slideMasters/_rels/slideMaster1.xml.rels', rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ...(look ? [['rId2', 'theme', '../theme/theme1.xml']] : [])])],
+    ...(look ? [['ppt/theme/theme1.xml', syntheticTheme], ['ppt/media/image2.png', tinyPng]] : []),
     ['ppt/slideLayouts/slideLayout1.xml', layout],
     ['ppt/slideLayouts/_rels/slideLayout1.xml.rels', rels([['rId1', 'slideMaster', '../slideMasters/slideMaster1.xml']])],
     ...slides.flatMap((xml, at) => [[`ppt/slides/slide${at + 1}.xml`, xml], [`ppt/slides/_rels/slide${at + 1}.xml.rels`, rels(slideRels[at])]]),
     ['ppt/notesSlides/notesSlide1.xml', `${head}<p:notes ${NS}>${tree('')}</p:notes>`],
-    ['ppt/media/image1.png', 'synthetic picture'],
+    ['ppt/media/image1.png', look ? tinyPng : 'synthetic picture'],
     ['docProps/core.xml', '<cp:coreProperties><dc:creator>Template Author</dc:creator><cp:lastModifiedBy>Someone</cp:lastModifiedBy></cp:coreProperties>'],
     ...(options.macro ? [['ppt/vbaProject.bin', 'macro']] : []),
     ...(options.unsafe ? [['../evil.xml', '<x/>']] : []),
     ...(options.chart ? [['ppt/charts/chart1.xml', '<c:chartSpace/>']] : []),
   ]
-  return zip(files)
+  const encoder = new TextEncoder()
+  return zipBytes(files.map(([name, value]) => [name, typeof value === 'string' ? encoder.encode(value) : value]))
 }

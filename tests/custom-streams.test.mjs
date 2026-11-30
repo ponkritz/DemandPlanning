@@ -161,3 +161,46 @@ test('GIT-25: the cached custom streams stay when the repository cannot be read;
   const hook = readFileSync(new URL('../src/useCustomStreams.ts', import.meta.url), 'utf8')
   assert.match(hook, /readCustomStreamsInto\(readCustomStreams\)/, 'the hook reads through it')
 })
+
+// SE-08: a custom name extending a built-in name must not take the built-in stream's connection.
+test('STR-08: a custom stream (or earlier name) that would take a built-in stream’s connection is refused; “DP Labels” still keeps its own (TC-STR-08)', async () => {
+  const { takenConnections } = await import('../src/customStreams.ts')
+  for (const name of ['DP Completed', 'Content Completed', 'IOCC Completed', 'Tool Validations Signed']) {
+    assert.match(customStreamProblem({ name, rule: 'title' }), /would take “.+” from the built-in stream (DP|Content|IOCC|Tool Validations): choose a name that does not start with/, `${name}: a preset connection`)
+    assert.equal(parseCustomStreams(file([{ name, rule: 'title' }])).streams.length, 0, `${name}: refused when read from Git too`)
+  }
+  assert.match(customStreamProblem({ name: 'Labels', rule: 'title', aliases: ['DP Completed'] }), /the earlier name “DP Completed” would take “DP \[Completed Releases\]” from the built-in stream DP/)
+  assert.equal(customStreamProblem({ name: 'DP Labels', rule: 'title' }), '', 'a name that takes no connection of DP is fine (STR-02)')
+  assert.equal(customStreamProblem({ name: 'Clinical', rule: 'title' }), '', 'CP keeps “CP [Completed Releases]” / Clinical_Completed: the names tie, the built-in wins')
+  // The connections set up here: the one DP reads now is protected; the stream is then not added.
+  const profiles = [{ id: 'dp', reason: 'DP release register', viewName: 'DP Register', role: 'release-source' }, { id: 'tw', reason: 'Time Writing', viewName: 'QMS-0025', role: 'time-tracking' }]
+  const taken = takenConnections(profiles)
+  assert.deepEqual(taken, [{ names: ['DP Register', 'DP release register'], stream: 'DP' }])
+  assert.throws(() => addCustomStream([], { name: 'DP Register', rule: 'dp', fuzzy: true }, taken), /would take “DP Register” from the built-in stream DP/)
+  assert.deepEqual(addCustomStream([], { name: 'DP Labels', rule: 'title', fuzzy: false }, taken).map((entry) => entry.name), ['DP Labels'])
+  setCustomStreams(customStreamDefs([{ name: 'DP Labels', rule: 'title', fuzzy: false }]))
+  assert.equal(streamOfProfile(profiles[0]).name, 'DP', 'DP keeps its connection')
+})
+
+// SE-09: names that are properties of every object.
+test('STR-05: names like “constructor” or “toString” are refused, and naming-pattern lookups read own entries only (TC-STR-09)', async () => {
+  const { patternsFor, normalizeNamingPatterns } = await import('../src/namingPatterns.ts')
+  const { streamPatterns } = await import('../src/releaseSource.ts')
+  for (const name of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.match(customStreamProblem({ name, rule: 'title' }), /cannot be used as a stream name/, name)
+    assert.deepEqual(parseCustomStreams(file([{ name, rule: 'title' }, { name: 'Labeling', rule: 'title' }])).streams.map((entry) => entry.name), ['Labeling'], `${name}: refused when read from Git, the others used`)
+  }
+  assert.match(customStreamProblem({ name: 'Labeling', rule: 'title', aliases: ['toString'] }), /the earlier name “toString” cannot be used/)
+  for (const name of ['constructor', 'toString']) {
+    assert.deepEqual(patternsFor(undefined, name), [], `${name}: no patterns, not a function`)
+    assert.deepEqual(streamPatterns({}, name), [], `${name}: no patterns from the shared settings either`)
+  }
+  assert.equal(Object.getPrototypeOf(normalizeNamingPatterns(JSON.parse('{"__proto__": [{"pattern": "{*}"}], "Content": []}'))), Object.prototype, 'a “__proto__” entry is dropped, not made the prototype')
+})
+
+// SE-94: the custom streams file is written only with the right, inside Git storage too.
+test('STR-07: writeCustomStreams checks “Change the stream mapping” itself (CON-133; TC-STR-10)', () => {
+  const source = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const start = source.indexOf('async function writeCustomStreams(')
+  assert.match(source.slice(start, source.indexOf('\n  }\n', start)), /assertCanManageStreams\(\)/)
+})

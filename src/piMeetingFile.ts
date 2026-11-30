@@ -27,3 +27,8 @@ export function meetingBuiltOf(path: string): string {
 export const maxMeetingBytes = 5 * 1024 * 1024
 export const meetingBytes = (html: string) => new TextEncoder().encode(html).length
 
+// PIR-183: this PI's slide arrangement (Conduct), next to its saved meetings: pi-review/meetings/PI-<pi>/arrangement.json.
+// Only such a path is read or written (no "..").
+export const arrangementFile = 'arrangement.json'
+export const arrangementPath = (pi: string) => `${meetingFolder(pi)}/${arrangementFile}`
+export const isArrangementPath = (path: string) => /^pi-review\/meetings\/PI-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,38}[A-Za-z0-9])?\/arrangement\.json$/.test(path) && !path.includes('..')

@@ -1,0 +1,166 @@
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { navigate, openPage, startApp } from './helpers.mjs'
+import { fakeGitHub } from './fakeGitHub.mjs'
+import { defaultPolicy, serializeAccess } from '../src/access.ts'
+import { buildReviewComment } from '../src/piReviewPost.ts'
+import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+
+// The PI Review Meeting on screen in two modes (PIR-180…PIR-189; TC-PIR-187 UAT) against a mocked GitHub (access.json,
+// pi-review-form.json with the start date, the arrangement and the meeting written) and a fake dev.azure.com dated around
+// today. Rita Gomez is the Scrum Master (pireview.conduct); Ken Ito is a Team Member. Synthetic data only; every step
+// waits for what it needs (the dialog, the slide counter, the file in Git, the download), never for a time.
+let app
+before(async () => { app = await startApp() })
+after(async () => { await app.stop() })
+const shots = process.env.PI_MEETING_SHOTS
+const shot = async (target, name) => { if (!shots) return; mkdirSync(shots, { recursive: true }); await target.screenshot({ path: `${shots}/${name}.png` }) }
+
+const dayFromToday = (offset) => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset)).toISOString().slice(0, 10) }
+const start = dayFromToday(-65)
+const rita = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }, ken = { displayName: 'Ken Ito', uniqueName: 'ken.ito@example.com' }
+const raw = (id, type, title, iterationPath, parent, assignee = rita) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': iterationPath, ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': assignee } })
+const world = () => [raw(100, 'Epic', 'DP releases', 'Project'), raw(201, 'Feature', 'Lab rig upgrade', 'Project\\PI 2026.4', 100), raw(202, 'Feature', 'Supplier audit pack', 'Project\\PI 2026.4', 100, ken), raw(203, 'Feature', 'Fixture library refresh', 'Project\\PI 2026.4', 100)]
+const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` })
+const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Project', path: `\\Project\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
+const tree = () => node('', [
+  node('PI 2026.3', [], span(dayFromToday(-160), dayFromToday(-66))),
+  node('PI 2026.4', [node('PI 2026.4\\Sprint 1', [], span(start, dayFromToday(-30))), node('PI 2026.4\\Sprint 2', [], span(dayFromToday(-29), dayFromToday(25)))]),
+  node('PI 2027.1', [], span(dayFromToday(26), dayFromToday(115))),
+])
+const review = (id, offset, form, author = rita) => ({ id, text: buildReviewComment({ struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', remarks: '', reviewedPi: 'PI 2026.4', ...form }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
+const comments = () => ({
+  201: [review(12, -5, { learnings: 'Calibrate first', mode: 'Discuss during Meeting' })],
+  202: [review(21, -4, { learnings: 'Book the auditor early', mode: 'Offline Review' }, ken)],
+  203: [review(31, -3, { learnings: 'Refresh the library monthly', mode: 'Offline Review' })],
+})
+function fakeAzure(state) {
+  return (route) => {
+    const request = route.request(), url = new URL(request.url()), path = decodeURIComponent(url.pathname)
+    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    if (path.endsWith('/_apis/work/teamsettings/teamfieldvalues')) return json({ field: { referenceName: 'System.AreaPath' }, values: [{ value: 'Project\\Quality', includeChildren: true }] })
+    if (path.endsWith('/_apis/work/backlogs/Microsoft.EpicCategory/workItems')) return json({ workItems: [{ target: { id: 100 } }] })
+    if (path.endsWith('/_apis/wit/workitemsbatch')) { const ids = JSON.parse(request.postData() ?? '{}').ids ?? []; return json({ value: state.world.filter((item) => ids.includes(item.id)) }) }
+    if (path.endsWith('/_apis/wit/wiql')) {
+      const query = JSON.parse(request.postData() ?? '{}').query ?? ''
+      const parents = (/\[System\.Parent\] IN \(([\d,]+)\)/.exec(query)?.[1] ?? '').split(',').map(Number), after = Number(/\[System\.Id\] > (\d+)/.exec(query)?.[1] ?? 0)
+      return json({ workItems: state.world.filter((item) => parents.includes(item.fields['System.Parent']) && item.id > after).map((item) => ({ id: item.id })) })
+    }
+    if (path.endsWith('/_apis/work/teamsettings/iterations')) return json({ value: [] })
+    if (path.endsWith('/_apis/wit/classificationnodes/iterations')) return json(tree())
+    if (/\/teams\/[^/]+\/members/.test(path)) return json({ value: [] })
+    const found = /\/_apis\/wit\/workItems\/(\d+)\/comments$/.exec(path)
+    if (found) { state.reads.push(Number(found[1])); const list = state.comments[Number(found[1])] ?? []; return json({ comments: list, count: list.length }) }
+    return json({ value: [] })
+  }
+}
+// The starting matrix (pireview.conduct for the Scrum Master), with the team's insights for every role here.
+const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.roles['Team Member'].areas.push('insights'); value.roles['Scrum Master'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
+async function open(gh, email) {
+  const state = { world: world(), comments: comments(), reads: [] }
+  const profile = { id: 'tw-pim', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: email }
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, init: ({ connection, mail }) => {
+    localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
+    localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
+    localStorage.setItem('demand-planning-git-token-v1', 'test-token')
+    localStorage.setItem('demand-planning-work-email-v1', mail)
+  }, initArg: { connection: profile, mail: email } })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await context.route('https://api.github.com/**', gh.route)
+  await context.route('https://dev.azure.com/**', fakeAzure(state))
+  const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
+  await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  return { page, context, errors, state }
+}
+const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
+// Every slide's label on screen, stepping with Next and waiting for the counter each time.
+async function slideLabels(dialog) {
+  const counter = dialog.locator('.pir-deck-counter')
+  await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()
+  const total = Number((await counter.innerText()).split(' / ')[1]), labels = []
+  for (let at = 1; at <= total; at += 1) {
+    await counter.filter({ hasText: `${at} / ${total}` }).waitFor()
+    const slide = dialog.locator(`.pir-deck-slide[aria-label^="${at} of ${total}: "]`)
+    await slide.waitFor()
+    labels.push(await slide.getAttribute('aria-label'))
+    if (at < total) await dialog.getByRole('button', { name: 'Next', exact: true }).click()
+  }
+  return labels
+}
+const arrangement = 'pi-review/meetings/PI-2026.4/arrangement.json'
+
+test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a section moved, a section and a slide hidden, saved to Git) and downloads it in that order; a Team Member reviews only their own slides', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
+  // Open PI Meeting: the Discussions read, the deck on screen in Review (look only), the whole deck for the Scrum Master.
+  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  await dialog.locator('.pir-deck-slide').waitFor()
+  assert.equal(await dialog.getByRole('radio', { name: 'Review', exact: true }).getAttribute('aria-checked'), 'true', 'Review is the default mode')
+  assert.equal(await dialog.locator('section[aria-label="Arrange slides"]').count(), 0, 'no arranging in Review')
+  const before = await slideLabels(dialog)
+  assert.ok(before.some((label) => /: Summary$/.test(label)))
+  assert.ok(before.findIndex((label) => /: Ken Ito$/.test(label)) < before.findIndex((label) => /: Rita Gomez$/.test(label)), 'people in name order by default')
+  // Conduct: Rita's section above Ken's, the Summary hidden, the slide of Feature 201 hidden — with the keyboard-reachable buttons.
+  await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
+  const arrange = dialog.locator('section[aria-label="Arrange slides"]')
+  await arrange.waitFor()
+  await shot(dialog, 'pi-arrange-1-conduct')
+  await arrange.getByRole('button', { name: 'Move Assigned To · Rita Gomez up', exact: true }).click()
+  await arrange.getByRole('button', { name: 'Hide Summary', exact: true }).click()
+  await arrange.getByRole('button', { name: 'Show Summary', exact: true }).waitFor()
+  await arrange.getByRole('button', { name: 'Expand Assigned To · Rita Gomez', exact: true }).click()
+  const hide201 = arrange.getByRole('button', { name: 'Hide #201 Lab rig upgrade', exact: true })
+  await hide201.focus()
+  await page.keyboard.press('Enter')
+  await arrange.getByRole('button', { name: 'Show #201 Lab rig upgrade', exact: true }).waitFor()
+  await shot(dialog, 'pi-arrange-2-arranged')
+  // Save arrangement to Git: the file of this PI's meeting, names only.
+  await dialog.getByRole('button', { name: 'Save arrangement to Git', exact: true }).click()
+  await until(() => /"hidden"/.test(gh.read(arrangement) ?? ''), 'the arrangement in Git')
+  const saved = JSON.parse(gh.read(arrangement))
+  assert.equal(saved.pi, 'PI 2026.4')
+  assert.deepEqual(saved.hidden.sort(), ['kind:summary', 'person:rita gomez/feature:201'])
+  assert.ok(saved.sections.indexOf('person:rita gomez') < saved.sections.indexOf('person:ken ito'))
+  assert.doesNotMatch(gh.read(arrangement), /@example\.com/)
+  await dialog.getByText('Saved arrangement of PI 2026.4 by Rita Gomez.').waitFor()
+  // Download HTML: the file in the arrangement shown (Rita before Ken, no Summary, no slide of Feature 201).
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download HTML', exact: true }).click()])
+  const html = readFileSync(await download.path(), 'utf8')
+  const labels = [...html.matchAll(/aria-label="\d+ of \d+: ([^"]*)"/g)].map((found) => found[1])
+  assert.ok(!labels.includes('Summary'), 'the hidden Summary is not in the file')
+  assert.ok(!labels.some((label) => label.startsWith('#201 ')), 'the hidden Feature slide is not in the file')
+  assert.ok(labels.indexOf('Rita Gomez') >= 0 && labels.indexOf('Rita Gomez') < labels.indexOf('Ken Ito'))
+  assert.ok(labels.some((label) => label.startsWith('#203 ')) && labels.some((label) => label.startsWith('#202 ')))
+  await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await dialog.waitFor({ state: 'detached' })
+  // Conduct PI Meeting from the page follows the saved arrangement too.
+  const [again] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  assert.ok(![...readFileSync(await again.path(), 'utf8').matchAll(/aria-label="\d+ of \d+: ([^"]*)"/g)].some((found) => found[1] === 'Summary'))
+  assert.deepEqual(errors, [])
+  await context.close()
+
+  // Ken Ito (Team Member): Review only — his own section and Feature, no overview slide, nobody else's Feature; Conduct
+  // disabled with the reason.
+  const member = await open(gh, 'ken.ito@example.com')
+  await navigate(member.page, 'PI Review')
+  await member.page.locator('.pir-table tr[data-row-key="example/project/202"]').waitFor()
+  assert.equal(await member.page.getByRole('button', { name: 'Conduct PI Meeting' }).count(), 0)
+  await member.page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  const mine = member.page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  await mine.locator('.pir-deck-slide').waitFor()
+  assert.equal(await mine.getByRole('radio', { name: 'Conduct', exact: true }).isDisabled(), true)
+  await mine.getByText('Conduct is for people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager).').waitFor()
+  const own = await slideLabels(mine)
+  await shot(mine, 'pi-arrange-3-member-review')
+  assert.ok(own.some((label) => /: Ken Ito$/.test(label)))
+  assert.ok(own.some((label) => /: #202 Supplier audit pack$/.test(label)))
+  assert.ok(!own.some((label) => /Rita Gomez|#201|#203|: Summary$|Executive summary/.test(label)), own.join(' | '))
+  assert.deepEqual(member.errors, [])
+  await member.context.close()
+})

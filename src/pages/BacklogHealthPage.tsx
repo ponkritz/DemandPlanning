@@ -11,6 +11,7 @@ import { utcToday } from '../businessTime'
 import type { AzureWorkItem } from '../domain'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import { capacityContext } from '../capacity'
+import { FixTimeWritingTitlesButton } from '../components/FixTimeWritingTitles'
 import type { PageProps } from './types'
 
 type List = HealthList
@@ -90,7 +91,8 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
   const exportAll = () => downloadCsv(lists.map((entry, index) => { const csv = healthCsv(rows[entry.key], azure.items, dated, entry.label, true); return index ? csv.split('\r\n').slice(1).join('\r\n') : csv }).filter(Boolean).join('\r\n'), `backlog-health-${todayIso()}.csv`)
 
   if (!azure.items.length) return <Page><EmptyState title="No backlog loaded yet." detail="Fetch the Time Writing (QMS-0025) connection first; this view reads its Features, User Stories and Tasks for everyone." /></Page>
-  return <Page>
+  // CON-144: Fix Time Writing titles… — the stale Time Writing story and month Task titles of the backlog, in a preview.
+  return <Page actions={<FixTimeWritingTitlesButton azure={azure} absenceEpicId={absenceEpicId} />}>
     <Metrics>
       {lists.map((entry) => <Metric key={entry.key} label={entry.label} value={entry.key === 'sprints' && !iterations ? '—' : rows[entry.key].length} hint={entry.key === 'sprints' ? 'Open Features, Stories and Tasks in Sprints that have ended' : entry.key === 'dod' ? `${openOnly ? 'Open ' : ''}Features whose Description does not mention “DoD”` : 'Open Features, Stories and Tasks without an assignee'} tone={(entry.key !== 'sprints' || iterations) && rows[entry.key].length ? 'negative' : undefined} />)}
     </Metrics>

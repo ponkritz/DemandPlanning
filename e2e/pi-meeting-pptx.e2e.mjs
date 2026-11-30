@@ -188,13 +188,15 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [htmlDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
   const html = readFileSync(await htmlDownload.path(), 'utf8')
-  const deck = [...html.matchAll(/<section class="slide slide-([\w-]+)"[^>]*aria-label="\d+ of \d+: ([^"]*)">\s*<header[^>]*><p class="eyebrow">([^<]*)<\/p>/g)].map((found) => ({ kind: found[1], title: found[2], eyebrow: found[3] }))
+  // PIR-167: with the template in Storage the dividers and Feature slides are drawn from it (no eyebrow of the HTML deck).
+  const deck = [...html.matchAll(/<section class="slide slide-([\w-]+)( tpl tpl-\w+)?"[^>]*aria-label="\d+ of \d+: ([^"]*)">\s*(?:<header[^>]*><p class="eyebrow">([^<]*)<\/p>)?/g)].map((found) => ({ kind: found[1], title: found[3], eyebrow: found[4] ?? (found[2] ?? '').replace(' tpl tpl-', 'template ') }))
   const sections = deck.filter((slide) => ['team', 'discuss', 'reviewed', 'epic-releases'].includes(slide.kind)).map((slide) => `${slide.title} · ${slide.eyebrow}`)
   assert.deepEqual(sections, [
-    'Ken Ito · ASSIGNED TO · 1 OF 2', '#202 Fixture library refresh · QTL · REVIEWED · TOOLS · 1 OF 1', '#211 Supplier audit pack · PLS · REVIEWED · AUDITS · 1 OF 1',
-    'Rita Gomez · ASSIGNED TO · 2 OF 2', '#201 Lab rig upgrade · QTL · DISCUSS DURING MEETING · 1 OF 1',
+    'Ken Ito · template divider', '#202 Fixture library refresh · template feature', '#211 Supplier audit pack · template feature',
+    'Rita Gomez · template divider', '#201 Lab rig upgrade · template feature',
     'Tools (#100) · RELEASES PER EPIC · QUALITY TOOLS (QTL)', 'Audits (#110) · RELEASES PER EPIC · PLATFORM SERVICES (PLS)',
   ])
+  assert.match(deck.at(-1).title, /^Thank you · Example Quality Org · PI 2026\.4$/, 'PIR-160, PIR-171: the closing slide closes the HTML deck too')
   const epicSlide = /<section class="slide slide-epic-releases"[^>]*aria-label="\d+ of \d+: Tools \(#100\)">[\s\S]*?<\/section>/.exec(html)[0]
   assert.match(epicSlide, /Average per Epic<\/dt><dd><strong>—<\/strong>/, 'no release: "—"')
   assert.match(epicSlide, /Not read: Platform: No Release Details data/, 'with the reason')
@@ -216,6 +218,85 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   assert.equal(all.at(-1), 'Thank you · Example Quality Org · PI 2026.4', 'the template’s last slide closes the deck')
   assert.ok(!all.some((value) => value.includes('Ignored extra slide')))
   assert.doesNotMatch(all.join('|'), /@example\.com/, 'no e-mail address in the deck')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-167…PIR-173 (TC-PIR-175 UAT): the template in the HTML deck — the Scrum Master uploads a template with a theme, a
+// picture background on the Title, a gradient on the divider, the master's colour behind the Feature slide and a closing
+// slide; Conduct PI Meeting draws those four kinds in the template's format (positions, fonts, colours, fixed text,
+// placeholders filled) and puts the footer where the template's layout has it on every other slide. The file is opened
+// in a browser page as it is (its own policy) and checked by its computed styles; every step waits for what it needs.
+test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team’s template — Title, dividers, Feature slides and the closing slide in the template’s format, the template’s footer on the other slides', async () => {
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { orgName: 'Example Quality Org', piTitle: 'Program Increment {PI}', author: 'Rita Gomez', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
+  const template = templateStore()
+  const profile = { id: 'tw-pptx', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 900, init: ({ connection }) => {
+    localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
+    localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
+    localStorage.setItem('demand-planning-git-token-v1', 'test-token')
+    localStorage.setItem('demand-planning-work-email-v1', 'rita.gomez@example.com')
+  }, initArg: { connection: profile } })
+  await context.route('https://api.github.com/**', gh.route)
+  await context.route(/^https:\/\/api\.github\.com\/repos\/example\/storage\/contents\/pi-meeting-template\.pptx/, template.route)
+  await context.route('https://dev.azure.com/**', fakeAzure)
+  const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
+  await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+
+  await navigate(page, 'Feature & PI setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  if (await tab.count()) await tab.click()
+  const panel = page.locator('article.pir-deck-template')
+  await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
+  await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate({ look: true })) })
+  await panel.getByText(/^In Storage \(\d+ KB\), pi-meeting-template\.pptx in example\/storage$/).waitFor()
+
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+  const [htmlDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  await page.getByText(/slides, in the team template\)/).first().waitFor()
+  const html = readFileSync(await htmlDownload.path(), 'utf8')
+  assert.doesNotMatch(html, /<a:|<p:|@example\.com/, 'no template markup and no e-mail address in the file')
+
+  // The file in a browser page of its own, as a person opens it.
+  const deck = await context.newPage()
+  await deck.setViewportSize({ width: 1280, height: 720 })
+  await deck.setContent(html)
+  const title = deck.locator('section.tpl-title')
+  await title.locator('.tbg').waitFor({ state: 'attached' })
+  const look = (locator, names) => locator.evaluate((element, list) => { const style = getComputedStyle(element); return Object.fromEntries(list.map((name) => [name, style.getPropertyValue(name)])) }, names)
+  assert.match((await look(title.locator('.tbg'), ['background-image']))['background-image'], /^url\("data:image\/png;base64,/, 'the Title: the template’s picture background, from the file itself')
+  await title.getByText('Program Increment 2026.4', { exact: true }).waitFor()
+  await title.getByText('Scrum Master Rita Gomez', { exact: true }).waitFor()
+  await title.getByText('Quality & Compliance · Fixed subtitle', { exact: true }).waitFor()
+  assert.equal(await title.locator('footer').count(), 0, 'no footer on the Title')
+  const divider = deck.locator('section.tpl-divider').first()
+  assert.match((await look(divider.locator('.tbg'), ['background-image']))['background-image'], /^linear-gradient\((?:180deg, )?rgb\(31, 56, 100\)(?: 0%)?, rgb\(139, 30, 63\)(?: 100%)?\)$/, 'the divider: the template’s gradient')
+  assert.equal((await look(divider.getByText('Group Ken Ito ()', { exact: true }), ['color'])).color, 'rgb(255, 255, 255)', 'its text readable on the dark gradient')
+  const feature = deck.locator('section.tpl-feature', { hasText: '#201 Lab rig upgrade' })
+  assert.equal((await look(feature.locator('.tbg'), ['background-color']))['background-color'], 'rgb(244, 241, 234)', 'the Feature slide: the master’s colour')
+  const heading = feature.getByText('#201 Lab rig upgrade', { exact: true })
+  const headingLook = await look(heading, ['font-family', 'color', 'font-weight'])
+  assert.match(headingLook['font-family'], /^Georgia, system-ui/, 'the theme’s major font, the deck’s fonts after it')
+  assert.equal(headingLook.color, 'rgb(139, 30, 63)')
+  const box = await look(heading.locator('xpath=ancestor::div[contains(@class,"sh")][1]'), ['left', 'top', 'width'])
+  assert.deepEqual(box, { left: '48px', top: '31.5px', width: '1184px' }, 'at the template’s place, scaled to the 16:9 slide')
+  await feature.getByText('Calibrate first', { exact: true }).first().waitFor({ state: 'attached' })
+  const closing = deck.locator('section.slide').last()
+  assert.equal(await closing.getAttribute('class'), 'slide slide-closing tpl tpl-closing')
+  assert.equal((await look(closing.locator('.tbg'), ['background-color']))['background-color'], 'rgb(31, 56, 100)')
+  await closing.getByText('Thank you · Example Quality Org · PI 2026.4', { exact: true }).waitFor({ state: 'attached' })
+  // Every other slide: the HTML deck's own look, the footer where the template's layout has its slide number.
+  const summary = deck.locator('section.slide-summary').first()
+  assert.equal(await summary.locator('header .eyebrow').count(), 1)
+  const number = summary.locator('footer.tf .slide-number')
+  assert.match(await number.textContent(), /^\d+ \/ \d+$/)
+  assert.deepEqual(await look(number, ['left', 'top', 'text-align']), { left: '1049.9px', top: '671.9px', 'text-align': 'right' })
+  assert.equal(await summary.locator('footer.tf .footer-org').textContent(), 'Example Quality Org')
+  await deck.close()
   assert.deepEqual(errors, [])
   await context.close()
 })

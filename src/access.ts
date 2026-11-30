@@ -60,6 +60,12 @@ export const actions = [
   // types, options, required, defaults and help (pi-review-form.json in Git). A file older than permissions 8 gives it
   // as the starting matrix does (Scrum Master and Tool Owner) to the roles it lists; nobody had it before.
   { key: 'pireview.setup', group: 'Setup', label: 'PI Review: set up the review form (fields, headings, choices)', legacy: 'pireview.setup', since: 8 },
+  // PIR-180 (permissions 10): conduct the PI Review Meeting — Conduct PI Meeting, Download .pptx and the Conduct mode of the
+  // meeting on screen (arrange and hide its sections and slides, saved with the PI's meeting in Git). The starting matrix:
+  // Tool Owner, Admin, Scrum Master and People Manager. A file older than permissions 10 gives it as the starting matrix does to the roles
+  // it lists and also to every role that holds "PI Review: post the review of a Feature" or "PI Review: set up the review
+  // form" there (who could conduct before keeps it).
+  { key: 'pireview.conduct', group: 'Reports and sharing', label: 'PI Review Meeting: conduct (build, download, arrange and hide slides)', legacy: 'pireview.conduct', since: 10 },
   // CON-115 (permissions 9, LST-12): create, refresh from Azure DevOps, edit and remove the built-in lists (shared-lists.json
   // in Git) that On-Demand columns use. A file older than permissions 9 gives it as the starting matrix does (Tool Owner,
   // Admin and Scrum Master) to the roles it lists; nobody had it before. Page co-owners create and refresh lists too
@@ -121,8 +127,8 @@ export function defaultPolicy(adminEmail = ''): AccessPolicy {
       'Admin': { areas: [...allAreas], actions: allActions.filter((action) => action !== 'streams.manage' && action !== 'pages.manage' && action !== 'dashboards.build' && action !== 'pireview.setup') },
       // CON-94: the starting matrix; each cell can be set to Allow, Deny or Not set in Role rights.
       'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'baselines', 'docs', 'ondemand'], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text'] },
-      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'baselines', 'snapshots', 'docs', 'ondemand'], actions: [...workActions, 'work.bulk', 'pireview.post', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text'] },
-      'Scrum Master': { areas: ['overview', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand'], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage'] },
+      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'baselines', 'snapshots', 'docs', 'ondemand'], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text'] },
+      'Scrum Master': { areas: ['overview', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand'], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct'] },
       'Team Member': { areas: ['overview', ...myWork, 'board', 'release', 'docs', 'ondemand'], actions: [...workActions, 'data.export'] },
     },
     members: isEmail(adminEmail) ? { [normalEmail(adminEmail)]: ['Admin'] } : {},
@@ -139,7 +145,7 @@ function inOrder(policy: AccessPolicy): AccessPolicy {
 const pick = <T extends string>(value: unknown, allowed: readonly T[]) => Array.isArray(value) ? allowed.filter((entry) => value.includes(entry)) : []
 // The permissions that did not exist before CON-94 (their presence marks a file written with the split permissions).
 // 'qemapping.edit' (removed, CON-117) still marks such a file.
-const newKeys = new Set<string>(['setup.epic', 'setup.values', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'release.counts', 'qemapping.edit', 'data.export', 'streams.options', 'setup.feature', 'capacity.settings', 'capacity.rules', 'capacity.time', 'capacity.periods', 'capacity.history', 'people.edit', 'people.capacityRoles', 'access.viewAs', 'pack.text', 'pack.setup', 'layout.defaults', 'storage.shared', 'ondemand.setup', 'ondemand.edit', 'pages.manage', 'dashboards.build', 'pireview.post', 'pireview.setup', 'lists.manage'])
+const newKeys = new Set<string>(['setup.epic', 'setup.values', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'release.counts', 'qemapping.edit', 'data.export', 'streams.options', 'setup.feature', 'capacity.settings', 'capacity.rules', 'capacity.time', 'capacity.periods', 'capacity.history', 'people.edit', 'people.capacityRoles', 'access.viewAs', 'pack.text', 'pack.setup', 'layout.defaults', 'storage.shared', 'ondemand.setup', 'ondemand.edit', 'pages.manage', 'dashboards.build', 'pireview.post', 'pireview.setup', 'lists.manage', 'pireview.conduct'])
 
 // Reads access.json: unknown roles, areas, actions and invalid emails are dropped; a role missing from the file has no
 // rights. Throws on anything that is not an access policy, so a broken file is reported rather than ignored.
@@ -171,8 +177,10 @@ export function parseAccess(text: string): AccessPolicy {
   const split = version >= 2 || Object.values(rolesIn).some((role) => Array.isArray(role?.actions) && role.actions.some((key) => newKeys.has(key as Action)))
   const actionsOf = (raw: unknown, role: Role) => {
     const listed = Array.isArray(raw) ? raw as string[] : []
-    if (split) return allActions.filter((key) => listed.includes(key) || added(key, role) || (version >= 2 && sinceOf(key) > version && starting.roles[role].actions.includes(key)))
-    return allActions.filter((key) => { const legacy = actions.find((entry) => entry.key === key)!.legacy; return listed.includes(key) || added(key, role) || legacy === '*' || listed.includes(legacy) })
+    const read = split ? allActions.filter((key) => listed.includes(key) || added(key, role) || (version >= 2 && sinceOf(key) > version && starting.roles[role].actions.includes(key)))
+      : allActions.filter((key) => { const legacy = actions.find((entry) => entry.key === key)!.legacy; return listed.includes(key) || added(key, role) || legacy === '*' || listed.includes(legacy) })
+    // PIR-180: before permissions 10 the PI Review leads and the form setup holders conducted the meeting; they keep it.
+    return version < 10 && !read.includes('pireview.conduct') && (read.includes('pireview.post') || read.includes('pireview.setup')) ? allActions.filter((key) => key === 'pireview.conduct' || read.includes(key)) : read
   }
   const denyOf = (raw: unknown): Partial<RoleRights> => { const denied = pick(raw, [...allAreas, ...allActions] as Permission[]); return denied.length ? { deny: denied } : {} }
   return {
@@ -186,7 +194,7 @@ export function parseAccess(text: string): AccessPolicy {
 
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
-  return `${JSON.stringify({ schema: 1, permissions: 9, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
+  return `${JSON.stringify({ schema: 1, permissions: 10, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
 }
 
 // A person's rights: the union of their roles, or the default role when their email is not listed (or not known yet).

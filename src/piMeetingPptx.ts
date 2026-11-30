@@ -36,10 +36,11 @@
 import { unzip, zipBytes } from './xlsx.ts'
 import { endOf, escapeXml, fitScale, maxTemplateBytes, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
-import { byPersonOrder, groupOfFeature, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type GroupSection, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
+import { byPersonOrder, deckKinds, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type GroupSection, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
-import { shownKinds } from './piMeetingSlides.ts'
+import type { SlideKind } from './piMeetingSlides.ts'
+import { arrangeEntries, personKey, titleSection, unitOf, type Unit } from './piMeetingArrange.ts'
 import { groupTiles } from './piMeetingExec.ts'
 import { ownerOfEpic } from './piMeetingData.ts'
 import { movedLabel } from './piMeetingMoved.ts'
@@ -94,17 +95,17 @@ export type Values = Record<string, string>
 const decoder = new TextDecoder(), encoder = new TextEncoder()
 const read = (files: Map<string, Uint8Array>, path: string) => { const bytes = files.get(path); return bytes ? decoder.decode(bytes) : '' }
 const unsafeName = (name: string) => /(^|\/)\.\.(\/|$)/.test(name) || /^[/\\]/.test(name) || name.includes('\\') || /^[A-Za-z]:/.test(name) || [...name].some((char) => char.charCodeAt(0) < 32)
-const relsOf = (path: string) => path.replace(/([^/]+)$/, '_rels/$1.rels')
-const resolve = (from: string, target: string) => { if (target.startsWith('/')) return target.slice(1); const parts = from.split('/').slice(0, -1); for (const part of target.split('/')) { if (part === '..') parts.pop(); else if (part !== '.') parts.push(part) } return parts.join('/') }
-interface Rel { id: string; type: string; target: string; external: boolean; xml: string }
-const relations = (xml: string): Rel[] => [...xml.matchAll(/<Relationship\b[^>]*>/g)].map((match) => ({ xml: match[0], id: /\bId="([^"]+)"/.exec(match[0])?.[1] ?? '', type: /\bType="([^"]+)"/.exec(match[0])?.[1] ?? '', target: unescapeXml(/\bTarget="([^"]+)"/.exec(match[0])?.[1] ?? ''), external: /TargetMode="External"/.test(match[0]) }))
-const typeIs = (rel: Rel, name: string) => rel.type.endsWith(`/${name}`)
+export const relsOf = (path: string) => path.replace(/([^/]+)$/, '_rels/$1.rels')
+export const resolve = (from: string, target: string) => { if (target.startsWith('/')) return target.slice(1); const parts = from.split('/').slice(0, -1); for (const part of target.split('/')) { if (part === '..') parts.pop(); else if (part !== '.') parts.push(part) } return parts.join('/') }
+export interface Rel { id: string; type: string; target: string; external: boolean; xml: string }
+export const relations = (xml: string): Rel[] => [...xml.matchAll(/<Relationship\b[^>]*>/g)].map((match) => ({ xml: match[0], id: /\bId="([^"]+)"/.exec(match[0])?.[1] ?? '', type: /\bType="([^"]+)"/.exec(match[0])?.[1] ?? '', target: unescapeXml(/\bTarget="([^"]+)"/.exec(match[0])?.[1] ?? ''), external: /TargetMode="External"/.test(match[0]) }))
+export const typeIs = (rel: Rel, name: string) => rel.type.endsWith(`/${name}`)
 // The parts a slide cannot share with its copies (or that need another slide of the template).
 const unrepeatable = ['chart', 'chartUserShapes', 'diagramData', 'diagramLayout', 'diagramQuickStyle', 'diagramColors', 'diagramDrawing', 'oleObject', 'package', 'slide', 'control', 'activeXControlBinary']
 export const layoutNames = ['Title', 'Person divider', 'Feature'] as const
 
 export interface TemplateCheck { problems: string[]; warnings: string[]; unknown: string[] }
-async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[] }> {
+export async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[] }> {
   if (bytes.length > maxDeckTemplateBytes) return { problems: [`The template is larger than ${maxDeckTemplateBytes / 1024 / 1024} MB.`] }
   let files: Map<string, Uint8Array>
   try { files = await unzip(bytes) } catch (failure) {
@@ -124,7 +125,7 @@ async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Ui
 // The three layout slides (paths) and their own problems.
 // PIR-160: closing — the template's last slide when it has more than three (none when it holds a part that cannot be
 // copied: then a warning, and the deck has no closing slide).
-async function layoutSlides(files: Map<string, Uint8Array>) {
+export async function layoutSlides(files: Map<string, Uint8Array>) {
   const slides = await slidesOf(files)
   const problems: string[] = [], warnings: string[] = []
   if (slides.length < 3) problems.push(`The template has ${slides.length} slide${slides.length === 1 ? '' : 's'}: it needs three — slide 1 the Title, slide 2 the person divider, slide 3 the Feature slide.`)
@@ -283,24 +284,28 @@ export function featureValues(meeting: Meeting, feature: MeetingFeature, group =
 }
 
 // ---- the plan: which slide comes from where (PIR-112, PIR-106) ----
-export type DeckSlide = { from: 'title' } | { from: 'group'; values: Values } | { from: 'feature'; values: Values } | { from: 'native'; slide: Slide }
-export function deckPlan(meeting: Meeting): DeckSlide[] {
-  const settings = settingsOf(meeting)
-  const plan: DeckSlide[] = []
-  for (const kind of shownKinds(settings)) {
-    if (kind === 'title') plan.push({ from: 'title' })
+// PIR-167: kind — the slide kind a Feature slide belongs to (the HTML deck's section class).
+export type DeckSlide = { from: 'title' } | { from: 'group'; values: Values } | { from: 'feature'; values: Values; kind?: SlideKind } | { from: 'native'; slide: Slide }
+// PIR-185: in this PI's arrangement (sections and single slides moved and hidden — the same identities as the HTML deck),
+// else in the setup's order with the hidden kinds left out; a scoped deck only its kinds (PIR-181).
+export function arrangedPlan(meeting: Meeting): { slide: DeckSlide; unit: Unit }[] {
+  const plan: { slide: DeckSlide; unit: Unit }[] = []
+  for (const kind of deckKinds(meeting)) {
+    if (kind === 'title') plan.push({ slide: { from: 'title' }, unit: { kind, section: titleSection, item: 'slide:title' } })
     else if (kind === 'team') {
       // PIR-158, PIR-159: one section per person — the divider from slide 2, then the person's reviewed Features from slide 3
       // (PIR-166: with or without groups; without groups {GroupName} of a Feature slide is empty).
       const groups = groupOfFeature(meeting)
       for (const section of personSections(meeting)) {
-        plan.push({ from: 'group', values: personValues(meeting, section) })
-        for (const feature of byPersonOrder({ ...meeting, features: section.features })) { const group = groups.get(feature.id); plan.push({ from: 'feature', values: featureValues(meeting, feature, group ? group.team?.name ?? group.label : '') }) }
+        const key = personKey(section.name)
+        plan.push({ slide: { from: 'group', values: personValues(meeting, section) }, unit: { kind, section: key, item: 'divider' } })
+        for (const feature of byPersonOrder({ ...meeting, features: section.features })) { const group = groups.get(feature.id); plan.push({ slide: { from: 'feature', kind: 'team', values: featureValues(meeting, feature, group ? group.team?.name ?? group.label : '') }, unit: { kind, section: key, item: `feature:${feature.id}` } }) }
       }
-    } else for (const slide of slideMakers[kind](meeting)) plan.push({ from: 'native', slide })
+    } else for (const slide of slideMakers[kind](meeting)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
   }
-  return plan
+  return arrangeEntries(plan, (entry) => entry.unit, meeting.arrangement, setupHiddenKinds(meeting))
 }
+export const deckPlan = (meeting: Meeting): DeckSlide[] => arrangedPlan(meeting).map((entry) => entry.slide)
 
 // ---- the native slides (PIR-114, PIR-115): the HTML deck's blocks as PowerPoint text boxes and tables ----
 // A tiny reader of the slide HTML this app writes itself (piMeetingLayout.ts): elements, attributes, text.

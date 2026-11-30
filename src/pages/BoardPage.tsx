@@ -58,7 +58,8 @@ import type { PageProps } from './types'
 import type { GitStorage } from '../useGitStorage'
 import { columnName, queryLayout, type QueryColumn, type QueryOrder } from '../queryView'
 import { dataSetOfProfile, defaultMatchThreshold, streamArea, streamOfProfile } from '../streams'
-import { normalizeReleaseSourceSettings, streamPatterns } from '../releaseSource'
+import { myStreamPatterns, normalizeReleaseSourceSettings, streamPatterns } from '../releaseSource'
+import { myPatternsFor } from '../myNamingPatterns'
 import { usePageSettingsGear } from '../usePageSettingsGear'
 
 // One page for all configured Azure DevOps views (each its own entry in the sidebar): the Time Writing backlog
@@ -179,7 +180,11 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const area = streamArea(stream)
   // QV-55: the stream's naming patterns (saved in the shared settings, else built in), once per settings change.
   const savedSettings = store.state.releaseSourceSettings, streamName = stream?.name ?? name
-  const namingPatterns = streamPatterns(savedSettings, streamName)
+  // QV-60 (SE-06): my own patterns name the releases of this page's Releases table only; every count shared with
+  // Pulse Check (Completed, Supported, the Tool Validations status) uses the shared patterns.
+  const namingPatterns = myStreamPatterns(savedSettings, streamName)
+  const sharedPatterns = streamPatterns(savedSettings, streamName)
+  const ownPatterns = Boolean(myPatternsFor(streamName))
   // CP: its release-folder tree (the first CP connection) is read whole and reported by QA/QE signature month (cpReporting).
   const cp = stream?.rule === 'cp' ? cpReportFor(store.state, listAzureConnectionProfiles(), month) : undefined
   // QV-72: All months on CP lists every release container with a QA/QE signature in any month; the counts stay the header month's.
@@ -201,7 +206,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const toolEnv = useToolValidationsEnv()
   const masterFile = toolEnv?.store.shown
   const toolMonthItems = toolPage && !toolTwo && source ? source.items.filter((item) => viewMonthOf(item) === month) : noItems
-  const toolStatus = !toolPage ? undefined : toolTwo ? toolMonthStatus(masterFile?.tools, { report: toolTwo.report }) : toolMonthStatus(masterFile?.tools ?? [], { supportedKeys: masterFile ? monthToolKeys(masterFile, toolMonthItems, namingPatterns) : new Set<string>() })
+  const toolStatus = !toolPage ? undefined : toolTwo ? toolMonthStatus(masterFile?.tools, { report: toolTwo.report }) : toolMonthStatus(masterFile?.tools ?? [], { supportedKeys: masterFile ? monthToolKeys(masterFile, toolMonthItems, sharedPatterns) : new Set<string>() })
   const completionName = toolTwo ? completionFieldOptions(toolTwo.toolSource && 'columns' in toolTwo.toolSource ? toolTwo.toolSource.columns : undefined, toolTwo.toolSource?.items).find((option) => option.ref === toolTwo.report.completionField)?.name ?? toolTwo.report.completionField : ''
   const monthItems = source ? isCp ? source.items : source.items.filter((item) => isDp ? dpListedIn(item, month) : viewMonthOf(item) === month) : noItems
   const items = source ? allMonths || isCp ? source.items : monthItems : noItems
@@ -280,6 +285,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     source ? `${source.items.length} items fetched${isCp || isToolTwo || isToolDocuments ? '' : `; ${monthItems.length} in ${monthName(month)}`}.` : '',
     isDp ? dpMilestones.map(([milestone]) => `${dpMilestoneNames[milestone].short} = ${dpMilestoneNames[milestone].long} (${milestone})`).join(' · ') : '',
     !azure.isSample && gitNote && gitNote.tone !== 'error' ? gitNote.text : '',
+    ownPatterns ? 'Your own naming patterns (My settings → My naming patterns) name the releases of the Releases table here, for you only. Completed and Supported are counted with the shared patterns, as on Pulse Check, My dashboard and the Monthly pack.' : '',
   ].filter(Boolean)
 
   // (2) QV-58: CP, DP and IOCC count their Completed and Supported releases of the header month (as Pulse Check), with
@@ -364,7 +370,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
         <QueryView name={name} items={dpShown} columns={columns} orderBy={orderBy} unresolved={unresolved} queryOnly choose lead={dpLead} more={dpColumns} extra={boardColumn} actions={dpBulk} />
       </TablePanel>} raw={raw(items)} />
     : isCp && cp ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<CpReportView keep={keepRelease} report={(cpShown ?? cp).report} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} enrichment={cp.enrichmentName} />} raw={raw(source.items)} />
-    : role === 'release-source' || stream ? <ReleaseView keep={keepRelease} name={name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
+    : role === 'release-source' || stream ? <ReleaseView keep={keepRelease} name={name} stream={stream?.name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
     : <TablePanel><QueryView name={name} items={items} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
   return <Page className="release-page" actions={settingsGear ?? undefined}>
     {/* (1) QV-48, QV-70: the source bar; Show (on CP too since QV-72: All months lists every release container signed in any month; its counts stay the header month's), ↻ and ⋯. */}

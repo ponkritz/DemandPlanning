@@ -100,3 +100,21 @@ test('IOCC, Content and Tool Validations releases → QMS-0025: the same search,
   assert.deepEqual([none.feature, none.story], [undefined, undefined])
   assert.match(boardMatchText(none), /^No match/)
 })
+
+// SE-13: Create Feature titles carry the stream's name, not the connection's view name.
+test('QV-46: Create Feature titles and the QMS-0025 search use the stream’s name; a Feature titled earlier with the view name stays a 100% match (TC-QV-54)', async () => {
+  const { releaseBoardMatch } = await import('../src/dpBoardMatch.ts')
+  const { releaseEntryTitle } = await import('../src/releaseSource.ts')
+  const { streamOfProfile } = await import('../src/streams.ts')
+  const board = (id, title) => ({ key: `b/${id}`, id, title, workItemType: 'Feature', state: 'Active', url: `https://x/${id}` })
+  const profile = { id: 'content', reason: 'Content_Completed', viewName: 'Content [Completed Releases]', role: 'release-source' }
+  const stream = streamOfProfile(profile).name
+  assert.equal(stream, 'Content')
+  const release = { name: 'Label Set ABC_RELEASE', release: '' }
+  assert.equal(releaseEntryTitle(stream, release), 'Content | Label Set ABC_RELEASE')
+  assert.equal(releaseEntryTitle('IOCC', { group: 'Minor', name: 'Lab Connect', release: '2.4' }), 'IOCC | Minor Lab Connect | 2.4')
+  const created = releaseEntryTitle(stream, release)
+  assert.equal(releaseBoardMatch(release, stream, created, dpBoardCandidates([board(70, created)]), 80, profile.viewName).feature?.score, 100)
+  const earlier = 'Content [Completed Releases] | Label Set ABC_RELEASE'
+  assert.equal(releaseBoardMatch(release, stream, created, dpBoardCandidates([board(71, earlier)]), 80, profile.viewName).feature?.score, 100, 'a Feature an earlier version created is still found as the release’s Feature (no second one is created)')
+})

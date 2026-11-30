@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingStory } from './azureInsights.ts'
 import { fieldOf } from './dpReleases.ts'
-import { matchScore, prepareName, prepareTitle, releaseFeatureTitle, type PreparedName, type PreparedTitle } from './releaseSource.ts'
+import { matchScore, prepareName, prepareTitle, releaseEntryTitle, releaseFeatureTitle, type PreparedName, type PreparedTitle } from './releaseSource.ts'
 
 // DP row (and Windchill release, below) → QMS-0025 board: the Feature and the User Story whose title matches the row's SourceProgram and Title.
 // Not everyone writes the SourceProgram into the board title, so the score is the better of Title alone and
@@ -45,17 +45,18 @@ export type DpBoardCandidates = ReturnType<typeof dpBoardCandidates>
 const squashed = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
 // The shared board search (DP rows, Windchill releases): every name tried, with and without the program, against
 // every version tried; a board title equal to the one Create Feature gives (created) is a 100% match.
-export interface BoardQuery { names: string[]; versions: string[]; program?: string; created: string }
+// alsoCreated (QV-46, SE-13): earlier Create Feature titles of the same release that are 100% too.
+export interface BoardQuery { names: string[]; versions: string[]; program?: string; created: string; alsoCreated?: string[] }
 export function boardMatch(query: BoardQuery, candidates: DpBoardCandidates, threshold = 80): BoardMatch {
   const program = query.program?.trim() ?? '', seen = new Set<string>()
   const wanted = query.names.map((name) => name.trim()).filter((name) => name && !seen.has(squashed(name)) && seen.add(squashed(name))).flatMap((name) => names(name, program))
   const versionsTried = [...new Set(query.versions.map((version) => version.trim().replace(/^v/i, '')).filter(Boolean))]
-  const created = squashed(query.created)
-  const score = (ready: PreparedTitle) => ready.flat === created ? 100 : Math.max(0, ...wanted.flatMap((name) => (versionsTried.length ? versionsTried : ['']).map((version) => matchScore(ready, name, version))))
+  const created = new Set([query.created, ...(query.alsoCreated ?? [])].map(squashed).filter(Boolean))
+  const score = (ready: PreparedTitle) => created.has(ready.flat) ? 100 : Math.max(0, ...wanted.flatMap((name) => (versionsTried.length ? versionsTried : ['']).map((version) => matchScore(ready, name, version))))
   // Only items sharing a telling word (or the squashed name) with the query are scored.
   const keys = [...new Set(wanted.flatMap((name) => name.words.length ? name.words : name.wanted.length >= 2 ? [name.wanted] : []))]
   if (!keys.length) return {}
-  const hits = candidates.filter(({ ready }) => ready.flat === created || keys.some((key) => ready.flat.includes(key)))
+  const hits = candidates.filter(({ ready }) => created.has(ready.flat) || keys.some((key) => ready.flat.includes(key)))
     .map(({ item, ready }) => ({ item, score: score(ready) }))
     .filter((hit) => hit.score > 0)
     .sort((a, b) => b.score - a.score || a.item.id - b.item.id)
@@ -83,5 +84,7 @@ export const windchillBoardMatch = (release: { name: string; release: string; pa
 // A release of a Release Details view (IOCC, Content, Tool Validations) → QMS-0025, by the same search (QV-46): the
 // release name — and, with a group (IOCC's Type of Release), the group and name together — with its number, the stream
 // as the program; created is the title Create Feature gives the release, a 100% match when found on the board.
-export const releaseBoardMatch = (release: { name: string; release: string; group?: string }, stream: string, created: string, candidates: DpBoardCandidates, threshold = 80): BoardMatch =>
-  boardMatch({ names: [release.name, [release.group, release.name].filter(Boolean).join(' ')], versions: [release.release], program: stream, created }, candidates, threshold)
+// stream: the stream's name (QV-46, SE-13), never the connection's view name; viewName: the page's view name, whose
+// titles (written by earlier versions) still count as 100%.
+export const releaseBoardMatch = (release: { name: string; release: string; group?: string }, stream: string, created: string, candidates: DpBoardCandidates, threshold = 80, viewName?: string): BoardMatch =>
+  boardMatch({ names: [release.name, [release.group, release.name].filter(Boolean).join(' ')], versions: [release.release], program: stream, created, ...(viewName && viewName.trim() !== stream.trim() ? { alsoCreated: [releaseEntryTitle(viewName, release)] } : {}) }, candidates, threshold)

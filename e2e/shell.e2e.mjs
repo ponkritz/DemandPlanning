@@ -1103,8 +1103,23 @@ test('TC-ACT-02: Time Writing shows the person\'s KPI cards, month tasks, hours 
   const ids = (await content.locator('.act-table').first().locator('tbody a.act-id').allInnerTexts()).map((text) => Number(text.replace('#', '')))
   assert.ok(ids.length > 1, 'several activities')
   assert.deepEqual(ids, [...ids].sort((a, b) => a - b), 'ACT-21: in order of Feature number (TC-ACT-16)')
-  // Columns: Epic, Activity, Planned, Actual.
-  assert.deepEqual((await content.locator('.act-table').first().locator('thead th').allInnerTexts()).map((cell) => cell.trim().toLowerCase()).filter(Boolean), ['epic', 'activity', 'planned', 'actual'])
+  // Columns: Epic, Activity, User Story ID, Task ID, Planned, Actual (ACT-29, TC-ACT-24).
+  const activities = content.locator('.act-table').first()
+  const headings = async () => (await activities.locator('thead th').allInnerTexts()).map((cell) => cell.trim().toLowerCase()).filter((cell) => cell && cell !== 'added')
+  assert.deepEqual(await headings(), ['epic', 'activity', 'user story id', 'task id', 'planned (h)', 'actual (h)'])
+  // Each month Task's row links its Task and its parent User Story to Azure DevOps.
+  const firstRow = activities.locator('tbody tr').first()
+  assert.match(await text(firstRow.locator('td').nth(3)), /^#\d+$|^—$/, 'the User Story ID, or — without a parent User Story')
+  assert.match(await text(firstRow.locator('td').nth(4)), /^#\d+$/, 'the Task ID')
+  assert.ok(await activities.locator('tbody td a[href]').filter({ hasText: /^#\d+$/ }).count() > ids.length, 'the IDs open in Azure DevOps')
+  // Hidden with Columns, and shown again.
+  await activities.getByRole('button', { name: /^Columns/ }).click()
+  await activities.locator('.column-chooser').getByRole('checkbox', { name: 'User Story ID' }).uncheck()
+  await activities.locator('thead th').filter({ hasText: 'User Story ID' }).waitFor({ state: 'detached' })
+  assert.deepEqual(await headings(), ['epic', 'activity', 'task id', 'planned (h)', 'actual (h)'])
+  await activities.locator('.column-chooser').getByRole('checkbox', { name: 'User Story ID' }).check()
+  await activities.locator('thead th').filter({ hasText: 'User Story ID' }).waitFor()
+  await activities.getByRole('button', { name: /^Columns/ }).click()
   // KPI cards on top in this order, Unsaved changes only while editing; the monthly update (ring and last day) beside them.
   const kpis = await text(content.locator('.act-top .metric-grid'))
   assert.match(kpis, /Capacity.*Planned hours.*Actual hours.*Features Working on/s)
