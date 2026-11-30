@@ -20,6 +20,7 @@ description: What a person gets without choosing in the Demand Planning app — 
 - **Period**: the top-bar month.
 - A default that matters is **visible** on the page (not only in a tooltip) and the **same on every page** that shows the same thing.
 - **Approved exception**: in the PI review form (PIR-13) and the Close pop-up's PI review (PIR-18), **Move to next PI = No** is pre-selected, and shows in the form and the Preview. The Review meeting advice has no default.
+- **Approved exception** (D5, 30 Nov 2026): the PI Review Meeting's Conduct footer has **"Also save a copy to Git"** ticked by default (CON-151); where the copy cannot be saved it is unticked and disabled with the reason next to it.
 - A new default that is not obvious goes in the PR description so the UI/UX reviewer can add it to its UI defaults register.
 
 ## Pattern

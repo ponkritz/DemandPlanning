@@ -263,7 +263,9 @@ export function topicSlides(meeting: Meeting): Slide[] {
   let last: string | undefined
   for (const item of items) {
     if (item.person !== last) { const count = plural(perPerson.get(item.person) ?? 0, 'point'); rows.push([{ html: `${text(item.person)} <small>· ${text(count)}</small>`, plain: `${item.person} · ${count}`, span: true }]); classes.push(''); last = item.person }
-    rows.push([html(`<span class="fid">#${item.id}</span> ${text(item.title)}${item.movedTo ? ` ${movedTag(item.movedTo)}` : ''}`, `#${item.id}xxx ${item.title}${item.movedTo ? ` ${movedLabel(item.movedTo)}` : ''}`, item.id), cellOf(item.point), cellOf(item.text), cellOf(item.by)])
+    // PM-15: the tooltip reads "#4711 Title"; the 64 px ID box is only counted in the width ("xxx" stands in for it).
+    const plain = `#${item.id} ${item.title}${item.movedTo ? ` ${movedLabel(item.movedTo)}` : ''}`
+    rows.push([{ ...html(`<span class="fid">#${item.id}</span> ${text(item.title)}${item.movedTo ? ` ${movedTag(item.movedTo)}` : ''}`, plain, item.id), measure: `#${item.id}xxx ${plain.slice(`#${item.id} `.length)}` }, cellOf(item.point), cellOf(item.text), cellOf(item.by)])
     classes.push(item.point === 'Learning' ? 'tone-learnings' : item.point === 'Struggle' ? 'tone-struggles' : '')
   }
   return single('topics', `TOPICS FOR DISCUSSION · ${plural(items.length, 'POINT')}`, 'Topics for discussion', [table({ label: 'Topics for discussion', columns: [{ label: 'Feature', width: 30 }, { label: 'Point', width: 10 }, { label: 'Raised', width: 44, lines: 3 }, { label: 'Raised by', width: 16 }], rows, rowClass: classes }),

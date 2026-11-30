@@ -114,7 +114,8 @@ export interface Column { label: string; width: number; num?: boolean; lines?: n
 // the sort value; head: a row header (th scope="row").
 // PIR-99: span — a heading row across the whole table (a row of that one cell, e.g. a person's name); on the next slide
 // it is repeated "(continued)" above the rest of its rows.
-export interface Cell { html: string; plain: string; value?: number | string; num?: boolean; head?: boolean; span?: boolean }
+// PM-15: measure — the text the cell's width is measured with when it differs from plain (plain stays the tooltip text).
+export interface Cell { html: string; plain: string; measure?: string; value?: number | string; num?: boolean; head?: boolean; span?: boolean }
 export const cellOf = (value: string | number, sort?: number | string): Cell => ({ html: text(value), plain: String(value), ...(sort != null ? { value: sort } : typeof value === 'number' ? { value } : {}) })
 // Table type: 14 px on 19 px lines, 5 px above and below, a 1 px rule — a row is 19 × lines + 11 px; the header row
 // 12 px on 16 px lines (at most 2), 6 px above and below; the total row 33 px (its 2 px rule).
@@ -137,7 +138,7 @@ export function table(spec: TableSpec): Block {
     if (cells.length === 1 && cells[0].span) return { html: groupRow(cells[0], false), height: rowHeight(1), group: cells[0] }
     let lines = 1
     const html = cells.map((cell, at) => {
-      const column = spec.columns[at] ?? { label: '', width: 10 }, max = column.lines ?? 2, need = wrapLines(cell.plain, widthOf(column), 14), shown = Math.min(max, need)
+      const column = spec.columns[at] ?? { label: '', width: 10 }, max = column.lines ?? 2, need = wrapLines(cell.measure ?? cell.plain, widthOf(column), 14), shown = Math.min(max, need)
       lines = Math.max(lines, shown)
       const tag = cell.head ? 'th scope="row"' : 'td'
       return `<${tag}${column.num || cell.num ? ' class="num"' : ''}${cell.value != null ? ` data-value="${text(cell.value)}"` : ''}><div class="${clampClass(shown)}"${titleAttr(cell.plain, need > shown)}>${cell.html}</div></${cell.head ? 'th' : 'td'}>`

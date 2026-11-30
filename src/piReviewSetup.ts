@@ -8,7 +8,7 @@ import { mergeKeyed, merge3, type Merge } from './gitSaveQueue.ts'
 import { builtInSectionOf, piPlaceholder, reviewedPiPlaceholder } from './piReview.ts'
 import { writeBlockedReason } from './access.ts'
 import { columnsError, typeLabel, type ColumnDraft, type OnDemandType } from './onDemand.ts'
-import { meetingSettingsProblems, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, type MeetingSettings } from './piMeetingSettings.ts'
+import { meetingSettingsProblems, mergeMeetingSettings, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, type MeetingSettings } from './piMeetingSettings.ts'
 
 export const piFormFile = 'pi-review-form.json'
 export const piFormKind = 'pi-review-form'
@@ -176,8 +176,9 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
   const later = mineLater ? mine : theirs
   // PIR-33: the start date of the side that changed it (the later save when both did).
   const reviewStart = mine.reviewStart === theirs.reviewStart ? mine.reviewStart : mine.reviewStart === base?.reviewStart ? theirs.reviewStart : theirs.reviewStart === base?.reviewStart ? mine.reviewStart : later.reviewStart
-  // PIR-58: the meeting settings of the side that changed them (the later save when both did).
-  const meeting = sameMeetingSettings(mine.meeting, theirs.meeting) ? mine.meeting : sameMeetingSettings(mine.meeting, base?.meeting) ? theirs.meeting : sameMeetingSettings(theirs.meeting, base?.meeting) ? mine.meeting : later.meeting
+  // PIR-58 (changed 30 Nov 2026, PM-53): the meeting settings key by key — each key of the side that changed it (the later
+  // save's when both did), so Edit groups… and Edit meeting presentation… saved meanwhile both survive.
+  const meeting = sameMeetingSettings(mine.meeting, theirs.meeting) ? mine.meeting : mergeMeetingSettings(base?.meeting, mine.meeting, theirs.meeting, mineLater)
   const merged: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields: ordered.map((id) => fields[id]), ...(reviewStart ? { reviewStart } : {}), ...(meeting ? { meeting } : {}), ...(later.changedAt ? { changedAt: later.changedAt } : {}), ...(later.changedBy ? { changedBy: later.changedBy } : {}) }
   try { return serializePiFormSetup(parsePiFormSetup(serializePiFormSetup(merged))) } catch { return mineLater ? mineText : theirsText }
 }

@@ -153,7 +153,10 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   assert.match(groupProblem(qtl, new Set([100])), /Epic #100 already belongs to another group/)
   assert.match(groupProblem(qtl, new Set(), new Set(['quality tools'])), /is used twice/)
   assert.deepEqual(groupsProblems([pls, { ...qtl, epics: [110] }]), ['Quality Tools: Epic #110 already belongs to another group (an Epic belongs to one group only).'])
-  assert.throws(() => parseMeetingSettings({ teams: [pls], accent: 'red' }), /Accent colour/, 'the other settings stay strict')
+  // PM-59 (changed 30 Nov 2026): the other settings are read tolerantly too — the default accent, with a note.
+  const red = parseMeetingSettings({ teams: [pls], accent: 'red' })
+  assert.deepEqual([red.teams, red.accent], [[pls], defaultMeetingSettings().accent])
+  assert.match(red.fieldNotes.join(' '), /Accent colour/)
 })
 
 test('PIR-86, PIR-88, PIR-166: without groups — no Agenda, no Features per group, no group names; the sections per person stay (TC-PIR-91)', async () => {

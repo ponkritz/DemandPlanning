@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export type Tone = 'neutral' | 'open' | 'locked' | 'warning' | 'danger' | 'info'
@@ -69,6 +69,35 @@ export function Metric({ label, value, hint, tone }: { label: string; value: Rea
 
 // CON-102, UI-STANDARDS §3: the visible line next to (or above) buttons disabled because the viewer lacks a permission
 // — one line for a toolbar or a table of row buttons; nothing when reason is empty.
+// A file chosen from this computer (Upload template…, Replace template…): a real button — reachable and used with the
+// keyboard — that opens the browser’s file picker of a hidden file input (KB-220: a label around
+// a hidden input could not be reached with Tab). inputLabel names the input for assistive technology and tests.
+export function FileButton({ label, accept, onFile, inputLabel, disabled = false, title, className = 'ghost' }: { label: string; accept: string; onFile: (file: File | undefined) => void; inputLabel?: string; disabled?: boolean; title?: string; className?: string }) {
+  const input = useRef<HTMLInputElement>(null)
+  return <><button type="button" className={className} disabled={disabled} title={title} onClick={() => input.current?.click()}>{label}</button><input ref={input} type="file" hidden tabIndex={-1} aria-label={inputLabel ?? label} accept={accept} disabled={disabled} onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = '' }} /></>
+}
+
+// A segmented control of two to four exclusive options (UI-STANDARDS §7): a radio group with one Tab stop (the chosen
+// option) and the arrow keys (and Home / End) moving and choosing among the options that are not disabled — the keyboard of
+// a radio group (KB-225). A disabled option keeps its reason as its title; the visible reason goes next to the control.
+export interface SegmentedOption<T extends string> { key: T; label: string; disabled?: boolean; title?: string }
+export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: SegmentedOption<T>[]; value: T; onChange: (key: T) => void }) {
+  const usable = options.filter((option) => !option.disabled)
+  const stop = usable.some((option) => option.key === value) ? value : usable[0]?.key
+  const keys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const at = usable.findIndex((option) => option.key === stop), last = usable.length - 1
+    const to = event.key === 'Home' ? 0 : event.key === 'End' ? last : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (at >= last ? 0 : at + 1) : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (at <= 0 ? last : at - 1) : -1
+    if (to < 0 || !usable.length) return
+    event.preventDefault()
+    const next = usable[to]
+    onChange(next.key)
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]')[options.indexOf(next)]?.focus()
+  }
+  return <div className="segmented" role="radiogroup" aria-label={label} onKeyDown={keys}>
+    {options.map((option) => <button key={option.key} type="button" role="radio" aria-checked={option.key === value} tabIndex={option.key === stop ? 0 : -1} className={option.key === value ? 'active' : ''} disabled={option.disabled} title={option.title} onClick={() => onChange(option.key)}>{option.label}</button>)}
+  </div>
+}
+
 export function WriteBlocked({ reason }: { reason: string }) {
   return reason ? <small className="muted write-blocked" role="note">{reason}</small> : null
 }
@@ -101,10 +130,13 @@ const fieldSelector = 'input:not([disabled]):not([type="hidden"]):not([type="che
 // bulk actions; its header and actions stay put and only the part marked .modal-scroll scrolls (the whole screen on a phone).
 // blocking (GIT-30, a deliberate exception to UI-19): a pop-up that must be answered — no ×, Escape and a click beside it
 // do nothing; only its own buttons close it (the forced Load everything from Git).
-export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean }) {
+// restoreFocus (as Drawer; KB-224): where the focus goes on close when what opened the pop-up is gone or disabled — e.g.
+// Open PI Meeting, disabled while a background job prepares the meeting, so the focus was on no button when it opened.
+export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false, restoreFocus }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean; restoreFocus?: () => HTMLElement | null | undefined }) {
   const dialog = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
-  useEffect(() => { close.current = blocking ? () => undefined : onClose })
+  const restore = useRef(restoreFocus)
+  useEffect(() => { close.current = blocking ? () => undefined : onClose; restore.current = restoreFocus })
   useEffect(() => {
     const me = {}
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -134,7 +166,10 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
     return () => {
       document.removeEventListener('keydown', key)
       openDialogs.splice(openDialogs.indexOf(me), 1)
-      if (opener?.isConnected && (!document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement) || !document.activeElement.isConnected)) opener.focus()
+      const lost = !document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement) || !document.activeElement.isConnected
+      const usable = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.isConnected && !(element as HTMLButtonElement).disabled && element !== document.body)
+      const target = [opener, restore.current?.()].find(usable)
+      if (lost && target) target.focus()
     }
   }, [])
   return createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{!blocking && <button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)

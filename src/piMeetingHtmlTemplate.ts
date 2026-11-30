@@ -476,7 +476,9 @@ function drawingHtml(xml: string, ctx: Context, part: Part, t: Transform, placeh
     if (!path) { ctx.sheet.notes.add('A picture of the template is linked on the web or missing: it is left out of the HTML deck.'); return '' }
     const picture = pictureClass(ctx.sheet, ctx.files, path, 'stretch')
     if (picture) ctx.painted.push(rectOf(t, box))
-    return picture ? `<div class="pic ${boxClass(ctx, t, box, true)} ${picture}"></div>` : ''
+    // KB-229 (PM-81): the picture's alternative text (descr, escaped like every text, PIR-173) names it; without one it is decoration.
+    const descr = attr(openTag(element(xml, 'p:nvPicPr') ?? '', 'p:cNvPr') ?? '', 'descr')?.replace(/\s+/g, ' ').trim().slice(0, 300)
+    return picture ? `<div class="pic ${boxClass(ctx, t, box, true)} ${picture}"${descr ? ` role="img" aria-label="${text(descr)}"` : ' aria-hidden="true"'}></div>` : ''
   }
   const style = element(xml, 'p:style')
   if (/^<p:cxnSp/.test(xml)) {
@@ -502,7 +504,8 @@ function drawingHtml(xml: string, ctx: Context, part: Part, t: Transform, placeh
   const surface = fill ? surfaceOf(fill) : below === 'unknown' ? undefined : below ?? ctx.surface
   if (fill) ctx.painted.push({ ...rect, ...(surface ? { colour: surface } : {}) })
   const isTitle = Boolean(ph && masterType(ph.type) === 'title')
-  return `<div class="sh ${shapeCls}">${hasText ? textHtml(body!, inherited, ctx, { title: isTitle, ...(baseColour ? { colour: baseColour } : {}), ...(surface ? { surface } : {}) }) : ''}</div>`
+  // KB-229 (PM-81): a title placeholder is the slide's heading for assistive technology.
+  return `<div class="sh ${shapeCls}"${isTitle && hasText ? ' role="heading" aria-level="2"' : ''}>${hasText ? textHtml(body!, inherited, ctx, { title: isTitle, ...(baseColour ? { colour: baseColour } : {}), ...(surface ? { surface } : {}) }) : ''}</div>`
 }
 function tableHtml(tbl: string, ctx: Context, part: Part, t: Transform, box: { x: number; y: number; cx: number; cy: number }): string {
   const tblPr = openTag(tbl, 'a:tblPr') ?? '', styled = /<a:tableStyleId>/.test(tbl), firstRow = attr(tblPr, 'firstRow') === '1', banded = attr(tblPr, 'bandRow') === '1'
@@ -594,14 +597,21 @@ function footerPlaces(file: TemplateFile, slidePath: string, sheet: Sheet): Foot
     return [boxClass(ctx, root, box), sheet.cls(`display:flex;flex-direction:column;justify-content:${anchor === 't' ? 'flex-start' : anchor === 'b' ? 'flex-end' : 'center'};padding:0 ${px(91440 * ctx.sx)};text-align:${algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : 'left'};font-family:${fontStack(run.font || ctx.theme.minor)};font-size:${px((run.sz ?? 12) * ctx.pt)};color:${css(run.colour ?? themeColour('tx1', ctx.theme, ctx.map))}${run.b ? ';font-weight:700' : ''}`)].join(' ')
   }
   const y = slideHeight - padBottom - 32
-  const corner = (left: number, width: number, align: string) => [sheet.cls(`left:${px(left)};top:${px(y)};width:${px(width)};height:28px`), sheet.cls(`display:flex;flex-direction:column;justify-content:center;text-align:${align};font-size:12px;color:#6b778a`)].join(' ')
+  const corner = (left: number, width: number, align: string) => [sheet.cls(`left:${px(left)};top:${px(y)};width:${px(width)};height:28px`), sheet.cls(`display:flex;flex-direction:column;justify-content:center;text-align:${align};font-size:12px`)].join(' ')
   const num = placeOf('sldNum', 'r'), org = placeOf('ftr', 'ctr')
   return { ...(num ? { num } : {}), ...(org ? { org } : {}), centre: corner(padX + 220, slideWidth - 2 * padX - 640, 'center') }
 }
-export function footerHtml(place: FooterPlace, footer: { slideNo: number; slideCount: number; org: string; centre: string }, sheet: Sheet): string {
-  const y = slideHeight - padBottom - 32
-  const corner = (left: number, width: number, align: string) => [sheet.cls(`left:${px(left)};top:${px(y)};width:${px(width)};height:28px`), sheet.cls(`display:flex;flex-direction:column;justify-content:center;text-align:${align};font-size:12px;color:#6b778a`)].join(' ')
-  return `<footer class="tf"><span class="slide-number ${place.num ?? corner(padX, 200, 'left')}">${footer.slideNo} / ${footer.slideCount}</span>${footer.centre ? `<span class="footer-text ${place.centre}">${text(footer.centre)}</span>` : ''}${footer.org ? `<span class="footer-org ${place.org ?? corner(slideWidth - padX - 400, 400, 'right')}">${text(footer.org)}</span>` : ''}</footer>`
+// PM-28 (changed 30 Nov 2026): the footer text the template has no placeholder for (and the centre text always) in the
+// deck's grey where it reads (4.5:1) on the slide's background, else the theme's dark or light text (readableOn) — e.g.
+// on a dark divider. A picture background (its colour not known) keeps the grey.
+export const footerGrey = '#6b778a'
+export function footerColour(surface: Rgba | undefined, theme: Theme): string {
+  return !surface || contrast(rgbOf(footerGrey.slice(1)), surface) >= 4.5 ? footerGrey : css(readableOn(surface, theme))
+}
+export function footerHtml(place: FooterPlace, footer: { slideNo: number; slideCount: number; org: string; centre: string }, sheet: Sheet, colour = footerGrey): string {
+  const y = slideHeight - padBottom - 32, tone = sheet.cls(`color:${colour}`)
+  const corner = (left: number, width: number, align: string) => [sheet.cls(`left:${px(left)};top:${px(y)};width:${px(width)};height:28px`), sheet.cls(`display:flex;flex-direction:column;justify-content:center;text-align:${align};font-size:12px`)].join(' ')
+  return `<footer class="tf"><span class="slide-number ${place.num ?? `${corner(padX, 200, 'left')} ${tone}`}">${footer.slideNo} / ${footer.slideCount}</span>${footer.centre ? `<span class="footer-text ${place.centre} ${tone}">${text(footer.centre)}</span>` : ''}${footer.org ? `<span class="footer-org ${place.org ?? `${corner(slideWidth - padX - 400, 400, 'right')} ${tone}`}">${text(footer.org)}</span>` : ''}</footer>`
 }
 
 // The fixed styles of the template slides (classes only, no value from the template).
@@ -654,6 +664,10 @@ export async function meetingLook(meeting: Meeting, template: Uint8Array): Promi
   }
   const place = footerPlaces(file, featurePath, sheet)
   const org = meetingFooterOrg(meeting), centre = meetingFooter(meeting)
-  const footers = pages.map((_, at) => footerHtml(place, { slideNo: at + 1, slideCount: pages.length, org, centre }, sheet))
+  // PM-28: the footer's colour on each page's background (the HTML deck's own slides are white).
+  const colourOn = (path: string) => { const { ctx, slide } = contextFor(file, path, sheet, 1); return footerColour(backgroundClass(ctx, slide).surface, ctx.theme) }
+  const colours = { divider: colourOn(dividerPath), feature: colourOn(featurePath) }
+  const toneOf = (page: Slide | TemplatePage) => 'template' in page && (page.template === 'divider' || page.template === 'feature') ? colours[page.template] : footerGrey
+  const footers = pages.map((page, at) => footerHtml(place, { slideNo: at + 1, slideCount: pages.length, org, centre }, sheet, toneOf(page)))
   return { look: { style: `${templateStyle}${sheet.style()}\n`, pages, footer: (slideNo) => footers[slideNo - 1] ?? '' }, notes: [...sheet.notes] }
 }

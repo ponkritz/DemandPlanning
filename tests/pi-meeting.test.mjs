@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMeetingHtml, canConductMeeting, displayName, isMeetingHtml, isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingCounts, meetingFeatures, meetingFileName, meetingFolder, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, scrub, slideMakers, slideOrder, themeItems } from '../src/piMeeting.ts'
+import { buildMeetingHtml, canConductMeeting, displayName, earlierMeetingScriptHashes, isMeetingHtml, meetingScript, isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingCounts, meetingFeatures, meetingFileName, meetingFolder, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, scrub, slideMakers, slideOrder, themeItems } from '../src/piMeeting.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { sha256Base64, inlineScript } from '../src/standaloneHtml.ts'
 
@@ -190,4 +190,46 @@ test('PIR-40, PIR-47: who sees Conduct PI Meeting, and why the Git copy is not s
   assert.equal(meetingSaveBlock({ ...ok, connected: false }), 'Git storage is not connected (Admin → Data & history): the meeting is downloaded only.')
   assert.equal(meetingSaveBlock({ ...ok, readOnly: true }), 'Your Git token can read but not save: the meeting is downloaded only.')
   assert.equal(meetingSaveBlock({ ...ok, rolesMissing: true }), 'The roles file is not loaded yet: the meeting is downloaded only, not saved to Git.')
+})
+
+// PIR-47 (changed 30 Nov 2026): a meeting saved by an earlier released version (its navigation script before KB-229) is the file of today with
+// that version's script — rebuilt here from today's script without the lines KB-229 added.
+test('PIR-47: a meeting saved by an earlier released version still opens from the app; a script of unknown hash is still refused (TC-PIR-238)', async () => {
+  const previous = meetingScript.split('\n').filter((line) => !/var main = doc\.querySelector\('main'\)|KB-229: while the overview|if \(main\) main\.inert|if \(controls\) controls\.inert/.test(line)).join('\n')
+  assert.notEqual(previous, meetingScript, 'the earlier script differs from today’s')
+  const oldHash = await sha256Base64(inlineScript(previous))
+  assert.deepEqual([...earlierMeetingScriptHashes], [oldHash], 'the allow-list holds exactly the script of v14.25.0 … v14.30.1')
+  const html = await buildMeetingHtml(meetingOf())
+  const script = /<script>([\s\S]*)<\/script>/.exec(html)[1], hash = await sha256Base64(script)
+  const old = html.replace(`<script>${script}</script>`, () => `<script>${inlineScript(previous)}</script>`).replace(`'sha256-${hash}'`, `'sha256-${oldHash}'`)
+  assert.equal(await isMeetingHtml(old), true, 'a file of the earlier version opens')
+  // An unknown script (its own hash in the policy) is refused, also with the earlier head otherwise intact.
+  const unknown = 'console.log(1)'
+  assert.equal(await isMeetingHtml(html.replace(`<script>${script}</script>`, `<script>${unknown}</script>`).replace(`'sha256-${hash}'`, `'sha256-${await sha256Base64(unknown)}'`)), false)
+  assert.equal(await isMeetingHtml(html.replace(`'sha256-${hash}'`, `'sha256-${'A'.repeat(43)}='`)), false, 'an unknown hash')
+  // The other checks still apply to an earlier file: no navigating markup (PM-61), the exact head.
+  assert.equal(await isMeetingHtml(old.replace('</main>', '<a href="https://elsewhere.example.invalid/">x</a></main>')), false)
+  assert.equal(await isMeetingHtml(`<!-- -->${old}`), false)
+})
+
+test('PIR-47: Open refuses a saved file with markup planted after the head that navigates or loads — a meta refresh, a link, a frame, a picture (TC-PIR-208)', async () => {
+  const html = await buildMeetingHtml(meetingOf())
+  assert.equal(await isMeetingHtml(html), true)
+  // KB-198 (PM-61): before, only the head was checked, so these opened in the app's origin (scripts stayed blocked).
+  const planted = [
+    ['<meta http-equiv="refresh" content="0;url=https://elsewhere.example.invalid/">', '</head>'],
+    ['<a href="https://elsewhere.example.invalid/">Sign in again</a>', '<main>'],
+    ['<iframe srcdoc="x"></iframe>', '<main>'],
+    ['<img src="https://elsewhere.example.invalid/x.png">', '<main>'],
+    ['<form action="https://elsewhere.example.invalid/"><button>Go</button></form>', '<main>'],
+    ['<base href="https://elsewhere.example.invalid/">', '</head>'],
+    ['<link rel="prefetch" href="https://elsewhere.example.invalid/">', '</head>'],
+    ['<svg><use href="#x"/></svg>', '<main>'],
+  ]
+  for (const [markup, before] of planted) assert.equal(await isMeetingHtml(html.replace(before, `${markup}${before}`)), false, markup)
+  // A meta refresh in place of one of the head's own meta elements (the count unchanged) is refused too.
+  assert.equal(await isMeetingHtml(html.replace('<meta name="referrer" content="no-referrer">', '<meta http-equiv="refresh" content="0;url=https://elsewhere.example.invalid/">')), false)
+  // Text that only reads like such markup stays text (escaped), and the file still opens.
+  const typed = await buildMeetingHtml(meetingOf({ pi: 'PI 26.4 <a href="x"> src=y data=z' }))
+  assert.equal(await isMeetingHtml(typed), true)
 })

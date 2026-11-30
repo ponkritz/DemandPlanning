@@ -80,8 +80,11 @@ test('PIR-104: the title-page fields — one line, a length cap each, placeholde
     assert.match(meetingSettingsProblems({ ...defaults, [field.key]: 'a\nb' }).join(' '), new RegExp(`${field.label} is one line`))
     assert.match(meetingSettingsProblems({ ...defaults, [field.key]: '{owner}' }).join(' '), /\{owner\} is not a placeholder/)
   }
-  assert.throws(() => parseMeetingSettings({ orgName: 7 }), /meeting\.orgName is not a text/)
-  assert.throws(() => parseMeetingSettings({ qms: 'x'.repeat(121) }), /QMS is longer than 120 characters/)
+  // PM-59 (changed 30 Nov 2026): read tolerantly — the default with a note, never refused.
+  assert.match(parseMeetingSettings({ orgName: 7 }).fieldNotes.join(' '), /meeting\.orgName is not a text — the default is used/)
+  const long = parseMeetingSettings({ qms: 'x'.repeat(121), author: 'Rita Gomez' })
+  assert.deepEqual([long.qms, long.author], [defaults.qms, 'Rita Gomez'])
+  assert.match(long.fieldNotes.join(' '), /QMS is longer than 120 characters — the default is used/)
   // Hostile values become text, never markup: on the title slide and in every footer.
   const hostile = { ...defaults, orgName: '<img src=x onerror=alert(1)>', piTitle: '"</h1><script>alert(2)</script>', qms: 'A & B <b>', author: '</dd>{builtBy}', dept: "x' onmouseover='y", footer: '<i>centre</i>' }
   const html = await buildMeetingHtml(meetingOf(hostile))

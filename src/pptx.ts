@@ -1,4 +1,5 @@
 import { zip } from './xlsx.ts'
+import { xmlAllowed } from './pptxTemplate.ts'
 
 // A small PowerPoint (.pptx) writer, without a library: a .pptx is a zip of XML parts (like .xlsx, see xlsx.ts). Every
 // slide is 16:9 with a title, a subtitle and boxes laid out on a grid, each box a heading with bullet lines. Enough for
@@ -7,8 +8,9 @@ export interface PptxBox { title: string; lines: string[]; col: number; row: num
 export interface PptxSlide { title: string; subtitle?: string; columns: number; rows: number; boxes: PptxBox[] }
 
 const W = 12192000, H = 6858000, margin = 360000, gap = 180000, titleH = 700000
-// XML text: the five special characters escaped; control characters (other than tab, LF, CR) are not valid XML and are dropped.
-const esc = (value: string) => [...value].filter((char) => { const code = char.charCodeAt(0); return code >= 32 || code === 9 || code === 10 || code === 13 }).join('').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// XML text: the five special characters escaped; characters XML 1.0 does not allow (control characters other than tab, LF,
+// CR; U+FFFE, U+FFFF; a lone surrogate — PM-41) are dropped (xmlAllowed, the one rule with pptxTemplate.ts).
+const esc = (value: string) => [...value].filter(xmlAllowed).join('').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 const run = (value: string, size: number, bold = false, color = '1F2A44') => `<a:r><a:rPr lang="en-US" sz="${size}"${bold ? ' b="1"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${esc(value)}</a:t></a:r>`
 const para = (runs: string, bullet = false) => `<a:p><a:pPr${bullet ? ' marL="171450" indent="-171450"' : ''}>${bullet ? '<a:buChar char="•"/>' : '<a:buNone/>'}</a:pPr>${runs}</a:p>`

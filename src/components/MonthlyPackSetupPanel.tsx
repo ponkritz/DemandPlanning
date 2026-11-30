@@ -4,7 +4,7 @@ import type { GitStorage } from '../useGitStorage'
 import type { MonthlyPackStore } from '../useMonthlyPack'
 import { defaultCapabilitiesLabel, kpiMetrics, type KpiMetric, type KpiRow, type MonthlyPackSetup, type PackLine } from '../monthlyPack'
 import { allStreams } from '../streams'
-import { Notice, Panel, SaveQueueStatus } from './ui'
+import { FileButton, Notice, Panel, SaveQueueStatus } from './ui'
 import { checkTemplate, maxTemplateBytes, packTemplateFile } from '../pptxTemplate'
 
 // Admin → Pages & reports → Monthly pack: which streams and Epics feed each slide line, and which Epic (with which metric) each KPI
@@ -80,7 +80,8 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
       <h3>PowerPoint template</h3>
       <p className="muted">The .pptx the export fills: page 1 the Performance Pulse (Summary), page 2 the 2x2, with the template's own design. It is kept only in Storage ({git.config ? `${git.config.owner}/${git.config.repo}` : 'the data repository'}), never in the app. {template.state === 'present' ? `In Storage (${Math.round((template.size ?? 0) / 1024)} KB).` : template.state === 'none' ? 'None yet: the export uses the plain layout.' : ''}</p>
       <div className="button-row">
-        <label className="ghost file-button">{template.state === 'present' ? 'Replace template…' : 'Upload template…'}<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={(event) => { void uploadTemplate(event.target.files?.[0]); event.target.value = '' }} /></label>
+        {/* KB-220: a real button, reachable with the keyboard (FileButton). */}
+        <FileButton label={template.state === 'present' ? 'Replace template…' : 'Upload template…'} inputLabel="Upload a Monthly pack template (.pptx)" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" onFile={(file) => void uploadTemplate(file)} />
         {template.state === 'present' && <button type="button" className="text-button" onClick={() => void removeTemplate()}>Remove template</button>}
         {git.packTemplateHistory && template.state === 'present' && <a className="text-button" href={git.packTemplateHistory} target="_blank" rel="noreferrer">History</a>}
       </div>

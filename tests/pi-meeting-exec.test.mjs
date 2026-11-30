@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder } from '../src/piMeeting.ts'
 import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, meetingExec, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
-import { addMonths, colourProblem, contrastRatio, defaultMeetingSettings, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
+import { addMonths, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup, mergePiFormText, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { executiveLines, topicItems } from '../src/piMeetingExec.ts'
 import { personMonths, totals } from '../src/dashboard.ts'
@@ -218,7 +218,10 @@ test('PIR-85: settings — default 6 months, months written under their own keys
   assert.deepEqual(JSON.parse(saved).meeting, { longRunningMonthsDefault: 9, longRunningMonths: { 110: 12 } })
   assert.doesNotMatch(saved, /"longRunning"|"longRunningDefault"/)
   assert.deepEqual(parsePiFormSetup(saved).meeting, { ...defaults, longRunningMonthsDefault: 9, longRunningMonths: { 110: 12 } })
-  assert.throws(() => parsePiFormSetup(saved.replace('"110": 12', '"110": 121')), /Long-running after \(months\), Epic #110: a whole number from 1 to 120/)
+  // PM-59: an Epic's months that cannot be used are left out with a note (the default applies), the file is read.
+  const tooMany = parsePiFormSetup(saved.replace('"110": 12', '"110": 121')).meeting
+  assert.deepEqual([tooMany.longRunningMonths, tooMany.longRunningMonthsDefault], [{}, 9])
+  assert.match(tooMany.fieldNotes.join(' '), /Long-running after \(months\): 1 Epic without a valid Epic ID or a whole number from 1 to 120/)
   // An older file (PIR-57: PIs) loads: the PI values are not converted — the defaults apply and the note is set.
   const older = JSON.stringify({ schema: 2, kind: builtInFormSetup().kind, fields: builtInFormSetup().fields, meeting: { streams: ['DP'], longRunningDefault: 3, longRunning: { 110: 1 }, accent: '#1b5e20' } })
   const loaded = parsePiFormSetup(older).meeting
@@ -239,7 +242,7 @@ test('PIR-51: topics for discussion — every point of a Discuss during Meeting 
   assert.deepEqual(topicItems(meetingOf()).map((item) => `${item.id} ${item.point}: ${item.text} — ${item.by}`), ['201 Learning: calibrate first — Ken Ito', '201 Struggle: vendor late — Ken Ito'])
 })
 
-test('PIR-58, PIR-59: the settings — defaults, strict reading, old files load, placeholders filled, contrast refused (TC-PIR-59)', () => {
+test('PIR-58, PIR-59: the settings — defaults, tolerant reading (PM-59), old files load, placeholders filled, contrast refused (TC-PIR-59)', () => {
   const defaults = defaultMeetingSettings()
   assert.deepEqual(parseMeetingSettings(undefined), defaults)
   assert.equal(defaults.longRunningMonthsDefault, 6)
@@ -256,8 +259,12 @@ test('PIR-58, PIR-59: the settings — defaults, strict reading, old files load,
   assert.deepEqual(parsePiFormSetup(saved).meeting, { ...defaults, streams: ['DP'], longRunningMonths: { 110: 3 }, accent: '#1b5e20', titleTheme: 'dark', footer: 'Confidential · {team} · PI {PI}' })
   assert.throws(() => parsePiFormSetup(old.replace('"fields"', '"meeting": {}, "fields"')), /schema 1 file has no meeting settings/)
   assert.throws(() => parsePiFormSetup(old.replace('"schema": 1', '"schema": 3')), /schema 1 or 2/)
-  assert.throws(() => parsePiFormSetup(saved.replace('#1b5e20', 'red')), /not a colour written #rrggbb/)
-  assert.throws(() => parsePiFormSetup(saved.replace('"110": 3', '"110": 0')), /Epic #110: a whole number from 1 to 120/)
+  // PM-59 (changed 30 Nov 2026): one bad value never refuses the file (the review form stays usable): the default is
+  // used for it, with a note; the other values are kept.
+  const red = parsePiFormSetup(saved.replace('#1b5e20', 'red'))
+  assert.deepEqual([red.meeting.accent, red.meeting.titleTheme, red.meeting.footer, red.fields.length], [defaults.accent, 'dark', 'Confidential · {team} · PI {PI}', builtInFormSetup().fields.length])
+  assert.match(red.meeting.fieldNotes.join(' '), /not a colour written #rrggbb.* — the default is used/)
+  assert.deepEqual(parsePiFormSetup(saved.replace('"110": 3', '"110": 0')).meeting.longRunningMonths, {})
   // A merge keeps the side that changed the meeting settings.
   const merged = parsePiFormSetup(mergePiFormText(old, saved, old, false))
   assert.equal(merged.meeting.accent, '#1b5e20')
@@ -380,4 +387,56 @@ test('PIR-108, PIR-109: the analytics figures are those of before — every tabl
   assert.match(plain(slides.find((slide) => slide.kind === 'pi-trend').body), /^<dl class="tiles n4">[\s\S]*<\/dl>\n<table class="t"/)
   for (const [kind, axis] of [['executive', 'Number of Features'], ['completion', 'Features reviewed (%)'], ['releases', 'Number of releases'], ['hours', 'Actual hours'], ['utilization', 'Utilization (%)']]) assert.ok(slides.find((slide) => slide.kind === kind).body.includes(`class="label">${axis}</text>`), `${kind}: the axis name`)
   assert.doesNotMatch(slides.map((slide) => slide.body).join(''), /chart-frame/)
+})
+
+test('PIR-58 (changed 30 Nov 2026, PM-53): Edit groups… and Edit meeting presentation… saved meanwhile both survive — the meeting settings merge key by key, the later save where both changed one key (TC-PIR-210)', () => {
+  const defaults = defaultMeetingSettings(), pls = { name: 'Platform Services', short: 'PLS', epics: [100] }
+  const setup = (meeting) => serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...defaults, ...meeting } })
+  const base = setup({ footer: 'Old footer' })
+  const groups = setup({ footer: 'Old footer', teams: [pls] })                       // Edit groups…
+  const presentation = setup({ footer: 'New footer', accent: '#1b5e20' })           // Edit meeting presentation…
+  for (const mineLater of [true, false]) {
+    const merged = parsePiFormSetup(mergePiFormText(base, groups, presentation, mineLater)).meeting
+    assert.deepEqual([merged.teams, merged.footer, merged.accent], [[pls], 'New footer', '#1b5e20'], `both changes kept (mine later: ${mineLater})`)
+  }
+  // Both changed the same key: the later save's value; a key back to its default on one side is taken from that side.
+  const other = setup({ footer: 'Their footer' })
+  assert.equal(parsePiFormSetup(mergePiFormText(base, presentation, other, true)).meeting.footer, 'New footer')
+  assert.equal(parsePiFormSetup(mergePiFormText(base, presentation, other, false)).meeting.footer, 'Their footer')
+  assert.equal(parsePiFormSetup(mergePiFormText(base, base, setup({}), true)).meeting?.footer ?? '', '')
+  // The helper itself: nothing on both sides stays nothing.
+  assert.equal(mergeMeetingSettings(undefined, undefined, undefined, true), undefined)
+  assert.deepEqual(mergeMeetingSettings(undefined, { ...defaults, teams: [pls] }, { ...defaults, agenda: 'Teams of PI {PI}' }, true), { ...defaults, teams: [pls], agenda: 'Teams of PI {PI}' })
+})
+
+test('PIR-58 (changed 30 Nov 2026, PM-59): one value of the meeting settings that cannot be used takes its default with a note — the file and its review form are never refused (TC-PIR-211)', () => {
+  const defaults = defaultMeetingSettings()
+  const text = serializePiFormSetup({ ...builtInFormSetup(), reviewStart: '2026-09-21', meeting: { ...defaults, footer: 'Confidential · PI {PI}' } })
+  const hand = JSON.parse(text)
+  Object.assign(hand.meeting, { accent: '#ffff00', title: 7, epicOrder: 'size', titleTheme: 'grey', streams: 'DP', longRunningMonthsDefault: 'six', team: 'A{B}', orgName: 'x'.repeat(81) })
+  const read = parsePiFormSetup(JSON.stringify(hand))
+  assert.equal(read.fields.length, builtInFormSetup().fields.length, 'the review form is kept')
+  assert.equal(read.reviewStart, '2026-09-21')
+  const meeting = read.meeting
+  assert.equal(meeting.footer, 'Confidential · PI {PI}', 'a good value is kept')
+  for (const key of ['accent', 'title', 'epicOrder', 'titleTheme', 'streams', 'longRunningMonthsDefault', 'team', 'orgName']) assert.deepEqual(meeting[key], defaults[key], key)
+  assert.equal(meeting.fieldNotes.length, 8)
+  assert.ok(meeting.fieldNotes.every((note) => /— (the default is used|none is used)\.$/.test(note)), meeting.fieldNotes.join(' | '))
+  assert.match(fieldNotesNote(meeting.fieldNotes), /^Not all of the Meeting presentation settings saved in Git can be used: .* Save the meeting presentation to write the values shown\.$/)
+  // Not an object: the defaults, with a note. The notes are never written and a save writes the values shown.
+  assert.match(parseMeetingSettings('dark').fieldNotes[0], /meeting is not an object — the defaults are used/)
+  assert.doesNotMatch(serializePiFormSetup(read), /fieldNotes/)
+  const { fieldNotes: _notes, ...shown } = meeting
+  assert.ok(meetingSettingsChanges(meeting, shown).includes('values that could not be used'))
+  assert.equal(sameMeetingSettings(meeting, shown), false)
+  // PIR-100 (PM-25): the default discussion colours' contrast with the slide text, as the requirement states.
+  assert.deepEqual([contrastRatio(defaultLearningsColour, deckText), contrastRatio(defaultStrugglesColour, deckText)], [13.91, 13.69])
+})
+
+test('PIR-85 (changed 30 Nov 2026, PM-18): ticking a release-based stream keeps the saved ones — also one no longer in the list or written in another case; unticking removes only that one (TC-PIR-212)', () => {
+  const saved = ['Retired stream', 'dp']
+  assert.deepEqual(tickStream(saved, 'CP', true), ['Retired stream', 'dp', 'CP'])
+  assert.deepEqual(tickStream(saved, 'DP', true), ['Retired stream', 'dp'], 'already ticked (letter case ignored): not added twice')
+  assert.deepEqual(tickStream(saved, 'DP', false), ['Retired stream'])
+  assert.deepEqual(tickStream([], 'IOCC', true), ['IOCC'])
 })

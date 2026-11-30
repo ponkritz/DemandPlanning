@@ -29,6 +29,7 @@ request and fix the skill in the same change.
 | Fields, Save / Cancel, shared settings, missing permissions | `ui-forms` | §3 |
 | A pop-up, a confirmation, a bulk pop-up | `ui-popups` | §4 |
 | One record of a table beside the page | `ui-drawers` | §4a |
+| A slide viewer (a deck shown in the app) | `ui-popups` | §4b |
 | A list of records | `ui-tables` | §5 |
 | Any button, icon button, ⚙ | `ui-buttons` | §6 |
 | Sections, result tabs, filter bar, period | `ui-tabs-filters` | §7 |
@@ -55,6 +56,9 @@ does not.
 - `Metric` — `src/components/ui.tsx`
 - `Pill` — `src/components/ui.tsx`
 - `WriteBlocked` — `src/components/ui.tsx`
+- `FileButton` — `src/components/ui.tsx`
+- `Segmented` — `src/components/ui.tsx`
+- `MeetingDeck` — `src/components/PiMeetingDeck.tsx`
 - `SettingsSummary` — `src/components/ui.tsx`
 - `SaveQueueStatus` — `src/components/ui.tsx`
 - `DataTable` — `src/components/DataTable.tsx`
@@ -80,7 +84,8 @@ Run this on your diff before every push.
 - [ ] Main action labels are a verb with its object (Save, Save to Git, Add …, Remove …) — never Apply, OK, Done, Confirm.
 - [ ] Every disabled button says why in visible text (`WriteBlocked` for permissions).
 - [ ] Results of actions go to Background jobs (`runInBackground` / `recordJob`), not a notice on the page.
-- [ ] Only the symbols ＋ ↻ ✕ → ⋯ ▸ ▾ ⚙; icon-only buttons have an `aria-label`.
+- [ ] Only the symbols ＋ ↻ ✕ → ⋯ ▸ ▾ ⚙ ↑ ↓; icon-only buttons have an `aria-label` (↑ ↓: "Move {item} up / down").
+- [ ] A file upload is a `FileButton`, never a label around a hidden input.
 - [ ] No hard-coded colour, no font size outside the scale, no inline `style` for layout.
 - [ ] Nothing that writes for or shares with others is pre-ticked.
 - [ ] Every Epic choice is the Epic picker (§3): several → `MultiSelect` with search, one → a searchable select, options "#id title".

@@ -9,12 +9,15 @@ const identityPattern = /@?<?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export const scrub = (value: unknown) => String(value ?? '').replace(identityPattern, '[id]').replace(emailPattern, '[email]')
 export const text = (value: unknown) => escapeHtml(scrub(value))
 // A person: the display name only ("Rita Gomez <rita@…>" → "Rita Gomez"); "Unknown" when nothing is left.
-export const displayName = (value: unknown) => { const name = scrub(String(value ?? '').replace(/<[^>]*>/g, ' ')).replace(/\[email\]|\[id\]/g, ' ').replace(/\s+/g, ' ').trim(); return name || 'Unknown' }
+export const unknown = 'Unknown'
+export const displayName = (value: unknown) => { const name = scrub(String(value ?? '').replace(/<[^>]*>/g, ' ')).replace(/\[email\]|\[id\]/g, ' ').replace(/\s+/g, ' ').trim(); return name || unknown }
 export const lines = (value: string) => value.split(/\r?\n/).map((line) => line.trim().replace(/^(?:[-*•+–◦▪]|\d{1,2}[.)])[ \t]+(?=\S)/, '')).filter(Boolean)
 export const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString('en')} ${count === 1 ? word : many}`
 // PIR-64: how long lists and texts split over slides is worked out from the 16:9 canvas (piMeetingLayout.ts).
 // PIR-99: a Feature's person as the meeting groups by it — the Assigned To's display name, "Unassigned" when empty; people
 // in name order (letter case ignored), "Unassigned" last.
 export const unassigned = 'Unassigned'
+// PM-19 (product owner, 30 Nov 2026): an Assigned To that is only an e-mail address (or an identity id) is "Unknown" —
+// nothing derived from an e-mail address reaches the file (PIR-43); such people share one "Unknown" section (LIM-351).
 export const assigneeOf = (value: string | undefined) => value?.trim() ? displayName(value) : unassigned
 export const comparePeople = (a: string, b: string) => Number(a === unassigned) - Number(b === unassigned) || a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b)

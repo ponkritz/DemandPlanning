@@ -21,7 +21,7 @@ import { piName } from './myWork.ts'
 import { formatDate, formatDateTime } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
-import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
+import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { isAdhocTask } from './workItemEdit.ts'
@@ -34,7 +34,7 @@ import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGrou
 import type { MeetingExec } from './piMeetingData.ts'
 import { epicReleaseSlides } from './piMeetingEpicReleases.ts'
 export { displayName, scrub, text } from './piMeetingText.ts'
-export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFileName, meetingFolder, meetingPath, meetingsFolder, meetingStamp, piSlug } from './piMeetingFile.ts'
+export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFileName, meetingFolder, meetingPath, meetingsFolder, meetingStamp, piSlug, savedMeetingsKey } from './piMeetingFile.ts'
 
 // ---- the snapshot ----
 // PIR-42: a Feature as the meeting shows it. status — reviewed: its Discussion was read and has a review for the PI
@@ -114,6 +114,7 @@ const reviewed = (meeting: Meeting) => meeting.features.filter((feature) => feat
 const notReviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status !== 'reviewed')
 const noEpic = 'No Epic'
 const epicName = (feature: MeetingFeature) => feature.epic || noEpic
+const epicKey = (feature: MeetingFeature) => feature.epicId != null ? `#${feature.epicId}` : feature.epic ? `name:${feature.epic}` : ''
 // PIR-62: by Epic in the chosen order (Epic ID ascending by default, or most Features first; "No Epic" last), then by ID.
 const epicOrderOf = (meeting: Meeting) => { const rank = epicRank(meeting.features, (meeting.settings ?? defaultMeetingSettings()).epicOrder); return (a: MeetingFeature, b: MeetingFeature) => rank(a) - rank(b) || a.id - b.id }
 
@@ -173,10 +174,12 @@ const summarySlide = (meeting: Meeting): Slide[] => {
   ]), ...(counts.reviewed ? [] : [paragraph('muted', `No Feature has a review on or after ${formatDate(meeting.start)}.`)])])
 }
 const epicSlides = (meeting: Meeting): Slide[] => {
+  // PM-21: a row per Epic by its ID (the executive slides' key, piMeetingData.ts), its title as the label — two Epics with
+  // the same title stay two rows, each with its own Product Owner.
   const groups = new Map<string, MeetingFeature[]>()
-  for (const feature of [...meeting.features].sort(epicOrderOf(meeting))) groups.set(epicName(feature), [...(groups.get(epicName(feature)) ?? []), feature])
+  for (const feature of [...meeting.features].sort(epicOrderOf(meeting))) { const key = epicKey(feature); groups.set(key, [...(groups.get(key) ?? []), feature]) }
   if (groups.size < 2) return []
-  const rows = [...groups].map(([epic, features]) => ({ epic, owner: ownerOfEpic(meeting, features[0].epicId), counts: meetingCounts(features) }))
+  const rows = [...groups.values()].map((features) => ({ epic: epicName(features[0]), owner: ownerOfEpic(meeting, features[0].epicId), counts: meetingCounts(features) }))
   // PIR-68: with Product Owners set, their column after the Epic (the widths still add up to the slide's).
   const po = showsOwners(meeting)
   const heads = [{ label: 'Epic', width: po ? 22 : 30 }, ...(po ? [{ label: 'Product Owner', width: 15 }] : []), ...['Features', 'Reviewed', 'Not reviewed', 'Move: Yes', 'Move: No', 'Discuss', 'Offline'].map((label) => ({ label, width: po ? 9 : 10, num: true }))]
@@ -194,7 +197,9 @@ function facts(list: { label: string; value: string }[], className: string, max:
   const width = factWidth(list.length)
   let most = 1
   const html = list.map(({ label, value }) => { const shown = value || '—', need = wrapLines(shown, width, 15), use = Math.min(max, need); most = Math.max(most, use); return `<div><dt>${text(label)}</dt><dd class="${clampClass(use)}"${titleAttr(shown, need > use)}>${text(shown)}</dd></div>` }).join('')
-  return fixed(`<dl class="${className}">${html}</dl>`, 16 + 20 * most)
+  // PM-14: four facts (with a Product Owner) on four columns — the width each was measured at — not wrapped to a row the
+  // layout never counted.
+  return fixed(`<dl class="${className}${list.length === 4 ? ' n4' : ''}">${html}</dl>`, 16 + 20 * most)
 }
 const hoursText = (hours: number | null) => hours == null ? '— h' : `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`
 // PIR-102: "Team · hours in the PI  Rita Gomez (owner) 40 h · Ken Ito 12 h", at most two lines (the whole list in a title).
@@ -225,7 +230,7 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
     ...(person ? [paragraph('person', person, { font: 14, lineHeight: 20, max: 1, padding: 8 })] : []),
     // PIR-92: a Feature moved to a later PI says so first.
     ...(feature.movedTo ? [paragraph('moved', movedLabel(feature.movedTo), { font: 14, lineHeight: 20, max: 1, padding: 6 })] : []),
-    facts([{ label: 'Epic', value: feature.epic || noEpic }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: displayName(feature.assignedTo || 'Unassigned') }, { label: 'State', value: feature.state }], 'facts', 1),
+    facts([{ label: 'Epic', value: feature.epic || noEpic }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: assigneeOf(feature.assignedTo) }, { label: 'State', value: feature.state }], 'facts', 1),
     ...(feature.team?.length ? [teamBlock(feature.team, feature.teamFrom)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
@@ -295,13 +300,21 @@ const groupCountSlides = (meeting: Meeting): Slide[] => featuresPerGroupSlides(m
 // ---- PIR-158…PIR-160 (product owner, 30 Nov 2026: "It has to group per Assigned To not group or Team"): the sections ----
 // A section per person: the Assigned To (display name, "Unassigned" for none) and their Features of the PI (every
 // status — the divider counts them all; only the reviewed ones get Feature slides, PIR-112).
-export interface PersonSection { name: string; features: MeetingFeature[] }
+// PM-19: key — the section's identity in the arrangement (personKey of the name, PIR-182): the same rule that groups.
+export interface PersonSection { name: string; key: string; features: MeetingFeature[] }
+// PM-19: the section of an Assigned To — by personKey (letter case and spaces ignored); no Assigned To keeps
+// "person:unassigned", a person whose name is "Unassigned" gets a key of their own.
+export function personSectionKey(assignedTo: string | undefined): string {
+  if (!assignedTo?.trim()) return personKey(unassigned)
+  const key = personKey(assigneeOf(assignedTo))
+  return key === personKey(unassigned) ? `${key} (named)` : key
+}
 // PIR-158: one section per person who is the Assigned To of a Feature of the PI — people in name order (letter case
 // ignored), "Unassigned" last (PIR-99). PIR-166 (product owner, 30 Nov 2026): with or without groups.
 export function personSections(meeting: Meeting): PersonSection[] {
-  const byName = new Map<string, MeetingFeature[]>()
-  for (const feature of meeting.features) { const name = assigneeOf(feature.assignedTo); byName.set(name, [...(byName.get(name) ?? []), feature]) }
-  return [...byName].sort((a, b) => comparePeople(a[0], b[0])).map(([name, features]) => ({ name, features }))
+  const byKey = new Map<string, PersonSection>()
+  for (const feature of meeting.features) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
+  return [...byKey.values()].sort((a, b) => comparePeople(a.name, b.name) || a.key.localeCompare(b.key))
 }
 // PIR-158: the group of each Feature of the PI (its section, General / Misc for the rest), for the eyebrows and {GroupName}.
 export function groupOfFeature(meeting: Meeting): Map<number, GroupSection> {
@@ -332,7 +345,7 @@ function personSlides(meeting: Meeting, section: PersonSection, at: number, tota
     paragraph('muted', `${sections.length ? 'Groups' : 'Epics'}: ${labels.join(', ')}`, { max: 3 }),
   ])
   // PIR-182: the person's section moves and hides as one; the divider and each Feature slide are its items.
-  const key = personKey(name)
+  const key = section.key
   return [...divider.map((slide) => ({ ...slide, section: key, item: 'divider' })), ...byPersonSlides({ ...meeting, features }, { heading: false, prefix: (feature) => groupPrefix(groups.get(feature.id)) }).map((slide) => ({ ...slide, section: key }))]
 }
 const teamSlides = (meeting: Meeting): Slide[] => { const sections = personSections(meeting), groups = groupOfFeature(meeting); return sections.flatMap((section, at) => personSlides(meeting, section, at, sections.length, groups)) }
@@ -344,7 +357,7 @@ const notReviewedSlides = (meeting: Meeting): Slide[] => {
   if (!features.length) return [{ kind: 'not-reviewed', eyebrow: 'NOT REVIEWED', title: 'Features not reviewed', body: '<p>None: every Feature of the PI has a review.</p>' }]
   return flowSlides('not-reviewed', `NOT REVIEWED · ${plural(features.length, 'FEATURE')}`, 'Features not reviewed', [table({ label: 'Features not reviewed',
     columns: po ? [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 28 }, { label: 'Epic', width: 16 }, { label: 'Product Owner', width: 14 }, { label: 'Assigned to', width: 14 }, { label: 'Why', width: 20 }] : [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 34 }, { label: 'Epic', width: 20 }, { label: 'Assigned to', width: 16 }, { label: 'Why', width: 22 }],
-    rows: features.map((feature) => [cellOf(feature.id), featureTitleCell(feature.title, feature.movedTo), cellOf(epicName(feature)), ...(po ? [cellOf(ownerOfEpic(meeting, feature.epicId) || '—')] : []), cellOf(displayName(feature.assignedTo || 'Unassigned')), cellOf(why(feature, meeting.start))]) })])
+    rows: features.map((feature) => [cellOf(feature.id), featureTitleCell(feature.title, feature.movedTo), cellOf(epicName(feature)), ...(po ? [cellOf(ownerOfEpic(meeting, feature.epicId) || '—')] : []), cellOf(assigneeOf(feature.assignedTo)), cellOf(why(feature, meeting.start))]) })])
 }
 // PIR-45: the Themes — every Learning, then every Struggle, each with its Feature ID; a "None" answer is left out.
 export function themeItems(meeting: Meeting, which: 'learnings' | 'struggles'): { id: number; text: string; suggested: boolean }[] {
@@ -386,6 +399,7 @@ export const meetingScript = `(function () {
   var slides = Array.prototype.slice.call(doc.querySelectorAll('.slide'))
   var overview = doc.getElementById('overview'), counter = doc.getElementById('counter')
   var prev = doc.getElementById('prev'), next = doc.getElementById('next'), toggle = doc.getElementById('toggle'), print = doc.getElementById('print')
+  var main = doc.querySelector('main'), controls = doc.querySelector('.controls')
   var at = 0
   function fit() { root.style.setProperty('--scale', String(Math.min(window.innerWidth / ${slideWidth}, window.innerHeight / ${slideHeight}))) }
   fit()
@@ -399,7 +413,10 @@ export const meetingScript = `(function () {
     next.disabled = at === slides.length - 1
     try { history.replaceState(null, '', '#' + (at + 1)) } catch (error) { /* file: without history */ }
   }
+  // KB-229: while the overview is open the slides and the controls under it are inert — Tab never reaches them.
   function open(on) {
+    if (main) main.inert = on
+    if (controls) controls.inert = on
     overview.hidden = !on
     toggle.setAttribute('aria-expanded', on ? 'true' : 'false')
     var items = overview.querySelectorAll('button[data-slide]')
@@ -510,6 +527,7 @@ table.t .num{text-align:right}
 ${widthStyle()}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;margin:0}
 .facts.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+.facts.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .facts dt{margin:0 0 2px;font-size:11px;line-height:14px;text-transform:uppercase;letter-spacing:.05em;color:#56657a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts dd{margin:0;font-weight:600;--lh:20px}
 .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 ${columnGap}px;align-items:start}
@@ -630,12 +648,29 @@ ${sections}
 export const meetingStageStyle = (fileStyle: string) => `.stage{all:initial;display:block}\n${fileStyle.replace(/(^|[{}\s])(?:html|body)\{/g, '$1.stage{')}`
 
 // PIR-47: a file of this app version — it starts with exactly the head written above, and its policy allows only this
-// version's navigation script (by its hash) — so a file changed in Git cannot run code of its own when it is opened from
-// the app. Anything else is only downloaded.
+// version's navigation script (by its hash) or that of an earlier released version (earlierMeetingScriptHashes, PIR-47)
+// — so a file changed in Git cannot run code of its own when it is opened from the app. Anything else is only downloaded.
+// PM-61 (KB-198; SM-272, SM-431): and it holds no markup that navigates or loads anything, which the policy does not stop
+// (a meta refresh, a link): no element of navigatingTags, no attribute of navigatingAttributes, no meta element but the
+// five of the head. The app writes none of them (every text is escaped, pictures are data: URIs in the style sheet).
+const navigatingTags = /^<(?:a|area|base|link|iframe|frame|frameset|object|embed|form|img|image|picture|video|audio|source|track|portal|use|applet)\b/i
+const navigatingAttributes = /\s(?:href|xlink:href|src|srcset|srcdoc|action|formaction|data|ping|poster|background)\s*=/i
+// PIR-47 (changed 30 Nov 2026): the navigation script of earlier released versions, by the exact hash of its inline script, so meetings saved by
+// them still open from the app after the script changed. Only known-good scripts of this app are listed (each computed
+// from the meetingScript of its release, never taken from a file); a file with any other hash is still only downloaded.
+export const earlierMeetingScriptHashes: readonly string[] = [
+  // v14.25.0 … v14.30.1 (the same script at each of those release tags): before the overview made the slides inert (KB-229).
+  '4saxr07XuBR7TtP1dns47VFKKXtLEdlAR+I7Ypvs1QI=',
+]
 export async function isMeetingHtml(html: string): Promise<boolean> {
-  const hash = await sha256Base64(inlineScript(meetingScript))
-  const head = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'sha256-`
-  return html.startsWith(head) && /^[A-Za-z0-9+/]{43}='; img-src data:; base-uri 'none'; form-action 'none'">\n/.test(html.slice(head.length))
+  const hashes = [await sha256Base64(inlineScript(meetingScript)), ...earlierMeetingScriptHashes]
+  const head = hashes.map((hash) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'sha256-`).find((entry) => html.startsWith(entry))
+  if (!head || !/^[A-Za-z0-9+/]{43}='; img-src data:; base-uri 'none'; form-action 'none'">\n/.test(html.slice(head.length))) return false
+  // The tags with their quoted values emptied (an escaped text in an aria-label is not an attribute).
+  const tags = (html.match(/<[A-Za-z][^>]*>/g) ?? []).map((tag) => ({ tag, bare: tag.replace(/"[^"]*"|'[^']*'/g, '""') }))
+  const metas = tags.filter(({ bare }) => /^<meta\b/i.test(bare))
+  if (metas.length !== 5 || metas.some(({ tag }) => /http-equiv\s*=\s*["']?\s*refresh/i.test(tag))) return false
+  return !tags.some(({ bare }) => navigatingTags.test(bare) || (!/^<meta\b/i.test(bare) && navigatingAttributes.test(bare)))
 }
 
 // PIR-47: why the copy cannot be saved to Git ('' when it can): View as, the roles not loaded, sample data, no Git

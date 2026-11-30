@@ -1,13 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSlides, setupHiddenKinds } from '../src/piMeeting.ts'
+import { readFileSync } from 'node:fs'
+import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSaveBlock, meetingSlides, setupHiddenKinds } from '../src/piMeeting.ts'
 import { deckPlan } from '../src/piMeetingPptx.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
-import { arrangeEntries, arrangeRows, arrangementSaveBlock, canConductMeeting, deckModel, emptyArrangement, hasFullScope, inScope, mergeArrangementText, mergeOrder, moveItem, moveSection, personKey, readArrangement, saveArrangement, scopedKinds, serializeArrangement, showItem, showSection, titleSection, unitOf } from '../src/piMeetingArrange.ts'
-import { arrangementPath, isArrangementPath } from '../src/piMeetingFile.ts'
+import { arrangeEntries, arrangeRows, arrangementSaveBlock, canConductMeeting, gitCopyChoice, gitCopyLabel, gitCopyNotTicked, deckFor, deckModel, emptyArrangement, hasFullScope, inScope, mergeArrangementText, mergeOrder, moveItem, moveSection, personKey, readArrangement, readSavedArrangement, saveArrangement, saveDeckArrangementTo, scopedKinds, serializeArrangement, showItem, showSection, titleSection, unitOf } from '../src/piMeetingArrange.ts'
+import { arrangementPath, isArrangementPath, isMeetingPath, meetingPath, piSlug } from '../src/piMeetingFile.ts'
+import { saveStamp, writeQueuedText } from '../src/gitSaveQueue.ts'
+import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
 
 // PIR-180…PIR-189 (product owner, 30 Nov 2026: "re-arrange in the output, not as part of setup … Re-arrange, Hide"):
@@ -95,9 +98,10 @@ test('PIR-183, PIR-187: the arrangement in Git — written and read tolerantly; 
   assert.equal(arrangementPath('PI 26.4'), 'pi-review/meetings/PI-26.4/arrangement.json')
   assert.equal(isArrangementPath(arrangementPath('PI 26.4')), true)
   for (const path of ['pi-review/meetings/PI-26.4/../access.json', 'pi-review/meetings/PI-26.4/arrangement.js', 'access.json']) assert.equal(isArrangementPath(path), false, path)
-  // The queued write: the later save wins as a whole, so a newer one saved by someone else is kept.
-  assert.equal(mergeArrangementText(null, 'mine', 'theirs', true), 'mine')
-  assert.equal(mergeArrangementText(null, 'mine', 'theirs', false), 'theirs')
+  // The queued write (changed 30 Nov 2026, D1): called only when Git changed since the deck was opened — theirs is kept as
+  // a whole, whatever the click times.
+  assert.equal(mergeArrangementText(null, 'mine', 'theirs'), 'theirs')
+  assert.equal(mergeArrangementText('old', 'mine', 'theirs'), 'theirs')
 })
 
 test('PIR-180, PIR-187: who conducts — pireview.conduct (Tool Owner, Admin, Scrum Master, People Manager), today’s conductors of an older access.json keep it; the write checks the right itself (TC-PIR-184)', async () => {
@@ -134,11 +138,11 @@ test('PIR-180, PIR-187: who conducts — pireview.conduct (Tool Owner, Admin, Sc
   const saved = await saveArrangement(target, ok, 'PI 26.4', value, 'Rita Gomez')
   assert.equal(writes.length, 1)
   assert.equal(writes[0].message, 'PI Review Meeting slide arrangement — PI 26.4')
-  assert.deepEqual(saved, { arrangement: value, keptNewer: false, savedBy: 'Rita Gomez' })
+  assert.deepEqual(saved, { arrangement: value, keptNewer: false, savedBy: 'Rita Gomez', text: writes[0].text })
   // Someone else saved a newer one meanwhile: theirs is kept and returned.
   const theirs = serializeArrangement('PI 26.4', { ...emptyArrangement(), hidden: ['kind:summary'] }, 'Ken Ito')
   const kept = await saveArrangement({ writeMeetingArrangement: async () => ({ text: theirs }) }, ok, 'PI 26.4', value, 'Rita Gomez')
-  assert.deepEqual(kept, { arrangement: { ...emptyArrangement(), hidden: ['kind:summary'] }, keptNewer: true, savedBy: 'Ken Ito' })
+  assert.deepEqual(kept, { arrangement: { ...emptyArrangement(), hidden: ['kind:summary'] }, keptNewer: true, savedBy: 'Ken Ito', text: theirs })
 })
 
 test('PIR-181: Review shows what the person may see — a Team Member their Features, a Product Owner their Epics’ Features, the full scope everything; the overview slides only for the full scope (TC-PIR-185)', () => {
@@ -197,4 +201,149 @@ test('PIR-185, PIR-188: the HTML file and the .pptx follow this PI’s arrangeme
   assert.equal(drawn.look.pages.at(-1).template, 'closing')
   // Without an arrangement the deck is today's.
   assert.deepEqual(arrangeEntries([1, 2], () => ({ kind: 'summary', section: 'kind:summary', item: 'x' }), null, []), [1, 2])
+})
+
+// PIR-187, PIR-188 (changed 30 Nov 2026, product-owner decision D1 "Keep theirs, tell me"; PM-01, PM-02, PM-05): the
+// arrangement written through the real queued Git write (writeQueuedText with mergeArrangementText, as Git storage
+// does) against the fake GitHub of the E2E scenarios. Synthetic data only.
+const repo = { owner: 'example', repo: 'storage', branch: 'main' }
+const gitTarget = (gh) => ({ writeMeetingArrangement: (pi, text, message, base) => writeQueuedText({ ...repo, path: arrangementPath(pi) }, 't', { text, base: base ?? null, at: saveStamp(), message, merge: mergeArrangementText }, gh.fetch) })
+const okState = { canConduct: true, viewingAs: '', rolesMissing: false, isSample: false, connected: true, readOnly: false }
+const readFrom = (gh) => async (pi) => gh.read(arrangementPath(pi))
+const arranged = (hidden) => ({ ...emptyArrangement(), hidden })
+
+test('PIR-187, PIR-188: a deck built for one PI saves and downloads for that PI after the page switched to another PI; a build that ends after the switch is not opened (TC-PIR-192)', async () => {
+  const gh = fakeGitHub({ files: {} })
+  // Open PI Meeting on PI 26.4; while it builds the person chooses PI 27.1.
+  const saved = await readSavedArrangement(readFrom(gh), 'PI 26.4')
+  const deck = { pi: 'PI 26.4', base: saved.base, blocked: saved.blocked }
+  assert.equal(deckFor(deck, 'PI 27.1'), null, 'not shown on PI 27.1’s page')
+  assert.equal(deckFor(deck, 'PI 26.4'), deck)
+  // Even a save made from that deck writes PI 26.4’s file, never PI 27.1’s.
+  const result = await saveDeckArrangementTo(gitTarget(gh), okState, deck, arranged(['kind:summary']), 'Rita Gomez')
+  assert.equal(result.outcome, 'saved', result.text)
+  assert.match(result.text, /PI 26\.4/)
+  assert.doesNotMatch(result.text, /PI 27\.1/)
+  assert.equal(JSON.parse(gh.read(arrangementPath('PI 26.4'))).pi, 'PI 26.4')
+  assert.equal(gh.read(arrangementPath('PI 27.1')), null, 'PI 27.1’s arrangement is untouched')
+  // The HTML copy of a Download goes to the deck's PI folder.
+  assert.match(meetingPath(deck.pi, new Date(2026, 10, 30, 10, 0)), /^pi-review\/meetings\/PI-26\.4\//)
+})
+
+test('PIR-187: a save from a deck opened before someone else saved keeps theirs, says who and changes nothing in Git; a save from the current arrangement is written (TC-PIR-193)', async () => {
+  const gh = fakeGitHub({ files: { [arrangementPath('PI 26.4')]: serializeArrangement('PI 26.4', arranged(['kind:hours']), 'Rita Gomez') } })
+  // Rita opens the meeting (base: her earlier arrangement); Ken opens it too, and saves first.
+  const rita = await readSavedArrangement(readFrom(gh), 'PI 26.4'), ken = await readSavedArrangement(readFrom(gh), 'PI 26.4')
+  assert.equal(rita.blocked, '')
+  const kens = await saveDeckArrangementTo(gitTarget(gh), okState, { pi: 'PI 26.4', base: ken.base, blocked: ken.blocked }, arranged(['kind:learnings']), 'Ken Ito')
+  assert.equal(kens.outcome, 'saved', kens.text)
+  const theirs = gh.read(arrangementPath('PI 26.4'))
+  // Rita saves later (her click is later): Ken's newer arrangement is kept, and the result says so.
+  const stale = await saveDeckArrangementTo(gitTarget(gh), okState, { pi: 'PI 26.4', base: rita.base, blocked: rita.blocked }, arranged(['kind:summary']), 'Rita Gomez')
+  assert.equal(stale.outcome, 'kept')
+  assert.match(stale.text, /^Not saved: Ken Ito saved a newer slide arrangement of PI 26\.4 after you opened the meeting, and theirs is kept in Git\./)
+  assert.match(stale.text, /Reload their arrangement/)
+  assert.deepEqual(stale.arrangement, arranged(['kind:learnings']))
+  assert.equal(gh.read(arrangementPath('PI 26.4')), theirs, 'Ken’s arrangement is still in Git')
+  // After Reload their arrangement (the deck's base is what is in Git now) her save is written.
+  const again = await saveDeckArrangementTo(gitTarget(gh), okState, { pi: 'PI 26.4', base: stale.base, blocked: '' }, arranged(['kind:learnings', 'kind:summary']), 'Rita Gomez')
+  assert.equal(again.outcome, 'saved', again.text)
+  assert.deepEqual(readArrangement(gh.read(arrangementPath('PI 26.4')), 'PI 26.4').arrangement.hidden, ['kind:learnings', 'kind:summary'])
+  // Normal saves: none in Git when the deck opened → written; a second save from the same deck (base: the first) → written.
+  const fresh = fakeGitHub({ files: {} })
+  const opened = await readSavedArrangement(readFrom(fresh), 'PI 26.4')
+  assert.equal(opened.base, null)
+  const first = await saveDeckArrangementTo(gitTarget(fresh), okState, { pi: 'PI 26.4', base: opened.base, blocked: '' }, arranged(['kind:hours']), 'Rita Gomez')
+  assert.equal(first.outcome, 'saved')
+  const second = await saveDeckArrangementTo(gitTarget(fresh), okState, { pi: 'PI 26.4', base: first.base, blocked: '' }, arranged(['kind:hours', 'kind:summary']), 'Rita Gomez')
+  assert.equal(second.outcome, 'saved', second.text)
+  assert.deepEqual(readArrangement(fresh.read(arrangementPath('PI 26.4')), 'PI 26.4').arrangement.hidden, ['kind:hours', 'kind:summary'])
+  // Someone saved one while the deck had none: theirs is kept too.
+  const late = await saveDeckArrangementTo(gitTarget(fresh), okState, { pi: 'PI 26.4', base: null, blocked: '' }, arranged(['kind:team']), 'Ken Ito')
+  assert.equal(late.outcome, 'kept')
+})
+
+test('PIR-183, PIR-187: no Save after the arrangement could not be read or used — the stored file is not replaced; without Git storage the deck says no arrangement is read (TC-PIR-194)', async () => {
+  const stored = serializeArrangement('PI 26.4', arranged(['kind:hours']), 'Ken Ito')
+  const gh = fakeGitHub({ files: { [arrangementPath('PI 26.4')]: stored } })
+  // The read fails (offline, 403, 5xx): the setup order with a note, and Save refused before anything reaches Git.
+  const failed = await readSavedArrangement(async () => { throw new Error('HTTP 503') }, 'PI 26.4')
+  assert.deepEqual(failed.arrangement, emptyArrangement())
+  assert.match(failed.note, /could not be read from Git \(HTTP 503\): the setup order is used\./)
+  assert.match(failed.blocked, /could not be read, so saving would replace it unseen\. Close the meeting and open it again\./)
+  const refused = await saveDeckArrangementTo(gitTarget(gh), okState, { pi: 'PI 26.4', base: failed.base, blocked: failed.blocked }, arranged(['kind:summary']), 'Rita Gomez')
+  assert.equal(refused.outcome, 'failed')
+  assert.match(refused.text, /was not saved: The saved slide arrangement of PI 26\.4 could not be read/)
+  assert.equal(gh.read(arrangementPath('PI 26.4')), stored, 'the stored arrangement is unchanged')
+  // A newer schema, broken JSON or a file for another PI: shown as the setup order, not replaced.
+  for (const text of ['{"schema":2,"kind":"pi-meeting-arrangement","pi":"PI 26.4"}', '{', serializeArrangement('PI 26/4', arranged([]), 'Ken Ito')]) {
+    const read = await readSavedArrangement(async () => text, 'PI 26.4')
+    assert.ok(read.blocked, text)
+    assert.match(read.blocked, /saving would replace that file, so it is off/)
+    await assert.rejects(saveArrangement(gitTarget(gh), okState, 'PI 26.4', arranged(['kind:summary']), 'Rita Gomez', { base: read.base, blocked: read.blocked }))
+  }
+  assert.equal(gh.read(arrangementPath('PI 26.4')), stored)
+  // No Git storage or sample data: no read, the reason on the deck (PM-46); Save is blocked by its own reason.
+  const none = await readSavedArrangement(null, 'PI 26.4', 'Git storage is not connected (Admin → Data & history): the setup order is used; a saved slide arrangement is not read.')
+  assert.deepEqual(none, { arrangement: emptyArrangement(), savedBy: '', note: 'Git storage is not connected (Admin → Data & history): the setup order is used; a saved slide arrangement is not read.', base: null, blocked: '' })
+})
+
+test('PIR-183: a PI name cut at 40 characters never ends in "-" or "." — its arrangement and meetings are saved (TC-PIR-195)', () => {
+  const long = `PI ${'A'.repeat(39)} B`
+  assert.equal(piSlug(long), 'A'.repeat(39))
+  assert.equal(isArrangementPath(arrangementPath(long)), true)
+  assert.equal(isMeetingPath(meetingPath(long, new Date(2026, 10, 30, 10, 0))), true)
+  assert.equal(piSlug(`PI ${'1.'.repeat(30)}`).endsWith('.'), false)
+  for (const pi of ['PI 26.4', 'PI 2026 Q1', 'PI/26..4', 'PI %', '  PI 27.1  ']) assert.equal(isArrangementPath(arrangementPath(pi)), true, pi)
+  assert.equal(piSlug('PI 26.4'), '26.4', 'short names keep their folder')
+})
+
+test('PIR-180: an access.json older than permissions 10 gives conduct to every role holding pireview.post or pireview.setup there — not to others, and not in a file of permissions 10 (TC-PIR-209)', () => {
+  // PM-50: the earlier test passed through the starting matrix only, so removing the migration failed nothing.
+  const fileOf = (version, holds) => {
+    const file = JSON.parse(serializeAccess(defaultPolicy('lead@example.com'))); file.permissions = version
+    for (const [role, rights] of Object.entries(file.roles)) rights.actions = [...rights.actions.filter((key) => !['pireview.conduct', 'pireview.post', 'pireview.setup'].includes(key)), ...(holds[role] ?? [])]
+    return parseAccess(JSON.stringify(file))
+  }
+  const conducts = (policy, role) => policy.roles[role].actions.includes('pireview.conduct')
+  const v9 = fileOf(9, { 'Product Owner': ['pireview.post'], 'Team Member': ['pireview.setup'] })
+  assert.equal(conducts(v9, 'Product Owner'), true, 'v9: the Product Owner with pireview.post gains conduct')
+  assert.equal(conducts(v9, 'Team Member'), true, 'v9: the Team Member with pireview.setup gains conduct')
+  const none = fileOf(9, {})
+  assert.equal(conducts(none, 'Product Owner'), false, 'v9: without either right, no conduct')
+  assert.equal(conducts(none, 'Team Member'), false)
+  const v10 = fileOf(10, { 'Product Owner': ['pireview.post'], 'Team Member': ['pireview.setup'] })
+  assert.equal(conducts(v10, 'Product Owner'), false, 'v10: conduct as saved (Not set stays)')
+  assert.equal(conducts(v10, 'Team Member'), false)
+})
+
+test('CON-151 (D5): Download HTML in Conduct asks before the Git copy — "Also save a copy to Git", ticked by default, off and disabled with the reason where the copy cannot be saved (TC-CON-111)', () => {
+  assert.equal(gitCopyLabel, 'Also save a copy to Git')
+  assert.deepEqual(gitCopyChoice('', true), { available: true, checked: true, reason: '' }, 'ticked by default for Conduct')
+  assert.deepEqual(gitCopyChoice('', false), { available: true, checked: false, reason: '' }, 'unticked: no copy')
+  const why = meetingSaveBlock({ viewingAs: '', rolesMissing: false, isSample: false, connected: false, readOnly: false })
+  assert.deepEqual(gitCopyChoice(why, true), { available: false, checked: false, reason: why }, 'not possible: off, with the reason')
+  assert.match(gitCopyNotTicked, /No copy saved to Git/)
+  // The deck passes the tick box to the download; the hook writes the copy only when it is ticked.
+  const deck = readFileSync(new URL('../src/components/PiMeetingDeck.tsx', import.meta.url), 'utf8'), hook = readFileSync(new URL('../src/usePiMeeting.ts', import.meta.url), 'utf8')
+  assert.match(deck, /useState\(true\)/)
+  assert.match(deck, /deckDownload\('html', draft, copy\.checked\)/)
+  assert.match(deck, /deckDownload\('pptx', draft\)/)
+  assert.match(hook, /if \(!copy\) return finish\(/)
+})
+
+test('PIR-181 (changed 30 Nov 2026, PM-60): the meeting hook has no fail-open scope — every caller names whose slides Review shows (TC-PIR-213)', () => {
+  const hook = readFileSync(new URL('../src/usePiMeeting.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(hook, /scope = \{ full: true \}/)
+  assert.match(hook, /context\?: MeetingContext; scope: MeetingScope;/)
+  for (const page of ['MyPiReviewPage', 'PiReviewPage']) assert.match(readFileSync(new URL(`../src/pages/${page}.tsx`, import.meta.url), 'utf8'), /usePiMeeting\(\{.*\bscope\b/, page)
+})
+
+test('PIR-59, PIR-158, PIR-166 (PM-10, PM-24): the Meeting presentation help says what the deck does — dark title kept in print, sections per person (TC-PIR-214)', () => {
+  const panel = readFileSync(new URL('../src/components/PiMeetingSettingsPanel.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(panel, /Printed light either way/)
+  assert.match(panel, /Kept dark in print and PDF\./)
+  assert.doesNotMatch(panel, /group sections move as one block|then each has a section/)
+  assert.match(panel, /the sections per person \(a divider and the Feature slides of each Assigned To\) move as one block/)
+  assert.match(panel, /The sections are per person, not per group/)
 })

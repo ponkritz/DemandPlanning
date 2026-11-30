@@ -6,7 +6,9 @@
 export const meetingsFolder = 'pi-review/meetings'
 // PIR-110: the meeting's PowerPoint template, kept only in Storage next to the data file (piMeetingPptx.ts).
 export const meetingTemplateFile = 'pi-meeting-template.pptx'
-export const piSlug = (pi: string) => (pi.replace(/^PI[\s._-]*/i, '').replace(/[^A-Za-z0-9.]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40)) || 'PI'
+// PM-16 (KB-182): trimmed after cutting to 40 characters, so a long name never ends in "-" or "." (a path every save and
+// read refused). Different names whose letters are replaced alike still share a folder (LIM-324).
+export const piSlug = (pi: string) => (pi.replace(/^PI[\s._-]*/i, '').replace(/[^A-Za-z0-9.]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[-.]+/, '').slice(0, 40).replace(/[-.]+$/, '')) || 'PI'
 export const meetingFolder = (pi: string) => `${meetingsFolder}/PI-${piSlug(pi)}`
 const two = (value: number) => String(value).padStart(2, '0')
 export const meetingStamp = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}`
@@ -15,6 +17,10 @@ export const meetingFileName = (pi: string, at: Date, taken: readonly string[] =
   for (let index = 1; ; index += 1) { const name = `${base}${index > 1 ? `-${index}` : ''}.html`; if (!taken.includes(name)) return name }
 }
 export const meetingPath = (pi: string, at: Date, taken: readonly string[] = []) => `${meetingFolder(pi)}/${meetingFileName(pi, at, taken)}`
+// PM-23 (changed 30 Nov 2026): what the list of saved meetings is read for — the repository and branch as well as the
+// PI's folder, so connecting another repository or branch (same PI) reads the list again; the round (↻ Refresh, a save)
+// follows the "#".
+export const savedMeetingsKey = (folder: string, repository?: { owner: string; repo: string; branch: string } | null) => `${repository ? `${repository.owner}/${repository.repo}@${repository.branch}` : ''}|${folder}#`
 const pathPattern = /^pi-review\/meetings\/PI-([A-Za-z0-9](?:[A-Za-z0-9.-]{0,38}[A-Za-z0-9])?)\/PI-Review-Meeting-PI-([A-Za-z0-9.-]{1,40})-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(?:-(\d{1,3}))?\.html$/
 // Only such a path is read or written (no "..", no other folder or file type).
 export const isMeetingPath = (path: string) => { const found = pathPattern.exec(path); return Boolean(found && found[1] === found[2] && !path.includes('..')) }
