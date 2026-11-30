@@ -1,5 +1,7 @@
 import { PiFormSetupPanel, ReviewStartPanel } from '../components/PiFormSetupPanel'
 import { PiGroupsPanel, PiMeetingSettingsPanel } from '../components/PiMeetingSettingsPanel'
+import { PiDeckTemplatePanel, type DeckTemplateGit } from '../components/PiDeckTemplatePanel'
+import { defaultMeetingSettings } from '../piMeetingSettings'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
 
@@ -10,13 +12,15 @@ import type { AzureWorkItem } from '../domain'
 // The ⚙ in My PI Review and PI Review opens it (PIR-30).
 // PIR-58…PIR-62: then the Meeting presentation settings (items: the fetched data, for the Epic names).
 // SET-39: onOpenGroups opens Admin → PO & Team mapping → Groups (the groups are set there).
-export function PiReviewSetupSection({ store, block, by, items, onOpenGroups }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void }) {
+// PIR-110, PIR-111: then the PowerPoint template of the meeting (kept in Storage: template) and its placeholders.
+export function PiReviewSetupSection({ store, block, by, items, onOpenGroups, template }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void; template?: DeckTemplateGit }) {
   return <>
     <p className="muted section-intro">When PI Review starts, and the fields of the PI review form — Review… in PI Review, My PI Review and the Close pop-up — and the headings each writes in the Feature’s Discussion comment. Shared with everyone through Git.</p>
     {/* PIR-33: the start date of PI Review, before the form. */}
     <ReviewStartPanel store={store} block={block} by={by} />
     <PiFormSetupPanel store={store} block={block} by={by} />
     <PiMeetingSettingsPanel store={store} block={block} by={by} items={items} onOpenGroups={onOpenGroups} />
+    <PiDeckTemplatePanel git={template} block={block} accent={(store.setup.meeting ?? defaultMeetingSettings()).accent} />
   </>
 }
 

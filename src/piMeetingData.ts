@@ -6,6 +6,7 @@
 // figure that cannot be worked out carries the reason (`why`) and the slide shows "—" with it; nothing is invented.
 // Pure: the inputs are passed in; nothing here touches the DOM, Git or the network.
 import { personMonths, totals } from './dashboard.ts'
+import { withHistory, type HistoryFile } from './history.ts'
 import { defaultCapacitySettings, type CapacitySettings } from './capacity.ts'
 import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
@@ -111,9 +112,13 @@ export function carryStreak(discussion: Discussion | undefined, setup: PiFormSet
 }
 
 // ---- PIR-55: hours per Epic and utilization, through the Dashboard's functions ----
-export interface EpicHours { key: string; title: string; epicId?: number; hours: number; share: number }
-export interface HoursFigures { months: string[]; total: number; byEpic: EpicHours[]; byMonth: { month: string; total: number; byEpic: { title: string; hours: number }[] }[]; why: string }
-export interface UtilizationFigures { months: string[]; actual: number; capacity: number; percent: number | null; byMonth: { month: string; actual: number; capacity: number; percent: number | null }[]; people: number; why: string }
+// PIR-150…PIR-155: historical — the figure holds hours from Historical hours; missing — the month is before the cut-off
+// and has no Historical hours: its figures are "—" with this reason (never 0).
+export interface EpicHours { key: string; title: string; epicId?: number; hours: number; share: number; historical?: boolean }
+export interface MonthHours { month: string; total: number; byEpic: { title: string; hours: number }[]; historical?: boolean; missing?: string }
+export interface HoursFigures { months: string[]; total: number; byEpic: EpicHours[]; byMonth: MonthHours[]; why: string; history?: HoursHistory; missingWhy?: string }
+export interface MonthUtilization { month: string; actual: number; capacity: number; percent: number | null; historical?: boolean; missing?: string }
+export interface UtilizationFigures { months: string[]; actual: number; capacity: number; percent: number | null; byMonth: MonthUtilization[]; people: number; why: string; history?: HoursHistory; missingWhy?: string }
 const round = (value: number) => Math.round(value * 100) / 100
 // Allocation %: an Epic's share of all Epic hours, to one decimal; the shares are adjusted (largest remainder) so they
 // add up to exactly 100.
@@ -125,42 +130,87 @@ export function allocation(hours: readonly number[]): number[] {
   for (const at of raw.map((value, index) => ({ index, rest: value - floors[index] })).sort((a, b) => b.rest - a.rest || a.index - b.index).map((entry) => entry.index)) { if (left <= 0) break; floors[at] += 1; left -= 1 }
   return floors.map((value) => value / 10)
 }
-export function hoursAndUtilization(items: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings): { hours: HoursFigures; utilization: UtilizationFigures } {
-  const empty = (why: string) => ({ hours: { months, total: 0, byEpic: [], byMonth: [], why }, utilization: { months, actual: 0, capacity: 0, percent: null, byMonth: [], people: 0, why } })
+
+// ---- PIR-150…PIR-155 (product owner, 29 Nov 2026): the months before the cut-off from Historical hours ----
+// Time Writing in Azure DevOps started after the PI did: the PI's months before the cut-off month of the imported
+// Historical hours (history-hours.json, HIS-04) take their hours from it, the months from the cut-off on from Azure
+// DevOps — through withHistory (history.ts, HIS-05), the very merge the Dashboard and Team overview read, so a month
+// never counts both. months: the PI's months before the cut-off with Historical hours; missing: those without.
+export interface HoursHistory { cutoff: string; months: string[]; missing: string[] }
+export function hoursHistoryOf(file: HistoryFile | null | undefined, months: readonly string[]): HoursHistory | undefined {
+  if (!file) return undefined
+  const before = months.filter((month) => month < file.cutoff)
+  if (!before.length) return undefined
+  const filled = new Set(file.rows.filter((row) => row.month < file.cutoff && (row.actual ?? 0) > 0).map((row) => row.month))
+  return { cutoff: file.cutoff, months: before.filter((month) => filled.has(month)), missing: before.filter((month) => !filled.has(month)) }
+}
+// PIR-151: the one note of a slide whose figures include Historical hours.
+export const historyNote = (cutoff: string) => `Hours before ${monthLabel(cutoff)} from Historical hours`
+export const historicalTag = 'incl. historical'
+// PIR-153: the reason for the months before the cut-off without Historical hours.
+export const missingHistoryWhy = (months: readonly string[], cutoff: string) => `No Historical hours for ${months.map(monthLabel).join(', ')}: before ${monthLabel(cutoff)} only Historical hours count (Admin → Data & history → Historical hours), Azure DevOps from ${monthLabel(cutoff)} on.`
+// PIR-152, PIR-157: the Team hours of a Feature — the items of withHistory (HIS-05, HIS-10): before the cut-off only the
+// historical rows with a Feature ID of that Feature count (placed under it, per person), from the cut-off on Azure DevOps;
+// the Azure DevOps Tasks before the cut-off never count, so no month counts twice. Rows without a Feature count only in
+// the Epic figures. from — the cut-off when the PI starts before it (the Team line then says so).
+export function teamInputs(items: AzureWorkItem[], months: readonly string[], file: HistoryFile | null | undefined): { items: AzureWorkItem[]; months: string[]; from?: string } {
+  if (!file) return { items, months: [...months] }
+  return { items: withHistory(items, file).items, months: [...months], ...(months.some((month) => month < file.cutoff) ? { from: file.cutoff } : {}) }
+}
+
+// PIR-150: history — the imported Historical hours (none: Azure DevOps only, as before); the months before its cut-off
+// count its rows, the months from the cut-off on Azure DevOps (withHistory, HIS-05). PIR-153: a month before the cut-off
+// without Historical hours shows "—" with the reason and is left out of the team utilization (its capacity is not set
+// against hours that were never recorded).
+export function hoursAndUtilization(items: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings, history?: HistoryFile | null): { hours: HoursFigures; utilization: UtilizationFigures } {
+  const past = hoursHistoryOf(history, months)
+  const missingWhy = past?.missing.length ? missingHistoryWhy(past.missing, past.cutoff) : ''
+  const allMissing = Boolean(past && past.missing.length === months.length)
+  const extra = { ...(past ? { history: past } : {}), ...(missingWhy ? { missingWhy } : {}) }
+  const empty = (why: string) => ({ hours: { months, total: 0, byEpic: [], byMonth: [], why, ...extra }, utilization: { months, actual: 0, capacity: 0, percent: null, byMonth: [], people: 0, why, ...extra } })
   if (!months.length) return empty('The PI’s months are not known (no PI dates).')
-  const rows = personMonths(items, months, today, settings)
-  if (!rows.length) return empty(`No Time Writing data for ${months.map(monthLabel).join(', ')}.`)
-  const byKey = new Map(items.map((item) => [item.key, item]))
-  const epics = new Map<string, { key: string; title: string; epicId?: number; hours: number }>()
-  const byMonth = months.map((month) => {
-    const streams = new Map<string, number>()
+  if (allMissing) return empty(missingWhy)
+  const source = history ? withHistory(items, history).items : items
+  const rows = personMonths(source, months, today, settings)
+  if (!rows.length) return empty(`No Time Writing data for ${months.map(monthLabel).join(', ')}.${missingWhy ? ` ${missingWhy}` : ''}`)
+  const mark = (month: string): { historical?: boolean; missing?: string } => past?.missing.includes(month) ? { missing: missingHistoryWhy([month], past.cutoff) } : past?.months.includes(month) ? { historical: true } : {}
+  const byKey = new Map(source.map((item) => [item.key, item]))
+  const epics = new Map<string, { key: string; title: string; epicId?: number; hours: number; historical?: boolean }>()
+  const byMonth = months.map((month): MonthHours => {
+    const streams = new Map<string, number>(), historical = Boolean(past?.months.includes(month))
     for (const row of rows.filter((entry) => entry.month === month)) for (const stream of row.streams) {
       const item = byKey.get(stream.key)
-      const entry = epics.get(stream.key) ?? { key: stream.key, title: stream.key === 'unmapped' ? noEpic : stream.title || item?.title || stream.key, ...(item?.workItemType === 'Epic' ? { epicId: item.id } : {}), hours: 0 }
+      // A stand-in Epic of the history (an Epic No not in the fetched data) has no Epic ID of its own (negative ID).
+      const entry = epics.get(stream.key) ?? { key: stream.key, title: stream.key === 'unmapped' ? noEpic : stream.title || item?.title || stream.key, ...(item?.workItemType === 'Epic' && item.id > 0 ? { epicId: item.id } : {}), hours: 0 }
       entry.hours += stream.actual; epics.set(stream.key, entry)
+      if (historical && stream.actual > 0) entry.historical = true
       streams.set(entry.title, (streams.get(entry.title) ?? 0) + stream.actual)
     }
     const list = [...streams].map(([title, hours]) => ({ title, hours: round(hours) })).filter((entry) => entry.hours > 0).sort((a, b) => b.hours - a.hours || a.title.localeCompare(b.title))
-    return { month, total: round(list.reduce((sum, entry) => sum + entry.hours, 0)), byEpic: list }
+    return { month, total: round(list.reduce((sum, entry) => sum + entry.hours, 0)), byEpic: list, ...mark(month) }
   })
   const list = [...epics.values()].filter((entry) => entry.hours > 0)
   const shares = allocation(list.map((entry) => entry.hours))
   const byEpic = list.map((entry, at) => ({ ...entry, hours: round(entry.hours), share: shares[at] }))
   const total = round(byEpic.reduce((sum, entry) => sum + entry.hours, 0))
-  const team = totals(rows)
+  const counted = past?.missing.length ? rows.filter((row) => !past.missing.includes(row.month)) : rows
+  const team = totals(counted)
   const utilization: UtilizationFigures = {
     months, actual: team.actual, capacity: team.capacity, percent: team.actualUtil, people: team.people,
-    byMonth: months.map((month) => { const figures = totals(rows.filter((row) => row.month === month)); return { month, actual: figures.actual, capacity: figures.capacity, percent: figures.actualUtil } }),
+    byMonth: months.map((month) => { const figures = totals(rows.filter((row) => row.month === month)), marks = mark(month); return { month, actual: figures.actual, capacity: figures.capacity, percent: marks.missing ? null : figures.actualUtil, ...marks } }),
     why: team.capacity > 0 ? '' : 'No available capacity for the PI’s months (no working days or everyone absent).',
+    ...extra,
   }
-  return { hours: { months, total, byEpic, byMonth, why: total > 0 ? '' : `No hours booked on an Epic in ${months.map(monthLabel).join(', ')}.` }, utilization }
+  return { hours: { months, total, byEpic, byMonth, why: total > 0 ? '' : `No hours booked on an Epic in ${months.map(monthLabel).join(', ')}.`, ...extra }, utilization }
 }
 
 // ---- PIR-56: trends, peaks and spikes ----
 // A spike: a point above spikeFactor × the average of its measure over the PI (one constant, stated on the slide).
 export const spikeFactor = 1.5
 export interface TrendPoint { label: string; value: number; detail: string }
-export interface Trend { measure: string; unit: string; points: TrendPoint[]; average: number; peak?: number; spikes: number[]; why: string }
+// PIR-154: missing — the months left out of the line (before the cut-off without Historical hours) with the reason;
+// source — the Historical hours note when the line holds them.
+export interface Trend { measure: string; unit: string; points: TrendPoint[]; average: number; peak?: number; spikes: number[]; why: string; missing?: string; source?: string }
 export function trendOf(measure: string, unit: string, points: TrendPoint[], why = ''): Trend {
   if (why || !points.length) return { measure, unit, points, average: 0, spikes: [], why: why || 'No points.' }
   const average = round(points.reduce((sum, point) => sum + point.value, 0) / points.length)
@@ -185,8 +235,8 @@ export function piBuckets(span: PiSpan): { by: 'sprint' | 'month'; buckets: Buck
 }
 const top = (counts: Map<string, number>, unit = '') => [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([name, value]) => `${name} ${round(value).toLocaleString('en')}${unit}`).join(', ')
 export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | undefined, spanWhy: string, hours: HoursFigures): { by: string; trends: Trend[] } {
-  const hourPoints = hours.byMonth.map((entry) => ({ label: monthLabel(entry.month), value: entry.total, detail: top(new Map(entry.byEpic.map((epic) => [epic.title, epic.hours])), ' h') }))
-  const hourTrend = trendOf('Actual hours (team, by month)', 'h', hourPoints, hours.why)
+  const hourPoints = hours.byMonth.filter((entry) => !entry.missing).map((entry) => ({ label: monthLabel(entry.month), value: entry.total, detail: top(new Map(entry.byEpic.map((epic) => [epic.title, epic.hours])), ' h') }))
+  const hourTrend: Trend = { ...trendOf('Actual hours (team, by month)', 'h', hourPoints, hours.why), ...(hours.missingWhy && !hours.why ? { missing: hours.missingWhy } : {}), ...(hours.history?.months.length && !hours.why ? { source: historyNote(hours.history.cutoff) } : {}) }
   if (!span) return { by: '', trends: [hourTrend, trendOf('Features closed', '', [], spanWhy), trendOf('Ad-hoc Features added', '', [], spanWhy)] }
   const { by, buckets } = piBuckets(span)
   const count = (pick: (feature: ExecFeature) => string | undefined, keep: (feature: ExecFeature) => boolean) => buckets.map((bucket) => {
@@ -257,7 +307,8 @@ export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpic
 }
 
 // ---- the whole set ----
-export interface PreviousPi { pi: string; closed: number | null; carried: number | null; adhoc: number; hours: number | null; why: { closed: string; carried: string; hours: string } }
+// PIR-155: historical — the previous PI's hours hold Historical hours (its months before the cut-off).
+export interface PreviousPi { pi: string; closed: number | null; carried: number | null; adhoc: number; hours: number | null; why: { closed: string; carried: string; hours: string }; historical?: boolean }
 export interface MeetingExec {
   span?: PiSpan; spanWhy: string
   previous?: PreviousPi; previousWhy: string
@@ -266,6 +317,8 @@ export interface MeetingExec {
   trendsBy: string; trends: Trend[]
   releases: StreamReleases[]; releasesWhy: string
   long: LongRunningFigures
+  // PIR-150: the cut-off month of the Historical hours given to the build (none: no history).
+  historyCutoff?: string
 }
 export interface ExecInput {
   pi: string; features: readonly ExecFeature[]
@@ -279,12 +332,14 @@ export interface ExecInput {
   releases: readonly ReleaseInput[]
   streamEpics: Record<string, number[]>
   moveOf: (item: AzureWorkItem) => string
+  // PIR-150: the imported Historical hours (history-hours.json), for the hours of the months before its cut-off.
+  history?: HistoryFile | null
 }
 const samePiName = (a: string, b: string) => lower(piName(a)) === lower(piName(b))
 export function meetingExec(input: ExecInput): MeetingExec {
   const { span, why: spanWhy } = piSpanOf(input.iterations, input.pi)
   const months = span ? piMonths(span) : []
-  const figures = hoursAndUtilization(input.items, months, input.today, input.capacity)
+  const figures = hoursAndUtilization(input.items, months, input.today, input.capacity, input.history)
   const { by, trends } = meetingTrends(input.features, span, spanWhy, figures.hours)
   // PIR-52: the previous PI, worked out the same way from the same data.
   const at = input.pis.findIndex((pi) => samePiName(pi, input.pi))
@@ -295,7 +350,7 @@ export function meetingExec(input: ExecInput): MeetingExec {
     const pi = piName(older[0]), features = input.previousFeatures ?? []
     const before = piSpanOf(input.iterations, pi)
     const beforeMonths = before.span ? piMonths(before.span) : []
-    const beforeHours = hoursAndUtilization(input.items, beforeMonths, input.today, input.capacity).hours
+    const beforeHours = hoursAndUtilization(input.items, beforeMonths, input.today, input.capacity, input.history).hours
     const tooEarly = Boolean(before.span && before.span.end < input.start)
     const unread = features.filter((feature) => feature.status === 'unread' || feature.status === 'error').length
     // PIR-94: before PI Review started only the moves count (there are no headed reviews); without a moved Feature "—".
@@ -304,8 +359,9 @@ export function meetingExec(input: ExecInput): MeetingExec {
       pi, adhoc: features.filter((feature) => feature.adhoc).length,
       closed: before.span ? features.filter((feature) => closedInPi(feature, before.span)).length : null,
       carried: !features.length || (tooEarly && !moved) ? null : tooEarly ? moved : features.filter(carriedForward).length,
-      hours: beforeHours.why ? null : beforeHours.total,
-      why: { closed: before.why, carried: tooEarly ? moved ? `${pi} ended before PI Review starts: only the Features moved to a later PI count.` : `${pi} ended before PI Review starts: it has no headed reviews.` : !features.length ? `No Features in ${pi}.` : unread ? `${unread} Discussion${unread === 1 ? ' was' : 's were'} not read: counted as not carried forward.` : '', hours: beforeHours.why },
+      // PIR-155: a previous PI with a month before the cut-off without Historical hours has no total to compare ("—").
+      hours: beforeHours.why || beforeHours.missingWhy ? null : beforeHours.total, ...(beforeHours.history?.months.length ? { historical: true } : {}),
+      why: { closed: before.why, carried: tooEarly ? moved ? `${pi} ended before PI Review starts: only the Features moved to a later PI count.` : `${pi} ended before PI Review starts: it has no headed reviews.` : !features.length ? `No Features in ${pi}.` : unread ? `${unread} Discussion${unread === 1 ? ' was' : 's were'} not read: counted as not carried forward.` : '', hours: beforeHours.why || beforeHours.missingWhy || '' },
     }
   }
   // PIR-53: Features carried forward in two or more PIs in a row (back from the meeting's PI).
@@ -313,7 +369,7 @@ export function meetingExec(input: ExecInput): MeetingExec {
   const streaks = input.features.filter(carriedForward).map((feature) => ({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), pis: carryStreak(input.discussionOf(feature), input.setup, input.start, chain, feature.wasIn) })).filter((entry) => entry.pis.length >= 2)
   const releases = input.settings.streams.length ? piReleases(input.releases, span, months, spanWhy) : []
   return {
-    ...(span ? { span } : {}), spanWhy, ...(previous ? { previous } : {}), previousWhy,
+    ...(span ? { span } : {}), spanWhy, ...(previous ? { previous } : {}), previousWhy, ...(input.history ? { historyCutoff: input.history.cutoff } : {}),
     streaks, streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',

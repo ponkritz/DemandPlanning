@@ -23,7 +23,7 @@ import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
-import { epicRank, ownerOfEpic, showsOwners } from './piMeetingData.ts'
+import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { isAdhocTask } from './workItemEdit.ts'
 import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
 import { defaultSlideOrder, shownKinds, type SlideKind } from './piMeetingSlides.ts'
@@ -48,7 +48,9 @@ export interface MeetingReview {
 // moved to a later PI in Azure DevOps ("PI 27.1": its history shows it in this PI), wasIn — the PIs its Iteration Path
 // was in. PIR-102: team — the Team of the Feature (the owner first) with their hours in the PI; PIR-103: storyReviews —
 // the members' Story reviews for the PI (piMeetingTeam.ts; both set when the meeting is built from the fetched data).
-export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; storyReviews?: StoryReview[] }
+// PIR-152, PIR-157: teamFrom — the cut-off month of the Historical hours when the PI starts before it: before it the Team's
+// hours are the historical rows mapped to the Feature (Feature ID), from it on Azure DevOps.
+export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[] }
 // pi: "PI 26.4"; builtAt: the build's date and time as shown (the builder's clock and time zone); builtBy: a display name;
 // start: "PI Review starts from" (YYYY-MM-DD).
 // PIR-51…PIR-62: exec — the executive figures worked out at build time (piMeetingData.ts); settings — the Meeting
@@ -90,7 +92,8 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
 export type { SlideKind } from './piMeetingSlides.ts'
 // PIR-104: titlePage — the title slide of the title-page fields: the Org name above the PI name (each left out when empty;
 // title is then what the overview and the slide's label name it).
-export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string; titlePage?: { org: string; name: string } }
+// PIR-112: parts — the blocks of the body with their heights in px (flowSlides), for the PowerPoint deck.
+export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string; titlePage?: { org: string; name: string }; parts?: { html: string; height: number }[] }
 // PIR-41: the order of the slides — one list (product owner, 25 Nov 2026: Summary first, then the Features to discuss in
 // the meeting, then all other Features, then the Themes). PIR-51…PIR-57 (product owner, 26 Nov 2026): the executive slides
 // after the Summary and before Discuss during Meeting. PIR-86…PIR-89 (product owner, 27 Nov 2026): with presenting teams,
@@ -189,9 +192,15 @@ function facts(list: { label: string; value: string }[], className: string, max:
 }
 const hoursText = (hours: number | null) => hours == null ? '— h' : `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`
 // PIR-102: "Team · hours in the PI  Rita Gomez (owner) 40 h · Ken Ito 12 h", at most two lines (the whole list in a title).
-export function teamBlock(team: readonly TeamMember[]): Block {
-  const plain = `Team · hours in the PI ${team.map((member) => `${member.name}${member.owner ? ' (owner)' : ''} ${hoursText(member.hours)}`).join(' · ')}`
-  return paragraph('team', plain, { font: 14, lineHeight: 20, max: 2, html: `<strong>Team · hours in the PI</strong> ${team.map((member) => `<span class="member">${text(member.name)}${member.owner ? ' <small>(owner)</small>' : ''} <span class="num">${text(hoursText(member.hours))}</span></span>`).join(' · ')}` })
+// PIR-112: the Team as one line of text (also the {Team} of the PowerPoint deck).
+export const teamText = (team: readonly TeamMember[]) => team.map((member) => `${member.name}${member.owner ? ' (owner)' : ''} ${hoursText(member.hours)}`).join(' · ')
+// PIR-152, PIR-157: when the PI starts before the cut-off of the Historical hours, the Team line says which earlier hours
+// are in it: "Team · hours in the PI (before Nov 2026: only Historical hours mapped to this Feature)".
+export const teamNote = (from: string) => `before ${monthLabel(from)}: only Historical hours mapped to this Feature`
+export const teamLabel = (from?: string) => from ? `Team · hours in the PI (${teamNote(from)})` : 'Team · hours in the PI'
+export function teamBlock(team: readonly TeamMember[], from?: string): Block {
+  const label = teamLabel(from), plain = `${label} ${teamText(team)}`
+  return paragraph('team', plain, { font: 14, lineHeight: 20, max: 2, html: `<strong>${text(label)}</strong> ${team.map((member) => `<span class="member">${text(member.name)}${member.owner ? ' <small>(owner)</small>' : ''} <span class="num">${text(hoursText(member.hours))}</span></span>`).join(' · ')}` })
 }
 const reviewColumns = (learnings: string, struggles: string, className: string) => columns(sectionOf('Learnings', lines(learnings), columnWidth, '—', 'learnings'), sectionOf('Struggles', lines(struggles), columnWidth, '—', 'struggles'), className)
 function storyBlocks(review: StoryReview): Block[] {
@@ -211,7 +220,7 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
     // PIR-92: a Feature moved to a later PI says so first.
     ...(feature.movedTo ? [paragraph('moved', movedLabel(feature.movedTo), { font: 14, lineHeight: 20, max: 1, padding: 6 })] : []),
     facts([{ label: 'Epic', value: feature.epic || noEpic }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: displayName(feature.assignedTo || 'Unassigned') }, { label: 'State', value: feature.state }], 'facts', 1),
-    ...(feature.team?.length ? [teamBlock(feature.team)] : []),
+    ...(feature.team?.length ? [teamBlock(feature.team, feature.teamFrom)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
       reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : ''),
@@ -224,12 +233,16 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
   ]
 }
 const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person))
+// PIR-112: the Features of the Discuss during Meeting slides and of the reviewed slides (without groups), in the deck's
+// order — the PowerPoint deck gives each one Feature slide in the same order.
+export const discussFeatures = (meeting: Meeting) => reviewed(meeting).filter(isDiscuss).sort(epicOrderOf(meeting))
+export const reviewedFeatures = (meeting: Meeting) => reviewed(meeting).filter((feature) => !isDiscuss(feature)).sort(epicOrderOf(meeting))
 const discussOf = (meeting: Meeting): Slide[] => {
-  const features = reviewed(meeting).filter(isDiscuss).sort(epicOrderOf(meeting))
+  const features = discussFeatures(meeting)
   return features.flatMap((feature, at) => featureSlides('discuss', `DISCUSS DURING MEETING · ${at + 1} OF ${features.length}`, ownerOfEpic(meeting, feature.epicId))(feature))
 }
 const reviewedOf = (meeting: Meeting): Slide[] => {
-  const features = reviewed(meeting).filter((feature) => !isDiscuss(feature)).sort(epicOrderOf(meeting))
+  const features = reviewedFeatures(meeting)
   const perEpic = new Map<string, number>()
   for (const feature of features) perEpic.set(epicName(feature), (perEpic.get(epicName(feature)) ?? 0) + 1)
   const seen = new Map<string, number>()

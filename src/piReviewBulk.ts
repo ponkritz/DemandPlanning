@@ -2,12 +2,12 @@ import { shownDateOf, type WorkItemComment } from './azureDevOps.ts'
 // PIR-36, PIR-37: one PI review for several Features at once (My PI Review) — which ticked Features can take it, what
 // happens to each (a new comment, or my own review of the chosen PI replaced, as Write review… and Edit review… do), and
 // the one background job that writes them, a failure on one not stopping the others.
-// PIR-82…PIR-84: the per-Feature grid — the paragraphs once for all, Move to next PI, Reason and the choices per Feature,
-// each row started from that Feature's review; the preview (Post / Replace / Unchanged / Blocked); the writes 3 at a
-// time with Retry failed.
+// PIR-82…PIR-84, PIR-130…PIR-134: the per-Feature table — every field per Feature (the paragraphs Learnings, Struggles,
+// Additional Remarks with "No Learnings" / "No Struggles", Move to next PI, Reason and the choices), each row preloaded
+// from that Feature's review; the preview (Post / Replace / Unchanged / Blocked); the writes 3 at a time with Retry failed.
 import type { AzureWorkItem } from './domain'
 import { latestReviewFor, piLabel, piOptions, readDiscussions, reviewSplit, type Discussion } from './piReview.ts'
-import { buildReviewComment, featurePi, fieldValue, isOwnComment, nextPiOf, ownReviewOf, piText, reviewFormFrom, reviewFormProblems, reviewPeriodOf, withFieldValue, type NextPi, type ReviewForm, type ReviewMove } from './piReviewPost.ts'
+import { buildReviewComment, featurePi, fieldValue, isNoneTicked, isOwnComment, nextPiOf, noneChoices, noneText, ownReviewOf, piText, reviewFormFrom, reviewFormProblems, reviewPeriodOf, withFieldValue, type NextPi, type NoneField, type ReviewForm, type ReviewMove } from './piReviewPost.ts'
 import { oldFormatComments, oldFormatForm, oldFormatOf } from './piReviewOldFormat.ts'
 import { commentText } from './workItemEdit.ts'
 import { builtInFormSetup, type PiFormSetup } from './piReviewSetup.ts'
@@ -50,9 +50,9 @@ export function bulkBlock(postBlock: string, { discussion, busy = '' }: { discus
 // PIR-36, PIR-82: the review written for several Features — the targets (each with my review to replace, if any), the
 // reviewed PI they share, the form as the single form starts it for a Feature without a review (the form setup's
 // defaults, Moves to by the same next-PI rule), and — PIR-82…PIR-84 — one row per Feature, started from its own review
-// (rowStartOf, given by the caller), with the shared paragraphs once for all. problem: the Features are not in one PI
-// (one comment heading).
-export type BulkWriting = { targets: BulkTarget[]; rows: BulkRow[]; shared: BulkShared; pi: string; initial: ReviewForm; setup: PiFormSetup; next: NextPi; moveNote: string; moveShort: string; moveWarn: boolean; problem: string }
+// (rowStartOf, given by the caller) — PIR-130: every field per row, no shared paragraphs. problem: the Features are not
+// in one PI (one comment heading).
+export type BulkWriting = { targets: BulkTarget[]; rows: BulkRow[]; pi: string; initial: ReviewForm; setup: PiFormSetup; next: NextPi; moveNote: string; moveShort: string; moveWarn: boolean; problem: string }
 export function startBulkForm(targets: BulkTarget[], pi: string, items: AzureWorkItem[], setup: PiFormSetup = builtInFormSetup(), iterations: PiIterations = { list: null }, today: Date = new Date(), startOf?: (item: AzureWorkItem, movePi: string) => RowStart): BulkWriting {
   const reviewed = targets.map(({ item }) => ({ id: item.id, pi: reviewedPiOf(item, pi) }))
   const shared = reviewed[0]?.pi ?? pi
@@ -63,7 +63,7 @@ export function startBulkForm(targets: BulkTarget[], pi: string, items: AzureWor
     const row: BulkTarget = start.mine ? { item: target.item, replace: { commentId: start.mine.id, date: start.mine.date } } : startOf ? { item: target.item } : target
     return { target: row, start, values: rowValuesOf(start.form, setup) }
   })
-  return { targets: rows.map((row) => row.target), rows, shared: sharedStart(rows, setup, initial), pi: shared, initial, setup, next, moveNote: next.note, moveShort: next.short, moveWarn: next.missing, problem: samePiProblem(reviewed) }
+  return { targets: rows.map((row) => row.target), rows, pi: shared, initial, setup, next, moveNote: next.note, moveShort: next.short, moveWarn: next.missing, problem: samePiProblem(reviewed) }
 }
 
 // KB-155, PIR-80: my own review of the reviewed PI in a Discussion as read (ownReviewOf: my newest comment headed for that
@@ -75,13 +75,14 @@ export function ownReviewIn(discussion: Discussion | undefined, reviewed: string
   return ownReviewOf(discussion.comments, reviewPeriodOf(reviewed), viewer, setup)
 }
 
-// PIR-82: which fields the pop-up asks once for all — the paragraphs (Learnings, Struggles, Additional Remarks and the
-// paragraphs added in the form setup) — and which per Feature: Move to next PI (with Moves to and Reason) and every
-// choice (the Review meeting advice "Discuss during Meeting / Offline Review" and the choices added in the form setup).
-export const sharedFieldsOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.type === 'longtext')
+// PIR-130 (product owner, 29 Nov 2026: "Add the learnings, Struggles, Additional Remarks also in the table format"; until
+// then asked once for all, PIR-82): every field per Feature — the paragraphs (Learnings, Struggles, Additional Remarks and
+// the paragraphs added in the form setup) as text cells, Move to next PI (with Moves to and Reason) and every choice
+// (the Review meeting advice "Discuss during Meeting / Offline Review" and the choices added in the form setup).
+export const rowTextFieldsOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.type === 'longtext')
 export const rowChoicesOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.id !== 'move' && field.type === 'dropdown')
 
-// PIR-83: where a Feature's row starts — mine: my own review of the PI (ownReviewIn, PIR-80: saving replaces it);
+// PIR-83, PIR-132: where a Feature's row starts (its fields preloaded from it) — mine: my own review of the PI (ownReviewIn, PIR-80: saving replaces it);
 // other: the Feature's latest review of the PI by someone else (latestReviewFor; saving posts my own, theirs stays);
 // old: my old-format comment (PIR-75, its values as Convert… reads them, oldFormatForm; saving posts a new headed review,
 // PIR-50, and the old comment stays — bulk does not convert); none: the form setup's defaults. comment: the comment it
@@ -103,33 +104,35 @@ export function rowStartOf(discussion: Discussion | undefined, reviewed: string,
   return { from: 'none', form: base }
 }
 
-// PIR-82: a row's own answers — Move to next PI, Moves to, Reason and each choice (by field id).
-export type RowValues = { move: ReviewMove | ''; movePi: string; moveReason: string; choices: Record<string, string> }
+// PIR-82, PIR-130: a row's own answers — Move to next PI, Moves to, Reason, each choice and each paragraph (by field id);
+// PIR-131: none — the paragraphs whose "No Learnings" / "No Struggles" is ticked (posted as "None"; texts keeps what was
+// typed, shown again when it is unticked).
+export type RowValues = { move: ReviewMove | ''; movePi: string; moveReason: string; choices: Record<string, string>; texts: Record<string, string>; none: NoneField[] }
 export type BulkRow = { target: BulkTarget; start: RowStart; values: RowValues }
-export const rowValuesOf = (form: ReviewForm, setup: PiFormSetup): RowValues => ({ move: form.move, movePi: form.movePi, moveReason: form.moveReason, choices: Object.fromEntries(rowChoicesOf(setup).map((field) => [field.id, fieldValue(form, field.id)])) })
+// PIR-132: preloaded from the row's start form — a paragraph that is exactly "None" starts ticked (reviewFormFrom).
+export const rowValuesOf = (form: ReviewForm, setup: PiFormSetup): RowValues => ({
+  move: form.move, movePi: form.movePi, moveReason: form.moveReason,
+  choices: Object.fromEntries(rowChoicesOf(setup).map((field) => [field.id, fieldValue(form, field.id)])),
+  texts: Object.fromEntries(rowTextFieldsOf(setup).map((field) => [field.id, isNoneTicked(form, field.id) ? form.noTexts?.[field.id as NoneField] ?? '' : fieldValue(form, field.id)])),
+  none: noneChoices(setup).map((choice) => choice.field).filter((id) => isNoneTicked(form, id)),
+})
+// PIR-130, PIR-131: a row's paragraph — its text, or "None" when its "No …" tick box is ticked; set a text or a tick.
+export const rowTextOf = (values: RowValues, id: string) => values.none.includes(id as NoneField) ? noneText : values.texts[id] ?? ''
+export const withRowText = (values: RowValues, id: string, text: string): RowValues => ({ ...values, texts: { ...values.texts, [id]: text } })
+export const withRowNone = (values: RowValues, id: NoneField, ticked: boolean): RowValues => ({ ...values, none: ticked ? [...new Set([...values.none, id])] : values.none.filter((entry) => entry !== id) })
+// PIR-133: Apply to all… of a paragraph column — the text (or the "No …" tick) in every row; rowsWithText: the rows that
+// have text there already (a confirmation names them before their text is replaced).
+export type TextValue = { text: string; none?: boolean }
+export const applyTextToAll = (rows: readonly BulkRow[], id: string, value: TextValue): BulkRow[] => rows.map((row) => ({ ...row, values: withRowNone(withRowText(row.values, id, value.none ? row.values.texts[id] ?? '' : value.text), id as NoneField, Boolean(value.none)) }))
+export const rowsWithText = (rows: readonly BulkRow[], id: string) => rows.filter((row) => (row.values.texts[id] ?? '').trim() || row.values.none.includes(id as NoneField))
 
-// PIR-83: the shared paragraphs — their text (form, with "No learnings or struggles", PIR-27) and per field whether each
-// Feature keeps its own text ('own') or the shared text is used ('shared'). 'own' is the default when any ticked
-// Feature starts from a review or comment; a Feature without its own text takes the shared text either way.
-export type SharedMode = 'own' | 'shared'
-export type BulkShared = { form: ReviewForm; modes: Record<string, SharedMode> }
-export function sharedStart(rows: readonly BulkRow[], setup: PiFormSetup, initial: ReviewForm): BulkShared {
-  const any = rows.some((row) => row.start.from !== 'none')
-  return { form: initial, modes: Object.fromEntries(sharedFieldsOf(setup).map((field) => [field.id, any ? 'own' : 'shared'])) }
-}
-// PIR-83: how many rows have their own text in a shared field (the rest take the shared text).
-export const ownTextCount = (rows: readonly Pick<BulkRow, 'start'>[], id: string) => rows.filter((row) => fieldValue(row.start.form, id).trim()).length
-
-// PIR-82, PIR-83: the review one row posts — its shared paragraphs (its own text, or the shared text), its own Move to
-// next PI, Moves to, Reason and choices, headed for the shared reviewed PI.
-export function composeRow(row: Pick<BulkRow, 'start' | 'values'>, shared: BulkShared, setup: PiFormSetup): ReviewForm {
+// PIR-82, PIR-130: the review one row posts — its own paragraphs ("None" where its "No …" is ticked), Move to next PI,
+// Moves to, Reason and choices, headed for the shared reviewed PI.
+export function composeRow(row: Pick<BulkRow, 'start' | 'values'>, setup: PiFormSetup, reviewedPi = row.start.form.reviewedPi): ReviewForm {
   let form: ReviewForm = { ...row.start.form }
   delete form.noTexts
-  for (const field of sharedFieldsOf(setup)) {
-    const own = fieldValue(row.start.form, field.id)
-    form = withFieldValue(form, field.id, shared.modes[field.id] === 'own' && own.trim() ? own : fieldValue(shared.form, field.id))
-  }
-  form = { ...form, move: row.values.move, movePi: row.values.movePi, moveReason: row.values.moveReason, reviewedPi: shared.form.reviewedPi }
+  for (const field of rowTextFieldsOf(setup)) form = withFieldValue(form, field.id, rowTextOf(row.values, field.id))
+  form = { ...form, move: row.values.move, movePi: row.values.movePi, moveReason: row.values.moveReason, reviewedPi }
   for (const field of rowChoicesOf(setup)) form = withFieldValue(form, field.id, row.values.choices[field.id] ?? '')
   return form
 }
@@ -154,8 +157,8 @@ export const sameReviewText = (html: string, stored: string) => tidy(commentText
 export type RowKind = 'post' | 'replace' | 'unchanged' | 'blocked'
 export type RowResult = { kind: RowKind; form: ReviewForm; text: string; problems: string[]; reason: string }
 export const oldFormatStays = 'New (old-format comment stays — use Convert… to replace it)'
-export function rowResultOf(row: BulkRow, shared: BulkShared, setup: PiFormSetup, block = ''): RowResult {
-  const form = composeRow(row, shared, setup), text = buildReviewComment(form, setup)
+export function rowResultOf(row: BulkRow, setup: PiFormSetup, block = '', reviewedPi?: string): RowResult {
+  const form = composeRow(row, setup, reviewedPi ?? row.start.form.reviewedPi), text = buildReviewComment(form, setup)
   const kind: RowKind = block ? 'blocked' : !row.target.replace ? 'post' : row.start.mine && sameReviewText(text, row.start.mine.text) ? 'unchanged' : 'replace'
   return { kind, form, text, problems: kind === 'post' || kind === 'replace' ? rowProblems(form, setup) : [], reason: block }
 }
@@ -241,6 +244,11 @@ export function bulkSummary(outcomes: readonly BulkOutcome[]): { text: string; f
   const parts = [part('Posted', posted), part('Replaced', replaced), ...(unchanged.length ? [`${part('Unchanged', unchanged)} not written`] : []), ...(blocked.length ? [part('Blocked', blocked)] : []), part('Failed', failed)]
   return { text: [`${parts.join(' · ')}.`, ...reasons, ...notes].join(' '), failed: failed.length > 0 || notes.length > 0 }
 }
+
+// PIR-134 (product owner, 29 Nov 2026: "Both the review action and Update review for n is creating a confusion"): My PI
+// Review's actions by the number of ticked Features — 0 or 1: each row's Review… / Edit review… / Convert…, no Update
+// review for…; 2 or more: no row actions, the one "Update review for {n}…" in the Actions column's heading.
+export const bulkActionsOf = (ticked: number) => ({ rowActions: ticked < 2, update: ticked >= 2 })
 
 // PIR-37: the Features in a running bulk job (their row actions and tick boxes wait for it).
 const inJob = new Set<string>()

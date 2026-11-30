@@ -11,6 +11,7 @@ import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { serializeCustomStreams } from '../src/customStreams.ts'
 import { piMonths } from '../src/piMeetingData.ts'
+import { buildHistoryFile, serializeHistory } from '../src/history.ts'
 
 // The executive PI Review Meeting (PIR-51…PIR-62; TC-PIR-61 UAT) against a mocked GitHub (access.json, the PI Review
 // form setup, a custom stream "Platform" over the Tools Epic) and a fake dev.azure.com dated around today (the Time
@@ -675,6 +676,64 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
     if (name === 'Features per group') await shot(file, 'pi-layout-6-features-per-group')
   }
   assert.match(await text(current(file).locator('.tiles')), /Peak 220 h .*Spikes 1/)
+  assert.deepEqual(requests, [], 'no request leaves the file')
+  assert.deepEqual(problems, [])
+  await close()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-150…PIR-157 (TC-PIR-159 UAT): the PI started before the tool did — the Historical hours (history-hours.json in the
+// fake Git, cut-off = the PI's second month) hold its first month: Rita 50 h on Tools, Ken 25 h on Audits and 15 h mapped
+// to Feature #201; Azure DevOps also has Tasks of that month (40 h and 20 h) that must not count. From the cut-off on,
+// Azure DevOps. Synthetic data only.
+test('TC-PIR-159: the Scrum Master conducts the meeting of a PI that started before the cut-off — the first month from Historical hours (said once on each hours slide, rows marked "incl. historical"), the later ones from Azure DevOps, never both; the Team of a Feature with its mapped historical hours', async () => {
+  const cutoff = months[1], first = months[0]
+  const history = buildHistoryFile({ rows: [
+    { person: 'Rita Gomez', month: first, epicId: 100, stream: '', activity: 'Planning sheet', actual: 50 },
+    { person: 'Ken Ito', month: first, epicId: 110, stream: '', activity: 'Planning sheet', actual: 25 },
+    { person: 'Ken Ito', month: first, epicId: 100, featureId: 201, stream: '', activity: 'Rig upgrade', actual: 15 },
+  ], cutoff, source: 'plan.xlsx', sheet: 'TransformedData', importedBy: 'Rita Gomez', streamEpics: {}, people: {} })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }), 'history-hours.json': serializeHistory(history) } })
+  let historyRead = false
+  const watched = { ...gh, route: (route) => { if (route.request().url().includes('history-hours.json')) historyRead = true; return gh.route(route) } }
+  const { page, context, errors } = await open(watched)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+  await until(() => historyRead, 'the Historical hours read from Git')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const html = readFileSync(await download.path(), 'utf8')
+  const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
+  const go = async (title) => { const at = titles.indexOf(title); assert.ok(at >= 0, title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  const later = months.slice(1)
+  const tools = 50 + 15 + later.reduce((sum, _, at) => sum + (at === later.length - 1 ? 200 : 40), 0), audits = 25 + 20 * later.length
+  const label = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${cutoff}-01T00:00:00Z`))
+  const note = `Hours before ${label} from Historical hours`
+  // Hours per Epic: the first month from the history (not its Azure DevOps Tasks), the note once, the Epics marked.
+  await go('Hours per Epic')
+  const hoursText = await text(current(file))
+  assert.equal(hoursText.split(note).length - 1, 1, 'the note once')
+  assert.match(hoursText, new RegExp(`Actual hours ${(tools + audits).toLocaleString('en')} h`))
+  assert.match(hoursText, new RegExp(`Tools incl\\. historical #100 ${tools.toLocaleString('en')} h`))
+  assert.match(hoursText, new RegExp(`Audits incl\\. historical #110 ${audits.toLocaleString('en')} h`))
+  await shot(file, 'pi-history-1-hours')
+  // Utilization: the first month marked, the note once.
+  await go('Utilization')
+  const utilText = await text(current(file))
+  assert.equal(utilText.split(note).length - 1, 1)
+  const firstLabel = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${first}-01T00:00:00Z`))
+  assert.match(utilText, new RegExp(`${firstLabel} incl\\. historical ${(50 + 25 + 15).toLocaleString('en')} h`))
+  // The hours trend: the note once.
+  await go('Actual hours (team, by month)')
+  assert.equal((await text(current(file))).split(note).length - 1, 1)
+  // The Feature slide: Ken's 15 h mapped to #201, and the Team line says which earlier hours it holds.
+  await go('#201 Lab rig upgrade')
+  const team = await text(current(file).locator('p.team'))
+  assert.match(team, new RegExp(`^Team · hours in the PI \\(before ${label}: only Historical hours mapped to this Feature\\) Rita Gomez \\(owner\\) 0 h · Ken Ito 15 h$`))
+  await shot(file, 'pi-history-2-feature')
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
   await close()

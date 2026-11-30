@@ -10,7 +10,7 @@ import { ReviewAction, ReviewDialog } from './PiReviewForm'
 import { BulkReviewDialog } from './BulkReviewDialog'
 import { PiSetupGear } from '../components/PiFormSetupPanel'
 import { formSetupOf, useBulkReview, useDiscussionsReadState, useOwnReview, useReviewViewer, useReviewWriter } from '../piReviewWriter'
-import { bulkBlock, inBulkJob } from '../piReviewBulk'
+import { bulkActionsOf, bulkBlock, inBulkJob } from '../piReviewBulk'
 import { listJobs, subscribeJobs } from '../backgroundJobs'
 import type { PiFormSetup } from '../piReviewSetup'
 import { usePiChoice } from './usePiChoice'
@@ -127,6 +127,11 @@ export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWor
   const actionBlock = (item: AzureWorkItem) => reviewPostBlock(poster, item) || busyOf(item)
   const tickBlock = (item: AzureWorkItem) => bulkBlock(reviewPostBlock(poster, item), { discussion: discussionOf(item.key), busy: busyOf(item) })
   const picked = rows.filter((item) => selected.includes(item.key) && !tickBlock(item))
+  // PIR-134: with 2 or more ticked, the row actions give way to the one "Update review for {n}…" in the Actions heading
+  // (a deliberate UI-STANDARDS §5 exception: the bulk action is not in the bar); KB-155, PIR-80: it reads the ticked
+  // Features' Discussions again before the pop-up opens ("Reading {n} Discussions…").
+  const actions = bulkActionsOf((bulk.opening ?? picked).length)
+  const updateButton = <button type="button" className="ghost pir-bulk-update" disabled={Boolean(bulk.opening)} onClick={() => void bulk.start(picked)}>{bulk.opening ? `Reading ${bulk.opening.length} Discussion${bulk.opening.length === 1 ? '' : 's'}…` : `Update review for ${picked.length}…`}</button>
   // PIR-77 (temporary, LIM-235): the old-format comments of each Feature (read Discussions only), Convert… for their
   // author, and the filter "Old format (n)".
   const oldOf = (item: AzureWorkItem) => { const entry = discussionOf(item.key); return oldFormatComments(entry?.state === 'done' ? entry.comments : undefined) }
@@ -148,9 +153,11 @@ export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWor
     { id: 'move', label: 'Move to Next PI', value: (item) => { const split = status(item).split; return split ? moveLabel(split) : '' }, render: (item) => { const split = status(item).split; return split ? <span className="pir-clip">{oneLine(moveLabel(split))}</span> : <span className="muted">—</span> } },
     { id: 'review-mode', label: 'Review mode', value: (item) => { const split = status(item).split; return split ? reviewModeLabel(split) : '' } },
     { id: 'actions', label: 'Actions', export: false, sortable: false,
+      ...(actions.update ? { heading: updateButton, hint: 'With 2 or more Features ticked, Update review for … writes the review of each ticked Feature; the row actions (Review…, Edit review…, Convert…) come back when you clear the selection or tick only one.' } : {}),
       // PIR-34: one action per row — Edit review… in place of Write review… when my own review counts for the PI.
       // PIR-77: Convert… beside it when the Feature has an old-format comment (only its author can convert it).
-      render: (item) => { const own = editTarget(item), old = convertOf(item); return <span className="button-row"><ReviewAction item={item} own={own} why={actionBlock(item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} />{old && <ConvertButton itemId={item.id} why={convertBlock(poster, item, old, convertMe) || busyOf(item)} onConvert={() => writer.startConvert(item, old, options)} />}</span> } },
+      // PIR-134: none while 2 or more Features are ticked.
+      render: (item) => { if (!actions.rowActions) return null; const own = editTarget(item), old = convertOf(item); return <span className="button-row"><ReviewAction item={item} own={own} why={actionBlock(item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} />{old && <ConvertButton itemId={item.id} why={convertBlock(poster, item, old, convertMe) || busyOf(item)} onConvert={() => writer.startConvert(item, old, options)} />}</span> } },
   ]
   const reviewed = rows.filter((item) => status(item).state === 'reviewed').length
   const notice = !iterations.done ? '' : fallback.why === 'overlap' || ((fallback.why === 'fallback' || fallback.why === 'none') && !remembered) ? fallback.note : ''
@@ -170,15 +177,14 @@ export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWor
     <WriteBlocked reason={personBlock} />
   </span>
   // PIR-30: ⚙ PI Review Setup in the page actions, when the page is in the viewer's menu (UI-STANDARDS §6).
-  return <Page intro="The Features assigned to you (a lead can choose another person) — or, as an Epic’s Product Owner, the Features of your Epics — in a PI and whether their PI review is written. Review… posts it as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place. Tick several Features to write one review for them all." actions={<PiSetupGear />}>
+  return <Page intro="The Features assigned to you (a lead can choose another person) — or, as an Epic’s Product Owner, the Features of your Epics — in a PI and whether their PI review is written. Review… posts it as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place. Tick two or more Features and use Update review for … in the Actions heading to review them all in one table." actions={<PiSetupGear />}>
     {notice && <Notice tone="warning">{notice}</Notice>}
     {!shownMe ? <EmptyState title="Who are you in Azure DevOps?" detail="Enter your work email on the Time Writing connection, or choose your name in My Tasks [Board]." />
       : <TablePanel title={asOwner ? who ? `Features of the Epics of ${who} (Product Owner)` : 'Features of my Epics (as Product Owner)' : who ? `Features of ${who}` : 'My Features'} info={`The Features of the chosen PI assigned to you — or, for a lead, to the person chosen (Assigned To, matched by work email where known) — not Removed, not under the absence Epic. Their Discussions are read from Azure DevOps when the page opens and kept for this page load; the review column says whether that person wrote a review comment for the chosen PI, and when. A review counts for the chosen PI only when it is headed “Feature Review for” that PI (e.g. “Feature Review for PI 26.4” counts for PI 26.4, not for PI 26.5) — whatever its date. A review for another PI shows as Not reviewed with its date and PI; choosing another PI recomputes the column. ${reviewHeadingNote} ${cutoffNote(cutoff)}`}>
         <WriteBlocked reason={readBlocked || pageBlock} />
-        {/* KB-155, PIR-80: Update review for N… reads the ticked Features' Discussions again before the pop-up opens. */}
+        {/* PIR-134: the bar counts the ticked Features; Update review for N… is in the Actions heading (2 or more). */}
         {(picked.length > 0 || bulk.opening) && <div className="bulk-bar" role="region" aria-label="Selected Features">
           <strong>{(bulk.opening ?? picked).length} selected</strong>
-          <button type="button" className="ghost" disabled={Boolean(bulk.opening)} onClick={() => void bulk.start(picked)}>{bulk.opening ? `Reading ${bulk.opening.length} Discussion${bulk.opening.length === 1 ? '' : 's'}…` : `Update review for ${picked.length}…`}</button>
           <button type="button" className="text-button" disabled={Boolean(bulk.opening)} onClick={() => setSelected([])}>Clear selection</button>
         </div>}
         <DataTable id="mypireview:features" className="pir-table" columns={columns} rows={shownRows} rowKey={(item) => item.key}

@@ -7,10 +7,11 @@ import type { MeetingGit, PiMeeting } from '../usePiMeeting'
 // logic: src/usePiMeeting.ts.
 const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 // PIR-40: the page action — shown to the PI Review leads and PI Review Setup holders only (like ⚙, UI-STANDARDS §6),
-// disabled with the reason next to it.
+// disabled with the reason next to it. PIR-112: Download .pptx next to it — the same meeting as a PowerPoint deck in the
+// team's template (Admin → Feature & PI setup → PI Review form → Meeting template), disabled for the same reason.
 export function MeetingButton({ meeting }: { meeting: PiMeeting }) {
   if (!meeting.shown) return null
-  return <><button type="button" className="primary" disabled={Boolean(meeting.why)} title={meeting.why || 'Build the PI Review Meeting presentation of this PI: one HTML file, downloaded and kept in Git.'} onClick={meeting.build}>Conduct PI Meeting</button>{meeting.why && !meeting.building && meeting.why !== 'Choose a PI first.' && <WriteBlocked reason={meeting.why} />}</>
+  return <><button type="button" className="primary" disabled={Boolean(meeting.why)} title={meeting.why || 'Build the PI Review Meeting presentation of this PI: one HTML file, downloaded and kept in Git.'} onClick={meeting.build}>Conduct PI Meeting</button><button type="button" className="ghost" disabled={Boolean(meeting.why)} title={meeting.why || 'Build the PI Review Meeting of this PI as a PowerPoint deck (.pptx) in the team template, and download it.'} onClick={meeting.buildPptx}>Download .pptx</button>{meeting.why && !meeting.building && meeting.why !== 'Choose a PI first.' && <WriteBlocked reason={meeting.why} />}</>
 }
 
 // PIR-47: the PI's saved meetings (Git), newest first, with Open and Download.

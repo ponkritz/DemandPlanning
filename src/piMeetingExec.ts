@@ -11,7 +11,7 @@
 // side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
 // values and legend only. The figures are the ones of before: only the layout changed.
 import { movedLabel } from './piMeetingMoved.ts'
-import { carriedForward, carriedTo, closedInPi, epicGroups, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
+import { carriedForward, carriedTo, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings } from './piMeetingSettings.ts'
 import { shownKinds } from './piMeetingSlides.ts'
 import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
@@ -36,6 +36,8 @@ const fits = (width: number) => Math.max(3, Math.floor(width / (12 * charWidth))
 export const missingBlock = (why: string) => paragraph('missing', `—— ${why}`, { html: `<strong>—</strong> <span>${text(why)}</span>`, padding: 16 })
 const note = (value: string) => paragraph('note', value, { font: 13, lineHeight: 18, max: 3 })
 const single = (kind: SlideKind, eyebrow: string, title: string, blocks: Block[]): Slide[] => flowSlides(kind, eyebrow, title, blocks)
+// PIR-151: the one sentence of a slide whose hours hold Historical hours ('' when they do not), at the start of its note.
+const historyLead = (cutoff: string | undefined, holds: boolean) => cutoff && holds ? `${historyNote(cutoff)}; from ${monthLabel(cutoff)} on, Azure DevOps — never both for a month. ` : ''
 
 // ---- inline SVG charts, as wide as the canvas ----
 const W = contentWidth
@@ -204,7 +206,7 @@ export function piTrendSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('pi-trend', 'PI-OVER-PI TREND', 'PI-over-PI trend', [missingBlock(noData)])
   const list = executiveLines(meeting)
-  const now = { closed: exec.span ? list.reduce((sum, line) => sum + (line.closed ?? 0), 0) : null, carried: list.reduce((sum, line) => sum + line.carried, 0), adhoc: list.reduce((sum, line) => sum + line.adhoc, 0), hours: exec.hours.why ? null : exec.hours.total }
+  const now = { closed: exec.span ? list.reduce((sum, line) => sum + (line.closed ?? 0), 0) : null, carried: list.reduce((sum, line) => sum + line.carried, 0), adhoc: list.reduce((sum, line) => sum + line.adhoc, 0), hours: exec.hours.why || exec.hours.missingWhy ? null : exec.hours.total }
   const before = exec.previous
   if (!before) return single('pi-trend', 'PI-OVER-PI TREND', 'PI-over-PI trend', [missingBlock(`No previous PI to compare with: ${exec.previousWhy}`)])
   const row = (label: string, current: number | null, previous: number | null, why: string, format: (value: number) => string = (value) => number(value)): Cell[] => {
@@ -221,8 +223,8 @@ export function piTrendSlides(meeting: Meeting): Slide[] {
     row('Features closed in the PI', now.closed, before.closed, now.closed == null ? exec.spanWhy : before.why.closed),
     row('Carried forward', now.carried, before.carried, before.why.carried),
     row('Ad-hoc Features', now.adhoc, before.adhoc, ''),
-    row('Actual hours', now.hours, before.hours, now.hours == null ? exec.hours.why : before.why.hours, hours),
-  ] }), note(`${before.pi} is worked out the same way from the same data: its Features, its dates, its reviews (headed for ${before.pi}) and its Time Writing months. A spike: this PI above ${spikeFactor} × the previous PI.`)])
+    row('Actual hours', now.hours, before.hours, now.hours == null ? exec.hours.why || exec.hours.missingWhy || '' : before.why.hours, hours),
+  ] }), note(`${historyLead(exec.historyCutoff, Boolean(exec.hours.history?.months.length || before.historical))}${before.pi} is worked out the same way from the same data: its Features, its dates, its reviews (headed for ${before.pi}) and its Time Writing months. A spike: this PI above ${spikeFactor} × the previous PI.`)])
 }
 
 // PIR-53: Repeat carry-overs — carried forward in two or more PIs in a row: a risk.
@@ -367,20 +369,31 @@ export function hoursSlides(meeting: Meeting): Slide[] {
   const featureCount = new Map(groupsOf(meeting).map((group) => [group.epicId, group.features.length]))
   const order = settingsOf(meeting).epicOrder, po = showsOwners(meeting)
   const list = [...figures.byEpic].sort((a, b) => (a.key === 'unmapped' ? 1 : 0) - (b.key === 'unmapped' ? 1 : 0) || (order === 'features' ? (featureCount.get(b.epicId) ?? 0) - (featureCount.get(a.epicId) ?? 0) : 0) || (a.epicId ?? Infinity) - (b.epicId ?? Infinity) || a.title.localeCompare(b.title))
-  return single('hours', `HOURS · ${figures.months.map(monthLabel).join(', ').toUpperCase()}`, 'Hours per Epic', [tiles([{ label: 'Actual hours', value: hours(figures.total), detail: 'booked on Epics in the PI’s months' }, { label: 'Epics', value: number(list.length), detail: 'with hours' }]),
+  // PIR-151, PIR-153: an Epic with Historical hours is marked "incl. historical"; a month before the cut-off without them
+  // is "—" with the reason (its hours are not in the total).
+  const past = Boolean(figures.history?.months.length)
+  const epicCell = (entry: (typeof list)[number]) => entry.historical ? html(`${text(entry.title)} <small class="muted">${text(historicalTag)}</small>`, `${entry.title} (${historicalTag})`, entry.title) : cellOf(entry.title)
+  return single('hours', `HOURS · ${figures.months.map(monthLabel).join(', ').toUpperCase()}`, 'Hours per Epic', [tiles([{ label: 'Actual hours', value: hours(figures.total), detail: `booked on Epics in the PI’s months${past ? `, ${historicalTag}` : ''}` }, { label: 'Epics', value: number(list.length), detail: 'with hours' }]),
+    ...(figures.missingWhy ? [missingBlock(figures.missingWhy)] : []),
     barsBesideTable({ label: 'Actual hours per Epic', axis: 'Actual hours', rows: list.map((entry) => ({ label: entry.title, parts: [entry.hours], total: `${hours(entry.hours)} · ${number(entry.share, 1)} %` })), series: [{ name: 'Actual hours', colour: chartColours.bar }] },
-      sortableSpec('Hours per Epic', [{ label: 'Epic', width: po ? 30 : 40 }, ...(po ? [{ ...ownerColumn, width: 19 }] : []), { label: 'Epic ID', width: po ? 15 : 18, num: true }, { label: 'Actual hours', width: po ? 18 : 21, num: true }, { label: 'Allocation %', width: po ? 18 : 21, num: true }], list.map((entry) => [cellOf(entry.title), ...(po ? [ownerCell(meeting, entry.epicId)] : []), cellOf(entry.epicId != null ? `#${entry.epicId}` : '—', entry.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(hours(entry.hours), entry.hours), cellOf(`${number(entry.share, 1)} %`, entry.share)]), `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${text(hours(figures.total))}</td><td class="num">100 %</td></tr>`),
-      note('Actuals only: the Completed Work of the Time Writing month Tasks in the PI’s months (a month belongs to the PI that holds its 15th day), by the Feature’s Epic, as Team overview counts them. Allocation % = the Epic’s hours ÷ the hours of all Epics.'))])
+      sortableSpec('Hours per Epic', [{ label: 'Epic', width: po ? 30 : 40 }, ...(po ? [{ ...ownerColumn, width: 19 }] : []), { label: 'Epic ID', width: po ? 15 : 18, num: true }, { label: 'Actual hours', width: po ? 18 : 21, num: true }, { label: 'Allocation %', width: po ? 18 : 21, num: true }], list.map((entry) => [epicCell(entry), ...(po ? [ownerCell(meeting, entry.epicId)] : []), cellOf(entry.epicId != null ? `#${entry.epicId}` : '—', entry.epicId ?? Number.MAX_SAFE_INTEGER), cellOf(hours(entry.hours), entry.hours), cellOf(`${number(entry.share, 1)} %`, entry.share)]), `<tr><th scope="row">All Epics</th>${po ? '<td></td>' : ''}<td></td><td class="num">${text(hours(figures.total))}</td><td class="num">100 %</td></tr>`),
+      note(`${historyLead(figures.history?.cutoff, past)}Actuals only: the Completed Work of the Time Writing month Tasks in the PI’s months (a month belongs to the PI that holds its 15th day), by the Feature’s Epic, as Team overview counts them. Allocation % = the Epic’s hours ÷ the hours of all Epics.`))])
 }
 export function utilizationSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('utilization', 'UTILIZATION', 'Utilization', [missingBlock(noData)])
   const figures = exec.utilization
   if (figures.why && !figures.byMonth.length) return single('utilization', 'UTILIZATION', 'Utilization', [missingBlock(figures.why)])
-  return single('utilization', 'UTILIZATION', 'Utilization', [tiles([{ label: 'Team utilization', value: percent(figures.percent), detail: figures.why || `${hours(figures.actual)} actual ÷ ${hours(figures.capacity)} available` }, { label: 'People', value: number(figures.people), detail: 'with Time Writing in the PI’s months' }]),
+  // PIR-151, PIR-153: a month with Historical hours is marked "incl. historical"; a month before the cut-off without them
+  // shows "—" (actual and utilization) with the reason and is left out of the team figure.
+  const past = Boolean(figures.history?.months.length)
+  const monthCell = (entry: (typeof figures.byMonth)[number]) => entry.historical ? html(`${text(monthLabel(entry.month))} <small class="muted">${text(historicalTag)}</small>`, `${monthLabel(entry.month)} (${historicalTag})`, entry.month) : cellOf(monthLabel(entry.month), entry.month)
+  const left = figures.history?.missing.length ? ` (${figures.history.missing.map(monthLabel).join(', ')} left out: no Historical hours)` : ''
+  return single('utilization', 'UTILIZATION', 'Utilization', [tiles([{ label: 'Team utilization', value: percent(figures.percent), detail: figures.why || `${hours(figures.actual)} actual ÷ ${hours(figures.capacity)} available${left}` }, { label: 'People', value: number(figures.people), detail: 'with Time Writing in the PI’s months' }]),
+    ...(figures.missingWhy && !figures.why ? [missingBlock(figures.missingWhy)] : []),
     barsBesideTable({ label: 'Utilization per month (%)', axis: 'Utilization (%)', rows: figures.byMonth.map((entry) => ({ label: monthLabel(entry.month), parts: [entry.percent ?? 0], total: percent(entry.percent) })), series: [{ name: 'Utilization %', colour: chartColours.bar }] },
-      sortableSpec('Utilization per month', [{ label: 'Month', width: 28 }, { label: 'Actual hours', width: 24, num: true }, { label: 'Available capacity', width: 24, num: true }, { label: 'Utilization', width: 24, num: true }], figures.byMonth.map((entry) => [cellOf(monthLabel(entry.month), entry.month), cellOf(hours(entry.actual), entry.actual), cellOf(hours(entry.capacity), entry.capacity), cellOf(percent(entry.percent), entry.percent ?? -1)])),
-      note('The Dashboard’s formula: actual (utilized) hours ÷ available capacity (contractual hours less absence) for the PI’s months, the team as a whole.'))])
+      sortableSpec('Utilization per month', [{ label: 'Month', width: 28 }, { label: 'Actual hours', width: 24, num: true }, { label: 'Available capacity', width: 24, num: true }, { label: 'Utilization', width: 24, num: true }], figures.byMonth.map((entry) => [monthCell(entry), entry.missing ? cellOf('—', -1) : cellOf(hours(entry.actual), entry.actual), cellOf(hours(entry.capacity), entry.capacity), cellOf(percent(entry.percent), entry.percent ?? -1)])),
+      note(`${historyLead(figures.history?.cutoff, past)}The Dashboard’s formula: actual (utilized) hours ÷ available capacity (contractual hours less absence) for the PI’s months, the team as a whole.`))])
 }
 
 // PIR-56: Trends, peaks and spikes — one slide per measure: the line, the peak labelled, the spikes marked and listed.
@@ -396,7 +409,8 @@ export function trendSlides(meeting: Meeting): Slide[] {
     const cards = tiles([{ label: 'Average', value: `${number(trend.average, 1)}${unit}`, detail: `of the ${plural(trend.points.length, 'point')}` }, { label: 'Peak', value: peak ? `${number(peak.value, 1)}${unit}` : '—', detail: peak ? peak.label : 'no point above 0' }, { label: 'Spikes', value: number(spikes.length), detail: `above ${number(spikeFactor * trend.average, 1)}${unit} (${spikeFactor} × the average)` }])
     const chart = pieceOfBlock(lineChart(trend, halfWidth))
     const right = pieceOfBlock(spikes.length ? table({ label: 'Spikes', width: halfWidth, columns: [{ label: 'Spike', width: 24 }, { label: 'Value', width: 20, num: true }, { label: 'Top contributors', width: 56, lines: 3 }], rows: spikes.map((point) => [cellOf(point.label), cellOf(`${number(point.value, 1)}${unit}`), cellOf(point.detail || '—')]) }) : paragraph('muted', 'No spike in this PI.', { width: halfWidth }))
-    return single('trends', 'TRENDS, PEAKS AND SPIKES', trend.measure, [cards, fixed(`<div class="side-by-side"><div class="side-chart">${chart.html}</div><div class="side-table">${right.html}</div></div>`, Math.max(chart.height, right.height)), paragraph('rule', `Rule: a spike is a point above ${spikeFactor} × the PI’s average (average ${number(trend.average, 1)}${unit}; spike above ${number(spikeFactor * trend.average, 1)}${unit}).${peak ? ` Peak: ${peak.label}, ${number(peak.value, 1)}${unit}.` : ''}`, { font: 13, lineHeight: 18, max: 3 })])
+    // PIR-151, PIR-154: the months left out of the line, "—" with the reason; the Historical hours note.
+    return single('trends', 'TRENDS, PEAKS AND SPIKES', trend.measure, [cards, ...(trend.missing ? [missingBlock(trend.missing)] : []), fixed(`<div class="side-by-side"><div class="side-chart">${chart.html}</div><div class="side-table">${right.html}</div></div>`, Math.max(chart.height, right.height)), paragraph('rule', `Rule: a spike is a point above ${spikeFactor} × the PI’s average (average ${number(trend.average, 1)}${unit}; spike above ${number(spikeFactor * trend.average, 1)}${unit}).${peak ? ` Peak: ${peak.label}, ${number(peak.value, 1)}${unit}.` : ''}`, { font: 13, lineHeight: 18, max: 3 }), ...(trend.source ? [note(historyLead(exec.historyCutoff, true).trim() || `${trend.source}.`)] : [])])
   })
 }
 

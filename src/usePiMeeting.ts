@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { listJobs, runInBackground, subscribeJobs } from './backgroundJobs'
 import { rateLimitWait, type AzureConfig } from './azureDevOps'
 import { commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, reviewSplit } from './piReview'
-import { meetingExec, piMonths, piSpanOf, type ExecFeature } from './piMeetingData'
+import { meetingExec, piMonths, piSpanOf, teamInputs, type ExecFeature } from './piMeetingData'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam'
 import { defaultMeetingSettings } from './piMeetingSettings'
 import { meetingReleaseInputs, meetingStreamEpics, monthsTouching } from './piMeetingSources'
@@ -19,10 +19,13 @@ import { requestAzure } from './azureClient'
 import { historyOf, movedCandidates, movedFeatures, movedReadNote, readHistories, type HistoryRead } from './piMeetingMoved'
 import { exportStamp } from './printExport'
 import { downloadHtml } from './publishTarget'
+import { downloadPptx } from './download'
+import { buildMeetingPptx, meetingPptxName } from './piMeetingPptx'
 import { buildMeetingHtml, canConductMeeting, isMeetingHtml, maxMeetingBytes, meetingBytes, meetingFeatures, meetingFileName, meetingFolder, meetingName, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle } from './piMeeting'
 import { reviewStartLabel } from './piReviewStart'
 import type { PiFormSetup } from './piReviewSetup'
 import type { AzureWorkItem } from './domain'
+import type { HistoryFile } from './history'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
 // (read the Discussions not read yet, build the slides, download the file, then keep a copy in the Git data repository
@@ -33,13 +36,16 @@ const meetingJobKey = 'pireview:meeting'
 export interface MeetingGit {
   connected: boolean; readOnly: boolean; isSample: boolean
   listMeetings: (folder: string) => Promise<string[]>; readMeeting: (path: string) => Promise<string>; writeMeeting: (path: string, html: string, commitMessage: string) => Promise<{ sha: string; commitUrl: string }>
+  // PIR-110: the PowerPoint template kept in Storage (null: none).
+  readMeetingTemplate?: () => Promise<Uint8Array | null>
 }
 type Row = { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?: string[] }
 // PIR-51…PIR-57: what the executive slides are worked out from — every fetched item (hours, utilization, the previous PI,
 // long-running Features), the iteration tree (the PI's dates), the capacity settings, the Release Details data and the
-// Epic setup (releases and their Release Classification).
+// Epic setup (releases and their Release Classification). PIR-150: history — the imported Historical hours (Admin → Data
+// & history; null without Git storage or an import): the hours of the PI's months before its cut-off come from it.
 export interface MeetingContext {
-  items: AzureWorkItem[]; iterations: AzureIteration[] | null; capacity: CapacitySettings; absenceEpicId?: number; withStories: boolean
+  items: AzureWorkItem[]; iterations: AzureIteration[] | null; capacity: CapacitySettings; absenceEpicId?: number; withStories: boolean; history?: HistoryFile | null
   releaseState: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>; profiles: AzureConnectionProfileSummary[]; epicFile: EpicSetupFile | null; team: string
 }
 export interface MeetingInput { pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext }
@@ -84,8 +90,9 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   const note = noted?.folder === folder ? noted : null
   const setNote = (value: { tone: 'success' | 'warning' | 'error'; text: string } | null, at = folder) => setNoted(value && { ...value, folder: at })
 
-  // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click.
-  function build() {
+  // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click. PIR-112: format —
+  // the HTML file (downloaded and kept in Git) or the PowerPoint deck (downloaded only, in the template of Storage).
+  function run(format: 'html' | 'pptx') {
     if (why || !shown) return
     const at = new Date(), snapshot = [...rows], builtBy = viewer.env?.name?.trim() || 'Unknown'
     // PIR-51…PIR-57: the executive inputs at the click — the previous PI's Features, the long-running candidates (PIR-85:
@@ -105,7 +112,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
     const candidates = ctx ? longRunning({ items: ctx.items, streamEpics, streams: settings.streams, settings, span, spanWhy: '', today, moveOf: () => '' }).rows.map((row) => byId.get(row.id)).filter((item): item is AzureWorkItem => Boolean(item)) : []
     const file = meetingFileName(name, at), target = git
     setNote(null)
-    runInBackground(meetingJobKey, `${meetingName} · ${name}`, async (progress) => {
+    runInBackground(meetingJobKey, `${meetingName} · ${name}${format === 'pptx' ? ' · .pptx' : ''}`, async (progress) => {
       // PIR-93: the histories first (GETs only, a few at a time, once per page load); a candidate not read is left out.
       const toCheck = [...new Map([...movedOf.here, ...movedOf.before].map((item) => [item.id, item])).values()]
       let historyWhy = readBlocked || (historyRead ? '' : 'Connect the Time Writing connection (with its PAT) to read the history')
@@ -145,20 +152,37 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       readNote += historyNote + storyNote
       progress('Building the slides…')
       // PIR-102, PIR-103: each Feature's Team (its hours in the PI's months) and its members' Story reviews for the PI.
-      const teams = ctx ? featureTeams(ctx.items, own.map((row) => ({ id: row.item.id, assignedTo: row.item.assignedTo })), span ? piMonths(span) : null) : new Map()
+      // PIR-152, PIR-157: the Team hours — before the cut-off of the Historical hours only their rows mapped to the Feature,
+      // from the cut-off on Azure DevOps.
+      const teamSpan = ctx && span ? teamInputs(ctx.items, piMonths(span), ctx.history) : undefined
+      const teams = ctx ? featureTeams(teamSpan?.items ?? ctx.items, own.map((row) => ({ id: row.item.id, assignedTo: row.item.assignedTo })), teamSpan?.months ?? null) : new Map()
       const reviews = storyReviews(stories, discussionOf, setup, start, name)
-      const features = meetingFeatures(own, discussionOf, setup, start, name).map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
+      const features = meetingFeatures(own, discussionOf, setup, start, name).map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id), ...(teamSpan?.from ? { teamFrom: teamSpan.from } : {}) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
       const keyOf = new Map(own.map((row) => [row.item.id, row.item.key]))
       const exec = ctx ? meetingExec({
         pi: name, features, iterations: ctx.iterations, items: ctx.items, capacity: ctx.capacity, today, start, setup, settings, pis,
         previousFeatures: previousPath ? meetingFeatures(earlier, discussionOf, setup, start, piName(previousPath)) : [],
         discussionOf: (feature: ExecFeature) => discussionOf(keyOf.get(feature.id) ?? ''),
         releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, monthsTouching(span.start, span.end), ctx.releaseState, ctx.profiles, ctx.epicFile) : [],
-        streamEpics, moveOf: (item) => latestMove(item, setup, start),
+        streamEpics, moveOf: (item) => latestMove(item, setup, start), history: ctx.history ?? null,
       }) : undefined
       // PIR-68: the Epics' Product Owners (display names) from the Epic setup in use.
       const owners = meetingOwners(ctx?.epicFile), byStream = streamOwners(ctx?.epicFile, streamEpics)
       const meeting = { pi: name, builtAt: exportStamp(at), builtBy, start, features, settings, ...(exec ? { exec } : {}), ...(ctx?.team ? { team: ctx.team } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(byStream).length ? { streamOwners: byStream } : {}) }
+      if (format === 'pptx') {
+        // PIR-112, PIR-118: the team template from Storage when there is one (else the built-in layout); a template that
+        // cannot be used fails the job with the reason.
+        progress('Building the PowerPoint deck…')
+        let template: Uint8Array | null = null, templateNote = ''
+        if (target?.readMeetingTemplate && target.connected && !target.isSample && !viewer.isSample) {
+          try { template = await target.readMeetingTemplate() } catch (failure) { templateNote = ` The template could not be read from Storage (${failure instanceof Error ? failure.message : String(failure)}): the built-in layout is used.` }
+        }
+        const deck = await buildMeetingPptx(meeting, template, at), pptxFile = meetingPptxName(file)
+        downloadPptx(deck.bytes, pptxFile)
+        const text = `Downloaded ${pptxFile} (${deck.slides} slides, ${deck.builtIn ? 'the built-in layout' : 'the team template'}).${deck.charts ? ` The charts of ${deck.charts} slide${deck.charts === 1 ? '' : 's'} are shown as their tables.` : ''}${templateNote}${readNote}`
+        setNote({ tone: templateNote || readNote ? 'warning' : 'success', text }, meetingFolder(name))
+        return { text }
+      }
       const html = await buildMeetingHtml(meeting), slides = meetingSlides(meeting).length
       downloadHtml(html, file.replace(/\.html$/, ''))
       const done = `Downloaded ${file} (${slides} slides).${readNote}`
@@ -204,6 +228,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       setNote({ tone: 'error', text: `${fileOf(path)} could not be read from Git: ${failure instanceof Error ? failure.message : String(failure)}` })
     }
   }
-  return { shown, why, saveWhy, building, build, saved, refresh, listable, note, open, download, name }
+  const build = () => run('html'), buildPptx = () => run('pptx')
+  return { shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name }
 }
 export type PiMeeting = ReturnType<typeof usePiMeeting>

@@ -19,7 +19,8 @@ import type { AzureIteration } from './azureRead.ts'
 // meeting advice (one of its options), no default. PIR-20: extra — the fields added in the form setup, by id.
 // PIR-19: the defaults come from the form setup in use (the built-in form without one): Move = its default (No).
 export type ReviewMove = 'Yes' | 'No'
-// PIR-27: noTexts — "No learnings or struggles" is ticked; it holds what was typed before, restored when it is unticked.
+// PIR-27, PIR-131: noTexts — per field, "No Learnings" / "No Struggles" is ticked; it holds what was typed before,
+// restored when it is unticked.
 // PIR-28: reviewedPi — the reviewed PI written in the headings with {REVIEWED PI} ("PI 26.4"; '' when not known).
 export interface ReviewForm { learnings: string; struggles: string; move: ReviewMove | ''; moveReason: string; movePi: string; mode: string; remarks: string; extra?: Record<string, string>; noTexts?: Partial<Record<NoneField, string>>; reviewedPi?: string }
 const choiceDefault = (field: PiFormField | undefined) => field?.type === 'dropdown' ? field.defaultValue : ''
@@ -372,7 +373,7 @@ export function formSetupProblems(setup: PiFormSetup): string[] {
     }
     for (const field of readBackDiffers(form, setup, readBackReview(buildReviewComment(form, setup), setup))) differs.add(field)
   }
-  // PIR-27: "No learnings or struggles" — the "None" it writes must come back as written too.
+  // PIR-27, PIR-131: "No Learnings" / "No Struggles" — the "None" they write must come back as written too.
   if (noneFieldsOf(setup).length) {
     let form: ReviewForm = { ...emptyReviewForm('PI 26.5', setup), move: 'No', reviewedPi: 'PI 26.4' }
     for (const [index, field] of setup.fields.entries()) if (field.id !== 'move') form = withFieldValue(form, field.id, field.type === 'dropdown' ? field.options[0] : `Sample answer ${index + 1}`)
@@ -397,7 +398,8 @@ export function reviewFormFrom(split: ReviewSplit | undefined, movePi: string, s
     const written = field.id === 'learnings' || field.id === 'struggles' || field.id === 'remarks' || field.id === 'review' ? split[field.id] : split.extra?.[field.id]
     form = withFieldValue(form, field.id, field.type === 'dropdown' ? option(field, written, field.id === 'review' ? split.reviewMode : undefined) : written ?? '')
   }
-  return form
+  // PIR-131: "None" in Learnings or Struggles starts with its "No …" tick box ticked.
+  return withNoneFromTexts(form, setup)
 }
 
 // PIR-13: post the review as a new comment on the Feature (the add-comment write, with the Feature's Assigned To email
@@ -509,33 +511,35 @@ export function myReviewOf(comments: WorkItemComment[], name: string | undefined
   return undefined
 }
 
-// PIR-27: "No learnings or struggles" — one tick box for the built-in Learnings and Struggles fields of the form setup in
-// use (not pre-ticked, UI-STANDARDS §12). Ticked, it sets them to "None" (written "None" under their headings, read back
-// as "None") and disables their text boxes; unticked, it restores what was typed before. With one of them removed from
-// the setup it sets only the other, and its label says so; with both removed there is no tick box.
+// PIR-27, PIR-131 (product owner, 29 Nov 2026: "Keep No Learnings / Struggles, but split them into "No Learnings", "No
+// Struggles""): one tick box per built-in Learnings and Struggles field of the form setup in use — "No Learnings", "No
+// Struggles" (the labels as set up), not pre-ticked (UI-STANDARDS §12). Ticked, it sets that field to "None" (written
+// "None" under its heading, read back as "None") and disables its text box; unticked, it restores what was typed
+// before. A field removed from the setup has no tick box. noTexts holds, per ticked field, the text typed before.
 export type NoneField = 'learnings' | 'struggles'
 export const noneText = 'None'
 export const noneFieldsOf = (setup: PiFormSetup): PiFormField[] => setup.fields.filter((field) => (field.id === 'learnings' || field.id === 'struggles') && field.type === 'longtext')
-const lowerFirst = (text: string) => /^\p{Lu}\p{Ll}/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text
-export function noneChoice(setup: PiFormSetup): { label: string; help: string; fields: NoneField[] } | null {
-  const fields = noneFieldsOf(setup)
-  if (!fields.length) return null
-  const ids = fields.map((field) => field.id as NoneField)
-  if (fields.length === 2) return { label: `No ${lowerFirst(fields[0].label)} or ${lowerFirst(fields[1].label)}`, help: `Sets ${fields[0].label} and ${fields[1].label} to “${noneText}”.`, fields: ids }
-  const missing = fields[0].id === 'learnings' ? 'Struggles' : 'Learnings'
-  return { label: `No ${lowerFirst(fields[0].label)} (sets only ${fields[0].label}: ${missing} is not in this form)`, help: `Sets ${fields[0].label} to “${noneText}”.`, fields: ids }
+export type NoneChoice = { field: NoneField; label: string; help: string }
+export const noneChoices = (setup: PiFormSetup): NoneChoice[] => noneFieldsOf(setup).map((field) => ({ field: field.id as NoneField, label: `No ${field.label}`, help: `Sets ${field.label} to “${noneText}”.` }))
+export const noneChoiceOf = (setup: PiFormSetup, id: string): NoneChoice | undefined => noneChoices(setup).find((choice) => choice.field === id)
+export const isNoneTicked = (form: Pick<ReviewForm, 'noTexts'>, id: string) => Boolean(form.noTexts && Object.prototype.hasOwnProperty.call(form.noTexts, id))
+export function withNoText(form: ReviewForm, setup: PiFormSetup, id: NoneField, ticked: boolean): ReviewForm {
+  if (!noneChoiceOf(setup, id) || isNoneTicked(form, id) === ticked) return form
+  if (ticked) return { ...form, [id]: noneText, noTexts: { ...form.noTexts, [id]: form[id] } }
+  const { [id]: saved, ...rest } = form.noTexts ?? {}
+  const next: ReviewForm = { ...form, [id]: saved ?? '' }
+  if (Object.keys(rest).length) next.noTexts = rest
+  else delete next.noTexts
+  return next
 }
-export function withNoTexts(form: ReviewForm, setup: PiFormSetup, ticked: boolean): ReviewForm {
-  const choice = noneChoice(setup)
-  if (!choice) return form
-  if (ticked) {
-    if (form.noTexts) return form
-    const saved = Object.fromEntries(choice.fields.map((id) => [id, form[id]])) as Partial<Record<NoneField, string>>
-    return { ...form, ...Object.fromEntries(choice.fields.map((id) => [id, noneText])), noTexts: saved }
-  }
-  if (!form.noTexts) return form
-  const { noTexts, ...rest } = form
-  return { ...rest, ...Object.fromEntries(choice.fields.map((id) => [id, noTexts[id] ?? ''])) }
+// Both at once (the setup's read-back check, PIR-21, and a review written with the combined tick box of PIR-27).
+export const withNoTexts = (form: ReviewForm, setup: PiFormSetup, ticked: boolean): ReviewForm => noneChoices(setup).reduce((next, choice) => withNoText(next, setup, choice.field, ticked), form)
+// PIR-131: a review whose Learnings or Struggles is exactly "None" (also one written with the combined "No learnings or
+// struggles" of PIR-27) starts with that field's tick box ticked — and an empty text when it is unticked.
+export function withNoneFromTexts(form: ReviewForm, setup: PiFormSetup): ReviewForm {
+  let next = form
+  for (const { field } of noneChoices(setup)) if (!isNoneTicked(next, field) && next[field].trim() === noneText) next = { ...withNoText({ ...next, [field]: '' }, setup, field, true) }
+  return next
 }
 
 // PIR-26 (retired by PIR-49), PIR-49 (product owner, 26 Nov 2026): when a review counts as Reviewed — a comment counts
