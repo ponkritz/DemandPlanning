@@ -2,6 +2,14 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v9.0.0 — 2026-11-30
+
+**Changed**
+- Align the application with the source repository. PI Review Meeting now groups Features by assignee, adds releases per Epic, and supports a template closing slide. Existing DemandPlanning-only views, controls and PowerPoint placeholder behavior outside the private Tool Validation Package are replaced by their source-version behavior. Check saved deck layouts and templates after upgrading (PIR-158…PIR-166).
+
+**Retained**
+- Documentation keeps the private Tool Validation Package: authorized users can list, search, refresh and download the original files on Web and Windows Desktop with a read-only GitHub token (DOC-15).
+
 ## v8.9.0 — 2026-11-30
 
 **Added**
