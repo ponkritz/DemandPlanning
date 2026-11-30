@@ -24,7 +24,8 @@ const pi = 'Project\\PI 2026.4'
 const raw = (id, type, title, iterationPath, parent, fields = {}) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': iterationPath, 'System.AssignedTo': rita, 'System.CreatedDate': `${dayFromToday(-50)}T08:00:00Z`, ...(parent ? { 'System.Parent': parent } : {}), ...fields } })
 const world = () => [
   raw(100, 'Epic', 'Tools', 'Project'), raw(110, 'Epic', 'Audits', 'Project'),
-  raw(201, 'Feature', 'Lab rig upgrade', pi, 100), raw(202, 'Feature', 'Fixture library refresh', pi, 100, { 'System.AssignedTo': ken }),
+  raw(201, 'Feature', 'Lab rig upgrade', pi, 100, { 'System.Tags': 'Quality; On Hold', 'System.Description': '<p>Feature DoD: Signed &amp; verified</p><p>Calibrate &lt;rig&gt;.</p>' }),
+  raw(202, 'Feature', 'Fixture library refresh', pi, 100, { 'System.AssignedTo': ken, 'System.Description': '<p>Replace fixtures.</p>' }),
   raw(211, 'Feature', 'Supplier audit pack', pi, 110, { 'System.AssignedTo': ken }), raw(213, 'Feature', 'Audit checklist', pi, 110),
 ]
 const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` })
@@ -33,7 +34,7 @@ const tree = () => node('', [node('PI 2026.4', [], span(start, end))])
 const review = (id, offset, form, author = rita) => ({ id, text: buildReviewComment({ struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', remarks: '', reviewedPi: 'PI 2026.4', ...form }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 const comments = {
   201: [review(11, -5, { learnings: 'Calibrate first', struggles: 'Vendor was late', mode: 'Discuss during Meeting' })],
-  202: [review(21, -4, { learnings: 'Book the rig early', mode: 'Offline Review', move: 'Yes', moveReason: 'Rig late' }, ken)],
+  202: [review(21, -4, { learnings: 'Book the rig early', mode: 'Offline Review', move: 'Yes', moveReason: 'Rig & parts late' }, ken)],
   211: [review(31, -3, { learnings: 'Plan sooner', mode: 'Offline Review' }, ken)],
 }
 function fakeAzure(route) {
@@ -102,7 +103,7 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
   await panel.getByText('Slide 1: Title · slide 2: Group divider · slide 3: Feature slide').waitFor()
   const reference = page.locator('article', { has: page.getByRole('heading', { name: 'Template placeholders' }) })
-  for (const name of ['{OrgName}', '{SlideNo}', '{GroupName}', '{FeatureTitle}', '{Learnings}', '{Struggles}']) await reference.getByRole('cell', { name, exact: true }).waitFor()
+  for (const name of ['{OrgName}', '{SlideNo}', '{GroupName}', '{FeatureTitle}', '{FeatureDescription}', '{DefinitionOfDone}', '{ExpectedStatusAtPIClosure}', '{ReasonForNotCompletingFeature}', '{Learnings}', '{Struggles}']) await reference.getByRole('cell', { name, exact: true }).waitFor()
   // Upload a synthetic template: saved to Storage, the unknown placeholder named.
   const bytes = syntheticDeckTemplate()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(bytes) })
@@ -126,13 +127,17 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   const slides = Array.from({ length: count }, (_, at) => read(`ppt/slides/slide${at + 1}.xml`))
   assert.match(texts(slides[0]).join('|'), /^PI 2026\.4 Review\|Example Quality Org · QMS {2}· \{Mystery\}\|Author: {2}· Dept: {2}· \d{1,2} \w{3} \d{4}$/, 'the Title from slide 1: placeholders filled, the unknown one as written')
   const all = slides.map((xml) => texts(xml).join('|'))
-  const known = /\{(OrgName|PI|PITitle|QMS|Author|Dept|Date|SlideNo|SlideCount|GroupName|GroupShort|InThePI|Created|Closed|CarriedForward|FeatureId|FeatureTitle|Epic|ProductOwner|AssignedTo|State|MoveToNextPI|ReviewMode|Learnings|Struggles|Remarks|Team|ReviewedBy)\}/
+  const known = /\{(OrgName|PI|PITitle|QMS|Author|Dept|Date|SlideNo|SlideCount|GroupName|GroupShort|InThePI|Created|Closed|CarriedForward|FeatureId|FeatureTitle|FeatureDescription|DefinitionOfDone|ExpectedStatusAtPIClosure|ReasonForNotCompletingFeature|Epic|ProductOwner|AssignedTo|State|MoveToNextPI|ReviewMode|Learnings|Struggles|Remarks|Team|ReviewedBy)\}/
   assert.ok(all.every((value) => !known.test(value)), 'no known placeholder left')
   const groupAt = all.findIndex((value) => value.startsWith('Group Quality Tools (QTL)'))
   assert.ok(groupAt > 0, 'the Group divider from slide 2')
   assert.match(all[groupAt], new RegExp(`In the PI 2 · .*\\|${groupAt + 1} of ${count}$`))
   assert.match(all[groupAt + 1], /^#202 Fixture library refresh\|Tools · Ken Ito · Active · PO \|Book the rig early\|/, 'Ken Ito’s Feature first (by Assigned To)')
   assert.match(all[groupAt + 2], /^#201 Lab rig upgrade\|Tools · Rita Gomez · Active · PO \|Calibrate first\|Vendor was late\|/)
+  assert.match(all[groupAt + 1], /Description: Replace fixtures\.\|DoD: \|Expected status: Not completed\|Reason: Rig &amp; parts late\|/)
+  assert.match(all[groupAt + 2], /Description: Calibrate &lt;rig&gt;\.\|DoD: Signed &amp; verified\|Expected status: On Hold\|Reason: \|/)
+  const withoutDescription = all.find((value) => value.startsWith('#211 Supplier audit pack'))
+  assert.match(withoutDescription, /Description: \|DoD: \|Expected status: \|Reason: \|/)
   assert.match(slides[groupAt + 2], /<a:fld [^>]*type="slidenum">[\s\S]*<a:t> \/ \d+<\/a:t>[\s\S]*<a:t>Example Quality Org<\/a:t>/, 'n / N and the Org name in the layout’s footer')
   assert.ok(all.some((value) => value.startsWith('Group Platform Services (PLS)')), 'the second group')
   const summary = slides.find((xml) => /<a:t>Summary by Epic<\/a:t>/.test(xml))

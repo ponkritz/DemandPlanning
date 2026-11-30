@@ -24,7 +24,7 @@ import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
-import { isAdhocTask } from './workItemEdit.ts'
+import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
 import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
 import { defaultSlideOrder, shownKinds, type SlideKind } from './piMeetingSlides.ts'
 import type { StoryReview, TeamMember } from './piMeetingTeam.ts'
@@ -41,7 +41,7 @@ export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFi
 // PAT); error: the read failed (error says why).
 export type MeetingStatus = 'reviewed' | 'none' | 'unread' | 'error'
 export interface MeetingReview {
-  author: string; date: string; from: SplitFrom; learnings: string; struggles: string; move: string; moveValue?: MoveValue; movePi: string
+  author: string; date: string; from: SplitFrom; learnings: string; struggles: string; move: string; moveValue?: MoveValue; movePi: string; moveReason?: string
   mode: string; reviewMode?: ReviewMode; remarks: string; fields: { label: string; text: string }[]; text: string
 }
 // PIR-51: closedDate, createdDate and adhoc (tagged ad-hoc) for the executive slides. PIR-91, PIR-92: movedTo — a Feature
@@ -50,7 +50,12 @@ export interface MeetingReview {
 // the members' Story reviews for the PI (piMeetingTeam.ts; both set when the meeting is built from the fetched data).
 // PIR-152, PIR-157: teamFrom — the cut-off month of the Historical hours when the PI starts before it: before it the Team's
 // hours are the historical rows mapped to the Feature (Feature ID), from it on Azure DevOps.
-export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[] }
+export interface MeetingFeature {
+  id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string
+  closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview
+  movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[]
+  description?: string; definitionOfDone?: string; onHold?: boolean
+}
 // pi: "PI 26.4"; builtAt: the build's date and time as shown (the builder's clock and time zone); builtBy: a display name;
 // start: "PI Review starts from" (YYYY-MM-DD).
 // PIR-51…PIR-62: exec — the executive figures worked out at build time (piMeetingData.ts); settings — the Meeting
@@ -71,7 +76,15 @@ export const meetingTitle = (pi: string) => `${meetingName} — ${pi}`
 // PIR-91: a row may be a Feature moved to a later PI (movedTo, wasIn from its history).
 export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?: string[] }[], discussionOf: (key: string) => Discussion | undefined, setup: PiFormSetup, start: string, pi: string): MeetingFeature[] {
   return rows.map(({ item, epic, movedTo, wasIn }) => {
-    const base = { id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
+    // Feature DoD is stored as the first paragraph of the Azure DevOps Description (BKL-51).
+    const { dod, rest } = splitDoD(editableText(item.description?.replace(/\r\n?/g, '\n')))
+    const onHold = item.tags?.split(';').some((tag) => tag.trim().toLowerCase() === 'on hold')
+    const base = {
+      id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}),
+      assignedTo: item.assignedTo, state: item.state, ...(rest ? { description: rest } : {}), ...(dod ? { definitionOfDone: dod } : {}),
+      ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}),
+      ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(onHold ? { onHold } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}),
+    }
     const entry = discussionOf(item.key)
     if (entry?.state === 'error') return { ...base, status: 'error', error: entry.error }
     if (entry?.state !== 'done') return { ...base, status: 'unread' }
@@ -81,6 +94,7 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
     const review: MeetingReview = {
       author: comment.author, date: formatDateTime(shownDateOf(comment)), from: split.from,
       learnings: split.learnings ?? '', struggles: split.struggles ?? '', move: moveLabel(split), ...(split.moveValue ? { moveValue: split.moveValue } : {}), movePi: split.movePi ?? '',
+      ...(split.from === 'Headings' && split.moveValue === 'Yes' && split.moveRest ? { moveReason: split.moveRest } : {}),
       mode: reviewModeLabel(split), ...(split.reviewMode ? { reviewMode: split.reviewMode } : {}), remarks: split.remarks ?? '',
       fields: customFields(setup).map((field) => ({ label: field.label, text: split.extra?.[field.id] ?? '' })).filter((field) => field.text), text: comment.text,
     }

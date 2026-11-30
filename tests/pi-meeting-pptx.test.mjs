@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingPptx, builtInDeckTemplate, checkDeckTemplate, chartNote, deckPlaceholders, deckPlan, featureValues, fillSlideXml, maxDeckTemplateBytes, meetingTemplateFile, parseHtml, textOf } from '../src/piMeetingPptx.ts'
+import { mapAzureWorkItem } from '../src/azureRead.ts'
+import { meetingFeatures } from '../src/piMeeting.ts'
+import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { maxTemplateBytes } from '../src/pptxTemplate.ts'
 import { unzip, zip } from '../src/xlsx.ts'
@@ -161,4 +164,43 @@ test('PIR-114: the slide HTML reader takes the app’s own blocks — text with 
   assert.equal(node.children.length, 2)
   assert.equal(textOf(node.children[0]), 'A & Bx<y')
   assert.equal(textOf(node.children[1]), '')
+})
+
+test('PIR-158: each Feature slide uses its own Description, Definition of Done and expected closure status (TC-PIR-116)', () => {
+  const config = { organization: 'example', project: 'Project', team: 'Quality' }
+  const azureFeature = (id, state, description, extra = {}) => mapAzureWorkItem({ id, fields: {
+    'System.WorkItemType': 'Feature', 'System.Title': `Fixture ${id}`, 'System.State': state,
+    ...(description === undefined ? {} : { 'System.Description': description }), ...extra,
+  } }, config)
+  const rows = [
+    { item: azureFeature(1, 'Ready for review', '<p>Feature DoD: Sign &amp; seal.</p><p>Verify &lt;tool&gt; with user@example.com.</p>'), movedTo: 'Project\\PI 26.5' },
+    { item: azureFeature(2, 'Active', 'Scope only.\r\n\r\nFeature DoD: mentioned later.') },
+    { item: azureFeature(3, 'New', 'Feature DoD: Checklist signed.', { 'System.Tags': 'work; ON HOLD ;priority' }) },
+    { item: azureFeature(4, '', undefined) },
+    { item: azureFeature(5, 'Closed', '', { 'System.Tags': 'On Hold' }), movedTo: 'PI 26.5' },
+    { item: azureFeature(6, 'Active', '', { 'System.Title': 'Frozen [On-Hold] until review' }), movedTo: 'PI 26.5' },
+    { item: azureFeature(7, 'Active', '', { 'System.Title': 'On-Hold discussion', 'System.Tags': 'Previously On Hold;On Hold candidate' }) },
+    { item: azureFeature(8, 'Active', '') },
+  ]
+  const discussion = (key) => ({ state: 'done', comments: [
+    { id: 10, author: 'Rita', date: '2026-11-19T09:00:00Z', text: `Feature Review for PI 26.4\nLearnings of PI 26.4:\nKeep samples.\nWhether the feature needs to be shifted to PI 26.5 : ${key.endsWith('/8') ? 'Yes — Approval & handover pending' : 'No'}` },
+    { id: 11, author: 'Ken', date: '2026-11-21T09:00:00Z', text: 'Feature Review for PI 26.5\nWhether the feature needs to be shifted to PI 26.6 : Yes — Wrong PI reason' },
+  ] })
+  const meeting = meetingOf({}, { features: meetingFeatures(rows, discussion, builtInFormSetup(), '2026-09-01', 'PI 26.4') })
+  const values = meeting.features.map((feature) => featureValues(meeting, feature))
+  assert.deepEqual(values.map((row) => [row.FeatureDescription, row.DefinitionOfDone, row.ExpectedStatusAtPIClosure]), [
+    ['Verify <tool> with [email].', 'Sign & seal.', 'Not completed'],
+    ['Scope only.\n\nFeature DoD: mentioned later.', '', ''],
+    ['', 'Checklist signed.', 'On Hold'],
+    ['', '', ''],
+    ['', '', 'Done'],
+    ['', '', 'On Hold'],
+    ['', '', ''],
+    ['', '', 'Not completed'],
+  ])
+  assert.deepEqual(values.map((row) => row.ReasonForNotCompletingFeature), ['', '', '', '', '', '', '', 'Approval & handover pending'])
+  assert.match(values[0].State, /26\.5/, 'the existing State token still annotates a moved Feature')
+  for (const name of ['FeatureDescription', 'DefinitionOfDone', 'ExpectedStatusAtPIClosure', 'ReasonForNotCompletingFeature']) {
+    assert.equal(deckPlaceholders.find((entry) => entry.name === name)?.layout, 'Feature')
+  }
 })

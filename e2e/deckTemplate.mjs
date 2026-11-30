@@ -32,6 +32,10 @@ export function syntheticDeckTemplate(options = {}) {
     + box(457200, 1900000, 5500000, 2000000, [para(run('{Learn'), run('ings}'))])
     + box(6200000, 1900000, 5500000, 2000000, [para(run('{Struggles}'))], '<a:solidFill><a:srgbClr val="FFEE00"/></a:solidFill>')
     + box(457200, 4000000, 11277600, 500000, [para(run('Move: {MoveToNextPI} · {ReviewMode} · {Remarks} · {Team} · {ReviewedBy} · {GroupName}'))])
+    + box(457200, 4600000, 11277600, 500000, [
+      para(run('Description: {FeatureDescription}')), para(run('DoD: {DefinitionOfDone}')), para(run('Expected status: {ExpectedStatusAtPIClosure}')),
+      para(run('Reason: {ReasonForNotCompletingFeature}')),
+    ])
     + table(['Learnings', '{Learnings}']))
   const extraSlide = slide(box(457200, 1500000, 11277600, 900000, [para(run('Ignored extra slide'))]))
   const slides = [titleSlide, groupSlide, featureSlide, extraSlide].slice(0, count)
