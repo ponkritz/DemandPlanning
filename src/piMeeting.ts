@@ -63,7 +63,7 @@ export interface MeetingFeature {
 // settings name no team.
 // PIR-68: owners — the display name of each Epic's Product Owner (Setup per Epic, EPS-11) by Epic ID, never an email;
 // streamOwners — per release stream, the Product Owners of its Epics. Without them (none set) no Product Owner column.
-export interface Meeting { pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string> }
+export interface Meeting { pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'

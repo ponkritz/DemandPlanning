@@ -7,11 +7,14 @@
 // Pure: the inputs are passed in; nothing here touches the DOM, Git or the network.
 import { personMonths, totals } from './dashboard.ts'
 import { withHistory, type HistoryFile } from './history.ts'
-import { defaultCapacitySettings, type CapacitySettings } from './capacity.ts'
+import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } from './capacity.ts'
 import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, longRunningOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
+import { displayName } from './piMeetingText.ts'
+import { personStatus } from './people.ts'
+import type { KnownPerson } from './ownerPeople.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { AzureWorkItem } from './domain'
@@ -19,6 +22,30 @@ import type { AzureWorkItem } from './domain'
 // The Feature as the executive slides need it (a subset of MeetingFeature, piMeeting.ts). PIR-91, PIR-92: movedTo — the
 // later PI the Feature was moved to in Azure DevOps ("PI 27.1"), wasIn — the PIs its Iteration Path was in (its history).
 export interface ExecFeature { id: number; title: string; epic: string; epicId?: number; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: string; review?: { moveValue?: string; movePi: string }; movedTo?: string; wasIn?: string[] }
+
+// The title slide names people with an explicit Scrum Master assignment, resolved through the known people or profiles.
+export function scrumMastersForMeeting(roles: CapacitySettings['accessRoles'], people: readonly KnownPerson[], profiles: Record<string, ResourceProfile> | undefined, today: string): string[] {
+  const profileEntries = Object.entries(profiles ?? {})
+  const profileByEmail = new Map(profileEntries.flatMap((entry) => entry[1].email ? [[entry[1].email.toLowerCase(), entry] as const] : []))
+  const profileByName = new Map(profileEntries)
+  const nameByEmail = new Map<string, string>()
+  for (const { name, email } of people) {
+    const key = email?.trim().toLowerCase(), shown = displayName(name)
+    if (key && shown !== 'Unknown' && !shown.includes('@') && !nameByEmail.has(key)) nameByEmail.set(key, name)
+  }
+  const names = new Map<string, string>()
+  for (const [email, assigned] of Object.entries(roles ?? {})) {
+    if (!assigned.includes('Scrum Master')) continue
+    const key = email.trim().toLowerCase(), saved = profileByEmail.get(key)
+    const rawName = nameByEmail.get(key) ?? saved?.[0]
+    if (!rawName) continue
+    const profile = profileByName.get(rawName) ?? saved?.[1]
+    if (personStatus(profile, true, today) !== 'active' || (profile?.joinedOn && profile.joinedOn > today)) continue
+    const name = displayName(rawName)
+    if (name !== 'Unknown' && !name.includes('@') && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+}
 
 // ---- the PI's dates ----
 // start / end: YYYY-MM-DD (UTC days, both included); sprints: the PI's dated child iterations, in date order.

@@ -11,8 +11,7 @@ import { unzip } from '../src/xlsx.ts'
 
 // The PI Review Meeting as a PowerPoint deck in the team's template (PIR-110…PIR-118; TC-PIR-119 UAT) against a mocked
 // GitHub (access.json, the PI Review form setup with two groups and the Org name; the template file kept as bytes) and a
-// fake dev.azure.com (the Time Writing fetch, the iteration tree, the Discussions). Rita Gomez is the Scrum Master ("PI
-// Review: set up the review form"). Synthetic data and a generated template only; every step waits for what it needs.
+// fake dev.azure.com (the Time Writing fetch, the iteration tree, the Discussions). Rita Gomez exports as Tool Owner. Ken Ito holds the Scrum Master role. Synthetic data and a generated template only; every step waits for what it needs.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -55,7 +54,12 @@ function fakeAzure(route) {
   if (found) { const list = comments[Number(found[1])] ?? []; return json({ comments: list, count: list.length }) }
   return json({ value: [] })
 }
-const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; if (!value.roles['Scrum Master'].areas.includes('insights')) value.roles['Scrum Master'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
+const policy = () => {
+  const value = defaultPolicy()
+  value.defaultRole = 'Team Member'
+  value.members = { 'rita.gomez@example.com': ['Tool Owner'], 'ken.ito@example.com': ['Scrum Master'] }
+  return serializeAccess(value)
+}
 // The template file in the mocked Storage, kept as bytes (the shared fake keeps text files): read raw, its version id,
 // saved with PUT (base64). Every other request goes on to the shared fake.
 function templateStore() {
@@ -74,7 +78,7 @@ const shots = process.env.PI_PPTX_SHOTS
 const shot = async (target, name) => { if (!shots) return; mkdirSync(shots, { recursive: true }); await target.screenshot({ path: `${shots}/${name}.png` }) }
 const texts = (xml) => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
 
-test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an unknown placeholder named) and downloads the PI Review Meeting as .pptx — Title, Group and Feature slides from the template with the placeholders filled, the other slides as tables, n / N and the Org name', async () => {
+test('TC-PIR-119: the Tool Owner uploads the team’s PowerPoint template (an unknown placeholder named) and downloads the PI Review Meeting as .pptx — Title, Group and Feature slides from the template with the placeholders filled, the other slides as tables, n / N and the Org name', async () => {
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const template = templateStore()
@@ -103,7 +107,7 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await panel.getByText('None: Download .pptx uses the built-in layout').waitFor()
   await panel.getByText('Slide 1: Title · slide 2: Group divider · slide 3: Feature slide').waitFor()
   const reference = page.locator('article', { has: page.getByRole('heading', { name: 'Template placeholders' }) })
-  for (const name of ['{OrgName}', '{SlideNo}', '{GroupName}', '{FeatureTitle}', '{FeatureDescription}', '{DefinitionOfDone}', '{ExpectedStatusAtPIClosure}', '{ReasonForNotCompletingFeature}', '{Learnings}', '{Struggles}']) await reference.getByRole('cell', { name, exact: true }).waitFor()
+  for (const name of ['{OrgName}', '{ScrumMaster}', '{SlideNo}', '{GroupName}', '{FeatureTitle}', '{FeatureDescription}', '{DefinitionOfDone}', '{ExpectedStatusAtPIClosure}', '{ReasonForNotCompletingFeature}', '{Learnings}', '{Struggles}']) await reference.getByRole('cell', { name, exact: true }).waitFor()
   // Upload a synthetic template: saved to Storage, the unknown placeholder named.
   const bytes = syntheticDeckTemplate()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(bytes) })
@@ -125,9 +129,9 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   const decoder = new TextDecoder(), read = (path) => decoder.decode(files.get(path))
   const count = [...read('ppt/presentation.xml').matchAll(/<p:sldId /g)].length
   const slides = Array.from({ length: count }, (_, at) => read(`ppt/slides/slide${at + 1}.xml`))
-  assert.match(texts(slides[0]).join('|'), /^PI 2026\.4 Review\|Example Quality Org · QMS {2}· \{Mystery\}\|Author: {2}· Dept: {2}· \d{1,2} \w{3} \d{4}$/, 'the Title from slide 1: placeholders filled, the unknown one as written')
+  assert.match(texts(slides[0]).join('|'), /^PI 2026\.4 Review\|Example Quality Org · QMS {2}· \{Mystery\}\|Author: {2}· Dept: {2}· \d{1,2} \w{3} \d{4}\|Scrum Master: Ken Ito$/, 'the Title from slide 1: placeholders filled, the unknown one as written')
   const all = slides.map((xml) => texts(xml).join('|'))
-  const known = /\{(OrgName|PI|PITitle|QMS|Author|Dept|Date|SlideNo|SlideCount|GroupName|GroupShort|InThePI|Created|Closed|CarriedForward|FeatureId|FeatureTitle|FeatureDescription|DefinitionOfDone|ExpectedStatusAtPIClosure|ReasonForNotCompletingFeature|Epic|ProductOwner|AssignedTo|State|MoveToNextPI|ReviewMode|Learnings|Struggles|Remarks|Team|ReviewedBy)\}/
+  const known = /\{(OrgName|ScrumMaster|PI|PITitle|QMS|Author|Dept|Date|SlideNo|SlideCount|GroupName|GroupShort|InThePI|Created|Closed|CarriedForward|FeatureId|FeatureTitle|FeatureDescription|DefinitionOfDone|ExpectedStatusAtPIClosure|ReasonForNotCompletingFeature|Epic|ProductOwner|AssignedTo|State|MoveToNextPI|ReviewMode|Learnings|Struggles|Remarks|Team|ReviewedBy)\}/
   assert.ok(all.every((value) => !known.test(value)), 'no known placeholder left')
   const groupAt = all.findIndex((value) => value.startsWith('Group Quality Tools (QTL)'))
   assert.ok(groupAt > 0, 'the Group divider from slide 2')

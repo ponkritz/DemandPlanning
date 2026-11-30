@@ -55,6 +55,7 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'Subtitle', layout: 'Title', filled: 'The Subtitle of the setup, while the title page is not in use' },
   { name: 'QMS', layout: 'Title', filled: 'QMS of the title page' },
   { name: 'Author', layout: 'Title', filled: 'Author of the title page' },
+  { name: 'ScrumMaster', layout: 'Title', filled: 'Display names of assigned active Scrum Masters, in alphabetical order' },
   { name: 'Dept', layout: 'Title', filled: 'Dept of the title page' },
   { name: 'Date', layout: 'Title', filled: 'Date of the title page (default the build’s date)' },
   { name: 'SlideNo', layout: 'Every slide', filled: 'The number of the slide in the deck' },
@@ -233,7 +234,7 @@ export function commonValues(meeting: Meeting, slideNo: number, slideCount: numb
   const page = usesTitlePage(settingsOf(meeting))
   return {
     OrgName: meetingFooterOrg(meeting), PI: meeting.pi, PITitle: meetingSlideTitle(meeting), Subtitle: page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting)).trim(),
-    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'),
+    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: (meeting.scrumMasters ?? []).join(', '), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'),
     SlideNo: String(slideNo), SlideCount: String(slideCount),
   }
 }
@@ -496,7 +497,7 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
     out.text(slideWidth - padX - 400, y, 400, 28, [{ runs: [{ text: '{OrgName}', px: 12, tone: 'muted' }], align: 'r' }], undefined, 'Org name')
   }
   const bar = (out: SlideWriter) => { const id = out.next(); out.shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Accent ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${out.xfrm(0, 0, 16, slideHeight)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fillOf(accent)}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>`) }
-  // Slide 1: the Title — Org name above the PI name, then QMS, Author, Dept and Date (only the fields in use).
+  // Slide 1: the Title — Org name above the PI name and its cover metadata (only the fields in use).
   const title = new SlideWriter(geo)
   bar(title)
   let y = 210
@@ -504,7 +505,7 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   title.text(96, y, 1088, 110, [{ runs: [{ text: '{PITitle}', px: 44, bold: true, tone: 'accent' }] }]); y += 120
   if (present.has('Subtitle')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{Subtitle}', px: 20 }] }]); y += 44 }
   if (present.has('QMS')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{QMS}', px: 18 }] }]); y += 44 }
-  for (const [label, name] of [['Author', 'Author'], ['Dept', 'Dept'], ['Date', 'Date']] as const) if (present.has(name)) { title.text(96, y, 1088, 30, [{ runs: [{ text: `${label}  `, px: 15, bold: true, tone: 'muted' }, { text: `{${name}}`, px: 15 }] }]); y += 32 }
+  for (const [label, name] of [['Author', 'Author'], ['Scrum Master', 'ScrumMaster'], ['Dept', 'Dept'], ['Date', 'Date']] as const) if (present.has(name)) { title.text(96, y, 1088, 30, [{ runs: [{ text: `${label}  `, px: 15, bold: true, tone: 'muted' }, { text: `{${name}}`, px: 15 }] }]); y += 32 }
   // Slide 2: the Group divider — its name and short name, the four figures as cards.
   const group = new SlideWriter(geo)
   group.text(padX, padTop - 4, 1184, 24, [{ runs: [{ text: 'GROUP', px: 12, bold: true, tone: 'accent' }] }])

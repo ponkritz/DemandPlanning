@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildMeetingPptx, builtInDeckTemplate, checkDeckTemplate, chartNote, deckPlaceholders, deckPlan, featureValues, fillSlideXml, maxDeckTemplateBytes, meetingTemplateFile, parseHtml, textOf } from '../src/piMeetingPptx.ts'
 import { mapAzureWorkItem } from '../src/azureRead.ts'
 import { meetingFeatures } from '../src/piMeeting.ts'
+import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { maxTemplateBytes } from '../src/pptxTemplate.ts'
@@ -61,7 +62,7 @@ test('PIR-110: an uploaded template is checked as untrusted input — .pptx only
 test('PIR-111: the placeholders are one list, each named once, shown in the setup; a value is written as escaped XML text, a split placeholder is found, an unknown one stays (TC-PIR-116)', async () => {
   const names = deckPlaceholders.map((entry) => entry.name)
   assert.equal(new Set(names).size, names.length, 'each once')
-  for (const name of ['OrgName', 'PI', 'PITitle', 'QMS', 'Author', 'Dept', 'Date', 'SlideNo', 'SlideCount', 'GroupName', 'GroupShort', 'InThePI', 'Created', 'Closed', 'CarriedForward', 'FeatureId', 'FeatureTitle', 'Epic', 'AssignedTo', 'State', 'MoveToNextPI', 'Learnings', 'Struggles', 'Remarks', 'Team']) assert.ok(names.includes(name), name)
+  for (const name of ['OrgName', 'ScrumMaster', 'PI', 'PITitle', 'QMS', 'Author', 'Dept', 'Date', 'SlideNo', 'SlideCount', 'GroupName', 'GroupShort', 'InThePI', 'Created', 'Closed', 'CarriedForward', 'FeatureId', 'FeatureTitle', 'Epic', 'AssignedTo', 'State', 'MoveToNextPI', 'Learnings', 'Struggles', 'Remarks', 'Team']) assert.ok(names.includes(name), name)
   for (const entry of deckPlaceholders) assert.ok(['Title', 'Group', 'Feature', 'Every slide'].includes(entry.layout) && entry.filled, entry.name)
   const shape = (paragraphs, fill = '') => `<p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
   const hostile = '<script>alert("x")</script> & rita@example.com'
@@ -202,5 +203,42 @@ test('PIR-158: each Feature slide uses its own Description, Definition of Done a
   assert.match(values[0].State, /26\.5/, 'the existing State token still annotates a moved Feature')
   for (const name of ['FeatureDescription', 'DefinitionOfDone', 'ExpectedStatusAtPIClosure', 'ReasonForNotCompletingFeature']) {
     assert.equal(deckPlaceholders.find((entry) => entry.name === name)?.layout, 'Feature')
+  }
+})
+
+test('PIR-159: a cover without a resolved Scrum Master leaves the placeholder blank (TC-PIR-116)', async () => {
+  const meeting = meetingOf()
+  assert.equal(deckPlaceholders.find((entry) => entry.name === 'ScrumMaster')?.layout, 'Title')
+  const { text } = await filesOf((await buildMeetingPptx(meeting, syntheticDeckTemplate())).bytes)
+  const title = texts(text('ppt/slides/slide1.xml'))
+  assert.ok(title.includes('Scrum Master: '), 'no fallback to the exporter, address or role label')
+  assert.ok(title.some((line) => line.startsWith('Author: Rita Gomez')), 'the author is still filled separately')
+})
+
+test('PIR-159: the cover resolves explicit Scrum Master assignments to active display names (TC-PIR-116)', async () => {
+  const today = '2026-11-30'
+  const roles = Object.fromEntries(['zed', 'alias', 'amy', 'no-name', 'unknown', 'id', 'removed', 'left', 'future'].map((key) => [`${key}@example.com`, ['Scrum Master']]))
+  roles['rita@example.com'] = ['Tool Owner']
+  const people = [
+    { name: 'Zed West <zed@example.com>', email: 'ZED@example.com' }, { name: 'zed west', email: 'alias@example.com' },
+    { name: 'no-name@example.com', email: 'no-name@example.com' },
+    { name: '12345678-1234-1234-1234-123456789012', email: 'id@example.com' },
+    { name: 'Rita Gomez', email: 'rita@example.com' },
+  ]
+  const profiles = {
+    'Amy & Lee': { email: 'amy@example.com' }, 'Removed Person': { email: 'removed@example.com', removed: true },
+    'Past Member': { email: 'left@example.com', leftOn: '2026-06-04' },
+    'Future Member': { email: 'future@example.com', joinedOn: '2027-01-01' },
+  }
+  const names = scrumMastersForMeeting(roles, people, profiles, today)
+  assert.deepEqual(names, ['Amy & Lee', 'Zed West'])
+  assert.deepEqual(scrumMastersForMeeting(undefined, people, profiles, today), [])
+  assert.deepEqual(scrumMastersForMeeting({ 'id@example.com': ['Scrum Master'] }, people, profiles, today), [])
+  const meeting = meetingOf({}, { scrumMasters: names, builtBy: 'Rita Gomez' })
+  for (const template of [syntheticDeckTemplate(), undefined]) {
+    const { text } = await filesOf((await buildMeetingPptx(meeting, template)).bytes)
+    const title = texts(text('ppt/slides/slide1.xml')).join('|')
+    assert.match(title, /Amy &amp; Lee, Zed West/)
+    assert.doesNotMatch(title, /@|12345678-1234|Removed Person|Future Member|Past Member/)
   }
 })

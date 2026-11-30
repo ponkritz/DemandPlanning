@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { listJobs, runInBackground, subscribeJobs } from './backgroundJobs'
 import { rateLimitWait, type AzureConfig } from './azureDevOps'
 import { commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, reviewSplit } from './piReview'
-import { meetingExec, piMonths, piSpanOf, teamInputs, type ExecFeature } from './piMeetingData'
+import { meetingExec, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam'
 import { defaultMeetingSettings } from './piMeetingSettings'
 import { meetingReleaseInputs, meetingStreamEpics, monthsTouching } from './piMeetingSources'
@@ -26,6 +26,7 @@ import { reviewStartLabel } from './piReviewStart'
 import type { PiFormSetup } from './piReviewSetup'
 import type { AzureWorkItem } from './domain'
 import type { HistoryFile } from './history'
+import type { KnownPerson } from './ownerPeople'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
 // (read the Discussions not read yet, build the slides, download the file, then keep a copy in the Git data repository
@@ -46,7 +47,7 @@ type Row = { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?
 // & history; null without Git storage or an import): the hours of the PI's months before its cut-off come from it.
 export interface MeetingContext {
   items: AzureWorkItem[]; iterations: AzureIteration[] | null; capacity: CapacitySettings; absenceEpicId?: number; withStories: boolean; history?: HistoryFile | null
-  releaseState: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>; profiles: AzureConnectionProfileSummary[]; epicFile: EpicSetupFile | null; team: string
+  releaseState: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>; profiles: AzureConnectionProfileSummary[]; epicFile: EpicSetupFile | null; team: string; people?: readonly KnownPerson[]
 }
 export interface MeetingInput { pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext }
 type Saved = { state: 'idle' | 'loading' | 'done' | 'error'; paths: string[]; error: string }
@@ -177,7 +178,8 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
         if (target?.readMeetingTemplate && target.connected && !target.isSample && !viewer.isSample) {
           try { template = await target.readMeetingTemplate() } catch (failure) { templateNote = ` The template could not be read from Storage (${failure instanceof Error ? failure.message : String(failure)}): the built-in layout is used.` }
         }
-        const deck = await buildMeetingPptx(meeting, template, at), pptxFile = meetingPptxName(file)
+        const scrumMasters = ctx && !viewer.isSample ? scrumMastersForMeeting(ctx.capacity.accessRoles, ctx.people ?? [], ctx.capacity.profiles, today) : []
+        const deck = await buildMeetingPptx({ ...meeting, scrumMasters }, template, at), pptxFile = meetingPptxName(file)
         downloadPptx(deck.bytes, pptxFile)
         const text = `Downloaded ${pptxFile} (${deck.slides} slides, ${deck.builtIn ? 'the built-in layout' : 'the team template'}).${deck.charts ? ` The charts of ${deck.charts} slide${deck.charts === 1 ? '' : 's'} are shown as their tables.` : ''}${templateNote}${readNote}`
         setNote({ tone: templateNote || readNote ? 'warning' : 'success', text }, meetingFolder(name))
