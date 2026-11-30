@@ -8,15 +8,16 @@ let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
 
-const previousMonthName = () => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) }
-const previousMonthKey = () => { const now = new Date(); const at = new Date(now.getFullYear(), now.getMonth() - 1, 1); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}` }
+// The header uses the current UTC month even while the machine's local calendar is a day ahead.
+const previousMonth = (now) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
 
 test('TC-PCK-04: Pulse Check → Monthly pack shows both slides for the month before the header month, with the generated lines, and downloads them as .pptx', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
+  const reportMonth = previousMonth(new Date())
   await loadSample(page)
   await navigate(page, 'Pulse Check')
   const tab = page.getByRole('tab', { name: /^Monthly pack/ })
-  assert.equal(await text(tab), `Monthly pack · ${previousMonthName()}`, 'the tab names the month before the header month')
+  assert.equal(await text(tab), `Monthly pack · ${reportMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`, 'the tab names the month before the header month')
   await tab.click()
   const panel = page.locator('.pack-panel')
   await panel.waitFor()
@@ -33,7 +34,7 @@ test('TC-PCK-04: Pulse Check → Monthly pack shows both slides for the month be
   assert.deepEqual(await panel.getByLabel(/^Overall status for /).locator('option').allInnerTexts(), ['Not set', 'On Track', 'At Risk', 'Off Track'])
   assert.match(body, /Performance Pulse update .*2x2 /, 'page 1 the Performance Pulse, page 2 the 2x2 (PCK-01)')
   const [download] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download .pptx' }).click()])
-  assert.equal(download.suggestedFilename(), `pulse-check-${previousMonthKey()}.pptx`)
+  assert.equal(download.suggestedFilename(), `pulse-check-${reportMonth.toISOString().slice(0, 7)}.pptx`)
   const bytes = readFileSync(await download.path())
   assert.equal(bytes.subarray(0, 2).toString('latin1'), 'PK', 'a zip')
   const content = bytes.toString('latin1')
