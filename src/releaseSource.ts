@@ -30,12 +30,14 @@ export interface ReleaseEntry { key: string; group?: string; match?: { feature: 
 type Transport = (request: AzureRequest) => Promise<unknown>
 
 // QV-55: a stream's naming patterns from the shared settings, the same list for the same settings object (so a table
-// is not worked out again on every render).
+// is not worked out again on every render). QV-60 (SE-06): every shared figure — Pulse Check, the Year chart, My
+// dashboard, the Release counts, the PI Meeting, the Monthly pack, the Tool Validations master list — uses these, never
+// a person's own patterns, so that everyone sees the same numbers.
 const patternCache = new WeakMap<object, Map<string, NamingPattern[]>>()
+// QV-60: on the person's own Release page (its Releases table), my own patterns of the stream (IOCC, Content, Tool
+// Validations), where I set them, win for me.
+export const myStreamPatterns = (settings: unknown, stream: string): NamingPattern[] => myPatternsFor(stream) ?? streamPatterns(settings, stream)
 export function streamPatterns(settings: unknown, stream: string): NamingPattern[] {
-  // QV-60: my own patterns of the stream (IOCC, Content, Tool Validations), where I set them, win for me.
-  const own = myPatternsFor(stream)
-  if (own) return own
   if (!settings || typeof settings !== 'object') return patternsFor(undefined, stream)
   let byStream = patternCache.get(settings)
   if (!byStream) { byStream = new Map(); patternCache.set(settings, byStream) }
@@ -299,6 +301,8 @@ export function tracksRelease(title: string, name: string, release: string) {
 // written as it is, without a "v" in front (BKL-24); Features titled with "v" still match (tracksRelease).
 export const releaseOnlyTitle = (name: string, release: string) => release.trim() ? `${name.trim()} | ${release.trim()}` : name.trim()
 export const releaseFeatureTitle = (stream: string, name: string, release: string) => release.trim() ? `${stream.trim()} | ${name.trim()} | ${release.trim()}` : `${stream.trim()} | ${name.trim()}`
+// QV-46: the Create Feature title of a release of a release table — stream: the stream's name (SE-13), e.g. "Content".
+export const releaseEntryTitle = (stream: string, release: { group?: string; name: string; release: string }) => releaseFeatureTitle(stream, [release.group, release.name].filter(Boolean).join(' '), release.release)
 
 // Fuzzy match of a QMS-0025 Feature title to a release, 0–100. Name score: 1 when the name is found whole in the title
 // or one of its "|" parts ignoring spaces and punctuation ("RSGMS" in "RS GMS Viewer", "RS-GMS" in "RSGMS"), else the

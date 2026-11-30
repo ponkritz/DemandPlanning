@@ -67,6 +67,17 @@ export function planningData(state: Pick<AppState, 'baselineRules' | 'releaseSco
   if (capacity?.sharedTime) capacity.sharedTime = [...capacity.sharedTime].sort((a, b) => a.id - b.id)
   return { schema: 1, baselineRules: normalizeRules(state.baselineRules), releaseScopes: normalizeScopes(state.releaseScopes), resourceProfiles: Object.fromEntries(Object.keys(profiles).sort().map((key) => [key, profiles[key]])), ...(capacity ? { capacitySettings: capacity } : {}), ...(normalizeSetupLinks(state.setupLinks) ? { setupLinks: normalizeSetupLinks(state.setupLinks) } : {}), ...(state.tableDefaults != null ? { tableDefaults: normalizeTableDefaults(state.tableDefaults) } : {}), ...(releaseSettingsOf(state.releaseSourceSettings) ? { releaseSourceSettings: releaseSettingsOf(state.releaseSourceSettings) } : {}) }
 }
+// The planning file loaded into the app's state. GIT-14 (SE-10): the release-source settings are always the file's — a
+// file without them (every stream setting cleared for everyone) clears this browser's too, so a later save never writes
+// removed shared settings back; capacity settings and Table defaults are left alone when an older file has none.
+export function applyPlanningData<T extends Pick<AppState, 'baselineRules' | 'releaseScopes' | 'resourceProfiles' | 'capacitySettings' | 'setupLinks' | 'tableDefaults' | 'releaseSourceSettings'>>(draft: T, data: PlanningData): T {
+  draft.baselineRules = data.baselineRules; draft.releaseScopes = data.releaseScopes; draft.resourceProfiles = data.resourceProfiles
+  if (data.capacitySettings) draft.capacitySettings = data.capacitySettings
+  draft.setupLinks = data.setupLinks
+  if (data.tableDefaults) draft.tableDefaults = data.tableDefaults
+  draft.releaseSourceSettings = data.releaseSourceSettings
+  return draft
+}
 function releaseSettingsOf(value: unknown) { const settings = normalizeReleaseSourceSettings(value); return Object.keys(settings).length ? settings : undefined }
 // Stable, diff-friendly text: the same data always serialises to the same file.
 export const serializePlanning = (data: PlanningData) => `${JSON.stringify(data, null, 2)}\n`

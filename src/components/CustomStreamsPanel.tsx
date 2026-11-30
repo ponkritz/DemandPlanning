@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { addCustomStream, changeCustomStream, customStreamsFile, maxAliases, removeCustomStream, ruleOptions, type CustomRule, type CustomStreamEntry } from '../customStreams'
+import { addCustomStream, changeCustomStream, customStreamsFile, type TakenName, maxAliases, removeCustomStream, ruleOptions, type CustomRule, type CustomStreamEntry } from '../customStreams'
 import { writeBlockedReason } from '../access'
 import { ReadOnlyContext } from '../useCan'
 import { useCustomStreamsStore } from '../useCustomStreams'
@@ -18,7 +18,7 @@ const blank: Draft = { name: '', source: 'azure', rule: 'title', fuzzy: false, a
 const draftOf = (entry: CustomStreamEntry): Draft => { const option = ruleOptions.find((rule) => rule.key === entry.rule)!; return { name: entry.name, source: option.source, rule: entry.rule, fuzzy: entry.fuzzy, aliases: (entry.aliases ?? []).join(', '), epics: (entry.epics ?? []).join(', ') } }
 const list = (text: string) => text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean)
 
-export function CustomStreamsPanel({ git, canManageStreams, isSample }: { git?: GitStorage; canManageStreams: boolean; isSample: boolean }) {
+export function CustomStreamsPanel({ git, canManageStreams, isSample, taken = [] }: { git?: GitStorage; canManageStreams: boolean; isSample: boolean; taken?: TakenName[] }) {
   const store = useCustomStreamsStore()
   const readOnly = useContext(ReadOnlyContext)
   const entries = store?.entries ?? []
@@ -45,7 +45,7 @@ export function CustomStreamsPanel({ git, canManageStreams, isSample }: { git?: 
     if (chosen?.epics && epics.some((id) => !/^\d+$/.test(id.replace(/^#/, '')))) { setError('Epics: enter Epic IDs separated by commas, e.g. 12345, 67890.'); return }
     const entry: CustomStreamEntry = { name: draft.name.replace(/\s+/g, ' ').trim(), rule: draft.rule, fuzzy: chosen?.source === 'azure' && draft.fuzzy, aliases: list(draft.aliases).slice(0, maxAliases), epics: chosen?.epics ? epics.map((id) => Number(id.replace(/^#/, ''))) : [] }
     let next: CustomStreamEntry[]
-    try { next = editing.name ? changeCustomStream(entries, editing.name, entry) : addCustomStream(entries, entry) } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return }
+    try { next = editing.name ? changeCustomStream(entries, editing.name, entry, taken) : addCustomStream(entries, entry, taken) } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return }
     const renamed = editing.name && editing.name !== entry.name ? `Rename stream: ${editing.name} → ${entry.name}` : ''
     const message = renamed || `${editing.name ? 'Change' : 'Add'} stream: ${entry.name} (${chosen?.label.split(' — ')[0] ?? entry.rule})`
     setBusy(true); setError('')

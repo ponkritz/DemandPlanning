@@ -456,6 +456,10 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-103 Restore from Git with a PAT for one server** — Req CON-141 — E2E `restore-pat-server.e2e.mjs` ("TC-CON-103: a PAT typed for Restore from Git is used only for the server chosen for it") ; browser check: as TC-CON-100, through Admin → Data & history → Connections in Git → Views in Git, also on a 4x slower CPU.
 
+**TC-CON-104 Stream mapping results in Background jobs** — Req CON-143 — L1 `view-definitions.test.mjs` ("CON-143: a Stream mapping write reports its result — saved to Git, kept here only, or not saved — as a Background jobs result (TC-CON-104)"); browser check as Tool Owner without Git storage: Admin → Streams → Stream mapping → Set up a stream — Background jobs lists "Stream mapping · <name>" as failed with "saved here only: connect Git storage …"; with Git storage, "saved to the shared setup in Git"; nothing new appears under Other views.
+
+**TC-CON-105 Fix Time Writing titles on Backlog Health** — Req CON-144, BKL-36 — **UAT** — L1 `time-writing-titles.test.mjs` ("CON-144: Fix Time Writing titles scans the loaded backlog — proven renames ticked, unproven listed unticked, the absence Epic left out, the title history read for at most the limit (TC-CON-105)"); E2E `time-writing-titles.e2e.mjs` ("TC-CON-105: Backlog Health → Fix Time Writing titles… previews the stale titles (proven ticked, unproven not) and renames the ticked ones, keeping the separator and spelling"; "TC-CON-105: with the synthetic sample, Fix Time Writing titles… is disabled and says why"); **UAT**: on Backlog Health choose **Fix Time Writing titles…** — the pop-up lists each stale Time Writing story and month Task with its Feature, ID, type and from → to; the proven ones are ticked, a story named after something else is not; **Rename n items** closes the pop-up and Background jobs reports the renames; the items show the new titles in Azure DevOps with your separator kept; as a person without "Edit the fields of a work item" the button is disabled and says why.
+
 ### 6.3 Fetch and auto-save
 
 **TC-FET-01 Query fetch with parents** — Req FET-02, FET-03
@@ -802,7 +806,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-BKL-24 ＋ Time Writing Task: Assigned to and a month that already has a Task** — Req BKL-35 — L1 `feature-months.test.mjs` ("BKL-35: Time Writing Tasks for the chosen person — an unassigned story is assigned to them; a month they already have is warned about, never duplicated (TC-BKL-24)"); E2E `backlog.e2e.mjs` ("TC-BKL-23: ＋ Time Writing Task asks for the months — the header month first, ＋ Add month, any month changeable — and the hours of each; Assigned to is the person creating (TC-BKL-24); Add runs as a background job (TC-BKL-26)"); browser check with live data: open ＋ Time Writing Task on a Feature where you already have this month's Task — the row says there is already a Time Writing Task for the month with its hours, and Add asks to confirm before overriding the hours; with the right "Assign new work to other people" choose another person and check in Azure DevOps that the Task and its Time Writing story are assigned to them.
 
-**TC-BKL-25 Time Writing titles follow the Feature name** — Req BKL-36 — L1 `feature-months.test.mjs` ("BKL-36: a renamed Feature’s Time Writing story and month Tasks take its new name — everyone’s; leave, holidays and own titles are left alone (TC-BKL-25)"); browser check with live data: rename a Feature in Edit and save — its "… - Time Writing" story and "{Month} | …" Tasks show the new name and the message says how many titles were updated; rename a Feature in Azure DevOps, then save the hours of one of its month Tasks in the app — the titles follow; a leave Feature's story and Tasks keep their titles.
+**TC-BKL-25 Time Writing titles follow the Feature name** — Req BKL-36 — L1 `feature-months.test.mjs` ("BKL-36: a renamed Feature’s Time Writing story and month Tasks take its new name — everyone’s; leave, holidays and own titles are left alone (TC-BKL-25)"); `time-writing-titles.test.mjs` ("BKL-36: any separator between the old Feature title and “Time Writing” is recognised; the separator and the casing of “Time Writing” are kept (TC-BKL-25)"; "BKL-36: leave kinds, holidays and stories titled after something else are left alone, whatever the separator (TC-BKL-25)"; "BKL-36: a story without month Tasks is renamed only when its name is an earlier title of the Feature (title history) (TC-BKL-25)"; "BKL-36: titles over 255 characters and removed items are skipped (TC-BKL-25)"; "BKL-36: the title history is read only when the Tasks do not prove the old name; a rename is sent only while the title is unchanged (TC-BKL-25)"); browser check with live data: rename a Feature in Edit and save — its "… - Time Writing" and a hand-made "… | Time Writing" story and their "{Month} | …" Tasks show the new name with the separator kept and the message says how many titles were updated; a story "{Old} | Time Writing" without Tasks follows only when {Old} was the Feature's title; rename a Feature in Azure DevOps, then save the hours of one of its month Tasks in the app — the titles follow; a leave Feature's story and Tasks keep their titles.
 
 **TC-BKL-26 ＋ Time Writing Task as a background job** — Req BKL-37, NAV-36 — L1 `feature-months.test.mjs` ("BKL-37: ＋ Time Writing Task runs as a background job — progress and result in the top bar; one at a time per Feature and person; Tasks made before a failure are kept (TC-BKL-26)"); E2E `backlog.e2e.mjs` ("TC-BKL-23: ＋ Time Writing Task asks for the months — the header month first, ＋ Add month, any month changeable — and the hours of each; Assigned to is the person creating (TC-BKL-24); Add runs as a background job (TC-BKL-26)"); browser check with live data: Add 2 months — the pop-up closes, the top bar shows “⟳ 1 running” with “Adding the … Task…”, then the result, and the rows show the new Tasks.
 
@@ -837,6 +841,8 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-BKL-41 Priority in New Feature** — Req BKL-52 — L1 `azure-devops.test.mjs` ("BKL-52: New Feature sends its Priority to Microsoft.VSTS.Common.Priority and verifies it after creation; only 1–4, Feature create only (TC-BKL-41)"), `my-work.test.mjs` ("BKL-52: the web transport takes a Priority (1–4) on a new Feature only, before anything is fetched (TC-BKL-41)"); E2E `dp-single-create.e2e.mjs` ("TC-DPF-18: Create Feature on a DP release row starts like DP Create Features …": Priority 2 by default with the options 1–4; 1 chosen is sent as Microsoft.VSTS.Common.Priority = 1 in the Feature's create body to the mocked dev.azure.com; the bulk Feature and the children carry none); browser check: ＋ New Feature on QMS-0025 with Priority 3, Save, the Feature shows Priority 3 in Azure DevOps.
 
 **TC-BKL-42 One acceptance field in New Feature** — Req BKL-53, BKL-13, BKL-51 — L1 `azure-devops.test.mjs` ("BKL-53: a new Feature has one acceptance field, its DoD in the Description; the Acceptance Criteria field is refused on a Feature create by both transports, kept on a new User Story (TC-BKL-42)": the Feature create body has no Microsoft.VSTS.Common.AcceptanceCriteria and its Description starts "Feature DoD: "; a Feature create with acceptance-criteria text is refused by the desktop proxy and by the web transport before anything is fetched; a new User Story still writes its Acceptance criteria); E2E `backlog.e2e.mjs` ("TC-BKL-15: New Feature offers your own User Story (title and description) under the new Feature": section 2 holds the DoD and, folded under "Description (optional)", the Description only; no "Acceptance criteria" field), `dp-single-create.e2e.mjs` ("TC-DPF-18: Create Feature on a DP release row starts like DP Create Features …": the DP form has no "Acceptance criteria" field; the Feature create bodies sent to the mocked dev.azure.com (single and bulk) carry no AcceptanceCriteria field and the Description starts "Feature DoD: "); browser check: ＋ New Feature on QMS-0025 shows one Acceptance Criteria (Feature DoD) field and the fold "Description (optional)"; after Save the Feature's Description starts "Feature DoD: …" and its Acceptance Criteria field in Azure DevOps is empty; ＋ User Story still offers Acceptance criteria.
+
+**TC-BKL-43 Time Writing titles checked when Time Writing loads** — Req BKL-54, BKL-36 — L1 `time-writing-titles.test.mjs` ("BKL-54: when Time Writing loads, only the person’s own Features that look out of line are checked — at most the limit, once while the app is open (TC-BKL-43)"); E2E `time-writing-titles.e2e.mjs` ("TC-BKL-43: when Time Writing loads, the person’s own Features renamed in Azure DevOps get their Time Writing titles renamed silently"); browser check with live data: rename one of your Features in Azure DevOps, fetch, open Time Writing — its Time Writing story and month Tasks take the new name without a message; another person's renamed Feature is not touched.
 
 **TC-BKL-14 Release number without "v" in Feature titles** — Req BKL-24 — L1 `release-source.test.mjs` ("Create Feature title from a release: \"Stream | Name | Release\" without a \"v\", mapping back to the release (BKL-24)"), `dp-board-match.test.mjs`, `cp-reporting.test.mjs`; browser check: Create Feature on a DP, CP and Windchill row pre-fills the title with the number and no "v".
 
@@ -1020,7 +1026,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-QV-42 IOCC bulk creation uses the IOCC Feature setup** — Req QV-61, QV-59 — L1 `bulk-epics.test.mjs` ("QV-61: IOCC bulk creation uses the IOCC Epic's own Feature setup (DoD and User Stories); without a setup a release is skipped (TC-QV-42)"); browser check: with a Feature setup (DoD and stories) on the IOCC bulk Epic, IOCC → Create Features says it uses that Feature setup and each row lists its User Stories; the created Feature has that DoD and those stories.
 
-**TC-QV-41 My naming patterns** — Req QV-60, CON-93 — L1 `my-naming-patterns.test.mjs` ("My naming patterns: IOCC, Content and Tool Validations only, kept here, used for me instead of the shared ones (QV-60, TC-QV-41)"); E2E `shell.e2e.mjs` ("TC-QV-41: My settings → My naming patterns — your own patterns for IOCC, Content and Tool Validations, kept on this computer, back to the shared ones"); browser check: with Content fetched, My settings → My naming patterns → Content: a pattern of your own changes Release Details → Content and the Content counts for you only (another browser keeps the shared names); Use the shared patterns restores them; DP and CP are not offered.
+**TC-QV-41 My naming patterns** — Req QV-60, CON-93 — L1 `my-naming-patterns.test.mjs` ("My naming patterns: IOCC, Content and Tool Validations only, kept here, used for me on my Release pages instead of the shared ones (QV-60, TC-QV-41)"); E2E `shell.e2e.mjs` ("TC-QV-41: My settings → My naming patterns — your own patterns for IOCC, Content and Tool Validations, kept on this computer, back to the shared ones"); browser check: with Content fetched, My settings → My naming patterns → Content: a pattern of your own changes the release names of Release Details → Content for you only (another browser keeps the shared names; the counts stay the shared ones, TC-QV-53); Use the shared patterns restores them; DP and CP are not offered.
 
 **TC-QV-43 Every Release page follows UI-STANDARDS §10** — Req QV-62, QV-47, QV-48, QV-64, QV-65 — E2E `documents-and-data.e2e.mjs` ("TC-QV-43: every Release page has the source bar, counts, Releases | Source data tabs (Tool Validations: Expiry list | Master list | Tool List [TFS] | Setup, no Releases table) and the common columns in order": with the synthetic sample read by DP, IOCC, Content and Tool Validations and the S&S IT export imported — each page's source bar has Show {month} / All months, ↻ and ⋯ and no "name · source · fetched" text or ⓘ Info, and ⋯ starts with "source · fetched / imported" (QV-70); the tiles read Releases in {Month} then DP and IOCC Completed, Supported, Tool Validations and S&S IT Supported, Content none more, each with ⓘ What was counted and the numbers 24px; the tabs read Releases, Source data (n) — Tool Validations: Expiry list, Master list, Tool List [TFS], Setup (TVL-14), no Show and no Releases table; DP's table starts with Select and ends with Time Writing Feature, Planned (h), Booked (h), QMS-0025 match (hours right-aligned), with Select all shown, Clear and Create Features (0); Content's columns are Select, Release name, Approved, Documents (right-aligned), Time Writing Feature, Planned (h), Booked (h), QMS-0025 match; S&S IT's Release name, Release, Latest Last Modified, Documents, Time Writing Feature, Planned (h), Booked (h), QMS-0025 match (Documents and hours right-aligned) and its Releases in {Month} tile equals the table's "n of N releases"), ("TC-CON-53 / TC-QV-43: …": ECP's table starts with Release name, Release, no Project columns, and its main tab is Releases); browser check in light and dark mode at 1440 px and 390 px: DP, CP, IOCC, Content, Tool Validations, S&S IT and ECP show the parts in this order; CP has no Show and its counts above the tabs (one Releases panel, no second panel with the same title; Shared activity's Signed documents right-aligned, ▸ opens the evidence); IOCC's group rows indented by level without inline styles; the Windchill Releases controls (Logic, Read from, column, Save locations to Git) wrap within the panel at 390 px; a release name's ▸ opens its documents (CP: its signature evidence); Create Feature, Create Features and Export behave as before (disabled with the reason when the role lacks the right, CON-102); the KPI tiles of My dashboard, Pulse Check, Dashboard and My work keep their layout with 24px numbers.
 
@@ -1041,6 +1047,10 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-QV-51 Selected month / All months toggle on the Release pages** — Req QV-71 — E2E `documents-and-data.e2e.mjs` ("TC-QV-43: every Release page has the source bar, counts, Releases | Source data tabs (Tool Validations: Expiry list | Master list | Azure | Setup) and the common columns in order": the bar's Show is a toggle Selected month | All months, Selected month chosen by default and its tooltip naming the header month; All months shows every month) ; E2E `custom-streams.e2e.mjs` (the custom stream's bar has the toggle) ; browser check: on DP, IOCC, Content and S&S IT the month is not repeated in the bar; switching to All months and back changes the Releases table.
 
 **TC-QV-52 CP: Selected month / All months** — Req QV-72 — L1 `cp-reporting.test.mjs` ("QV-72: CP All months — every release container with a QA/QE signature in any month, completion review only per month (TC-QV-52)") ; browser check: on CP choose All months — the Releases table lists every signed release container of every month, the counts stay the header month's; Selected month returns to the month's releases.
+
+**TC-QV-53 My naming patterns never change shared figures** — Req QV-60 — L1 `my-naming-patterns.test.mjs` ("SE-06: Pulse Check, My dashboard and the pack count with the shared patterns, whatever my own patterns are; my Release page uses mine (QV-60, TC-QV-53)"); browser check with Content fetched: set My settings → My naming patterns → Content to `{*}` — Release Details → Content lists one release per Title and ⋯ → About this source says your own patterns name the releases; Pulse Check, My dashboard, the Release page's Completed / Supported and the Monthly pack keep the counts of another browser without own patterns.
+
+**TC-QV-54 Create Feature titles carry the stream's name** — Req QV-46 — L1 `dp-board-match.test.mjs` ("QV-46: Create Feature titles and the QMS-0025 search use the stream’s name; a Feature titled earlier with the view name stays a 100% match (TC-QV-54)"); browser check with the Content connection named "Content [Completed Releases]": Create Feature on a Content release opens the form titled "Content | <release name>"; a Feature already titled "Content [Completed Releases] | <release name>" shows as the release's 100% match and the release cannot be ticked for Create Features.
 
 **TC-CON-68 Remove a shared view for everyone, the next start of every browser drops it, Restore brings it back** — Req CON-109, CON-110, CON-111, CON-112, GIT-26, SET-17 — **UAT** — L1 `views-remove.test.mjs` ("CON-111: a removal marker is applied once — the shared view goes (also when changed here), My views and PATs stay (TC-CON-68)", "CON-110: Git wins for a removed view — not added from Git, not merged back by a computer that still has it (TC-CON-68)", "GIT-26: the first sync from another repository removes nothing for a removal marker there and marks it as seen (TC-CON-68)", "CON-109, CON-110, CON-112: Remove and Delete for everyone in Git — backup, marker, setup without it, data files deleted; Restore clears the marker (TC-CON-68, TC-CON-69)"); E2E `remove-views-for-everyone.e2e.mjs` ("TC-CON-68: the Tool Owner removes a shared view for everyone — the next start of another browser drops it with a notice, keeps My view and the PAT; Restore brings it back"); UAT with two people on two computers on the same data repository: the second person has the shared views, one view of their own (My views) and a server PAT. The Tool Owner opens Admin → Data & history → Other views, ⋯ of a shared view → Remove for everyone… — the pop-up names the view and says it affects everyone who uses the shared setup (the number of people is not known) and that My views and PATs are kept; Remove for everyone. The second person (whose ⋯ items are disabled with "Only the Tool Owner …") restarts the app: the notice "The Tool Owner removed 1 shared view: …" shows once, the view is gone from Other views and the menu, their own view and PAT are still there; a further restart shows no notice. The Tool Owner restores the view in Admin → Streams → Removed connections (listed first, "Removed for everyone by …"); after the second person's next start it is back.
 
@@ -1333,6 +1343,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-GIT-36 A queued save of a file above 1 MB** — Req GIT-40 — L1 `git-storage.test.mjs` ("AR-008: a shared file above 1 MB (encoding "none") is read raw by its version id, and a queued save of it works (TC-GIT-35, TC-GIT-36)") ; browser check: import more historical hours into a `history-hours.json` above 1 MB — the save commits and a reload shows the new rows.
 
 **TC-GIT-37 The planning data file above 1 MB is read** — Req GIT-40 — L1 `git-storage.test.mjs` ("AR-008: the planning data file above 1 MB is read too (TC-GIT-37)").
+
+**TC-GIT-38 Release-source settings cleared for everyone stay cleared** — Req GIT-14 — L1 `git-storage.test.mjs` ("GIT-14: loading a planning file without release-source settings clears this browser’s, so a later save does not bring them back (TC-GIT-38)"); browser check with two browsers: in one, clear the last stream setting (e.g. the match threshold back to its default and no Feature matching Epics) and save; the other loads the planning data without a Git save bar and its next save leaves the settings out.
 
 ### 6.12 Snapshots (requires TD-04)
 
@@ -1875,6 +1887,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-ACT-23 Capacity tile names what was taken off** — Req ACT-28, ACT-11, CAP-64 — L1 `leave-capacity.test.mjs` (`capacityText`: "168h contractual − 88h leave − 16h holiday", only non-zero parts); E2E `leave-capacity.e2e.mjs` ("TC-CAP-35, TC-ACT-23: planned leave comes off the capacity at once and stays out of Planned hours on Time Writing and My dashboard": Capacity = working days × 8 h − 40 h, hint "… contractual − 40h leave · leave and holidays: actual if recorded, else planned", Planned hours 48 (work + training, no leave) with its share of the capacity; My dashboard Planned 48h, Capacity the same); browser check: My dashboard → My hours ⓘ shows the same line.
 
+**TC-ACT-24 User Story ID and Task ID on Time Writing, hidden with Columns** — Req ACT-29, ACT-02 — L1 `my-work.test.mjs` ("TC-ACT-24: a Time Writing row shows the Task ID and its parent User Story ID, the Feature shown is the one above that story (ACT-29)": a story moved under another Feature shows that Feature, not the one in the Task's title; a Task directly under a Feature has no User Story; a suggestion has neither); E2E `shell.e2e.mjs` ("TC-ACT-02: Time Writing shows the person's KPI cards, month tasks, hours and deadline": columns Epic, Activity, User Story ID, Task ID, Planned (h), Actual (h); the IDs are links; User Story ID hidden with Columns and shown again); browser check with the Time Writing connection: each month Task's User Story ID and Task ID open the items in Azure DevOps, the Feature in Activity is the parent of that User Story there; hide Task ID with Columns, reload — it stays hidden; Export → CSV has the User Story ID and Task ID columns of the columns shown.
+
 **TC-ACT-05 Suggestions by state, Add all** — Req ACT-09, ACT-10 — E2E `shell.e2e.mjs` ("TC-ACT-05: suggestions filter by Active / New / Both and Add all moves them into Your activities"); browser check with the Time Writing connection: with a New and an Active Feature of yours without a task, Active / New / Both narrow the suggestions; Add all puts the shown ones in Your activities and Save creates their tasks; the Features keep their state (ATM-28: a New Feature becomes Active only through an Active User Story).
 
 ### 6.26 Planning Overview
@@ -2190,6 +2204,12 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-STR-06 Tool Owner adds “Labeling” and gets its Release page** — Req STR-01, STR-02, STR-03 — **UAT** — E2E `custom-streams.e2e.mjs` ("TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like Content), map a connection named “Labeling” — the menu lists it under Release Details and its Release page has the §10 parts"); UAT with Git storage: add the stream, map its query in the Stream mapping (Add query), open Release Details → Labeling — source bar, Releases in the month with "What was counted", Releases | Source data tabs, the common columns with Time Writing Feature, Planned (h), Booked (h), QMS-0025 match (Create Feature) and Select / Create Features; another computer gets the stream at its next start
 
 **TC-STR-07 Read only without the right** — Req STR-07 — E2E `custom-streams.e2e.mjs` ("TC-STR-07: a viewer without “Change the stream mapping” sees the custom streams read only — ＋ Add stream…, Edit and Remove disabled with the reason; the stream is still in the menu"); browser check: as Team Member ＋ Add stream…, Edit and Remove are disabled with the reason; without Git storage the line says to connect it; with the synthetic sample loaded nothing is saved
+
+**TC-STR-08 A custom stream never takes a built-in stream's connection** — Req STR-08, STR-05 — L1 `custom-streams.test.mjs` ("STR-08: a custom stream (or earlier name) that would take a built-in stream’s connection is refused; “DP Labels” still keeps its own (TC-STR-08)"); browser check as Tool Owner: ＋ Add stream… "DP Completed" (Like DP) is refused naming "DP [Completed Releases]" and DP; "DP Labels" is added and DP stays set up on Pulse Check.
+
+**TC-STR-09 Names every object has are refused** — Req STR-05 — L1 `custom-streams.test.mjs` ("STR-05: names like “constructor” or “toString” are refused, and naming-pattern lookups read own entries only (TC-STR-09)"); browser check: ＋ Add stream… "constructor" is refused; a `custom-streams.json` in Git with a stream "toString" lists it as not used with why, and Pulse Check, My dashboard and the Release pages still open.
+
+**TC-STR-10 The custom streams file is guarded inside Git storage** — Req STR-07, CON-133 — L1 `custom-streams.test.mjs` ("STR-07: writeCustomStreams checks “Change the stream mapping” itself (CON-133; TC-STR-10)").
 
 ### 6.30 Page builder
 
@@ -2572,7 +2592,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PIR-41 The review action reads Review…** — Req PIR-39, PIR-13 — E2E `pi-review.e2e.mjs`, `pi-review-form.e2e.mjs`, `pi-review-start.e2e.mjs`, `pi-review-form-setup.e2e.mjs` (every scenario opens the form with the button "Review Feature {id}", and the PI Review row text ends with "Review…"); browser check: a Feature without my review shows Review…, one with my review Edit review….
 
-**TC-PIR-42 The meeting's snapshot and Summary counts** — Req PIR-42, PIR-45, PIR-40, PIR-33 — L1 `pi-meeting.test.mjs` ("PIR-42: the snapshot — each Feature reviewed or not by its latest comment on or after the start date; the counts of the Summary (TC-PIR-42)": reviewed, no review since the start date, a Discussion not read and one that failed; Discuss during Meeting, Move Yes with its reason and next PI, Additional Remarks, a keyword split; the counts; another start date changes the result; "PIR-40, PIR-47: who sees Conduct PI Meeting, and why the Git copy is not saved — the download never blocked (TC-PIR-42)": `pireview.post` or `pireview.setup`, the five reasons word for word); browser check: with a PI whose Features are partly reviewed, the Summary's tiles match the PI Review table's Review mode and Move to next PI columns.
+**TC-PIR-42 The meeting's snapshot and Summary counts** — Req PIR-42, PIR-45, PIR-40, PIR-33 — L1 `pi-meeting.test.mjs` ("PIR-42: the snapshot — each Feature reviewed or not by its latest comment on or after the start date; the counts of the Summary (TC-PIR-42)": reviewed, no review since the start date, a Discussion not read and one that failed; Discuss during Meeting, Move Yes with its reason and next PI, Additional Remarks, a keyword split; the counts; another start date changes the result; "PIR-40, PIR-47: who sees Conduct PI Meeting, and why the Git copy is not saved — the download never blocked (TC-PIR-42)": `pireview.conduct` (*changed 30 Nov 2026, PIR-180:* no longer `pireview.post` or `pireview.setup` alone), the five reasons word for word); browser check: with a PI whose Features are partly reviewed, the Summary's tiles match the PI Review table's Review mode and Move to next PI columns.
 
 **TC-PIR-43 The slides in one fixed order** — Req PIR-41, PIR-44, PIR-45 — L1 `pi-meeting.test.mjs` ("PIR-41: the slides come in one fixed order — …(TC-PIR-43)": the order list and one function per slide type; Title, Summary, Summary by Epic, Discuss during Meeting one per Feature, the other reviewed Features grouped by Epic with the eyebrow naming the Epic, the Not reviewed list with why (No Epic last), Learnings, Struggles; a Feature slide's facts, texts, Move with its reason, the advice, Additional Remarks and byline; the Themes with Feature IDs, "None" left out, a keyword guess marked; without any review the same order without Feature slides; "PIR-45: long lists run over several slides": 30 Learnings over 4 slides, 30 Features not reviewed over 3); browser check: a PI with a field added in PI Review Setup shows it on the Feature slides. *Changed 30 Nov 2026 (PIR-166):* the order list has no "discuss" / "reviewed" kinds (their makers give no slides); the Feature slides come in a section per person — Ken Ito's divider and Feature, then Rita Gomez's divider, her Discuss during Meeting Features, then her reviewed one —; without any review each person still has a divider.
 
@@ -2755,9 +2775,47 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PIR-166 A long Releases per Epic table runs on** — Req PIR-164 — L1 `pi-meeting-epic-releases.test.mjs` ("PIR-164: a long Releases per Epic table runs on to "(n of N)" slides, the cards on the first, the note with the last (TC-PIR-166)": 40 releases over several "(n of N)" parts, each once, the average to one decimal).
 
-**TC-PIR-167 The Scrum Master builds the meeting with sections per Assigned To, Releases per Epic and the template's closing slide** — Req PIR-158, PIR-159, PIR-160, PIR-161, PIR-162, PIR-163, PIR-165 — **UAT** — E2E `pi-meeting-pptx.e2e.mjs` ("TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections per Assigned To, Releases per Epic and the template’s closing slide — the HTML deck and the .pptx in the same order, {ScrumMaster} filled"): a five-slide synthetic template uploaded (the warning names slide 4 ignored and slide 5 the closing slide), two groups and the stream "Platform" ticked but not connected; browser check: the HTML deck has Ken Ito's divider and Features, then Rita Gomez's, then Tools (#100) and Audits (#110) "Releases per Epic" with "—" and the reason and the formula; the .pptx the title with "Scrum Master Rita Gomez", the same people in the same order from slide 2, the Epic slides after the Feature slides, the closing slide last; also `pi-meeting-pptx.e2e.mjs` ("TC-PIR-119"), `pi-meeting-executive.e2e.mjs` ("TC-PIR-92", "TC-PIR-108"), `pi-meeting.e2e.mjs` ("TC-PIR-46").
+**TC-PIR-167 The Scrum Master builds the meeting with sections per Assigned To, Releases per Epic and the template's closing slide** — Req PIR-158, PIR-159, PIR-160, PIR-161, PIR-162, PIR-163, PIR-165 — **UAT** — E2E `pi-meeting-pptx.e2e.mjs` ("TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections per Assigned To, Releases per Epic and the template’s closing slide — the HTML deck and the .pptx in the same order, {ScrumMaster} filled"): a five-slide synthetic template uploaded (the warning names slide 4 ignored and slide 5 the closing slide), two groups and the stream "Platform" ticked but not connected; browser check: the HTML deck has Ken Ito's divider and Features, then Rita Gomez's (since PIR-171 drawn from the template, which is in Storage), then Tools (#100) and Audits (#110) "Releases per Epic" with "—" and the reason and the formula, and the template's closing slide last (PIR-171); the .pptx the title with "Scrum Master Rita Gomez", the same people in the same order from slide 2, the Epic slides after the Feature slides, the closing slide last; also `pi-meeting-pptx.e2e.mjs` ("TC-PIR-119"), `pi-meeting-executive.e2e.mjs` ("TC-PIR-92", "TC-PIR-108"), `pi-meeting.e2e.mjs` ("TC-PIR-46").
+
+**TC-PIR-169 The template's background on the HTML deck's Title, dividers, Feature slides and closing slide** — Req PIR-167 — L1 `pi-meeting-html-template.test.mjs` ("PIR-167: the background of each template slide — the slide’s own picture, gradient or colour, else its layout’s, else its master’s (TC-PIR-169)": slide 1's own picture as a data: URI, slide 2's own gradient in theme colours, slide 3 without one takes its master's colour, the closing slide its own fill; a layout's background wins over the master's; a reference to the theme's background fills with its colour; the master's own accent bar on all four, its placeholders not drawn).
+
+**TC-PIR-170 The template's format: theme colours and fonts, positions, text readable on its background** — Req PIR-168, PIR-113, PIR-117 — L1 `pi-meeting-html-template.test.mjs` ("PIR-168: theme colours and fonts, the colour map and modifiers, positions scaled to the canvas, text readable on its background (TC-PIR-170)": the theme's major / minor fonts and colours, a system colour, the colour map, lumMod and alpha, an invalid colour ignored; the Feature slide's title placeholder at the master's place scaled to 1280 × 720 px in the master's title style (bold, accent1, the major font then the HTML deck's fonts); {Learnings} one paragraph per line on the Learnings colour, the Struggles box keeping its own fill, the template's table; inherited dark text on the dark divider turned light, a colour written on the text kept; groups parsed as one element).
+
+**TC-PIR-171 The HTML deck's Title, dividers, Feature slides and closing slide follow the .pptx's plan** — Req PIR-171, PIR-112, PIR-113, PIR-159, PIR-160, PIR-165, PIR-106 — L1 `pi-meeting-html-template.test.mjs` ("PIR-171: the Title and the closing slide keep the template’s fixed text in its order, with the placeholders filled as in the .pptx; dividers and Feature slides in the deck’s plan (TC-PIR-171)": the Title's lines in the template's order — {PITitle}, {OrgName}, {Author}, {Date}, {ScrumMaster} filled, {Mystery} as written, the fixed subtitle as written —, no footer on the Title and the closing slide, slide 4 unused; a divider per person then their Feature slides; without groups the same sections per person (PIR-166); hidden kinds stay hidden and the closing slide stays last; no closing slide with three slides).
+
+**TC-PIR-172 The template's footer on every other HTML slide** — Req PIR-169, PIR-105, PIR-115 — L1 `pi-meeting-html-template.test.mjs` ("PIR-169: the footer where the template puts it, on every slide but the Title and the closing slide; a template slide with its own {SlideNo} keeps its own (TC-PIR-172)": the Summary keeps the HTML deck's header and gets n / N at the master's slide-number placeholder in its font, size and colour, the footer text and the Org name at the footer placeholder; a Feature slide without a footer of its own gets it, the divider with {SlideNo} of {SlideCount} keeps its own; without footer placeholders the HTML deck's corners).
+
+**TC-PIR-173 The template as untrusted input in the HTML deck; without a template the deck as before** — Req PIR-173, PIR-170, PIR-172, PIR-118 — L1 `pi-meeting-html-template.test.mjs` ("PIR-170, PIR-172: the template as untrusted input — text escaped and scrubbed, no template markup, only PNG / JPEG / GIF pictures within the caps, safe font names, the policy unchanged; without a template or with one that cannot be used, the deck’s own look (TC-PIR-173)": "<img … onerror>" in the template's text shown as text and an e-mail address taken out, a Feature title with a script escaped, no DrawingML or picture element in the file, a font name with CSS in it (slide and theme) left out, no style attribute, the file still a meeting file of this version (its policy unchanged); an SVG in a .png part, a picture over 512 KB and a picture linked on the web left out with their notes and never fetched; without a template no template class; a template with a DOCTYPE and a file that is not a zip: no look, the note).
+
+**TC-PIR-174 One copy of each picture in the HTML deck** — Req PIR-170, PIR-173 — L1 `pi-meeting-html-template.test.mjs` ("PIR-173: the HTML deck stays within its size — one copy of each picture however many slides use it (TC-PIR-174)": 30 Feature slides, one data: URI).
+
+**TC-PIR-175 The Scrum Master builds the HTML PI Review Meeting in the team's template** — Req PIR-167, PIR-168, PIR-169, PIR-171, PIR-172, PIR-112, PIR-118, PIR-159, PIR-160, PIR-165 — **UAT** — E2E `pi-meeting-pptx.e2e.mjs` ("TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team’s template — Title, dividers, Feature slides and the closing slide in the template’s format, the template’s footer on the other slides"): a synthetic template with a theme, a picture on slide 1, a gradient on slide 2, the master's colour, a closing slide uploaded; Conduct PI Meeting says "in the team template"; the downloaded file opened as it is: the Title's picture background from the file, its placeholders ({PITitle}, {ScrumMaster}) and fixed subtitle; the divider's gradient with readable white text; the Feature slide's master colour, its title in the theme's major font and accent colour at the template's place; the closing slide last on its fill; the Summary in the HTML deck's look with n / N at the template's slide-number place and the Org name; no template markup or e-mail address in the file; no console error. TC-PIR-167 checks the dividers, Feature slides and closing slide of the HTML deck in the .pptx's order.
 
 **TC-PIR-168 Without groups the Feature slides are grouped per Assigned To too** — Req PIR-166, PIR-41, PIR-86, PIR-99, PIR-106, PIR-107, PIR-112, PIR-158 — L1 `pi-meeting-groups.test.mjs` ("PIR-166: without groups the Feature slides are grouped per Assigned To too — the same people and order as with groups, no group names, each Feature slide once; the Slides order works the same (TC-PIR-168)": the same sections as with groups; no Agenda or Features per group; every divider and Feature slide title and eyebrow (Discuss during Meeting first, then by Epic, counted within the person, no group name); each Feature slide once and the same Features as with groups; the sections one block after the executive slides, before Releases per Epic; the divider names the person's Epics, no groups; the not-reviewed Feature on its list; Sections per person moved after the Title and hidden as one block; a saved order and hidden list naming "discuss" / "reviewed" read without them, their Features still shown once); `pi-meeting.test.mjs` ("TC-PIR-43"); `pi-meeting-teams.test.mjs` ("TC-PIR-91"); `pi-meeting-pptx.test.mjs` ("TC-PIR-117": the .pptx plan without groups, hidden sections); `pi-meeting-deck.test.mjs` ("TC-PIR-111") ; E2E `pi-meeting.e2e.mjs` (TC-PIR-46: the dividers and Feature slides without groups, waiting on the slide counter) and `pi-meeting-executive.e2e.mjs` (TC-PIR-61).
+
+**TC-PIR-180 Every slide has a stable identity** — Req PIR-182 — L1 `pi-meeting-arrange.test.mjs` ("PIR-182: every slide has a stable identity — the person sections, their divider and Feature slides, a kind’s slides; run-on parts stay with their slide (TC-PIR-180)": one section per person in name order, the divider and the Feature slides as items, "Learnings (2 of 3)" one item with "Learnings", an Epic of Releases per Epic by its ID, the Title section first).
+
+**TC-PIR-181 Move and hide sections and single slides** — Req PIR-183, PIR-185, PIR-186, PIR-106 — L1 `pi-meeting-arrange.test.mjs` ("PIR-183…PIR-186: move and hide sections and single slides — the Title stays first and shown, a kind hidden in the setup can be shown again, Reset is the setup order (TC-PIR-181)": without an arrangement today's deck; a section moved to the top stops below the Title; a Feature slide moved inside its section; one slide of a section hidden, the rest kept; a section hidden; a kind hidden in the setup shown again; the Arrange slides rows (hidden ones listed, the Title fixed); hiding the Title does nothing; showing again).
+
+**TC-PIR-182 A saved arrangement when the PI's Features change** — Req PIR-184 — L1 `pi-meeting-arrange.test.mjs` ("PIR-184: a saved arrangement and a changed PI — removed Features are ignored, new Features, people and kinds take their setup place (TC-PIR-182)": unknown and repeated entries left out, a new entry after the one before it by default; a removed person and Feature ignored; a new person and Feature in their setup place).
+
+**TC-PIR-183 The arrangement in Git, read tolerantly** — Req PIR-183, PIR-187 — L1 `pi-meeting-arrange.test.mjs` ("PIR-183, PIR-187: the arrangement in Git — written and read tolerantly; another PI, another schema or broken JSON is the setup order with a note (TC-PIR-183)": the round trip, no e-mail in the file, the three notes, bad entries left out, the path `pi-review/meetings/PI-26.4/arrangement.json` and only that path, the later save kept as a whole).
+
+**TC-PIR-184 Who conducts and saves the arrangement** — Req PIR-180, PIR-187, PIR-40, PIR-112 — L1 `pi-meeting-arrange.test.mjs` ("PIR-180, PIR-187: who conducts — pireview.conduct (Tool Owner, Admin, Scrum Master, People Manager), today’s conductors of an older access.json keep it; the write checks the right itself (TC-PIR-184)": the starting matrix; an access.json of permissions 9 gives it to the Tool Owner, Admin, Scrum Master and People Manager, not to the Product Owner and Team Member; Not set stays after a save; fail closed; the six reasons of the save; the save function refuses without the right and in View as before anything is written, writes once with its commit message, and keeps a newer arrangement saved by someone else); `pi-meeting.test.mjs` ("PIR-40, PIR-47: who sees Conduct PI Meeting … (TC-PIR-42)"); `access.test.mjs` ("access file: round trip …": an older file's Scrum Master gets it).
+
+**TC-PIR-185 Review shows only what the person may see** — Req PIR-181, PIR-185 — L1 `pi-meeting-arrange.test.mjs` ("PIR-181: Review shows what the person may see — a Team Member their Features, a Product Owner their Epics’ Features, the full scope everything; the overview slides only for the full scope (TC-PIR-185)": full scope for `pireview.conduct` and `pireview.post`, not for `pireview.setup` alone; a Team Member's and a Product Owner's Features; by name only when an e-mail is unknown; the scoped deck: the Title, the person's section and Features not reviewed, nobody else's Feature; the conductor's hidden slide stays hidden).
+
+**TC-PIR-186 The HTML file and the .pptx follow the arrangement** — Req PIR-185, PIR-188, PIR-47, PIR-112, PIR-171 — L1 `pi-meeting-arrange.test.mjs` ("PIR-185, PIR-188: the HTML file and the .pptx follow this PI’s arrangement and hidden slides (TC-PIR-186)": the slides of the HTML file and the .pptx plan in the arranged order, the hidden section and Feature slide in neither, the same identities in both; in the team template's look the person dividers and Feature slides as template pages in the same order, the closing slide last).
+
+**TC-PIR-187 The Scrum Master arranges the meeting in the output; a Team Member reviews their own slides** — Req PIR-180, PIR-181, PIR-183, PIR-185, PIR-186, PIR-187, PIR-188, PIR-189 — **UAT** — E2E `pi-meeting-arrange.e2e.mjs` ("TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a section moved, a section and a slide hidden, saved to Git) and downloads it in that order; a Team Member reviews only their own slides"): against a mocked GitHub and a fake dev.azure.com, the Scrum Master on PI Review chooses **Open PI Meeting**: the meeting on screen in **Review** (no Arrange slides), the whole deck, people in name order; **Conduct**: Rita Gomez's section moved above Ken Ito's, the Summary hidden, the slide of Feature 201 hidden with the keyboard (Enter); **Save arrangement to Git** writes `pi-review/meetings/PI-2026.4/arrangement.json` (the PI, the hidden entries, the order, no e-mail) and the panel names who saved it; **Download HTML** gives the file in that order without the Summary and the hidden slide; **Conduct PI Meeting** from the page follows it too; the Team Member sees no Conduct PI Meeting, Conduct disabled with the reason, and in Review only his section, his Feature and Features not reviewed — no overview slide, nobody else's Feature; no console error. Steps for UAT: two people on two browsers — the Scrum Master arranges and saves, the Team Member opens the meeting and sees the arrangement on his own slides.
+
+**TC-PIR-188 The slide on screen takes the file's page rules, not the app's** — Req PIR-189 — L1 `pi-meeting-deck-text.test.mjs` ("PIR-189, KB-173: the slide shown in the app takes the file’s page rules (font, text colour, light colour scheme) on its stage, and nothing inherited from the app (TC-PIR-188)": the stage first drops what it inherits (all: initial); the file's html{…} and body{…} after a line break become the stage's rules; no page rule left that matches nothing in the shadow root).
+
+**TC-PIR-189 Template text readable on what it is drawn on** — Req PIR-168, PIR-171 — L1 `pi-meeting-deck-text.test.mjs` ("PIR-168, KB-174: template text is readable on what it is drawn on — a navy shape beneath a box without fill, a navy table cell, its own colour unless it vanishes there (TC-PIR-189)": a gradient's surface is its average, a picture's unknown; with a synthetic template of navy rectangles, a navy box, a text box without fill on a navy rectangle and a navy table, the text there is the theme's light colour; white text written on the light Learnings box turns dark); ("PIR-168, PM-45: inherited text needs WCAG AA — 4.5:1, 3:1 for large text (TC-PIR-189)"); ("PIR-168, UX-01: inherited white title text on the layout’s navy band stays white — checked against the band beneath it, not the slide’s light background (TC-PIR-189)"); ("PIR-168, CR-02: a colour map that points the text at a theme slot the theme does not have is drawn with the usual mapping, not refused with an error (TC-PIR-189)": the master's map tx1 / bg1 to slots the theme lacks — the deck is built, the text readable); ("PIR-171: template slides with fixed text only (no placeholder) show that text in the HTML file — the slides shown in the app are those of the file (TC-PIR-189)": slides 1–3 without any placeholder — the Title, the divider and the Feature slide keep their fixed text); `pi-meeting-html-template.test.mjs` (TC-PIR-170: a readable colour written on the text kept, an unreadable one replaced).
+
+**TC-PIR-190 Open PI Meeting with the team template shows every slide's text** — Req PIR-189, PIR-168, PIR-172, PIR-186 — E2E `pi-meeting-deck-text.e2e.mjs` ("TC-PIR-190: Open PI Meeting with the team template in Storage shows the text of every slide — template slides on navy fills and in a table, and the deck's own slides — readable (light mode)" and the same "(dark mode)"): with a synthetic template (navy fills, theme colours, a navy table) in the mocked Storage, the Scrum Master opens the meeting on PI Review in the light and in the dark colour scheme; every slide on screen has visible text, each text run reads at WCAG AA on what is painted behind it (4.5:1, 3:1 for large text; the topmost element with a background under it), the Feature slide shows its title, Learnings, Struggles and the template's fixed text (Status board, Next steps, Owner, Due), the Title its fixed subtitle; **Download HTML** in Conduct holds the same text; no console error. Browser check (KB-177): a slide build that fails shows the error with what to do in place of "Building the slides…".
+
+**TC-PIR-191 My PI Review: the meeting in Review only, with its text** — Req PIR-186, PIR-181 — E2E `pi-meeting-deck-text.e2e.mjs` ("TC-PIR-191: Open PI Meeting on My PI Review shows the template slides with their text, and its mode bar offers Review only (no Conduct to choose)"): the mode bar has no Conduct, the Review line names the person's slides (the overview slides for people with the conduct right — by default People Manager too — or the post right, KB-178) and, for the Scrum Master, says the meeting is arranged and downloaded on PI Review; every slide's text visible and readable; no console error.
 
 **TC-CON-71 "PI Review: set up the review form"** — Req CON-114, PIR-31, CON-94, CON-101 — L1 `pi-review-setup.test.mjs` ("CON-114, PIR-31: who may change the form setup, and why not (TC-CON-71)": Scrum Master and Tool Owner in the starting matrix, not Admin; permissions 8; an older file gets it as the starting matrix does; Not set stays after saving; none without a roles file); `access.test.mjs` (an older file's Scrum Master gets it).
 
@@ -2980,7 +3038,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | BKL-33 | TC-BKL-22 |
 | BKL-34 | TC-BKL-23 |
 | BKL-35 | TC-BKL-24 |
-| BKL-36 | TC-BKL-25 |
+| BKL-36 | TC-BKL-25, TC-BKL-43, TC-CON-105 |
 | BKL-37 | TC-BKL-26 |
 | BKL-38 | TC-BKL-27 |
 | BKL-39 | TC-BKL-28, TC-PIR-18 |
@@ -2998,6 +3056,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | BKL-51 | TC-BKL-40 |
 | BKL-52 | TC-BKL-41 |
 | BKL-53 | TC-BKL-42 |
+| BKL-54 | TC-BKL-43 |
 | QV-01, QV-02 | TC-QV-01 |
 | QV-03, QV-05 | TC-QV-02 |
 | QV-04 | TC-FET-07 |
@@ -3026,7 +3085,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | QV-43 | TC-QV-25 |
 | QV-44 | TC-QV-25 |
 | QV-45 | TC-QV-25 |
-| QV-46 | TC-QV-26 |
+| QV-46 | TC-QV-26, TC-QV-54 |
 | QV-47 | TC-QV-27 |
 | QV-48 | TC-QV-28, TC-CON-74 |
 | QV-49 | TC-QV-30 |
@@ -3040,7 +3099,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | QV-57 | TC-QV-38 |
 | QV-58 | TC-QV-39 |
 | QV-59 | TC-QV-40 |
-| QV-60 | TC-QV-41 |
+| QV-60 | TC-QV-41, TC-QV-53 |
 | QV-61 | TC-QV-42 |
 | QV-62 | TC-QV-43 |
 | QV-63 | TC-QV-44 |
@@ -3110,7 +3169,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | GIT-03, GIT-04, GIT-08 | TC-GIT-02, TC-GIT-05 |
 | GIT-02…04, GIT-06, GIT-08, GIT-12 | TC-GIT-02 |
 | GIT-13 | TC-GIT-06, TC-GIT-17 |
-| GIT-14 | TC-GIT-07 |
+| GIT-14 | TC-GIT-07, TC-GIT-38 |
 | GIT-15 | TC-GIT-08, TC-OND-02 |
 | GIT-16 | TC-GIT-09 |
 | GIT-17, HIS-04, MYD-09, KPT-03, CON-88, PCK-08 | TC-GIT-10 |
@@ -3278,7 +3337,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | HIS-15 | TC-HIS-10 |
 | HIS-16 | TC-HIS-11 |
 | ACT-01 | TC-ACT-01 |
-| ACT-02 | TC-ACT-01, TC-ACT-09 |
+| ACT-02 | TC-ACT-01, TC-ACT-09, TC-ACT-24 |
 | ACT-03 | TC-ACT-02 |
 | ACT-04 | TC-ACT-03, TC-ACT-09 |
 | ACT-05 | TC-ACT-02, TC-ACT-06, TC-ACT-09 |
@@ -3305,6 +3364,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | ACT-26 | TC-ACT-20, TC-ACT-22 |
 | ACT-27 | TC-ACT-21 |
 | ACT-28 | TC-ACT-23 |
+| ACT-29 | TC-ACT-24 |
 | OVW-01 | TC-OVW-01, TC-OVW-02, TC-OVW-03 |
 | OVW-02 | TC-OVW-02 |
 | OVW-03 | TC-OVW-01 |
@@ -3486,9 +3546,10 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | STR-02 | TC-STR-01, TC-STR-05, TC-STR-06 |
 | STR-03 | TC-STR-04, TC-STR-05, TC-STR-06 |
 | STR-04 | TC-STR-04 |
-| STR-05 | TC-STR-02 |
+| STR-05 | TC-STR-02, TC-STR-08, TC-STR-09 |
 | STR-06 | TC-STR-03 |
-| STR-07 | TC-STR-07 |
+| STR-07 | TC-STR-07, TC-STR-10 |
+| STR-08 | TC-STR-08 |
 | CON-106 | TC-PGB-06 |
 | CON-107 | TC-DSH-13 |
 | CON-108 | TC-CON-67 |
@@ -3701,14 +3762,14 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-37 | TC-PIR-38, TC-PIR-39, TC-PIR-80, TC-PIR-84 |
 | PIR-38 | TC-PIR-40 |
 | PIR-39 | TC-PIR-41 |
-| PIR-40 | TC-PIR-42, TC-PIR-46, TC-PIR-47 |
+| PIR-40 | TC-PIR-42, TC-PIR-46, TC-PIR-47, TC-PIR-184 |
 | PIR-41 | TC-PIR-43, TC-PIR-46, TC-PIR-111, TC-PIR-168 |
 | PIR-42 | TC-PIR-42, TC-PIR-46, TC-PIR-50 |
 | PIR-43 | TC-PIR-44 |
 | PIR-44 | TC-PIR-43, TC-PIR-46 |
 | PIR-45 | TC-PIR-42, TC-PIR-43, TC-PIR-64 |
 | PIR-46 | TC-PIR-46, TC-PIR-64 |
-| PIR-47 | TC-PIR-45, TC-PIR-46, TC-PIR-47 |
+| PIR-47 | TC-PIR-45, TC-PIR-46, TC-PIR-47, TC-PIR-186 |
 | PIR-48 | TC-PIR-48, TC-PIR-51 |
 | PIR-49 | TC-PIR-27, TC-PIR-49, TC-PIR-50, TC-PIR-51 |
 | PIR-50 | TC-PIR-50, TC-PIR-51 |
@@ -3762,8 +3823,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-102 | TC-PIR-104, TC-PIR-108 |
 | PIR-103 | TC-PIR-105, TC-PIR-106, TC-PIR-108 |
 | PIR-104 | TC-PIR-109, TC-PIR-113, TC-PIR-114 |
-| PIR-105 | TC-PIR-64, TC-PIR-110, TC-PIR-114 |
-| PIR-106 | TC-PIR-111, TC-PIR-114, TC-PIR-165, TC-PIR-168 |
+| PIR-105 | TC-PIR-64, TC-PIR-110, TC-PIR-114, TC-PIR-172 |
+| PIR-106 | TC-PIR-111, TC-PIR-114, TC-PIR-165, TC-PIR-168, TC-PIR-181 |
 | PIR-107 | TC-PIR-111, TC-PIR-114, TC-PIR-168 |
 | PIR-108 | TC-PIR-112, TC-PIR-114 |
 | PIR-109 | TC-PIR-112, TC-PIR-114 |
@@ -3775,13 +3836,13 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-134 | TC-PIR-144, TC-PIR-38, TC-PIR-145 |
 | PIR-110 | TC-PIR-115, TC-PIR-119 |
 | PIR-111 | TC-PIR-116, TC-PIR-119, TC-PIR-160, TC-PIR-163 |
-| PIR-112 | TC-PIR-117, TC-PIR-119, TC-PIR-163, TC-PIR-168 |
-| PIR-113 | TC-PIR-116, TC-PIR-117, TC-PIR-119 |
+| PIR-112 | TC-PIR-117, TC-PIR-119, TC-PIR-163, TC-PIR-168, TC-PIR-171, TC-PIR-175, TC-PIR-184, TC-PIR-186 |
+| PIR-113 | TC-PIR-116, TC-PIR-117, TC-PIR-119, TC-PIR-170, TC-PIR-171 |
 | PIR-114 | TC-PIR-118, TC-PIR-119 |
-| PIR-115 | TC-PIR-117, TC-PIR-119 |
+| PIR-115 | TC-PIR-117, TC-PIR-119, TC-PIR-172 |
 | PIR-116 | TC-PIR-118, TC-PIR-119 |
-| PIR-117 | TC-PIR-116, TC-PIR-117, TC-PIR-118, TC-PIR-119 |
-| PIR-118 | TC-PIR-118, TC-PIR-119, TC-PIR-163 |
+| PIR-117 | TC-PIR-116, TC-PIR-117, TC-PIR-118, TC-PIR-119, TC-PIR-170 |
+| PIR-118 | TC-PIR-118, TC-PIR-119, TC-PIR-163, TC-PIR-173, TC-PIR-175 |
 | PIR-150 | TC-PIR-150, TC-PIR-151, TC-PIR-156, TC-PIR-159 |
 | PIR-151 | TC-PIR-154, TC-PIR-159 |
 | PIR-152 | TC-PIR-155, TC-PIR-159 |
@@ -3791,14 +3852,31 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PIR-156 | TC-PIR-157 |
 | PIR-157 | TC-PIR-155, TC-PIR-158, TC-PIR-159 |
 | PIR-158 | TC-PIR-161, TC-PIR-162, TC-PIR-167, TC-PIR-168 |
-| PIR-159 | TC-PIR-162, TC-PIR-163, TC-PIR-167 |
-| PIR-160 | TC-PIR-163, TC-PIR-167 |
+| PIR-159 | TC-PIR-162, TC-PIR-163, TC-PIR-167, TC-PIR-171, TC-PIR-175 |
+| PIR-160 | TC-PIR-163, TC-PIR-167, TC-PIR-171, TC-PIR-175 |
 | PIR-161 | TC-PIR-164, TC-PIR-167 |
 | PIR-162 | TC-PIR-165, TC-PIR-167 |
 | PIR-163 | TC-PIR-165, TC-PIR-167 |
 | PIR-164 | TC-PIR-166 |
-| PIR-165 | TC-PIR-160, TC-PIR-163, TC-PIR-167 |
+| PIR-165 | TC-PIR-160, TC-PIR-163, TC-PIR-167, TC-PIR-171, TC-PIR-175 |
 | PIR-166 | TC-PIR-168, TC-PIR-46, TC-PIR-61 |
+| PIR-167 | TC-PIR-169, TC-PIR-175 |
+| PIR-168 | TC-PIR-170, TC-PIR-175, TC-PIR-189, TC-PIR-190 |
+| PIR-169 | TC-PIR-172, TC-PIR-175 |
+| PIR-170 | TC-PIR-173, TC-PIR-174 |
+| PIR-171 | TC-PIR-171, TC-PIR-175, TC-PIR-186, TC-PIR-189 |
+| PIR-172 | TC-PIR-173, TC-PIR-175 |
+| PIR-173 | TC-PIR-173, TC-PIR-174 |
+| PIR-180 | TC-PIR-184, TC-PIR-187 |
+| PIR-181 | TC-PIR-185, TC-PIR-187, TC-PIR-191 |
+| PIR-182 | TC-PIR-180 |
+| PIR-183 | TC-PIR-181, TC-PIR-183, TC-PIR-187 |
+| PIR-184 | TC-PIR-182 |
+| PIR-185 | TC-PIR-181, TC-PIR-185, TC-PIR-186, TC-PIR-187 |
+| PIR-186 | TC-PIR-181, TC-PIR-187, TC-PIR-191 |
+| PIR-187 | TC-PIR-183, TC-PIR-184, TC-PIR-187 |
+| PIR-188 | TC-PIR-186, TC-PIR-187 |
+| PIR-189 | TC-PIR-187, TC-PIR-188, TC-PIR-190 |
 | CON-115 | TC-LST-07, TC-LST-10 |
 | CON-116 | TC-CON-72 |
 | CON-117 | TC-CON-73 |
@@ -3818,6 +3896,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | CON-140 | TC-CON-102 |
 | CON-141 | TC-CON-100, TC-CON-103 |
 | CON-142 | TC-CON-101 |
+| CON-143 | TC-CON-104 |
+| CON-144 | TC-CON-105 |
 | GIT-29 | TC-GIT-24 |
 | GIT-30 | TC-GIT-25, TC-CON-79 |
 | GIT-31 | TC-GIT-26 |
@@ -3886,12 +3966,12 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51 |
 | UC-05 | TC-MON-07, TC-FET-11 |
 | UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32 |
-| UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35 |
-| UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…07, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19 |, TC-UI-20…25, TC-CON-72, TC-CON-74 |
+| UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43 |
+| UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19 |, TC-UI-20…25, TC-CON-72, TC-CON-74 |
 | UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19 |
 | UC-10 | TC-OV-11 (Months, Streams), TC-OV-13 |
 | UC-11 | TC-BAS-01…04 |
-| UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31 |
+| UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38 |
 | UC-13 | TC-SNP-01…03 |
 | UC-14 | TC-SET-01…07, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17 |, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20, TC-SET-21…24, TC-SET-26 |
 | UC-15 | TC-STO-01…04, TC-SNP-04 |
@@ -3900,14 +3980,14 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-18 | TC-SMP-01, TC-ATM-06, TC-GIT-04, TC-SMP-02 |
 | UC-19 | TC-INS-04, TC-CI-01, TC-CI-02, TC-CI-03, TC-CI-07, TC-CI-08, TC-DOC-03 |
 | UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05 |
-| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55 |
+| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-CON-105 |
 | UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95 |
 | UC-23 | *(Retired — QE Mapping removed, see TC-NAV-54)* TC-QEM-01…10 |
 | UC-24 | TC-PCK-01…10 |
 | UC-25 | TC-WSP-01…07 |
 | UC-26 | TC-MYD-01…05, TC-QV-31, TC-QV-47, TC-QV-48, TC-QV-32, TC-QV-33, TC-QV-34, TC-QV-35, TC-QV-36, TC-QV-37, TC-MYD-06, TC-UI-17, TC-MYD-07, TC-MYD-08, TC-MYD-09, TC-QV-49, TC-MYD-10, TC-MYD-11, TC-MYD-15, TC-CON-102 |
 | UC-27 | TC-HIS-01…11, TC-PIR-158 |
-| UC-28 | TC-ACT-01…12, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-ATM-21 |
+| UC-28 | TC-ACT-01…12, TC-ACT-24, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-ATM-21 |
 | UC-29 | TC-OVW-01…03 |
 | UC-30 | TC-CVA-01…03 |
 | UC-31 | TC-KPT-01…03 |
@@ -3919,7 +3999,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-37 | TC-OND-01…34, TC-OND-40…65, TC-OND-90…103, TC-OND-120…126, TC-OND-128, TC-OND-129, TC-OND-131…143, TC-CHT-01…42, TC-CHT-50…72, TC-UI-20, TC-UI-25 |
 | UC-38 | TC-PGB-01…23, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-DSH-01…23, TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-TVL-12, TC-TVL-23 |
 | UC-39 | TC-TVL-01…33 |
-| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…167, TC-EPS-10, TC-UI-27, TC-SET-21, TC-SET-24, TC-SET-25 |
+| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…191, TC-EPS-10, TC-UI-27, TC-SET-21, TC-SET-24, TC-SET-25 |
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
 
 ## 8. Result record

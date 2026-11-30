@@ -11,19 +11,21 @@ type CloseSelection = ReturnType<typeof closeSelection>
 import { FeatureEditor } from '../components/FeatureEditor'
 import { SearchSelect } from '../components/SearchSelect'
 import { EmptyState, Metric, Metrics, Modal, Page, WriteBlocked } from '../components/ui'
+import { DataTable, type DataColumn } from '../components/DataTable'
 import { useWriteBlock } from '../useCan'
 import { absenceRuleText, capacityParts, capacityText, personMonths, totals } from '../dashboard'
 import type { AzureWorkItem } from '../domain'
 import { setupHours, type FeatureSetups } from '../featureSetup'
 import { formatDate, formatHours, monthName } from '../format'
 import { endOfUtcDay, utcToday } from '../businessTime'
-import { absenceStoryType, assignablePeople, byFeatureNumber, isMine, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, type MonthTaskCandidate } from '../myWork'
+import { absenceStoryType, assignablePeople, byFeatureNumber, isMine, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, monthTaskLinks, type MonthTaskCandidate } from '../myWork'
 import { actualsLockDate, actualsLocked as isActualsLocked, planLockDate, planningLocked as isPlanningLocked } from '../planningLock'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
 import { useNow } from '../useNow'
 import type { PageProps } from './types'
 import { usePageSettingsGear } from '../usePageSettingsGear'
+import { useTimeWritingTitleCheck } from '../useTimeWritingTitleCheck'
 
 // Time Writing (ACT-02…ACT-07): one page for a person's month — this month's activities with their planned and actual
 // hours (the ones still to add ticked, like copying last month's), a new activity under a stream and Feature, and the
@@ -40,6 +42,8 @@ type Row = {
   candidate?: MonthTaskCandidate
   // The item the row's ID links to in Azure DevOps (its Feature, or a leave / training story).
   link?: AzureWorkItem
+  // ACT-29: the Task's parent User Story (the Feature shown is the one above it).
+  story?: AzureWorkItem
 }
 const hoursText = (value?: number) => value == null ? '' : String(value)
 const validHours = (text: string) => text.trim() === '' || (Number.isFinite(Number(text)) && Number(text) >= 0 && Number(text) <= 1000)
@@ -105,7 +109,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   const mine = my.known ? azure.items.filter((item) => item.workItemType === 'Task' && item.state.trim().toLowerCase() !== 'removed' && isMine(item, my.me) && timeWritingMonth(item.title) === month) : []
   // ACT-21: every list on the page in order of Feature number.
   const byFeature = byFeatureNumber<Row>(azure.items)
-  const existing: Row[] = mine.map((task): Row => { const feature = featureOf(task); return { key: `task:${task.id}`, title: feature?.title ?? task.title, stream: epicOf(task)?.title ?? 'No stream', kind: kindOf(task), task, link: feature ?? task } }).sort(byFeature)
+  // ACT-29: the Feature comes from the Task's parent chain through its User Story (shown in its own column).
+  const existing: Row[] = mine.map((task): Row => { const { feature, story } = monthTaskLinks(azure.items, task); return { key: `task:${task.id}`, title: feature?.title ?? task.title, stream: epicOf(task)?.title ?? 'No stream', kind: kindOf(task), task, link: feature ?? task, ...(story ? { story } : {}) } }).sort(byFeature)
   const work = my.known ? monthTaskCandidates(azure.items, my.me, label, absenceEpicId) : []
   const leave = my.known ? leaveTaskCandidates(azure.items, my.me, label, absenceEpicId) : []
   const toAdd: Row[] = [...work, ...leave].filter((row) => row.status === 'needs-task' || row.status === 'needs-story').map((row): Row => ({
@@ -160,6 +165,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   // Only the person's own Features (ACT-04): assigned to them, or holding a User Story or Task of theirs; typed text
   // narrows them by ID, title or Epic.
   const ownFeatureIds = new Set(my.known ? azure.items.flatMap((item) => isMine(item, my.me) ? [featureOf(item)?.id].filter((id): id is number => id != null) : []) : [])
+  // BKL-54: their Time Writing titles follow the Feature names, also after a rename in Azure DevOps (silently).
+  useTimeWritingTitleCheck(azure, ownFeatureIds, absenceEpicId)
   const features = azure.items.filter((item) => item.workItemType === 'Feature' && ownFeatureIds.has(item.id) && ['active', 'new'].includes(item.state.trim().toLowerCase()) && epicIds.has(epicOf(item)?.id ?? -1) && (!stream || epicOf(item)?.id === Number(stream))).sort((a, b) => a.title.localeCompare(b.title))
   const chosenFeature = azure.items.find((item) => item.workItemType === 'Feature' && item.id === Number(featureId) && ownFeatureIds.has(item.id))
   // My month Task already under the chosen Feature: its hours are shown and what is entered replaces them.
@@ -360,6 +367,25 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   // The Azure DevOps ID, opening the item in a new tab.
   const idLink = (item?: AzureWorkItem) => item && item.id > 0 ? <a className="act-id" href={item.url} target="_blank" rel="noreferrer" title={`Open #${item.id} in Azure DevOps`}>#{item.id}</a> : null
   const chosenEpic = epics.find((epic) => epic.id === Number(stream))
+  // Your activities (ACT-02, ACT-03): this month's Tasks, then the suggestions the person added (saved with Save).
+  const activityRows = [...existing, ...toAdd.filter((row) => row.kind === 'work' && isTicked(row))]
+  const hoursOf = (row: Row, field: keyof Hours) => { const text = valueOf(row, field).trim(); return text && Number.isFinite(Number(text)) ? Number(text) : null }
+  // ACT-29: a work item ID opening it in Azure DevOps, or "—" with why there is none.
+  const idCell = (item: AzureWorkItem | undefined, why: string) => item && item.id > 0 ? <a href={item.url} target="_blank" rel="noreferrer" title={`Open #${item.id} in Azure DevOps: ${item.title}`}>#{item.id}</a> : <span className="muted" title={why}>—</span>
+  const notYet = 'Not created yet: added when you save'
+  const activityColumns: DataColumn<Row>[] = [
+    { id: 'state', label: 'Added', fixed: true, sortable: false, export: false, heading: <span aria-hidden="true" />, render: (row) => row.task
+      ? closeMode && closable(row) ? <input type="checkbox" aria-label={`Close ${row.title}`} checked={closing[row.key] ?? false} disabled={saving} onChange={(event) => setClosing((current) => ({ ...current, [row.key]: event.target.checked }))} /> : <span className="act-done" title={closedTask(row) ? 'Closed' : 'Already added for this month'} aria-label={closedTask(row) ? 'Closed' : 'Added'}>✓</span>
+      : <input type="checkbox" aria-label={`Add ${row.title}`} checked={isTicked(row)} disabled={saving} onChange={(event) => setTicked((current) => ({ ...current, [row.key]: event.target.checked }))} /> },
+    { id: 'epic', label: 'Epic', className: 'act-stream', value: (row) => row.stream },
+    { id: 'activity', label: 'Activity', value: (row) => row.title, render: (row) => row.task
+      ? <><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row.kind)}<small><span className="act-stream-inline">{row.stream} · </span>{closedTask(row) ? 'Closed · read-only' : 'Added'}{adhocTask(row.task) ? ' · ad-hoc' : ''}</small></>
+      : <><strong>{idLink(row.link)}{row.title}</strong><small><span className="act-stream-inline">{row.stream} · </span>{row.candidate!.status === 'needs-story' ? 'New story and task' : 'New task'}{row.candidate!.shared ? ` · shared with ${row.candidate!.shared.owner}` : ''}</small></> },
+    { id: 'story', label: 'User Story ID', groupable: false, value: (row) => row.story?.id ?? null, render: (row) => idCell(row.story, row.task ? 'No parent User Story' : notYet) },
+    { id: 'task', label: 'Task ID', groupable: false, value: (row) => row.task?.id ?? null, render: (row) => idCell(row.task, notYet) },
+    { id: 'planned', label: 'Planned (h)', align: 'right', value: (row) => hoursOf(row, 'planned'), render: (row) => hourInput(row, 'planned', row.task ? planLocked || adhocTask(row.task) || closedTask(row) : planLocked || !isTicked(row)) },
+    { id: 'actual', label: 'Actual (h)', align: 'right', value: (row) => hoursOf(row, 'actual'), render: (row) => hourInput(row, 'actual', row.task ? actualLocked || closedTask(row) : actualLocked || !isTicked(row)) },
+  ]
 
   return <Page className="activities-page" actions={!my.known ? settingsGear ?? undefined : undefined}>
     {!self && my.known && <div className="act-message act-info" role="status">Showing {my.me.name}'s activities. {assignee ? `What you save here is written for ${my.me.name} (assigned to them).` : 'Saving is not available for another person here.'} Choose “Me” to go back.</div>}
@@ -400,25 +426,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
             : <button type="button" className="act-primary act-save-top" disabled={!pendingCount || saving || Boolean(saveWhy)} title={saveWhy || undefined} onClick={saveAll}>{saving ? 'Saving…' : pendingCount ? `Save ${pendingCount} activit${pendingCount === 1 ? 'y' : 'ies'}` : 'Nothing to save'}</button>}
           <WriteBlocked reason={write.note('azure.write', 'work.hours', 'work.state')} /></div>
         <p className="act-sub">Record your activities for {label}: your tasks with their hours. Add one from the suggestions (they appear here until you save) or with ＋ Add a new activity; enter or change hours and save once.</p>
-        <table className="act-table">
-          <thead><tr><th aria-label="Add" /><th className="act-stream">Epic</th><th>Activity</th><th>Planned</th><th>Actual</th></tr></thead>
-          <tbody>
-            {existing.map((row) => <tr key={row.key}>
-              <td>{closeMode && closable(row) ? <input type="checkbox" aria-label={`Close ${row.title}`} checked={closing[row.key] ?? false} disabled={saving} onChange={(event) => setClosing((current) => ({ ...current, [row.key]: event.target.checked }))} /> : <span className="act-done" title={closedTask(row) ? 'Closed' : 'Already added for this month'} aria-label={closedTask(row) ? 'Closed' : 'Added'}>✓</span>}</td>
-              <td className="act-stream">{row.stream}</td>
-              <td><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row.kind)}<small><span className="act-stream-inline">{row.stream} · </span>{closedTask(row) ? 'Closed · read-only' : 'Added'}{adhocTask(row.task!) ? ' · ad-hoc' : ''}</small></td>
-              <td>{hourInput(row, 'planned', planLocked || adhocTask(row.task!) || closedTask(row))}</td>
-              <td>{hourInput(row, 'actual', actualLocked || closedTask(row))}</td>
-            </tr>)}
-            {toAdd.filter((row) => row.kind === 'work' && isTicked(row)).map((row) => <tr key={row.key}>
-              <td><input type="checkbox" aria-label={`Add ${row.title}`} checked={isTicked(row)} disabled={saving} onChange={(event) => setTicked((current) => ({ ...current, [row.key]: event.target.checked }))} /></td>
-              <td className="act-stream">{row.stream}</td>
-              <td><strong>{idLink(row.link)}{row.title}</strong><small><span className="act-stream-inline">{row.stream} · </span>{row.candidate!.status === 'needs-story' ? 'New story and task' : 'New task'}{row.candidate!.shared ? ` · shared with ${row.candidate!.shared.owner}` : ''}</small></td>
-              <td>{hourInput(row, 'planned', planLocked || !isTicked(row))}</td>
-              <td>{hourInput(row, 'actual', actualLocked || !isTicked(row))}</td>
-            </tr>)}
-          </tbody>
-        </table>
+        {/* ACT-29: the shared table, so the User Story ID and Task ID columns can be hidden with Columns (kept per person) and exported. */}
+        <DataTable id="time-writing-activities" className="act-table" columns={activityColumns} rows={activityRows} rowKey={(row) => row.key} exportName={`Time Writing ${label}`} />
         {!existing.length && !toAdd.some((row) => row.kind === 'work' && isTicked(row)) && <p className="act-sub">No {label} tasks yet. Add one from the suggestions or with Add a new activity.</p>}
         {conflicts.length > 0 && <p className="act-sub">{conflicts.length} Feature{conflicts.length === 1 ? ' has' : 's have'} more than one possible story: <button type="button" className="act-link" onClick={() => onOpen('bulk')}>choose in Sprint check</button>.</p>}
         {leaveRows.length > 0 && <details className="act-leave">

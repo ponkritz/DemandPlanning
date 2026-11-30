@@ -219,3 +219,18 @@ test('AR-008: the planning data file above 1 MB is read too (TC-GIT-37)', async 
   assert.ok(read.sha && read.data, 'read raw by its version id when the JSON form has no content')
   assert.deepEqual(read.data.resourceProfiles, planningData(state).resourceProfiles)
 })
+
+// SE-10: settings removed for everyone are not kept here and written back.
+test('GIT-14: loading a planning file without release-source settings clears this browser’s, so a later save does not bring them back (TC-GIT-38)', async () => {
+  const { applyPlanningData } = await import('../src/gitStorage.ts')
+  const here = { ...state, capacitySettings: { hoursPerDay: 7 }, tableDefaults: { density: 'compact' }, releaseSourceSettings: { matchThreshold: 70, featureEpics: { DP: [12] } } }
+  const file = parsePlanning(serializePlanning(planningData({ ...state, releaseSourceSettings: {} })))
+  assert.equal('releaseSourceSettings' in file, false, 'every stream setting cleared: the key is left out of the file (format unchanged)')
+  const loaded = applyPlanningData({ ...here }, file)
+  assert.equal(loaded.releaseSourceSettings, undefined, 'the file has none: none here either')
+  assert.equal('releaseSourceSettings' in planningData(loaded), false, 'the next save writes none')
+  assert.deepEqual(loaded.capacitySettings, here.capacitySettings, 'an older file without capacity settings leaves this browser’s alone, as before')
+  assert.deepEqual(loaded.tableDefaults, here.tableDefaults, 'Table defaults too')
+  const shared = parsePlanning(serializePlanning(planningData({ ...state, releaseSourceSettings: { matchThreshold: 90 } })))
+  assert.deepEqual(applyPlanningData({ ...here }, shared).releaseSourceSettings, { matchThreshold: 90 }, 'the file’s settings replace this browser’s')
+})

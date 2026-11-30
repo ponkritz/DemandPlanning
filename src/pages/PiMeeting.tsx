@@ -2,6 +2,7 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { EmptyState, Notice, TablePanel, WriteBlocked } from '../components/ui'
 import { meetingBuiltOf } from '../piMeeting'
 import type { MeetingGit, PiMeeting } from '../usePiMeeting'
+import { MeetingDeck } from '../components/PiMeetingDeck'
 
 // PIR-40, PIR-47 The parts of Conduct PI Meeting on PI Review: the page action and the PI Review Meetings panel. The
 // logic: src/usePiMeeting.ts.
@@ -12,6 +13,14 @@ const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 export function MeetingButton({ meeting }: { meeting: PiMeeting }) {
   if (!meeting.shown) return null
   return <><button type="button" className="primary" disabled={Boolean(meeting.why)} title={meeting.why || 'Build the PI Review Meeting presentation of this PI: one HTML file, downloaded and kept in Git.'} onClick={meeting.build}>Conduct PI Meeting</button><button type="button" className="ghost" disabled={Boolean(meeting.why)} title={meeting.why || 'Build the PI Review Meeting of this PI as a PowerPoint deck (.pptx) in the team template, and download it.'} onClick={meeting.buildPptx}>Download .pptx</button>{meeting.why && !meeting.building && meeting.why !== 'Choose a PI first.' && <WriteBlocked reason={meeting.why} />}</>
+}
+
+// PIR-180, PIR-181: Open PI Meeting — the meeting on screen for everyone who sees the page (Review: their slides, look
+// only; Conduct for the holders of "PI Review Meeting: conduct"), disabled with the reason next to it.
+// reviewOnly (KB-175): My PI Review — the meeting in Review only (Conduct is on PI Review).
+export function MeetingOpenButton({ meeting, reviewOnly = false }: { meeting: PiMeeting; reviewOnly?: boolean }) {
+  const why = meeting.reviewWhy
+  return <><button type="button" className="ghost" disabled={Boolean(why)} title={why || (meeting.scope.full ? 'Show the PI Review Meeting of this PI on screen: Review (look only) or Conduct (arrange and hide slides).' : 'Show your slides of the PI Review Meeting of this PI on screen (look only).')} onClick={meeting.openDeck}>Open PI Meeting</button>{why && !meeting.building && why !== 'Choose a PI first.' && !meeting.shown && <WriteBlocked reason={why} />}{meeting.deck && <MeetingDeck key={meeting.deck.at.getTime()} meeting={meeting} reviewOnly={reviewOnly} />}</>
 }
 
 // PIR-47: the PI's saved meetings (Git), newest first, with Open and Download.

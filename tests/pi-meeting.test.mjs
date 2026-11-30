@@ -178,8 +178,10 @@ test('PIR-47: the file path in the Git data repository, and only such paths (TC-
 })
 
 test('PIR-40, PIR-47: who sees Conduct PI Meeting, and why the Git copy is not saved — the download never blocked (TC-PIR-42)', () => {
-  assert.equal(canConductMeeting((action) => action === 'pireview.post'), true)
-  assert.equal(canConductMeeting((action) => action === 'pireview.setup'), true)
+  // PIR-180 (changed 30 Nov 2026): the holders of “PI Review Meeting: conduct”; the PI Review leads and the form setup
+  // holders of an older access.json keep it (tests/pi-meeting-arrange.test.mjs).
+  assert.equal(canConductMeeting((action) => action === 'pireview.conduct'), true)
+  assert.equal(canConductMeeting((action) => action === 'pireview.post'), false)
   assert.equal(canConductMeeting(() => false), false)
   const ok = { viewingAs: '', rolesMissing: false, isSample: false, connected: true, readOnly: false }
   assert.equal(meetingSaveBlock(ok), '')

@@ -314,45 +314,124 @@ export async function ensureMonthTask(config: AzureConfig, pat: string, featureI
   return { status: 'created', task, story, storyCreated, storyAssigned }
 }
 
-// BKL-36: a Feature renamed after its Time Writing story and month Tasks were made leaves them with the old name. A story
-// "<Old> - Time Writing" whose month Tasks are all exactly "<Month YYYY> | <Old>" (at least one) was made from the
-// Feature's former title, so it becomes "<New> - Time Writing" and its Tasks "<Month YYYY> | <New>" — everyone's.
-// Anything else is left alone: a story with no month Task, Tasks with another name after the month (leave kinds such as
-// "Ana Costa - PTO", holidays), stories people titled themselves, Tasks directly under the Feature.
+// BKL-36 (changed 30 Nov 2026): a Feature renamed after its Time Writing story and month Tasks were made leaves them with
+// the old name. A Time Writing story "<Old><separator>Time Writing" — any separator a person types (" - ", " | ", " _ ",
+// "-", " – ", …), any casing of "Time Writing" (the glossary: space, _ or - between the words) — becomes
+// "<New><the same separator><the same Time Writing>", and its month Tasks "<Month YYYY> | <Old>" become
+// "<Month YYYY> | <New>" — everyone's. Only when <Old> is proven to be the Feature's former name: its live month Tasks
+// are all "<Month YYYY> | <Old>" (at least one; Tasks already on the new name may be among them), or <Old> is one of
+// the Feature's earlier titles in its Azure DevOps history. Anything else is left alone: stories titled after something
+// else (leave kinds such as "Ana Costa | PTO", holidays, people's own titles), Tasks with another name after the month,
+// removed items, titles too long for Azure DevOps and Tasks directly under the Feature.
 const monthTaskTitle = /^([A-Z][a-z]+ \d{4}) \| (.+)$/
-const storySuffix = ' - Time Writing'
-export function staleTimeWritingTitles(featureTitle: string, stories: { story: Pick<AzureWorkItem, 'id' | 'title' | 'state'>; tasks: Pick<AzureWorkItem, 'id' | 'title' | 'state' | 'workItemType'>[] }[]) {
+const storyTitleParts = /^(.*?\S)(\s*[-–—|_:/·]+\s*|\s+)(time[\s_-]*writ(?:ing|ting))$/i
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
+// The parts of a Time Writing story title: the name before the separator, the separator and "Time Writing" as typed.
+export function timeWritingStoryParts(title: string) {
+  const match = storyTitleParts.exec(title.trim())
+  return match ? { name: match[1].trim(), separator: match[2], suffix: match[3] } : null
+}
+// The Feature's earlier titles from its updates (System.Title old and new values), the current title left out.
+export function formerTitlesFromUpdates(updates: readonly { fields?: Record<string, { oldValue?: unknown; newValue?: unknown }> }[], current: string) {
+  const titles = new Set<string>()
+  for (const update of updates) {
+    const title = update.fields?.['System.Title']
+    for (const value of [title?.oldValue, title?.newValue]) if (typeof value === 'string' && value.trim() && !sameName(value, current)) titles.add(value.trim())
+  }
+  return [...titles]
+}
+export type TitleStory = { story: Pick<AzureWorkItem, 'id' | 'title' | 'state'>; tasks: Pick<AzureWorkItem, 'id' | 'title' | 'state' | 'workItemType'>[] }
+// proven: the rules above prove the old name (renamed automatically, ticked in the Backlog health preview); a story
+// whose old name is not proven is listed unticked for a person to decide (CON-144), never renamed by itself.
+export type TimeWritingRename = { id: number; type: 'User Story' | 'Task'; storyId: number; from: string; title: string; proven: boolean; why: string }
+const live = (item: { state: string }) => item.state.trim().toLowerCase() !== 'removed'
+type MonthEntry = { task: TitleStory['tasks'][number]; month: string; name: string }
+function monthsOf(tasks: TitleStory['tasks']): MonthEntry[] {
+  const found: MonthEntry[] = []
+  for (const task of tasks) {
+    if (!live(task) || task.workItemType !== 'Task') continue
+    const match = monthTaskTitle.exec(task.title.trim())
+    if (match && timeWritingMonth(match[1])) found.push({ task, month: match[1], name: match[2] })
+  }
+  return found
+}
+export function timeWritingTitlePlan(featureTitle: string, stories: TitleStory[], formerTitles: readonly string[] = []): TimeWritingRename[] {
   const name = featureTitle.trim()
-  const live = (item: { state: string }) => item.state.trim().toLowerCase() !== 'removed'
-  const renames: { id: number; from: string; title: string }[] = []
-  if (!name || `${name}${storySuffix}`.length > 255) return renames
+  const renames: TimeWritingRename[] = []
+  if (!name) return renames
+  const former = (old: string) => formerTitles.some((title) => sameName(title, old))
+  const taskTitle = (entry: MonthEntry) => `${entry.month} | ${name}`
   for (const { story, tasks } of stories) {
-    const title = story.title.trim()
-    if (!live(story) || !title.endsWith(storySuffix)) continue
-    const old = title.slice(0, -storySuffix.length).trim()
-    if (!old || old === name) continue
-    const months = tasks.filter((task) => live(task) && task.workItemType === 'Task').map((task) => ({ task, match: monthTaskTitle.exec(task.title.trim()) })).filter((entry) => entry.match && timeWritingMonth(entry.match[1]))
-    if (!months.length || months.some((entry) => entry.match![2].trim() !== old)) continue
-    if (months.some((entry) => `${entry.match![1]} | ${name}`.length > 255)) continue
-    renames.push({ id: story.id, from: story.title, title: `${name}${storySuffix}` })
-    for (const { task, match } of months) renames.push({ id: task.id, from: task.title, title: `${match![1]} | ${name}` })
+    const parts = live(story) ? timeWritingStoryParts(story.title) : null
+    if (!parts) continue
+    const months = monthsOf(tasks)
+    const taskRename = (entry: MonthEntry, proven: boolean, why: string): TimeWritingRename => ({ id: entry.task.id, type: 'Task', storyId: story.id, from: entry.task.title, title: taskTitle(entry), proven, why })
+    if (sameName(parts.name, name)) {
+      // The story already has the Feature's name: only its month Tasks named after an earlier title of the Feature.
+      for (const entry of months) if (!sameName(entry.name, name) && former(entry.name) && taskTitle(entry).length <= 255) renames.push(taskRename(entry, true, 'Named after an earlier title of the Feature'))
+      continue
+    }
+    const old = parts.name
+    if (months.some((entry) => !sameName(entry.name, old) && !sameName(entry.name, name))) continue
+    const newTitle = `${name}${parts.separator}${parts.suffix}`
+    if (newTitle.length > 255 || months.some((entry) => taskTitle(entry).length > 255)) continue
+    const byTasks = months.some((entry) => sameName(entry.name, old))
+    const proven = byTasks || former(old)
+    const why = former(old) ? 'Named after an earlier title of the Feature' : byTasks ? 'Its month Tasks carry the same old name' : `“${old}” is not an earlier title of the Feature: rename only if it is`
+    renames.push({ id: story.id, type: 'User Story', storyId: story.id, from: story.title, title: newTitle, proven, why })
+    for (const entry of months) if (sameName(entry.name, old)) renames.push(taskRename(entry, proven, why))
   }
   return renames
 }
+// What the rules prove (the automatic rename of BKL-36 and BKL-54).
+export function staleTimeWritingTitles(featureTitle: string, stories: TitleStory[], formerTitles: readonly string[] = []) {
+  return timeWritingTitlePlan(featureTitle, stories, formerTitles).filter((entry) => entry.proven)
+}
+// Whether the history of the Feature's title is needed: a Time Writing story or a month Task under one carries another
+// name that the stories' own Tasks do not prove. Without a read, from the data at hand — it also picks the Features
+// worth checking at all (BKL-54, CON-144).
+export function timeWritingTitlesSuspect(featureTitle: string, stories: TitleStory[], provenOnly = false) {
+  const proven = new Set(staleTimeWritingTitles(featureTitle, stories).map((entry) => entry.id))
+  return stories.some(({ story, tasks }) => {
+    const parts = live(story) ? timeWritingStoryParts(story.title) : null
+    if (!parts) return false
+    if (!sameName(parts.name, featureTitle)) return !(provenOnly && proven.has(story.id))
+    return monthsOf(tasks).some((entry) => !sameName(entry.name, featureTitle) && !(provenOnly && proven.has(entry.task.id)))
+  })
+}
+
+// The Feature's earlier titles, read from its Azure DevOps updates (one read: the first 200 updates).
+export async function readFormerTitles(config: AzureConfig, pat: string, featureId: number, current: string, transport: AzureTransport = requestAzure) {
+  const page = await transport({ ...config, pat, operation: 'updates', workItemId: featureId }) as { value?: { fields?: Record<string, { oldValue?: unknown; newValue?: unknown }> }[] }
+  return formerTitlesFromUpdates(Array.isArray(page?.value) ? page.value : [], current)
+}
 
 // BKL-36: checks a Feature's Time Writing stories and month Tasks against its title now (re-read from Azure DevOps) and
-// renames the stale ones, each at the revision just read. Returns what was renamed; stops at the first failure.
+// renames the proven stale ones, each at the revision just read. The Feature's title history is read only when a name
+// is left that the stories' own Tasks do not prove. Returns what was renamed; stops at the first failure.
 export async function syncTimeWritingTitles(config: AzureConfig, pat: string, featureId: number, transport: AzureTransport = requestAzure) {
   const source = await transport({ ...config, pat, operation: 'items', ids: [featureId] }) as { value?: RawItem[] }
   const raw = source.value?.find((item) => item.id === featureId)
   if (!raw || raw.fields['System.WorkItemType'] !== 'Feature') return []
   const feature = mapAzureWorkItem(raw, config)
   const children = await directChildren(config, pat, feature.id, transport)
-  const stories = []
-  for (const story of children.filter((item) => item.workItemType === 'User Story' && item.title.trim().endsWith(storySuffix))) stories.push({ story, tasks: await directChildren(config, pat, story.id, transport) })
+  const stories: TitleStory[] = []
+  for (const story of children.filter((item) => item.workItemType === 'User Story' && live(item) && timeWritingStoryParts(item.title))) stories.push({ story, tasks: await directChildren(config, pat, story.id, transport) })
+  const former = timeWritingTitlesSuspect(feature.title, stories, true) ? await readFormerTitles(config, pat, feature.id, feature.title, transport) : []
   const renamed: AzureWorkItem[] = []
-  for (const rename of staleTimeWritingTitles(feature.title, stories)) renamed.push(await editAtCurrentRevision(config, pat, rename.id, { title: rename.title }, transport))
+  for (const rename of staleTimeWritingTitles(feature.title, stories, former)) renamed.push(await renameAtCurrentRevision(config, pat, rename.id, rename.from, rename.title, transport))
   return renamed
+}
+
+// A title change by the app itself, at the work item's current revision, only while the item still has the title the
+// change was planned from and is not removed (otherwise nothing is sent).
+export async function renameAtCurrentRevision(config: AzureConfig, pat: string, workItemId: number, from: string, title: string, transport: AzureTransport = requestAzure) {
+  const read = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }
+  const raw = read.value?.find((item) => item.id === workItemId)
+  if (!raw || typeof raw.rev !== 'number') throw new Error(`#${workItemId} could not be read to update it.`)
+  if (String(raw.fields['System.Title'] ?? '').trim() !== from.trim()) throw new Error(`#${workItemId} was renamed meanwhile; not changed.`)
+  if (!live({ state: String(raw.fields['System.State'] ?? '') })) throw new Error(`#${workItemId} is removed; not changed.`)
+  return editWorkItem(config, pat, workItemId, raw.rev, { title }, { planningLocked: () => false, actualsLocked: () => false }, transport)
 }
 
 // A change by the app itself (not a person's edit form), at the work item's current revision.

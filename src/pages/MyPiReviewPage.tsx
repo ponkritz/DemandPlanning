@@ -14,7 +14,12 @@ import { bulkActionsOf, bulkBlock, inBulkJob } from '../piReviewBulk'
 import { listJobs, subscribeJobs } from '../backgroundJobs'
 import type { PiFormSetup } from '../piReviewSetup'
 import { usePiChoice } from './usePiChoice'
-import { cutoffNote, reviewStartOf } from '../piReviewStart'
+import { cutoffNote, reviewStartOf, shownFrom } from '../piReviewStart'
+import { MeetingOpenButton } from './PiMeeting'
+import { usePiMeeting, type MeetingContext, type MeetingGit } from '../usePiMeeting'
+import { capacityContext } from '../capacity'
+import type { HistoryFile } from '../history'
+import type { PageProps } from './types'
 import { shownDateOf, type WorkItemComment } from '../azureDevOps'
 import type { AzureWorkItem } from '../domain'
 import type { AzureWorkspace } from '../useAzureWorkspace'
@@ -59,7 +64,8 @@ function statusOf(item: AzureWorkItem, name: string | undefined, period: ReviewP
 const statusLabel: Record<Status['state'], string> = { unread: 'Not read', loading: 'Reading…', error: 'Not read', none: 'Not reviewed', reviewed: 'Reviewed', other: 'Not reviewed' }
 const statusText = (status: Status) => status.state === 'other' && status.comment && status.count ? `${statusLabel.other} — ${otherPiHint(status.comment.date, status.count)}` : statusLabel[status.state]
 
-export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWork }) {
+// PIR-180, PIR-181: store, git and history — for Open PI Meeting (Review: my slides of the PI's meeting, in its arrangement).
+export function MyPiReviewPage({ azure, my, store, git, history }: { azure: AzureWorkspace; my: MyWork; store?: PageProps['store']; git?: MeetingGit; history?: HistoryFile | null }) {
   const { config, pat, items, isSample } = azure
   const poster = useReviewViewer()
   // PIR-19: my review is found by the headings of the form setup in use (and the built-in ones).
@@ -140,6 +146,14 @@ export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWor
   const convertMe = ownOptions.me
   const convertOf = (item: AzureWorkItem) => { const entry = discussionOf(item.key); return convertTargetOf(entry?.state === 'done' ? entry.comments : undefined, convertMe) }
 
+  // PIR-180, PIR-181: Open PI Meeting — Review of my own slides (the Features assigned to me and those of the Epics I am
+  // the Product Owner of), whatever my role, in this PI's arrangement; the whole deck and Conduct are on PI Review.
+  const absenceEpicId = store ? capacityContext(store.state).absenceEpicId : undefined
+  const meetingRows = useMemo(() => piFeatures(items, pi, { absenceEpicId }).map((item) => ({ item, epic: epicOf(items, item, byId) })), [items, pi, absenceEpicId, byId])
+  const myEmail = poster.email || (self.known ? self.me.email ?? '' : '')
+  const context: MeetingContext | undefined = store ? { items, iterations: iterations.list, capacity: capacityContext(store.state), absenceEpicId, withStories: false, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '' } : undefined
+  const meeting = usePiMeeting({ pi, rows: meetingRows, setup, start: reviewStartOf(setup), inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context, scope: { full: false, email: myEmail, name: self.known ? self.me.name ?? '' : '', epics: ownedEpics(epicFile, myEmail) }, lists: false })
+
   const columns: DataColumn<AzureWorkItem>[] = [
     { id: 'id', label: 'ID', value: (item) => item.id, align: 'right', render: (item) => item.url ? <a href={item.url} target="_blank" rel="noreferrer" title={`Open Feature #${item.id} in Azure DevOps`}>{item.id}</a> : item.id },
     { id: 'title', label: 'Title', value: (item) => item.title },
@@ -177,7 +191,7 @@ export function MyPiReviewPage({ azure, my }: { azure: AzureWorkspace; my: MyWor
     <WriteBlocked reason={personBlock} />
   </span>
   // PIR-30: ⚙ PI Review Setup in the page actions, when the page is in the viewer's menu (UI-STANDARDS §6).
-  return <Page intro="The Features assigned to you (a lead can choose another person) — or, as an Epic’s Product Owner, the Features of your Epics — in a PI and whether their PI review is written. Review… posts it as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place. Tick two or more Features and use Update review for … in the Actions heading to review them all in one table." actions={<PiSetupGear />}>
+  return <Page intro="The Features assigned to you (a lead can choose another person) — or, as an Epic’s Product Owner, the Features of your Epics — in a PI and whether their PI review is written. Review… posts it as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place. Tick two or more Features and use Update review for … in the Actions heading to review them all in one table." actions={<><MeetingOpenButton meeting={meeting} reviewOnly /><PiSetupGear /></>}>
     {notice && <Notice tone="warning">{notice}</Notice>}
     {!shownMe ? <EmptyState title="Who are you in Azure DevOps?" detail="Enter your work email on the Time Writing connection, or choose your name in My Tasks [Board]." />
       : <TablePanel title={asOwner ? who ? `Features of the Epics of ${who} (Product Owner)` : 'Features of my Epics (as Product Owner)' : who ? `Features of ${who}` : 'My Features'} info={`The Features of the chosen PI assigned to you — or, for a lead, to the person chosen (Assigned To, matched by work email where known) — not Removed, not under the absence Epic. Their Discussions are read from Azure DevOps when the page opens and kept for this page load; the review column says whether that person wrote a review comment for the chosen PI, and when. A review counts for the chosen PI only when it is headed “Feature Review for” that PI (e.g. “Feature Review for PI 26.4” counts for PI 26.4, not for PI 26.5) — whatever its date. A review for another PI shows as Not reviewed with its date and PI; choosing another PI recomputes the column. ${reviewHeadingNote} ${cutoffNote(cutoff)}`}>

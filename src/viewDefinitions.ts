@@ -1,5 +1,6 @@
 import { forgetAzureConnectionProfile, listAzureConnectionProfiles, loadAzureConnectionProfile, loadServerPat, saveAzureConnectionProfile, saveServerPat, serverKey, viewsBaselineKey, type AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { dataSetOfProfile, streamOfProfile } from './streams.ts'
+import type { JobResult } from './backgroundJobs.ts'
 export { serverKey }
 
 export { clean as cleanView }
@@ -76,6 +77,26 @@ export function markPendingShare(ids: string[], pending: boolean, storage: Pick<
   const next = readPending(storage)
   for (const id of ids) { if (pending) next.add(id); else next.delete(id) }
   try { storage.setItem(pendingKey, JSON.stringify([...next])) } catch { /* compared again next time */ }
+}
+// CON-143 (SE-11): a Stream mapping change (Set up, Save and refresh data, Save stream mapping to Git) written to the
+// shared setup in Git right away; the result is the Background jobs entry the page records — wherever the change was
+// made, never a line in another panel. Kept here only (no Git storage, a read-only token, a failed write) is a failure:
+// the change waits here (markPendingShare) for the next "Save stream mapping to Git".
+export interface MappingGit { connected?: boolean; readOnly?: boolean; shareViews: (views: AzureConnectionProfileSummary[], commitMessage: string) => Promise<unknown> }
+export async function shareStreamMapping(name: string, id: string | undefined, git: MappingGit | undefined, list: () => AzureConnectionProfileSummary[] = listAzureConnectionProfiles, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Promise<JobResult> {
+  if (!git?.connected || git.readOnly) {
+    if (id) markPendingShare([id], true, storage)
+    return { failed: true, text: `“${name}” saved here only: ${!git?.connected ? 'connect Git storage' : 'your Git token is read-only'} to share the stream mapping with everyone.` }
+  }
+  try {
+    const views = list()
+    await git.shareViews(views, `Stream mapping: ${name}`)
+    markViewsSynced(views, storage); markPendingShare(views.map((profile) => profile.id), false, storage)
+    return { text: `“${name}” saved to the shared setup in Git; it applies to every user at their next start.` }
+  } catch (failure) {
+    if (id) markPendingShare([id], true, storage)
+    return { failed: true, text: `“${name}” saved here, but not to Git: ${failure instanceof Error ? failure.message : String(failure)}. Use “Save stream mapping to Git” to retry.` }
+  }
 }
 // The stream mapping (DP, CP, IOCC, Content, Tool Validations and DP's data sets) set by an admin in Git is enforced:
 // a user's own change to one of these connections is replaced by Git at the next sync. Time Writing stays personal.

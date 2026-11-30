@@ -390,3 +390,14 @@ export function selfOf(email: string, nameFromEmail: string | undefined, chosen:
   if (email) return { email, ...(nameFromEmail ? { name: nameFromEmail } : {}) }
   return chosen ? { name: chosen } : {}
 }
+
+// ACT-29: the IDs behind a Time Writing row, to check which Feature a Task is tagged to — the Task, its parent User
+// Story (none when the Task's parent is not a User Story) and the Feature above it, all by the parent links: the same
+// chain the row's Feature comes from, so the Feature shown always sits above the User Story shown.
+export function monthTaskLinks(items: AzureWorkItem[], task: AzureWorkItem | undefined): { task?: AzureWorkItem; story?: AzureWorkItem; feature?: AzureWorkItem } {
+  if (!task) return {}
+  const parent = task.parentId == null ? undefined : items.find((item) => item.id === task.parentId)
+  const story = parent?.workItemType === 'User Story' ? parent : undefined
+  const feature = featureOf(items, story ?? task)
+  return { task, ...(story ? { story } : {}), ...(feature ? { feature } : {}) }
+}

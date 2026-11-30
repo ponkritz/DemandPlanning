@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber } from '../src/myWork.ts'
+import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf } from '../src/myWork.ts'
 import { guardAzureWrites, ensureMonthTask, updateAzureWorkItem, workItemUpdatePatch, addChildWorkItem, requestAzure, createUserStory } from '../src/azureDevOps.ts'
 // CON-101: the write guard starts closed (as before the app loads the roles); these tests check the requests, so allow them.
 guardAzureWrites(() => true)
@@ -638,4 +638,26 @@ test('BKL-52: the web transport takes a Priority (1–4) on a new Feature only, 
   } finally { delete globalThis.window; globalThis.fetch = original }
   assert.equal(sent.length, 1, 'only the valid Feature create was sent')
   assert.deepEqual(sent[0].find((entry) => entry.path === '/fields/Microsoft.VSTS.Common.Priority'), { op: 'add', path: '/fields/Microsoft.VSTS.Common.Priority', value: 3 })
+})
+
+test('TC-ACT-24: a Time Writing row shows the Task ID and its parent User Story ID, the Feature shown is the one above that story (ACT-29)', () => {
+  const tree = [
+    item(1, 'Epic', 'DP'), item(10, 'Feature', 'DP | Core', { parentId: 1 }), item(20, 'Feature', 'DP | Other', { parentId: 1 }),
+    item(11, 'User Story', 'DP | Core - Time Writing', { parentId: 10, ...ana }),
+    // The story was moved under another Feature: its Task still names the first one in its title.
+    item(21, 'User Story', 'DP | Core - Time Writing', { parentId: 20, ...ana }),
+    item(12, 'Task', 'November 2026 | DP | Core', { parentId: 11, ...ana }), item(22, 'Task', 'November 2026 | DP | Core', { parentId: 21, ...ana }),
+    item(13, 'Task', 'November 2026 | DP | Core', { parentId: 10, ...ana }), item(14, 'Task', 'November 2026 | Lost', { parentId: 999, ...ana }),
+  ]
+  const byId = (id) => tree.find((entry) => entry.id === id)
+  const ids = (task) => { const links = monthTaskLinks(tree, task); return [links.task?.id, links.story?.id, links.feature?.id] }
+  assert.deepEqual(ids(byId(12)), [12, 11, 10])
+  // The Feature follows the parent links, not the Task's title: the User Story column shows why.
+  assert.deepEqual(ids(byId(22)), [22, 21, 20])
+  assert.equal(monthTaskLinks(tree, byId(22)).feature, featureOf(tree, byId(21)), 'the Feature shown sits above the User Story shown')
+  // A Task directly under a Feature has no parent User Story ("—"); one whose parent is not loaded has neither.
+  assert.deepEqual(ids(byId(13)), [13, undefined, 10])
+  assert.deepEqual(ids(byId(14)), [14, undefined, undefined])
+  // A suggestion not saved yet has no Task and no story.
+  assert.deepEqual(monthTaskLinks(tree, undefined), {})
 })

@@ -351,3 +351,23 @@ test('AR-006: an edited or cloned connection keeps its PAT only on the same serv
   assert.match(source, /const token = input\.pat\.trim\(\) \|\| \(serverPat \? '' : tokenOnServer\(existing, key\)\)/, 'saveConnection takes the old PAT only through tokenOnServer')
   assert.doesNotMatch(source, /existing\?\.token \?\? ''/, 'never the old connection\'s PAT as it is')
 })
+
+// SE-11: the result of a Stream mapping write is a Background jobs entry, whatever section the change was made in.
+test('CON-143: a Stream mapping write reports its result — saved to Git, kept here only, or not saved — as a Background jobs result (TC-CON-104)', async () => {
+  const { shareStreamMapping } = await import('../src/viewDefinitions.ts')
+  const storage = memory()
+  const views = [{ id: 'content', reason: 'Content', viewName: 'Content', role: 'release-source', url: 'https://ads.example/tfs/Coll/Vault' }]
+  const shared = []
+  const ok = await shareStreamMapping('Content', 'content', { connected: true, readOnly: false, shareViews: async (list, message) => { shared.push(message) } }, () => views, storage)
+  assert.deepEqual([ok.failed, ok.text, shared], [undefined, '“Content” saved to the shared setup in Git; it applies to every user at their next start.', ['Stream mapping: Content']])
+  const here = await shareStreamMapping('Content', 'content', undefined, () => views, storage)
+  assert.equal(here.failed, true, 'kept here only counts as failed')
+  assert.match(here.text, /saved here only: connect Git storage to share the stream mapping with everyone\./)
+  assert.match((await shareStreamMapping('Content', 'content', { connected: true, readOnly: true, shareViews: async () => {} }, () => views, storage)).text, /your Git token is read-only/)
+  const failed = await shareStreamMapping('Content', 'content', { connected: true, readOnly: false, shareViews: async () => { throw new Error('Conflict') } }, () => views, storage)
+  assert.deepEqual([failed.failed, failed.text], [true, '“Content” saved here, but not to Git: Conflict. Use “Save stream mapping to Git” to retry.'])
+  assert.deepEqual(JSON.parse(storage.getItem('demand-planning-views-pending-share-v1')), ['content'], 'kept here until it is saved')
+  const page = readFileSync(new URL('../src/components/AzureConnections.tsx', import.meta.url), 'utf8')
+  const start = page.indexOf('async function shareMapping(')
+  assert.match(page.slice(start, page.indexOf('\n  }\n', start)), /recordJob\(/, 'the page records the result in Background jobs, not in the Other views panel')
+})

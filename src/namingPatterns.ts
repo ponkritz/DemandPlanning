@@ -92,7 +92,7 @@ export function normalizeNamingPatterns(value: unknown): NamingPatterns | undefi
   const result: NamingPatterns = {}
   for (const [stream, list] of Object.entries(value as Record<string, unknown>).slice(0, 30)) {
     const name = stream.trim().slice(0, 60)
-    if (!name || !Array.isArray(list)) continue
+    if (!name || name === '__proto__' || !Array.isArray(list)) continue
     result[name] = list.slice(0, maxPatterns).flatMap((raw: unknown) => {
       const entry = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
       const pattern = typeof entry.pattern === 'string' ? entry.pattern.trim() : ''
@@ -102,4 +102,5 @@ export function normalizeNamingPatterns(value: unknown): NamingPatterns | undefi
   return Object.keys(result).length ? result : undefined
 }
 // The patterns of a stream: the saved ones, else the built-in ones of that stream, else none.
-export const patternsFor = (saved: NamingPatterns | undefined, stream: string) => saved?.[stream] ?? defaultNamingPatterns[stream] ?? []
+// SE-09: own entries only — a stream named like a property of every object ("constructor") has none.
+export const patternsFor = (saved: NamingPatterns | undefined, stream: string): NamingPattern[] => (saved && Object.hasOwn(saved, stream) ? saved[stream] : undefined) ?? (Object.hasOwn(defaultNamingPatterns, stream) ? defaultNamingPatterns[stream] : undefined) ?? []

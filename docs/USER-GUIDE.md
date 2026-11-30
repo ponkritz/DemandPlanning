@@ -839,6 +839,8 @@ Admins see a **Testing** group with pages that are being tried out:
 
 Each tab has its own **Columns**, sorting by a column heading, filters for State, Iteration Path and person, and **Export**. **Export all lists** writes all three into one file.
 
+**Fix Time Writing titles…** (top right; needs “Edit the fields of a work item”) finds Time Writing stories and month Tasks still named after an old Feature title — also for Features renamed directly in Azure DevOps — and lists them in a pop-up with Feature, ID, type and from → to. The ones the rules prove are ticked; a story named after something else is not. **Rename n items** renames the ticked ones in the background; Background jobs shows the result (BKL-36, CON-144).
+
 ### KPI tracker
 
 The **KPI tracker** (from the Team Insights tile on Home) shows the team's KPI workbook from SharePoint, read only. The desktop app reads it live; everyone else sees the copy kept in Git.

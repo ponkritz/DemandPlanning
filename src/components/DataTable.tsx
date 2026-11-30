@@ -45,6 +45,7 @@ export interface DataColumn<T> {
   // The first click sorts descending (newest / largest first), e.g. a date or a count.
   firstSortDesc?: boolean
   align?: 'left' | 'right' | 'center'
+  // On the column's cells and its heading (e.g. a column hidden on a phone).
   className?: string
   title?: (row: T) => string | undefined
   // Kept first and never hidden or moved (e.g. a selection tick box).
@@ -305,7 +306,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       {caption && <caption className="sr-only">{caption}</caption>}
       <thead><tr>{shownColumns.map((column) => {
         const active = sort?.id === column.id, canSort = column.sortable !== false && Boolean(column.value)
-        return <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', dragging && dragging !== column.id && !column.fixed ? 'drop-target' : ''].filter(Boolean).join(' ') || undefined} aria-sort={active ? (sort!.desc ? 'descending' : 'ascending') : canSort ? 'none' : undefined} {...dropProps(column)}>
+        return <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', dragging && dragging !== column.id && !column.fixed ? 'drop-target' : ''].filter(Boolean).join(' ') || undefined} aria-sort={active ? (sort!.desc ? 'descending' : 'ascending') : canSort ? 'none' : undefined} {...dropProps(column)}>
           {column.heading ? <>{column.heading}<span className="sr-only">{column.label}</span></> : canSort ? <button type="button" className="sort-button" title={defaults.reorder && !column.fixed ? 'Click to sort; drag onto another heading to move the column' : 'Click to sort'} {...dragProps(column)} onClick={() => toggleSort(column)}>{column.label}{active ? (sort!.desc ? ' ▾' : ' ▴') : ''}</button>
             : <span className="sort-button" title={defaults.reorder && !column.fixed ? 'Drag onto another heading to move the column' : undefined} {...dragProps(column)}>{column.label}</span>}
           {column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}

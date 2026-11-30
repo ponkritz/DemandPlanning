@@ -4,7 +4,7 @@ import { EmptyState, Modal, Notice, Panel, Pill, type Tone, Info, WriteBlocked }
 import { formatDateTime } from '../format'
 import { allStreams, dataSetOfProfile, dataSets, defaultMatchThreshold, namesStream, profileForDataSet, profileForStream, streamOfProfile, toolCategoryGuess, toolDocumentsSettingFor, toolQueries, toolRoleLabel, type ToolQueryRole } from '../streams'
 import { ToolQueriesPanel } from './ToolQueriesPanel'
-import { ruleOf } from '../customStreams'
+import { ruleOf, takenConnections } from '../customStreams'
 import { CustomStreamsPanel } from './CustomStreamsPanel'
 import { epicMatchStreams, normalizeReleaseSourceSettings, withToolValidationsSettings } from '../releaseSource'
 import { collectionUrlFrom, composeAzureUrl, forgetKnownServer, listKnownServers, loadServerPat, saveKnownServer, saveServerPat, serverKey, defaultShowInMenu, listAzureConnectionProfiles, loadAzureConnectionProfile, showsInMenu, splitAzureUrl, viewNameOf, splitCollectionUrl, tokenOnServer, type AzureConnectionProfileSummary, type AzureConnectionRole } from '../azureCredentials'
@@ -22,7 +22,8 @@ import { FeatureEpicsPanel } from './FeatureEpicsPanel'
 import { ReleaseCountsAdmin } from './ReleaseCounts'
 import { BulkEpicsPanel } from './BulkEpicsPanel'
 import { DpBulkDatesPanel } from './DpBulkDatesPanel'
-import { markPendingShare, markViewsSynced } from '../viewDefinitions'
+import { markViewsSynced, shareStreamMapping } from '../viewDefinitions'
+import { recordJob } from '../backgroundJobs'
 import { RemovedConnections } from './RemovedConnections'
 import { RemoveViewForEveryone } from './RemoveViewForEveryone'
 import { ViewActions } from './ViewActions'
@@ -136,11 +137,10 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   // Admins: every change to the stream mapping is written to the shared setup in Git right away (overwriting what Git
   // has), and Git's stream mapping is enforced on every other user at their next start. A change that cannot be saved
   // to Git is kept here until it is (Save stream mapping to Git), so the next sync does not undo it.
+  // CON-143 (SE-11): the result goes to Background jobs, so it is seen wherever the change was made.
   async function shareMapping(name: string, id?: string) {
     if (!canManageStreams || azure.isSample) return
-    if (!git?.connected || git.readOnly) { if (id) markPendingShare([id], true); setCleanup({ tone: 'warning', text: `“${name}” saved here only: ${!git?.connected ? 'connect Git storage' : 'your Git token is read-only'} to share the stream mapping with everyone.` }); return }
-    try { const list = listAzureConnectionProfiles(); await git.shareViews(list, `Stream mapping: ${name}`); markViewsSynced(list); markPendingShare(list.map((profile) => profile.id), false); setCleanup({ tone: 'success', text: `“${name}” saved to the shared setup in Git; it applies to every user at their next start.` }) }
-    catch (failure) { if (id) markPendingShare([id], true); setCleanup({ tone: 'warning', text: `“${name}” saved here, but not to Git: ${failure instanceof Error ? failure.message : String(failure)}. Use “Save stream mapping to Git” to retry.` }) }
+    recordJob(`stream-mapping:${id ?? 'all'}`, `Stream mapping · ${name}`, await shareStreamMapping(name, id, git))
   }
 
   // CON-120: an Other view added or changed here is saved to the person's own file in Git right away (other-views/<email>.json);
@@ -302,7 +302,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
         <div className="button-row"><button className="primary">Add server</button><button type="button" className="ghost" onClick={() => setNewServer(null)}>Cancel</button></div>
       </form></Modal>}
     </Panel>}
-    {show('mapping') && !stream && <CustomStreamsPanel git={git} canManageStreams={canManageStreams} isSample={azure.isSample} />}
+    {show('mapping') && !stream && <CustomStreamsPanel git={git} canManageStreams={canManageStreams} isSample={azure.isSample} taken={takenConnections(connectionProfiles)} />}
     {show('mapping') && <Panel className="connection-panel" eyebrow="STEP 2" title="Stream mapping" info={<ul><li>Which server, project and query feed each stream. Time Writing (QMS-0025) is the team's backlog; DP, CP, IOCC, Content and Tool Validations are queries on the on-prem DHP.Vault project; S&amp;S IT comes from the Windchill export named like it (ECP will follow). Pedestal (the DHP release register) and DHFI are DP's two data sets: with both mapped, DP lists every Pedestal Release, dated by the DHFI documents whose Title names it.</li><li>Release rules: DP — name from the Area Path, number from the Iteration Path. IOCC — Type of Release from the Area Path segment after “IOCC”, name from the Title. Others — a “Release x.y.z” path segment. DP and IOCC are matched to QMS-0025 Features fuzzily; the best Feature counts at the threshold.</li><li>The mapping is shared with everyone through Git (azure-views.json); roles with “Manage shared settings” change it. Everyone else only enters their PAT per server.</li></ul>}
       action={<div className="button-row">{canManageStreams && git?.connected && !git.readOnly && !azure.isSample && <button type="button" className="ghost" title="Write this browser's stream mapping to the shared setup in Git now; every other user gets it at their next start" onClick={() => void shareMapping('stream mapping')}>Save stream mapping to Git</button>}{mapping.some((row) => !row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) && <button type="button" className="primary" onClick={() => { for (const row of mapping) if (!row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) setUpStream(row.preset) }}>Set up all with saved PATs</button>}<label className="inline-select">Fuzzy match threshold<input type="number" min={1} max={100} step={1} value={threshold} disabled={!canManage} aria-label="Fuzzy match threshold (%)" onChange={(event) => { const value = Math.round(Number(event.target.value)); if (value >= 1 && value <= 100) store.update((draft) => { draft.releaseSourceSettings = { ...normalizeReleaseSourceSettings(draft.releaseSourceSettings), matchThreshold: value }; return draft }) }} />%</label></div>}>
       {canManageStreams && git?.connected && git.dirty && <GitSyncBar git={git} />}
