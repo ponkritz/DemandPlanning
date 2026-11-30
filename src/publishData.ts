@@ -72,12 +72,12 @@ const rowsText = (count: number) => `${count} row${count === 1 ? '' : 's'}`
 
 // OND-91 A table page: its rows that are not hidden and pass the publisher's Insights filter row (period and filters,
 // as the charts count them, OND-54); a Table page (no Insights) or one without a filter row: every row not hidden.
-export function cutTablePage(page: OnDemandPage, { kind, choice, publishedBy, now, at, scheduled = false, previouslyFullTable = false }: { kind: string; choice: ViewerChoice; publishedBy: string; now: Date; at: string; scheduled?: boolean; previouslyFullTable?: boolean }): PublishedFile {
+export function cutTablePage(page: OnDemandPage, { kind, choice, publishedBy, now, at, scheduled = false }: { kind: string; choice: ViewerChoice; publishedBy: string; now: Date; at: string; scheduled?: boolean }): PublishedFile {
   if (page.sample) throw new Error(sampleRefusal(page.name))
   const visible = withoutHidden(page)
   const charts = kind === 'table-insights'
   const currentYear = Number(now.toISOString().slice(0, 4))
-  const setup = charts && !previouslyFullTable ? resolveFilterSetup(visible) : { fields: [], dropped: [] }
+  const setup = charts ? resolveFilterSetup(visible) : { fields: [], dropped: [] }
   const narrowed = narrowInsightRows(visible, setup, choice, currentYear)
   const cut = !narrowed.active ? [] : [
     setup.period && narrowed.months ? `${setup.period.name}: ${periodText(narrowed.months, currentYear, choice.period)}` : '',

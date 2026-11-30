@@ -1,4 +1,4 @@
-import { GitConflictError, privateGitWrites, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
+import { GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
 import { retryTransient } from './gitSaveQueue.ts'
 import { parseViews, serializeViews, viewsFile } from './viewDefinitions.ts'
 import { assignOtherView, mergeOwnOtherViews, migrateOtherViews, otherViewsPath, parseOwnOtherViews, parseUnassigned, serializeOwnOtherViews, serializeUnassigned, unassignedOtherViewsPath, type OtherView } from './otherViews.ts'
@@ -22,9 +22,8 @@ async function withConflictRetry<T>(run: () => Promise<T>, path: string): Promis
 // part-way never loses a view), then the shared setup without them. Returns the names moved and the setup's version
 // before and after this computer's write (after: null when it wrote nothing), so the forced load (GIT-29) does not take
 // this computer's own write for someone else's.
-export async function migrateOtherViewsInGit(config: GitConfig, token: string, removedIds: string[] = [], fetchImpl: typeof fetch = fetch) {
+export async function migrateOtherViewsInGit(config: GitConfig, token: string, removedIds: string[] = [], fetchImpl: Fetch = fetch) {
   const setupTarget = siblingConfig(config, setupPath), listTarget = siblingConfig(config, unassignedOtherViewsPath)
-  const send = privateGitWrites(config, token, fetchImpl)
   return withConflictRetry(async () => {
     const setup = await readTextFile(setupTarget, token, fetchImpl)
     if (setup.text == null) return { moved: [] as string[], before: setup.sha, after: null as string | null }
@@ -33,8 +32,8 @@ export async function migrateOtherViewsInGit(config: GitConfig, token: string, r
     const step = migrateOtherViews(views, parseUnassigned(list.text), removedIds)
     if (!step.setupChanged) return { moved: [] as string[], before: setup.sha, after: null as string | null }
     const message = step.moved.length ? `Move ${step.moved.length} Other view${step.moved.length === 1 ? '' : 's'} from the shared setup to the unassigned list: ${step.moved.join(', ')}` : 'Take Other views already moved or assigned out of the shared setup'
-    if (step.unassignedChanged) await writeTextFile(listTarget, token, serializeUnassigned(step.unassigned), list.sha, message, send)
-    const written = await writeTextFile(setupTarget, token, serializeViews(viewsFile(step.setup)), setup.sha, message, send)
+    if (step.unassignedChanged) await writeTextFile(listTarget, token, serializeUnassigned(step.unassigned), list.sha, message, fetchImpl)
+    const written = await writeTextFile(setupTarget, token, serializeViews(viewsFile(step.setup)), setup.sha, message, fetchImpl)
     return { moved: step.moved, before: setup.sha, after: written.sha as string | null }
   }, setupTarget.path)
 }
@@ -51,36 +50,34 @@ export async function readOwnOtherViews(config: GitConfig, token: string, email:
 }
 
 // CON-120: this person's Other views saved to their file, merged with what is there (removed: the ids taken out).
-export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, email: string, here: AzureConnectionProfileSummary[], removed: string[], message: string, fetchImpl: typeof fetch = fetch): Promise<{ views: OtherView[]; changed: boolean; sha: string | null; path: string }> {
+export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, email: string, here: AzureConnectionProfileSummary[], removed: string[], message: string, fetchImpl: Fetch = fetch): Promise<{ views: OtherView[]; changed: boolean; sha: string | null; path: string }> {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Set your work email (My settings) to keep your own Other views.')
   const target = siblingConfig(config, path)
-  const send = privateGitWrites(config, token, fetchImpl)
   return withConflictRetry(async () => {
     const file = await readTextFile(target, token, fetchImpl)
     const views = mergeOwnOtherViews(parseOwnOtherViews(file.text, email), here, email, removed)
     const text = serializeOwnOtherViews(email, views)
     if (file.text === text) return { views, changed: false, sha: file.sha, path: target.path }
-    const written = await writeTextFile(target, token, text, file.sha, message, send)
+    const written = await writeTextFile(target, token, text, file.sha, message, fetchImpl)
     return { views, changed: true, sha: written.sha as string | null, path: target.path }
   }, target.path)
 }
 
 // CON-122: an admin assigns an unassigned view to a person — first into the person's file (so a failure part-way never
 // loses the view; assigning again finds it there), then out of the unassigned list with its id recorded as assigned.
-export async function assignOtherViewInGit(config: GitConfig, token: string, id: string, email: string, by: string, fetchImpl: typeof fetch = fetch, now = new Date()) {
+export async function assignOtherViewInGit(config: GitConfig, token: string, id: string, email: string, by: string, fetchImpl: Fetch = fetch, now = new Date()) {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Enter the work email of the person to assign the view to.')
   const listTarget = siblingConfig(config, unassignedOtherViewsPath), ownerTarget = siblingConfig(config, path)
-  const send = privateGitWrites(config, token, fetchImpl)
   const at = now.toISOString()
   return withConflictRetry(async () => {
     const list = await readTextFile(listTarget, token, fetchImpl)
     const owner = await readTextFile(ownerTarget, token, fetchImpl)
     const step = assignOtherView(parseUnassigned(list.text), parseOwnOtherViews(owner.text, email), id, email, by, at)
     const name = step.view.viewName || step.view.reason
-    await writeTextFile(ownerTarget, token, serializeOwnOtherViews(email, step.owner), owner.sha, `Assign Other view ${name} to ${email}`, send)
-    await writeTextFile(listTarget, token, serializeUnassigned(step.unassigned), list.sha, `Assign Other view ${name} to ${email}`, send)
+    await writeTextFile(ownerTarget, token, serializeOwnOtherViews(email, step.owner), owner.sha, `Assign Other view ${name} to ${email}`, fetchImpl)
+    await writeTextFile(listTarget, token, serializeUnassigned(step.unassigned), list.sha, `Assign Other view ${name} to ${email}`, fetchImpl)
     return { view: step.view, paths: [ownerTarget.path, listTarget.path] }
   }, listTarget.path)
 }

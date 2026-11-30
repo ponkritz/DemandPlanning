@@ -166,11 +166,12 @@ test('PIR-94: a moved Feature counts as carried forward — without a review too
   assert.deepEqual(exec.streaks.map((entry) => [entry.id, entry.movedTo ?? '', entry.pis]), [[202, 'PI 27.1', ['PI 26.4', 'PI 26.3']]])
   assert.deepEqual(carryStreak(undefined, setup, start, ['PI 26.4', 'PI 26.3'], ['p\\PI 26.4']), ['PI 26.4'], 'moved out of PI 26.4 only')
   assert.deepEqual(carryStreak(undefined, setup, start, ['PI 26.4']), [], 'unchanged without a history')
-  // Group divider: the group’s Features in the PI include the moved one, said in the tile (PIR-98: "In the PI").
+  // The person's divider (PIR-158; until then the group's): their Features in the PI include the moved ones, said in the
+  // tile (PIR-98: "In the PI"). Every Feature here is Rita Gomez's.
   const teams = { ...defaultMeetingSettings(), teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] }
   const dividers = meetingSlides(meetingOf({ settings: teams })).filter((slide) => slide.kind === 'team').map((slide) => plain(slide.body))
-  assert.match(dividers[0], /In the PI<\/dt><dd><strong>2<\/strong><small>1 moved to a later PI<\/small>/)
-  assert.match(dividers[1], /In the PI<\/dt><dd><strong>2<\/strong><small>1 moved to a later PI<\/small>/)
+  assert.equal(dividers.length, 1)
+  assert.match(dividers[0], /In the PI<\/dt><dd><strong>4<\/strong><small>2 moved to a later PI<\/small>/)
 })
 
 test('PIR-92: "Moved to PI X" on the moved Feature’s slide and in the tables listing Features; escaped; the Releases and Long-running slides unchanged (TC-PIR-97)', () => {

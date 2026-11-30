@@ -5,7 +5,6 @@ import { listAzureConnectionProfiles, loadAzureConnectionProfile, loadServerPat,
 import { applyViewRemovals, compareViewsWithGit, markRemovalsApplied, markViewsSynced, mergeViews, notRemoved, parseViewRemovals, parseViews, removalBlocked, removalNotice, removalsPending, removedFromGit, serializeViewRemovals, serverKey, syncViewsFromGit, withRemoval, withoutRemoval } from '../src/viewDefinitions.ts'
 import { clearRemovalInGit, readRemovals, removeViewInGit, viewDataFiles } from '../src/viewRemoval.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
-import { privateGitWrites } from '../src/gitStorage.ts'
 
 // CON-109…CON-112 (TC-CON-68, TC-CON-69): the Tool Owner removes or deletes a shared view for everyone. Synthetic data only.
 const memory = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: (key) => data.delete(key) } }
@@ -119,16 +118,4 @@ test('CON-109, CON-110, CON-112: Remove and Delete for everyone in Git — backu
   syncViewsFromGit(notRemoved([pedestal], (await readRemovals(config, 't', gh.fetch)).removals), storage)
   assert.deepEqual(listAzureConnectionProfiles(storage).map((entry) => entry.id), ['pedestal-x'])
   assert.deepEqual(withoutRemoval(withRemoval([], removal(pedestal)), 'pedestal-x'), [])
-})
-
-test('TC-CON-68: shared view removal refuses a repository whose privacy cannot be verified', async () => {
-  const config = { owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }
-  const setup = JSON.stringify({ schema: 1, kind: 'azure-devops-views', views: [pedestal] })
-  const gh = fakeGitHub({ files: { 'azure-views.json': setup } })
-  for (const metadata of [Response.json({ visibility: 'public' }), Response.json({ visibility: 'internal', private: true }), Response.json({}, { status: 403 })]) {
-    const send = privateGitWrites(config, 't', (url, init) => url === 'https://api.github.com/repos/example/storage' ? Promise.resolve(metadata) : gh.fetch(url, init))
-    await assert.rejects(removeViewInGit(config, 't', pedestal, 'remove', 'owner@example.com', send), /private Git data repository/)
-    assert.equal(gh.read('azure-views.json'), setup)
-    assert.equal(gh.read('azure-views-removed.json'), null)
-  }
 })

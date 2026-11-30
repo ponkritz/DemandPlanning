@@ -5,7 +5,7 @@ import { recordJob } from '../backgroundJobs'
 import { downloadPptx } from '../download'
 import { builtInDeckTemplate, checkDeckTemplate, deckPlaceholders, maxDeckTemplateBytes, meetingTemplateFile, type DeckPlaceholder } from '../piMeetingPptx'
 
-// PIR-110, PIR-111, PIR-118: Admin → Feature & PI setup → PI Review form → Meeting presentation → the PowerPoint template of
+// PIR-110, PIR-111, PIR-118, PIR-159, PIR-160: Admin → Feature & PI setup → PI Review form → Meeting presentation → the PowerPoint template of
 // Download .pptx (PI Review). Like the Monthly pack's template (PCK-08): a .pptx uploaded here is checked, then kept only in
 // the private Storage repository (pi-meeting-template.pptx), never in the app; Replace template… and Remove template (a
 // confirmation naming what changes); History in GitHub. Only the holders of "PI Review: set up the review form" with a Git
@@ -77,14 +77,14 @@ export function PiDeckTemplatePanel({ git, block, accent }: { git?: DeckTemplate
   const why = block || (busy ? 'Saving to Git…' : '')
   return <>
     <Panel className="admin-section pir-deck-template" eyebrow="PI REVIEW" title="Meeting template (PowerPoint)" info={<>
-      <p><strong>Download .pptx</strong> on PI Review builds the PI Review Meeting as a PowerPoint deck from this template. The first three slides of the .pptx are the layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the Group divider</strong>, <strong>slide 3 the Feature slide</strong> (one per Feature); further slides are ignored. Type the placeholders of the table below into their text boxes; long text shrinks to fit its box; a box holding {'{Learnings}'} or {'{Struggles}'} without a fill of its own gets the Learnings or Struggles colour.</p>
+      <p><strong>Download .pptx</strong> on PI Review builds the PI Review Meeting as a PowerPoint deck from this template. The first three slides of the .pptx are the layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the person divider</strong> (one per Assigned To), <strong>slide 3 the Feature slide</strong> (one per Feature). A template of more than three slides gives its <strong>last slide</strong> as the deck’s closing slide (copied as it is, its placeholders filled); the slides between are ignored. Type the placeholders of the table below into their text boxes; long text shrinks to fit its box; a box holding {'{Learnings}'} or {'{Struggles}'} without a fill of its own gets the Learnings or Struggles colour.</p>
       <p>Every other slide (Agenda, Summary, the analytics slides, Themes …) is written as PowerPoint text and tables on the Feature slide’s layout (its background and title). Charts are not drawn in PowerPoint: their table carries the figures. Every slide but the title gets the slide number and the Org name — from {'{SlideNo}'} and {'{OrgName}'} on the slide, else the layout’s footer, else the corners.</p>
       <p>The file is kept only in Storage, never in the app; a .pptm (macros), a file over {maxDeckTemplateBytes / 1024 / 1024} MB and one that is not safe to read are refused. Without a template the built-in layout is used — Download built-in template gives it as a starting point.</p>
     </>}>
       {stored.state === 'present' && stored.warnings?.length ? <Notice tone="warning">{stored.warnings.join(' ')}</Notice> : null}
       <SettingsSummary rows={[
         ['Template', templateText],
-        ['Layouts', 'Slide 1: Title · slide 2: Group divider · slide 3: Feature slide'],
+        ['Layouts', 'Slide 1: Title · slide 2: person divider · slide 3: Feature slide · last slide (of more than three): closing slide'],
       ]} />
       {git && <SaveQueueStatus state={git.queueState(meetingTemplateFile)} onRetry={() => void git.retryQueued(meetingTemplateFile)} />}
       <div className="button-row">
@@ -114,7 +114,7 @@ const placeholderColumns: DataColumn<DeckPlaceholder>[] = [
   { id: 'filled', label: 'Filled with', value: (row) => row.filled },
 ]
 export function PlaceholderTable() {
-  return <TablePanel title="Template placeholders" count={`${deckPlaceholders.length} placeholders`} info="The placeholders of the PI Review Meeting template, typed into the text of its first three slides. The ones of “Every slide” work on all three; an unknown placeholder is left as written and named after the upload.">
+  return <TablePanel title="Template placeholders" count={`${deckPlaceholders.length} placeholders`} info="The placeholders of the PI Review Meeting template, typed into the text of its first three slides (and of its closing slide). The ones of “Every slide” work on all of them; an unknown placeholder is left as written and named after the upload.">
     <DataTable id="pireview:deck-placeholders" columns={placeholderColumns} rows={[...deckPlaceholders]} rowKey={(row) => row.name} exportName="PI Review Meeting template placeholders" empty="No placeholders." />
   </TablePanel>
 }

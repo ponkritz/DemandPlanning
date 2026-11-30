@@ -21,7 +21,9 @@ export interface StreamDocument { id: number; title: string; url: string; releas
 // supported: DP's Supported Releases (unique releases with a milestone Done in the month), supportedReleases their list,
 // milestones the milestones Done behind them.
 // supportedEntries: the Supported Releases of a stream counted like DP (DP, IOCC), each once: key and label.
-export interface SupportedEntry { key: string; label: string }
+// PIR-161: name and release — the release's name and number where the stream reads them (DP, IOCC), for the PI Review
+// Meeting's Releases per Epic (else the label is the name).
+export interface SupportedEntry { key: string; label: string; name?: string; release?: string }
 // QV-58: noData — CP, DP or IOCC has no data for the month (not set up, or its view not fetched); entered — the counts an
 // Admin entered for that month, used instead (completedCount, supportedCount).
 export interface ReleaseStream { noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number }
@@ -46,7 +48,7 @@ function dpStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Part
   const releases = counts.completed.map(({ name, release, date }) => ({ name, release, documents: 0, approvalDate: date }))
   // One title per supported release, naming the milestones it passed in the month ("SFV · DT Done").
   const titles = counts.supported.map(({ item, name, release, milestones, date }) => ({ id: item.id, title: [name, release].filter(Boolean).join(' ') || item.title, url: item.url, release: `${milestones.map((entry) => dpMilestoneLabel(entry.milestone)).join(' · ')} Done`, approvalDate: date }))
-  return { id: profile.id, name: 'DP', fetchedAt: source?.fetchedAt ?? '', releases, documents: 0, titles, supported: counts.supported.length, supportedReleases: counts.supported, supportedEntries: counts.supported.map((entry) => ({ key: entry.key, label: [entry.name, entry.release].filter(Boolean).join(' ') })), milestones: counts.milestones.length }
+  return { id: profile.id, name: 'DP', fetchedAt: source?.fetchedAt ?? '', releases, documents: 0, titles, supported: counts.supported.length, supportedReleases: counts.supported, supportedEntries: counts.supported.map((entry) => ({ key: entry.key, label: [entry.name, entry.release].filter(Boolean).join(' '), name: entry.name, release: entry.release })), milestones: counts.milestones.length }
 }
 
 // IOCC from its own query (ioccMilestones): Completed Releases = Release Notes or Verification Report signed in the
@@ -59,7 +61,7 @@ function ioccStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Pa
   const label = (entry: { group: string; name: string; release: string }) => `${[entry.name, entry.release].filter(Boolean).join(' ')}${entry.group ? ` (${entry.group})` : ''}`
   const releases = counts.completed.map((entry) => ({ ...(entry.group ? { type: entry.group } : {}), name: entry.name, release: entry.release, documents: entry.documents.length, approvalDate: entry.date }))
   const titles = counts.documents.map(({ item, document, date }) => ({ id: item.id, title: item.title, url: item.url, release: `${ioccDocumentNames[document]} signed`, approvalDate: date }))
-  return { id: profile.id, name: 'IOCC', fetchedAt: source?.fetchedAt ?? '', releases, documents: counts.documents.length, titles, supported: counts.supported.length, supportedEntries: counts.supported.map((entry) => ({ key: entry.key, label: label(entry) })) }
+  return { id: profile.id, name: 'IOCC', fetchedAt: source?.fetchedAt ?? '', releases, documents: counts.documents.length, titles, supported: counts.supported.length, supportedEntries: counts.supported.map((entry) => ({ key: entry.key, label: label(entry), name: entry.name, release: entry.release })) }
 }
 
 // CP from its release-folder tree (cpReporting): Completed Releases = main Release Notes signed by QA/QE in the month,

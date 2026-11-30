@@ -88,26 +88,6 @@ export const api = 'https://api.github.com'
 export const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 const fileUrl = (config: GitConfig) => `${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${encodePath(config.path)}`
 export const headers = (token: string) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' })
-async function isPrivateGitRepository(config: GitConfig, token: string, fetchImpl: Fetch): Promise<boolean> {
-  try {
-    const repo = await fetchImpl(`${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`, { headers: headers(token), cache: 'no-store' })
-    return repo.ok && ((await repo.json()) as { visibility?: unknown } | null)?.visibility === 'private'
-  } catch {
-    return false
-  }
-}
-
-export function privateGitWrites(config: GitConfig, token: string, fetchImpl: typeof fetch = fetch): typeof fetch {
-  return async (url, init) => {
-    const method = (init?.method ?? 'GET').toUpperCase()
-    const writes = method === 'PUT' || method === 'PATCH' || method === 'DELETE' || (method === 'POST' && url !== `${api}/graphql`)
-    if (writes && !await isPrivateGitRepository(config, token, fetchImpl)) {
-      throw new Error('Connect a private Git data repository before saving.')
-    }
-    return fetchImpl(url, init)
-  }
-}
-
 export const historyUrl = (config: GitConfig) => `https://github.com/${config.owner}/${config.repo}/commits/${config.branch}/${encodePath(config.path)}`
 
 // GIT-27: GitHub answered with a server error (500, 502, 503, 504) — the request may or may not have been carried out.
@@ -260,11 +240,6 @@ let currentSaver = ''
 export function setCommitSaver(saver: Saver) { currentSaver = saverTag(saver) }
 export const signMessage = (message: string, tag = currentSaver) => !tag || saverPattern.test(message) ? message : `${message.trim()} ${tag}`
 
-export async function signedGitMessage(config: GitConfig, token: string, message: string, fetchImpl: Fetch): Promise<string> {
-  const saver = currentSaver
-  return saver && await isPrivateGitRepository(config, token, fetchImpl) ? signMessage(message, saver) : message
-}
-
 export async function readTextAt(config: GitConfig, token: string, ref: string, fetchImpl: Fetch = fetch): Promise<string | null> {
   if (!/^[0-9a-f]{40}$/.test(ref)) throw new Error('Unknown version.')
   const response = await fetchImpl(`${fileUrl(config)}?ref=${ref}`, { headers: headers(token), cache: 'no-store' })
@@ -286,7 +261,7 @@ export async function readTextFile(config: GitConfig, token: string, fetchImpl: 
 }
 export async function writeTextFile(config: GitConfig, token: string, text: string, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
   assertNotViewingAs()
-  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: await signedGitMessage(config, token, message.trim() || `Update ${config.path}`, fetchImpl), content: encodeBase64(text), branch: config.branch, ...(sha ? { sha } : {}) }) })
+  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Update ${config.path}`), content: encodeBase64(text), branch: config.branch, ...(sha ? { sha } : {}) }) })
   if (!response.ok) throw await failure(response, config, `save ${config.path}`)
   const body = (await response.json()) as { content?: { sha?: string }; commit?: { html_url?: string } }
   if (typeof body.content?.sha !== 'string') throw new Error(`GitHub saved ${config.path} but returned no version id.`)
@@ -297,7 +272,7 @@ export async function writeTextFile(config: GitConfig, token: string, text: stri
 export function bytesToBase64(bytes: Uint8Array) { let binary = ''; for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000)); return btoa(binary) }
 export async function writeBinaryFile(config: GitConfig, token: string, bytes: Uint8Array, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
   assertNotViewingAs()
-  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: await signedGitMessage(config, token, message.trim() || `Update ${config.path}`, fetchImpl), content: bytesToBase64(bytes), branch: config.branch, ...(sha ? { sha } : {}) }) })
+  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Update ${config.path}`), content: bytesToBase64(bytes), branch: config.branch, ...(sha ? { sha } : {}) }) })
   if (!response.ok) throw await failure(response, config, `save ${config.path}`)
   const body = (await response.json()) as { content?: { sha?: string }; commit?: { html_url?: string } }
   if (typeof body.content?.sha !== 'string') throw new Error(`GitHub saved ${config.path} but returned no version id.`)
@@ -316,7 +291,7 @@ export async function deleteFile(config: GitConfig, token: string, message: stri
   assertNotViewingAs()
   const sha = await fileSha(config, token, fetchImpl)
   if (!sha) return false
-  const response = await fetchImpl(fileUrl(config), { method: 'DELETE', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: await signedGitMessage(config, token, message.trim() || `Delete ${config.path}`, fetchImpl), sha, branch: config.branch }) })
+  const response = await fetchImpl(fileUrl(config), { method: 'DELETE', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Delete ${config.path}`), sha, branch: config.branch }) })
   if (response.status === 404) return false
   if (!response.ok) throw await failure(response, config, `delete ${config.path}`)
   return true
@@ -338,7 +313,7 @@ export async function listEntries(config: GitConfig, token: string, fetchImpl: F
 // closes. False when the file was not there (or changed meanwhile).
 export async function deleteFileAt(config: GitConfig, token: string, sha: string, message: string, fetchImpl: Fetch = fetch, keepalive = false): Promise<boolean> {
   assertNotViewingAs()
-  const response = await fetchImpl(fileUrl(config), { method: 'DELETE', keepalive, headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: await signedGitMessage(config, token, message.trim() || `Delete ${config.path}`, fetchImpl), sha, branch: config.branch }) })
+  const response = await fetchImpl(fileUrl(config), { method: 'DELETE', keepalive, headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Delete ${config.path}`), sha, branch: config.branch }) })
   if (response.status === 404 || response.status === 409 || response.status === 422) return false
   if (!response.ok) throw await failure(response, config, `delete ${config.path}`)
   return true
@@ -363,7 +338,7 @@ export async function fileSha(config: GitConfig, token: string, fetchImpl: Fetch
 // is refused (GitConflictError) instead of being overwritten.
 export async function writePlanningFile(config: GitConfig, token: string, data: PlanningData, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
   assertNotViewingAs()
-  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: await signedGitMessage(config, token, message.trim() || 'Update planning data', fetchImpl), content: encodeBase64(serializePlanning(data)), branch: config.branch, ...(sha ? { sha } : {}) }) })
+  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || 'Update planning data'), content: encodeBase64(serializePlanning(data)), branch: config.branch, ...(sha ? { sha } : {}) }) })
   if (!response.ok) throw await failure(response, config, 'save the data file')
   const body = (await response.json()) as { content?: { sha?: string }; commit?: { html_url?: string } }
   if (typeof body.content?.sha !== 'string') throw new Error('GitHub saved the file but returned no version id. Load the latest version before saving again.')

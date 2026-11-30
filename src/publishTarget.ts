@@ -1,5 +1,4 @@
 import { publishFileName } from './standaloneHtml'
-import { parsePublishKey } from './publishSchedule'
 
 // OND-76 Where a page's standalone HTML file goes: one fixed file the person chose, overwritten by each publish.
 // Desktop app: the main process asks with its save dialog and keeps the path per page on this computer
@@ -8,14 +7,14 @@ import { parsePublishKey } from './publishSchedule'
 // once per session (a scheduled run never asks: it fails and says so). Browsers without it (Firefox, Safari) or a
 // policy that blocks it: the file is downloaded instead, and the result says so. Nothing is ever kept in Git.
 
-interface Writable { write: (data: string | Blob) => Promise<void>; close: () => Promise<void>; abort?: () => Promise<void> }
+interface Writable { write: (data: string | Blob) => Promise<void>; close: () => Promise<void> }
 interface FileHandle { kind: 'file'; name: string; queryPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>; requestPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState>; createWritable: () => Promise<Writable> }
-type SavePicker = (options: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileHandle>
+type SavePicker = (options: { suggestedName: string; id?: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileHandle>
 declare global {
   interface DesktopFiles {
-    publishTarget?: (key: string) => Promise<{ path: string } | null>
-    choosePublishTarget?: (key: string, defaultName: string) => Promise<{ path: string } | null>
-    publishHtml?: (key: string, html: string) => Promise<{ path: string; bytes: number }>
+    publishTarget?: (pageId: string) => Promise<{ path: string } | null>
+    choosePublishTarget?: (pageId: string, defaultName: string) => Promise<{ path: string } | null>
+    publishHtml?: (pageId: string, html: string) => Promise<{ path: string; bytes: number }>
   }
 }
 export type TargetKind = 'desktop' | 'file-system' | 'download'
@@ -32,7 +31,7 @@ export const targetKind = (): TargetKind => desktop() ? 'desktop' : picker() ? '
 // The handles of this session (a handle that cannot be kept in IndexedDB still works until the page is closed).
 const handles = new Map<string, FileHandle>()
 const asked = new Set<string>()
-const databaseName = 'demand-planning-publish-v2', storeName = 'handles'
+const databaseName = 'demand-planning-publish-v1', storeName = 'handles'
 function database(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
   return new Promise((resolve) => {
@@ -61,7 +60,6 @@ async function stored(pageId: string, handle?: FileHandle | null): Promise<FileH
 
 // The file a page publishes to, for display ("CoNQ.html" / the desktop path), or null when none was chosen.
 export async function currentTarget(pageId: string): Promise<string | null> {
-  if (!parsePublishKey(pageId)) return null
   const bridge = desktop()
   if (bridge) return (await bridge.publishTarget!(pageId))?.path ?? null
   const handle = handles.get(pageId) ?? await stored(pageId)
@@ -70,62 +68,35 @@ export async function currentTarget(pageId: string): Promise<string | null> {
 }
 // Ask the person for the file (a save dialog). Must run from their click (the browser needs it). null: cancelled.
 export async function chooseTarget(pageId: string, pageName: string): Promise<string | null> {
-  if (!parsePublishKey(pageId)) throw new Error('Invalid publishing repository, person or page.')
   const name = publishFileName(pageName)
   const bridge = desktop()
   if (bridge) return (await bridge.choosePublishTarget!(pageId, name))?.path ?? null
   const pick = picker()
   if (!pick) return null
   let handle: FileHandle
-  try { handle = await pick({ suggestedName: name, types: [{ description: 'Web page (HTML)', accept: { 'text/html': ['.html'] } }] }) }
+  try { handle = await pick({ suggestedName: name, id: `publish-${pageId}`.slice(0, 32), types: [{ description: 'Web page (HTML)', accept: { 'text/html': ['.html'] } }] }) }
   catch (failure) { if (failure instanceof DOMException && failure.name === 'AbortError') return null; throw failure }
   handles.set(pageId, handle)
   asked.add(pageId)
   await stored(pageId, handle)
   return handle.name
 }
-async function fileForWrite(pageId: string, interactive: boolean) {
-  if (!parsePublishKey(pageId)) throw new Error('Invalid publishing repository, person or page.')
+// Overwrite the chosen file. interactive: from the person's click (the browser may ask for permission once per session).
+export async function writeTarget(pageId: string, html: string, { interactive }: { interactive: boolean }): Promise<{ where: string; bytes: number }> {
+  const bridge = desktop()
+  if (bridge) { const result = await bridge.publishHtml!(pageId, html); return { where: result.path, bytes: result.bytes } }
   const handle = handles.get(pageId) ?? await stored(pageId)
   if (!handle) throw new PublishTargetError('No file is chosen for this page yet: choose Publish now to pick one.', 'missing')
   handles.set(pageId, handle)
   let state: PermissionState = handle.queryPermission ? await handle.queryPermission({ mode: 'readwrite' }) : 'granted'
   if (state !== 'granted' && interactive && !asked.has(pageId) && handle.requestPermission) { asked.add(pageId); state = await handle.requestPermission({ mode: 'readwrite' }) }
   if (state !== 'granted') throw new PublishTargetError(`The browser no longer lets the app write ${handle.name}: choose Publish now and allow it (or choose the file again).`, 'permission')
-  return handle
-}
-
-// Request a browser permission from the person's click, before the Git reads and chart drawing.
-export async function prepareTarget(key: string) {
-  if (targetKind() === 'file-system') await fileForWrite(key, true)
-}
-
-export async function writeTarget(pageId: string, html: string, { authorize, check }: { authorize: () => Promise<unknown>; check: () => void }): Promise<{ where: string; bytes: number }> {
-  check()
-  const bridge = desktop()
-  if (bridge) {
-    await authorize()
-    check()
-    const result = await bridge.publishHtml!(pageId, html)
-    return { where: result.path, bytes: result.bytes }
-  }
-  const handle = await fileForWrite(pageId, false)
   const blob = new Blob([html], { type: 'text/html' })
-  await authorize()
-  check()
-  let writable: Writable | undefined
-  try {
-    writable = await handle.createWritable()
-    check()
-    await writable.write(blob)
-    check()
-    await writable.close()
-  } catch (failure) {
-    await writable?.abort?.().catch(() => undefined)
-    throw new PublishTargetError(`${handle.name} could not be written (${failure instanceof Error ? failure.message : String(failure)}).`, 'write')
-  }
+  try { const writable = await handle.createWritable(); await writable.write(blob); await writable.close() }
+  catch (failure) { throw new PublishTargetError(`${handle.name} could not be written (${failure instanceof Error ? failure.message : String(failure)}): its folder may be gone; choose the file again.`, 'write') }
   return { where: handle.name, bytes: blob.size }
 }
+export async function forgetTarget(pageId: string) { handles.delete(pageId); await stored(pageId, null) }
 // The fallback: the browser's download (to its Downloads folder).
 export function downloadHtml(html: string, pageName: string) {
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))

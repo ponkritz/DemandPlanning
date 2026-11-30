@@ -12,6 +12,8 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 
 ## 1. Documents of the package
 
+The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-15). Downloading a file does not record execution or approval.
+
 | # | Document | ID | Content | Standard clause |
 |---|---|---|---|---|
 | 1 | [REQUIREMENTS-SPECIFICATION.md](REQUIREMENTS-SPECIFICATION.md) | SRS-DPH-001 | Intended use and system boundary; stakeholders and use cases; **user requirements** (UR), **system requirements** (SR) and **detailed requirements** (verifiable "shall" rows with verification method, priority and trace); non-functional and interface requirements | ISO 13485 §7.3.3; IEC 62304 §5.2 |

@@ -35,3 +35,4 @@ export function useViewsForEveryone() {
   return { views, canSave, everyone, meta, save, clear }
 }
 export type ViewsForEveryone = ReturnType<typeof useViewsForEveryone>
+

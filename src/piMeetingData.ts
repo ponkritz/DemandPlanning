@@ -6,15 +6,13 @@
 // figure that cannot be worked out carries the reason (`why`) and the slide shows "—" with it; nothing is invented.
 // Pure: the inputs are passed in; nothing here touches the DOM, Git or the network.
 import { personMonths, totals } from './dashboard.ts'
+import { normalizeVersion } from './releaseSource.ts'
 import { withHistory, type HistoryFile } from './history.ts'
-import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } from './capacity.ts'
+import { defaultCapacitySettings, type CapacitySettings } from './capacity.ts'
 import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, longRunningOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
-import { displayName } from './piMeetingText.ts'
-import { personStatus } from './people.ts'
-import type { KnownPerson } from './ownerPeople.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { AzureWorkItem } from './domain'
@@ -22,30 +20,6 @@ import type { AzureWorkItem } from './domain'
 // The Feature as the executive slides need it (a subset of MeetingFeature, piMeeting.ts). PIR-91, PIR-92: movedTo — the
 // later PI the Feature was moved to in Azure DevOps ("PI 27.1"), wasIn — the PIs its Iteration Path was in (its history).
 export interface ExecFeature { id: number; title: string; epic: string; epicId?: number; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: string; review?: { moveValue?: string; movePi: string }; movedTo?: string; wasIn?: string[] }
-
-// The title slide names people with an explicit Scrum Master assignment, resolved through the known people or profiles.
-export function scrumMastersForMeeting(roles: CapacitySettings['accessRoles'], people: readonly KnownPerson[], profiles: Record<string, ResourceProfile> | undefined, today: string): string[] {
-  const profileEntries = Object.entries(profiles ?? {})
-  const profileByEmail = new Map(profileEntries.flatMap((entry) => entry[1].email ? [[entry[1].email.toLowerCase(), entry] as const] : []))
-  const profileByName = new Map(profileEntries)
-  const nameByEmail = new Map<string, string>()
-  for (const { name, email } of people) {
-    const key = email?.trim().toLowerCase(), shown = displayName(name)
-    if (key && shown !== 'Unknown' && !shown.includes('@') && !nameByEmail.has(key)) nameByEmail.set(key, name)
-  }
-  const names = new Map<string, string>()
-  for (const [email, assigned] of Object.entries(roles ?? {})) {
-    if (!assigned.includes('Scrum Master')) continue
-    const key = email.trim().toLowerCase(), saved = profileByEmail.get(key)
-    const rawName = nameByEmail.get(key) ?? saved?.[0]
-    if (!rawName) continue
-    const profile = profileByName.get(rawName) ?? saved?.[1]
-    if (personStatus(profile, true, today) !== 'active' || (profile?.joinedOn && profile.joinedOn > today)) continue
-    const name = displayName(rawName)
-    if (name !== 'Unknown' && !name.includes('@') && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
-  }
-  return [...names.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-}
 
 // ---- the PI's dates ----
 // start / end: YYYY-MM-DD (UTC days, both included); sprints: the PI's dated child iterations, in date order.
@@ -281,7 +255,9 @@ export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | u
 
 // ---- PIR-54: releases of the ticked streams ----
 export interface StreamReleases { stream: string; releases: number | null; classes: [string, number][]; unclassified: number; why: string; classWhy: string }
-export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string }
+// PIR-161: name and documents of each release, and supported — the stream's Supported releases (name and number), for
+// Releases per Epic (piMeetingEpicReleases.ts); Releases in the PI counts only `releases`, as before.
+export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; date?: string; month: string }[]; supported?: { key: string; name: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string }
 // The releases of each stream with a date inside the PI (a release without a date: its month is one of the PI's months),
 // each once, and their Release Classification counts.
 export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undefined, months: readonly string[], spanWhy: string): StreamReleases[] {
@@ -293,6 +269,32 @@ export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undef
     let unclassified = 0
     if (input.classify) for (const release of seen.values()) { const value = input.classify(release); if (value) counts.set(value, (counts.get(value) ?? 0) + 1); else unclassified += 1 }
     return { stream: input.stream, releases: seen.size, classes: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), unclassified: input.classify ? unclassified : seen.size, why: '', classWhy: input.classify ? '' : input.classWhy || 'No Release Classification is set up for this stream’s Epic.' }
+  })
+}
+
+// ---- PIR-161: the releases of the PI by name, for Releases per Epic (MeetingExec.releaseList) ----
+// key: the release once per stream; documents: the release's documents in the month(s) (null: the stream counts none);
+// status: Completed (a Completed Release of the stream) or Supported (only Supported in the PI).
+export type ReleaseStatus = 'Completed' | 'Supported'
+export interface PiRelease { key: string; stream: string; name: string; release: string; documents: number | null; month: string; status: ReleaseStatus }
+const sameRelease = (a: { name: string; release: string }, b: { name: string; release: string }) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && normalizeVersion(a.release) === normalizeVersion(b.release)
+// PIR-161: the releases of each ticked stream in the PI — the same rule as Releases in the PI (PIR-54: the release's date
+// inside the PI's dates, else its month one of the PI's months), each once; then its Supported releases that are not
+// also Completed. A stream that cannot be read gives none (its reason is on Releases in the PI).
+export function piReleaseList(inputs: readonly ReleaseInput[], span: Pick<PiSpan, 'start' | 'end'> | undefined, months: readonly string[]): PiRelease[] {
+  if (!span) return []
+  const inPi = (entry: { date?: string; month: string }) => entry.date ? inSpan(span, entry.date) : months.includes(entry.month)
+  return inputs.flatMap((input) => {
+    if (input.why) return []
+    const found = new Map<string, PiRelease>()
+    for (const entry of input.releases) if (inPi(entry) && !found.has(entry.key)) found.set(entry.key, { key: entry.key, stream: input.stream, name: entry.name ?? entry.release, release: entry.name == null ? '' : entry.release, documents: entry.documents ?? null, month: entry.month, status: 'Completed' })
+    const completed = [...found.values()]
+    for (const entry of input.supported ?? []) {
+      const key = `supported:${entry.key}`
+      if (!inPi(entry) || found.has(key) || completed.some((done) => sameRelease(done, entry))) continue
+      found.set(key, { key, stream: input.stream, name: entry.name, release: entry.release, documents: null, month: entry.month, status: 'Supported' })
+    }
+    return [...found.values()]
   })
 }
 
@@ -343,6 +345,8 @@ export interface MeetingExec {
   hours: HoursFigures; utilization: UtilizationFigures
   trendsBy: string; trends: Trend[]
   releases: StreamReleases[]; releasesWhy: string
+  // PIR-161: the releases of the ticked streams in the PI by name (Completed, then Supported), for Releases per Epic.
+  releaseList?: PiRelease[]
   long: LongRunningFigures
   // PIR-150: the cut-off month of the Historical hours given to the build (none: no history).
   historyCutoff?: string
@@ -400,6 +404,7 @@ export function meetingExec(input: ExecInput): MeetingExec {
     streaks, streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',
+    releaseList: input.settings.streams.length ? piReleaseList(input.releases, span, months) : [],
     long: longRunning({ items: input.items, streamEpics: input.streamEpics, streams: input.settings.streams, settings: input.settings, span, spanWhy, today: input.today, moveOf: input.moveOf }),
   }
 }

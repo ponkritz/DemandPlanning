@@ -35,7 +35,7 @@ async function mockGitHub(context, files) {
     if (/^\/repos\/[^/]+\/[^/]+\/branches\/[^/]+$/.test(new URL(route.request().url()).pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: 'main' }) }) // GIT-25: the branch can be read
     const request = route.request(), url = new URL(request.url())
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.pathname === '/repos/example/storage') return json({ visibility: 'private', permissions: { push: true } })
+    if (url.pathname === '/repos/example/storage') return json({ permissions: { push: true } })
     if (url.pathname === '/repos/example/storage/commits') return json([])
     const match = /^\/repos\/example\/storage\/contents\/(.*)$/.exec(url.pathname)
     if (!match) return json({ message: 'Not Found' }, 404)

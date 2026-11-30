@@ -5,7 +5,6 @@ import { listReason, azureInputs, emptyFile, mappingFor, markMerged, mergeSource
 import type { AzureWorkItem } from './domain'
 import type { NamingPattern } from './namingPatterns'
 import type { GitStorage } from './useGitStorage'
-import type { PublishAuthorization } from './publishRun'
 import type { Viewer } from './menuLayout'
 import type { Dataset } from './dashboardPages'
 import type { DataModeStore } from './useDataMode'
@@ -116,7 +115,7 @@ export interface ToolValidationsEnv {
   // that may not see Release Details).
   datasets: Dataset[]
 }
-export interface CustomTabsEnv { git: GitStorage; onDemand: OnDemandStore; menu: MenuLayoutStore; viewer: Viewer; me: string; views?: PersonalViewsStore; dataMode?: DataModeStore; publisherName: string; publisher: PublishAuthorization; hours?: DashboardHours; azure?: DashboardAzure }
+export interface CustomTabsEnv { git: GitStorage; onDemand: OnDemandStore; menu: MenuLayoutStore; viewer: Viewer; me: string; views?: PersonalViewsStore; dataMode?: DataModeStore; publisherName: string; hours?: DashboardHours; azure?: DashboardAzure }
 // The data of the sources other than the stream's query: Azure DevOps connections fetched here, imported Windchill
 // exports and the table pages of the app.
 export interface SourceData {

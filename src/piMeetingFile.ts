@@ -26,3 +26,4 @@ export function meetingBuiltOf(path: string): string {
 // PIR-47: the largest file kept in Git (larger ones are downloaded only).
 export const maxMeetingBytes = 5 * 1024 * 1024
 export const meetingBytes = (html: string) => new TextEncoder().encode(html).length
+

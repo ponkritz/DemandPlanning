@@ -67,17 +67,20 @@ Every change — feature, fix, dependency update, document correction — follow
 8. **Merge and release.** Squash-merge to `main`; CI's release commit sets the version, writes the release-notes entry and regenerates the generated documents (CI-11), then CI tags and releases it, publishes the desktop installers (`desktop-latest`, with SHA-256 sums and `latest.json`) and deploys the web app; the deployment is checked (build number and revision).
 9. **Record.** KNOWN-ISSUES.md entries opened or closed by the change carry the pull request number.
 
-**Agent team.** When the change is built with Claude Code, the steps above are split between seven agents defined in `.claude/agents/`, each owning its documents or code so that no two agents edit the same file:
+**Agent team.** When the change is built with Claude Code, the steps above are split between eight agents defined in `.claude/agents/`, each owning its documents or code so that no two agents edit the same file:
 
 | Agent | Steps | Owns |
 |---|---|---|
 | `requirement-gathering` (lead) | 1, 5 (README), 6, 9; the hand-off brief and the final checklist | REQUIREMENTS-SPECIFICATION.md, README.md, KNOWN-ISSUES.md |
 | `settings` | 3 for the Settings area | connections, presets, PAT handling, Git setup, access roles, periods, Feature setup, streams |
-| `export` | 3 for exports | CSV, backups, Git / SharePoint snapshots, Windchill exports, Monthly pack .pptx |
+| `export` | 3 for exports | CSV, backups, Git snapshots, Windchill exports, Monthly pack .pptx |
 | `test-protocol` | 4 (cases) | TEST-PLAN.md (§6, §7, use cases), UAT-PLAN.md, VERIFICATION-PLAN.md |
 | `automation-testing` | 4 (tests), 6 | tests/*.test.mjs, e2e/*.e2e.mjs, their SOFTWARE-COMPONENTS rows |
 | `dfmea` | 2 (design risk) | DFMEA.md |
 | `security` | 2 (threats), review | SECURITY-ASSESSMENT.md |
+| `ui-uniformity` | 3 for the look and feel | Brings pages and components in line with [UI-STANDARDS.md](UI-STANDARDS.md), one area at a time (markup, shared blocks, CSS), without changing behaviour |
+
+**Independent review team.** Apart from the change team, seven read-only agents review the code itself, independently and without trusting its comments or documents: `review-lead` plans module slices and merges the findings, and six reviewers each take one role — `review-developer` (correctness of every function), `review-tester` (what no test proves), `review-peer` (maintainability), `review-code` (standards, security, performance), `review-uiux` (accessibility, usability, UI defaults and uniformity against [UI-STANDARDS.md](UI-STANDARDS.md)) and `review-defaults` (every default value and behaviour). They edit nothing; the lead writes the report to `docs/reviews/<date>-independent-review.md`, with every finding categorised as Bug, Open Item, Future Item, Improvement or Weak Design. Method, finding format and rules: [reviews/README.md](reviews/README.md). Findings that are accepted become KNOWN-ISSUES.md entries or backlog items through the change team.
 
 **UI design skills.** UI work by any agent or model is built with the skills in `.claude/skills/` (CI-13): `ui-design-system` routes to one skill per kind of component of [UI-STANDARDS.md](UI-STANDARDS.md) — page layout, panels, forms, pop-ups, drawers, tables, buttons, tabs and filters, messages, KPI tiles and charts, Release pages, colours and type, UI defaults — each naming the shared building blocks, a copy-ready pattern, what not to do and a checklist, so that two agents given the same request write the same markup. The standard stays the rule book: a skill only says how to apply it, and a change to a rule goes to the standard first. `tests/ui-skills.test.mjs` fails when a skill names a building block that does not exist, so a renamed component and its skill change together.
 

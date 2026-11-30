@@ -18,6 +18,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - **Sections of a page** → `SectionTabs`. **Views of one result** → `ResultTabs`. Never a third tab implementation.
 - The chosen tab is clearly highlighted and remembered per page (both blocks do it).
 - **One filter bar** under the panel heading, in this order: `MultiSelect` filters → segmented controls → search box **last** → **Reset filters** (`ghost`) at the end. The wording is "Reset filters", never "Clear filters".
+- **Epic filter**: the Epic picker of UI-STANDARDS §3 — `MultiSelect` with `search`, options "#id title" (see `ui-forms`).
 - **Period**: the top-bar month is the default everywhere. A page needing another period offers **one** control: the segmented toggle **Show: Selected month / All months** (not a drop-down repeating the month), or one period picker — the same on every page.
 
 ## Pattern — filter bar
@@ -52,3 +53,4 @@ The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pul
 - [ ] `SectionTabs` / `ResultTabs` only.
 - [ ] Filter bar order: MultiSelect → segmented → search → Reset filters.
 - [ ] Period defaults to the top-bar month; one period control at most.
+- [ ] An Epic filter is `MultiSelect` with `search` and "#id title" options.

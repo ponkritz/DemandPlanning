@@ -45,11 +45,12 @@ export const rolesFile = (role = 'Tool Owner') => ({ type: 'file', encoding: 'ba
 
 // A fresh browser context (clean storage) with the Get started pop-up dismissed unless asked for, and page errors recorded.
 // roles: a role name (or true for Tool Owner) caches a roles file first (cachedRoles); a scenario's own init runs after.
-// scale: the device scale factor (2 for sharp screenshots); the default is the browser's (1).
+// scale: the device scale factor (2 for sharp screenshots); the default is the browser's (1). The suite uses en-US
+// so date assertions have the same format across runner locales.
 // loadFromGit (GIT-29): the forced "Load latest Release Details" pop-up (GIT-36), which shows once per change of the shared Streams
 // file, is answered whenever it is in the way (Playwright's locator handler); false leaves it to the scenario.
 export async function openPage(app, { width = 1300, height = 1000, guide = false, roles, init, initArg, scale, loadFromGit = true } = {}) {
-  const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, ...(scale ? { deviceScaleFactor: scale } : {}) })
+  const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(scale ? { deviceScaleFactor: scale } : {}) })
   const errors = []
   if (!guide) await context.addInitScript(() => { localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed') })
   if (roles) await context.addInitScript((text) => { localStorage.setItem('demand-planning-access-v1', text) }, cachedRoles(roles === true ? 'Tool Owner' : roles))

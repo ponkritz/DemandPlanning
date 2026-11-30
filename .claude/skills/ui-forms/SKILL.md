@@ -25,6 +25,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 - **Errors**: one `<Notice tone="error">` above the buttons saying what is wrong and what to do. It stays until fixed and is also kept as a Background jobs entry once the form closes.
 - **Disabled main button always says why** in visible text next to it — not only a tooltip.
 - **Missing permission (CON-102)**: a button that changes Azure DevOps is **disabled, not hidden**; reason from `useWriteBlock()`, shown with `WriteBlocked` next to it. A table of row buttons: one `WriteBlocked` line above the table; each row button carries the same reason as `title`.
+- **Epic picker** (one way everywhere): **several Epics** → `MultiSelect` with `search`, options ``[String(epic.id), `#${epic.id} ${epic.title}`]``; **one Epic** → a searchable select with the same "#id title" options. There is no shared searchable select yet: the first change that needs one adds it to `src/components` and lists it under Building blocks here. Never a typed Epic ID, comma-separated IDs, a checkbox list or chips + "Add Epic…" select of its own, a plain `<select>` without search, or "title (#id)".
 - **Exception**: a per-object ⋯ menu (chart, block, row) is **hidden** for people who cannot set that object up, when the page-level ⋯ keeps the same actions disabled with their reason.
 
 ## Pattern — field set inside an editor pop-up
@@ -55,6 +56,7 @@ Copy the label / input / help markup from an existing editor in the same area so
 - Primary first, two primaries, or the verbs Apply / OK / Done / Confirm.
 - A hand-built error box (`div.error`, red text).
 - A disabled button with only a `title` tooltip, or a write button hidden because of a permission.
+- An Epic chosen any other way than the Epic picker (typed IDs, own checkbox list, chips + select, plain select).
 
 ## Checklist
 
@@ -62,3 +64,4 @@ Copy the label / input / help markup from an existing editor in the same area so
 - [ ] One column, labels above, help below, "(optional)" on optional fields.
 - [ ] Cancel (ghost) then one primary with a verb + object.
 - [ ] Error Notice above the buttons; every disabled button says why; `WriteBlocked` for permissions.
+- [ ] Epics chosen with the Epic picker: several → `MultiSelect` with `search`; one → a searchable select; options "#id title".

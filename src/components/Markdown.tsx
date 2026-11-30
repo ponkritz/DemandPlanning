@@ -4,14 +4,14 @@ import { linkTarget, parseInline, type Block, type ListBlock } from '../markdown
 // Renders parsed Markdown blocks as React elements. Links to other bundled documents and to anchors are handled by
 // the page (onLink); external https links open in a new tab. Images and videos are shown only when `media` resolves their
 // path to a file of this build (DOC-13); otherwise the image's alt text or the video's title is shown as text.
-export function Markdown({ blocks, docs, currentDoc, onLink, media = () => undefined }: { blocks: Block[]; docs: string[]; currentDoc?: string; onLink: (doc: string | null, anchor: string) => void; media?: (path: string) => string | undefined }) {
+export function Markdown({ blocks, docs, onLink, media = () => undefined }: { blocks: Block[]; docs: string[]; onLink: (doc: string | null, anchor: string) => void; media?: (path: string) => string | undefined }) {
   const inline = (text: string): ReactNode => parseInline(text).map((part, index) => {
     if (part.kind === 'code') return <code key={index}>{part.text}</code>
     if (part.kind === 'image') { const src = media(part.href); return src ? <img key={index} className="markdown-image" src={src} alt={part.text} loading="lazy" /> : <span key={index} className="muted">[{part.text}]</span> }
     if (part.kind === 'strong') return <strong key={index}>{inline(part.text)}</strong>
     if (part.kind === 'em') return <em key={index}>{inline(part.text)}</em>
     if (part.kind === 'link') {
-      const target = linkTarget(part.href, docs, currentDoc)
+      const target = linkTarget(part.href, docs)
       if (target.kind === 'external') return <a key={index} href={target.href} target="_blank" rel="noreferrer">{inline(part.text)}</a>
       if (target.kind === 'none') return <Fragment key={index}>{inline(part.text)}</Fragment>
       const doc = target.kind === 'doc' ? target.doc : null

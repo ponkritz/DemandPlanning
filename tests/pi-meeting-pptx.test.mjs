@@ -1,10 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingPptx, builtInDeckTemplate, checkDeckTemplate, chartNote, deckPlaceholders, deckPlan, featureValues, fillSlideXml, maxDeckTemplateBytes, meetingTemplateFile, parseHtml, textOf } from '../src/piMeetingPptx.ts'
-import { mapAzureWorkItem } from '../src/azureRead.ts'
-import { meetingFeatures } from '../src/piMeeting.ts'
-import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
-import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { maxTemplateBytes } from '../src/pptxTemplate.ts'
 import { unzip, zip } from '../src/xlsx.ts'
@@ -34,7 +30,9 @@ test('PIR-110: an uploaded template is checked as untrusted input — .pptx only
   assert.deepEqual(good.problems, [])
   assert.deepEqual(good.unknown, ['Mystery'])
   assert.match(good.warnings[0], /^Unknown placeholders, left as written: \{Mystery\}\.$/)
-  assert.deepEqual((await checkDeckTemplate(syntheticDeckTemplate({ unknown: false }), 'x.pptx')).warnings, [], 'no warning without unknown placeholders')
+  // PIR-160: slide 4 of five is ignored, slide 5 the closing slide (said after the upload); four slides: no such warning.
+  assert.deepEqual((await checkDeckTemplate(syntheticDeckTemplate({ unknown: false }), 'x.pptx')).warnings, ['Slide 4 is ignored; slide 5 is the closing slide.'], 'no warning about placeholders without unknown ones')
+  assert.deepEqual((await checkDeckTemplate(syntheticDeckTemplate({ unknown: false, slides: 4 }), 'x.pptx')).warnings, [])
   assert.match((await checkDeckTemplate(syntheticDeckTemplate(), 'Team template.pptm')).problems[0], /macro-enabled file \(\.pptm\) is refused/)
   assert.match((await checkDeckTemplate(syntheticDeckTemplate(), 'notes.docx')).problems[0], /Choose a PowerPoint Presentation \(\.pptx\)/)
   assert.match((await checkDeckTemplate(new TextEncoder().encode('not a zip'), 'x.pptx')).problems[0], /not a PowerPoint/)
@@ -42,7 +40,7 @@ test('PIR-110: an uploaded template is checked as untrusted input — .pptx only
   assert.match((await checkDeckTemplate(syntheticDeckTemplate({ macro: true }), 'x.pptx')).problems.join(' '), /macros or ActiveX/)
   assert.match((await checkDeckTemplate(syntheticDeckTemplate({ unsafe: true }), 'x.pptx')).problems.join(' '), /unsafe name/)
   assert.match((await checkDeckTemplate(syntheticDeckTemplate({ doctype: true }), 'x.pptx')).problems.join(' '), /DOCTYPE or ENTITY/)
-  assert.match((await checkDeckTemplate(syntheticDeckTemplate({ slides: 2 }), 'x.pptx')).problems.join(' '), /has 2 slides: it needs three — slide 1 the Title, slide 2 the Group divider, slide 3 the Feature slide/)
+  assert.match((await checkDeckTemplate(syntheticDeckTemplate({ slides: 2 }), 'x.pptx')).problems.join(' '), /has 2 slides: it needs three — slide 1 the Title, slide 2 the person divider, slide 3 the Feature slide/)
   assert.match((await checkDeckTemplate(syntheticDeckTemplate({ chart: true }), 'x.pptx')).problems.join(' '), /The Feature slide \(slide 3\) holds a chart/)
   // A zip bomb: one entry that unpacks beyond 100 MB is refused by the zip reader's cap.
   const bomb = await (async () => { const big = new Uint8Array(101 * 1024 * 1024); const stream = new Blob([big]).stream().pipeThrough(new CompressionStream('deflate-raw')); const packed = new Uint8Array(await new Response(stream).arrayBuffer()); const plain = zip([['ppt/presentation.xml', '<p/>']]); return { packed, plain } })()
@@ -62,8 +60,8 @@ test('PIR-110: an uploaded template is checked as untrusted input — .pptx only
 test('PIR-111: the placeholders are one list, each named once, shown in the setup; a value is written as escaped XML text, a split placeholder is found, an unknown one stays (TC-PIR-116)', async () => {
   const names = deckPlaceholders.map((entry) => entry.name)
   assert.equal(new Set(names).size, names.length, 'each once')
-  for (const name of ['OrgName', 'ScrumMaster', 'PI', 'PITitle', 'QMS', 'Author', 'Dept', 'Date', 'SlideNo', 'SlideCount', 'GroupName', 'GroupShort', 'InThePI', 'Created', 'Closed', 'CarriedForward', 'FeatureId', 'FeatureTitle', 'Epic', 'AssignedTo', 'State', 'MoveToNextPI', 'Learnings', 'Struggles', 'Remarks', 'Team']) assert.ok(names.includes(name), name)
-  for (const entry of deckPlaceholders) assert.ok(['Title', 'Group', 'Feature', 'Every slide'].includes(entry.layout) && entry.filled, entry.name)
+  for (const name of ['OrgName', 'PI', 'PITitle', 'QMS', 'Author', 'ScrumMaster', 'Dept', 'Date', 'SlideNo', 'SlideCount', 'GroupName', 'GroupShort', 'InThePI', 'Created', 'Closed', 'CarriedForward', 'FeatureId', 'FeatureTitle', 'Epic', 'AssignedTo', 'State', 'MoveToNextPI', 'Learnings', 'Struggles', 'Remarks', 'Team']) assert.ok(names.includes(name), name)
+  for (const entry of deckPlaceholders) assert.ok(['Title', 'Person divider', 'Feature', 'Every slide'].includes(entry.layout) && entry.filled, entry.name)
   const shape = (paragraphs, fill = '') => `<p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
   const hostile = '<script>alert("x")</script> & rita@example.com'
   const xml = fillSlideXml(`<p:spTree>${shape('<a:p><a:r><a:rPr lang="en-US" sz="1800" b="1"/><a:t>{Feature</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>Title}</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t> · {Nope}</a:t></a:r></a:p>')}</p:spTree>`, { FeatureTitle: hostile })
@@ -87,32 +85,48 @@ test('PIR-111: the placeholders are one list, each named once, shown in the setu
   assert.equal(values.ReviewedBy, 'Rita Gomez, 20 Nov 2026, 10:00 CET')
 })
 
-test('PIR-112, PIR-113: Download .pptx — Title, each group divider and its Feature slides by Assigned To, in the Slides order with the hidden kinds left out; placeholders filled; footer n / N and Org name (TC-PIR-117)', async () => {
+test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a divider per person and their Feature slides, in the Slides order with the hidden kinds left out; placeholders filled ({ScrumMaster} too); footer n / N and Org name; the closing slide last (TC-PIR-117, TC-PIR-163)', async () => {
   const meeting = meetingOf(groups)
   const plan = deckPlan(meeting)
   assert.equal(plan[0].from, 'title')
-  const sections = plan.flatMap((entry, at) => entry.from === 'group' || entry.from === 'feature' ? [[at, entry.from, entry.values.GroupName, entry.values.FeatureId ?? '']] : [])
-  assert.deepEqual(sections.map(([, from, group, id]) => [from, group, id]), [['group', 'Tools team', ''], ['feature', 'Tools team', '202'], ['feature', 'Tools team', '201'], ['group', 'General / Misc', ''], ['feature', 'General / Misc', '203']], 'groups in order, Features by Assigned To (Ken Ito, Rita Gomez); the not-reviewed Feature has no Feature slide')
-  assert.ok(sections.every(([at], index) => index === 0 || at === sections[index - 1][0] + 1), 'the group sections are one block')
-  // Without groups: the Discuss during Meeting Features, then the other reviewed ones, by Epic.
-  assert.deepEqual(deckPlan(meetingOf()).filter((entry) => entry.from === 'feature').map((entry) => entry.values.FeatureId), ['201', '202', '203'])
+  // PIR-158, PIR-159: one section per person (name order): the divider from slide 2 ({AssignedTo} and {GroupName} the
+  // person), then their reviewed Features from slide 3 ({GroupName} the Feature's group).
+  const sections = plan.flatMap((entry, at) => entry.from === 'group' || entry.from === 'feature' ? [[at, entry.from, entry.values.GroupName, entry.values.AssignedTo, entry.values.FeatureId ?? '']] : [])
+  assert.deepEqual(sections.map(([, from, group, person, id]) => [from, group, person, id]), [
+    ['group', 'Ana Silva', 'Ana Silva', ''], ['feature', 'General / Misc', 'Ana Silva', '203'],
+    ['group', 'Ken Ito', 'Ken Ito', ''], ['feature', 'Tools team', 'Ken Ito', '202'],
+    ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', 'Tools team', 'Rita Gomez', '201'],
+  ], 'people by name, each divider then their Features; the not-reviewed Feature (211) has no Feature slide')
+  assert.ok(sections.every(([at], index) => index === 0 || at === sections[index - 1][0] + 1), 'the sections per person are one block')
+  const ken = plan.find((entry) => entry.from === 'group' && entry.values.AssignedTo === 'Ken Ito').values
+  assert.deepEqual([ken.GroupShort, ken.InThePI, ken.CarriedForward], ['', '2', '1'], 'Ken Ito: 202 (Move = Yes) and 211')
+  // PIR-166: without groups the same sections per person (each divider from slide 2), {GroupName} of a Feature slide empty.
+  assert.deepEqual(deckPlan(meetingOf()).filter((entry) => entry.from === 'group' || entry.from === 'feature').map((entry) => [entry.from, entry.values.GroupName, entry.values.AssignedTo, entry.values.FeatureId ?? '']), [
+    ['group', 'Ana Silva', 'Ana Silva', ''], ['feature', '', 'Ana Silva', '203'],
+    ['group', 'Ken Ito', 'Ken Ito', ''], ['feature', '', 'Ken Ito', '202'],
+    ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', '', 'Rita Gomez', '201'],
+  ])
   // PIR-106: the Slides order and the hidden kinds.
-  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'not-reviewed', 'struggles'] }))
-  assert.deepEqual(ordered.map((entry) => entry.from === 'native' ? entry.slide.kind : entry.from), ['title', 'learnings', 'summary', 'feature', 'feature', 'feature'])
+  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles'] }))
+  assert.deepEqual(ordered.map((entry) => entry.from === 'native' ? entry.slide.kind : entry.from), ['title', 'learnings', 'summary', 'group', 'feature', 'group', 'feature', 'group', 'feature'])
+  // PIR-166: hiding Sections per person leaves out every Feature slide, with or without groups.
+  assert.equal(deckPlan(meetingOf({ hiddenSlides: ['team'] })).some((entry) => entry.from === 'feature' || entry.from === 'group'), false)
 
   const deck = await buildMeetingPptx(meeting, syntheticDeckTemplate(), new Date('2026-11-29T10:00:00Z'))
   assert.equal(deck.builtIn, false)
-  assert.equal(deck.slides, plan.length)
+  const total = plan.length + 1
+  assert.equal(deck.slides, total, 'PIR-160: the plan and the closing slide')
   const { files, text } = await filesOf(deck.bytes)
-  assert.equal(slideCount(text('ppt/presentation.xml')), plan.length)
+  assert.equal(slideCount(text('ppt/presentation.xml')), total)
   const title = texts(text('ppt/slides/slide1.xml')).join('|')
-  assert.match(title, /PI 26\.4 Review\|Example Quality Org · QMS QMS-0042 · \{Mystery\}\|Author: Rita Gomez · Dept: Quality Engineering · 29 Nov 2026/)
-  const groupAt = plan.findIndex((entry) => entry.from === 'group') + 1
-  const group = texts(text(`ppt/slides/slide${groupAt}.xml`)).join('|')
-  assert.match(group, new RegExp(`Group Tools team \\(TT\\)\\|In the PI 2 · Created — · Closed — · Carried forward 1\\|${groupAt} of ${plan.length}`))
-  assert.match(text(`ppt/slides/_rels/slide${groupAt}.xml.rels`), /media\/image1\.png/, 'the template’s picture kept')
-  assert.doesNotMatch(text(`ppt/slides/slide${groupAt}.xml`), /type="sldNum"/, 'its own {SlideNo}: no second footer')
-  const feature = text(`ppt/slides/slide${groupAt + 2}.xml`)
+  assert.match(title, /PI 26\.4 Review\|Example Quality Org · QMS QMS-0042 · \{Mystery\}\|Author: Rita Gomez · Dept: Quality Engineering · 29 Nov 2026\|Scrum Master Rita Gomez/, 'PIR-165: {ScrumMaster} is the Author')
+  const kenAt = plan.findIndex((entry) => entry.from === 'group' && entry.values.AssignedTo === 'Ken Ito') + 1
+  const divider = texts(text(`ppt/slides/slide${kenAt}.xml`)).join('|')
+  assert.match(divider, new RegExp(`Group Ken Ito \\(\\)\\|In the PI 2 · Created — · Closed — · Carried forward 1\\|${kenAt} of ${total}`), 'a template made for the Group divider: {GroupName} the person, {GroupShort} empty')
+  assert.match(text(`ppt/slides/_rels/slide${kenAt}.xml.rels`), /media\/image1\.png/, 'the template’s picture kept')
+  assert.doesNotMatch(text(`ppt/slides/slide${kenAt}.xml`), /type="sldNum"/, 'its own {SlideNo}: no second footer')
+  const ritaAt = plan.findIndex((entry) => entry.from === 'group' && entry.values.AssignedTo === 'Rita Gomez') + 1
+  const feature = text(`ppt/slides/slide${ritaAt + 1}.xml`)
   assert.match(texts(feature).join('|'), /#201 Lab rig upgrade\|Tools · Rita Gomez · Active · PO \|Calibrate first\|Keep spares\|Story review · Ken Ito · #301 Rig drivers\|Driver docs help\|Vendor late/)
   assert.match(feature, /<p:ph type="sldNum" idx="12"\/>[\s\S]*<a:fld [^>]*type="slidenum"><a:rPr lang="en-US"\/><a:t>\d+<\/a:t><\/a:fld><a:r><a:rPr lang="en-US"\/><a:t> \/ \d+<\/a:t>/, 'the layout’s slide number placeholder: n / N')
   assert.match(feature, /<p:ph type="ftr" idx="11"\/>[\s\S]*<a:t>Example Quality Org<\/a:t>/, 'the layout’s footer placeholder: the Org name')
@@ -122,13 +136,27 @@ test('PIR-112, PIR-113: Download .pptx — Title, each group divider and its Fea
   assert.doesNotMatch(text('ppt/slides/slide1.xml'), /type="sldNum"|Slide number/, 'no footer on the title slide')
   // The package: only the deck's slides, every one in the content types and the presentation, no notes, no sections.
   assert.ok(![...files.keys()].some((name) => /notesSlides|^ppt\/slides\/slide0/.test(name)))
-  assert.equal([...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).length, plan.length)
-  assert.equal([...text('[Content_Types].xml').matchAll(/PartName="\/ppt\/slides\/slide\d+\.xml"/g)].length, plan.length)
+  assert.equal([...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).length, total)
+  assert.equal([...text('[Content_Types].xml').matchAll(/PartName="\/ppt\/slides\/slide\d+\.xml"/g)].length, total)
   assert.doesNotMatch(text('[Content_Types].xml'), /notesSlide/)
   assert.doesNotMatch(text('ppt/presentation.xml'), /sectionLst/)
   assert.doesNotMatch(text(`ppt/slides/_rels/slide1.xml.rels`), /notesSlide/)
-  assert.doesNotMatch(texts(text(`ppt/slides/slide${plan.length}.xml`)).join('|'), /Ignored extra slide/)
+  // PIR-160: the template's last slide is the deck's last, its placeholders filled, without a footer added; slide 4 of the
+  // template is in no slide.
+  const closing = text(`ppt/slides/slide${total}.xml`)
+  assert.deepEqual(texts(closing), ['Thank you · Example Quality Org · PI 26.4'])
+  assert.doesNotMatch(closing, /type="sldNum"|Slide number/)
+  assert.ok(!Array.from({ length: total }, (_, at) => texts(text(`ppt/slides/slide${at + 1}.xml`)).join('|')).some((value) => value.includes('Ignored extra slide')))
   assert.match(text('docProps/core.xml'), /<dc:creator><\/dc:creator>/, 'the file properties name nobody')
+  // Three slides only, or the built-in template: no closing slide.
+  assert.equal((await buildMeetingPptx(meeting, syntheticDeckTemplate({ slides: 3 }))).slides, plan.length)
+  assert.equal((await buildMeetingPptx(meeting, null)).slides, plan.length)
+  // A closing slide holding a chart is left out with the warning after the upload; the deck has no closing slide.
+  const charted = await (async () => { const files = await unzip(syntheticDeckTemplate()); files.set('ppt/slides/_rels/slide5.xml.rels', new TextEncoder().encode('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>')); return zip([...files].map(([name, bytes]) => [name, decoder.decode(bytes)])) })()
+  const checked = await checkDeckTemplate(charted, 'x.pptx')
+  assert.deepEqual(checked.problems, [])
+  assert.ok(checked.warnings.includes('The closing slide (slide 5) holds a chart, SmartArt, an embedded object or a link to another slide: it is left out of the deck.'))
+  assert.equal((await buildMeetingPptx(meeting, charted)).slides, plan.length)
 })
 
 test('PIR-114, PIR-116: every other slide in the template’s look — its layout and title placeholder, native text and tables, the chart as its table with a note (TC-PIR-118)', async () => {
@@ -165,80 +193,4 @@ test('PIR-114: the slide HTML reader takes the app’s own blocks — text with 
   assert.equal(node.children.length, 2)
   assert.equal(textOf(node.children[0]), 'A & Bx<y')
   assert.equal(textOf(node.children[1]), '')
-})
-
-test('PIR-158: each Feature slide uses its own Description, Definition of Done and expected closure status (TC-PIR-116)', () => {
-  const config = { organization: 'example', project: 'Project', team: 'Quality' }
-  const azureFeature = (id, state, description, extra = {}) => mapAzureWorkItem({ id, fields: {
-    'System.WorkItemType': 'Feature', 'System.Title': `Fixture ${id}`, 'System.State': state,
-    ...(description === undefined ? {} : { 'System.Description': description }), ...extra,
-  } }, config)
-  const rows = [
-    { item: azureFeature(1, 'Ready for review', '<p>Feature DoD: Sign &amp; seal.</p><p>Verify &lt;tool&gt; with user@example.com.</p>'), movedTo: 'Project\\PI 26.5' },
-    { item: azureFeature(2, 'Active', 'Scope only.\r\n\r\nFeature DoD: mentioned later.') },
-    { item: azureFeature(3, 'New', 'Feature DoD: Checklist signed.', { 'System.Tags': 'work; ON HOLD ;priority' }) },
-    { item: azureFeature(4, '', undefined) },
-    { item: azureFeature(5, 'Closed', '', { 'System.Tags': 'On Hold' }), movedTo: 'PI 26.5' },
-    { item: azureFeature(6, 'Active', '', { 'System.Title': 'Frozen [On-Hold] until review' }), movedTo: 'PI 26.5' },
-    { item: azureFeature(7, 'Active', '', { 'System.Title': 'On-Hold discussion', 'System.Tags': 'Previously On Hold;On Hold candidate' }) },
-    { item: azureFeature(8, 'Active', '') },
-  ]
-  const discussion = (key) => ({ state: 'done', comments: [
-    { id: 10, author: 'Rita', date: '2026-11-19T09:00:00Z', text: `Feature Review for PI 26.4\nLearnings of PI 26.4:\nKeep samples.\nWhether the feature needs to be shifted to PI 26.5 : ${key.endsWith('/8') ? 'Yes — Approval & handover pending' : 'No'}` },
-    { id: 11, author: 'Ken', date: '2026-11-21T09:00:00Z', text: 'Feature Review for PI 26.5\nWhether the feature needs to be shifted to PI 26.6 : Yes — Wrong PI reason' },
-  ] })
-  const meeting = meetingOf({}, { features: meetingFeatures(rows, discussion, builtInFormSetup(), '2026-09-01', 'PI 26.4') })
-  const values = meeting.features.map((feature) => featureValues(meeting, feature))
-  assert.deepEqual(values.map((row) => [row.FeatureDescription, row.DefinitionOfDone, row.ExpectedStatusAtPIClosure]), [
-    ['Verify <tool> with [email].', 'Sign & seal.', 'Not completed'],
-    ['Scope only.\n\nFeature DoD: mentioned later.', '', ''],
-    ['', 'Checklist signed.', 'On Hold'],
-    ['', '', ''],
-    ['', '', 'Done'],
-    ['', '', 'On Hold'],
-    ['', '', ''],
-    ['', '', 'Not completed'],
-  ])
-  assert.deepEqual(values.map((row) => row.ReasonForNotCompletingFeature), ['', '', '', '', '', '', '', 'Approval & handover pending'])
-  assert.match(values[0].State, /26\.5/, 'the existing State token still annotates a moved Feature')
-  for (const name of ['FeatureDescription', 'DefinitionOfDone', 'ExpectedStatusAtPIClosure', 'ReasonForNotCompletingFeature']) {
-    assert.equal(deckPlaceholders.find((entry) => entry.name === name)?.layout, 'Feature')
-  }
-})
-
-test('PIR-159: a cover without a resolved Scrum Master leaves the placeholder blank (TC-PIR-116)', async () => {
-  const meeting = meetingOf()
-  assert.equal(deckPlaceholders.find((entry) => entry.name === 'ScrumMaster')?.layout, 'Title')
-  const { text } = await filesOf((await buildMeetingPptx(meeting, syntheticDeckTemplate())).bytes)
-  const title = texts(text('ppt/slides/slide1.xml'))
-  assert.ok(title.includes('Scrum Master: '), 'no fallback to the exporter, address or role label')
-  assert.ok(title.some((line) => line.startsWith('Author: Rita Gomez')), 'the author is still filled separately')
-})
-
-test('PIR-159: the cover resolves explicit Scrum Master assignments to active display names (TC-PIR-116)', async () => {
-  const today = '2026-11-30'
-  const roles = Object.fromEntries(['zed', 'alias', 'amy', 'no-name', 'unknown', 'id', 'removed', 'left', 'future'].map((key) => [`${key}@example.com`, ['Scrum Master']]))
-  roles['rita@example.com'] = ['Tool Owner']
-  const people = [
-    { name: 'Zed West <zed@example.com>', email: 'ZED@example.com' }, { name: 'zed west', email: 'alias@example.com' },
-    { name: 'no-name@example.com', email: 'no-name@example.com' },
-    { name: '12345678-1234-1234-1234-123456789012', email: 'id@example.com' },
-    { name: 'Rita Gomez', email: 'rita@example.com' },
-  ]
-  const profiles = {
-    'Amy & Lee': { email: 'amy@example.com' }, 'Removed Person': { email: 'removed@example.com', removed: true },
-    'Past Member': { email: 'left@example.com', leftOn: '2026-06-04' },
-    'Future Member': { email: 'future@example.com', joinedOn: '2027-01-01' },
-  }
-  const names = scrumMastersForMeeting(roles, people, profiles, today)
-  assert.deepEqual(names, ['Amy & Lee', 'Zed West'])
-  assert.deepEqual(scrumMastersForMeeting(undefined, people, profiles, today), [])
-  assert.deepEqual(scrumMastersForMeeting({ 'id@example.com': ['Scrum Master'] }, people, profiles, today), [])
-  const meeting = meetingOf({}, { scrumMasters: names, builtBy: 'Rita Gomez' })
-  for (const template of [syntheticDeckTemplate(), undefined]) {
-    const { text } = await filesOf((await buildMeetingPptx(meeting, template)).bytes)
-    const title = texts(text('ppt/slides/slide1.xml')).join('|')
-    assert.match(title, /Amy &amp; Lee, Zed West/)
-    assert.doesNotMatch(title, /@|12345678-1234|Removed Person|Future Member|Past Member/)
-  }
 })

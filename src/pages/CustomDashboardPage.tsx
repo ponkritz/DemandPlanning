@@ -19,10 +19,9 @@ import { timeWritingMonth } from '../azureInsights'
 import type { CapacitySettings } from '../capacity'
 import type { AzureWorkItem } from '../domain'
 import { outcomeText } from '../gitSaveQueue'
-import { canBuildDashboard, deleteReason, findGroup, gitReasonOf, hideReason, isDashboard, isHidden, pageMenuReason, placementOf, removePlacement, setHidden, type Viewer } from '../menuLayout'
+import { canBuildDashboard, deleteReason, findGroup, gitReasonOf, hideReason, isDashboard, isHidden, pageMenuReason, pageRights, placementOf, removePlacement, setHidden, type Viewer } from '../menuLayout'
 import { PublishDialog } from '../components/PublishDialog'
-import { prepareDashboard, useSchedules, type PublishAuthorization } from '../publishRun'
-import { publishKey } from '../publishSchedule'
+import { prepareDashboard, useSchedules } from '../publishRun'
 import { formatDateTime } from '../format'
 import { cleanOptions, hasOptions, insightKindOf as kindOf, renamePage, type OnDemandPage, withoutHidden } from '../onDemand'
 import { noneKey, noneLabel } from '../onDemandInsights'
@@ -76,7 +75,7 @@ export interface DashboardHours { items: AzureWorkItem[]; settings: CapacitySett
 // viewer's rights for the keys wanted), the connections and servers a builder may add a saved query from, and whether
 // the viewer is viewing as someone else (no reads with their PAT then).
 export interface DashboardAzure { connections: (wanted: (key: string) => boolean) => Dataset[]; profiles: AzureConnectionProfileSummary[]; queryConnections: QueryConnection[]; servers: string[]; viewingAs: boolean }
-export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, onOpen, addPageReason = '', onAddPage, hours, publisherName = '', publisher, embedded = false, tools = [], azure }: { git: GitStorage; store: OnDemandStore; pageId: string; menu: MenuLayoutStore; viewer: Viewer; views?: PersonalViewsStore; onOpen: (id: string) => void; addPageReason?: string; onAddPage: () => void; hours?: DashboardHours; publisherName?: string; publisher: PublishAuthorization; embedded?: boolean; tools?: Dataset[]; azure?: DashboardAzure }) {
+export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, onOpen, addPageReason = '', onAddPage, hours, publisherName = '', embedded = false, tools = [], azure }: { git: GitStorage; store: OnDemandStore; pageId: string; menu: MenuLayoutStore; viewer: Viewer; views?: PersonalViewsStore; onOpen: (id: string) => void; addPageReason?: string; onAddPage: () => void; hours?: DashboardHours; publisherName?: string; embedded?: boolean; tools?: Dataset[]; azure?: DashboardAzure }) {
   const page = store.pages.find((entry) => entry.id === pageId)
   const dash = useDashboardPage(git, pageId)
   const dashboard = dash.dashboard
@@ -93,10 +92,8 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   // OND-68: Export PDF… (the page's ⋯).
   const [exporting, setExporting] = useState(false)
   // OND-90, OND-92: Publish interactive HTML… (the page's ⋯) and the dashboard's schedule on this computer (OND-79).
-  const [publishing, setPublishing] = useState<string | null>(null)
-  const publishScope = publishKey(publisher.repository, publisher.publisher, pageId)
-  const schedules = useSchedules()
-  const schedule = publishScope ? schedules[publishScope] : undefined
+  const [publishing, setPublishing] = useState(false)
+  const schedule = useSchedules()[pageId]
   const sizes = useChartSizes()
   const [setup, setSetup] = useState(false)
   const [pageDialog, setPageDialog] = useState<'rename' | 'remove' | null>(null)
@@ -187,7 +184,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   const owners = [...new Set([...placement.owners, ...(group?.acceptsPages ? group.owners : [])])]
   // OND-90, OND-75: publishing the dashboard as an interactive HTML file — the Tool Owner and the page's (or its group's)
   // co-owners; never while a table page it reads is shown in Sample.
-  const publishReason = publisher.reason(pageId) || (page && sampleSources.length ? `Switch ${sampleSources.join(', ')} to Live to publish ${page.name}: sample rows are never published.` : '')
+  const publishReason = !page ? '' : sampleSources.length ? `Switch ${sampleSources.join(', ')} to Live to publish ${page.name}: sample rows are never published.` : viewer.manager || pageRights(viewer, menu.layout, pageId).owner ? '' : `Only the Tool Owner and the co-owners of ${page.name} publish it as an interactive HTML file.`
 
   async function saveDashboard(next: typeof dashboard, label: string, message: string) {
     setError('')
@@ -264,7 +261,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
         { key: 'delete', label: 'Delete page…', danger: true, disabled: Boolean(removeReason), title: removeReason || undefined, onClick: () => setPageDialog('remove') },
       ]),
       { key: 'pdf', label: 'Export PDF…', disabled: !dashboard.blocks.length, title: dashboard.blocks.length ? undefined : 'No blocks to export yet.', onClick: () => setExporting(true) },
-      { key: 'publish', label: 'Publish interactive HTML…', disabled: Boolean(publishReason) || !dashboard.blocks.length, title: publishReason || (dashboard.blocks.length ? undefined : 'No blocks to publish yet.'), onClick: () => setPublishing(publishScope) },
+      { key: 'publish', label: 'Publish interactive HTML…', disabled: Boolean(publishReason) || !dashboard.blocks.length, title: publishReason || (dashboard.blocks.length ? undefined : 'No blocks to publish yet.'), onClick: () => setPublishing(true) },
       ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: () => { void dash.reload(); void store.reload() } }] : []),
       // DSH-22: the saved Azure queries read again with the viewer's PAT (they are read when the dashboard opens; no polling).
       ...(usesQueries ? [{ key: 'refresh-queries', label: azureQueries.reading ? '↻ Reading Azure queries…' : '↻ Refresh Azure queries', disabled: azureQueries.reading, title: azureQueries.reading ? 'The Azure queries are being read.' : 'Read the dashboard’s Azure queries again from Azure DevOps with your PAT.', onClick: azureQueries.refresh }] : []),
@@ -279,7 +276,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
     {sampleSources.length > 0 && <Notice tone="warning" className="od-sample-banner"><strong>Sample data — nothing is saved.</strong> {sampleSources.join(', ')} {sampleSources.length === 1 ? 'is' : 'are'} set to Sample by you: the blocks over {sampleSources.length === 1 ? 'it' : 'them'} show made-up rows. Choose Live on {sampleSources.length === 1 ? 'that page' : 'those pages'} to see the real figures.</Notice>}
     {error && <Notice tone="error">{error}</Notice>}
     {/* OND-79: a failed scheduled publish of this dashboard, with the way to put it right. */}
-    {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(publishScope)}>Publish interactive HTML…</button>}</Notice>}
+    {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(true)}>Publish interactive HTML…</button>}</Notice>}
     <SaveQueueStatus state={dash.queue} onRetry={() => void dash.retry()} />
 
     {/* DSH-13: the filter row on one line, its status at the end. */}
@@ -331,7 +328,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
     {editing && <BlockDialog datasets={datasets} dashboard={dashboard} block={editing.block} isNew={editing.isNew} preview={narrow} onCancel={() => setEditing(null)}
       onSave={async (entry, colors) => { const next = upsertBlock(dashboard, entry); if (colors) next.colors = colors; else delete next.colors; await saveDashboard(next, editing.isNew ? 'Add block' : 'Edit block', `Dashboard ${page.name}: ${editing.isNew ? 'add' : 'change'} the ${blockTypeLabel(entry.type)} ${entry.title}`); setEditing(null) }} />}
     {/* OND-92: Publish now cuts each data source with the period and filters on screen (the table pages as saved in Git). */}
-    {publishing && publishing === publishScope && !publishReason && <PublishDialog pageId={pageId} name={page.name} publishScope={publishing} authorization={publisher} publishedBy={publisherName} cut={{ kind: 'dashboard', period: viewed.period, choices: viewed.choices }} prepare={prepareDashboard(page, dashboard, (id) => store.stored(id), { kind: 'dashboard', period: viewed.period, choices: viewed.choices }, publisherName)} onClose={() => setPublishing(null)} />}
+    {publishing && <PublishDialog pageId={pageId} name={page.name} cut={{ kind: 'dashboard', period: viewed.period, choices: viewed.choices }} prepare={prepareDashboard(page, dashboard, (id) => store.stored(id), { kind: 'dashboard', period: viewed.period, choices: viewed.choices }, publisherName)} onClose={() => setPublishing(false)} />}
     {exporting && page && <PdfExport eyebrow={(group?.name ?? 'On-Demand').toUpperCase()} pageName={page.name} sample={sampleSources.length > 0} items={printItems()} onClose={() => setExporting(false)} filtersLine={(filters) => filters ? scopeLine(viewed.period, viewed.choices) : `${scopeLine(defaultPeriod(), {})} Without your filters.`} />}
     {sizing && <SizeDialog eyebrow="DASHBOARD · BLOCK" title={sizing.title} kind={kindOf(sizing.type)} size={sizeOf(sizing).base} row={sizing.type === 'table' || sizing.type === 'narrative' ? 0 : rowMates(sizing)} heightReason={sizing.type === 'table' || sizing.type === 'narrative' ? 'A summary table or a narrative takes the height of its content.' : ''} onCancel={() => setSizing(null)} onSave={async (size, match) => { await (match ? matchRow(sizing, size) : saveSize(sizing, size)); setSizing(null) }} />}
     {removing && <RemoveBlockDialog block={removing} onCancel={() => setRemoving(null)} onRemove={async () => { await saveDashboard(removeBlock(dashboard, removing.id), 'Remove block', `Dashboard ${page.name}: remove the ${blockTypeLabel(removing.type)} ${removing.title}`); setRemoving(null) }} />}

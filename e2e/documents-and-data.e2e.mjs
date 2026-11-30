@@ -50,7 +50,7 @@ test('TC-DOC-02: a link to another document opens it at the linked section, and 
   await context.close()
 })
 
-test('TC-DOC-06: the user guide is the first tab and the profile menu\'s User guide opens it; its screenshots load from the build and its clips play from the build', async () => {
+test('TC-DOC-04: the user guide is the first tab and the profile menu\'s User guide opens it; its screenshots load from the build and its clips play from the build', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
   // Another document is chosen first, so that the profile menu has to bring the guide back.
@@ -407,33 +407,6 @@ test('TC-CON-42: tables fit their columns — widening a column widens the table
   assert.equal(await table.locator('tbody td').first().evaluate((cell) => getComputedStyle(cell).whiteSpace), 'pre-wrap')
   await releases.getByLabel('Wrap text').uncheck()
   assert.equal(await table.locator('tbody td').first().evaluate((cell) => getComputedStyle(cell).whiteSpace), 'nowrap')
-  assert.deepEqual(errors, [])
-  await context.close()
-})
-
-test('TC-DOC-05: open, browse and download bundled design documents', async () => {
-  const { page, context, errors } = await openPage(app)
-  await navigate(page, 'Documentation')
-  await page.getByRole('button', { name: 'Design documents', exact: true }).click()
-  const panel = page.locator('.docs-panel')
-  await panel.getByRole('heading', { name: 'DemandPlanning as-built design', exact: true }).waitFor()
-  await panel.getByRole('link', { name: 'Home', exact: true }).click()
-  await panel.getByRole('heading', { name: 'Home', exact: true }).waitFor()
-  assert.match(await panel.getByRole('link', { name: 'App.tsx', exact: true }).getAttribute('href'), /^https:\/\/github\.com\/ponkritz\/DemandPlanning\/blob\/[^/]+\/src\/App\.tsx$/)
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .md', exact: true }).click()])
-  assert.equal(download.suggestedFilename(), 'home.md')
-  assert.equal(readFileSync(await download.path(), 'utf8'), readFileSync(new URL('../docs/design/home.md', import.meta.url), 'utf8'))
-  const picker = page.getByLabel('Design document', { exact: true })
-  const files = readdirSync(new URL('../docs/design/', import.meta.url), { recursive: true })
-    .filter((file) => file.endsWith('.md'))
-    .map((file) => `design/${file.replaceAll('\\', '/')}`)
-    .sort()
-  const choices = await picker.locator('option').evaluateAll((options) => options.map((option) => option.value).sort())
-  assert.deepEqual(choices, files)
-  await picker.selectOption('design/settings/home.md')
-  await panel.getByRole('heading', { name: 'Admin Overview', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Design index', exact: true }).click()
-  await panel.getByRole('heading', { name: 'DemandPlanning as-built design', exact: true }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

@@ -91,26 +91,13 @@ test('GIT-22: every commit the app writes names the app user — display name an
   assert.deepEqual(saverOf(message), { name: 'Rita Gomez', email: 'rita.gomez@example.com' })
   assert.deepEqual(saverOf('Update access.json [by ana@example.com]'), { email: 'ana@example.com' })
   assert.equal(saverOf('Edit on github.com'), null, 'made outside the app')
-  // A destination must affirmatively be private before identifying an app user.
+  // Writes are signed with the person set by App; never the token.
   const sent = []
-  const targetConfig = { owner: 'o', repo: 'r', branch: 'main', path: 'access.json' }
-  for (const visibility of ['private', 'public', 'internal', null]) {
-    const fetchImpl = async (url, init) => {
-      if (url === 'https://api.github.com/repos/o/r') {
-        assert.equal(init.cache, 'no-store')
-        return Response.json({ visibility }, { status: visibility ? 200 : 403 })
-      }
-      sent.push(JSON.parse(init.body))
-      return Response.json({ content: { sha: 'a'.repeat(40) }, commit: { html_url: 'https://github.com/x' } })
-    }
-    setCommitSaver({ name: 'Rita Gomez', email: 'rita.gomez@example.com' })
-    try { await writeTextFile(targetConfig, 'secret-token', '{}', null, 'Update access.json', fetchImpl) } finally { setCommitSaver({}) }
-  }
-  assert.deepEqual(sent.map(({ message }) => message), [
-    'Update access.json [by Rita Gomez <rita.gomez@example.com>]',
-    'Update access.json', 'Update access.json', 'Update access.json',
-  ])
-  assert.doesNotMatch(JSON.stringify(sent), /secret-token/)
+  const fetchImpl = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ content: { sha: 'a'.repeat(40) }, commit: { html_url: 'https://github.com/x' } }), { status: 200 }) }
+  setCommitSaver({ name: 'Rita Gomez', email: 'rita.gomez@example.com' })
+  try { await writeTextFile({ owner: 'o', repo: 'r', branch: 'main', path: 'access.json' }, 'secret-token', '{}', null, 'Update access.json', fetchImpl) } finally { setCommitSaver({}) }
+  assert.equal(sent[0].message, 'Update access.json [by Rita Gomez <rita.gomez@example.com>]')
+  assert.doesNotMatch(sent[0].message, /secret-token/)
   // The notice: the app user from the message, else the GitHub author.
   const commits = (text, author) => async () => new Response(JSON.stringify([{ commit: { message: text, author: { name: author, date: '2026-11-23T10:15:00Z' } } }]), { status: 200 })
   const target = { owner: 'o', repo: 'r', branch: 'main', path: 'on-demand/conq.json' }

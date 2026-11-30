@@ -58,7 +58,6 @@ const files = () => ({
 const init = () => {
   localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
   localStorage.setItem('demand-planning-git-token-v1', 'test-token')
-  localStorage.setItem('demand-planning-work-email-v1', 'ana@example.com')
   // The File System Access API: a file handle whose writes are kept for the test.
   window.__written = []
   window.showSaveFilePicker = async (options) => {
@@ -75,7 +74,7 @@ async function open(role = 'Tool Owner') {
     if (/^\/repos\/[^/]+\/[^/]+\/branches\/[^/]+$/.test(new URL(route.request().url()).pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: 'main' }) }) // GIT-25: the branch can be read
     const request = route.request(), url = new URL(request.url())
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.pathname === '/repos/example/storage') return json({ visibility: 'private', permissions: { push: true } })
+    if (url.pathname === '/repos/example/storage') return json({ permissions: { push: true } })
     if (url.pathname === '/repos/example/storage/commits') return json([])
     if (request.method() !== 'GET') { if (!url.pathname.endsWith('/.demand-planning-write-check')) writes.push(url.pathname); return json({ message: 'Invalid request' }, 422) }
     const match = /^\/repos\/example\/storage\/contents\/(.*)$/.exec(url.pathname)
@@ -240,7 +239,7 @@ test('TC-OND-94: the Tool Owner publishes CoNQ cut to Q3 and QRE; the file holds
   await dialog.getByRole('button', { name: 'Save schedule' }).click()
   await dialog.locator('small[role="status"]', { hasText: 'Saved on this computer with your current filters: Daily at' }).waitFor()
   await dialog.getByText(`Saved with the schedule: Found on: Q3 ${year} · Department: QRE.`).waitFor()
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-publish-schedule-v2'))[JSON.stringify(['example/storage@main:access.json', 'ana@example.com', 'conq'])])
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-publish-schedule-v1')).conq)
   assert.deepEqual(saved.cut, { kind: 'table', choice: { period: { years: [], quarters: [`${year}-Q3`], months: [] }, fields: { c4: { values: ['QRE'] } } } })
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })

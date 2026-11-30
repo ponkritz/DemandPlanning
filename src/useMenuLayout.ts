@@ -74,3 +74,4 @@ export async function createPage(store: OnDemandStore, menu: MenuLayoutStore, in
   recordJob(`pages:${id}`, `Add page · ${created.name}`, { text: `${outcomeText(saved)} ${store.filePath(id)}; ${outcomeText(placed).toLowerCase()} ${menu.path}` })
   return id
 }
+

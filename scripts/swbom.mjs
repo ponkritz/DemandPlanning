@@ -79,14 +79,11 @@ function installedLicence(name, version) {
   if (!file || !existsSync(file)) return ''
   try { const pkg = JSON.parse(readFileSync(file, 'utf8')); return licenceOf(pkg.license) || licenceOf(pkg.licenses) } catch { return '' }
 }
-// Some optional native/WASM dependencies are present in the lockfile for CI or non-Windows builds but not installed
-// here. Their registry manifests declare MIT; retain that verified licence in the SBOM rather than leaving a gap.
-const knownPlatformLicence = (name) => name.startsWith('@oxlint/binding-') || name.startsWith('@rolldown/binding-') || ['@emnapi/core', '@emnapi/runtime', '@emnapi/wasi-threads', '@napi-rs/wasm-runtime', '@tybys/wasm-util'].includes(name) ? 'MIT' : ''
 const purl = (name, version) => `pkg:npm/${name.startsWith('@') ? `%40${name.slice(1)}` : name}@${version}`
 const hexOf = (integrity) => { const found = /^sha512-(.+)$/.exec(integrity ?? ''); return found ? Buffer.from(found[1], 'base64').toString('hex') : '' }
 
 export function render(list, app, previous = new Map()) {
-  const rows = list.map((entry) => ({ ...entry, licence: installedLicence(entry.name, entry.version) || previous.get(`${entry.name}@${entry.version}`) || knownPlatformLicence(entry.name) || 'not recorded (package not installed on this computer)' }))
+  const rows = list.map((entry) => ({ ...entry, licence: installedLicence(entry.name, entry.version) || previous.get(`${entry.name}@${entry.version}`) || 'not recorded (package not installed on this computer)' }))
   const count = (scope) => rows.filter((row) => row.scope === scope).length
   const table = (subset) => ['| Component | Version | Licence | Scope | Direct |', '|---|---|---|---|---|', ...subset.map((row) => `| ${row.name} | ${row.version} | ${row.licence} | ${row.scope} | ${row.direct ? 'yes' : ''} |`)].join('\n')
   const licences = Object.entries(rows.reduce((all, row) => ({ ...all, [row.licence]: (all[row.licence] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])

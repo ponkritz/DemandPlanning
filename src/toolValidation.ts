@@ -1,6 +1,6 @@
-import type { GitConfig } from './gitStorage'
+import { api, encodePath, headers, type GitConfig } from './gitStorage.ts'
 
-// Read on request from the private data repository, never bundled or cached in app data.
+// DOC-15: read on request from the private data repository, never bundled or cached in app data.
 export const validationRoot = 'tool-validation/demandplanning'
 export const validationFolders = ['', 'process-references', 'blank-templates', 'records', 'supporting', 'planning']
 export interface ValidationDocument { name: string; path: string; sha: string; size: number; category: string; format: string }
@@ -15,13 +15,14 @@ export function validationPath(path: string) {
 }
 
 async function request(config: GitConfig, token: string, path: string, raw: boolean, fetchImpl: Fetch) {
-  if (!token.trim()) throw new Error('Configure a GitHub PAT in Settings → Storage → Git storage first.')
-  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(config.branch)}`
+  if (!token.trim()) throw new Error('Configure a GitHub PAT in Admin → Data & history → Git storage first.')
+  const repository = `${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`
+  const url = path ? `${repository}/contents/${encodePath(path)}?ref=${encodeURIComponent(config.branch)}` : repository
   let response: Response
-  try { response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}`, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }) }
+  try { response = await fetchImpl(url, { headers: { ...headers(token), ...(raw ? { Accept: 'application/vnd.github.raw+json' } : {}) }, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }) }
   catch { throw new Error('Could not reach GitHub. Check your network and try again.') }
   if (!response.ok) {
-    if (response.status === 401) throw new Error('GitHub rejected the PAT. Update it in Settings → Storage.')
+    if (response.status === 401) throw new Error('GitHub rejected the PAT. Update it in Git storage.')
     if (response.status === 403) throw new Error('GitHub refused access. Check Contents: Read permission, organisation SSO approval and the API rate limit.')
     if (response.status === 404) throw new Error('Package file or folder not found. Check the repository, branch and PAT access.')
     throw new Error(`GitHub document request failed (HTTP ${response.status}). Try again later.`)
@@ -29,7 +30,14 @@ async function request(config: GitConfig, token: string, path: string, raw: bool
   return response
 }
 
+async function assertPrivateRepository(config: GitConfig, token: string, fetchImpl: Fetch) {
+  const response = await request(config, token, '', false, fetchImpl)
+  const repository = await response.json().catch(() => null) as { visibility?: unknown } | null
+  if (repository?.visibility !== 'private') throw new Error('The Tool Validation Package requires a verified private GitHub repository. Check the connection in Git storage.')
+}
+
 export async function listValidationDocuments(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<ValidationDocument[]> {
+  await assertPrivateRepository(config, token, fetchImpl)
   const documents: ValidationDocument[] = []
   // Fixed folders prevent browsing operational data or following repository-supplied links/symlinks.
   for (const folder of validationFolders) {
@@ -49,6 +57,7 @@ export async function listValidationDocuments(config: GitConfig, token: string, 
 
 export async function readValidationDocument(config: GitConfig, token: string, path: string, fetchImpl: Fetch = fetch) {
   validationPath(path)
+  await assertPrivateRepository(config, token, fetchImpl)
   // Raw Contents works above the 1 MB base64-JSON limit, preserving PDF/Office bytes unchanged.
   return new Uint8Array(await (await request(config, token, path, true, fetchImpl)).arrayBuffer())
 }

@@ -10,7 +10,7 @@ import { cutDashboard, cutLine, cutTablePage, dashboardRows, dataElementId, publ
 import { pageDataset } from '../src/dashboardPages.ts'
 import { resolveFilterSetup } from '../src/insightFilters.ts'
 import { narrowViewerTable, offeredValues, viewerMonths, yearsIn } from '../src/standalone/viewerFilterRules.ts'
-import { isDue, lastOccurrence, nextOccurrence, parsePublishKey, parseSchedules, publishKey, scheduleText } from '../src/publishSchedule.ts'
+import { isDue, lastOccurrence, nextOccurrence, parseSchedules, scheduleText } from '../src/publishSchedule.ts'
 const { publishTargets } = createRequire(import.meta.url)('../electron/html-publish.cjs')
 
 // A CoNQ page: 8 rows over 2025 and 2026, one hidden, one without a date; the Insights filter row on Found on (period)
@@ -58,9 +58,6 @@ test('OND-91, OND-93: a table page publishes only the rows that pass the publish
   assert.equal(cutOf(q3q4, 'table').meta.rows, 7)
   assert.equal(cutOf(q3q4, 'table').charts, false)
   assert.equal(cutOf(q3q4, 'table').sources[0].insights.length, 0)
-  const legacy = cutTablePage(page, { kind: 'table-insights', choice: q3q4, publishedBy: 'Ana', now, at: 'now', scheduled: true, previouslyFullTable: true })
-  assert.deepEqual(legacy.sources[0].rows.map((row) => row.id), ['r1', 'r2', 'r3', 'r5', 'r6', 'r7', 'r8'], 'a previously approved table schedule keeps every nonhidden row')
-  assert.deepEqual(legacy.sources[0].insightFilters, page.insightFilters, 'the offline viewer can still narrow the exported rows')
   const noRow = { ...page }; delete noRow.insightFilters
   assert.equal(cutLine(cutOf(q3q4, 'table-insights', noRow)), 'Data published: every row (no filter) · 7 of 7 rows')
   // Sample rows are never published.
@@ -152,19 +149,16 @@ test('OND-95: the viewer’s filter row narrows within the published rows only �
 
 test('OND-96: a schedule keeps the filters saved with it, read back strictly (TC-OND-96)', () => {
   const setAt = '2026-11-20T10:00:00.000Z'
-  const repo = 'acme/storage@main:access.json', publisher = 'owner@example.com'
-  const conqKey = publishKey(repo, publisher, 'conq'), boardKey = publishKey(repo, publisher, 'board'), oddKey = publishKey(repo, publisher, 'odd')
   const parsed = parseSchedules(JSON.stringify({
-    [conqKey]: { mode: 'daily', day: 1, time: '07:00', setAt, cut: { kind: 'table', choice: q3q4 }, cutText: 'Found on: Q3 2026 · Department: QRE' },
-    [boardKey]: { mode: 'weekly', day: 1, time: '07:00', setAt, cut: { kind: 'dashboard', period: { years: [2026], quarters: ['2026-Q3'], months: [] }, choices: { f1: ['QRE', 7], 'bad id!': ['x'] } } },
-    [oddKey]: { mode: 'daily', day: 1, time: '07:00', setAt, cut: { kind: 'script' }, cutText: 'x' },
+    conq: { mode: 'daily', day: 1, time: '07:00', setAt, cut: { kind: 'table', choice: q3q4 }, cutText: 'Found on: Q3 2026 · Department: QRE' },
+    board: { mode: 'weekly', day: 1, time: '07:00', setAt, cut: { kind: 'dashboard', period: { years: [2026], quarters: ['2026-Q3'], months: [] }, choices: { f1: ['QRE', 7], 'bad id!': ['x'] } } },
+    odd: { mode: 'daily', day: 1, time: '07:00', setAt, cut: { kind: 'script' }, cutText: 'x' },
   }))
-  assert.deepEqual(parsed[conqKey].cut, { kind: 'table', choice: q3q4 })
-  assert.equal(parsed[conqKey].cutText, 'Found on: Q3 2026 · Department: QRE')
-  assert.deepEqual(parsed[boardKey].cut, { kind: 'dashboard', period: { years: [2026], quarters: ['2026-Q3'], months: [] }, choices: { f1: ['QRE'] } })
-  assert.equal(parsed[oddKey].cut, undefined)
-  assert.equal(parsed[oddKey].cutText, undefined)
-  assert.equal(parsed[oddKey].invalidCut, true, 'an invalid stored filter is distinguishable from a previously approved full table')
+  assert.deepEqual(parsed.conq.cut, { kind: 'table', choice: q3q4 })
+  assert.equal(parsed.conq.cutText, 'Found on: Q3 2026 · Department: QRE')
+  assert.deepEqual(parsed.board.cut, { kind: 'dashboard', period: { years: [2026], quarters: ['2026-Q3'], months: [] }, choices: { f1: ['QRE'] } })
+  assert.equal(parsed.odd.cut, undefined)
+  assert.equal(parsed.odd.cutText, undefined)
   assert.equal(readCut(null), undefined)
 })
 
@@ -193,63 +187,42 @@ test('OND-78, OND-79: the schedule — due times with a fake clock, a missed run
   assert.equal(scheduleText(weekly), 'Weekly on Monday at 06:00')
   assert.equal(scheduleText(daily), 'Daily at 07:30')
   // Read back strictly.
-  const target = publishKey('acme/storage@main:access.json', 'owner@example.com', 'conq')
-  const other = publishKey('acme/storage@main:access.json', 'owner@example.com', 'other')
-  const third = publishKey('acme/storage@main:access.json', 'owner@example.com', 'third')
-  const parsed = parseSchedules(JSON.stringify({ [target]: { ...weekly, lastOk: false, lastText: 'Folder missing' }, conq: weekly, [other]: { ...daily, time: '25:00' }, [third]: { ...daily, mode: 'hourly', day: 9 } }))
-  assert.equal(publishKey('acme/storage@main:access.json', ' Owner@EXAMPLE.COM ', 'conq'), target)
-  assert.deepEqual(parsePublishKey(target), { repository: 'acme/storage@main:access.json', publisher: 'owner@example.com', pageId: 'conq' })
-  assert.deepEqual(Object.keys(parsed), [target, third])
-  assert.equal(parsed[target].lastOk, false)
-  assert.equal(parsed[target].invalidCut, undefined)
-  assert.equal(parsed[third].mode, 'off')
-  assert.equal(parsed[third].day, 1)
+  const parsed = parseSchedules(JSON.stringify({ conq: { ...weekly, lastOk: false, lastText: 'Folder missing' }, 'Bad id': weekly, other: { ...daily, time: '25:00' }, third: { ...daily, mode: 'hourly', day: 9 } }))
+  assert.deepEqual(Object.keys(parsed), ['conq', 'third'])
+  assert.equal(parsed.conq.lastOk, false)
+  assert.equal(parsed.third.mode, 'off')
+  assert.equal(parsed.third.day, 1)
   assert.deepEqual(parseSchedules('not json'), {})
 })
 
-test('OND-76: the desktop file is chosen, scoped to the repository and publisher, and overwritten using an exclusive temporary file (TC-OND-62)', async () => {
+test('OND-76: the desktop file — chosen in the save dialog, remembered per page, overwritten, never another path (TC-OND-62)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dph-publish-'))
   try {
     const choices = []
-    const temporary = []
-    const storeFile = join(dir, 'targets.json')
-    const repository = 'acme/storage@main:access.json'
-    const owner = 'owner@example.com'
-    const target = publishKey(repository, owner, 'conq')
-    const differentPage = publishKey(repository, owner, 'other')
-    const differentOwner = publishKey(repository, 'other@example.com', 'conq')
-    const differentRepository = publishKey('acme/another@main:access.json', owner, 'conq')
-    await fs.writeFile(storeFile, JSON.stringify({ conq: join(dir, 'Legacy.html') }))
-    const io = { ...fs, open: async (file, flags, mode) => { temporary.push({ file, flags, mode }); return fs.open(file, flags, mode) } }
-    const targets = publishTargets({ storeFile, fs: io, documentsDir: join(dir, 'Documents'), showSaveDialog: async (options) => { choices.push(options.defaultPath); return { canceled: false, filePath: join(dir, 'Shared', 'CoNQ') } } })
-    assert.equal(await targets.target(target), null, 'the old unscoped preference is ignored')
-    await assert.rejects(targets.write(target, '<!doctype html><p>x'), /No file is chosen/)
+    const targets = publishTargets({ storeFile: join(dir, 'targets.json'), fs, documentsDir: join(dir, 'Documents'), showSaveDialog: async (options) => { choices.push(options.defaultPath); return { canceled: false, filePath: join(dir, 'Shared', 'CoNQ') } } })
+    assert.equal(await targets.target('conq'), null)
+    await assert.rejects(targets.write('conq', '<!doctype html><p>x'), /No file is chosen/)
     await fs.mkdir(join(dir, 'Shared'))
-    assert.deepEqual(await targets.choose(target, 'CoNQ.html'), { path: join(dir, 'Shared', 'CoNQ.html') })
+    assert.deepEqual(await targets.choose('conq', 'CoNQ.html'), { path: join(dir, 'Shared', 'CoNQ.html') })
     assert.equal(choices[0], join(dir, 'Documents', 'CoNQ.html'))
-    assert.deepEqual(await targets.target(target), { path: join(dir, 'Shared', 'CoNQ.html') })
-    assert.deepEqual(await targets.write(target, '<!doctype html><p>one'), { path: join(dir, 'Shared', 'CoNQ.html'), bytes: 21 })
-    await targets.write(target, '<!doctype html><p>two')
+    assert.deepEqual(await targets.target('conq'), { path: join(dir, 'Shared', 'CoNQ.html') })
+    assert.deepEqual(await targets.write('conq', '<!doctype html><p>one'), { path: join(dir, 'Shared', 'CoNQ.html'), bytes: 21 })
+    await targets.write('conq', '<!doctype html><p>two')
     assert.equal(readFileSync(join(dir, 'Shared', 'CoNQ.html'), 'utf8'), '<!doctype html><p>two', 'the same file overwritten')
-    assert.equal(new Set(temporary.map((entry) => entry.file)).size, 2)
-    assert.ok(temporary.every((entry) => entry.flags === 'wx' && entry.mode === 0o600 && !existsSync(entry.file)))
     // The next dialog starts at the remembered file.
-    await targets.choose(target, 'CoNQ.html')
+    await targets.choose('conq', 'CoNQ.html')
     assert.equal(choices[1], join(dir, 'Shared', 'CoNQ.html'))
     // A page id or content that is not one is refused; another page has no file.
-    await assert.rejects(targets.write('../etc', '<!doctype html>'), /Invalid publishing repository, person or page/)
-    await assert.rejects(targets.write(target, '<p>no doctype'), /Invalid HTML/)
-    for (const unrelated of [differentPage, differentOwner, differentRepository]) {
-      assert.equal(await targets.target(unrelated), null)
-      await assert.rejects(targets.write(unrelated, '<!doctype html>'), /No file is chosen/)
-    }
+    await assert.rejects(targets.write('../etc', '<!doctype html>'), /Invalid page/)
+    await assert.rejects(targets.write('conq', '<p>no doctype'), /Invalid HTML/)
+    await assert.rejects(targets.write('other', '<!doctype html>'), /No file is chosen/)
     // The folder gone: said so.
     rmSync(join(dir, 'Shared'), { recursive: true })
-    await assert.rejects(targets.write(target, '<!doctype html><p>three'), /The folder .* is missing/)
+    await assert.rejects(targets.write('conq', '<!doctype html><p>three'), /The folder .* is missing/)
     assert.equal(existsSync(join(dir, 'Shared')), false)
     // Cancelled dialog: nothing remembered.
     const cancel = publishTargets({ storeFile: join(dir, 'targets.json'), fs, documentsDir: dir, showSaveDialog: async () => ({ canceled: true }) })
-    assert.equal(await cancel.choose(differentPage, 'New.html'), null)
-    assert.equal(await cancel.target(differentPage), null)
+    assert.equal(await cancel.choose('new-page', 'New.html'), null)
+    assert.equal(await cancel.target('new-page'), null)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

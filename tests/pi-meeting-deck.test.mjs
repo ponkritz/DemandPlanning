@@ -121,8 +121,10 @@ test('PIR-105: the footer — no footer on the title slide; the slide number at 
 
 test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group sections one block, read tolerantly, unknown and new kinds (TC-PIR-111)', () => {
   assert.deepEqual(slideOrder, defaultSlideOrder)
-  assert.equal(defaultSlideOrder.length, Object.keys(slideKindLabel).length, 'a name for every kind')
-  assert.equal(slideKindLabel.team, 'Group sections')
+  assert.equal(defaultSlideOrder.length + 2, Object.keys(slideKindLabel).length, 'a name for every kind (PIR-166: and the two kinds of the Feature slides, no longer in the list)')
+  assert.deepEqual([defaultSlideOrder.includes('discuss'), defaultSlideOrder.includes('reviewed')], [false, false])
+  assert.equal(slideKindLabel.team, 'Sections per person')
+  assert.equal(slideKindLabel['epic-releases'], 'Releases per Epic')
   const defaults = defaultMeetingSettings()
   assert.deepEqual(defaults.slideOrder, [...defaultSlideOrder])
   assert.deepEqual(defaults.hiddenSlides, [])
@@ -148,10 +150,10 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   const noList = meetingSlides(meetingOf({ ...defaults, hiddenSlides: ['not-reviewed'] }))
   assert.doesNotMatch(noList.find((slide) => slide.kind === 'completion').body, /data-goto/)
   assert.match(meetingSlides(meetingOf()).find((slide) => slide.kind === 'completion').body, /data-goto="not-reviewed"/)
-  // The group sections are one kind: moved as one block (each divider with its Features).
+  // The sections per person are one kind (PIR-158): moved as one block (each person's divider with their Features).
   const grouped = { ...defaults, teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], slideOrder: completeOrder(['title', 'team', ...defaultSlideOrder.filter((kind) => kind !== 'team')]) }
   const titles = meetingSlides(meetingOf(grouped)).map((slide) => slide.title)
-  assert.deepEqual(titles.slice(0, 8), ['PI Review Meeting — PI 26.4', 'Quality Tools', '#202 Fixture library', '#201 Lab rig upgrade', 'Platform Services', 'Agenda', 'Features per group', 'Summary'])
+  assert.deepEqual(titles.slice(0, 8), ['PI Review Meeting — PI 26.4', 'Ken Ito', '#202 Fixture library', 'Rita Gomez', '#201 Lab rig upgrade', 'Agenda', 'Features per group', 'Summary'])
   // Read tolerantly: unknown kinds left out, repeated ones once, the Title first, missing ones (e.g. a kind added by a later
   // version, or one this file never named) at their default place.
   const read = readSlides(['summary', 'pie-chart', 'summary', 'title', 'struggles', 42], ['learnings', 'confetti', 'title'])

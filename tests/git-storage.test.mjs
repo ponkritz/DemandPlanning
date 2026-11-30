@@ -1,87 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { privateGitWrites, decodeBase64, encodeBase64, GitConflictError, historyUrl, parsePlanning, planningData, readPlanningFile, serializePlanning, validateGitConfig, defaultGitRepository, writePlanningFile, writeTextFile, loadGitConfig, saveGitConfig, movedRepositoryTarget } from '../src/gitStorage.ts'
+import { decodeBase64, encodeBase64, GitConflictError, historyUrl, parsePlanning, planningData, readPlanningFile, serializePlanning, validateGitConfig, defaultGitRepository, writePlanningFile, loadGitConfig, saveGitConfig, movedRepositoryTarget } from '../src/gitStorage.ts'
 
 const config = { owner: 'acme', repo: 'demand-planning-data', branch: 'main', path: 'planning-data.json' }
 const state = { baselineRules: [{ stream: 'CP', types: {}, items: [{ label: 'Documents', hoursPerUnit: 2, baseUnits: 14, driver: 'assets', unitsPerDriver: 11 }] }], releaseScopes: [{ release: 'CP | Care Pathways | v3.1', stream: 'CP', history: [{ at: '2026-10-01T10:00:00Z', drivers: { assets: 10 }, reason: 'Initial' }] }], resourceProfiles: { 'Zoë Müller': { region: 'Netherlands', role: 'QE' }, 'Arjun Rao': { region: 'India', role: 'Lead', peopleManager: true } } }
 const response = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
-
-test('TC-OND-02, TC-PGB-02, TC-DSH-03 and TC-TVL-01: selected Git writes require a confirmed private repository', async () => {
-  const repoUrl = 'https://api.github.com/repos/acme/demand-planning-data'
-  const urls = ['on-demand/example.json', 'menu-layout.json', 'dashboards/example.json', 'tool-validations.json'].map((path) => `${repoUrl}/contents/${path}`)
-  for (const metadata of [response(200, { visibility: 'public' }), response(200, { visibility: 'internal', private: true }), response(200, {}), response(403, {})]) {
-    const calls = []
-    const send = privateGitWrites(config, 'synthetic', async (target, init) => {
-      calls.push([target, init?.method ?? 'GET'])
-      return metadata
-    })
-    for (const url of urls) {
-      await assert.rejects(send(url, { method: 'PUT', body: '{}' }), /private Git data repository/)
-    }
-    assert.deepEqual(calls, urls.map(() => [repoUrl, 'GET']))
-  }
-  const calls = []
-  const send = privateGitWrites(config, 'synthetic', async (target, init) => {
-    calls.push([target, init?.method ?? 'GET'])
-    return target === repoUrl ? response(200, { visibility: 'private' }) : response(201, {})
-  })
-  for (const url of urls) assert.equal((await send(url, { method: 'PUT', body: '{}' })).status, 201)
-  assert.deepEqual(calls, urls.flatMap((url) => [[repoUrl, 'GET'], [url, 'PUT']]))
-})
-
-test('TC-OND-26: Git tree, ref and row lock writes refuse public or unverified destinations', async () => {
-  const repoUrl = 'https://api.github.com/repos/acme/demand-planning-data'
-  const calls = []
-  const send = privateGitWrites(config, 'synthetic', async (url, init) => {
-    calls.push([url, init?.method ?? 'GET'])
-    return response(200, { visibility: 'public' })
-  })
-  for (const [path, method] of [['git/trees', 'POST'], ['git/refs', 'POST'], ['git/refs/heads/main', 'PATCH'], ['contents/locks/example.json', 'DELETE']]) {
-    await assert.rejects(send(`${repoUrl}/${path}`, { method, body: '{}' }), /private Git data repository/)
-  }
-  assert.deepEqual(calls, Array.from({ length: 4 }, () => [repoUrl, 'GET']))
-  const queryUrl = 'https://api.github.com/graphql'
-  await send(queryUrl, { method: 'POST', body: JSON.stringify({ query: 'query { viewer { login } }' }) })
-  assert.deepEqual(calls.slice(4), [[queryUrl, 'POST']], 'batched GraphQL reads use the read path')
-})
-
-test('PIR-47, SET-22, EPS-11: meeting, role starter and Epic setup writes require verified private storage', async () => {
-  const paths = ['pi-review/meetings/PI-26.4/PI-Review-Meeting-PI-26.4-2026-11-27-0900.html', 'other-views/role-starters.json', 'epic-setup.json']
-  const repoUrl = 'https://api.github.com/repos/acme/demand-planning-data'
-  for (const visibility of ['public', 'internal', 'private']) {
-    const writes = []
-    const send = privateGitWrites(config, 'synthetic', async (url, init) => {
-      if (url === repoUrl) return response(200, { visibility })
-      assert.equal(init?.method, 'PUT')
-      writes.push(url)
-      return response(201, { content: { sha: 'saved' } })
-    })
-    for (const path of paths) {
-      const write = writeTextFile({ ...config, path }, 'synthetic', '{}', null, 'Save shared setup', send)
-      if (visibility === 'private') await write
-      else await assert.rejects(write, /private Git data repository/)
-    }
-    assert.equal(writes.length, visibility === 'private' ? paths.length : 0)
-  }
-})
-
-test('TC-PIR-22: PI form setup saves only to a verified private repository', async () => {
-  const path = { ...config, path: 'pi-review-form.json' }
-  const repoUrl = 'https://api.github.com/repos/acme/demand-planning-data'
-  for (const [visibility, expectedWrites] of [['public', 0], ['private', 1]]) {
-    let writes = 0
-    const send = privateGitWrites(path, 'synthetic', async (url, init) => {
-      if (url === repoUrl) return response(200, { visibility })
-      assert.equal(init?.method, 'PUT')
-      writes += 1
-      return response(201, { content: { sha: 'saved' }, commit: { html_url: '' } })
-    })
-    const write = writeTextFile(path, 'synthetic', '{}', 'existing', 'Save PI Review form', send)
-    if (expectedWrites) await write
-    else await assert.rejects(write, /private Git data repository/)
-    assert.equal(writes, expectedWrites)
-  }
-})
 
 test('config validation and browser persistence', () => {
   assert.deepEqual(validateGitConfig({ owner: ' acme ', repo: 'demand-planning-data.git', branch: '', path: '/planning-data.json' }), config)

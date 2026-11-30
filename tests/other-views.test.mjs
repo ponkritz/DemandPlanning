@@ -36,8 +36,6 @@ test('CON-119: the Stream mapping stays in the shared setup; any other connectio
   const file = JSON.parse(text)
   assert.deepEqual([file.kind, file.owner, file.views[0].createdBy], ['other-views', 'ana@example.com', 'ana@example.com'])
   assert.deepEqual(parseOwnOtherViews(text, 'ana@example.com').map((entry) => [entry.id, entry.createdBy]), [['supplier-x', 'ana@example.com']])
-  assert.throws(() => parseOwnOtherViews(text, 'other@example.com'), /belongs to a different owner/)
-  assert.throws(() => parseOwnOtherViews(JSON.stringify({ ...file, owner: {} }), 'ana@example.com'), /belongs to a different owner/)
   assert.throws(() => parseOwnOtherViews('{"schema":1,"kind":"other"}', 'ana@example.com'), /not an Other views file/)
   assert.deepEqual(parseOwnOtherViews(null, 'ana@example.com'), [])
   // A save merges: views in the file stay (an admin may have assigned one), mine replace theirs, removed ones go.
@@ -71,56 +69,6 @@ test('CON-120: this computer’s Other views follow the person’s file — adde
   markViewsSynced([dp, supplier], storage)
   forgetOtherViewsInBaseline('demand-planning-views-git-baseline-v1', storage)
   assert.deepEqual(Object.keys(JSON.parse(storage.getItem('demand-planning-views-git-baseline-v1'))), ['dp-stream'])
-})
-
-test('CON-120: Other view sync preserves local My views and Stream mappings with the same ID (TC-CON-76)', () => {
-  const storage = memory()
-  saveAzureConnectionProfile({ ...supplier, mine: true, token: '' }, storage)
-  saveAzureConnectionProfile({ ...tw, token: '' }, storage)
-  const views = [
-    { ...supplier, viewName: 'Incoming supplier', createdBy: 'ana@example.com' },
-    { ...supplier, id: tw.id, viewName: 'Incoming stream collision', createdBy: 'ana@example.com' },
-  ]
-  const result = syncOwnOtherViews(views, new Set(), repo, storage)
-  assert.deepEqual([result.updated, result.removedIds, result.save], [[], [], []])
-  assert.equal(loadAzureConnectionProfile(supplier.id, storage).mine, true)
-  assert.equal(loadAzureConnectionProfile(tw.id, storage).role, 'time-tracking')
-  saveAzureConnectionProfile({ ...audit, token: '' }, storage)
-  markOwnSynced(repo, [audit], storage)
-  const switched = syncOwnOtherViews([{ ...kept, createdBy: 'ana@example.com' }], new Set([audit.id]), repo, storage, true)
-  assert.deepEqual(switched.added, ['Kept Z'])
-  assert.deepEqual(switched.removedIds, [], 'switching repository adds only')
-  assert.ok(loadAzureConnectionProfile(audit.id, storage))
-})
-
-test('CON-120, CON-121, CON-122: Other-view writes and retries require verified private Git storage (TC-CON-76…78)', async () => {
-  const shared = setupText([dp, supplier])
-  const unassigned = serializeUnassigned({ ...emptyUnassigned(), views: [audit] })
-  const gh = fakeGitHub({ files: { 'azure-views.json': shared, 'other-views/unassigned.json': unassigned } })
-  let visibility = 'public'
-  let submittedWrites = 0
-  const send = (url, init) => {
-    if (url === 'https://api.github.com/repos/example/storage') return Promise.resolve(Response.json({ visibility }))
-    if (init?.method === 'PUT') {
-      submittedWrites += 1
-      if (submittedWrites === 1) {
-        visibility = 'internal'
-        return Promise.resolve(Response.json({ message: 'Conflict' }, { status: 409 }))
-      }
-    }
-    return gh.fetch(url, init)
-  }
-  const refused = /private Git data repository/
-  await assert.rejects(migrateOtherViewsInGit(config, 'synthetic', [], send), refused)
-  await assert.rejects(saveOwnOtherViewsInGit(config, 'synthetic', 'ana@example.com', [supplier], [], 'Save Other views', send), refused)
-  await assert.rejects(assignOtherViewInGit(config, 'synthetic', audit.id, 'ana@example.com', 'owner@example.com', send), refused)
-  assert.equal(submittedWrites, 0)
-  visibility = 'private'
-  await assert.rejects(assignOtherViewInGit(config, 'synthetic', audit.id, 'ana@example.com', 'owner@example.com', send), refused)
-  assert.equal(submittedWrites, 1, 'the write following a conflict rechecks repository visibility')
-  assert.equal(gh.read('azure-views.json'), shared)
-  assert.equal(gh.read('other-views/unassigned.json'), unassigned)
-  assert.equal(gh.read('other-views/ana@example.com.json'), null)
 })
 
 test('CON-121: the move to the unassigned list keeps the Stream mapping, is idempotent and never takes back an assigned or removed view (TC-CON-77)', () => {

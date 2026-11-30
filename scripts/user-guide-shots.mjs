@@ -1,4 +1,4 @@
-// User guide screenshots and how-to clips (DOC-16): drives the built web app (dist/, served by `vite preview` as the
+// User guide screenshots and how-to clips (DOC-14): drives the built web app (dist/, served by `vite preview` as the
 // end-to-end suite does) with Playwright and writes docs/user-guide/images/*.png and docs/user-guide/media/*.webm (+ a
 // poster .png per clip). Only synthetic data is used: the app's synthetic sample (SMP-01) and made-up On-Demand pages,
 // dashboards, people and Windchill rows served by a fake GitHub (e2e/fakeGitHub.mjs); Azure DevOps is refused. Before

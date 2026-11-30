@@ -1,4 +1,4 @@
-import { shownDateOf, type WorkItemComment } from './azureDevOps.ts'
+import { shownDateOf } from './azureDevOps.ts'
 // PIR-36, PIR-37: one PI review for several Features at once (My PI Review) — which ticked Features can take it, what
 // happens to each (a new comment, or my own review of the chosen PI replaced, as Write review… and Edit review… do), and
 // the one background job that writes them, a failure on one not stopping the others.
@@ -43,7 +43,6 @@ export function bulkBlock(postBlock: string, { discussion, busy = '' }: { discus
   if (busy) return busy
   if (!discussion || discussion.state === 'loading') return 'Its Discussion is still being read from Azure DevOps.'
   if (discussion.state === 'error') return `Its Discussion could not be read (${(discussion.error || 'unknown error').replace(/\.$/, '')}), so whether your review is there is not known.`
-  if (discussion.capped) return 'Its Discussion could not be read in full, so whether your review is there is not known.'
   return ''
 }
 
@@ -182,7 +181,7 @@ export function samePiProblem(reviewed: readonly { id: number; pi: string }[]): 
 // same read again after a write (the table's refresh).
 export interface BulkWrites {
   busy?: (item: AzureWorkItem) => string
-  ownNow: (item: AzureWorkItem) => Promise<Pick<WorkItemComment, 'id' | 'date' | 'updated'> | undefined>
+  ownNow: (item: AzureWorkItem) => Promise<{ id: number } | undefined>
   post: (item: AzureWorkItem, form: ReviewForm, text: string) => Promise<unknown>
   edit: (item: AzureWorkItem, commentId: number, form: ReviewForm, text: string) => Promise<unknown>
   reread: (item: AzureWorkItem) => Promise<void>
@@ -209,12 +208,11 @@ export async function runBulkReview(jobs: readonly BulkJob[], writes: BulkWrites
     const busy = writes.busy?.(item) ?? ''
     if (busy) { fail(busy); return }
     line(`reading the Discussion of #${id}…`)
-    let now: Awaited<ReturnType<BulkWrites['ownNow']>>
+    let now: { id: number } | undefined
     try { now = await writes.ownNow(item) } catch (failure) { if (passOn(failure)) throw failure; fail(`Its Discussion could not be read: ${failureText(failure)} Nothing was posted.`); return }
     // KB-155: the pop-up read the Discussions when it opened (PIR-80), so these remain only for a change in Azure DevOps
     // while it was open — each says what to do.
     if (target.replace && now?.id !== target.replace.commentId) { fail(now ? `Your review of this PI was changed in Azure DevOps after the pop-up opened (it is another comment now). Nothing was changed: tick #${id} again and use Update review… to replace it.` : `Your review of this PI was deleted in Azure DevOps after the pop-up opened (it is no longer in its Discussion). Nothing was posted: tick #${id} again and use Update review… to post it as a new comment.`); return }
-    if (target.replace && now && shownDateOf(now) !== target.replace.date) { fail('Your review was edited in Azure DevOps since the pop-up opened. Nothing was changed: open it again.'); return }
     if (!target.replace && now) { fail(`Your review of this PI was posted in Azure DevOps after the pop-up opened (it has your review of this PI now). Nothing was posted: tick #${id} again and use Update review… to replace it.`); return }
     line(`${target.replace ? 'replacing your review' : 'posting the review'} of #${id}…`)
     try {

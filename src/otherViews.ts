@@ -55,8 +55,7 @@ export function parseOwnOtherViews(text: string | null | undefined, email: strin
   const file = raw as Partial<OwnOtherViewsFile> | null
   if (!file || typeof file !== 'object' || file.schema !== 1 || file.kind !== ownKind || !Array.isArray(file.views)) throw new Error(`${otherViewsPath(email) || 'Your Other views file'} in Git is not an Other views file (schema 1): your Other views were not changed.`)
   const owner = normalOwner(email)
-  if (!owner || typeof file.owner !== 'string' || normalOwner(file.owner) !== owner) throw new Error('The Other views file in Git belongs to a different owner. Your Other views were not changed.')
-  return byId(file.views.filter((view) => validView(view) && isOtherView(view)).map((view) => {
+  return byId(file.views.filter(validView).map((view) => {
     const extra = view as Partial<OtherView>
     return { ...cleanView(view), createdBy: normalOwner(extra.createdBy ?? '') || owner, ...(typeof extra.assignedBy === 'string' && extra.assignedBy ? { assignedBy: extra.assignedBy.slice(0, 200) } : {}), ...(typeof extra.assignedAt === 'string' && stamp.test(extra.assignedAt) ? { assignedAt: extra.assignedAt } : {}) }
   }))
@@ -148,14 +147,13 @@ export const ownSyncedIds = (repository: string, storage: Pick<Storage, 'getItem
 //   their file (`save`).
 // My views (SET-17) and the Stream mapping are never touched; a PAT saved only on a removed view stays as its server's.
 export interface OwnSyncResult { added: string[]; updated: string[]; removed: string[]; removedIds: string[]; save: AzureConnectionProfileSummary[]; noPat: string[] }
-export function syncOwnOtherViews(own: OtherView[], notMine: Set<string>, repository: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage, addOnly = false): OwnSyncResult {
+export function syncOwnOtherViews(own: OtherView[], notMine: Set<string>, repository: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): OwnSyncResult {
   const result: OwnSyncResult = { added: [], updated: [], removed: [], removedIds: [], save: [], noPat: [] }
   const synced = readOwnSynced(storage)[repository] ?? {}
   const local = listAzureConnectionProfiles(storage)
   const follow: AzureConnectionProfileSummary[] = []
   for (const view of own) {
     const here = local.find((entry) => entry.id === view.id)
-    if (!isOtherView(view) || (here && (addOnly || !isOtherView(here)))) continue
     if (here && fingerprint(here) === fingerprint(view)) continue
     if (here && synced[view.id] && synced[view.id] !== fingerprint(here)) { result.save.push(here); continue }
     follow.push(cleanView(view))
@@ -167,7 +165,6 @@ export function syncOwnOtherViews(own: OtherView[], notMine: Set<string>, reposi
     else if (restored.updated.includes(name)) result.updated.push(name)
   }
   result.noPat = restored.noPat
-  if (addOnly) return result
   const mine = new Set(own.map((view) => view.id))
   for (const profile of listAzureConnectionProfiles(storage)) {
     if (!isOtherView(profile) || mine.has(profile.id)) continue

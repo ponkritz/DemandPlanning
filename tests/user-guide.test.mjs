@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { parseInline, parseMarkdown, plainText } from '../src/markdown.ts'
 
-// The user guide (DOC-14…DOC-16, TC-DOC-06): docs/USER-GUIDE.md, its screenshots in docs/user-guide/images and its clips
+// The user guide (DOC-12…DOC-14, TC-DOC-04): docs/USER-GUIDE.md, its screenshots in docs/user-guide/images and its clips
 // (WebM with a PNG poster) in docs/user-guide/media — every picture and clip it shows exists, every file there is shown,
 // every chapter is listed, its links land, it is the first document of the Documentation page, and every picture is
 // made by the screenshot script from synthetic data.
@@ -17,7 +17,7 @@ const images = parts.filter((part) => part.kind === 'image').map((part) => part.
 const videos = blocks.filter((block) => block.kind === 'video')
 const folder = (name) => readdirSync(new URL(`user-guide/${name}/`, docs))
 
-test('DOC-15: every screenshot, clip and poster the guide shows is a file of docs/user-guide, and every file there is shown', () => {
+test('DOC-13: every screenshot, clip and poster the guide shows is a file of docs/user-guide, and every file there is shown', () => {
   assert.ok(images.length >= 30, `the guide has its screenshots (${images.length})`)
   assert.ok(videos.length >= 6, `the guide has its clips (${videos.length})`)
   const referenced = [...images, ...videos.flatMap((video) => [video.src, video.poster])]
@@ -30,7 +30,7 @@ test('DOC-15: every screenshot, clip and poster the guide shows is a file of doc
   for (const image of parts.filter((part) => part.kind === 'image')) assert.ok(image.text.trim().length > 5, `${image.href} has a text alternative`)
 })
 
-test('DOC-15: every clip has a poster, a title and a caption, and its steps are written out next to it', () => {
+test('DOC-13: every clip has a poster, a title and a caption, and its steps are written out next to it', () => {
   const lines = guide.split('\n')
   for (const video of videos) {
     assert.ok(video.poster, `${video.src} has a poster`)
@@ -43,7 +43,7 @@ test('DOC-15: every clip has a poster, a title and a caption, and its steps are 
   }
 })
 
-test('DOC-15: the guide\'s pictures and clips stay small', () => {
+test('DOC-13: the guide\'s pictures and clips stay small', () => {
   const size = (name) => folder(name).reduce((sum, file) => sum + statSync(new URL(`user-guide/${name}/${file}`, docs)).size, 0)
   assert.ok(size('images') < 8 * 1048576, `screenshots under 8 MB (${(size('images') / 1048576).toFixed(2)} MB)`)
   assert.ok(size('media') < 12 * 1048576, `clips and posters under 12 MB (${(size('media') / 1048576).toFixed(2)} MB)`)
@@ -51,7 +51,7 @@ test('DOC-15: the guide\'s pictures and clips stay small', () => {
   for (const name of ['images', 'media']) { const lower = folder(name).map((file) => file.toLowerCase()); assert.equal(new Set(lower).size, lower.length, `no two files in ${name}/ differ only in letter case`) }
 })
 
-test('DOC-14: every chapter is listed in Contents, and every link in the guide lands on a heading', () => {
+test('DOC-12: every chapter is listed in Contents, and every link in the guide lands on a heading', () => {
   const chapters = blocks.filter((block) => block.kind === 'heading' && block.level === 2 && block.text !== 'Contents')
   const contents = guide.split('\n## Contents\n')[1].split('\n## ')[0]
   const listed = [...contents.matchAll(/^\d+\. \[([^\]]+)\]\(#([^)]+)\)$/gm)].map((match) => ({ text: match[1], anchor: match[2] }))
@@ -61,7 +61,7 @@ test('DOC-14: every chapter is listed in Contents, and every link in the guide l
   for (const area of ['Getting started', 'Roles and rights', 'Daily work', 'Reports', 'On-Demand pages', 'Admin', 'Troubleshooting and FAQ']) assert.ok(chapters.some((chapter) => chapter.text === area), `chapter ${area}`)
 })
 
-test('DOC-14: the guide describes the features of its build: no placeholder is left, and My dashboard editing, Save view for everyone and the chart editor\'s tabs have their sections', () => {
+test('DOC-12: the guide describes the features of its build: no placeholder is left, and My dashboard editing, Save view for everyone and the chart editor\'s tabs have their sections', () => {
   assert.doesNotMatch(guide, /coming in the next release|placeholder —|\(coming/i, 'no placeholder or pending-feature section')
   const section = (title) => { const start = guide.indexOf(`#### ${title}\n`) >= 0 ? guide.indexOf(`#### ${title}\n`) : guide.indexOf(`### ${title}\n`); assert.ok(start >= 0, `section ${title}`); return guide.slice(start, guide.indexOf('\n### ', start + 5)) }
   for (const [title, words] of [['Edit My dashboard', ['＋ Add block…', 'Data source', 'Customize', 'Reset to the default My dashboard']], ['Save view for everyone', ['Save view for everyone', 'Clear the view for everyone', 'Use the view for everyone']], ['Add a chart or table', ['**Data**', '**Filters**', '**Format**', '**Elements**', '**Narrative**', 'red marker']]]) {
@@ -73,12 +73,12 @@ test('DOC-14: the guide describes the features of its build: no placeholder is l
   assert.doesNotMatch(guide, /\*\*Display\*\*/, 'the chart editor has no Display group any more')
 })
 
-test('DOC-14, DOC-16: the user guide is the first document of the Documentation page, and every picture is made by the screenshot script', () => {
+test('DOC-12, DOC-14: the user guide is the first document of the Documentation page, and every picture is made by the screenshot script', () => {
   const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(bundled, /export const projectDocs: ProjectDoc\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide'/)
   for (const path of images) assert.ok(script.includes(`'${path.slice('user-guide/images/'.length, -4)}'`), `${path} is made by scripts/user-guide-shots.mjs`)
   for (const video of videos) assert.ok(script.includes(`'${video.src.slice('user-guide/media/'.length, -5)}'`), `${video.src} is recorded by scripts/user-guide-shots.mjs`)
-  // DOC-16: the script uses made-up data and stops on anything else.
+  // DOC-14: the script uses made-up data and stops on anything else.
   assert.match(script, /const forbidden = \//)
   assert.doesNotMatch(script.replace(/const (scrubs|forbidden) = [^\n]+\n(?: {2}\[[^\n]+\n)*/g, ''), /@(?!example\.com)[a-z-]+\.[a-z]/i, 'every email in the script is @example.com')
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
