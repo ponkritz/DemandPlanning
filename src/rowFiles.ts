@@ -40,7 +40,7 @@ export function parseCounter(text: string | null): number | null {
 }
 // The marker left in on-demand/<id>.json: valid JSON that is not an On-Demand page, so an older app lists the page with
 // "is not an On-Demand page" and never parses or merges it (its rows stay in the folder, untouched).
-export const movedMarker = (id: string) => `${JSON.stringify({ schema: 1, kind: 'on-demand-moved', id, moved: `${pageFolder(id)}/`, note: 'This page is kept as one file per row by a newer build. Update the app to open it.' }, null, 1)}\n`
+export const movedMarker = (id: string) => `${JSON.stringify({ schema: 1, kind: 'on-demand-moved', id, moved: `${pageFolder(id)}/`, note: 'This page is kept as one file per row since app version 10. Update the app to open it.' }, null, 1)}\n`
 export const isMovedMarker = (text: string | null) => { if (!text) return false; try { return (JSON.parse(text) as { kind?: unknown }).kind === 'on-demand-moved' } catch { return false } }
 
 // A row file read as a row of the page file (validated with the page by parseOnDemandPage); null when it is not one.

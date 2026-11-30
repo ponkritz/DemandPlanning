@@ -26,11 +26,10 @@ import type { DataModeStore } from '../useDataMode'
 import { isSamplePage, sampleNotice, sampleReason, sampleRowCount } from '../sampleRows'
 import { ExportNoteContext, sampleExportNote } from '../exportNote'
 import { PublishDialog } from '../components/PublishDialog'
-import { prepareTable, useSchedules, viewerChoice, type PublishAuthorization } from '../publishRun'
-import { publishKey } from '../publishSchedule'
 import { ReplaceDialog } from '../components/ReplaceDialog'
 import { ColumnListEditor } from '../components/ColumnListEditor'
 import { applyOnDemandReplace, distinctValues, onDemandReplaceCommit, onDemandReplacePlan, replaceError, replaceMessage, replaceableColumns } from '../replaceValues'
+import { prepareTable, useSchedules, viewerChoice } from '../publishRun'
 import { TemplateDialog, UploadDialog } from '../components/BulkUploadDialogs'
 import { applyUpload, uploadCommit, uploadName, uploadResult, type UploadDone, type UploadPlan } from '../bulkUpload'
 import { StartFromFileDialog, type StartFile } from '../components/StartFromFileDialog'
@@ -58,7 +57,7 @@ import { startCommit, withNewColumns, type StartDraft } from '../startFromFile'
 // Tool Validations → Setup → Tabs.
 // OND-136: startFile — the file chosen in Add page → Start from a file, read there: the Start from a file pop-up opens
 // with it when the new page opens (onStartFileUsed: it is handed over once).
-export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-insights', menu, viewer, addPageReason = '', onAddPage, views, dataMode, publisherName = '', publisher, embedded = false, startFile, onStartFileUsed }: { git: GitStorage; store: OnDemandStore; pageId: string; me: string; onOpen: (id: string) => void; kind?: PageKind; menu: MenuLayoutStore; viewer: Viewer; addPageReason?: string; onAddPage: () => void; views?: PersonalViewsStore; dataMode?: DataModeStore; publisherName?: string; publisher: PublishAuthorization; embedded?: boolean; startFile?: StartFile; onStartFileUsed?: () => void }) {
+export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-insights', menu, viewer, addPageReason = '', onAddPage, views, dataMode, publisherName = '', embedded = false, startFile, onStartFileUsed }: { git: GitStorage; store: OnDemandStore; pageId: string; me: string; onOpen: (id: string) => void; kind?: PageKind; menu: MenuLayoutStore; viewer: Viewer; addPageReason?: string; onAddPage: () => void; views?: PersonalViewsStore; dataMode?: DataModeStore; publisherName?: string; embedded?: boolean; startFile?: StartFile; onStartFileUsed?: () => void }) {
   // OND-39: the page with its hidden rows (listed only with Show hidden rows); the Insights get it without them.
   const listed = store.pages.find((entry) => entry.id === pageId) ?? store.pages[0]
   const page = (listed && store.full(listed.id)) || listed
@@ -74,10 +73,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const [columnsOpen, setColumnsOpen] = useState(false)
   const [pageDialog, setPageDialog] = useState<'rename' | 'remove' | null>(null)
   // OND-73, OND-90: the Publish interactive HTML pop-up, and the page's schedule on this computer (its last failure shown, OND-79).
-  const [publishing, setPublishing] = useState<string | null>(null)
-  const publishScope = publishKey(publisher.repository, publisher.publisher, pageId)
-  const schedules = useSchedules()
-  const schedule = publishScope ? schedules[publishScope] : undefined
+  const [publishing, setPublishing] = useState(false)
   // OND-100: the Replace… pop-up (a value of one column replaced in every row that holds it).
   const [replacing, setReplacing] = useState(false)
   // OND-103…OND-108: the Download Excel template and Upload Excel pop-ups (bulk upload).
@@ -86,6 +82,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const [starting, setStarting] = useState<{ file?: StartFile } | null>(() => startFile ? { file: startFile } : null)
   const handedOver = useRef(false)
   useEffect(() => { if (startFile && !handedOver.current) { handedOver.current = true; onStartFileUsed?.() } }, [startFile, onStartFileUsed])
+  const schedule = useSchedules()[pageId]
   const block = useWriteBlock()
   // OND-07: what may be changed — the rights of the viewer's roles, a Git token that can save, no synthetic sample.
   const gitReason = !git.connected ? 'Connect Git storage (Admin → Data & history) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
@@ -105,7 +102,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const removeReason = gitReason || sampleBlock || deleteReason(viewer)
   // OND-73, OND-75, OND-90: publishing the page as an interactive HTML file — the Tool Owner and the page's (or its
   // group's) co-owners; never from Sample.
-  const publishReason = publisher.reason(pageId)
+  const publishReason = !page ? '' : sample ? `Switch ${page.name} to Live to publish: sample rows are never published.` : viewer.manager || rights.owner ? '' : `Only the Tool Owner and the co-owners of ${page.name} publish it as an interactive HTML file.`
   const hidden = page ? isHidden(menu.layout, page.id) : false
   const toggleHidden = () => { if (!page) return; const next = !hidden; void inBackground(`${next ? 'Hide' : 'Show'} page · ${page.name}`, async () => { const saved = await menu.save(setHidden(menu.layout, page.id, next, store.pages.map((entry) => entry.id)), `Pages & menu: ${next ? 'hide' : 'show'} the page ${page.name}`); return { value: saved, text: `${next ? 'Hidden from the menu, Home and search for everyone; its data stays in Git.' : 'Shown in the menu again.'} ${menu.path}` } }).catch(() => undefined) }
   const blocked = [...(rights.rows ? [] : ['ondemand.edit' as const]), ...(rights.setup ? [] : ['ondemand.setup' as const])]
@@ -303,13 +300,13 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       { key: 'template', label: 'Download Excel template…', disabled: Boolean(templateReason), title: templateReason || 'An Excel file of the page’s columns with drop-down lists and checks, to fill and upload', onClick: () => setBulk('template') },
       { key: 'upload', label: 'Upload Excel…', disabled: Boolean(uploadReason), title: uploadReason || 'Add and update rows from the filled template, after a preview', onClick: () => setBulk('upload') },
       { key: 'replace', label: 'Replace…', disabled: Boolean(replaceReason), title: replaceReason || 'Replace a value of one column in every row that holds it', onClick: () => setReplacing(true) },
-      { key: 'publish', label: 'Publish interactive HTML…', disabled: Boolean(publishReason), title: publishReason || undefined, onClick: () => setPublishing(publishScope) },
+      { key: 'publish', label: 'Publish interactive HTML…', disabled: Boolean(publishReason), title: publishReason || undefined, onClick: () => setPublishing(true) },
       ...(showConvert ? [{ key: 'convert', label: 'Convert to row files…', disabled: Boolean(convertReason), title: convertReason || undefined, onClick: () => setConverting(true) }] : []),
       ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: () => { if (pending.length && !window.confirm(`Discard the changes to ${page.name} that are not saved to Git?`)) return; store.discard(page.id); void store.reload() } }] : []),
     ]} /></>}>
     {/* OND-65: the banner of a page in Sample — on both tabs, above everything else. */}
     {sample && <Notice tone="warning" className="od-sample-banner"><strong>{sampleNotice}.</strong> You see {sampleRowCount} made-up rows generated from the columns of {page.name} — only you, here, in the Insights and in the On-Demand Dashboards that read {page.name}. Changes, charts and the page setup cannot be saved, and exports are marked “Sample”. Choose <strong>Live</strong> to see and change the real rows.</Notice>}
-    {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(publishScope)}>Publish interactive HTML…</button>}</Notice>}
+    {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(true)}>Publish interactive HTML…</button>}</Notice>}
     {suggestConvert && !sample && <Notice tone="info" className="od-convert-hint">This page has {page.rows.length.toLocaleString('en-US')} rows; converting it to row files keeps it fast and lets several people edit at once.{' '}<button type="button" className="ghost" onClick={() => setConverting(true)}>Convert to row files…</button>{' '}<button type="button" className="text-button" onClick={dismissHint}>Dismiss</button></Notice>}
     {gitReason && <Notice tone={git.isSample ? 'warning' : 'info'}>{gitReason}{!git.connected && store.inGit(page.id) ? ' The page last loaded in this browser is shown.' : ''}</Notice>}
     {store.errors.map((error) => <Notice key={error} tone="error">On-Demand: {error}</Notice>)}
@@ -362,7 +359,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     {bulk === 'upload' && <UploadDialog eyebrow={eyebrowOf(page)} page={page} locked={lockedKeys} rowFiles={rowFiles} setupReason={setupReason} onSave={uploadNow} onCancel={() => setBulk(null)} />}
     {starting && <StartFromFileDialog eyebrow={eyebrowOf(page)} page={page} file={starting.file} reason={startReason || (page.columns.length ? `${page.name} has columns already: add rows with ⋯ → Upload Excel….` : '')} rowFiles={rowFiles} onSave={startNow} onCancel={() => setStarting(null)} />}
     {/* OND-91: Publish now cuts the rows with the publisher's Insights filter row as it is now. */}
-    {publishing && publishing === publishScope && !publishReason && (() => { const cut = { kind: 'table' as const, choice: viewerChoice(page.id, views) }; return <PublishDialog pageId={page.id} name={page.name} publishScope={publishing} authorization={publisher} publishedBy={publisherName || me} cut={cut} prepare={prepareTable(page, kind, cut, publisherName || me)} onClose={() => setPublishing(null)} /> })()}
+    {publishing && (() => { const cut = { kind: 'table' as const, choice: viewerChoice(page.id, views) }; return <PublishDialog pageId={page.id} name={page.name} cut={cut} prepare={prepareTable(page, kind, cut, publisherName || me)} onClose={() => setPublishing(false)} /> })()}
     {converting && <ConvertDialog page={page} file={path} onCancel={() => setConverting(false)} onConvert={async () => {
       await inBackground(`Convert to row files · ${page.name}`, async () => { const from = store.filePath(page.id), done = await store.convert(page.id); return { value: done, text: `Converted ${from} to ${store.filePath(page.id)} — ${done.page.rows.length} row file${done.page.rows.length === 1 ? '' : 's'}, page.json and counter.json in one commit. — ${done.commitUrl}` } })
       setConverting(false)
@@ -602,7 +599,7 @@ export function ConvertDialog({ page, file = onDemandPath(page.id), onCancel, on
   return <Modal eyebrow={eyebrowOf(page)} title="Convert to row files" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void convert() }}>
       <p>Convert <strong>{page.name}</strong> with its <strong>{count}</strong> from the single file {file} to one file per row in {file.replace(/\.json$/, '')}/, as one commit? Keys, IDs, values, History, columns and charts stay as they are; rows without a key or ID get one now, as their next save would.</p>
-      <p>Afterwards two people can add and edit rows at the same time, and Edit takes the row’s lock. <strong>Older app builds cannot open the page any more</strong> (they say the file is not an On-Demand page): update every app first. This cannot be undone in the app.</p>
+      <p>Afterwards two people can add and edit rows at the same time, and Edit takes the row’s lock. <strong>App versions before 10.0 cannot open the page any more</strong> (they say the file is not an On-Demand page): update every app first. This cannot be undone in the app.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Converting…' : `Convert ${count}`}</button></div>
     </form>

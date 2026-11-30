@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isRunning, runInBackground, recordJob } from './backgroundJobs'
-import { discussionReading, ownReviewOf, piText, postReview, prefilledOtherPi, readDiscussionInto, reviewPageBlock, reviewPeriodOf, reviewPostBlock, updateReview, reviewFormFrom, reviewSummary, type NextPi, type ReviewFeature, type ReviewForm, type ReviewViewer } from './piReviewPost'
+import { discussionReading, ownReviewOf, piText, postReview, prefilledOtherPi, readDiscussionInto, reviewPeriodOf, updateReview, reviewFormFrom, reviewSummary, type NextPi, type ReviewFeature, type ReviewForm, type ReviewViewer } from './piReviewPost'
 import { featureOwner } from './epicOwners'
 import { useEpicSetupFile } from './useEpicSetup'
 import { discussionOf, discussionsFrom, discussionsVersion, latestComment, piLabel, readDiscussions, reviewComments, reviewSplit, setDiscussion, subscribeDiscussions, type BulkReadResult } from './piReview'
@@ -221,49 +221,47 @@ export function useDiscussionsReadState(config: AzureConfig | null, pat: string,
 // handling of the reads; skipped: the rows not written (Unchanged, Blocked), named in the result; Retry failed in the
 // finished entry runs the failed rows again with the same values, as a new job.
 export function useBulkReview(pi: string, iterations: PiIterations & { problem?: string }, { others = false, me }: { others?: boolean; me?: { email?: string; name?: string } } = {}) {
-  const writer = useReviewViewer(), { env } = writer
+  const env = useContext(ReviewEnvContext)
   const [writing, setWriting] = useState<BulkWriting | null>(null)
   const [opening, setOpening] = useState<AzureWorkItem[] | null>(null)
   const viewerOf = (current: ReviewEnv) => ({ email: me?.email || current.email || '', name: me?.name || current.name || '' })
   async function start(items: AzureWorkItem[]) {
-    if (!env?.config || !items.length || opening || reviewPageBlock(writer)) return
+    if (!env?.config || !items.length || opening) return
     const config = env.config, byId = new Map(items.map((item) => [item.id, item]))
     setOpening(items)
     try { await readDiscussions(items.map((item) => item.id), (id) => readDiscussionInto(config, env.pat, byId.get(id)!, { fresh: true }), { rateWait: rateLimitWait }) } finally { setOpening(null) }
     const setup = formSetupOf(env), viewer = viewerOf(env)
     setWriting(startBulkForm(items.map((item) => ({ item })), pi, env.items, setup, iterations, new Date(), (item, movePi) => rowStartOf(discussionOf(item.key), reviewedPiOf(item, pi), viewer, setup, movePi, others)))
   }
-  function run(jobs: readonly BulkJob[], skipped: readonly BulkOutcome[], reviewed: string, setup: PiFormSetup) {
-    if (!env?.config || !jobs.length || reviewPageBlock(writer)) return
-    const config = env.config, viewer = viewerOf(env)
+  function run(jobs: readonly BulkJob[], skipped: readonly BulkOutcome[], reviewed: string) {
+    if (!env?.config || !jobs.length) return
+    const config = env.config, setup = formSetupOf(env), viewer = viewerOf(env)
     const label = `PI review for ${jobs.length} Feature${jobs.length === 1 ? '' : 's'}`
     const keys = jobs.map(({ target }) => target.item.key)
     const started = runInBackground('pireview:bulk', label, async (progress) => {
       markBulk(keys, true)
       try {
         const outcomes = await runBulkReview(jobs, {
-          busy: (item) => reviewPostBlock(writer, item) || (isRunning(`pireview:post:${item.key}`) || isRunning(`pireview:edit:${item.key}`) ? `A review of #${item.id} is being written already (see the top bar). Nothing was posted to it here.` : ''),
+          busy: (item) => isRunning(`pireview:post:${item.key}`) || isRunning(`pireview:edit:${item.key}`) ? `A review of #${item.id} is being written already (see the top bar). Nothing was posted to it here.` : '',
           ownNow: async (item) => {
             await readDiscussionInto(config, env.pat, item, { fresh: true })
-            const entry = discussionOf(item.key)
-            if (entry?.state !== 'done' || entry.capped) throw new Error('The complete Discussion is unavailable.')
-            return ownReviewIn(entry, reviewed, viewer, setup, others)?.comment
+            return ownReviewIn(discussionOf(item.key), reviewed, viewer, setup, others)?.comment
           },
           post: (item, form, text) => postAndAudit(env, item, form, text, reviewed),
           edit: (item, commentId, form, text) => editAndAudit(env, item, commentId, form, text, reviewed),
           reread: (item) => readDiscussionInto(config, env.pat, item, { fresh: true }),
         }, progress, { rateWait: rateLimitWait })
         const again = failedJobs(jobs, outcomes)
-        return { ...bulkSummary([...outcomes, ...skipped]), ...(again.length ? { action: { label: `Retry failed (${again.length})`, run: () => run(again, [], reviewed, setup) } } : {}) }
+        return { ...bulkSummary([...outcomes, ...skipped]), ...(again.length ? { action: { label: `Retry failed (${again.length})`, run: () => run(again, [], reviewed) } } : {}) }
       } finally { markBulk(keys, false) }
     })
     if (!started) recordJob('pireview:bulk:busy', label, { text: 'A PI review for several Features is being posted already: wait for it to finish, then write again. Nothing was posted.', failed: true })
   }
   function post(jobs: readonly BulkJob[], skipped: readonly BulkOutcome[] = []) {
     if (!writing || writing.problem) return
-    const { pi: reviewed, setup } = writing
+    const reviewed = writing.pi
     setWriting(null)
-    run(jobs, skipped, reviewed, setup)
+    run(jobs, skipped, reviewed)
   }
   return { writing, opening, start, post, cancel: () => setWriting(null) }
 }

@@ -52,16 +52,14 @@ export function restoreViews(views: AzureConnectionProfileSummary[], entered: En
     return same ? loadAzureConnectionProfile(same.id, storage)?.token ?? '' : ''
   }
   for (const view of views) {
-    const name = view.viewName || view.reason
-    const current = loadAzureConnectionProfile(view.id, storage)
-    // Shared imports must never replace an existing personal connection with the same ID.
-    if (current?.mine) { result.skipped.push(name); continue }
     const token = tokenFor(view)
+    const name = view.viewName || view.reason
     // Without a PAT the connection is still restored, to show the data saved to Git; fetching needs a PAT.
     if (!token) result.noPat.push(name)
+    const existed = Boolean(loadAzureConnectionProfile(view.id, storage))
     // The user's own email on this connection is kept; Git never sets one (CON-80).
-    const email = current?.creatorEmail?.trim()
-    try { saveAzureConnectionProfile({ ...view, token, ...(email ? { creatorEmail: email } : {}) }, storage); (current ? result.updated : result.added).push(name) } catch { result.skipped.push(name) }
+    const email = loadAzureConnectionProfile(view.id, storage)?.creatorEmail?.trim()
+    try { saveAzureConnectionProfile({ ...view, token, ...(email ? { creatorEmail: email } : {}) }, storage); (existed ? result.updated : result.added).push(name) } catch { result.skipped.push(name) }
   }
   return result
 }
@@ -140,12 +138,10 @@ export function repositoryChanged(repository: string, storage: Pick<Storage, 'ge
 // the new repository's setup, so a later sync never removes or replaces one that came from the old repository.
 export function compareViewsWithGit(views: AzureConnectionProfileSummary[], storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): SyncResult {
   const result: SyncResult = { added: [], updated: [], kept: [], noPat: [], removed: [], removedIds: [], enforced: [], emailCleared: false, repositoryChanged: true, onlyHere: [], differ: [] }
-  const profiles = listAzureConnectionProfiles(storage)
-  const here = profiles.filter((profile) => !profile.mine)
+  const here = listAzureConnectionProfiles(storage).filter((profile) => !profile.mine)
   const add: AzureConnectionProfileSummary[] = [], same: AzureConnectionProfileSummary[] = []
   for (const view of views) {
-    const local = profiles.find((entry) => entry.id === view.id)
-    if (local?.mine) { result.differ!.push(view.viewName || view.reason); continue }
+    const local = here.find((entry) => entry.id === view.id)
     if (local) { if (fingerprint(local) === fingerprint(view)) same.push(view); else result.differ!.push(local.viewName || local.reason); continue }
     if (view.role !== 'time-tracking' && here.some((entry) => connectionKey(entry) === connectionKey(view))) { result.kept.push(view.viewName || view.reason); continue }
     add.push(view)
@@ -177,7 +173,6 @@ export function syncViewsFromGit(views: AzureConnectionProfileSummary[], storage
   const follow: AzureConnectionProfileSummary[] = [], synced: AzureConnectionProfileSummary[] = []
   for (const view of views) {
     const local = listAzureConnectionProfiles(storage).find((entry) => entry.id === view.id)
-    if (local?.mine) { result.kept.push(view.viewName || view.reason); continue }
     // A view in Git that duplicates another connection here (same server, project, role and query) is not added again.
     if (!local && view.role !== 'time-tracking' && listAzureConnectionProfiles(storage).some((entry) => connectionKey(entry) === connectionKey(view))) { result.kept.push(view.viewName || view.reason); continue }
     if (local && fingerprint(local) === fingerprint(view)) { synced.push(view); continue }
@@ -200,7 +195,7 @@ export function syncViewsFromGit(views: AzureConnectionProfileSummary[], storage
     if (views.some((view) => view.id === id)) continue
     gone.push(id)
     const local = listAzureConnectionProfiles(storage).find((entry) => entry.id === id)
-    if (local && !local.mine && fingerprint(local) === print) { try { keepServerPat(local, storage); forgetAzureConnectionProfile(id, storage); result.removed.push(local.viewName || local.reason); result.removedIds.push(id) } catch { /* kept */ } }
+    if (local && fingerprint(local) === print) { try { keepServerPat(local, storage); forgetAzureConnectionProfile(id, storage); result.removed.push(local.viewName || local.reason); result.removedIds.push(id) } catch { /* kept */ } }
   }
   markViewsSynced(synced, storage)
   if (gone.length) { try { const next = readBaseline(storage); for (const id of gone) delete next[id]; storage.setItem(baselineKey, JSON.stringify(next)) } catch { /* compared again next time */ } }

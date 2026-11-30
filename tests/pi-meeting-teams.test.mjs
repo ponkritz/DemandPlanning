@@ -47,34 +47,33 @@ test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the
   // No teams: no sections.
   assert.deepEqual(groupSections(meetingOf()), [])
 
-  // The slides: the executive slides stay before the sections; each section a divider, its Discuss during Meeting and its
-  // reviewed Features (the PI-wide slide functions given the team's Features); one Features not reviewed list after them.
+  // The slides (PIR-158: the sections per person replace the group sections): the executive slides stay before them; every
+  // Feature here is Rita Gomez's — one divider, then her Discuss during Meeting and her reviewed Features, each eyebrow
+  // naming the Feature's group; one Features not reviewed list after them.
   const slides = meetingSlides(meetingOf({ teams: [pls, qtl] }))
   const shown = kinds(slides).filter((line) => /^(title|agenda|summary|team|discuss|reviewed|not-reviewed|learnings|struggles)/.test(line))
   assert.deepEqual(shown, [
     'title: PI Review Meeting — PI 26.4', 'agenda: Agenda', 'summary: Summary', 'summary-epics: Summary by Epic',
-    'team: Platform Services', 'discuss: #204 Calibration plan', 'reviewed: #202 Supplier audit pack',
-    'team: Quality Tools', 'discuss: #201 Lab rig upgrade', 'reviewed: #203 Fixture library',
-    'team: General / Misc', 'reviewed: #206 Capacity plan',
+    'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan',
+    'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan',
     'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
   ])
   const at = (title) => slides.findIndex((slide) => slide.title === title)
-  assert.ok(at('Long-running Features') < at('Platform Services'), 'the executive slides come before the team sections')
-  // The eyebrows name the team; the place counts within the team.
-  assert.equal(slides[at('#204 Calibration plan')].eyebrow, 'PLS · DISCUSS DURING MEETING · 1 OF 1')
+  assert.ok(at('Long-running Features') < at('Rita Gomez'), 'the executive slides come before the sections')
+  // The eyebrows name the Feature's group; the place counts within the person.
+  assert.equal(slides[at('#201 Lab rig upgrade')].eyebrow, 'QTL · DISCUSS DURING MEETING · 1 OF 2')
+  assert.equal(slides[at('#204 Calibration plan')].eyebrow, 'PLS · DISCUSS DURING MEETING · 2 OF 2')
   assert.equal(slides[at('#202 Supplier audit pack')].eyebrow, 'PLS · REVIEWED · AUDITS · 1 OF 1')
   assert.equal(slides[at('#206 Capacity plan')].eyebrow, 'GENERAL / MISC · REVIEWED · PLANS · 1 OF 1')
-  // The divider: the team's name and short name, the number of its Features in the PI, its Epics.
-  const divider = slides[at('Platform Services')]
-  assert.equal(divider.eyebrow, 'GROUP · 1 OF 3')
+  // The divider: the person's name, the number of their Features in the PI, their groups in the groups' order.
+  const divider = slides[at('Rita Gomez')]
+  assert.equal(divider.eyebrow, 'ASSIGNED TO · 1 OF 1')
   const body = plain(divider.body)
-  assert.match(body, /<p class="big">PLS<\/p>/)
-  assert.match(body, /<dt>In the PI<\/dt><dd><strong>3<\/strong>/)
-  assert.match(body, /<dt>Reviewed<\/dt><dd><strong>2<\/strong><small>1 not reviewed — in “Features not reviewed”<\/small>/)
-  assert.match(body, /<dt>Discuss during Meeting<\/dt><dd><strong>1<\/strong>/)
-  assert.match(body, /Epics: Audits \(#110\)/)
-  assert.equal(slides[at('General / Misc')].eyebrow, 'GROUP · 3 OF 3')
-  assert.match(plain(slides[at('General / Misc')].body), /<dt>In the PI<\/dt><dd><strong>2<\/strong>/)
+  assert.match(body, /<dt>In the PI<\/dt><dd><strong>7<\/strong>/)
+  assert.match(body, /<dt>Reviewed<\/dt><dd><strong>5<\/strong><small>2 not reviewed — in “Features not reviewed”<\/small>/)
+  assert.match(body, /<dt>Discuss during Meeting<\/dt><dd><strong>2<\/strong>/)
+  assert.match(body, /Groups: Platform Services \(PLS\), Quality Tools \(QTL\), General \/ Misc/)
+  assert.equal(at('Platform Services'), -1, 'no group divider')
   // The not reviewed list still names every Feature not reviewed of the PI (205 of Platform Services, 207 of none).
   assert.match(plain(slides[at('Features not reviewed')].body), /205[\s\S]*207/)
 })
@@ -157,23 +156,26 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   assert.throws(() => parseMeetingSettings({ teams: [pls], accent: 'red' }), /Accent colour/, 'the other settings stay strict')
 })
 
-test('PIR-86, PIR-88: without groups the deck is exactly as before — the same slides, no Agenda, no sections (TC-PIR-91)', async () => {
+test('PIR-86, PIR-88, PIR-166: without groups — no Agenda, no Features per group, no group names; the sections per person stay (TC-PIR-91)', async () => {
   const before = meetingSlides(meetingOf())
-  assert.equal(before.some((slide) => slide.kind === 'agenda' || slide.kind === 'team'), false)
+  assert.equal(before.some((slide) => slide.kind === 'agenda'), false)
+  // PIR-166: the Feature slides are grouped per Assigned To without groups too — one divider (every Feature is Rita Gomez's).
+  assert.deepEqual(kinds(before).filter((line) => line.startsWith('team')), ['team: Rita Gomez'])
   // The settings of a file without teams, and an older file (no `teams`, no `agenda`), build the same slides.
   const older = parseMeetingSettings({ accent: '#1b5e20' })
   assert.deepEqual(older.teams, [])
   assert.deepEqual(meetingSlides({ ...meetingOf(), settings: older }).map((slide) => [slide.kind, slide.eyebrow, slide.title, slide.body]), meetingSlides({ ...meetingOf(), settings: { ...older, agenda: 'Changed {PI}' } }).map((slide) => [slide.kind, slide.eyebrow, slide.title, slide.body]))
-  assert.deepEqual(kinds(before).filter((line) => /^(discuss|reviewed)/.test(line)), ['discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan', 'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan'])
+  assert.deepEqual(kinds(before).filter((line) => /^(team|discuss|reviewed)/.test(line)), ['team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan', 'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan'])
+  assert.deepEqual(before.filter((slide) => slide.kind === 'reviewed').map((slide) => slide.eyebrow), ['REVIEWED · TOOLS · 1 OF 1', 'REVIEWED · AUDITS · 1 OF 1', 'REVIEWED · PLANS · 1 OF 1'], 'no group name without groups')
   // No settings at all (an old caller): the same as the defaults.
   const bare = { ...meetingOf() }
   delete bare.settings
   assert.deepEqual(meetingSlides(bare), before)
-  // With teams: the same slides plus the Agenda and the dividers, every Feature slide once (nothing lost, nothing twice).
+  // With groups: the same slides plus the Agenda and Features per group, every Feature slide once (nothing lost, nothing twice).
   const withTeams = meetingSlides(meetingOf({ teams: [pls, qtl] }))
   const featureSlides = (slides) => slides.filter((slide) => slide.kind === 'discuss' || slide.kind === 'reviewed').map((slide) => slide.title).sort()
   assert.deepEqual(featureSlides(withTeams), featureSlides(before))
-  assert.equal(withTeams.length, before.length + 1 + 1 + 3, 'the Agenda, Features per group and three dividers')
+  assert.equal(withTeams.length, before.length + 1 + 1, 'the Agenda and Features per group; the one divider per person is in both (PIR-166)')
   assert.equal((await buildMeetingHtml(meetingOf())).includes('slide-agenda'), false)
   assert.equal(before.some((slide) => slide.kind === 'groups'), false, 'no Features per group slide without groups')
 })

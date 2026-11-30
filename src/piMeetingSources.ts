@@ -1,4 +1,4 @@
-// PIR-54, PIR-57 Where the meeting's releases and long-running Features come from: the Release Details data of each
+// PIR-54, PIR-57, PIR-161 Where the meeting's releases and long-running Features come from: the Release Details data of each
 // stream ticked in the Meeting presentation settings (releaseOverview.ts defaultStreamReleases, month by month over the
 // PI), the Release Classification of each release detected from its number by its stream's Epic (the stream's bulk
 // creation Epic, else the first Epic mapped to the stream that has a Release Classification — epicSetup.ts), and the
@@ -40,7 +40,10 @@ export function meetingReleaseInputs(streams: readonly string[], months: readonl
     const classes = epicId != null ? classificationOf(epicFile, epicId) : undefined
     return {
       stream: name,
-      releases: found.flatMap((entry) => entry.stream!.releases.map((release) => ({ key: [release.type ?? '', release.name, release.release].join('|').toLowerCase(), release: release.release, ...(release.approvalDate ? { date: release.approvalDate } : {}), month: entry.month }))),
+      releases: found.flatMap((entry) => entry.stream!.releases.map((release) => ({ key: [release.type ?? '', release.name, release.release].join('|').toLowerCase(), release: release.release, name: release.name, documents: release.documents, ...(release.approvalDate ? { date: release.approvalDate } : {}), month: entry.month }))),
+      // PIR-161: the Supported releases by name (DP: with their date; the others in their month), for Releases per Epic.
+      supported: found.flatMap((entry) => entry.stream!.supportedReleases ? entry.stream!.supportedReleases.map((release) => ({ key: release.key, name: release.name, release: release.release, ...(release.date ? { date: release.date } : {}), month: entry.month }))
+        : (entry.stream!.supportedEntries ?? []).map((release) => ({ key: release.key, name: release.name ?? release.label, release: release.release ?? '', month: entry.month }))),
       ...(classes ? { classify: (release: string) => detectClassification(classes, release) } : { classWhy: `No Epic of ${name} has a Release Classification list (Admin → Feature & PI setup).` }),
     }
   })

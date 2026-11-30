@@ -293,7 +293,7 @@ test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the te
   assert.doesNotMatch(html, /#0b5394/, 'the accent colour replaces the built-in blue')
   // The executive slides come after the Summary and before Discuss during Meeting.
   const kinds = [...new Set(slides.map((slide) => slide.kind))]
-  assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles'])
+  assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'epic-releases', 'not-reviewed', 'learnings', 'struggles'])
   // Sortable headers: buttons with aria-sort on the header; the script sorts by data-value, else the text.
   assert.match(plain(html), /<th scope="col" aria-sort="none"><button type="button" class="sort" data-col="0">Epic<span class="arrow" aria-hidden="true"><\/span><\/button><\/th>/)
   const script = /<script>([\s\S]*)<\/script>/.exec(html)[1]

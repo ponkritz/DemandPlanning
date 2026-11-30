@@ -27,7 +27,7 @@ async function configure(page) {
 
 async function exercise(page, nativeDownload) {
   page.setDefaultTimeout(15_000)
-  let denied = false
+  let denied = false, visibility = 'private'
   const calls = []
   await page.route('https://api.github.com/**', async (route) => {
     const request = route.request(), url = new URL(request.url())
@@ -35,7 +35,7 @@ async function exercise(page, nativeDownload) {
     assert.equal(request.headers().authorization, 'Bearer synthetic-read-only-token')
     assert.ok(!url.href.includes('synthetic-read-only-token'))
     calls.push(url.pathname)
-    if (url.pathname === '/repos/synthetic/private-docs') return route.fulfill({ json: { permissions: { push: false } } })
+    if (url.pathname === '/repos/synthetic/private-docs') return route.fulfill({ json: { visibility, permissions: { push: false } } })
     const path = decodeURIComponent(url.pathname.split('/contents/')[1] ?? '')
     if (!path.startsWith(root)) return route.fulfill({ status: 404, json: {} })
     if (denied) return route.fulfill({ status: 403, json: { message: 'Denied' } })
@@ -45,7 +45,7 @@ async function exercise(page, nativeDownload) {
   })
   await configure(page)
   await navigate(page, 'Documentation')
-  await page.getByRole('button', { name: 'Tool Validation Package', exact: true }).click()
+  await page.getByRole('tab', { name: 'Tool Validation Package', exact: true }).click()
   await page.getByRole('button', { name: 'Load documents', exact: true }).click()
   await page.getByRole('button', { name: 'Download Example.docx', exact: true }).waitFor()
   assert.match(await page.locator('.content').innerText(), /Blank templates/)
@@ -64,15 +64,20 @@ async function exercise(page, nativeDownload) {
   await page.getByRole('alert').filter({ hasText: 'Contents: Read' }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Download Example.docx', exact: true }).count(), 0)
   assert.ok(calls.some((path) => path.endsWith('/blank-templates/Example.docx')))
+  visibility = 'public'
+  const beforePublic = calls.filter((path) => path.includes(root)).length
+  await page.getByRole('button', { name: 'Load documents', exact: true }).click()
+  await page.getByRole('alert').filter({ hasText: 'verified private GitHub repository' }).waitFor()
+  assert.equal(calls.filter((path) => path.includes(root)).length, beforePublic)
   await page.getByRole('button', { name: 'Connection settings', exact: true }).click()
   await page.getByRole('button', { name: 'Change connection…', exact: true }).waitFor()
 }
 
-test('TC-DOC-04: Web shows configuration guidance then downloads private originals with a read-only PAT', async () => {
+test('TC-DOC-05: Web shows configuration guidance then downloads private originals with a read-only PAT', async () => {
   const { page, context, errors } = await openPage(app)
   try {
     await navigate(page, 'Documentation')
-    await page.getByRole('button', { name: 'Tool Validation Package', exact: true }).click()
+    await page.getByRole('tab', { name: 'Tool Validation Package', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: 'Load documents', exact: true }).isDisabled(), true)
     assert.match(await page.locator('.content').innerText(), /Configure your GitHub PAT/)
     await exercise(page)
@@ -80,7 +85,7 @@ test('TC-DOC-04: Web shows configuration guidance then downloads private origina
   } finally { await context.close() }
 })
 
-test('TC-DOC-04: Windows Desktop downloads the same private original through the shared UI', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
+test('TC-DOC-05: Windows Desktop downloads the same private original through the shared UI', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
   const profile = mkdtempSync(join(tmpdir(), 'demand-validation-e2e-'))
   const require = createRequire(import.meta.url)
   let desktop

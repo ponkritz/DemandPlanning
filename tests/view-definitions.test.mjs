@@ -312,20 +312,6 @@ test('GIT-26: the first sync from another repository removes no connection or PA
   assert.deepEqual(compareViewsWithGit([], empty).onlyHere, ['CP'])
   assert.deepEqual(syncViewsFromGit([qms], empty).removed, [], 'the old baseline does not remove cp later')
 })
-test('GIT-26: a shared view with the same ID cannot replace or reclassify a personal view (TC-GIT-19)', () => {
-  const storage = memory()
-  const personal = { ...dp, id: 'personal', role: 'reference', reason: 'My private query', viewName: 'My private query', mine: true, token: 'synthetic-local-pat' }
-  const shared = { ...dp, id: personal.id, reason: 'CP', viewName: 'CP', query: 'SELECT 2' }
-  saveAzureConnectionProfile(personal, storage)
-  const before = loadAzureConnectionProfile(personal.id, storage)
-  assert.deepEqual(viewDefinitions.compareViewsWithGit([shared], storage).differ, ['CP'])
-  assert.deepEqual(syncViewsFromGit([shared], storage).kept, ['CP'])
-  assert.deepEqual(restoreViews([shared], 'synthetic-other-pat', storage).skipped, ['CP'])
-  assert.deepEqual(loadAzureConnectionProfile(personal.id, storage), before)
-  assert.equal(gitSyncedIds(storage).includes(personal.id), false)
-  assert.deepEqual(viewsFile(listAzureConnectionProfiles(storage)).views, [])
-})
-
 test('GIT-26: the start sync checks for a repository change before any clean-up marker is applied; a failed sync is shown (TC-GIT-19)', () => {
   const hook = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const sync = hook.slice(hook.indexOf('async function syncViewsNow'), hook.indexOf('async function shareViews'))

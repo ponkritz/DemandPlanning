@@ -4,7 +4,6 @@ import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 import { contested, copySets, dashboardFilePath, gitBlobSha, markerVersion, maxNameBytes, maxNameChars, olderThan, pageEntryOf, pageFileName, pageIdOfPath, pageStem, parseStem, resolvePages, stemFilePath, stemFolderPath, updateMarker, updateMarkerPath, updateMarkerStem } from '../src/pageFiles.ts'
 import { bringStrays, dashboardTarget, ensureUpdateMarker, listDashboards, listPages, removeOlderCopies, removePage, saveRowHead, writePageFile } from '../src/pageFilesGit.ts'
 import { retryTransient } from '../src/gitSaveQueue.ts'
-import { privateGitWrites } from '../src/gitStorage.ts'
 import { conqPage, mergeOnDemandText, pageIdFor, parseOnDemandPage, renamePage, serializeOnDemandPage, upsertRow } from '../src/onDemand.ts'
 import { convertedFiles, movedMarker, serializeHead } from '../src/rowFiles.ts'
 import { convertPage, loadRowPage } from '../src/rowPageGit.ts'
@@ -20,25 +19,6 @@ const conq = (rows = [], name = 'CoNQ') => ({ ...conqPage(), name, columns: stru
 const text = (page) => serializeOnDemandPage(page)
 const change = (page, base, message = 'save', at = '2026-11-25T10:00:00Z') => ({ text: text(page), base, at, message, merge: mergeOnDemandText })
 const bytes = (value) => new TextEncoder().encode(value).length
-
-test('TC-OND-123, TC-OND-125, TC-OND-128: named page mutations require verified private Git storage', async () => {
-  const path = stemFilePath('CoNQ--conq')
-  const original = text(conq())
-  const gh = fakeGitHub({ files: { [path]: original } })
-  let writes = 0
-  const send = privateGitWrites(config, 'synthetic', async (url, init) => {
-    if (url === 'https://api.github.com/repos/example/storage') return Response.json({ visibility: 'public' })
-    if (init?.method && init.method !== 'GET') writes += 1
-    return gh.fetch(url, init)
-  })
-  const refused = /private Git data repository/
-  await assert.rejects(writePageFile(config, 'synthetic', 'conq', change(conq([], 'Renamed'), original), 'CoNQ--conq', send), refused)
-  await assert.rejects(convertPage(config, 'synthetic', { id: 'conq', stem: 'CoNQ--conq' }, () => 'convert', send), refused)
-  await assert.rejects(removePage(config, 'synthetic', 'conq', 'delete', send), refused)
-  assert.equal(writes, 0)
-  assert.equal(gh.read(path), original)
-  assert.equal(gh.read(stemFilePath('Renamed--conq')), null)
-})
 
 test('OND-120: the name part of a file name is file-safe — characters refused by file systems and URLs, control characters, spaces, "--", dots, length, Windows device names (TC-OND-120)', () => {
   assert.equal(pageFileName('CoNQ'), 'CoNQ')

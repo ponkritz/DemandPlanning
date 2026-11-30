@@ -72,7 +72,7 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
     const base = `/repos/${owner}/${repo}`
     if (!path.startsWith(base)) return json(404, { message: 'Not Found' })
     const rest = path.slice(base.length)
-    if (rest === '' && method === 'GET') return json(200, { visibility: 'private', permissions: { push: true } })
+    if (rest === '' && method === 'GET') return json(200, { permissions: { push: true } })
     if (rest === '/commits' && method === 'GET') {
       const file = target.searchParams.get('path') ?? '', ref = target.searchParams.get('sha') ?? branch
       // A commit as the ref (a read at a commit): the commits that lead to it.

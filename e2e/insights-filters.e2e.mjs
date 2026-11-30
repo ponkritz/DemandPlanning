@@ -43,7 +43,7 @@ async function mockGitHub(context, files, role = 'Tool Owner') {
     if (/^\/repos\/[^/]+\/[^/]+\/branches\/[^/]+$/.test(new URL(route.request().url()).pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: 'main' }) }) // GIT-25: the branch can be read
     const request = route.request(), url = new URL(request.url())
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.pathname === '/repos/example/storage') return json({ visibility: 'private', permissions: { push: true } })
+    if (url.pathname === '/repos/example/storage') return json({ permissions: { push: true } })
     if (url.pathname === '/repos/example/storage/commits') return json([])
     const match = /^\/repos\/example\/storage\/contents\/(.*)$/.exec(url.pathname)
     if (!match) return json({ message: 'Not Found' }, 404)
@@ -227,9 +227,7 @@ test('TC-OND-46: the owner adds a Currency filter; the viewer picks EUR 100–50
   await row(page).getByLabel('Cost at least').fill('900')
   await row(page).getByRole('alert').filter({ hasText: 'Cost: From is above To: the amount range is not applied until it is put right.' }).waitFor()
   await scope(page).filter({ hasText: 'Cost: EUR 900–500 not applied (From is above To) · 7 of 7 rows counted.' }).waitFor()
-  const minimum = row(page).getByLabel('Cost at least')
-  await minimum.press('ControlOrMeta+a')
-  await minimum.pressSequentially('100')
+  await row(page).getByLabel('Cost at least').fill('100')
   await scope(page).filter({ hasText: 'Cost: EUR 100–500 · 3 of 7 rows counted.' }).waitFor()
 
   // OND-55: kept after a reload; OND-60: USD picked in the row — the chart shows USD to match.

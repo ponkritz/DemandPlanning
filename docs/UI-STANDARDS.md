@@ -67,9 +67,16 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
 - **Per-object ⋯ menus** (approved 2026-11-23, an exception to CON-102's "disabled, not hidden"): the ⋯ menu of a
   chart, block or row is hidden — not disabled — for people who cannot set that object up, when the page-level ⋯ keeps
   the same actions disabled with their reason.
+- **Epic picker** (approved 2026-11-30): **one Epic picker everywhere** an Epic is chosen — a setting, a form field or
+  a filter (§7). **Several Epics**: the shared `MultiSelect` with its search, each option shown as **"#id title"**.
+  **One Epic**: a **searchable select**, each option shown as **"#id title"**. Not: a typed Epic ID or a list of IDs
+  separated by commas, a checkbox list of its own, chips with an "Add Epic…" select, a plain `<select>` without search,
+  or another wording of the option ("title (#id)", the title alone).
 
 **Today:** most settings edit inline; three save on every change; five places put the primary first; more than eight
-verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled buttons do not say why.
+verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled buttons do not say why. Eleven Epic pickers
+in eight files differ from the Epic picker rule (KNOWN-ISSUES OI-22), and there is no shared searchable select for one
+value yet: the first change that needs one adds it to `src/components` and to the forms skill.
 
 ## 4. Pop-ups
 
@@ -127,8 +134,6 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
 
 ## 6. Buttons
 
-UI previews use the same button classes, surrounding layout and stylesheets as the app. The [standalone preview instructions](../.claude/skills/ui-design-system/SKILL.md#standalone-previews) cover stylesheet order and the visual check before sharing.
-
 | Kind | Class | Use |
 |---|---|---|
 | Main action | `primary` | One per form, panel or pop-up |
@@ -158,6 +163,7 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   both, with the chosen tab clearly highlighted; the choice is remembered per page.
 - **Filters**: one filter bar under the panel heading: `MultiSelect` for a filter with several values, a segmented
   control for two to four exclusive options, a search box last, and **Reset filters** (ghost) at the end.
+  An **Epic** filter is the Epic picker of §3: `MultiSelect`, options "#id title".
 - **Period**: the top-bar month is the default everywhere. A page that needs another period offers one control,
   **Show: Selected month / All months**, or one period picker — the same on every page.
 
@@ -293,6 +299,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-11-30 | §3 Forms (and §7 Filters): **one Epic picker** — several Epics: the shared `MultiSelect` showing "#id title"; one Epic: a searchable select showing "#id title"; the pickers that differ today are listed in KNOWN-ISSUES OI-22, to be brought in line by the stream-setup changes (review findings `SE-51`, `SE-57`). | Product owner, 2026-11-30 |
 | 2026-11-25 | §4 Pop-ups: **full-size pop-up** — `Modal` `full` for long lists and bulk actions: the window less a 20 px margin with the page dimmed behind, rounded corners, header and actions fixed and only the list scrolling, the whole screen on a phone; first used by the DP and IOCC bulk Create Features ("make the Bulk create Pop Up screen as full screen size… but still like a Pop Up", UI-30). | Product owner, 2026-11-25 |
 | 2026-11-25 | §5 Tables: **Group by and Filter by column** — built once into `DataTable` and switched on per table (the On-Demand Table pages first): one row under the toolbar with Filter by column, Group by / then by (up to four levels), Expand all / Collapse all; the filter row under the headings (text, or a pick list for a column with a list); group rows ▸ / ▾ with column, value, "(blank)" last and the count; part of the table's view with **Start collapsed** in the Save view for everyone pop-up ("Add Group by, Filter by Column options to the Table page defaults … Along with Group by we will need collapse and Expand as well", UI-25…UI-28, OND-132). | Product owner, 2026-11-25 |
 | 2026-11-25 | §5 Tables: **sticky horizontal scroll bar** — a table wider than its box keeps its horizontal scroll bar at the bottom of the screen right above the sticky footer while its own bottom is out of view, and it goes when the bottom shows; built once into `DataTable` for every table ("The horizontal scrolling should be sticky to above the footer", UI-24). | Product owner, 2026-11-25 |

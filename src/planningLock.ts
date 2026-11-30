@@ -1,4 +1,3 @@
-import type { PeriodControl } from './domain.ts'
 import type { MonthLock } from './capacity.ts'
 import { timeWritingMonth } from './azureInsights.ts'
 import { endOfUtcDay } from './businessTime.ts'
@@ -33,27 +32,3 @@ export const planningLockedNow = (month: string, now = new Date()) => planningLo
 // A month Task title's month ("October 2026") is locked for planning now: a new Task for it is tagged ad-hoc.
 export const adhocAfterLock = (monthLabel: string, now = new Date()) => { const month = timeWritingMonth(monthLabel); return Boolean(month && planningLockedNow(month, now)) }
 export const actualsLockedNow = (month: string, now = new Date()) => actualsLocked(current, month, now)
-
-// Validate period records from existing DemandPlanning backups.
-export function defaultPeriod(month: string): PeriodControl {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Choose a valid month.')
-  return { controlVersion: 2, month, planningDeadline: `${month}-05T23:59:59.999`, actualsDeadline: `${nextMonth(month)}-05T23:59:59.999`, planningLocked: false, actualsLocked: false, updatedAt: '', updatedBy: '' }
-}
-export function normalizePeriods(value: unknown): PeriodControl[] {
-  if (!Array.isArray(value)) throw new Error('Period controls must be a list of monthly records.')
-  const months = new Set<string>()
-  return value.map((entry): PeriodControl => {
-    if (!entry || typeof entry !== 'object' || typeof entry.month !== 'string' || months.has(entry.month)) throw new Error('Period controls contain an invalid or duplicate month.')
-    const defaults = defaultPeriod(entry.month); months.add(entry.month)
-    const result: PeriodControl = { ...defaults, planningLocked: entry.planningLocked === true, actualsLocked: entry.actualsLocked === true, updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : '', updatedBy: typeof entry.updatedBy === 'string' ? entry.updatedBy : '' }
-    for (const key of ['planningDeadline', 'actualsDeadline', 'planningExtendedUntil', 'actualsExtendedUntil'] as const) {
-      if (entry[key] == null || entry[key] === '') continue
-      if (typeof entry[key] !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(entry[key]) || !Number.isFinite(Date.parse(entry[key]))) throw new Error(`Invalid ${key} for ${entry.month}.`)
-      result[key] = entry[key]
-    }
-    if (entry.controlVersion !== 2 && result.actualsDeadline.slice(0, 10) === `${entry.month}-05`) result.actualsDeadline = defaults.actualsDeadline
-    for (const key of ['planningOverride', 'actualsOverride'] as const) if (entry[key] === 'locked' || entry[key] === 'unlocked') result[key] = entry[key]
-    if (typeof entry.extensionReason === 'string') result.extensionReason = entry.extensionReason
-    return result
-  }).sort((a, b) => a.month.localeCompare(b.month))
-}

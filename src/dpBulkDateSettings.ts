@@ -21,3 +21,4 @@ export function normalizeDpBulkDates(value: unknown): Partial<DpBulkDates> | und
 }
 // The columns in use: the setting's, else the defaults (older files without the setting).
 export const dpBulkDatesOf = (saved: Partial<DpBulkDates> | undefined): DpBulkDates => ({ start: saved?.start ?? dpBulkDateDefaults.start, target: saved?.target ?? dpBulkDateDefaults.target })
+

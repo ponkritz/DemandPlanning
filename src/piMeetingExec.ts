@@ -284,10 +284,11 @@ export const groupCounts = (features: readonly MeetingFeature[], span: { start: 
 })
 const spanWhyOf = (meeting: Meeting) => { const exec = execOf(meeting); return !exec ? noData : exec.span ? '' : exec.spanWhy }
 // PIR-98: the KPI cards of a group's divider — the same four numbers.
-export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[], moved = features.filter((feature) => feature.movedTo).length): Tile[] {
+// PIR-158: whose — whose Features the cards count (a group's, or a person's on their divider).
+export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[], moved = features.filter((feature) => feature.movedTo).length, whose = 'the group'): Tile[] {
   const counts = groupCounts(features, execOf(meeting)?.span), why = spanWhyOf(meeting)
   return [
-    { label: 'In the PI', value: number(counts.inPi), detail: moved ? `${moved} moved to a later PI` : 'Features of the group' },
+    { label: 'In the PI', value: number(counts.inPi), detail: moved ? `${moved} moved to a later PI` : `Features of ${whose}` },
     { label: 'Created during the PI', value: counts.created == null ? '—' : number(counts.created), detail: counts.created == null ? why : 'Created Date in the PI' },
     { label: 'Closed', value: counts.closed == null ? '—' : number(counts.closed), detail: counts.closed == null ? why : 'Closed / Done, Closed Date in the PI' },
     { label: 'Carried forward', value: number(counts.carried), detail: 'moved, or Move to next PI = Yes' },

@@ -104,7 +104,7 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
     {settings.teamNotes?.length ? <Notice tone="warning">{groupNotesNote(settings.teamNotes)}</Notice> : null}
     <WriteBlocked reason={block} />
     <SettingsSummary rows={[
-      ['Groups', settings.teams.length ? [...settings.teams.map((team, at) => `${at + 1}. ${groupLabel(team)} (${team.epics.length} Epic${team.epics.length === 1 ? '' : 's'})`), `${settings.teams.length + 1}. ${generalSummary(general)}`].join(' · ') : 'None (no Agenda slide; the Features by Epic, as before)'],
+      ['Groups', settings.teams.length ? [...settings.teams.map((team, at) => `${at + 1}. ${groupLabel(team)} (${team.epics.length} Epic${team.epics.length === 1 ? '' : 's'})`), `${settings.teams.length + 1}. ${generalSummary(general)}`].join(' · ') : 'None (no Agenda slide; the sections per person without group names)'],
       ...settings.teams.map((team): [string, string] => [groupLabel(team), team.epics.map(epicTitle).join(', ')]),
       ...(settings.teams.length ? [[general.name, [...general.epics.map(epicTitle), 'every Epic in no group'].join(', ')] as [string, string]] : []),
     ]} />
@@ -259,7 +259,7 @@ function GroupsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClos
           <td>{entry.short || '—'}</td>
           <td>{entry.epics.map(epicTitle).join(', ')}</td>
           <td className="nowrap"><button type="button" className="ghost" aria-label={`Edit ${entry.name}`} onClick={() => setTeam({ at })}>Edit…</button> <button type="button" className="text-button danger-text" aria-label={`Remove ${entry.name}`} onClick={() => set({ teams: teams.filter((_, index) => index !== at) })}>Remove</button></td>
-        </tr>) : <tr><td colSpan={5} className="muted">No groups: the meeting has no Agenda slide and shows the Features by Epic, as before.</td></tr>}
+        </tr>) : <tr><td colSpan={5} className="muted">No groups: the meeting has no Agenda slide; the sections per person stay, without group names.</td></tr>}
         <tr className="pir-general-row">
           <td className="num nowrap">Last</td>
           <td>{general.name}</td>

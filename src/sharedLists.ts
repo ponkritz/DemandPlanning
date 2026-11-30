@@ -101,22 +101,6 @@ export function serializeSharedLists(file: SharedListsFile): string {
   return out
 }
 const safeParse = (text: string | null) => { if (!text) return null; try { return parseSharedLists(text) } catch { return null } }
-
-const listsCacheKey = (scope: string) => `demand-planning-shared-lists-v2:${scope}`
-export function readSharedListsCache(scope: string, storage?: Pick<Storage, 'getItem'>): SharedListsFile | null {
-  if (!scope) return null
-  try { return safeParse((storage ?? localStorage).getItem(listsCacheKey(scope))) } catch { return null }
-}
-export function writeSharedListsCache(scope: string, text: string | null, storage?: Pick<Storage, 'setItem' | 'removeItem'>) {
-  if (!scope) return
-  try {
-    const target = storage ?? localStorage
-    const key = listsCacheKey(scope)
-    if (text == null) target.removeItem(key)
-    else target.setItem(key, text)
-  } catch { /* this visit only */ }
-}
-
 // GIT-17: two saves meanwhile — the lists by id (a list only one save changed takes that change; one both changed takes
 // the later save's; a list one removed and the other changed: the change wins), and each list's log the union of both
 // logs by entry id, so no refresh is lost from the log. A merge that is not a valid file keeps the later save.

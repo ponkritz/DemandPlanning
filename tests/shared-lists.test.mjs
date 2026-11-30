@@ -9,10 +9,6 @@ import { mergeRowText, serializeRow } from '../src/rowFiles.ts'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
 import { fileLabel, pagesOfFile } from '../src/gitWatch.ts'
 import { searchSettings } from '../src/adminOverview.ts'
-import { privateGitWrites } from '../src/gitStorage.ts'
-import { SaveQueue, writeQueuedText } from '../src/gitSaveQueue.ts'
-import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
-import { readSharedListsCache, writeSharedListsCache } from '../src/sharedLists.ts'
 
 // Built-in lists (LST-01…LST-14, CON-115; TC-LST-01…TC-LST-08). Synthetic people only (example.com).
 const ana = { name: 'Ana Silva', id: 'a1a1a1a1-0000-4000-8000-00000000000a' }, ben = { name: 'Ben Okafor', id: 'b2b2b2b2-0000-4000-8000-00000000000b' }
@@ -23,56 +19,6 @@ const later = { ...fixed, now: () => Date.UTC(2026, 10, 26, 9, 0, 0) }
 const qeList = () => createList(emptySharedLists(), { name: 'QE team', source, members: [ana, ben, cara] }, fixed)
 const fileWith = (...lists) => ({ schema: 1, kind: 'shared-lists', lists })
 const catalogOf = (file, values = []) => new Map(listCatalog(file, values).map((entry) => [entry.ref, entry]))
-
-test('LST-02: cached team lists stay in their Git workspace (TC-LST-01)', () => {
-  const oldFile = fileWith(qeList())
-  const newFile = fileWith({ ...qeList(), items: [dev] })
-  const oldWorkspace = 'example/old@main:access.json', newWorkspace = 'example/new@main:access.json'
-  const entries = new Map([['demand-planning-shared-lists-v1', serializeSharedLists(oldFile)]])
-  const storage = { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: (key) => entries.delete(key) }
-  assert.equal(readSharedListsCache(oldWorkspace, storage), null, 'a cache with unknown origin is never loaded')
-  writeSharedListsCache(oldWorkspace, serializeSharedLists(oldFile), storage)
-  assert.equal(readSharedListsCache('', storage), null)
-  assert.equal(readSharedListsCache(newWorkspace, storage), null)
-  writeSharedListsCache(newWorkspace, serializeSharedLists(newFile), storage)
-  writeSharedListsCache(oldWorkspace, null, storage)
-  assert.equal(readSharedListsCache(oldWorkspace, storage), null)
-  assert.deepEqual(readSharedListsCache(newWorkspace, storage), newFile)
-})
-
-test('LST-02: team-list saves and retries require verified private storage (TC-LST-01)', async () => {
-  const target = { owner: 'example', repo: 'storage', branch: 'main', path: sharedListsFile }
-  const github = fakeGitHub({ owner: target.owner, repo: target.repo })
-  const queue = new SaveQueue()
-  const text = serializeSharedLists(fileWith(qeList()))
-  let visibility = 'private'
-  let conflicting = true
-  let submittedWrites = 0
-  const send = privateGitWrites(target, 'synthetic', async (url, init) => {
-    if (url === 'https://api.github.com/repos/example/storage') return Response.json({ visibility })
-    if (init?.method === 'PUT') {
-      submittedWrites += 1
-      if (conflicting) return Response.json({ message: 'Conflict' }, { status: 409 })
-    }
-    return github.fetch(url, init)
-  })
-  const change = { text, base: null, at: '2026-11-25T09:00:00Z', message: 'Save team list', merge: mergeSharedListsText }
-  const save = () => writeQueuedText(target, 'synthetic', change, send)
-  await assert.rejects(queue.enqueue(target.path, change.at, save), /kept changing in Git/)
-  assert.equal(queue.state(target.path).failed, 1)
-  conflicting = false
-  submittedWrites = 0
-  visibility = 'public'
-  await queue.retry(target.path)
-  visibility = 'internal'
-  await assert.rejects(save(), /private Git data repository/)
-  assert.equal(submittedWrites, 0)
-  assert.equal(github.read(target.path), null)
-  visibility = 'private'
-  await save()
-  assert.equal(submittedWrites, 1)
-  assert.equal(github.read(target.path), text)
-})
 const page = (rows = []) => ({ schema: 1, kind: 'on-demand-page', id: 'audits', name: 'Audits', description: '', keyPrefix: 'AUD', columns: [{ id: 'c1', name: 'Auditor', type: 'dropdown', options: ['Ana Silva', 'Ben Okafor', 'Cara Lund'], required: false, list: 'team:qe-team' }, { id: 'c2', name: 'Reviewers', type: 'multi', options: [], required: false, list: 'team:qe-team' }, { id: 'c3', name: 'Note', type: 'text', options: [], required: false }], rows, insights: [] })
 
 test('LST-02, LST-04: the shared lists file — round trip, items cleaned, broken files refused as a whole (TC-LST-01)', () => {

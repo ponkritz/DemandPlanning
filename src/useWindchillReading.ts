@@ -14,3 +14,4 @@ export function useWindchillReading(view: { id: string; name: string; logic?: Wi
   return { source, setSource, nameColumn, setNameColumn, locationColumn, setLocationColumn, result }
 }
 export type WindchillReading = ReturnType<typeof useWindchillReading>
+

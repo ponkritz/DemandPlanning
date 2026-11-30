@@ -1,9 +1,9 @@
-import { listValidationDocuments as listPackage, readValidationDocument as readPackage } from './toolValidation'
 import { assertCanManageStreams } from './accessSave'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useAppStore } from './store'
-import { privateGitWrites, canWrite, deleteFile, deleteFileAt, fileCommits, fileSha, lastCommit, readTextAt, forgetGitStorage, GitConflictError, historyUrl, listFolder, loadGitConfig, loadGitToken, planningData, readBinaryFile, readPlanningFile, readRawFile, readTextFile, saveGitConfig, saveGitToken, serializePlanning, siblingConfig, validateGitConfig, writePlanningFile, writeTextFile, type GitConfig } from './gitStorage'
+import { canWrite, deleteFile, deleteFileAt, fileCommits, fileSha, lastCommit, readTextAt, forgetGitStorage, GitConflictError, historyUrl, listFolder, loadGitConfig, loadGitToken, planningData, readBinaryFile, readPlanningFile, readRawFile, readTextFile, saveGitConfig, saveGitToken, serializePlanning, siblingConfig, validateGitConfig, writePlanningFile, writeTextFile, type GitConfig } from './gitStorage'
 import { historyPath } from './history'
+import { listValidationDocuments as listPackage, readValidationDocument as readPackage } from './toolValidation'
 import { isRetiredFile } from './retiredData'
 import { recordJob } from './backgroundJobs'
 import { clearRemovalInGit, removeViewInGit, viewDataFiles as viewDataFilesInGit } from './viewRemoval'
@@ -100,21 +100,20 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   const [queueStates, setQueueStates] = useState<Record<string, QueueState>>({})
   const queued = useRef(new Set<string>())
   useEffect(() => queue.current.subscribe(() => setQueueStates(Object.fromEntries([...queued.current].map((path) => [path, queue.current.state(path)])))), [])
-  function queueText(target: GitConfig, key: string, text: string, commitMessage: string, merge: Merge, fetchImpl: typeof fetch = fetch) {
-    const at = saveStamp()
+  function queueText(target: GitConfig, key: string, text: string, commitMessage: string, merge: Merge, at = saveStamp()) {
     queued.current.add(target.path)
     // KB-80: the base is the version the change was made from — the one read or written here when it is queued — so
     // a save queued behind another save of this browser, or retried after later saves, is merged, never written over them.
     const base = seenText.current[target.path] ?? null
     return saving(target.path, () => queue.current.enqueue(target.path, at, () => saving(target.path, async () => {
-      const result = await writeQueuedText(target, key, { text, base, at, message: commitMessage, merge }, fetchImpl)
+      const result = await writeQueuedText(target, key, { text, base, at, message: commitMessage, merge })
       rememberSaved(target.path, result.sha, result.replaced); seenText.current[target.path] = result.text
       return { sha: result.sha ?? '', commitUrl: result.commitUrl || historyUrl(target), merged: result.merged, unchanged: result.unchanged, keptNewer: false, text: result.text }
     })))
   }
   const queueState = (file: string): QueueState => (config ? queueStates[siblingConfig(config, file).path] : undefined) ?? { waiting: 0, failed: 0, error: '' }
   const retryQueued = (file: string) => config ? queue.current.retry(siblingConfig(config, file).path) : Promise.resolve([])
-  async function trackWrite(target: GitConfig, key: string, text: string, version: string | null, commitMessage: string, send: typeof fetch = fetch) { return saving(target.path, async () => { const written = await writeTextFile(target, key, text, version, commitMessage, send); rememberSaved(target.path, written.sha, version); seenText.current[target.path] = text; noteStreams(target.path, written.sha); return written }) }
+  async function trackWrite(target: GitConfig, key: string, text: string, version: string | null, commitMessage: string) { return saving(target.path, async () => { const written = await writeTextFile(target, key, text, version, commitMessage); rememberSaved(target.path, written.sha, version); seenText.current[target.path] = text; noteStreams(target.path, written.sha); return written }) }
   const current = serializePlanning(planningData(store.state))
   const connected = Boolean(config && token)
   // A read-only token (e.g. the viewers' shared token): baselines are shown but not edited here.
@@ -230,6 +229,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     }
   }
 
+  // DOC-15: only browse and download; a Contents: Read PAT is sufficient.
   async function listValidationDocuments() {
     if (!config || !token) throw new Error('Connect Git storage first.')
     return listPackage(config, token)
@@ -295,7 +295,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       if (email) { const file = await readOwnOtherViews(config, token, email); remember(siblingConfig(config, file.path).path, file.sha); own = file.views.filter((view) => !removedIds.has(view.id)) }
     } catch { return null }
     for (const view of own) notMine.delete(view.id)
-    const result = syncOwnOtherViews(own, notMine, viewsRepositoryKey, localStorage, !adopt)
+    const result = syncOwnOtherViews(own, adopt ? notMine : new Set(), viewsRepositoryKey)
     markOwnSynced(viewsRepositoryKey, own)
     if (!adopt) { result.save = []; return result }
     if (result.removedIds.length) store.update((draft) => { if (draft.azureSources?.some((source) => result.removedIds.includes(source.connectionId))) draft.azureSources = draft.azureSources.filter((source) => !result.removedIds.includes(source.connectionId)); return draft })
@@ -425,7 +425,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token || !viewsConfig) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const before = streamsShaRef.current
-    const result = await saving(viewsConfig.path, () => removeViewInGit(config, token, view, mode, by, privateGitWrites(config, token)))
+    const result = await saving(viewsConfig.path, () => removeViewInGit(config, token, view, mode, by))
     await Promise.all([trackRead(viewsConfig, token).then((read) => { if (read.sha !== before) { rememberSaved(viewsConfig.path, read.sha, before); markOwnStreamsWrite(viewsRepositoryKey, before, read.sha) } }), trackRead(siblingConfig(config, viewsRemovedPath), token)]).catch(() => undefined)
     try { const digests = JSON.parse(localStorage.getItem(digestKey) ?? '{}') as Record<string, string>; delete digests[view.id]; localStorage.setItem(digestKey, JSON.stringify(digests)) } catch { /* only used for commit messages */ }
     return result
@@ -434,7 +434,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function clearViewRemoval(id: string, name: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const cleared = await clearRemovalInGit(config, token, id, name, privateGitWrites(config, token))
+    const cleared = await clearRemovalInGit(config, token, id, name)
     await trackRead(siblingConfig(config, viewsRemovedPath), token).catch(() => undefined)
     return cleared
   }
@@ -443,7 +443,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const current = await trackRead(viewsConfig, token)
     if (current.text === text) return { changed: false, commitUrl: historyUrl(viewsConfig) }
-    const written = await trackWrite(viewsConfig, token, text, current.sha, commitMessage, privateGitWrites(viewsConfig, token))
+    const written = await trackWrite(viewsConfig, token, text, current.sha, commitMessage)
     // GIT-29: this computer's own write over the version loaded here does not ask to load everything again.
     markOwnStreamsWrite(viewsRepositoryKey, current.sha, written.sha)
     return { changed: true, ...written }
@@ -456,18 +456,17 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = siblingConfig(config, `${viewsBackupFolder}/${name}`)
-    return { path: target.path, ...(await queueText(target, token, text, commitMessage, mergeViewsBackupText, privateGitWrites(target, token))) }
+    return { path: target.path, ...(await queueText(target, token, text, commitMessage, mergeViewsBackupText)) }
   }
   async function resetViews(resetAt: string, commitMessage: string) {
     if (!config || !token || !viewsConfig) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const marker = siblingConfig(config, viewsResetPath)
-    const send = privateGitWrites(config, token)
-    await writeTextFile(marker, token, serializeViewsReset(resetAt), await fileSha(marker, token), commitMessage, send)
+    await writeTextFile(marker, token, serializeViewsReset(resetAt), await fileSha(marker, token), commitMessage)
     await writeViews(serializeViews(viewsFile([])), commitMessage)
     let removed = 0
     for (const entry of (await listFolder(siblingConfig(config, snapshotFolder), token)).filter((item) => item.name.endsWith('.json'))) {
-      if (await deleteFile({ ...config, path: entry.path }, token, commitMessage, send)) removed += 1
+      if (await deleteFile({ ...config, path: entry.path }, token, commitMessage)) removed += 1
     }
     try { localStorage.removeItem(digestKey) } catch { /* only used for commit messages */ }
     return { dataFiles: removed }
@@ -498,8 +497,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeEpicSetup(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, 'epic-setup.json')
-    return trackWrite(target, token, text, sha, commitMessage, privateGitWrites(target, token))
+    return trackWrite(siblingConfig(config, 'epic-setup.json'), token, text, sha, commitMessage)
   }
   // GIT-28: a shared file the app no longer uses (retiredData.ts — qe-mapping.json): whether it is there (its version
   // id), its text for Download a copy — neither tracked, so the open-app check never watches it — and its delete at the
@@ -519,7 +517,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     const { target, key } = retiredTarget(name)
     if (isSample) throw new Error('Synthetic sample data is loaded. Deleting from Git is disabled.')
     if (readOnly) throw new Error('Your Git token is read-only: it cannot delete files.')
-    return saving(target.path, () => deleteFileAt(target, key, sha, commitMessage, privateGitWrites(target, key)))
+    return saving(target.path, () => deleteFileAt(target, key, sha, commitMessage))
   }
   // STR-01: the custom streams (custom-streams.json, next to the stream mapping): read by everyone with Git storage,
   // saved by the Tool Owner with a token that can write; the version read is required, so a concurrent change is refused.
@@ -551,8 +549,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeToolValidations(text: string, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, toolValidationsFile)
-    return queueText(target, token, text, commitMessage, mergeToolValidationsText, privateGitWrites(target, token))
+    return queueText(siblingConfig(config, toolValidationsFile), token, text, commitMessage, mergeToolValidationsText)
   }
   // PIR-19: the PI Review form setup (pi-review-form.json next to the planning data), read by everyone with Git storage;
   // saved with a token that can write, queued and merged with what others saved meanwhile (GIT-17). Never with the sample.
@@ -563,8 +560,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writePiForm(text: string, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, piFormFile)
-    return queueText(target, token, text, commitMessage, mergePiFormText, privateGitWrites(target, token))
+    return queueText(siblingConfig(config, piFormFile), token, text, commitMessage, mergePiFormText)
   }
   // LST-02: the built-in lists (shared-lists.json next to the planning data), read by everyone with Git storage; saved
   // with a token that can write, queued and merged with what others saved meanwhile (GIT-17). Never with the sample.
@@ -575,8 +571,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeSharedLists(text: string, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, sharedListsFile)
-    return queueText(target, token, text, commitMessage, mergeSharedListsText, privateGitWrites(target, token))
+    return queueText(siblingConfig(config, sharedListsFile), token, text, commitMessage, mergeSharedListsText)
   }
   // OND-08, OND-09: the On-Demand pages, one file each in on-demand/ (the menu lists the folder). Read by everyone with
   // Git storage; saved with a token that can write, queued and merged with what others saved meanwhile (GIT-17);
@@ -636,7 +631,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   // (once; older apps then say "update").
   async function markNamed(stem: string) {
     if (!config || !token || updateMarkerSeen.current || !parseStem(stem)?.named) return
-    try { await ensureUpdateMarker(config, token, appBuild.version, privateGitWrites(config, token)); updateMarkerSeen.current = true } catch { /* tried again with the next named file */ }
+    try { await ensureUpdateMarker(config, token, appBuild.version); updateMarkerSeen.current = true } catch { /* tried again with the next named file */ }
   }
   // GIT-17 with OND-124: the queue of a page is its id's (on-demand/<id>.json, whatever the file is called now); the
   // base is the text last read or written here for the page, taken when the save is queued (KB-80); where the page is
@@ -645,13 +640,12 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(onDemandPath(id)), at = saveStamp()
-    const send = privateGitWrites(target, token)
     queued.current.add(key)
     const busy = full(stemFilePath(stemOf(id) ?? id))
     const base = seenText.current[busy] ?? null
     return saving(busy, () => queue.current.enqueue(key, at, () => saving(busy, async () => {
       // GIT-27: one automatic retry on a network or server failure, then the failure in plain words (kept with Retry).
-      const result = await retryTransient(() => writePageFile(target, token, id, { text, base, at, message: commitMessage, merge: mergeOnDemandText }, stemOf(id), send), stemFilePath(stemOf(id) ?? id), new TextEncoder().encode(text).length)
+      const result = await retryTransient(() => writePageFile(target, token, id, { text, base, at, message: commitMessage, merge: mergeOnDemandText }, stemOf(id)), stemFilePath(stemOf(id) ?? id), new TextEncoder().encode(text).length)
       const path = full(stemFilePath(result.stem))
       if (result.fromStem && result.fromStem !== result.stem) dropSeen(stems.current[id] ?? { id, stem: result.fromStem, rows: false, path: '', others: [] })
       place(id, result.stem, false)
@@ -667,9 +661,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(onDemandPath(id))
-    const send = privateGitWrites(target, token)
     queued.current.add(key)
-    const removed = await saving(full(stemFilePath(stemOf(id) ?? id)), () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage, send)))
+    const removed = await saving(full(stemFilePath(stemOf(id) ?? id)), () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage)))
     dropSeen(stems.current[id]); delete stems.current[id]
     return removed
   }
@@ -708,7 +701,6 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(rowPageQueue(id))
-    const send = privateGitWrites(target, token)
     queued.current.add(key)
     const at = saveStamp()
     const next = change(base)
@@ -729,27 +721,27 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       if (!diff.head && !rowsChanged) outcome = { ...outcome, unchanged: true }
       else if (!diff.head && rowsChanged === 1 && diff.added.length === 1) {
         const atLeast = base.rows.reduce((max, row) => Math.max(max, row.seq ?? 0), 0) + 1
-        const seq = await takeRowNumber(target, token, base, atLeast, send, 6, stem)
-        const created = await createRowFile(target, token, base, { ...diff.added[0], seq }, (row) => rowMessage(base, row, 'add'), at, send, Math.random, stem)
+        const seq = await takeRowNumber(target, token, base, atLeast, fetch, 6, stem)
+        const created = await createRowFile(target, token, base, { ...diff.added[0], seq }, (row) => rowMessage(base, row, 'add'), at, fetch, Math.random, stem)
         seenText.current[rowTarget(created.row).path] = created.text
         outcome = { ...outcome, sha: created.sha, commitUrl: created.commitUrl }
       } else if (single && diff.updated.length === 1) {
-        const result = await writeQueuedText(rowTarget(single), token, { text: serializeRow(single), base: singleBase, at, message, merge: mergeRowText }, send)
+        const result = await writeQueuedText(rowTarget(single), token, { text: serializeRow(single), base: singleBase, at, message, merge: mergeRowText })
         seenText.current[rowTarget(single).path] = result.text
         outcome = { sha: result.sha ?? '', commitUrl: result.commitUrl || historyUrl(rowTarget(single)), merged: result.merged, unchanged: result.unchanged, keptNewer: false }
       } else if (single && diff.removed.length === 1) {
-        if (single.key) await deleteFile(rowTarget(single), token, stampMessage(message, at), send)
+        if (single.key) await deleteFile(rowTarget(single), token, stampMessage(message, at))
       } else if (diff.head && !rowsChanged && next.name !== base.name) {
-        const done = await retryTransient(() => saveRowHead(target, token, id, { text: serializeHead(next), base: headBase, at, message, merge: mergeOnDemandText }, send), pageJsonPath(stem))
+        const done = await retryTransient(() => saveRowHead(target, token, id, { text: serializeHead(next), base: headBase, at, message, merge: mergeOnDemandText }), pageJsonPath(stem))
         if (done.stem !== done.fromStem) { placeRef.current({ id, stem: done.stem, rows: true, path: `${stemFolderPath(done.stem)}/`, others: [] }); await markNamed(done.stem) }
         stem = done.stem
         outcome = { sha: done.commit, commitUrl: done.commitUrl, merged: done.merged, unchanged: false, keptNewer: false }
       } else if (diff.head && !rowsChanged) {
         const head = siblingConfig(target, pageJsonPath(stem))
-        const result = await writeQueuedText(head, token, { text: serializeHead(next), base: headBase, at, message, merge: mergeOnDemandText }, send)
+        const result = await writeQueuedText(head, token, { text: serializeHead(next), base: headBase, at, message, merge: mergeOnDemandText })
         outcome = { sha: result.sha ?? '', commitUrl: result.commitUrl || historyUrl(head), merged: result.merged, unchanged: result.unchanged, keptNewer: false }
       } else {
-        const done = await commitPageChange(target, token, { id, stem }, change, stampMessage(message, at), rowTexts.current, send)
+        const done = await commitPageChange(target, token, { id, stem }, change, stampMessage(message, at), rowTexts.current)
         outcome = { ...outcome, sha: done.commit, commitUrl: done.commitUrl }
       }
       let read = await loadRowPage(target, token, { id, stem }, rowTexts.current)
@@ -757,7 +749,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
         // OND-129: renamed by someone else while this save ran: what it wrote under the old name is brought over.
         const found = await locate(target, token, id)
         if (!found?.rows) throw new Error(`${pageJsonPath(stem)} is no longer in Git.`)
-        await bringStrays(target, token, stem, found.stem, stampMessage(`${base.name}: bring a row saved during a rename into ${stemFolderPath(found.stem)}/`, at), send)
+        await bringStrays(target, token, stem, found.stem, stampMessage(`${base.name}: bring a row saved during a rename into ${stemFolderPath(found.stem)}/`, at))
         placeRef.current(found); stem = found.stem
         read = await loadRowPage(target, token, { id, stem }, rowTexts.current)
         if (!read) throw new Error(`${pageJsonPath(stem)} is no longer in Git.`)
@@ -772,9 +764,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, stem = stemOf(id) ?? id, file = full(stemFilePath(stem))
-    const send = privateGitWrites(target, token)
     const done = await saving(file, () => saving(full(pageJsonPath(stem)), () => saving(full(rowsFolder(stem)), async () => {
-      const result = await convertPage(target, token, { id, stem }, (page) => `${page.name}: convert to one file per row (${page.rows.length} row${page.rows.length === 1 ? '' : 's'})`, send)
+      const result = await convertPage(target, token, { id, stem }, (page) => `${page.name}: convert to one file per row (${page.rows.length} row${page.rows.length === 1 ? '' : 's'})`)
       const read = await loadRowPage(target, token, { id, stem }, rowTexts.current)
       if (read) noteRowPage(stem, read)
       return { ...result, page: read?.page ?? result.page }
@@ -788,7 +779,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, stem = stemOf(id) ?? id
-    await saving(full(pageJsonPath(stem)), () => saving(full(rowsFolder(stem)), () => removePage(target, token, id, commitMessage, privateGitWrites(target, token))))
+    await saving(full(pageJsonPath(stem)), () => saving(full(rowsFolder(stem)), () => removePage(target, token, id, commitMessage)))
     dropSeen(stems.current[id]); delete stems.current[id]
   }
   // The path of a page in Git as shown to people: where it is, else where a page of this name is created.
@@ -804,7 +795,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const busy = [full(onDemandPath(id)), full(rowPageQueue(id)), full(dashboardPath(id))].some((key) => { const state = queue.current.state(key); return state.waiting > 0 || state.failed > 0 })
     if (busy) throw new Error('A save of this page is still on its way (or waiting for Retry): delete the older copy once it is saved.')
-    const done = await removeOlderCopies(config, token, id, sets, commitMessage, privateGitWrites(config, token))
+    const done = await removeOlderCopies(config, token, id, sets, commitMessage)
     for (const path of done.deleted) { const key = full(path); for (const seen of Object.keys(watch.current.seen)) if (seen === key || seen.startsWith(key.endsWith('/') ? key : `${key}/`)) { delete watch.current.seen[seen]; forget(seen) } }
     return done
   }
@@ -822,7 +813,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       lockMode.current = { scope: scopeKey, mode: 'branch' }
       return { ...config, branch: lockBranch }
     }
-    const made = await ensureBranch(config, token, lockBranch, privateGitWrites(config, token))
+    const made = await ensureBranch(config, token, lockBranch)
     lockMode.current = { scope: scopeKey, mode: made === 'refused' ? 'folder' : 'branch' }
     setLockFallback(made === 'refused')
     return made === 'refused' ? config : { ...config, branch: lockBranch }
@@ -831,15 +822,15 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   const acquireLock = async (pageId: string, rowKey: string, who: { by: string; name: string; session: string }, timeoutMs: number) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    return takeLock(await lockConfig(true), token, pageId, rowKey, who, Date.now(), timeoutMs, privateGitWrites(config, token))
+    return takeLock(await lockConfig(true), token, pageId, rowKey, who, Date.now(), timeoutMs)
   }
   const renewRowLock = async (pageId: string, rowKey: string, held: HeldLock, timeoutMs: number) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
-    return keepLock(await lockConfig(true), token, pageId, rowKey, held, Date.now(), timeoutMs, privateGitWrites(config, token))
+    return keepLock(await lockConfig(true), token, pageId, rowKey, held, Date.now(), timeoutMs)
   }
   const releaseRowLock = async (pageId: string, rowKey: string, sha: string, message: string, keepalive = false) => {
     if (!config || !token) return false
-    return dropLock(await lockConfig(false), token, pageId, rowKey, sha, message, privateGitWrites(config, token), keepalive)
+    return dropLock(await lockConfig(false), token, pageId, rowKey, sha, message, fetch, keepalive)
   }
   // OND-36: the inactivity timeout, a shared setting next to the planning data (Admin and Tool Owner change it).
   const readLockSettings = useCallback(async () => {
@@ -849,7 +840,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeLockSettings(text: string, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    return queueText(siblingConfig(config, lockSettingsFile), token, text, commitMessage, mergeLockSettingsText, privateGitWrites(config, token))
+    return queueText(siblingConfig(config, lockSettingsFile), token, text, commitMessage, mergeLockSettingsText)
   }
 
   // PGB-03: the menu layout (menu-layout.json next to the planning data): custom groups, group settings and the added
@@ -861,7 +852,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeMenuLayout(text: string, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    return queueText(siblingConfig(config, menuLayoutFile), token, text, commitMessage, mergeMenuLayoutText, privateGitWrites(config, token))
+    return queueText(siblingConfig(config, menuLayoutFile), token, text, commitMessage, mergeMenuLayoutText)
   }
   // DSH-08: a Dashboard page's definition (dashboards/<page-id>.json, next to the page's own file): read by everyone with
   // Git storage; saved queued and merged by block, tab and filter (GIT-17); deleted with the page.
@@ -886,14 +877,13 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(dashboardPath(id)), at = saveStamp()
-    const send = privateGitWrites(target, token)
     queued.current.add(key)
     const busy = full(dashboardPathOf(id))
     const base = seenText.current[busy] ?? null
     return saving(busy, () => queue.current.enqueue(key, at, () => saving(busy, async () => {
       const path = await retryTransient(() => dashboardTarget(target, token, id, stemOf(id)), dashboardPathOf(id))
       const file = siblingConfig(target, path)
-      const result = await writeQueuedText(file, token, { text, base, at, message: commitMessage, merge: mergeDashboardText }, send)
+      const result = await writeQueuedText(file, token, { text, base, at, message: commitMessage, merge: mergeDashboardText })
       dashStems.current[id] = { id, stem: path.slice('dashboards/'.length, -'.json'.length), rows: false, path, others: dashStems.current[id]?.path === path ? dashStems.current[id].others : [] }
       rememberSaved(file.path, result.sha, result.replaced); seenText.current[file.path] = result.text
       return { sha: result.sha ?? '', commitUrl: result.commitUrl || historyUrl(file), merged: result.merged, unchanged: result.unchanged, keptNewer: false, text: result.text }
@@ -904,9 +894,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(dashboardPath(id)), path = full(dashboardPathOf(id))
-    const send = privateGitWrites(target, token)
     queued.current.add(key)
-    const removed = await saving(path, () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage, send, dashboardsFolder)))
+    const removed = await saving(path, () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage, fetch, dashboardsFolder)))
     delete watch.current.seen[path]; forget(path); delete seenText.current[path]; delete dashStems.current[id]
     return removed
   }
@@ -985,8 +974,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     if (readOnly) throw new Error('Your Git token is read-only: it cannot save files.')
     if (!isMeetingPath(path)) throw new Error('Not a PI Review Meeting file.')
-    const target = siblingConfig(config, path)
-    return writeTextFile(target, token, html, null, commitMessage, privateGitWrites(target, token))
+    return writeTextFile(siblingConfig(config, path), token, html, null, commitMessage)
   }
   // The PowerPoint templates — the Monthly pack's (monthly-pack-template.pptx, PCK-08) and the PI Review Meeting's
   // (pi-meeting-template.pptx, PIR-110): kept only in this private data repository, never in the app's source; read when
@@ -1000,7 +988,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = siblingConfig(config, file), at = saveStamp()
     queued.current.add(target.path)
-    const result = await queue.current.enqueue(target.path, at, () => writeQueuedBinary(target, token, { bytes, at, message: commitMessage }, privateGitWrites(target, token)))
+    const result = await queue.current.enqueue(target.path, at, () => writeQueuedBinary(target, token, { bytes, at, message: commitMessage }))
     return { ...result, commitUrl: result.commitUrl || historyUrl(target) }
   }
   const readPackTemplate = useCallback(() => readTemplateFile(packTemplateFile), [readTemplateFile])
@@ -1025,8 +1013,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function writeRoleStarters(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const target = siblingConfig(config, roleStartersPath)
-    return trackWrite(target, token, text, sha, commitMessage, privateGitWrites(target, token))
+    return trackWrite(siblingConfig(config, roleStartersPath), token, text, sha, commitMessage)
   }
   const readPersonalViews = useCallback(async (email: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
@@ -1039,7 +1026,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const path = personalViewsPath(email)
     if (!path) throw new Error('Set your work email to keep your own views.')
-    return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage, privateGitWrites(config, token))
+    return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
   const readViewsDefaults = useCallback(async () => {
     if (!config || !token) throw new Error('Connect Git storage first.')
@@ -1106,9 +1093,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       note(profile.id, 'info', 'Saving to Git…')
       const message = `${profile.viewName || profile.reason}: ${source.items.length} items fetched ${formatDateTime(source.fetchedAt)}${unchanged ? ' (data unchanged)' : ''}`
       const text = serializeSnapshot(snapshotFile(profile, source))
-      const send = privateGitWrites(target, token)
-      try { await writeTextFile(target, token, text, await fileSha(target, token), message, send) }
-      catch (error) { if (!(error instanceof GitConflictError)) throw error; await writeTextFile(target, token, text, await fileSha(target, token), message, send) }
+      try { await writeTextFile(target, token, text, await fileSha(target, token), message) }
+      catch (error) { if (!(error instanceof GitConflictError)) throw error; await writeTextFile(target, token, text, await fileSha(target, token), message) }
       try { localStorage.setItem(digestKey, JSON.stringify({ ...digests, [profile.id]: digest })) } catch { /* only used for the commit message */ }
       note(profile.id, 'success', `Saved to Git (${target.path})${unchanged ? ' — data unchanged, fetch time updated' : ''}.`)
     } catch (error) { note(profile.id, 'error', `Not saved to Git: ${error instanceof Error ? error.message : String(error)}`) }
@@ -1129,10 +1115,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     // A file whose connection duplicates one already here (same server, project, role and query) is skipped.
     // CON-120: an Other view's data never adds that view here: each person's Other views come from their own file.
     for (const file of files) if (!isOtherView(file.connection) && !loadAzureConnectionProfile(file.connection.id) && !listAzureConnectionProfiles().some((profile) => connectionKey(profile) === connectionKey(file.connection))) { try { saveAzureConnectionProfile({ ...file.connection, token: '' }); added += 1 } catch { failed.push(snapshotFileName(file.connection.id)) } }
-    const usable = files.filter((file) => {
-      const profile = loadAzureConnectionProfile(file.connection.id)
-      return profile && !profile.mine
-    })
+    const usable = files.filter((file) => loadAzureConnectionProfile(file.connection.id))
     const queryOf = (id: string) => loadAzureConnectionProfile(id)?.query
     const { applied, otherQuery } = applySnapshots(store.state.azureSources, usable, queryOf)
     store.update((draft) => { draft.azureSources = applySnapshots(draft.azureSources, usable, queryOf).sources; return draft })
@@ -1143,7 +1126,6 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   // none; the data here is replaced only by a newer fetch.
   async function pullSnapshot(connectionId: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
-    if (loadAzureConnectionProfile(connectionId)?.mine) return null
     if ((await readViewRemovals()).removals.some((entry) => entry.id === connectionId)) return null
     const text = await readRawFile(siblingConfig(config, `${snapshotFolder}/${snapshotFileName(connectionId)}`), token)
     if (!text) return null
@@ -1181,7 +1163,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   async function deleteWindchillExport(viewId: string, name: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    const result = await deleteWindchillExportInGit(config, token, viewId, name, privateGitWrites(config, token))
+    const result = await deleteWindchillExportInGit(config, token, viewId, name)
     try { const digests = JSON.parse(localStorage.getItem(digestKey) ?? '{}') as Record<string, string>; delete digests[`wc:${viewId}`]; localStorage.setItem(digestKey, JSON.stringify(digests)) } catch { /* only used to skip unchanged saves */ }
     return result
   }

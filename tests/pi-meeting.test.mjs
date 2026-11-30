@@ -60,29 +60,36 @@ test('PIR-42: the snapshot — each Feature reviewed or not by its latest commen
   assert.equal(meetingFeatures([rows[0]], (key) => discussions[key], setup, start, 'PI 26.5')[0].status, 'none')
 })
 
-test('PIR-41: the slides come in one fixed order — Title, Summary, Discuss during Meeting one per Feature, the other reviewed Features by Epic, the Not reviewed list, Learnings, then Struggles (TC-PIR-43)', () => {
-  // PIR-51…PIR-57: the executive slides after the Summary, before Discuss during Meeting.
+test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a section per Assigned To (divider, then Discuss during Meeting, then the other reviewed Features by Epic), the Not reviewed list, Learnings, then Struggles (TC-PIR-43)', () => {
+  // PIR-51…PIR-57: the executive slides after the Summary, before the sections.
   const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
-  // PIR-86…PIR-89: 'agenda' and 'team' (the team sections) are empty without presenting teams (TC-PIR-91).
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'discuss', 'reviewed', 'not-reviewed', 'learnings', 'struggles'])
-  assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder].sort(), 'each slide type is one function')
-  const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind))
+  // PIR-86…PIR-89: 'agenda' and 'groups' are empty without groups (TC-PIR-91). PIR-166: 'discuss' and 'reviewed' are no
+  // longer kinds of the list — the Feature slides are in the sections per person ('team'), with or without groups.
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles'])
+  assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder, 'discuss', 'reviewed'].sort(), 'each slide type is one function')
+  assert.deepEqual([slideMakers.discuss(meetingOf()), slideMakers.reviewed(meetingOf())], [[], []], 'the retired kinds give no slides: each Feature slide once')
+  const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
   assert.deepEqual(slides.map((slide) => `${slide.kind}: ${slide.title}`), [
     'title: PI Review Meeting — PI 26.4', 'summary: Summary', 'summary-epics: Summary by Epic',
-    'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library',
-    'reviewed: #202 Supplier audit pack', 'reviewed: #204 Calibration plan',
+    'team: Ken Ito', 'reviewed: #202 Supplier audit pack',
+    'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library', 'reviewed: #204 Calibration plan',
     'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
   ])
-  // Grouped by Epic in the chosen order (PIR-62: Epic ID by default — Tools #100 before Audits #110), No Epic last; the
-  // eyebrow names the Epic and the place in it.
-  assert.equal(slides[5].eyebrow, 'REVIEWED · AUDITS · 1 OF 2')
-  assert.equal(slides[4].eyebrow, 'DISCUSS DURING MEETING · 2 OF 2')
+  // Within a person: Discuss during Meeting first, then by Epic in the chosen order (PIR-62), counted within the person;
+  // without groups the eyebrow has no group name and the divider names the person's Epics.
+  assert.equal(slides[3].eyebrow, 'ASSIGNED TO · 1 OF 2')
+  assert.equal(slides[4].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
+  assert.equal(slides[7].eyebrow, 'DISCUSS DURING MEETING · 2 OF 2')
+  assert.equal(slides[8].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
+  assert.match(slides[5].body, /Epics: Tools, Audits, No Epic/)
+  assert.doesNotMatch(slides[5].body, /Groups:/)
+  slides.splice(3, 6, ...slides.slice(3, 9).filter((slide) => slide.kind !== 'team'))
   // The Not reviewed list names each Feature and why, No Epic last.
   assert.match(slides[7].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
   assert.match(slides[7].body, /206<\/td>.*The Discussion could not be read/)
   assert.match(slides[7].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
   // A Feature slide: its facts, Learnings and Struggles, Move with the reason, the advice, Additional Remarks, the byline.
-  const rig = slides[3].body
+  const rig = slides.find((slide) => slide.title === '#201 Lab rig upgrade').body
   for (const part of ['<dt>Epic</dt><dd>Tools</dd>', '<dt>Assigned to</dt><dd>Rita Gomez</dd>', '<dt>State</dt><dd>Active</dd>', '<h3>Learnings</h3><p>book the rig early</p>', '<h3>Struggles</h3><p>vendor late</p>', '<dt>Review meeting</dt><dd>Discuss during Meeting</dd>', '<h3>Additional Remarks</h3><p>Needs a decision</p>', 'Review by Rita Gomez, ']) assert.ok(rig.includes(part), part)
   assert.match(rig, /<dt>Move to next PI<\/dt><dd>Yes — waiting for the vendor/)
   // The Themes: each line with its Feature ID, "None" left out, a keyword guess marked.
@@ -90,7 +97,8 @@ test('PIR-41: the slides come in one fixed order — Title, Summary, Discuss dur
   assert.deepEqual(themeItems(meetingOf(), 'struggles').map((item) => `#${item.id} ${item.text}`), ['#201 vendor late', '#202 audit late', '#203 vendor late', '#204 We were blocked by the lab.'])
   // Without any review: the title, the summary, one Not reviewed list and the empty Themes — still in order.
   const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') }))
-  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'not-reviewed', 'learnings', 'struggles'])
+  // PIR-166: each person still has a divider (their Features counted, none reviewed); no Feature slide.
+  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles'])
   assert.match(none[0].body, /7 Discussions were not read when it was built/)
 })
 

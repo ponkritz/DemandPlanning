@@ -178,7 +178,10 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
     'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization',
     'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features',
   ])
-  assert.equal(titles[15], '#201 Lab rig upgrade', 'then Discuss during Meeting')
+  // PIR-166: no groups — then the sections per person (each divider, then that person's Features, each once).
+  assert.equal(await file.locator('.slide').nth(15).locator('.eyebrow').innerText(), 'ASSIGNED TO · 1 OF 2')
+  assert.equal(titles.filter((title) => title === '#201 Lab rig upgrade').length, 1)
+  assert.ok(titles.indexOf('#201 Lab rig upgrade') > 15, 'in a person’s section')
   // The title slide: dark, the accent colour, no footer (PIR-105); the footer text and n / N on every other slide.
   assert.match(await current(file).getAttribute('class'), /slide-title dark/)
   assert.equal(await file.locator('.slide').first().locator('footer').count(), 0)
@@ -248,7 +251,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
 // (QTL)" (Tools #100) and "Platform Services (PLS)" (Audits #110); Plans #120 with Feature 231 belongs to no group
 // (General / Misc). Git starts with a malformed group (no Epics): it is left out with a visible note, and the save writes
 // only the groups shown.
-test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group cannot be ticked, the order changed, Save to Git) and conducts the meeting — the Agenda after the title, one section per group in order, General / Misc last', async () => {
+test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group cannot be ticked, the order changed, Save to Git) and conducts the meeting — the Agenda after the title (General / Misc last), one section per person (PIR-158) and Releases per Epic', async () => {
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { teams: [{ name: 'Lab Systems', epics: [] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const { page, context, errors } = await open(gh, [raw(120, 'Epic', 'Plans', 'Project'), raw(231, 'Feature', 'Capacity plan', pi, 120)])
@@ -274,7 +277,7 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   const panel = page.locator('article.pir-groups-setup')
   await panel.locator('.notice', { hasText: 'Group 1: Lab Systems: choose at least one Epic — left out.' }).waitFor()
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Groups', selected: true }).waitFor()
-  await panel.getByText('None (no Agenda slide; the Features by Epic, as before)').waitFor()
+  await panel.getByText('None (no Agenda slide; the sections per person without group names)').waitFor()
   await panel.getByRole('button', { name: 'Edit groups…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit the groups' })
   await dialog.getByText('No groups: the meeting has no Agenda slide').waitFor()
@@ -326,12 +329,12 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.ok(from > 3, 'the executive slides before the group sections')
+  assert.ok(from > 3, 'the executive slides before the sections')
+  // PIR-158: one section per person (Ken Ito, then Rita Gomez), then Releases per Epic (PIR-163).
   assert.deepEqual(titles.slice(from + 1), [
-    'Quality Tools', '#201 Lab rig upgrade', '#202 Fixture library refresh',
-    'Platform Services', '#212 Calibration plan',
-    'General / Misc',
-    'Features not reviewed', 'Learnings', 'Struggles',
+    'Ken Ito',
+    'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan',
+    'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles',
   ])
   // The Agenda: the sentence for this PI and the teams in their order, "Name (SHORT)".
   await file.keyboard.press('ArrowRight')
@@ -339,15 +342,18 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   assert.equal(await text(current(file).locator('p.big')), 'The following teams will present the Features they have been working on during PI 2026.4')
   assert.deepEqual(await current(file).locator('ul.agenda li').allInnerTexts(), ['Quality Tools (QTL)', 'Platform Services (PLS)', 'General / Misc'])
   await shot(file, 'pi-teams-3-agenda')
-  // A divider: the group, its short name, its numbers as KPI cards; the group's slides name it in the eyebrow.
+  // A divider: the person, the numbers of their Features as KPI cards, their groups; each Feature slide names its group in
+  // the eyebrow (PIR-158).
   const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
-  await go('Platform Services')
-  assert.equal(await text(current(file).locator('.eyebrow')), 'GROUP · 2 OF 3')
-  assert.match(await text(current(file)), /PLS.*In the PI 3 .*Carried forward 1 .*Reviewed 1 2 not reviewed — in “Features not reviewed”.*Epics: Audits \(#110\)/)
+  await go('Rita Gomez')
+  assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 2 OF 2')
+  assert.match(await text(current(file)), /In the PI 5 .*Carried forward 2 .*Reviewed 3 2 not reviewed — in “Features not reviewed”.*Groups: Quality Tools \(QTL\), Platform Services \(PLS\), General \/ Misc/)
   await shot(file, 'pi-teams-4-divider')
   await go('#201 Lab rig upgrade')
   assert.equal(await text(current(file).locator('.eyebrow')), 'QTL · DISCUSS DURING MEETING · 1 OF 1')
-  await go('General / Misc')
+  await go('#212 Calibration plan')
+  assert.equal(await text(current(file).locator('.eyebrow')), 'PLS · REVIEWED · AUDITS · 1 OF 1')
+  await go('Ken Ito')
   assert.match(await text(current(file)), /In the PI 1 .*Reviewed 0 1 not reviewed/)
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
@@ -517,7 +523,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.deepEqual(titles.slice(from + 1), ['Quality Tools', '#201 Lab rig upgrade', '#202 Fixture library refresh', 'Platform Services', '#212 Calibration plan', 'General / Misc', 'Features not reviewed', 'Learnings', 'Struggles'])
+  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles'])
   const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
   // Features per group: the chart left, the table right, the four numbers and the totals; within the 16:9 slide.
@@ -528,15 +534,15 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.ok(chart.x + chart.width <= sheet.x, 'the chart left of the table')
   assert.equal(await fits(), true)
   await shot(file, 'pi-groups-3-features-per-group')
-  // A divider: the same four numbers as KPI cards.
-  await go('General / Misc')
+  // A person's divider (PIR-158): the same four numbers for their Features as KPI cards, their groups.
+  await go('Ken Ito')
   assert.match(await text(current(file).locator('.tiles').first()), /In the PI 2 .*Created during the PI 1 .*Closed 0 .*Carried forward 0/)
-  assert.match(await text(current(file)), /Epics: Business Management \(#130\); and the Features of the PI whose Epic belongs to no group/)
+  assert.match(await text(current(file)), /Groups: Platform Services \(PLS\), General \/ Misc/)
   await shot(file, 'pi-groups-4-divider')
-  // The Feature slides by Assigned To: Rita Gomez's run starts with the person heading; the Team with the hours; Ken
+  // The Feature slides of Rita Gomez's section (her divider names her: no person heading); the Team with the hours; Ken
   // Ito's Story review after the owner's, the Learnings and Struggles on their colours.
   await go('#201 Lab rig upgrade')
-  assert.equal(await text(current(file).locator('p.person')), 'Rita Gomez · 2 Features')
+  assert.equal(await current(file).locator('p.person').count(), 0)
   await go('#202 Fixture library refresh')
   assert.equal(await current(file).locator('p.person').count(), 0)
   const tools = 40 * (months.length - 1) + 200

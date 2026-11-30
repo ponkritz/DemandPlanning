@@ -143,8 +143,10 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   }
   // PIR-51…PIR-57: the executive slides after the Summary (their content: pi-meeting-executive.e2e.mjs, TC-PIR-61).
   const executive = ['Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features']
-  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, '#201 Lab rig upgrade', '#202 Supplier audit pack', 'Features not reviewed', 'Learnings', 'Struggles'])
-  const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1
+  // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
+  // their reviewed Features; each Feature slide once, no Agenda.
+  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles'])
+  const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')
   await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor()
@@ -161,18 +163,39 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   await file.keyboard.press('o')
   await overview.getByRole('button', { name: /Lab rig upgrade/ }).click()
   await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()
+  // PIR-166: the person divider without groups — "Assigned To · n of N", the person's figures and Epics (no groups).
+  await file.keyboard.press('ArrowLeft')
+  await file.locator('#counter', { hasText: `${rigAt - 1} / ${total}` }).waitFor()
+  assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 2 OF 2')
+  const rita = await text(current(file))
+  assert.match(rita, /Epics: DP releases/)
+  assert.doesNotMatch(rita, /Groups:/)
+  await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()
   // Discuss during Meeting: the Feature's facts and its review.
   const rig = (await text(current(file))).toLowerCase()
   for (const part of ['DISCUSS DURING MEETING · 1 OF 1', 'Epic DP releases', 'Assigned to Rita Gomez', 'State Active', 'Learnings Calibrate first', 'Struggles Vendor was late', 'Discuss during Meeting', 'Review by Rita Gomez']) assert.ok(rig.includes(part.toLowerCase()), `${part} in ${rig}`)
   assert.match(rig, /move to next pi yes — waiting for the vendor · to pi 2027\.1/)
   if (shots) await shot(file, 'pi-meeting-4-feature-slide')
-  // The hostile comment is text: shown as written, never run.
+  // The hostile comment (Ken Ito's Feature, in his section) is text: shown as written, never run.
+  await file.keyboard.press('Home')
+  await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor()
+  for (let step = 1; step < kenAt; step += 1) await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${kenAt} / ${total}` }).waitFor()
+  assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 1 OF 2')
+  await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${kenAt + 1} / ${total}` }).waitFor()
+  assert.ok((await text(current(file))).includes(hostile.replace(/\s+/g, ' ')), 'the comment as written')
+  for (let step = kenAt + 1; step < rigAt; step += 1) await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()
+  assert.equal(await file.evaluate(() => window.__ran), undefined)
+  // PIR-163: Releases per Epic after the Feature slides (no stream ticked: the reason). Then 203, whose only review is
+  // before the start date: listed as not reviewed.
   await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `${rigAt + 1} / ${total}` }).waitFor()
-  assert.ok((await text(current(file))).includes(hostile.replace(/\s+/g, ' ')), 'the comment as written')
-  assert.equal(await file.evaluate(() => window.__ran), undefined)
-  // 203's only review is before the start date: listed as not reviewed.
+  assert.match(await text(current(file)), /Releases per Epic No release-based streams chosen\./)
   await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${rigAt + 2} / ${total}` }).waitFor()
   assert.match(await text(current(file)), /203 Fixture library refresh DP releases Rita Gomez No review headed for this PI since/)
   // Print: every slide, one a page.
   await file.emulateMedia({ media: 'print' })

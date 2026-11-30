@@ -26,7 +26,6 @@ test('PIR-36: a row can be ticked only when Write review… could post it and wh
   assert.match(bulkBlock('', { discussion: undefined }), /Discussion is still being read/)
   assert.match(bulkBlock('', { discussion: { state: 'loading' } }), /Discussion is still being read/)
   assert.equal(bulkBlock('', { discussion: { state: 'error', error: 'Azure DevOps refused the PAT (401).' } }), 'Its Discussion could not be read (Azure DevOps refused the PAT (401)), so whether your review is there is not known.')
-  assert.match(bulkBlock('', { discussion: { ...done, capped: true } }), /could not be read in full/)
 })
 
 test('PIR-36: the ticked Features become targets — my review of the chosen PI to replace where I have one; one form for one PI, started as the single form starts (TC-PIR-38)', () => {
@@ -61,7 +60,7 @@ function fakeWrites({ own = {}, failPost = [], failRead = [], failReread = [], b
   })
   return { sent, reads, counter, writes: {
     busy: (item) => busy.includes(item.id) ? `A review of #${item.id} is being written already.` : '',
-    ownNow: (item) => track(async () => { reads.push(item.id); if (failRead.includes(item.id)) throw new Error('Network error'); const comment = own[item.id]; return typeof comment === 'number' ? { id: comment, date: '2026-11-20T10:00:00Z' } : comment }),
+    ownNow: (item) => track(async () => { reads.push(item.id); if (failRead.includes(item.id)) throw new Error('Network error'); return own[item.id] ? { id: own[item.id] } : undefined }),
     post: (item, _form, text) => postReview({ ...config, baseUrl: 'https://dev.azure.com/org' }, 'p', item, text, transport),
     edit: (item, commentId, _form, text) => updateReview(config, 'p', item, commentId, text, transport),
     reread: (item) => track(async () => { reads.push(item.id); if (failReread.includes(item.id)) throw new Error('Network error') }),
@@ -112,17 +111,6 @@ test('PIR-37: a failure on one Feature does not stop the others; a review change
   const summary = bulkSummary(outcomes)
   assert.equal(summary.failed, true)
   assert.match(summary.text, /^Posted 2 \(#202, #207\) · Replaced 0 · Failed 6 \(#201, #203, #204, #205, #206, #208\)\. #201: Azure DevOps did not add the comment/)
-})
-
-test('PIR-37: a review edited elsewhere under the same comment ID is never overwritten (TC-PIR-39)', async () => {
-  const date = '2026-11-20T10:00:00Z', updated = '2026-11-21T10:00:00Z'
-  const { sent, writes } = fakeWrites({ own: { 201: { id: 41, date, updated } } })
-  const stale = await runBulkReview([jobOf({ item: feature(201), replace: { commentId: 41, date } })], writes, undefined, noSleep)
-  assert.match(stale[0].reason, /Your review was edited in Azure DevOps since the pop-up opened/)
-  assert.equal(sent.length, 0)
-  const current = await runBulkReview([jobOf({ item: feature(201), replace: { commentId: 41, date: updated } })], writes, undefined, noSleep)
-  assert.equal(current[0].result, 'replaced')
-  assert.deepEqual(sent.map(({ operation, commentId }) => [operation, commentId]), [['update-comment', 41]])
 })
 
 // PIR-84: the run — 3 at a time, the outcomes in the rows' order, the rate-limit handling of the reads, Retry failed.

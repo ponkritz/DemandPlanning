@@ -21,16 +21,16 @@ const until = (page, condition, arg) => page.waitForFunction(condition, arg)
 const barShown = () => { const bar = document.querySelector('.pir-table .data-table-hscroll'); return Boolean(bar && !bar.hidden && bar.getBoundingClientRect().height > 0) }
 const barHidden = () => { const bar = document.querySelector('.pir-table .data-table-hscroll'); return Boolean(bar && bar.hidden) }
 const inSync = (min) => { const box = document.querySelector('.pir-table .data-table-scroll'), bar = document.querySelector('.pir-table .data-table-hscroll'); return box.scrollLeft >= min && Math.abs(box.scrollLeft - bar.scrollLeft) < 1 }
-const bringTableIntoView = (page, top) => page.evaluate((y) => window.scrollTo(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - y), top)
 
 test('TC-UI-18: a wide table’s horizontal scroll bar stays above the footer while the table’s bottom is out of view, moves with the table both ways and goes when the bottom shows', async () => {
   const { page, context, errors } = await openPage(app, { width: 1440, height: 800 })
   await loadSample(page)
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tbody tr').nth(5).waitFor()
-  await bringTableIntoView(page, 400)
+  // The table's top 250 px below the window's top, whatever is above it on the page (e.g. notices).
+  await page.evaluate(() => window.scrollTo(0, Math.max(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - 250)))
 
-  // With the table partly visible below the toolbar, its bottom is still below the footer.
+  // Near the top of the page: the table is wider than its box and runs below the footer — the bar shows right above it.
   await until(page, barShown)
   let now = await state(page)
   assert.ok(now.scrollWidth > now.clientWidth + 100, `the table is wider than its box (${now.scrollWidth} > ${now.clientWidth})`)
@@ -43,7 +43,7 @@ test('TC-UI-18: a wide table’s horizontal scroll bar stays above the footer wh
   assert.equal(await bar.getAttribute('tabindex'), '-1', 'not in the Tab order')
 
   // The page scrolled down a little (the table's top near the top of the window), still with its bottom out of view.
-  await bringTableIntoView(page, 150)
+  await page.evaluate(() => window.scrollTo(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - 150))
   await until(page, () => { const box = document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect(), bar = document.querySelector('.pir-table .data-table-hscroll'); return Math.abs(box.top - 150) <= 2 && !bar.hidden })
 
   // The bar moves the table: a sideways wheel (trackpad) over the bar.
@@ -77,13 +77,13 @@ test('TC-UI-18: a wide table’s horizontal scroll bar stays above the footer wh
   await until(page, barHidden)
   now = await state(page)
   assert.ok(now.box.bottom <= now.footer.top + 1, 'the table’s own bottom is in view above the footer')
-  // Back to the partially visible table: it comes back.
-  await bringTableIntoView(page, 400)
+  // Back up (the table's top 250 px below the window's top): it comes back.
+  await page.evaluate(() => window.scrollTo(0, Math.max(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - 250)))
   await until(page, barShown)
 
   // The window made narrower and lower: the bar follows the table's new width and stays right above the footer.
   await page.setViewportSize({ width: 1200, height: 600 })
-  await bringTableIntoView(page, 150)
+  await page.evaluate(() => window.scrollTo(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - 150))
   await until(page, () => {
     const box = document.querySelector('.pir-table .data-table-scroll'), bar = document.querySelector('.pir-table .data-table-hscroll'), footer = document.querySelector('.app-footer'), rect = bar.getBoundingClientRect()
     return !bar.hidden && Math.abs(rect.bottom - footer.getBoundingClientRect().top) <= 1 && Math.abs(rect.width - box.clientWidth) <= 1

@@ -51,7 +51,7 @@ export function downloadJson(contents: string, filename: string) {
   saveBlob(contents, 'application/json;charset=utf-8', filename)
 }
 
-// Shared Web/Electron renderer download; private bytes never enter app data or backups.
+// DOC-15: Web and Electron download the original bytes without putting them in app data or backups.
 export function downloadFile(contents: Uint8Array, mime: string, filename: string) {
   const url = URL.createObjectURL(new Blob([contents as BlobPart], { type: mime }))
   const anchor = document.createElement('a')
