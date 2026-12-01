@@ -115,3 +115,69 @@ test('TC-CAP-37: a viewer without the capacity settings permission cannot edit s
   assert.equal(await page.getByRole('button', { name: 'Edit capacity settings…', exact: true }).count(), 0)
   await context.close()
 })
+
+test('TC-CAP-37: Team Capacity stripes follow displayed rows in both themes and preserve totals', async () => {
+  // A second Task for Ada makes both tables exercise the alternate row.
+  const extra = item(106, 'Task', `April ${year} | Verification`, 102, ada, 3, 1)
+  const fixtureData = { ...data, azureWorkItems: [...items, extra],
+    azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, extra.key] } }
+  const { page, context, errors } = await openPage(app, { roles: true, ...initial, initArg: { data: fixtureData, epics } })
+  await navigate(page, 'Team Capacity')
+  const filters = page.getByRole('group', { name: 'Team capacity filters' })
+  await filters.getByLabel('Month', { exact: true }).selectOption('4')
+  const sheets = page.locator('.team-capacity-striped')
+  const workload = sheets.first()
+  const taskA = `April ${year} | Core`, taskB = extra.title
+
+  async function checkColors(table, expectedNames, withTotal) {
+    await page.mouse.move(1, 1)
+    const result = await table.evaluate(container => {
+      const swatch = document.createElement('span')
+      container.appendChild(swatch)
+      const token = name => { swatch.style.backgroundColor = `var(--${name})`; return getComputedStyle(swatch).backgroundColor }
+      const colors = [token('surface'), token('surface-2')]
+      swatch.remove()
+      const rows = [...container.querySelectorAll('tbody > tr')].map(row => ({
+        name: row.cells[0].textContent,
+        backgrounds: [...new Set([...row.cells].map(cell => getComputedStyle(cell).backgroundColor))],
+        total: row.classList.contains('matrix-total'),
+      }))
+      return { colors, rows }
+    })
+    const rows = result.rows.filter(row => !row.total)
+    assert.deepEqual(rows.map(row => row.name), expectedNames)
+    assert.notEqual(...result.colors)
+    rows.forEach((row, index) => assert.deepEqual(row.backgrounds, [result.colors[index % 2]], row.name))
+    const totals = result.rows.filter(row => row.total)
+    assert.equal(totals.length, withTotal ? 1 : 0)
+    if (withTotal) assert.deepEqual(totals[0].backgrounds, [result.colors[1]], 'totals keep the summary surface')
+    return result.colors
+  }
+  const sort = workload.getByRole('button', { name: /^Team member(?: [▴▾])?$/ })
+  const palettes = []
+  for (const theme of ['light', 'dark']) {
+    await page.getByRole('button', { name: /^Theme:/ }).click()
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme)
+    const initialOrder = theme === 'light' ? [ada, sam] : [sam, ada]
+    palettes.push(await checkColors(workload, initialOrder, true))
+    if (theme === 'light') {
+      await sort.click()
+      await sort.click()
+      await checkColors(workload, [sam, ada], true)
+    }
+    await toggleFilter(page, 'Team member', ada)
+    await page.getByRole('heading', { name: `${ada} · Time Writing` }).waitFor()
+    await checkColors(workload, [ada], true)
+    const details = sheets.nth(1)
+    const taskSort = details.getByRole('button', { name: /^Task(?: [▴▾])?$/ })
+    const taskHeading = taskSort.locator('xpath=ancestor::th')
+    if (await taskHeading.getAttribute('aria-sort') !== 'ascending') await taskSort.click()
+    await checkColors(details, [taskA, taskB], false)
+    await taskSort.click()
+    await checkColors(details, [taskB, taskA], false)
+    await filters.getByRole('button', { name: 'Reset filters' }).click()
+  }
+  assert.notDeepEqual(palettes[0], palettes[1], 'both theme palettes were exercised')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
