@@ -72,7 +72,7 @@ export function TeamCapacityPage({ azure, store, month, setMonth, epicFile }: Pr
         <MultiSelect label="Product owner" options={model.options.owners} value={[...(filter.owners ?? [])]} onChange={values => setFilter(current => ({ ...current, owners: values }))} search />
         <button type="button" className="ghost" onClick={() => setFilter({})}>Reset filters</button>
       </div>
-      <DataTable id="team-capacity" columns={columns} rows={model.rows} rowKey={row => row.name} exportName="Team capacity" totals={{ label: 'Total / team', values: {
+      <DataTable className="team-capacity-striped" id="team-capacity" columns={columns} rows={model.rows} rowKey={row => row.name} exportName="Team capacity" totals={{ label: 'Total / team', values: {
         gross: totals.grossHours, pto: totals.ptoHours, holiday: totals.holidayHours, deductions: totals.sharedHours,
         available: totals.capacityHours, planned: totals.plannedHours, planUtil: pct(totals.plannedHours, totals.capacityHours),
         gap: totals.remainingHours, actual: totals.actualHours, actualUtil: pct(totals.actualHours, totals.capacityHours),
@@ -85,7 +85,7 @@ export function TeamCapacityPage({ azure, store, month, setMonth, epicFile }: Pr
       } }} empty="No people match the selected filters." />
     </TablePanel>
     {selected && <TablePanel title={`${selected.name} · Time Writing`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info="Original Estimate and Completed Work from the selected month's Tasks.">
-      <DataTable id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing" empty="No Tasks were found for this month." />
+      <DataTable className="team-capacity-striped" id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing" empty="No Tasks were found for this month." />
     </TablePanel>}
   </Page>
 }

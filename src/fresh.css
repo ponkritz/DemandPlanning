@@ -1401,3 +1401,8 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 /* EPS-11, SET-38: the Product Owner of an Epic (PO & Team mapping → Product Owners) — one person picker, full width. */
 .po-owner-field .search-select{width:100%}.po-owner-field .search-select input{width:100%}
 input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-width:0;cursor:pointer;background:var(--surface)}.pir-colour::-webkit-color-swatch-wrapper{padding:0}.pir-colour::-webkit-color-swatch{border:0;border-radius:5px}.pir-colour::-moz-color-swatch{border:0;border-radius:5px}
+
+/* Team Capacity keeps alternating rows legible in each app theme. */
+.team-capacity-striped tbody tr:not(.matrix-total):nth-child(odd) td { background: var(--surface); }
+.team-capacity-striped tbody tr:not(.matrix-total):nth-child(even) td { background: var(--surface-2); }
+.team-capacity-striped tbody tr:not(.matrix-total):hover td { background: var(--accent-soft); }
