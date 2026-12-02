@@ -2,6 +2,13 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.0.0 — 2026-12-02
+
+**Changed**
+- **Git storage migration (GIT-41…GIT-45):** the first **Save to Git** moves the shared planning settings into seven JSON files under `setup/` in one commit. Later saves write only the parts that changed. Once the parts exist, updated clients read them. Older clients continue using `planning-data.json`, whose values then diverge. Update all web and desktop clients before editing shared settings. This migration leaves private Tool Validation Package files in their existing folder.
+- **Team Capacity (CAP-68…CAP-72, ACT-11):** the team list includes members without Time Writing, highlights missing plans and shows when a person starts counting. Equivalent names and email matches can recover profile dates. Time Writing displays one percentage of capacity.
+- **PI Review (PIR-190, PIR-194…PIR-198):** the meeting deck and template checker read text produced by additional PowerPoint editors. Feature slides use the configured meeting advice and supported review fields; long person names retain their saved arrangement. Template files belong in private storage.
+
 ## v9.3.1 — 2026-12-01
 
 **Changed**
