@@ -21,7 +21,7 @@ export function ReleaseCountsPanel({ state, profiles, month }: { state: PageProp
 }
 
 // QV-58: Admin → Streams → Stream mapping → Release counts. An Admin enters Completed / Supported per stream and
-// month; they are used only while the stream has no data for that month. Shared in planning-data.json, audited.
+// month; they are used only while the stream has no data for that month. Shared in the planning data (setup/release-sources.json, GIT-41), audited.
 export function ReleaseCountsAdmin({ store, canManage, month, initialStream }: { store: PageProps['store']; canManage: boolean; month: string; initialStream?: string }) {
   const saved = normalizeReleaseSourceSettings(store.state.releaseSourceSettings).countOverrides ?? {}
   // SET-34: a Release Details page's ⚙ settings open on its own stream.

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { OwnerPeopleContext } from '../usePageNames'
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { EmptyState, Notice, Page, Pill, TablePanel, WriteBlocked } from '../components/ui'
 import { formatDateTime } from '../format'
@@ -86,6 +87,8 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   // PIR-71: My Epics (as Product Owner) — the PI's Features under the Epics whose Product Owner (Setup per Epic) is the
   // person shown, matched by work email; offered once any Epic has a Product Owner.
   const epicFile = useEpicSetupFile()
+  // PIR-198: the known people resolve the Scrum Master assignments of the meeting's title slide.
+  const knownPeople = useContext(OwnerPeopleContext)
   const [show, setShowState] = useState<Show>(readShow)
   const setShow = (value: Show) => { setShowState(value); writeShow(value) }
   const ownerEmail = shownMe?.email || (who ? '' : poster.email)
@@ -151,7 +154,7 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   const absenceEpicId = store ? capacityContext(store.state).absenceEpicId : undefined
   const meetingRows = useMemo(() => piFeatures(items, pi, { absenceEpicId }).map((item) => ({ item, epic: epicOf(items, item, byId) })), [items, pi, absenceEpicId, byId])
   const myEmail = poster.email || (self.known ? self.me.email ?? '' : '')
-  const context: MeetingContext | undefined = store ? { items, iterations: iterations.list, capacity: capacityContext(store.state), absenceEpicId, withStories: false, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '' } : undefined
+  const context: MeetingContext | undefined = store ? { items, iterations: iterations.list, capacity: capacityContext(store.state), absenceEpicId, withStories: false, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people: knownPeople } : undefined
   const meeting = usePiMeeting({ pi, rows: meetingRows, setup, start: reviewStartOf(setup), inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context, scope: { full: false, email: myEmail, name: self.known ? self.me.name ?? '' : '', epics: ownedEpics(epicFile, myEmail) }, lists: false })
 
   const columns: DataColumn<AzureWorkItem>[] = [

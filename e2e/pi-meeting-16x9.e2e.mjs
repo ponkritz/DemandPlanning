@@ -35,7 +35,7 @@ function featureOf(at) {
   return { ...base, status: 'reviewed', review: {
     author: 'Rita Gomez', date, from: 'Headings', learnings: points(at), struggles: points(at + 3),
     move: at % 4 ? 'No' : `Yes — ${sentence(16, at)} · to PI 27.1`, moveValue: at % 4 ? 'No' : 'Yes', movePi: at % 4 ? '' : 'PI 27.1',
-    mode: discuss ? 'Discuss during Meeting' : 'Offline Review', reviewMode: discuss ? 'Discuss during Meeting' : 'Offline Review',
+    mode: discuss ? 'Discuss during Meeting' : '', reviewMode: discuss ? 'Discuss during Meeting' : '',
     remarks: discuss ? `${sentence(40, at + 5)}\n${sentence(30, at + 9)}` : '', fields: at % 6 ? [] : [{ label: 'Risks and dependencies', text: sentence(50, at + 2) }], text: '',
   } }
 }

@@ -107,7 +107,9 @@ test('TC-CAP-31: a person is edited in the drawer — region and app access role
   // Save 2: the planning data, with the Git bar's Save to Git as before.
   await page.locator('.git-bar-dirty').getByRole('button', { name: 'Save to Git' }).click()
   await page.locator('.git-bar-synced').waitFor()
-  assert.equal(JSON.parse(gh.read('planning-data.json')).resourceProfiles['Rita Gomez'].region, 'India')
+  // GIT-41, GIT-43: the planning data is saved as its part files; the people in setup/people.json.
+  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Rita Gomez'].region, 'India')
+  assert.equal(gh.read('planning-data.json'), null, 'the single file is never written')
   // Mark as left…: Left on and, ticked by default, their app access removed (one more save of access.json).
   const omar = await openPerson(page, 'Omar Haddad')
   await omar.getByRole('button', { name: 'Mark as left…' }).click()

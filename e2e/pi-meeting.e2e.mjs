@@ -35,11 +35,11 @@ const tree = () => node('', [
 // A comment that tries to run code: it must stay text on the slides.
 const hostile = '<script>window.__ran = 1</script> and "</script><img src=x onerror=window.__ran=2>"'
 const review = (id, offset, form, author = rita) => ({ id, text: buildReviewComment({ struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', remarks: '', reviewedPi: 'PI 2026.4', ...form }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
-// 201: to discuss in the meeting; 202: Offline Review, with the hostile text; 203: only a review before the start date.
+// 201: to discuss in the meeting; 202: no advice given (a Feature slide, PIR-195), with the hostile text; 203: only a review before the start date.
 const comments = () => ({
   201: [review(12, -5, { learnings: 'Calibrate first', struggles: 'Vendor was late', mode: 'Discuss during Meeting', move: 'Yes', moveReason: 'Waiting for the vendor' })],
-  202: [review(21, -4, { learnings: hostile, mode: 'Offline Review' }, ken)],
-  203: [review(31, -80, { learnings: 'An old learning', mode: 'Offline Review' })],
+  202: [review(21, -4, { learnings: hostile, mode: '' }, ken)],
+  203: [review(31, -80, { learnings: 'An old learning', mode: '' })],
 })
 function fakeAzure(state) {
   return (route) => {

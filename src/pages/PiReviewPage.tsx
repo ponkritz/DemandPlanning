@@ -1,5 +1,6 @@
+import { OwnerPeopleContext } from '../usePageNames'
 import type { HistoryFile } from '../history'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { Drawer, EmptyState, Notice, Page, Pill, TablePanel, WriteBlocked } from '../components/ui'
@@ -169,7 +170,7 @@ export function PiReviewPage({ azure, store, self, git, history }: { azure: Azur
       title: ({ item }) => { const latest = latestOf(item); if (!latest) return unreadHint; const label = moveLabel(latest.split); return label && latest.split.from === 'Keywords' ? suggestedTitle(label) : label || undefined },
       render: ({ item }) => { const latest = latestOf(item); if (!latest) return <span className="muted">—</span>; const label = moveLabel(latest.split); return !label ? '' : latest.split.from === 'Keywords' ? <Suggested text={label} /> : <span className="pir-clip">{oneLine(label)}</span> } },
     // PIR-15: the Review meeting advice and the Additional Remarks of the latest comment.
-    { id: 'review-mode', label: 'Review mode', hint: 'The answer after the heading “Advise to discuss the Feature during the Review meeting:” (or Review meeting, Discuss in meeting, Review mode) in the latest review: Discuss during Meeting or Offline Review (also from discuss / meeting / yes and offline / no), otherwise the text as written. Filter it with Review mode. Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.',
+    { id: 'review-mode', label: 'Review mode', hint: 'The answer after the heading “Advise to discuss the Feature during the Review meeting:” (or Review meeting, Discuss in meeting, Review mode) in the latest review: Review Offline, Discuss Learnings in Review Meeting, Discuss Struggles in Review Meeting or Discuss during Meeting (also from offline / no — an earlier “Offline Review” — and discuss / meeting / yes), otherwise the text as written. Filter it with Review mode. Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.',
       value: ({ item }) => { const latest = latestOf(item); return latest ? reviewModeLabel(latest.split) : '' },
       title: ({ item }) => { const latest = latestOf(item); return !latest ? unreadHint : reviewModeLabel(latest.split) || undefined },
       render: ({ item }) => { const latest = latestOf(item); return !latest ? <span className="muted">—</span> : <span className="pir-clip">{oneLine(reviewModeLabel(latest.split))}</span> } },
@@ -239,8 +240,10 @@ export function PiReviewPage({ azure, store, self, git, history }: { azure: Azur
   // PIR-40…PIR-47: Conduct PI Meeting — the Features of the PI (all of them, whatever the filters), the start date in use.
   // PIR-51…PIR-57: the data of the executive slides (all fetched items, the iterations, capacity, Release Details, Epic setup).
   const epicFile = useEpicSetupFile()
+  // PIR-198: the known people resolve the Scrum Master assignments of the meeting's title slide.
+  const people = useContext(OwnerPeopleContext)
   const capacity = capacityContext(store.state)
-  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '' }
+  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people }
   // PIR-181: whose slides Review shows — the whole deck for the holders of pireview.conduct or pireview.post, else the
   // Features assigned to me and those of the Epics I am the Product Owner of.
   const ownEmail = poster.email || me?.email || ''

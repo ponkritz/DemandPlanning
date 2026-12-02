@@ -30,7 +30,7 @@ import type { StartView } from '../homeTiles'
 import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
 import { formatDate, formatDateTime, formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
-import { azureResources, capacityContext, capacityModel, defaultTeamCapacityDeductions, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
+import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, defaultTeamCapacityDeductions, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { GitStoragePanel, GitSyncBar } from '../components/GitStorage'
@@ -45,7 +45,7 @@ import { CalculationProfilesPanel } from '../components/CalculationProfilesPanel
 import { CapacityRolesPanel } from '../components/CapacityRolesPanel'
 import { defaultPolicy, toolOwnerExists, type Action, type Role } from '../access'
 import { PeoplePanel } from '../components/PeoplePanel'
-import { patchProfiles, personStatus, setRolesFor, type PersonEntry } from '../people'
+import { linkProfile, patchProfiles, personStatus, setRolesFor, type PersonEntry } from '../people'
 import { BucketRulesPanel } from '../components/BucketRulesPanel'
 import { InsightThresholdsPanel } from '../components/InsightThresholdsPanel'
 import type { InsightThresholds } from '../insightThresholds'
@@ -156,6 +156,17 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: names.length === 1 ? names[0] : `${names.length} people`, detail: detail.slice(0, 2000) })
       return draft
     })
+  }
+  // CAP-70 (KB-236): "Same person as…" — the profile of a name not in Azure DevOps moved to the person's Azure DevOps name;
+  // one change of the planning data, one History entry (as savePeopleProfiles; Team Capacity does the same).
+  function linkPeopleProfile(from: string, to: string) {
+    const result = linkProfile(normalizeProfiles(store.state.resourceProfiles), from, to, profileKeyOf(to, capacity) ?? to)
+    store.update((draft) => {
+      draft.resourceProfiles = linkProfile(normalizeProfiles(draft.resourceProfiles), from, to, profileKeyOf(to, capacity) ?? to).profiles
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: to, detail: result.detail.slice(0, 2000) })
+      return draft
+    })
+    return result.detail
   }
   function saveCapacityRoles(next: CapacityRoles, detail: string) {
     store.update((draft) => {
@@ -372,7 +383,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
             : team?.error ? `The team was not read: ${team.error}. The PAT needs Project and Team (Read); the people Assigned To in the fetched work are listed.`
             : team ? `${team.members.length} team member${team.members.length === 1 ? '' : 's'} read from ${azure.config.team}.` : 'Reading the team from Azure DevOps…'}</p>
         </>}
-        saves={{ profiles: savePeopleProfiles, roles: saveRoles, defaultJoined: setDefaultJoined }} />,
+        saves={{ profiles: savePeopleProfiles, roles: saveRoles, defaultJoined: setDefaultJoined, link: linkPeopleProfile }}
+        linkTargets={names.filter((name) => !profileOf(name, capacity)?.joinedOn).map((name) => ({ name, profile: profileOf(name, capacity) }))} />,
       // CON-134 (AR-011): Role rights with "Access for emails not in Azure DevOps".
       rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} />,
     } as Record<string, ReactNode>,

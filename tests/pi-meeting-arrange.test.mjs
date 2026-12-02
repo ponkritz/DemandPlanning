@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSaveBlock, meetingSlides, setupHiddenKinds } from '../src/piMeeting.ts'
-import { deckPlan } from '../src/piMeetingPptx.ts'
+import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSaveBlock, meetingSlides, meetingTitle, setupHiddenKinds } from '../src/piMeeting.ts'
+import { arrangedPlan, deckPlan } from '../src/piMeetingPptx.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
-import { arrangeEntries, arrangeRows, arrangementSaveBlock, canConductMeeting, gitCopyChoice, gitCopyLabel, gitCopyNotTicked, deckFor, deckModel, emptyArrangement, hasFullScope, inScope, mergeArrangementText, mergeOrder, moveItem, moveSection, personKey, readArrangement, readSavedArrangement, saveArrangement, saveDeckArrangementTo, scopedKinds, serializeArrangement, showItem, showSection, titleSection, unitOf } from '../src/piMeetingArrange.ts'
+import { arrangeEntries, arrangeRows, arrangementSaveBlock, canConductMeeting, gitCopyChoice, gitCopyLabel, gitCopyNotTicked, deckFor, deckModel, emptyArrangement, hasFullScope, inScope, mergeArrangementText, mergeOrder, moveItem, moveSection, personKey, readArrangement, maxArrangementId, readSavedArrangement, saveArrangement, saveDeckArrangementTo, scopedKinds, serializeArrangement, showItem, showSection, titleSection, unitOf } from '../src/piMeetingArrange.ts'
 import { arrangementPath, isArrangementPath, isMeetingPath, meetingPath, piSlug } from '../src/piMeetingFile.ts'
 import { saveStamp, writeQueuedText } from '../src/gitSaveQueue.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
@@ -23,7 +23,7 @@ const items = [wi(201, 'Feature', 'Calibrate rig', { parentId: 100 }), wi(202, '
 const rows = items.map((item) => ({ item, epic: item.parentId === 100 ? tools : audits }))
 const review = (mode) => ({ text: `Feature Review for PI 26.4\nLearnings of PI 26.4:\n- book the rig early\nStruggles of PI 26.4:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1:\nNo\nReview meeting:\n${mode}`, author: 'Rita Gomez' })
 const done = (comment) => ({ state: 'done', comments: [{ id: 1, date: '2026-11-02T09:00:00Z', ...comment }], capped: false, readAt: '2026-11-26T10:00:00Z' })
-const discussions = { 'o/p/201': done(review('Discuss during Meeting')), 'o/p/202': done(review('Offline Review')), 'o/p/203': done(review('Offline Review')), 'o/p/204': done(review('Discuss during Meeting')) }
+const discussions = { 'o/p/201': done(review('Discuss during Meeting')), 'o/p/202': done(review('')), 'o/p/203': done(review('')), 'o/p/204': done(review('Discuss during Meeting')) }
 const setup = builtInFormSetup(), start = '2026-09-01'
 const meetingOf = (settings = {}, extra = {}, list = rows) => ({ pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(list, (key) => discussions[key], setup, start, 'PI 26.4'), settings: { ...defaultMeetingSettings(), ...settings }, ...extra })
 const sections = (slides) => [...new Set(slides.map((slide) => unitOf(slide).section))]
@@ -93,7 +93,7 @@ test('PIR-183, PIR-187: the arrangement in Git — written and read tolerantly; 
   assert.match(readArrangement(text, 'PI 27.1').note, /another PI/)
   assert.match(readArrangement('{', 'PI 26.4').note, /could not be read/)
   assert.match(readArrangement('{"schema":2,"kind":"pi-meeting-arrangement","pi":"PI 26.4"}', 'PI 26.4').note, /not one this version reads/)
-  assert.deepEqual(readArrangement(JSON.stringify({ schema: 1, kind: 'pi-meeting-arrangement', pi: 'PI 26.4', sections: 'x', hidden: [1, 'kind:hours', 'kind:hours', 'y'.repeat(300)], items: { a: 'b' } }), 'PI 26.4').arrangement, { sections: [], items: {}, hidden: ['kind:hours'], shown: [] })
+  assert.deepEqual(readArrangement(JSON.stringify({ schema: 1, kind: 'pi-meeting-arrangement', pi: 'PI 26.4', sections: 'x', hidden: [1, 'kind:hours', 'kind:hours', 'y'.repeat(401)], items: { a: 'b' } }), 'PI 26.4').arrangement, { sections: [], items: {}, hidden: ['kind:hours'], shown: [] })
   assert.deepEqual(readArrangement(null, 'PI 26.4').arrangement, emptyArrangement())
   assert.equal(arrangementPath('PI 26.4'), 'pi-review/meetings/PI-26.4/arrangement.json')
   assert.equal(isArrangementPath(arrangementPath('PI 26.4')), true)
@@ -102,6 +102,40 @@ test('PIR-183, PIR-187: the arrangement in Git — written and read tolerantly; 
   // a whole, whatever the click times.
   assert.equal(mergeArrangementText(null, 'mine', 'theirs'), 'theirs')
   assert.equal(mergeArrangementText('old', 'mine', 'theirs'), 'theirs')
+})
+
+// PIR-183 (PM-37; TC-PIR-245): the tolerant reader's limits, each at its edge — at most 1,000 entries a list and 1,000
+// sections in items, ids and item keys of at most 400 characters, savedBy cut at 120, and a "__proto__" key read as data.
+test('PIR-183 (PM-37): the arrangement reader’s limits — 1,000 entries a list, 1,000 sections of items, ids up to 400 characters, savedBy 120, "__proto__" only data (TC-PIR-245)', () => {
+  const file = (fields) => JSON.stringify({ schema: 1, kind: 'pi-meeting-arrangement', pi: 'PI 26.4', ...fields })
+  const many = (count, prefix) => Array.from({ length: count }, (_, at) => `${prefix}${at}`)
+  // 1,001 distinct entries: the first 1,000 kept, in order; a repeated entry counts once before the cut.
+  for (const list of ['sections', 'hidden', 'shown']) {
+    const read = readArrangement(file({ [list]: ['kind:summary', 'kind:summary', ...many(1000, 'kind:k')] }), 'PI 26.4').arrangement[list]
+    assert.equal(read.length, 1000, list)
+    assert.deepEqual([read[0], read[1], read.at(-1)], ['kind:summary', 'kind:k0', 'kind:k998'], list)
+  }
+  const items = readArrangement(file({ items: { 'person:ken ito': many(1001, 'feature:') } }), 'PI 26.4').arrangement.items['person:ken ito']
+  assert.equal(items.length, 1000)
+  assert.equal(items.at(-1), 'feature:999')
+  // 1,001 sections in items: the first 1,000.
+  const sections = readArrangement(file({ items: Object.fromEntries(many(1001, 'person:p').map((key) => [key, ['divider']])) }), 'PI 26.4').arrangement.items
+  assert.equal(Object.keys(sections).length, 1000)
+  assert.ok(!('person:p1000' in sections))
+  // Ids of 400 characters are kept, of 401 left out — in the lists and as a key of items (KB-231).
+  const at200 = `kind:${'x'.repeat(395)}`, at201 = `${at200}y`
+  assert.deepEqual(readArrangement(file({ hidden: [at200, at201], items: { [at200]: ['divider'], [at201]: ['divider'], 'person:ana silva': [at201] } }), 'PI 26.4').arrangement, { sections: [], items: { [at200]: ['divider'] }, hidden: [at200], shown: [] })
+  // savedBy: 120 characters at most; anything but a text is nobody.
+  assert.equal(readArrangement(file({ savedBy: 'R'.repeat(121) }), 'PI 26.4').savedBy, 'R'.repeat(120))
+  assert.equal(readArrangement(file({ savedBy: 'R'.repeat(120) }), 'PI 26.4').savedBy.length, 120)
+  assert.equal(readArrangement(file({ savedBy: { name: 'x' } }), 'PI 26.4').savedBy, '')
+  // "__proto__" and "constructor" as section keys are plain data: nothing reaches a prototype.
+  const hostile = readArrangement('{"schema":1,"kind":"pi-meeting-arrangement","pi":"PI 26.4","items":{"__proto__":["polluted"],"constructor":["feature:1"]},"hidden":["__proto__"]}', 'PI 26.4').arrangement
+  assert.equal(Object.getPrototypeOf(hostile.items), Object.prototype)
+  assert.equal(({}).polluted, undefined)
+  assert.deepEqual(Object.keys(hostile.items), ['__proto__', 'constructor'])
+  assert.deepEqual(hostile.items.constructor, ['feature:1'])
+  assert.deepEqual(hostile.hidden, ['__proto__'])
 })
 
 test('PIR-180, PIR-187: who conducts — pireview.conduct (Tool Owner, Admin, Scrum Master, People Manager), today’s conductors of an older access.json keep it; the write checks the right itself (TC-PIR-184)', async () => {
@@ -188,9 +222,12 @@ test('PIR-185, PIR-188: the HTML file and the .pptx follow this PI’s arrangeme
   const plan = deckPlan(meeting), named = plan.map((entry) => entry.from === 'native' ? entry.slide.title : entry.from === 'title' ? 'Title' : entry.from === 'group' ? `Divider ${entry.values.AssignedTo}` : `Feature ${entry.values.FeatureId}`)
   assert.deepEqual(named.slice(0, 5), ['Title', 'Struggles', 'Divider Ken Ito', 'Feature 202', 'Feature 204'])
   assert.ok(!named.includes('Summary') && !named.includes('Feature 203'))
-  // The same identities in both: every .pptx entry that is not native has its unit in the HTML deck.
+  // The same identities in both (PM-80: exactly — the person's section and the Feature, not a match on the end of the id):
+  // every .pptx Feature slide has its unit in the HTML deck.
   const ids = new Set(meetingSlides(meeting).map((slide) => { const unit = unitOf(slide); return `${unit.section}/${unit.item}` }))
-  for (const entry of plan.filter((entry) => entry.from === 'feature')) assert.ok([...ids].some((id) => id.endsWith(`/feature:${entry.values.FeatureId}`)))
+  const features = arrangedPlan(meeting).filter((entry) => entry.slide.from === 'feature').map((entry) => `${entry.unit.section}/${entry.unit.item}`)
+  assert.deepEqual(features, ['person:ken ito/feature:202', 'person:ken ito/feature:204', 'person:rita gomez/feature:201'])
+  for (const id of features) assert.ok(ids.has(id), id)
   // PIR-171, PIR-185: in the team template's look the template pages (person dividers, Feature slides) follow it too;
   // the template's closing slide stays last.
   const drawn = await meetingLook(meeting, syntheticDeckTemplate({ look: true }))
@@ -201,6 +238,38 @@ test('PIR-185, PIR-188: the HTML file and the .pptx follow this PI’s arrangeme
   assert.equal(drawn.look.pages.at(-1).template, 'closing')
   // Without an arrangement the deck is today's.
   assert.deepEqual(arrangeEntries([1, 2], () => ({ kind: 'summary', section: 'kind:summary', item: 'x' }), null, []), [1, 2])
+})
+
+// PIR-185, PIR-186 (PM-29; TC-PIR-242): the HTML deck and the .pptx are one plan — for every arrangement the .pptx has the
+// same slides as the HTML deck, in the same order, with the same hidden ones left out and the same identities (the Title's
+// own item aside: it is fixed, never moved or hidden), and the file's slide numbers n of N count the same slides.
+test('PIR-185, PIR-186 (PM-29): the .pptx plan and the HTML deck agree slide by slide for every arrangement — order, hidden slides, identities, titles and numbering (TC-PIR-242)', async () => {
+  const label = (entry, meeting) => entry.slide.from === 'native' ? entry.slide.slide.title : entry.slide.from === 'title' ? meetingTitle(meeting.pi) : entry.slide.from === 'group' ? entry.slide.values.AssignedTo : `#${entry.slide.values.FeatureId} ${entry.slide.values.FeatureTitle}`
+  const id = (unit) => unit.section === titleSection ? titleSection : `${unit.section}/${unit.item}`
+  const plain = meetingOf(), model = deckModel(deckSlides(plain), unitOf, (slide) => slide.title)
+  let moved = emptyArrangement()
+  for (let step = 0; step < 30; step += 1) moved = moveSection(model, moved, 'kind:struggles', -1)
+  moved = moveSection(model, moved, personKey('Rita Gomez'), -1)
+  moved = moveItem(model, moved, personKey('Ken Ito'), 'feature:204', -1)
+  const cases = {
+    'the setup order': [{}, undefined],
+    'moved and hidden': [{}, { ...moved, hidden: ['kind:summary', `${personKey('Ana Silva')}/feature:203`, `${personKey('Ken Ito')}/divider`] }],
+    'a whole person hidden, a kind hidden in the setup shown again': [{ hiddenSlides: ['learnings', 'summary'] }, { ...emptyArrangement(), hidden: [personKey('Ken Ito')], shown: ['kind:learnings'] }],
+    'groups': [{ teams: [{ name: 'Tools team', short: 'TT', epics: [100] }] }, moved],
+    'everything but the Title hidden': [{}, { ...emptyArrangement(), hidden: model.map((section) => section.section) }],
+  }
+  for (const [name, [settings, arrangement]] of Object.entries(cases)) {
+    const meeting = { ...meetingOf(settings), ...(arrangement ? { arrangement } : {}) }
+    const html = meetingSlides(meeting), plan = arrangedPlan(meeting)
+    assert.ok(html.length > 0, name)
+    assert.deepEqual(plan.map((entry) => id(entry.unit)), html.map((slide) => id(unitOf(slide))), `${name}: the same slides in the same order`)
+    assert.deepEqual(plan.map((entry) => label(entry, meeting)), html.map((slide) => slide.title), `${name}: the same titles`)
+    // The file's own numbering: "n of N: title" on every slide, N the .pptx's slide count.
+    const numbered = [...(await buildMeetingHtml(meeting)).matchAll(/aria-label="(\d+) of (\d+): ([^"]*)"/g)].map((found) => ({ n: Number(found[1]), total: Number(found[2]) }))
+    assert.deepEqual(numbered.map((entry) => entry.n), plan.map((_, at) => at + 1), `${name}: numbered 1 … N`)
+    assert.ok(numbered.every((entry) => entry.total === plan.length), `${name}: N is the .pptx's slide count`)
+  }
+  assert.deepEqual(arrangedPlan({ ...meetingOf(), arrangement: cases['everything but the Title hidden'][1] }).map((entry) => entry.slide.from), ['title'], 'the Title stays')
 })
 
 // PIR-187, PIR-188 (changed 30 Nov 2026, product-owner decision D1 "Keep theirs, tell me"; PM-01, PM-02, PM-05): the
@@ -346,4 +415,15 @@ test('PIR-59, PIR-158, PIR-166 (PM-10, PM-24): the Meeting presentation help say
   assert.doesNotMatch(panel, /group sections move as one block|then each has a section/)
   assert.match(panel, /the sections per person \(a divider and the Feature slides of each Assigned To\) move as one block/)
   assert.match(panel, /The sections are per person, not per group/)
+})
+
+test('PIR-183 (KB-231): a hidden person with a long display name stays hidden after a reload — what is written is what is read (TC-PIR-259)', () => {
+  const long = personKey(`Ana ${'Silva'.repeat(50)}`)
+  assert.ok(long.length > 200 && long.length < maxArrangementId, 'a name of about 250 characters')
+  const value = { sections: [long], items: { [long]: ['divider', 'feature:201'] }, hidden: [long, `${long}/feature:201`], shown: [] }
+  assert.deepEqual(readArrangement(serializeArrangement('PI 26.4', value, 'Rita Gomez'), 'PI 26.4').arrangement, value, 'saved and read back unchanged')
+  // An id the reader would drop is not written either: Save and the next read agree.
+  const tooLong = `kind:${'x'.repeat(maxArrangementId)}`
+  const written = JSON.parse(serializeArrangement('PI 26.4', { sections: [tooLong], items: { [tooLong]: ['divider'] }, hidden: [tooLong], shown: [] }, 'Rita Gomez'))
+  assert.deepEqual([written.sections, written.items, written.hidden], [undefined, undefined, undefined])
 })

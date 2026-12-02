@@ -243,7 +243,7 @@ export function reviewLines(text: string): string[] {
 export const moveQuestion = (pi: string, heading = `Whether the feature needs to be shifted to ${piPlaceholder}`) => heading.replace(piPlaceholder, piText(pi) || 'the next PI')
 export const reviewQuestion = 'Advise to discuss the Feature during the Review meeting'
 // PIR-13: the decision in words, for the audit, the confirmation and Background jobs — "Move to next PI Yes (to PI 26.5),
-// Offline Review" (the advice left out when the form has none).
+// Review Offline" (the advice left out when the form has none).
 export const reviewSummary = (form: ReviewForm) => `Move to next PI ${form.move}${form.move === 'Yes' ? ` (to ${form.movePi.trim()})` : ''}${form.mode.trim() ? `, ${form.mode.trim()}` : ''}`
 // PIR-13: what Move to next PI starts with, said in the form (UI-STANDARDS §12: a default that matters is visible).
 // PIR-19: the default of the form setup in use (No in the built-in form).

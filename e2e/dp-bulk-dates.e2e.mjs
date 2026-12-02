@@ -159,26 +159,27 @@ test('TC-DPF-16: the Tool Owner maps the DP dates (saved to Git); DP Create Feat
   const panel = page.locator('.dp-bulk-dates')
   await panel.waitFor()
   assert.match(await text(panel.locator('.settings-summary')), /Start date from DRPE Date \(RPE\) — default Target date from DDT Date \(DT\) — default/i)
-  const edit = async (start) => {
+  const edit = async (start, saved) => {
     await panel.getByRole('button', { name: 'Edit dates…' }).click()
     const dialog = page.getByRole('dialog', { name: 'DP bulk creation dates' })
     await dialog.getByLabel('Start date from').selectOption(start)
     assert.equal(await dialog.getByLabel('Target date from').inputValue(), 'DDTDate')
     await shot(page, 'dp-bulk-dates-mapping', dialog)
     await dialog.getByRole('button', { name: 'Save to Git' }).click()
-    await panel.locator('.notice', { hasText: 'Saved to example/storage · planning-data.json' }).waitFor()
+    await panel.locator('.notice', { hasText: `Saved to example/storage · ${saved}` }).waitFor()
   }
-  await edit('DRPCDate')
-  assert.deepEqual(JSON.parse(gh.read('planning-data.json')).releaseSourceSettings.dpBulkDates, { start: 'DRPCDate' }, 'committed to Git with the bulk creation Epics')
+  // GIT-43, GIT-44: the first save writes every part of the planning data (setup/), the next one only the part that changed.
+  await edit('DRPCDate', '7 files in setup/')
+  assert.deepEqual(JSON.parse(gh.read('setup/release-sources.json')).releaseSourceSettings.dpBulkDates, { start: 'DRPCDate' }, 'committed to Git with the bulk creation Epics')
   assert.match(await text(panel.locator('.settings-summary')), /Start date from DRPC Date \(PRD\) Target date from DDT Date \(DT\) — default/i)
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, /Streams$/)
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Bulk creation' }).click()
   await panel.waitFor()
-  await edit('DRPEDate')
+  await edit('DRPEDate', 'setup/release-sources.json')
   await panel.locator('.settings-summary', { hasText: 'DRPE Date (RPE) — default' }).waitFor()
-  assert.equal(JSON.parse(gh.read('planning-data.json')).releaseSourceSettings?.dpBulkDates, undefined, 'the defaults are not stored')
+  assert.equal(JSON.parse(gh.read('setup/release-sources.json')).releaseSourceSettings?.dpBulkDates, undefined, 'the defaults are not stored')
   await shot(page, 'dp-bulk-dates-setting', panel)
 
   // (2) DP Create Features: the dates per row, the notes, the skipped row, and Current month only by default.

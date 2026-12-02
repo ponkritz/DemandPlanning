@@ -29,7 +29,7 @@ const world = [raw(100, 'Epic', 'DP releases', 'Project'), raw(201, 'Feature', '
 const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` })
 const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Project', path: `\\Project\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
 const tree = node('', [node('PI 2026.4', [node('PI 2026.4\\Sprint 1', [], span(dayFromToday(-210), dayFromToday(-100))), node('PI 2026.4\\Sprint 2', [], span(dayFromToday(-99), dayFromToday(25)))]), node('PI 2027.1', [], span(dayFromToday(26), dayFromToday(115)))])
-const review = (id, offset) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: rita, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
+const review = (id, offset) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: rita, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 

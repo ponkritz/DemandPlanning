@@ -125,3 +125,29 @@ export function setRolesFor(policy: AccessPolicy, people: { name: string; email?
   }
   return { policy: next, changed, skipped }
 }
+
+// CAP-70 (KB-236): "Same person as…" — the profile saved under a name no Azure DevOps name finds (from) moves, with all its
+// fields, to the person's Azure DevOps name (to). When the person already has a profile — under that name, or found for
+// it by CAP-68 under another (targetKey) — its non-empty fields are kept and the dates (Time tracking started, Left on)
+// are taken from the moved profile; that other profile is folded in too, so one profile is left. Reports to naming the
+// old name follows the move. Nothing is guessed: the person chooses both names.
+export function linkProfile(profiles: Record<string, ResourceProfile>, from: string, to: string, targetKey: string = to): { profiles: Record<string, ResourceProfile>; merged: boolean; kept: string[]; detail: string } {
+  const current = normalizeProfiles(profiles)
+  const source = current[from]
+  if (!source) throw new Error(`No profile is saved for ${from}.`)
+  if (!to.trim() || from === to) throw new Error('Choose another name to link to.')
+  const target: ResourceProfile = { ...(targetKey !== from ? current[targetKey] : undefined), ...current[to] }
+  const kept = (Object.keys(target) as (keyof ResourceProfile)[]).filter((key) => key !== 'joinedOn' && key !== 'leftOn' && key !== 'listed' && target[key] !== undefined)
+  const merged = kept.length > 0
+  const moved: ResourceProfile = merged ? { ...source, ...target, ...(source.joinedOn ? { joinedOn: source.joinedOn } : {}), ...(source.leftOn ? { leftOn: source.leftOn } : {}) } : { ...target, ...source }
+  if (moved.reportsTo === to || moved.reportsTo === from) delete moved.reportsTo
+  const next: Record<string, unknown> = {}
+  for (const [name, profile] of Object.entries(current)) {
+    if (name === from || name === targetKey || name === to) continue
+    next[name] = profile.reportsTo === from ? { ...profile, reportsTo: to } : profile
+  }
+  next[to] = moved
+  const dates = [source.joinedOn && `Time tracking started ${source.joinedOn}`, source.leftOn && `Left on ${source.leftOn}`].filter(Boolean).join(', ')
+  const detail = `Same person: profile of "${from}" (${dates || 'no dates'}) moved to the Azure DevOps name ${to}${merged ? `; kept ${to}'s ${kept.join(', ')}` : ''}${targetKey !== to && targetKey !== from && current[targetKey] ? `; folded in the profile "${targetKey}"` : ''}.`
+  return { profiles: normalizeProfiles(next), merged, kept, detail }
+}

@@ -35,9 +35,9 @@ const setup = builtInFormSetup(), start = '2026-09-01'
 const headed = (move, mode, author = 'Rita Gomez <rita.gomez@example.com>', learnings = 'book the rig early', struggles = 'vendor late') => ({ text: `Feature Review for PI 26.4\nLearnings of PI 26.4:\n- ${learnings}\nStruggles of PI 26.4:\n- ${struggles}\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${mode}\nAdditional Remarks (If Any):\n- order spares`, author })
 const done = (...comments) => ({ state: 'done', comments: comments.map((comment, at) => ({ id: at + 1, date: `2026-11-0${at + 1}T09:00:00Z`, ...comment })), capped: false, readAt: '2026-11-26T10:00:00Z' })
 const discussions = {
-  'o/p/201': done(headed('Yes', 'Discuss during Meeting')), 'o/p/202': done(headed('No', 'Offline Review', ken)), 'o/p/203': done(headed('Yes', 'Offline Review')),
-  'o/p/204': done(headed('No', 'Discuss during Meeting', 'Ana Silva')), 'o/p/205': done(headed('No', 'Discuss during Meeting', ana)), 'o/p/206': done(headed('No', 'Offline Review', lee)),
-  'o/p/208': done(headed('No', 'Offline Review', ana)), 'o/p/209': done(headed('No', 'Discuss during Meeting', ana)),
+  'o/p/201': done(headed('Yes', 'Discuss during Meeting')), 'o/p/202': done(headed('No', '', ken)), 'o/p/203': done(headed('Yes', '')),
+  'o/p/204': done(headed('No', 'Discuss during Meeting', 'Ana Silva')), 'o/p/205': done(headed('No', 'Discuss during Meeting', ana)), 'o/p/206': done(headed('No', '', lee)),
+  'o/p/208': done(headed('No', '', ana)), 'o/p/209': done(headed('No', 'Discuss during Meeting', ana)),
 }
 const features = meetingFeatures(rows, (key) => discussions[key], setup, start, 'PI 26.4')
 const node = (path, from, to) => ({ name: path.split('\\').at(-1), path: `\\p\\Iteration\\${path}`, attributes: { startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` } })
@@ -338,7 +338,7 @@ test('PIR-96, PIR-98, PIR-166: a deck without groups is still valid — no Agend
 
 // PM-14, PM-15, PM-19, PM-20, PM-21, PM-23 (30 Nov 2026, KB-210…KB-215; TC-PIR-220…TC-PIR-225): the slide content of the
 // independent review's "slide content correctness" findings. Synthetic data only.
-const reviewOf = (mode = 'Offline Review') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
+const reviewOf = (mode = '') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
 const plainFeature = (id, assignedTo, extra = {}) => ({ id, title: `Feature ${id}`, epic: 'Tools', epicId: 100, assignedTo, state: 'Active', status: 'reviewed', review: reviewOf(), ...extra })
 const plainMeeting = (list, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: list, settings: defaultMeetingSettings(), ...extra })
 

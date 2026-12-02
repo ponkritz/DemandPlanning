@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { rulesOf } from './bucketRules.ts'
 import { defaultInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
-import { capacityModel, defaultCapacitySettings, isNpraTask, sharedTimeOf, type CapacitySettings, type Region, type ResourceRole } from './capacity.ts'
+import { capacityModel, defaultCapacitySettings, isNpraTask, profileOf, sharedTimeOf, type CapacitySettings, type Region, type ResourceRole } from './capacity.ts'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 
 // Overview dashboard: one record per person and month from the Time Writing data — planned hours (Original Estimate),
@@ -86,7 +86,6 @@ export function periodOf(value: unknown, fallback: Period): Period {
 export const quarterOf = (month: string) => Math.ceil(Number(month.slice(5)) / 3)
 
 export function personMonths(source: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings): PersonMonth[] {
-  const profiles = settings.profiles ?? {}
   const byId = new Map(source.map((item) => [item.id, item]))
   const epicOf = (item: AzureWorkItem) => { const seen = new Set([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId); while (current && !seen.has(current.id)) { if (current.workItemType === 'Epic') return current; seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) } return undefined }
   const chainOf = (item: AzureWorkItem) => { const chain: AzureWorkItem[] = []; const seen = new Set([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId); while (current && !seen.has(current.id)) { chain.push(current); seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) } return chain }
@@ -113,7 +112,7 @@ export function personMonths(source: AzureWorkItem[], months: string[], today: s
     }
     for (const person of model.people) {
       if (person.name === 'Unassigned') continue
-      const profile = profiles[person.name]
+      const profile = profileOf(person.name, settings)
       rows.push({
         month, status: monthStatus(month, today), person: person.name, region: profile?.region, role: profile?.role,
         plan: round(person.utilizedPlanned), actual: round(person.utilized), capacity: round(person.available), absence: round(person.absence), holiday: round(person.absenceByKind['Public holiday'] ?? 0), reserved: round(person.reserved), tasks: person.tasks + person.npraTasks,

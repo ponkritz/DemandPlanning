@@ -151,7 +151,7 @@ test('PIR-68: the meeting shows each Epic’s Product Owner by name, never the e
   const before = meetingSlides(meeting())
   assert.doesNotMatch(before.map((slide) => slide.body).join('\n'), /Product Owner/)
   // A reviewed Feature: its Epic heading names the Product Owner too.
-  const reviewed = { ...meeting(owners), features: [{ ...feature(201, 100, 'Tools', 'reviewed'), review: { author: 'Ana Silva', date: '1 Nov 2026', from: 'Headings', learnings: 'a', struggles: 'b', move: 'No', moveValue: 'No', movePi: '', mode: 'Offline Review', reviewMode: 'Offline Review', remarks: '', fields: [], text: 'x' } }] }
+  const reviewed = { ...meeting(owners), features: [{ ...feature(201, 100, 'Tools', 'reviewed'), review: { author: 'Ana Silva', date: '1 Nov 2026', from: 'Headings', learnings: 'a', struggles: 'b', move: 'No', moveValue: 'No', movePi: '', mode: '', reviewMode: '', remarks: '', fields: [], text: 'x' } }] }
   const slide = meetingSlides(reviewed).find((entry) => entry.kind === 'reviewed')
   assert.match(slide.eyebrow, /^REVIEWED · TOOLS · PO RITA GOMEZ · 1 OF 1$/)
   assert.match(slide.body, /Product Owner/)

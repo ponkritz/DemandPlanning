@@ -12,7 +12,7 @@ import { defaultSlideOrder, slideKindLabel } from '../src/piMeetingSlides.ts'
 // "Quality Tools (QTL)" (Tools #100), Plans #120 in no group; the stream "DP" with synthetic releases; PI 26.4 runs
 // 7 Sep to 29 Nov 2026.
 const plain = (html) => html.replace(/<(div|span) class="c l\d+"(?: title="[^"]*")?>([\s\S]*?)<\/\1>(?=<\/t[dh]>|<\/li>)/g, '$2').replace(/ class="c l\d+"(?: title="[^"]*")?/g, '').replace(/ class="([^"]*?) c l\d+"(?: title="[^"]*")?/g, ' class="$1"')
-const review = { author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode: 'Offline Review', reviewMode: 'Offline Review', remarks: '', fields: [], text: '' }
+const review = { author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode: '', reviewMode: '', remarks: '', fields: [], text: '' }
 const member = (name, hours, owner = false) => ({ name, hours, ...(owner ? { owner: true } : {}) })
 const features = [
   { id: 201, title: 'DP | Dose Planning | v1.2', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review, team: [member('Rita Gomez', 30, true), member('Ken Ito', 10)] },
@@ -61,7 +61,7 @@ test('PIR-158, PIR-159: the sections per person — people by name, Unassigned l
   const meeting = meetingOf()
   assert.deepEqual(personSections(meeting).map((section) => section.name), ['Ana Silva', 'Ken Ito', 'Lee Park', 'Rita Gomez', 'Unassigned'])
   const lee = personValues(meeting, personSections(meeting)[2])
-  assert.deepEqual(lee, { AssignedTo: 'Lee Park', GroupName: 'Lee Park', GroupShort: '', InThePI: '2', Created: '0', Closed: '0', CarriedForward: '0' })
+  assert.deepEqual(lee, { AssignedTo: 'Lee Park', GroupName: 'Lee Park', GroupShort: '', InThePI: '2', Created: '0', Closed: '0', CarriedForward: '0', ReviewedOffline: '' })
   const html = meetingSlides(meeting).filter((slide) => slide.kind === 'team').map((slide) => slide.title)
   const pptx = deckPlan(meeting).filter((entry) => entry.from === 'group').map((entry) => entry.values.AssignedTo)
   assert.deepEqual(html, ['Ana Silva', 'Ken Ito', 'Lee Park', 'Rita Gomez', 'Unassigned'])

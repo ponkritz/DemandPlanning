@@ -272,13 +272,13 @@ test('TC-PIR-17: My PI Review lists my Features of the current PI with my review
   const dialog = page.getByRole('dialog', { name: 'Review of Feature #205' })
   await dialog.getByRole('textbox', { name: /^Learnings/ }).fill('None')
   await dialog.getByRole('textbox', { name: /^Struggles/ }).fill('Parts late')
-  await dialog.getByRole('radio', { name: 'Offline Review' }).check()
+  await dialog.getByRole('radio', { name: 'Review Offline' }).check()
   await dialog.getByRole('button', { name: 'Post to Azure DevOps' }).click()
   await page.getByRole('dialog', { name: 'Post the review to Feature #205?' }).getByRole('button', { name: 'Post review to #205' }).click()
   await jobDone(page, 'Post review · #205', 'Posted to the Discussion of #205 and read back')
   await rowOf(page, '205').locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
   assert.equal(await cell(page, '205', 'Move to Next PI'), 'No · to PI 2026.5')
-  assert.equal(await cell(page, '205', 'Review mode'), 'Offline Review')
+  assert.equal(await cell(page, '205', 'Review mode'), 'Review Offline')
   assert.notEqual(await cell(page, '205', 'Date of my review'), '—')
   assert.match(await text(page.locator('.data-table-status')), /^1 of 2 reviewed$/)
   assert.deepEqual(state.posts.map((post) => post.id), [205])
@@ -306,7 +306,7 @@ test('TC-PIR-18: closing a Feature asks its review — Move pre-selected No, the
   await go.click()
   assert.match(await text(dialog.locator('.notice.error').first()), /Review meeting/)
   assert.deepEqual(state.log, [], 'nothing posted or closed before the advice is chosen')
-  await review.getByRole('radio', { name: 'Offline Review' }).check()
+  await review.getByRole('radio', { name: 'Review Offline' }).check()
   // The post fails: nothing is closed; Close without the review is offered.
   await go.click()
   await dialog.locator('.notice.error', { hasText: 'The review was not posted' }).waitFor()
@@ -317,7 +317,7 @@ test('TC-PIR-18: closing a Feature asks its review — Move pre-selected No, the
   await dialog.waitFor({ state: 'detached' })
   await page.locator('.content').getByText('Closed #205.').first().waitFor()
   assert.deepEqual(state.log, ['POST 205 failed', 'POST 205', 'PATCH 205 Closed'])
-  assert.equal(state.posts[0].body.text, buildReviewComment({ learnings: '', struggles: '', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' }))
+  assert.equal(state.posts[0].body.text, buildReviewComment({ learnings: '', struggles: '', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' }))
   assert.ok(state.posts[0].body.text.startsWith('<p>Feature Review for PI 2026.4</p>'), 'PIR-48: the Close pop-up’s review is headed too')
   await jobDone(page, 'Post review · #205', 'Posted to the Discussion of #205 before closing it')
   assert.deepEqual(errors, [])
@@ -429,7 +429,7 @@ const relativeTree = () => node('', [
   node('PI 2026.4', [node('PI 2026.4\\Sprint 1', [], span(dayFromToday(-100), dayFromToday(-50))), node('PI 2026.4\\Sprint 2', [], span(dayFromToday(-49), dayFromToday(30)))]),
   node('PI 2026.5', [], span(dayFromToday(31), dayFromToday(120))),
 ])
-const ritaReview = (id, offset, learnings, reviewedPi = 'PI 2026.4') => ({ id, text: buildReviewComment({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi }), createdBy: rita, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
+const ritaReview = (id, offset, learnings, reviewedPi = 'PI 2026.4') => ({ id, text: buildReviewComment({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi }), createdBy: rita, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 // An older review, posted before the heading existed: the same fields, no "Feature Review for PI …" heading.
 const oldReview = (id, offset, learnings) => ({ ...ritaReview(id, offset, learnings), text: ritaReview(id, offset, learnings).text.replace(/^<p>Feature Review for PI [^<]+<\/p>/, '') })
 const periodWorld = () => [
@@ -495,7 +495,7 @@ test('TC-PIR-51: an older review without the “Feature Review for PI …” hea
   const dialog = page.getByRole('dialog', { name: 'Review of Feature #302' })
   await dialog.getByRole('textbox', { name: /^Learnings/ }).fill('Audit early')
   await dialog.getByRole('textbox', { name: /^Struggles/ }).fill('None')
-  await dialog.getByRole('radio', { name: 'Offline Review' }).check()
+  await dialog.getByRole('radio', { name: 'Review Offline' }).check()
   await dialog.getByRole('button', { name: 'Post to Azure DevOps' }).click()
   await page.getByRole('dialog', { name: 'Post the review to Feature #302?' }).getByRole('button', { name: 'Post review to #302' }).click()
   await jobDone(page, 'Post review · #302', 'Posted to the Discussion of #302 and read back')
@@ -527,11 +527,11 @@ test('TC-PIR-28, TC-PIR-141: “No Learnings” and “No Struggles” — not t
   assert.deepEqual([await learnings.inputValue(), await struggles.inputValue(), await learnings.isDisabled(), await struggles.isDisabled()], ['None', '', true, false])
   await noStruggles.check()
   assert.deepEqual([await learnings.inputValue(), await struggles.inputValue(), await learnings.isDisabled(), await struggles.isDisabled()], ['None', 'None', true, true])
-  await dialog.getByRole('radio', { name: 'Offline Review' }).check()
+  await dialog.getByRole('radio', { name: 'Review Offline' }).check()
   // The Preview shows the bulleted list as it will look in Azure DevOps: the reviewed PI in the headings, "None" nested.
   const preview = dialog.locator('.pir-review-comment')
   assert.deepEqual(await preview.locator(':scope > ul > li').evaluateAll((items) => items.map((item) => [item.firstChild.textContent, [...item.querySelectorAll('li')].map((entry) => entry.textContent)])), [
-    ['Learnings of PI 2026.4:', ['None']], ['Struggles of PI 2026.4:', ['None']], ['Whether the feature needs to be shifted to PI 2026.5 : No', []], ['Advise to discuss the Feature during the Review meeting : Offline Review', []],
+    ['Learnings of PI 2026.4:', ['None']], ['Struggles of PI 2026.4:', ['None']], ['Whether the feature needs to be shifted to PI 2026.5 : No', []], ['Advise to discuss the Feature during the Review meeting : Review Offline', []],
   ])
   if (shots) { mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' }); await page.screenshot({ path: `${shots}/review-form-no-learnings-or-struggles-1440-light.png` }) }
   await noLearnings.uncheck()
@@ -554,7 +554,7 @@ test('TC-PIR-28, TC-PIR-141: “No Learnings” and “No Struggles” — not t
   await dialog.getByRole('button', { name: 'Post to Azure DevOps' }).click()
   await page.getByRole('dialog', { name: 'Post the review to Feature #205?' }).getByRole('button', { name: 'Post review to #205' }).click()
   await jobDone(page, 'Post review · #205', 'Posted to the Discussion of #205 and read back')
-  const expected = buildReviewComment({ learnings: 'None', struggles: 'None', move: 'No', moveReason: '1. two stories left\n2. docs pending', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' })
+  const expected = buildReviewComment({ learnings: 'None', struggles: 'None', move: 'No', moveReason: '1. two stories left\n2. docs pending', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' })
   assert.deepEqual(state.posts, [{ id: 205, body: { text: expected } }], 'the list HTML as built')
   assert.match(expected, /^<p>Feature Review for PI 2026\.4<\/p><ul><li>Learnings of PI 2026\.4:<ul><li>None<\/li><\/ul><\/li><li>Struggles of PI 2026\.4:<ul><li>None<\/li><\/ul><\/li><li>Whether the feature needs to be shifted to PI 2026\.5 : No<\/li>/)
   await rowOf(page, '205').locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
@@ -567,7 +567,7 @@ test('TC-PIR-28, TC-PIR-141: “No Learnings” and “No Struggles” — not t
 })
 
 // PIR-34: Rita's own review of Feature 205, written in PI 2026.4 (after PI Review starts).
-const ritaOwnReview = () => ({ id: 41, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: rita, createdDate: '2026-11-20T10:00:00Z' })
+const ritaOwnReview = () => ({ id: 41, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: rita, createdDate: '2026-11-20T10:00:00Z' })
 test('TC-PIR-35: Edit review… changes my own review in place — prefilled, saved as an update of the same comment, read back into the table; a failed edit offers Post as a new review instead; no Edit without my review', async () => {
   const { page, context, errors, state } = await open({ comments: { 205: [ritaOwnReview()] }, ...(shots ? { width: 1440, height: 900, scale: 2 } : {}) })
   await navigate(page, 'My PI Review')
@@ -584,7 +584,7 @@ test('TC-PIR-35: Edit review… changes my own review in place — prefilled, sa
   await dialog.waitFor()
   assert.match(await text(dialog.locator('.pir-review-note')), /^Editing your review comment of .+\.$/)
   assert.equal(await dialog.getByRole('textbox', { name: /^Learnings/ }).inputValue(), 'Calibrate first')
-  assert.equal(await dialog.getByRole('radio', { name: 'Offline Review' }).isChecked(), true)
+  assert.equal(await dialog.getByRole('radio', { name: 'Review Offline' }).isChecked(), true)
   await dialog.getByRole('textbox', { name: /^Learnings/ }).fill('Calibrate first\n- book the rig early')
   await dialog.getByRole('radio', { name: 'Discuss during Meeting' }).check()
   if (shots) { mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' }); await page.screenshot({ path: `${shots}/my-pi-review-edit-review-form-1440-light.png` }) }
@@ -770,7 +770,7 @@ test('TC-PIR-38: Write review for several Features — tick three (one with my r
   await applyTextToAll(page, list, 'Struggles', 'Parts late', 3, ['205'])
   assert.deepEqual(await resultsOf(list), ['Post', 'Replace', 'Post'])
   assert.deepEqual(await list.getByRole('combobox', { name: /^Move to next PI of #/ }).evaluateAll((boxes) => boxes.map((box) => box.value)), ['No', 'No', 'No'], 'No pre-selected, as the single form')
-  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Offline Review')
+  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Review Offline')
   await list.getByRole('button', { name: 'Apply Review meeting to all' }).click()
   await dialog.locator('.pir-review-preview', { hasText: 'Book the rig early' }).waitFor()
   if (bulkShots) await dialog.locator('.modal-scroll').evaluate((box) => { box.scrollTop = 0 })
@@ -783,12 +783,12 @@ test('TC-PIR-38: Write review for several Features — tick three (one with my r
   assert.equal(await page.locator('.bulk-bar').count(), 0, 'the selection is cleared')
   await jobDone(page, 'PI review for 3 Features', 'Posted 2 (#201, #206) · Replaced 1 (#205) · Failed 0.')
   // Two new comments and one replaced — the same HTML the single form posts; nothing else written.
-  const expected = buildReviewComment({ learnings: 'Book the rig early', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' })
+  const expected = buildReviewComment({ learnings: 'Book the rig early', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' })
   assert.deepEqual(state.posts.map((post) => post.id).sort(), [201, 206])
   assert.deepEqual(state.edits.map((entry) => [entry.id, entry.commentId]), [[205, 41]])
   for (const body of [...state.posts, ...state.edits].map((entry) => entry.body.text)) assert.equal(body, expected)
   for (const id of ['201', '205', '206']) await rowOf(page, id).locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
-  await until(async () => await cell(page, '205', 'Review mode') === 'Offline Review' && /^3 of 4 reviewed$/.test(await text(page.locator('.data-table-status'))), 'the table showing the new reviews')
+  await until(async () => await cell(page, '205', 'Review mode') === 'Review Offline' && /^3 of 4 reviewed$/.test(await text(page.locator('.data-table-status'))), 'the table showing the new reviews')
   if (bulkShots) {
     await page.locator('.jobs-button').click()
     await page.getByRole('dialog', { name: 'Background jobs' }).waitFor()
@@ -805,7 +805,7 @@ test('TC-PIR-38: Write review for several Features — tick three (one with my r
 // below the PI — and the Discussion changed in Azure DevOps after the page read it (my review written there on #209,
 // mine deleted on #208): the pop-up reads the ticked Features' Discussions again when it opens, so it replaces and
 // posts by what Azure DevOps holds then, and nothing fails.
-const bulkOwnReview = (id, reviewedPi, date) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi }), createdBy: rita, createdDate: date })
+const bulkOwnReview = (id, reviewedPi, date) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi }), createdBy: rita, createdDate: date })
 const postingOf = async (list) => (await resultsOf(list)).map((value) => value === 'Replace' ? 'replace' : value === 'Post' ? 'New comment' : value)
 async function bulkUpdate(page, ids, learnings, replacing, state) {
   for (const id of ids) await page.getByRole('checkbox', { name: `Select Feature ${id}`, exact: true }).check()
@@ -826,7 +826,7 @@ async function bulkUpdate(page, ids, learnings, replacing, state) {
   // One text for all (PIR-133: Apply to all…, asked first as rows have text), the advice applied to every row.
   await applyTextToAll(page, list, 'Learnings', learnings, ids.length, replacing.learnings)
   await applyTextToAll(page, list, 'Struggles', 'Parts late', ids.length, replacing.struggles)
-  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Offline Review')
+  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Review Offline')
   await list.getByRole('button', { name: 'Apply Review meeting to all' }).click()
   const posting = await postingOf(list)
   await dialog.getByRole('button', { name: `Post to ${ids.length} Features` }).click()
@@ -904,17 +904,17 @@ test('TC-PIR-84, TC-PIR-140: Update review for 5 — the per-Feature table prelo
   const moves = () => list.getByRole('combobox', { name: /^Move to next PI of #/ }).evaluateAll((boxes) => boxes.map((box) => box.value))
   const advice = () => list.getByRole('combobox', { name: /^Review meeting of #/ }).evaluateAll((boxes) => boxes.map((box) => box.value))
   assert.deepEqual(await moves(), ['No', 'No', 'No', 'No', 'No'])
-  assert.deepEqual(await advice(), ['Offline Review', 'Offline Review', '', 'Offline Review', ''], 'the advice of each review; none for the old format and the defaults')
+  assert.deepEqual(await advice(), ['Review Offline', 'Review Offline', '', 'Review Offline', ''], 'the advice of each review; none for the old format and the defaults')
   assert.deepEqual(await resultsOf(list), ['Unchanged', 'Unchanged', 'Post', 'Post', 'Post'])
   assert.match(await text(rowById(206).locator('td.pir-bulk-result')), /New \(old-format comment stays — use Convert… to replace it\)/)
   assert.match(await text(rowById(207).locator('td.pir-bulk-result')), /New comment \(Ben Okafor’s review stays\)/)
   // #209 has no review: its own paragraphs typed in its row.
   await list.getByRole('textbox', { name: 'Learnings of #209' }).fill('Book the rig early')
   await list.getByRole('textbox', { name: 'Struggles of #209' }).fill('Parts late')
-  // Apply to all: the advice of the row "All Features" in every row (#201 already Offline Review: still unchanged).
-  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Offline Review')
+  // Apply to all: the advice of the row "All Features" in every row (#201 already Review Offline: still unchanged).
+  await list.getByRole('combobox', { name: 'Review meeting for all' }).selectOption('Review Offline')
   await list.getByRole('button', { name: 'Apply Review meeting to all' }).click()
-  assert.deepEqual(await advice(), ids.map(() => 'Offline Review'))
+  assert.deepEqual(await advice(), ids.map(() => 'Review Offline'))
   // Per row: Move to next PI Yes, each with its own reason.
   for (const [id, reason] of [['205', 'Vendor parts in January'], ['206', 'Audit left'], ['207', 'Bench move in January']]) {
     await list.getByRole('combobox', { name: `Move to next PI of #${id}` }).selectOption('Yes')
@@ -955,7 +955,7 @@ test('TC-PIR-84, TC-PIR-140: Update review for 5 — the per-Feature table prelo
   await jobDone(page, 'PI review for 4 Features', 'Posted 2 (#206, #209) · Replaced 1 (#205) · Unchanged 1 (#201) not written · Failed 1 (#207). #207: Azure DevOps did not add the comment (503)')
   assert.ok(state.most <= 3, `at most 3 requests in flight (${state.most})`)
   // The bodies: each its own review — its own paragraphs, its own reason; nothing for #201.
-  const review = (values) => buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'Yes', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4', ...values })
+  const review = (values) => buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'Yes', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4', ...values })
   assert.deepEqual(state.edits.map((entry) => [entry.id, entry.commentId, entry.body.text]), [[205, 62, review({ moveReason: 'Vendor parts in January' })]])
   assert.deepEqual(state.posts.map((entry) => entry.id).sort(), [206, 209])
   assert.equal(state.posts.find((entry) => entry.id === 206).body.text, review({ learnings: 'calibrate the rig', struggles: 'parts late', moveReason: 'Audit left' }))
@@ -985,7 +985,7 @@ test('TC-PIR-84, TC-PIR-140: Update review for 5 — the per-Feature table prelo
 // Remarks applied to all at once (nobody has text: no question), Learnings applied to all after the question naming the
 // rows with text, No Struggles ticked on #206; posted: each Feature's own comment, None under each ticked heading.
 // Screenshots with E2E_SHOTS (bulk-table-*).
-const reviewOf = (id, values, date) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4', ...values }), createdBy: rita, createdDate: date })
+const reviewOf = (id, values, date) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'Parts late', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4', ...values }), createdBy: rita, createdDate: date })
 test('TC-PIR-145: Update review in one table — 1 ticked keeps the row actions, 2+ the Actions heading’s Update review for n…; every field per Feature preloaded (No Learnings / No Struggles from None), Apply to all…, posted per Feature', async () => {
   const items = [...world(), raw(206, 'Feature', 'Audit pack refresh', 'Project\\PI 2026.4', 100)]
   const comments = { 201: [reviewOf(61, { struggles: 'None' }, '2026-11-20T10:00:00Z')], 205: [reviewOf(62, { learnings: 'None', struggles: 'None', remarks: 'Rig booked' }, '2026-11-20T10:05:00Z')], 206: [] }
@@ -1044,7 +1044,7 @@ test('TC-PIR-145: Update review in one table — 1 ticked keeps the row actions,
   await page.getByRole('dialog', { name: 'Post the review to 3 Features?' }).getByRole('button', { name: 'Post review to 3 Features' }).click()
   await dialog.waitFor({ state: 'detached' })
   await jobDone(page, 'PI review for 3 Features', 'Posted 1 (#206) · Replaced 2 (#201, #205) · Failed 0.')
-  const review = (values) => buildReviewComment({ learnings: 'Book the rig early', struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Offline Review', remarks: 'Ask QA first', reviewedPi: 'PI 2026.4', ...values })
+  const review = (values) => buildReviewComment({ learnings: 'Book the rig early', struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2026.5', mode: 'Review Offline', remarks: 'Ask QA first', reviewedPi: 'PI 2026.4', ...values })
   assert.deepEqual(state.edits.map((entry) => [entry.id, entry.commentId, entry.body.text]).sort((x, y) => x[0] - y[0]), [[201, 61, review({})], [205, 62, review({})]])
   assert.deepEqual(state.posts.map((entry) => [entry.id, entry.body.text]), [[206, review({ mode: 'Discuss during Meeting' })]])
   // The selection is cleared: the row actions are back, no Update review for….

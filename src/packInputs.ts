@@ -5,7 +5,7 @@ import type { StreamMonth, Utilization } from './monthlyPack.ts'
 import { completedCount, defaultStreamReleases, supportedCount } from './releaseOverview.ts'
 import { windchillOptionsForView, windchillStreamExports } from './streams.ts'
 import { windchillSupported } from './windchillReleases.ts'
-import { capacityModel, type CapacitySettings } from './capacity.ts'
+import { capacityModel, profileOf, type CapacitySettings } from './capacity.ts'
 import { yearMonths } from './monthlyPack.ts'
 
 // The data the Monthly pack reads for a month, used by Pulse Check → Monthly pack so
@@ -39,7 +39,7 @@ export function rowsUtilization(rows: { month: string; person: string; actual: n
   const sum = (list: { actual: number; capacity: number }[]) => ratio(list.reduce((total, row) => total + row.actual, 0), list.reduce((total, row) => total + row.capacity, 0))
   const withTasks = rows.filter((row) => row.tasks > 0 && row.person !== 'Unassigned')
   const now = withTasks.filter((row) => row.month === month)
-  return { month: sum(now), ytd: sum(withTasks.filter((row) => months.has(row.month))), qeMonth: sum(now.filter((row) => settings.profiles?.[row.person]?.role === 'QE')) }
+  return { month: sum(now), ytd: sum(withTasks.filter((row) => months.has(row.month))), qeMonth: sum(now.filter((row) => profileOf(row.person, settings)?.role === 'QE')) }
 }
 
 export function packUtilization(items: AzureWorkItem[], month: string, settings: CapacitySettings): Utilization {
@@ -48,5 +48,5 @@ export function packUtilization(items: AzureWorkItem[], month: string, settings:
   const profile = defaultProfile(settings)
   const sum = (list: Parameters<typeof groupUtilization>[0]) => { const value = groupUtilization(list, profile, ratio).actual; return value == null ? null : Math.round(value * 10) / 10 }
   const now = people(month)
-  return { month: sum(now), ytd: sum(yearMonths(month).flatMap(people)), qeMonth: sum(now.filter((person) => settings.profiles?.[person.name]?.role === 'QE')) }
+  return { month: sum(now), ytd: sum(yearMonths(month).flatMap(people)), qeMonth: sum(now.filter((person) => profileOf(person.name, settings)?.role === 'QE')) }
 }

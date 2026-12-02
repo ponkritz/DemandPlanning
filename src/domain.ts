@@ -166,6 +166,8 @@ export interface AzureWorkItem {
   project: string
   title: string
   description?: string
+  // PIR-196: the Acceptance Criteria field (Microsoft.VSTS.Common.AcceptanceCriteria, rich text) when it holds text.
+  acceptanceCriteria?: string
   storyPoints?: number
   originalEstimate?: number
   completedWork?: number

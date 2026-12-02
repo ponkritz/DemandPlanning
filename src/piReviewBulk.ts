@@ -77,7 +77,7 @@ export function ownReviewIn(discussion: Discussion | undefined, reviewed: string
 // PIR-130 (product owner, 29 Nov 2026: "Add the learnings, Struggles, Additional Remarks also in the table format"; until
 // then asked once for all, PIR-82): every field per Feature — the paragraphs (Learnings, Struggles, Additional Remarks and
 // the paragraphs added in the form setup) as text cells, Move to next PI (with Moves to and Reason) and every choice
-// (the Review meeting advice "Discuss during Meeting / Offline Review" and the choices added in the form setup).
+// (the Review meeting advice (PIR-194: the values of the form setup, by default Review Offline … Discuss during Meeting) and the choices added in the form setup).
 export const rowTextFieldsOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.type === 'longtext')
 export const rowChoicesOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.id !== 'move' && field.type === 'dropdown')
 
@@ -147,7 +147,10 @@ export function rowProblems(form: ReviewForm, setup: PiFormSetup): string[] {
 // PIR-84: the comment a row would post equals my review there (as Azure DevOps holds it, read as plain text; spaces and
 // line breaks ignored) — then nothing is written to it.
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim()
-export const sameReviewText = (html: string, stored: string) => tidy(commentText(html)) === tidy(stored)
+// PIR-194: a review that answered "Offline Review" (the value until 30 Nov 2026) reads as "Review Offline", so a row left
+// as it was is still unchanged (not rewritten only for the new name of the value).
+const legacyAdvice = (text: string) => text.replace(/(\badvise to discuss the feature during the review meeting\s*:\s*)offline review(?![\p{L}\p{N}])/giu, '$1Review Offline')
+export const sameReviewText = (html: string, stored: string) => legacyAdvice(tidy(commentText(html))) === legacyAdvice(tidy(stored))
 
 // PIR-84: the preview of a row before saving — post: a new comment (no review of mine for the PI; with my old-format
 // comment it stays, oldFormatStays); replace: my review edited; unchanged: the comment equals my review (skipped);

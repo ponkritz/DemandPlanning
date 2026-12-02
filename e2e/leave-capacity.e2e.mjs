@@ -64,7 +64,7 @@ test('TC-CAP-35, TC-ACT-23: planned leave comes off the capacity at once and sta
   assert.equal(await text(capacityTile), `Capacity ${capacity}h ${contractual}h contractual − 40h leave · leave and holidays: actual if recorded, else planned`, 'the leave counts as planned: no Completed Work yet')
   const planned = tile(page, 'Planned hours')
   assert.equal(await text(planned), `Planned hours 48${Math.round(48 / capacity * 100)}% Original Estimate without leave and holidays · % of capacity`, 'work 40 h + training 8 h; the 40 h leave is not in Planned')
-  assert.match(await text(tile(page, 'Actual hours')), /^Actual hours — Completed Work without leave and holidays/, 'nothing recorded yet')
+  assert.equal(await text(tile(page, 'Actual hours')), 'Actual hours — Completed Work without leave and holidays · % of capacity', 'nothing recorded yet; one share, of the capacity (ACT-11), not of the plan')
   await shot(page, 'leave-capacity-1-time-writing')
   // My dashboard: the same Planned and Capacity; ⓘ of My hours names what was taken off.
   await navigate(page, 'My dashboard')

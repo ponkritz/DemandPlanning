@@ -7,7 +7,7 @@ import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src
 
 // PIR-104…PIR-107 (TC-PIR-109…TC-PIR-111, TC-PIR-113): the title page, the footer, and the slides rearranged and hidden.
 // Synthetic data only: a quality organisation "Example Quality Org", Features of two synthetic Epics.
-const review = (move, mode = 'Offline Review') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
+const review = (move, mode = '') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
 const features = [
   { id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review: review('No', 'Discuss during Meeting') },
   { id: 202, title: 'Fixture library', epic: 'Tools', epicId: 100, assignedTo: 'Ken Ito', state: 'Active', status: 'reviewed', review: review('Yes') },

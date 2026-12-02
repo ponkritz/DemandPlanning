@@ -44,7 +44,7 @@ Saved source records use the existing app store: local browser/device storage; s
 
 ## Mapping still to confirm with live evidence
 
-This initial connector reads Azure Boards work items, not Azure Pipelines deployments. An Epic is not assumed to be a release. It stores work-item types and states verbatim and preserves standard Target Date, Closed Date, iteration and parent fields when supplied. It does not infer closure from Changed Date or assign missing dates.
+This initial connector reads Azure Boards work items, not Azure Pipelines deployments. An Epic is not assumed to be a release. It stores work-item types and states verbatim and preserves standard Target Date, Closed Date, iteration and parent fields when supplied. It does not infer closure from Changed Date or assign missing dates. It keeps the Description and, when it holds text, the Acceptance Criteria field (`Microsoft.VSTS.Common.AcceptanceCriteria`, PIR-196) of each Feature from the same batch read (no extra request); the PI Review Meeting uses them as plain text for {FeatureDescription} and {DefinitionOfDone}.
 
 Custom release types, milestone fields, cross-team descendants and historical state revisions require project-specific mapping. Per-release feature/bug totals and historical YoY trends are not claimed by this initial source preview. The existing manual release dashboard stays separate until that mapping is confirmed.
 

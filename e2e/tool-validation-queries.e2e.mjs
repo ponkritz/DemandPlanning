@@ -196,7 +196,7 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   await panelTitled(page, 'Tool Validations queries').getByText(/Changed Date is the last update/).waitFor({ state: 'detached' })
   // Saved in the shared settings, with the planning data in the data repository, for everyone (Save on the bar).
   await page.locator('.connection-panel', { hasText: 'STEP 2' }).locator('.git-bar-dirty').getByRole('button', { name: /^Save to/ }).click()
-  const saved = await until(() => { const data = gh.read('planning-data.json'); return data && JSON.parse(data).releaseSourceSettings?.toolValidations?.completionField ? JSON.parse(data) : null }, 'the completion field saved to the data repository')
+  const saved = await until(() => { const data = gh.read('setup/release-sources.json'); return data && JSON.parse(data).releaseSourceSettings?.toolValidations?.completionField ? JSON.parse(data) : null }, 'the completion field saved to the data repository')
   assert.deepEqual(saved.releaseSourceSettings.toolValidations, { completionField: 'Custom.ValidationCompleted', documentsQuery: 'Tool Validations Signed documents' }, 'the completion field and the Validation Documents query confirmed at Add query (TVL-33)')
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
@@ -401,7 +401,7 @@ test('TC-TVL-30: Stream mapping Add query asks the category — Tool List or Val
   await shot(page, 'tool-validations-queries-roles', panel)
   // Saved in the shared settings, with the planning data in the data repository (Save on the bar), as TC-TVL-18 does.
   await mapping.locator('.git-bar-dirty').getByRole('button', { name: /^Save to/ }).click()
-  const settings = await until(() => { const data = gh.read('planning-data.json'); const value = data && JSON.parse(data).releaseSourceSettings?.toolValidations; return value?.documentsQuery === 'Tool Validations Signed documents' ? value : null }, 'the confirmed category saved to the data repository')
+  const settings = await until(() => { const data = gh.read('setup/release-sources.json'); const value = data && JSON.parse(data).releaseSourceSettings?.toolValidations; return value?.documentsQuery === 'Tool Validations Signed documents' ? value : null }, 'the confirmed category saved to the data repository')
   assert.deepEqual(settings, { documentsQuery: 'Tool Validations Signed documents' })
   assert.deepEqual(errors, [])
   await context.close()

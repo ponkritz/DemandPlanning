@@ -11,7 +11,7 @@ import { resolveSettings, sectionAllowed, sectionsFor, settingsLabel, settingsPa
 import { searchSettings } from '../src/adminOverview.ts'
 
 // PI Review form setup (PIR-19…PIR-24, CON-114). Synthetic data only.
-const form = { learnings: 'Book the rig early', struggles: 'Vendor late', move: 'Yes', moveReason: 'two stories left', movePi: 'PI 26.5', mode: 'Offline Review', remarks: 'Thanks team' }
+const form = { learnings: 'Book the rig early', struggles: 'Vendor late', move: 'Yes', moveReason: 'two stories left', movePi: 'PI 26.5', mode: 'Review Offline', remarks: 'Thanks team' }
 // A setup the Scrum Master changed: Learnings relabelled with its own heading, Struggles removed, two fields added (a
 // paragraph and a Dropdown with a default), Move to next PI defaulting to Yes and moved last.
 function changed() {
@@ -29,7 +29,7 @@ function changed() {
 test('PIR-19: without a setup the built-in form gives exactly the comment of PIR-14, and every split is the same (TC-PIR-19)', () => {
   const builtIn = builtInFormSetup()
   assert.equal(buildReviewComment(form, builtIn), buildReviewComment(form))
-  assert.equal(buildReviewComment(form), `<ul><li>Learnings:<ul><li>Book the rig early</li></ul></li><li>Struggles:<ul><li>Vendor late</li></ul></li><li>Whether the feature needs to be shifted to PI 26.5 : Yes<ul><li>two stories left</li></ul></li><li>Advise to discuss the Feature during the Review meeting : Offline Review</li><li>Additional Remarks:<ul><li>Thanks team</li></ul></li></ul><p>${reviewFooter}</p>`)
+  assert.equal(buildReviewComment(form), `<ul><li>Learnings:<ul><li>Book the rig early</li></ul></li><li>Struggles:<ul><li>Vendor late</li></ul></li><li>Whether the feature needs to be shifted to PI 26.5 : Yes<ul><li>two stories left</li></ul></li><li>Advise to discuss the Feature during the Review meeting : Review Offline</li><li>Additional Remarks:<ul><li>Thanks team</li></ul></li></ul><p>${reviewFooter}</p>`)
   // PIR-28: the built-in Learnings and Struggles headings name the reviewed PI.
   assert.deepEqual(builtIn.fields.slice(0, 2).map((field) => field.heading), ['Learnings of {REVIEWED PI}', 'Struggles of {REVIEWED PI}'])
   assert.match(buildReviewComment({ ...form, reviewedPi: 'PI 26.4' }), /^<p>Feature Review for PI 26\.4<\/p><ul><li>Learnings of PI 26\.4:<ul><li>Book the rig early<\/li><\/ul><\/li><li>Struggles of PI 26\.4:/)
@@ -70,10 +70,10 @@ test('PIR-19, PIR-20: the configured form — order, headings, an added paragrap
 test('PIR-20: the form checks follow the setup — a required added field, a Dropdown answer, a removed field; the prefill takes the added fields (TC-PIR-20)', () => {
   const setup = changed()
   const start = { ...emptyReviewForm('PI 26.5', setup), reviewedPi: 'PI 26.4' }
-  const problems = reviewFormProblems({ ...start, learnings: 'x', mode: 'Offline Review' }, { setup })
+  const problems = reviewFormProblems({ ...start, learnings: 'x', mode: 'Review Offline' }, { setup })
   assert.deepEqual(problems, ['Enter the Customer impact (write “None” when there are none).'])
-  assert.deepEqual(reviewFormProblems({ ...start, learnings: 'x', mode: 'Offline Review' }, { setup, optionalTexts: true }), [], 'the Close pop-up: every paragraph optional')
-  assert.match(reviewFormProblems({ ...start, learnings: 'x', mode: 'Offline Review', extra: { 'f-1': 'y', 'f-2': 'Maybe' } }, { setup }).join(' '), /Choose Confidence: High or Medium or Low/)
+  assert.deepEqual(reviewFormProblems({ ...start, learnings: 'x', mode: 'Review Offline' }, { setup, optionalTexts: true }), [], 'the Close pop-up: every paragraph optional')
+  assert.match(reviewFormProblems({ ...start, learnings: 'x', mode: 'Review Offline', extra: { 'f-1': 'y', 'f-2': 'Maybe' } }, { setup }).join(' '), /Choose Confidence: High or Medium or Low/)
   // Struggles was removed: not asked, not written.
   assert.ok(!buildReviewComment({ ...start, struggles: 'not shown' }, setup).includes('Struggles'))
   const prefilled = reviewFormFrom(reviewSplit('Lessons of this PI : a\nCustomer impact : b\nConfidence in the plan : low\nWhether the feature needs to be shifted to PI 26.5 : No', setup), 'PI 26.5', setup)
@@ -106,7 +106,7 @@ test('PIR-21, PIR-22: the setup checks — empty and duplicate headings, a headi
   assert.equal(problems((fields) => { fields[0].heading = 'Lessons of {REVIEWED PI}' }), '')
   // The fields go through the shared editor's drafts and back unchanged.
   const setup = changed()
-  assert.deepEqual(fieldsOf(fieldDrafts(setup.fields), Object.fromEntries(setup.fields.map((field) => [field.id, { heading: field.heading, defaultValue: field.defaultValue }]))), setup.fields)
+  assert.deepEqual(fieldsOf(fieldDrafts(setup.fields), Object.fromEntries(setup.fields.map((field) => [field.id, { heading: field.heading, defaultValue: field.defaultValue }])), setup.fields.find((field) => field.id === 'review')?.shows), setup.fields)
 })
 
 test('PIR-19: the strict reader refuses a file that is not a usable setup; the merge keeps both saves (TC-PIR-22)', () => {
@@ -165,7 +165,7 @@ test('PIR-28: {REVIEWED PI} in the headings — written with the reviewed PI (or
   const setup = changed()
   setup.fields[1].heading = 'Customer impact in {REVIEWED PI}'
   assert.deepEqual(formSetupProblems(setup), [])
-  const filled = { ...emptyReviewForm('PI 26.5', setup), learnings: 'a', mode: 'Offline Review', extra: { 'f-1': 'b', 'f-2': 'High' }, reviewedPi: 'PI 2026.4' }
+  const filled = { ...emptyReviewForm('PI 26.5', setup), learnings: 'a', mode: 'Review Offline', extra: { 'f-1': 'b', 'f-2': 'High' }, reviewedPi: 'PI 2026.4' }
   const html = buildReviewComment(filled, setup)
   assert.match(html, /<li>Customer impact in PI 2026\.4:<ul><li>b<\/li>/)
   const back = readBackReview(html, setup)
@@ -175,7 +175,7 @@ test('PIR-28: {REVIEWED PI} in the headings — written with the reviewed PI (or
   const none = buildReviewComment({ ...filled, reviewedPi: '' }, setup)
   assert.match(none, /<li>Customer impact:<ul>/)
   assert.equal(readBackReview(none, setup).extra['f-1'], 'b')
-  assert.match(buildReviewComment({ ...emptyReviewForm('PI 26.5'), learnings: 'x', mode: 'Offline Review' }), /<li>Learnings:<ul><li>x/)
+  assert.match(buildReviewComment({ ...emptyReviewForm('PI 26.5'), learnings: 'x', mode: 'Review Offline' }), /<li>Learnings:<ul><li>x/)
   // A file saved before {REVIEWED PI} keeps its headings as saved (nothing is rewritten).
   const old = builtInFormSetup(); old.fields[0].heading = 'Learnings'; old.fields[1].heading = 'Struggles'
   const read = parsePiFormSetup(serializePiFormSetup(old))
