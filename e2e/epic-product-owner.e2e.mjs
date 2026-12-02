@@ -153,7 +153,7 @@ test('TC-PIR-68: the Tool Owner sets an Epic’s Product Owner; PI Review filter
   await dialog.waitFor()
   await dialog.getByRole('textbox', { name: /^Learnings/ }).fill('Order the fixtures early')
   await dialog.getByRole('textbox', { name: /^Struggles/ }).fill('Supplier delay')
-  await dialog.getByRole('radio', { name: 'Offline Review' }).check()
+  await dialog.getByRole('radio', { name: 'Review Offline' }).check()
   await dialog.getByRole('button', { name: 'Post to Azure DevOps' }).click()
   await po.page.getByRole('dialog', { name: 'Post the review to Feature #202?' }).getByRole('button', { name: 'Post review to #202' }).click()
   await dialog.waitFor({ state: 'detached' })

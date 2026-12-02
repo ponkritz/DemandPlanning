@@ -215,15 +215,57 @@ export function latestComment(comments: WorkItemComment[]): WorkItemComment | un
 // given twice (or two synonyms of one) has its texts joined. No heading: an empty result (see reviewSplit for the
 // keyword fallback, PIR-11).
 export type MoveValue = 'Yes' | 'No' | 'Partly'
-// PIR-15: the advice whether to discuss the Feature during the Review meeting, normalized.
-export const reviewModes = ['Discuss during Meeting', 'Offline Review'] as const
+// PIR-15: the advice whether to discuss the Feature during the Review meeting, normalized. PIR-194 (product owner, 30 Nov
+// 2026): the four default values — Review Offline (until then "Offline Review", still read as it), Discuss Learnings in
+// Review Meeting, Discuss Struggles in Review Meeting and Discuss during Meeting (both; kept as it was, since reviews
+// already use it).
+export const reviewModes = ['Review Offline', 'Discuss Learnings in Review Meeting', 'Discuss Struggles in Review Meeting', 'Discuss during Meeting'] as const
 export type ReviewMode = typeof reviewModes[number]
+// PIR-194: what a value of the advice means for the PI Review Meeting — the Feature slide shows the Learnings and the
+// Struggles ('both'), only the Learnings, only the Struggles, or there is no Feature slide ('none': reviewed offline).
+export type ReviewShow = 'both' | 'learnings' | 'struggles' | 'none'
+export const reviewShows: readonly ReviewShow[] = ['both', 'learnings', 'struggles', 'none']
+export const isReviewShow = (value: unknown): value is ReviewShow => typeof value === 'string' && (reviewShows as readonly string[]).includes(value)
+export const modeShow: Record<ReviewMode, ReviewShow> = { 'Review Offline': 'none', 'Discuss Learnings in Review Meeting': 'learnings', 'Discuss Struggles in Review Meeting': 'struggles', 'Discuss during Meeting': 'both' }
+// PIR-194: a value of the advice as the form setup gives it — its meaning set in the setup (`shows`, by the value; letter
+// case and spaces ignored), else read from its words (reviewModeOf); undefined when neither says (not given, or a text
+// that names none: the Feature keeps its slide with both parts and is not counted as discussed).
+const optionKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
+export interface ReviewOptionField { options: readonly string[]; shows?: Readonly<Record<string, ReviewShow>> }
+export function configuredOption(field: ReviewOptionField | undefined, written: string | undefined): string | undefined {
+  const key = optionKey(written ?? '')
+  return key ? field?.options.find((option) => optionKey(option) === key) : undefined
+}
+export function showOfValue(field: ReviewOptionField | undefined, written: string | undefined): ReviewShow | undefined {
+  const option = configuredOption(field, written)
+  const set = option ? field?.shows?.[option] : undefined
+  if (set) return set
+  const mode = reviewModeOf(written)
+  return mode ? modeShow[mode] : undefined
+}
 // PIR-11: where the columns come from — the headings, the keywords (suggested) or nothing.
 export type SplitFrom = 'Headings' | 'Keywords' | 'None'
+// PIR-194: what a review's advice means for its Feature slide in the meeting — set when the meeting is built (the form
+// setup's meaning), else read from the advice's words; undefined: not given (the slide shows both parts; counted
+// neither as discussed nor as offline).
+export interface ShownReview { show?: ReviewShow; reviewMode?: string; mode?: string }
+export function showOf(review: ShownReview | undefined): ReviewShow | undefined {
+  if (!review) return undefined
+  if (review.show) return review.show
+  const mode = reviewModeOf(review.reviewMode ?? review.mode)
+  return mode ? modeShow[mode] : undefined
+}
+// PIR-194: a review that puts its Feature into the meeting (Learnings, Struggles or both) / one reviewed offline.
+export const discussed = (review: ShownReview | undefined) => { const show = showOf(review); return show === 'both' || show === 'learnings' || show === 'struggles' }
+export const offline = (review: ShownReview | undefined) => showOf(review) === 'none'
+// PIR-194: the parts the Feature slide shows (both when the advice is not given).
+export const showsLearnings = (review: ShownReview | undefined) => { const show = showOf(review); return show !== 'none' && show !== 'struggles' }
+export const showsStruggles = (review: ShownReview | undefined) => { const show = showOf(review); return show !== 'none' && show !== 'learnings' }
 // PIR-15: review (the Review meeting advice as written) with reviewMode (normalized), remarks (Additional Remarks).
+// PIR-194: reviewShow — what the advice means for the meeting (showOfValue).
 // PIR-20: extra — the texts of the fields added in the PI Review form setup (by field id), read by their configured headings.
 // PIR-28: reviewedPi — the reviewed PI a heading names ("Learnings of PI 26.4:"), as "PI 26.4".
-export interface ReviewSplit { struggles?: string; learnings?: string; move?: string; moveValue?: MoveValue; moveRest?: string; movePi?: string; review?: string; reviewMode?: ReviewMode; remarks?: string; extra?: Record<string, string>; reviewedPi?: string; from?: SplitFrom }
+export interface ReviewSplit { struggles?: string; learnings?: string; move?: string; moveValue?: MoveValue; moveRest?: string; movePi?: string; review?: string; reviewMode?: ReviewMode; reviewShow?: ReviewShow; remarks?: string; extra?: Record<string, string>; reviewedPi?: string; from?: SplitFrom }
 export type BuiltInSection = 'struggles' | 'learnings' | 'move' | 'review' | 'remarks'
 const builtInSections: readonly string[] = ['struggles', 'learnings', 'move', 'review', 'remarks']
 // A section is a built-in one or the id of a field added in the form setup (PIR-20).
@@ -335,11 +377,18 @@ const tidy = (text: string) => text.split(/\r?\n/).map((line) => line.trim().rep
 const moveStart = /^(yes|y|no|n|partly|partially|partial)(?=$|[\s.,;:!)—–-])[\s.,;:!)—–-]*/i
 const moveValueOf = (word: string): MoveValue => word.toLowerCase().startsWith('y') ? 'Yes' : word.toLowerCase().startsWith('p') ? 'Partly' : 'No'
 // PIR-15: the Review meeting advice normalized — "Discuss during Meeting" (also "discuss …", "in the meeting", "meeting",
-// "yes") or "Offline Review" (also "offline …", "no"); otherwise none (shown as written).
+// "yes") or "Review Offline" (also "offline …", "review offline", "reviewed offline", "no"; PIR-194: until then "Offline
+// Review"); otherwise none (shown as written). PIR-194: "Discuss Learnings …" naming only the Learnings is "Discuss
+// Learnings in Review Meeting", "Discuss Struggles …" naming only the Struggles "Discuss Struggles in Review Meeting".
 export function reviewModeOf(text: string | undefined): ReviewMode | undefined {
   const value = (text ?? '').trim().toLowerCase()
+  if (/^(?:offline|no|review(?:ed)?\s+offline)(?![\p{L}\p{N}])/u.test(value)) return 'Review Offline'
+  if (/^discuss(?![\p{L}\p{N}])/u.test(value)) {
+    const learnings = /(?<![\p{L}])learnings?(?![\p{L}])/u.test(value), struggles = /(?<![\p{L}])struggles?(?![\p{L}])/u.test(value)
+    if (learnings && !struggles) return 'Discuss Learnings in Review Meeting'
+    if (struggles && !learnings) return 'Discuss Struggles in Review Meeting'
+  }
   if (/^(?:discuss|(?:in|during)\s+(?:the\s+)?(?:review\s+)?meeting|meeting|yes)(?![\p{L}\p{N}])/u.test(value)) return 'Discuss during Meeting'
-  if (/^(?:offline|no)(?![\p{L}\p{N}])/u.test(value)) return 'Offline Review'
   return undefined
 }
 // PIR-14: the footer line of a review posted from this app ("— posted from Demand Planning (PI Review)"); dropped before
@@ -388,8 +437,12 @@ function byHeadings(text: string, setup?: PiFormSetup): { split: ReviewSplit; fo
     const match = moveStart.exec(split.move)
     if (match) { split.moveValue = moveValueOf(match[1]); split.moveRest = split.move.slice(match[0].length).trim() }
   }
-  const mode = reviewModeOf(split.review)
-  if (mode) split.reviewMode = mode
+  // PIR-194: a value of the setup whose meaning differs from what its words say keeps its own text (a team's "Discuss with
+  // the PO" set to Review Offline is not shown as "Discuss during Meeting").
+  const field = setup?.fields.find((entry) => entry.id === 'review')
+  const mode = reviewModeOf(split.review), show = showOfValue(field, split.review)
+  if (mode && (!show || modeShow[mode] === show)) split.reviewMode = mode
+  if (show) split.reviewShow = show
   if (heading) split.reviewedPi = heading.pi
   return { split, found: headings.length > 0 }
 }

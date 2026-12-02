@@ -6,6 +6,7 @@ import { Drawer, Info, Modal, Notice, Panel, Pill, WriteBlocked } from './ui'
 import { MultiSelect } from './MultiSelect'
 import { ViewActions } from './ViewActions'
 import { GitSyncBar } from './GitStorage'
+import { SamePersonDialog, type SamePersonTarget } from './SamePersonDialog'
 import { recordJob } from '../backgroundJobs'
 import { useUnsavedEdit } from '../pageEdits'
 import { formatDate } from '../format'
@@ -28,6 +29,8 @@ export interface PeopleSaves {
   // One save of access.json: each person with an email gets exactly these roles. Throws when not saved.
   roles: (people: { name: string; email?: string }[], chosen: Role[]) => Promise<{ changed: string[]; skipped: string[]; path: string }>
   defaultJoined: (value: string) => void
+  // CAP-70: "Same person as…" — moves the profile saved under from to the Azure DevOps name to; returns the History text.
+  link?: (from: string, to: string) => string
 }
 
 export interface PeoplePanelProps {
@@ -43,6 +46,8 @@ export interface PeoplePanelProps {
   readTeam?: { disabled: boolean; onClick: () => void }
   git: GitStorage
   saves: PeopleSaves
+  // CAP-70: the Azure DevOps names counted from the default (no Time tracking started of their own), offered by Same person as….
+  linkTargets?: SamePersonTarget[]
 }
 
 const regionOptions: [string, string][] = [['', 'Not set'], ...regions.map((region): [string, string] => [region, region])]
@@ -51,7 +56,7 @@ const accessOptions: [string, string][] = accessRoles.map((role) => [role, role]
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 const failureText = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
 
-export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoinedOn, accessReason, accessOnly, source, teamError, readTeam, git, saves }: PeoplePanelProps) {
+export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoinedOn, accessReason, accessOnly, source, teamError, readTeam, git, saves, linkTargets = [] }: PeoplePanelProps) {
   const today = utcToday()
   // UI-23: the filters remembered per person (personal views), else the view for everyone, else the built-in start.
   const { views } = useViewsForEveryone()
@@ -95,6 +100,13 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
     saves.profiles(who, patch, `${who.length === 1 ? who[0] : `${who.length} people (${who.join(', ')})`}: ${patchText(patch)}`)
     recordJob('people-profile', label, { text: `${who.length === 1 ? who[0] : plural(who.length, 'person', 'people')}: ${patchText(patch)}. Saved with the planning data; Save to Git (the bar above the list) shares it with everyone.` })
   }
+  const linkPerson = saves.link && ((from: string, to: string) => {
+    try {
+      const detail = saves.link!(from, to)
+      recordJob('people-profile', `Same person · ${to}`, { text: `${detail} Saved with the planning data; Save to Git (the bar above the list) shares it with everyone.` })
+      setOpen(null)
+    } catch (failure) { recordJob('people-profile', `Same person · ${to}`, { text: `Not linked: ${failureText(failure)}`, failed: true }) }
+  })
   const saveRoles = async (people: { name: string; email?: string }[], chosen: Role[], label: string) => {
     try {
       const result = await saves.roles(people, chosen)
@@ -139,7 +151,8 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
     {open && current && <PersonDrawer key={current.name} entry={current} position={{ at: open.order.indexOf(current.name), of: open.order.length }} onStep={step} onClose={() => setOpen(null)}
       names={names} outside={outside} defaultRole={defaultRole} defaultJoinedOn={defaultJoinedOn} accessReason={accessReason} status={status(current)}
       onSaveProfile={(patch) => saveProfile([current.name], patch, `Save ${current.name}`)}
-      onSaveRoles={(chosen) => saveRoles([{ name: current.name, email: current.email }], chosen, `Access · ${current.name}`)} />}
+      onSaveRoles={(chosen) => saveRoles([{ name: current.name, email: current.email }], chosen, `Access · ${current.name}`)}
+      samePerson={linkPerson && current.status === 'not-in-azure' ? { targets: linkTargets.filter((target) => target.name !== current.name), onLink: (to) => linkPerson(current.name, to) } : undefined} />}
     {bulk && <BulkDialog kind={bulk} people={picked} defaultText={defaultText} onClose={() => setBulk(null)}
       onProfiles={(patch, label) => saveProfile(picked.map((entry) => entry.name), patch, label)}
       onRoles={(chosen, label) => saveRoles(picked, chosen, label)} />}
@@ -152,7 +165,8 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
 // profile with the planning data, the app access roles to access.json — and a failed save keeps the edit with Retry.
 // Mark as left…, Not part of the team and Restore change the person at once (Mark as left… and Not part of the team
 // after a pop-up that can also remove their app access). Unsaved edits ask before the drawer closes or moves on.
-function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaultRole, defaultJoinedOn, accessReason, status, onSaveProfile, onSaveRoles }: { entry: PersonEntry; position: { at: number; of: number }; onStep: (by: number) => void; onClose: () => void; names: string[]; outside: string[]; defaultRole: Role | null; defaultJoinedOn?: string; accessReason: string; status: string; onSaveProfile: (patch: Partial<ResourceProfile>) => void; onSaveRoles: (chosen: Role[]) => Promise<void> }) {
+function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaultRole, defaultJoinedOn, accessReason, status, onSaveProfile, onSaveRoles, samePerson }: { entry: PersonEntry; position: { at: number; of: number }; onStep: (by: number) => void; onClose: () => void; names: string[]; outside: string[]; defaultRole: Role | null; defaultJoinedOn?: string; accessReason: string; status: string; onSaveProfile: (patch: Partial<ResourceProfile>) => void; onSaveRoles: (chosen: Role[]) => Promise<void>; samePerson?: { targets: SamePersonTarget[]; onLink: (to: string) => void } }) {
+  const [linking, setLinking] = useState(false)
   const [form, setForm] = useState<PersonForm | null>(null)
   const [other, setOther] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -197,6 +211,7 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
         {entry.status === 'active' && <button type="button" className="text-button danger-text" onClick={() => setRemoving('left')}>Mark as left…</button>}
         {entry.status !== 'not-team' && <button type="button" className="text-button danger-text" onClick={() => setRemoving('not-team')}>Not part of the team</button>}
         {(entry.profile.removed || entry.profile.leftOn) && <button type="button" className="text-button" title={entry.profile.removed ? 'Back in the team: counted again' : 'Clears Left on: counted again after that day'} onClick={restore}>Restore</button>}
+        {samePerson && <button type="button" className="ghost" title="This name is not in Azure DevOps: move its profile to the person's Azure DevOps name" onClick={() => setLinking(true)}>Same person as…</button>}
       </span>
       <button type="button" className="primary" onClick={startEdit}>Edit</button>
     </div>
@@ -253,6 +268,7 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
         <div className="modal-actions"><button type="button" className="ghost" onClick={() => setAsking(null)}>Keep editing</button><button className="danger-button">Discard changes</button></div>
       </form>
     </Modal>}
+    {linking && samePerson && <SamePersonDialog eyebrow="PEOPLE & ROLES · SAME PERSON" from={entry.name} profile={entry.profile} targets={samePerson.targets} blocked="" onClose={() => setLinking(false)} onLink={(to) => { setLinking(false); samePerson.onLink(to) }} />}
     {removing && <RemoveDialog kind={removing} entry={entry} accessReason={accessReason} onClose={() => setRemoving(null)} onConfirm={async (leftOn, revoke) => {
       onSaveProfile(removing === 'left' ? { leftOn } : { removed: true })
       setRemoving(null)

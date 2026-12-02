@@ -22,9 +22,9 @@ const rows = [
 const review = (mode) => `Feature Review for PI 26.4\nLearnings of PI 26.4:\n- book the rig early\nStruggles of PI 26.4:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : No\nAdvise to discuss the Feature during the Review meeting: ${mode}`
 const done = (text) => ({ state: 'done', comments: [{ id: 1, date: '2026-10-02T09:00:00Z', text, author: 'Rita Gomez' }], capped: false, readAt: '2026-11-26T10:00:00Z' })
 const discussions = {
-  'example/project/201': done(review('Discuss during Meeting')), 'example/project/202': done(review('Offline Review')),
-  'example/project/203': done(review('Offline Review')), 'example/project/204': done(review('Discuss during Meeting')),
-  'example/project/205': done('Not a review'), 'example/project/206': done(review('Offline Review')),
+  'example/project/201': done(review('Discuss during Meeting')), 'example/project/202': done(review('')),
+  'example/project/203': done(review('')), 'example/project/204': done(review('Discuss during Meeting')),
+  'example/project/205': done('Not a review'), 'example/project/206': done(review('')),
 }
 const start = '2026-09-21'
 const features = meetingFeatures(rows, (key) => discussions[key], builtInFormSetup(), start, 'PI 26.4')

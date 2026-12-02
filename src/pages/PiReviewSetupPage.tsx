@@ -20,7 +20,7 @@ export function PiReviewSetupSection({ store, block, by, items, onOpenGroups, te
     <ReviewStartPanel store={store} block={block} by={by} />
     <PiFormSetupPanel store={store} block={block} by={by} />
     <PiMeetingSettingsPanel store={store} block={block} by={by} items={items} onOpenGroups={onOpenGroups} />
-    <PiDeckTemplatePanel git={template} block={block} accent={(store.setup.meeting ?? defaultMeetingSettings()).accent} />
+    <PiDeckTemplatePanel git={template} block={block} accent={(store.setup.meeting ?? defaultMeetingSettings()).accent} fields={store.setup.fields} />
   </>
 }
 

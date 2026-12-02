@@ -4,8 +4,8 @@ import { formatDate, formatDateTime } from '../format'
 import { reviewStartOf } from '../piReviewStart'
 import { emptyReviewForm, formSetupProblems, reviewBlocks, withFieldValue, type ReviewForm } from '../piReviewPost'
 import { ReviewPreview } from '../pages/PiReviewForm'
-import { headingText, piPlaceholder, reviewHeadingOf, reviewedPiPlaceholder } from '../piReview'
-import { defaultReviewStart, isReviewStartDay, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, piFieldTypes, piFormFile, setupChanges, setupGearLabel, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
+import { headingText, isReviewShow, piPlaceholder, reviewHeadingOf, reviewedPiPlaceholder, reviewShows, showOfValue, type ReviewShow } from '../piReview'
+import { defaultReviewStart, isReviewStartDay, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, optionShows, piFieldTypes, piFormFile, rekeyShows, reviewShowLabels, setupChanges, setupGearLabel, showProblems, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
 import { typeLabel, type ColumnDraft } from '../onDemand'
 import { ColumnListEditor } from './ColumnListEditor'
 import type { PiFormStore } from '../usePiFormSetup'
@@ -18,6 +18,16 @@ import { useReviewViewer } from '../piReviewWriter'
 // without Git, while the file is read or when it could not be used (PIR-31).
 // Save to Git runs the checks (headings, limits, the read-back of a review written with the form) first.
 const yesNo = (value: boolean) => value ? 'Yes' : 'No'
+// PIR-194: the options of a choice as the summary shows them — the Review meeting advice with what each value shows in
+// the PI Review Meeting ("Review Offline (No Feature slide …)").
+function optionsText(field: PiFormField) {
+  if (field.id !== 'review') return field.options.join(' · ')
+  const shows = optionShows(field)
+  return field.options.map((option) => `${option} (${shows[option] ? reviewShowLabels[shows[option]] : 'meaning not set: Learnings and Struggles, not counted'})`).join(' · ')
+}
+// PIR-194: the meanings the editor starts from — set or read from the words, per value of the Review meeting advice.
+const showsOf = (fields: PiFormField[]): Record<string, ReviewShow> => { const field = fields.find((entry) => entry.id === 'review'); return field ? Object.fromEntries(Object.entries(optionShows(field)).filter((entry): entry is [string, ReviewShow] => Boolean(entry[1]))) : {} }
+const optionLabels = (drafts: ColumnDraft[]) => drafts.find((entry) => entry.id === 'review')?.options.map((option) => option.label.trim()) ?? []
 
 export function PiFormSetupPanel({ store, block, by }: { store: PiFormStore; block: string; by: string }) {
   const [editing, setEditing] = useState(false)
@@ -38,7 +48,7 @@ export function PiFormSetupPanel({ store, block, by }: { store: PiFormStore; blo
         <td><strong>{field.label}</strong>{field.help && <small className="muted">{field.help}</small>}{isBuiltInField(field.id) ? null : <small className="muted">Added field</small>}</td>
         <td><code>{field.heading}{isChoice(field) ? ' :' : ':'}</code></td>
         <td>{typeLabel(field.type)}</td>
-        <td>{isChoice(field) ? field.options.join(' · ') : '—'}</td>
+        <td>{isChoice(field) ? optionsText(field) : '—'}</td>
         <td>{yesNo(field.required)}</td>
         <td>{field.defaultValue || '—'}</td>
       </tr>)}</tbody>
@@ -77,14 +87,18 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
   const extrasOf = (fields: PiFormField[]) => Object.fromEntries(fields.map((field) => [field.id, { heading: field.heading, defaultValue: field.defaultValue }]))
   const [drafts, setDrafts] = useState<ColumnDraft[]>(() => fieldDrafts(setup.fields))
   const [extras, setExtras] = useState<Record<string, { heading: string; defaultValue: string }>>(() => extrasOf(setup.fields))
+  // PIR-194: what each value of the Review meeting advice shows in the meeting, by value (kept through a rename).
+  const [shows, setShows] = useState<Record<string, ReviewShow>>(() => showsOf(setup.fields))
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
-  const draft: PiFormSetup = { ...setup, fields: fieldsOf(drafts, extras) }
-  const problems = formSetupProblems(draft)
+  const draft: PiFormSetup = { ...setup, fields: fieldsOf(drafts, extras, shows) }
+  const problems = [...formSetupProblems(draft), ...showProblems(draft.fields.find((field) => field.id === 'review'))]
+  const shownAs = (option: string) => shows[option] ?? showOfValue(undefined, option) ?? ''
+  const changeDrafts = (next: ColumnDraft[]) => { setShows((current) => rekeyShows(optionLabels(drafts), optionLabels(next), current)); setDrafts(next); setFailure('') }
   const changes = setupChanges(setup, draft)
   const setExtra = (id: string, change: Partial<{ heading: string; defaultValue: string }>) => { setExtras((current) => ({ ...current, [id]: { ...(current[id] ?? { heading: '', defaultValue: '' }), ...change } })); setFailure('') }
-  function useBuiltIn() { const fields = builtInFields(); setDrafts(fieldDrafts(fields)); setExtras(extrasOf(fields)) }
+  function useBuiltIn() { const fields = builtInFields(); setDrafts(fieldDrafts(fields)); setExtras(extrasOf(fields)); setShows(showsOf(fields)) }
   async function save() {
     setTried(true); setFailure('')
     if (blocked || problems.length || !changes.length) return
@@ -98,14 +112,21 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
     <div className="pir-setup-editor">
       <section className="pir-setup-list" aria-label="Fields">
         <h3>Fields ({drafts.length} of {maxFormFields})</h3>
-        <ColumnListEditor drafts={drafts} onChange={(next) => { setDrafts(next); setFailure('') }} types={piFieldTypes} words={fieldWords} max={maxFormFields}
+        <ColumnListEditor drafts={drafts} onChange={changeDrafts} types={piFieldTypes} words={fieldWords} max={maxFormFields}
           newDraft={() => ({ id: newFieldId(drafts.map((entry) => entry.id)), name: '', type: 'longtext', required: false, options: [], description: '', isNew: true })}
           lock={(entry) => entry.id === 'move' ? { name: true, type: true, remove: true, options: true, required: true, why: 'Move to next PI keeps its special behaviour (Yes / No, the PI it moves to, the reason): its heading, default and help can be changed.' } : isBuiltInField(entry.id) ? { type: true, why: 'A built-in field keeps its type.' } : undefined}
           description={{ label: 'Help text (optional)', aria: (index) => `Field ${index + 1} help text`, max: 200, help: 'Shown under the field in the review form.' }}
-          extra={(entry, index) => { const extra = extras[entry.id] ?? { heading: '', defaultValue: '' }; const field = draft.fields.find((item) => item.id === entry.id); return <div className="form-row pir-setup-extra">
+          extra={(entry, index) => { const extra = extras[entry.id] ?? { heading: '', defaultValue: '' }; const field = draft.fields.find((item) => item.id === entry.id); return <><div className="form-row pir-setup-extra">
             <label>Heading in the comment<input aria-label={`Field ${index + 1} heading`} required maxLength={100} value={extra.heading} onChange={(event) => setExtra(entry.id, { heading: event.target.value })} /><small>{entry.id === 'move' ? `Written as “${extra.heading.replace(piPlaceholder, 'PI 26.5')} : Yes - reason”; ${piPlaceholder} is where the PI it moves to is written.` : `Written as “${headingText(extra.heading || '…', 'PI 26.4')}${entry.type === 'dropdown' ? ' : …' : ':'}” at the start of a line; PI Review reads the field by it. ${reviewedPiPlaceholder} (once at most) is where the reviewed PI is written.`}</small></label>
             {entry.type === 'dropdown' && <label>Default<select aria-label={`Field ${index + 1} default`} value={field?.defaultValue ?? ''} onChange={(event) => setExtra(entry.id, { defaultValue: event.target.value })}><option value="">None — the person chooses</option>{(field?.options ?? []).filter(Boolean).map((option) => <option key={option} value={option}>{option}</option>)}</select><small>Pre-selected in the form and its Preview (UI-STANDARDS §12).</small></label>}
-          </div> }}
+          </div>
+          {entry.id === 'review' && entry.type === 'dropdown' && <fieldset className="pir-setup-shows"><legend>What each value shows in the PI Review Meeting</legend>
+            {(field?.options ?? []).filter(Boolean).map((option) => <label key={option}>{option}<select aria-label={`“${option}” shows in the meeting`} required value={shownAs(option)} onChange={(event) => { const value = event.target.value; if (isReviewShow(value)) { setShows((current) => ({ ...current, [option]: value })); setFailure('') } }}>
+              {!shownAs(option) && <option value="" disabled>Choose…</option>}
+              {reviewShows.map((show) => <option key={show} value={show}>{reviewShowLabels[show]}</option>)}
+            </select></label>)}
+            <small>The Feature slide shows only that part; with “{reviewShowLabels.none}” the Feature has no slide and is listed on its person’s divider. A value that shows the Learnings or the Struggles counts as Discuss during Meeting.</small>
+          </fieldset>}</> }}
           addNote={<button type="button" className="ghost" onClick={useBuiltIn}>Use the built-in form</button>} />
       </section>
       <section className="pir-review-preview" aria-label="Comment preview">

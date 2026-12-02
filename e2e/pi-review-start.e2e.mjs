@@ -32,7 +32,7 @@ const tree = () => node('', [
   node('PI 2026.4', [node('PI 2026.4\\Sprint 1', [], span(start, dayFromToday(-30))), node('PI 2026.4\\Sprint 2', [], span(dayFromToday(-29), dayFromToday(25)))]),
   node('PI 2027.1', [], span(dayFromToday(26), dayFromToday(115))),
 ])
-const review = (id, offset, learnings, author = rita) => ({ id, text: buildReviewComment({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
+const review = (id, offset, learnings, author = rita) => ({ id, text: buildReviewComment({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 // 201: Rita's review after the start, and an older one (before it); 202: only a review before the start.
 const comments = () => ({ 201: [review(12, -5, 'Calibrate first'), review(11, -80, 'An old learning')], 202: [review(21, -70, 'Audit early')] })
 function fakeAzure(state) {

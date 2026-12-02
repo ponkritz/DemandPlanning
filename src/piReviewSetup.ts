@@ -5,7 +5,7 @@
 // file the built-in form applies (the form of PIR-13). The field "Move to next PI" keeps its special behaviour: Yes /
 // No, the PI it moves to ({PI} in its heading) and the reason; it can be relabelled but not removed.
 import { mergeKeyed, merge3, type Merge } from './gitSaveQueue.ts'
-import { builtInSectionOf, piPlaceholder, reviewedPiPlaceholder } from './piReview.ts'
+import { builtInSectionOf, isReviewShow, modeShow, piPlaceholder, reviewedPiPlaceholder, reviewModes, showOfValue, type ReviewShow } from './piReview.ts'
 import { writeBlockedReason } from './access.ts'
 import { columnsError, typeLabel, type ColumnDraft, type OnDemandType } from './onDemand.ts'
 import { meetingSettingsProblems, mergeMeetingSettings, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, type MeetingSettings } from './piMeetingSettings.ts'
@@ -20,7 +20,9 @@ export const isChoice = (field: Pick<PiFormField, 'type'>) => field.type === 'dr
 export type BuiltInFieldId = 'learnings' | 'struggles' | 'move' | 'review' | 'remarks'
 export const builtInFieldIds: readonly BuiltInFieldId[] = ['learnings', 'struggles', 'move', 'review', 'remarks']
 export const isBuiltInField = (id: string): id is BuiltInFieldId => (builtInFieldIds as readonly string[]).includes(id)
-export interface PiFormField { id: string; label: string; heading: string; type: PiFieldType; options: string[]; required: boolean; defaultValue: string; help: string }
+// PIR-194: shows — on the Review meeting advice only: what each of its values means for the PI Review Meeting (by the
+// value as listed; ReviewShow). A value without an entry is read from its words (showOfValue).
+export interface PiFormField { id: string; label: string; heading: string; type: PiFieldType; options: string[]; required: boolean; defaultValue: string; help: string; shows?: Record<string, ReviewShow> }
 // PIR-33: reviewStart — "PI Review starts from" (YYYY-MM-DD): PIs that ended before it are not offered and comments
 // before it are ignored; missing in older files (and without the file), then defaultReviewStart applies.
 // PIR-58: meeting — the Meeting presentation settings (piMeetingSettings.ts); a file holding them is schema 2, one without
@@ -50,9 +52,32 @@ export const builtInFields = (): PiFormField[] => [
   { id: 'learnings', label: 'Learnings', heading: `Learnings of ${reviewedPiPlaceholder}`, type: 'longtext', options: [], required: true, defaultValue: '', help: listHelp },
   { id: 'struggles', label: 'Struggles', heading: `Struggles of ${reviewedPiPlaceholder}`, type: 'longtext', options: [], required: true, defaultValue: '', help: listHelp },
   { id: 'move', label: 'Move to next PI', heading: `Whether the feature needs to be shifted to ${piPlaceholder}`, type: 'dropdown', options: [...moveOptions], required: true, defaultValue: 'No', help: '' },
-  { id: 'review', label: 'Advise to discuss the Feature during the Review meeting?', heading: 'Advise to discuss the Feature during the Review meeting', type: 'dropdown', options: ['Discuss during Meeting', 'Offline Review'], required: true, defaultValue: '', help: '' },
+  // PIR-194: the four default values, each with what it shows in the meeting.
+  { id: 'review', label: 'Advise to discuss the Feature during the Review meeting?', heading: 'Advise to discuss the Feature during the Review meeting', type: 'dropdown', options: [...reviewModes], required: true, defaultValue: '', help: '', shows: { ...modeShow } },
   { id: 'remarks', label: 'Additional Remarks', heading: 'Additional Remarks', type: 'longtext', options: [], required: false, defaultValue: '', help: 'Anything else for the review.' },
 ]
+// PIR-194: the meanings as the setup names them.
+export const reviewShowLabels: Record<ReviewShow, string> = { both: 'Learnings and Struggles', learnings: 'Learnings only', struggles: 'Struggles only', none: 'No Feature slide (listed as reviewed offline)' }
+// PIR-194: what each value of the Review meeting advice shows — set, else read from its words; '' when neither.
+export const optionShows = (field: Pick<PiFormField, 'options' | 'shows'>): Record<string, ReviewShow | ''> => Object.fromEntries(field.options.map((option) => [option, showOfValue(field, option) ?? '']))
+// PIR-194: the meanings after the options changed in the editor — kept by value; a value renamed in place (the same list
+// but for one value) keeps the meaning it had.
+export function rekeyShows(before: readonly string[], after: readonly string[], shows: Record<string, ReviewShow>): Record<string, ReviewShow> {
+  const out: Record<string, ReviewShow> = {}
+  const renamed = before.length === after.length ? after.map((option, at) => option !== before[at] ? at : -1).filter((at) => at >= 0) : []
+  after.forEach((option, at) => {
+    const was = renamed.length === 1 && renamed[0] === at ? before[at] : option
+    const show = shows[was] ?? shows[option]
+    if (show) out[option] = show
+  })
+  return out
+}
+// PIR-194: the editor's check — every value of the Review meeting advice says what it shows in the meeting.
+export function showProblems(field: Pick<PiFormField, 'options' | 'shows' | 'label'> | undefined): string[] {
+  if (!field) return []
+  const missing = field.options.filter((option) => option.trim() && !field.shows?.[option] && !showOfValue({ options: field.options }, option))
+  return missing.map((option) => `${field.label || 'The Review meeting advice'}: choose what “${option}” shows in the PI Review Meeting.`)
+}
 export const builtInFormSetup = (): PiFormSetup => ({ schema: 1, kind: piFormKind, fields: builtInFields() })
 // One shared instance of the built-in form, for the pages (a split is cached per comment and setup).
 export const builtInSetup: PiFormSetup = builtInFormSetup()
@@ -116,6 +141,14 @@ export function setupProblems(setup: PiFormSetup): string[] {
     if (field.type !== 'longtext' && field.type !== 'dropdown') problems.push(`${name}: the type must be ${typeLabel('longtext')} or ${typeLabel('dropdown')}.`)
     if (isBuiltInField(field.id) && field.type !== builtInType[field.id]) problems.push(`${name}: a built-in field keeps its type (${typeLabel(builtInType[field.id])}).`)
     if (field.id === 'move' && (field.options.join('|') !== moveOptions.join('|') || !field.required)) problems.push(`${name}: Move to next PI is always Yes / No and required.`)
+    // PIR-194: meanings only on the Review meeting advice, each for one of its values.
+    if (field.shows) {
+      if (field.id !== 'review') problems.push(`${name}: only the Review meeting advice says what its values show in the meeting.`)
+      for (const [option, show] of Object.entries(field.shows)) {
+        if (!field.options.includes(option)) problems.push(`${name}: “${option}” has a meaning in the meeting but is not one of its options.`)
+        if (!isReviewShow(show)) problems.push(`${name}: “${option}” has no valid meaning in the meeting (both, learnings, struggles or none).`)
+      }
+    }
     if (field.type === 'dropdown') {
       const options = field.options.map((option) => option.trim())
       if (options.length < 2) problems.push(`${name}: a ${typeLabel('dropdown')} field needs at least two options.`)
@@ -147,7 +180,10 @@ export function parsePiFormSetup(source: string): PiFormSetup {
     if (!field) throw new Error(`${piFormFile}: field ${index + 1} is not an object.`)
     if (typeof field.id !== 'string' || (field.type !== 'longtext' && field.type !== 'dropdown')) throw new Error(`${piFormFile}: field ${index + 1} has no id or no type (longtext or dropdown).`)
     if (field.options !== undefined && !(Array.isArray(field.options) && field.options.every((option) => typeof option === 'string'))) throw new Error(`${piFormFile}: the options of field ${index + 1} are not a list of texts.`)
-    return { id: field.id, label: text(field.label).trim(), heading: text(field.heading).trim(), type: field.type, options: ((field.options as string[] | undefined) ?? []).map((option) => option.trim()), required: field.required === true, defaultValue: text(field.defaultValue).trim(), help: text(field.help).trim() }
+    // PIR-194: shows — an object of texts (optional; files written before have none).
+    const shows = field.shows === undefined ? undefined : record(field.shows)
+    if (field.shows !== undefined && (!shows || !Object.values(shows).every((value) => typeof value === 'string'))) throw new Error(`${piFormFile}: the meanings (shows) of field ${index + 1} are not an object of texts.`)
+    return { id: field.id, label: text(field.label).trim(), heading: text(field.heading).trim(), type: field.type, options: ((field.options as string[] | undefined) ?? []).map((option) => option.trim()), required: field.required === true, defaultValue: text(field.defaultValue).trim(), help: text(field.help).trim(), ...(shows && Object.keys(shows).length ? { shows: Object.fromEntries(Object.entries(shows).map(([option, value]) => [option.trim(), value])) as Record<string, ReviewShow> } : {}) }
   })
   if (input.reviewStart !== undefined && !isReviewStartDay(input.reviewStart)) throw new Error(`${piFormFile}: reviewStart (PI Review starts from) is not a date written YYYY-MM-DD.`)
   const meeting = input.meeting === undefined ? undefined : parseMeetingSettings(input.meeting, piFormFile)
@@ -157,7 +193,7 @@ export function parsePiFormSetup(source: string): PiFormSetup {
   return setup
 }
 export function serializePiFormSetup(setup: PiFormSetup): string {
-  const fields = setup.fields.map((field) => ({ id: field.id, label: field.label.trim(), heading: field.heading.trim(), type: field.type, ...(field.type === 'dropdown' ? { options: field.options.map((option) => option.trim()) } : {}), required: field.required, ...(field.defaultValue ? { defaultValue: field.defaultValue } : {}), ...(field.help.trim() ? { help: field.help.trim() } : {}) }))
+  const fields = setup.fields.map((field) => ({ id: field.id, label: field.label.trim(), heading: field.heading.trim(), type: field.type, ...(field.type === 'dropdown' ? { options: field.options.map((option) => option.trim()) } : {}), required: field.required, ...(field.defaultValue ? { defaultValue: field.defaultValue } : {}), ...(field.help.trim() ? { help: field.help.trim() } : {}), ...(field.type === 'dropdown' && field.shows && Object.keys(field.shows).length ? { shows: field.shows } : {}) }))
   // PIR-58: schema 2 only when the meeting settings differ from the defaults.
   const meeting = setup.meeting ? serializeMeetingSettings(setup.meeting) : undefined
   return `${JSON.stringify({ schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(setup.reviewStart ? { reviewStart: setup.reviewStart } : {}), ...(meeting ? { meeting } : {}), ...(setup.changedAt ? { changedAt: setup.changedAt } : {}), ...(setup.changedBy ? { changedBy: setup.changedBy } : {}) }, null, 2)}\n`
@@ -227,11 +263,13 @@ export function setupChanges(before: PiFormSetup, after: PiFormSetup): string[] 
 // PIR-22: the fields as the shared column-list editor's drafts (OND-05) and back — label as the name, help as the
 // description; the heading and the default are kept by the editor beside them.
 export const fieldDrafts = (fields: PiFormField[]): ColumnDraft[] => fields.map((field) => ({ id: field.id, name: field.label, type: field.type, required: field.required, options: field.options.map((label) => ({ label, was: label })), description: field.help }))
-export function fieldsOf(drafts: ColumnDraft[], extras: Record<string, { heading: string; defaultValue: string }>): PiFormField[] {
+// PIR-194: shows — the meanings of the Review meeting advice's values (by value), kept for its current options.
+export function fieldsOf(drafts: ColumnDraft[], extras: Record<string, { heading: string; defaultValue: string }>, shows: Record<string, ReviewShow> = {}): PiFormField[] {
   return drafts.map((draft) => {
     const type: PiFieldType = draft.type === 'dropdown' ? 'dropdown' : 'longtext'
     const options = type === 'dropdown' ? draft.options.map((option) => option.label.trim()) : []
     const extra = extras[draft.id] ?? { heading: draft.name, defaultValue: '' }
-    return { id: draft.id, label: draft.name.trim(), heading: extra.heading.trim(), type, options, required: draft.required, defaultValue: type === 'dropdown' && options.includes(extra.defaultValue) ? extra.defaultValue : '', help: (draft.description ?? '').trim() }
+    const kept = draft.id === 'review' && type === 'dropdown' ? Object.fromEntries(options.filter((option) => shows[option]).map((option) => [option, shows[option]])) : {}
+    return { id: draft.id, label: draft.name.trim(), heading: extra.heading.trim(), type, options, required: draft.required, defaultValue: type === 'dropdown' && options.includes(extra.defaultValue) ? extra.defaultValue : '', help: (draft.description ?? '').trim(), ...(Object.keys(kept).length ? { shows: kept } : {}) }
   })
 }

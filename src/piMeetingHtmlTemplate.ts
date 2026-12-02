@@ -22,11 +22,15 @@
 // number this code formats; pictures only PNG, JPEG or GIF recognised by their first bytes, as data: URIs in the style
 // sheet, at most 512 KB each and 2 MB in all (PIR-170) — never a link to the web. Positions and pictures are classes of the
 // one inline style sheet (allowed by its hash: no style attribute), so the file's Content-Security-Policy is unchanged.
+// PIR-190 (KB-232): the template's XML arrives in one spelling (openTemplate → ooxmlNormalize.ts), so a file whose text
+// was saved with other prefixes, Strict namespaces or attributes on its tags is drawn with its text; mc:AlternateContent
+// shows its first understood mc:Choice, else its mc:Fallback.
 // Pure: no DOM, Git or network.
 import { text } from './piMeetingText.ts'
 import { unescapeXml } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
-import { commonValues, deckPlan, fillSlideXml, layoutSlides, openTemplate, relations, relsOf, resolve, typeIs, type Tones, type Values } from './piMeetingPptx.ts'
+import { commonValues, deckPlan, elementsRe, fillSlideXml, inheritOf, layoutSlides, openTemplate, relations, relsOf, resolve, typeIs, type Tones, type Values } from './piMeetingPptx.ts'
+import { alternateOf } from './ooxmlNormalize.ts'
 import { meetingFooter, meetingFooterOrg, meetingSlideTitle, type Meeting, type MeetingLook, type Slide, type TemplatePage } from './piMeeting.ts'
 import { defaultMeetingSettings } from './piMeetingSettings.ts'
 import { padBottom, padX, slideHeight, slideWidth } from './piMeetingLayout.ts'
@@ -379,10 +383,10 @@ function textHtml(body: string, inherited: Inherited, ctx: Context, base: { titl
   const scale = autofit ? num(attr(autofit, 'fontScale'), 100000) / 100000 : 1, lineCut = autofit ? num(attr(autofit, 'lnSpcReduction'), 0) / 100000 : 0
   const anchor = pick('anchor') ?? 't'
   const ins = (name: string, fallback: number) => num(pick(name), fallback)
-  const boxCls = ctx.sheet.cls(`justify-content:${anchor === 'ctr' ? 'center' : anchor === 'b' ? 'flex-end' : 'flex-start'};padding:${px(ins('tIns', 45720) * ctx.sy)} ${px(ins('rIns', 91440) * ctx.sx)} ${px(ins('bIns', 45720) * ctx.sy)} ${px(ins('lIns', 91440) * ctx.sx)}${pick('wrap') === 'none' ? ';white-space:nowrap' : ''}`)
+  const boxCls = ctx.sheet.cls(`justify-content:${anchor === 'ctr' ? 'safe center' : anchor === 'b' ? 'safe flex-end' : 'flex-start'};padding:${px(ins('tIns', 45720) * ctx.sy)} ${px(ins('rIns', 91440) * ctx.sx)} ${px(ins('bIns', 45720) * ctx.sy)} ${px(ins('lIns', 91440) * ctx.sx)}${pick('wrap') === 'none' ? ';white-space:nowrap' : ''}`)
   const styles = [element(body, 'a:lstStyle'), element(element(inherited.layout ?? '', 'p:txBody') ?? '', 'a:lstStyle'), element(element(inherited.master ?? '', 'p:txBody') ?? '', 'a:lstStyle'), inherited.txStyle]
   let number = 0
-  const paragraphs = [...body.matchAll(/<a:p>[\s\S]*?<\/a:p>|<a:p\/>/g)].map((match) => {
+  const paragraphs = [...body.matchAll(elementsRe('a:p'))].map((match) => {
     const paragraph = match[0]
     const own = element(paragraph, 'a:pPr'), ownProps = own ? paragraphProps(own) : {}
     const lvl = Math.min(9, num(attr(own ?? '', 'lvl'), 0) + 1)
@@ -398,13 +402,17 @@ function textHtml(body: string, inherited: Inherited, ctx: Context, base: { titl
       return ctx.sheet.cls(`font-family:${fontStack(font)};font-size:${px(size)};color:${css(colour)}${value.b ? ';font-weight:700' : ''}${value.i ? ';font-style:italic' : ''}${value.u ? ';text-decoration:underline' : ''}`)
     }
     const parts: string[] = []
-    let sized = 0
-    for (const piece of paragraph.matchAll(/<a:r>[\s\S]*?<\/a:r>|<a:br\b[^>]*?(?:\/>|>[\s\S]*?<\/a:br>)|<a:fld\b[\s\S]*?<\/a:fld>/g)) {
+    // KB-233: each run in its own size (its own, else the paragraph's, the list styles', the layout's and master's); the
+    // paragraph's own font size (the strut every line has) is its smallest run, so each line is as high as its largest run.
+    let sized = 0, smallest = Infinity
+    for (const piece of paragraph.matchAll(new RegExp(`${elementsRe('a:r').source}|<a:br\\b[^>]*?(?:/>|>[\\s\\S]*?</a:br>)|<a:fld\\b[^>]*?/>|<a:fld\\b[\\s\\S]*?</a:fld>`, 'g'))) {
       const value = piece[0]
       if (value.startsWith('<a:br')) { parts.push('<br>'); continue }
       const rPr = element(value, 'a:rPr')
-      const content = value.startsWith('<a:fld') && /type="slidenum"/.test(value) ? String(ctx.slideNo) : [...value.matchAll(/<a:t(?:\s[^>]*)?>([^<]*)<\/a:t>/g)].map((entry) => unescapeXml(entry[1])).join('')
-      sized = Math.max(sized, (merge(runProps(rPr, ctx), defaults).sz ?? 18))
+      const content = value.startsWith('<a:fld') && /type="slidenum"/.test(value) ? String(ctx.slideNo) : [...value.matchAll(/<a:t(?:\s[^>]*)?(?<!\/)>([^<]*)<\/a:t>/g)].map((entry) => unescapeXml(entry[1])).join('')
+      const runSize = merge(runProps(rPr, ctx), defaults).sz ?? 18
+      sized = Math.max(sized, runSize)
+      if (content) smallest = Math.min(smallest, runSize)
       parts.push(`<span class="${look(rPr)}">${text(content)}</span>`)
     }
     if (!sized) sized = merge(runProps(element(paragraph, 'a:endParaRPr'), ctx), defaults).sz ?? 18
@@ -415,7 +423,7 @@ function textHtml(body: string, inherited: Inherited, ctx: Context, base: { titl
     const algn = first('algn') ?? (base.title ? 'l' : 'l')
     const line = (first('lnPct') ?? 1) * (1 - lineCut) * 1.2
     const marL = first('marL') ?? 0, indent = first('indent') ?? 0
-    const pCls = ctx.sheet.cls(`text-align:${algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : algn === 'just' ? 'justify' : 'left'};line-height:${Math.round(line * 100) / 100};font-size:${px(sized * ctx.pt * scale)}${first('before') ? `;margin-top:${px(first('before')! * ctx.pt * scale)}` : ''}${marL ? `;padding-left:${px(marL * ctx.sx)}` : ''}${indent ? `;text-indent:${px(indent * ctx.sx)}` : ''}`)
+    const pCls = ctx.sheet.cls(`text-align:${algn === 'ctr' ? 'center' : algn === 'r' ? 'right' : algn === 'just' ? 'justify' : 'left'};line-height:${Math.round(line * 100) / 100};font-size:${px((Number.isFinite(smallest) ? smallest : sized) * ctx.pt * scale)}${first('before') ? `;margin-top:${px(first('before')! * ctx.pt * scale)}` : ''}${marL ? `;padding-left:${px(marL * ctx.sx)}` : ''}${indent ? `;text-indent:${px(indent * ctx.sx)}` : ''}`)
     return `<p class="${pCls}">${mark ? `<span class="${look(element(paragraph, 'a:r') ? element(element(paragraph, 'a:r')!, 'a:rPr') : undefined)}">${text(mark)}</span>` : ''}${parts.join('') || '<br>'}</p>`
   })
   return `<div class="tb ${boxCls}">${paragraphs.join('')}</div>`
@@ -445,7 +453,8 @@ const radiusOf = (spPr: string, width: number, height: number) => { const geom =
 
 // One drawing element as HTML. placeholders: false for the master and layout (their placeholders are prompts, not shown).
 function drawingHtml(xml: string, ctx: Context, part: Part, t: Transform, placeholders: boolean): string {
-  if (/^<mc:AlternateContent/.test(xml)) { const fallback = element(xml, 'mc:Fallback'); if (fallback) return topElements(inner(fallback)).map((child) => drawingHtml(child, ctx, part, t, placeholders)).join(''); ctx.sheet.notes.add('A shape of the template that the HTML deck cannot draw is left out.'); return '' }
+  // PIR-190: the first mc:Choice this app understands, else the mc:Fallback; without either the shape is left out.
+  if (/^<mc:AlternateContent/.test(xml)) { const chosen = alternateOf(xml); if (chosen.use !== 'none') return topElements(chosen.xml).map((child) => drawingHtml(child, ctx, part, t, placeholders)).join(''); ctx.sheet.notes.add('A shape of the template that the HTML deck cannot draw is left out.'); return '' }
   if (/^<p:contentPart/.test(xml)) { ctx.sheet.notes.add('Ink of the template is left out of the HTML deck.'); return '' }
   if (/^<p:grpSp/.test(xml)) {
     const own = element(xml, 'p:grpSpPr') ?? '', xfrm = element(own, 'a:xfrm')
@@ -619,8 +628,8 @@ export const templateStyle = `.slide.tpl{padding:0}
 .tpl .tbg,.tpl .sh,.tpl .pic,.tpl .ln,.tpl .tt{position:absolute;margin:0}
 .tpl .tbg{inset:0;background-repeat:no-repeat}
 .tpl .pic{background-repeat:no-repeat}
-.tpl .sh{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
-.tpl .tb{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden;box-sizing:border-box;overflow-wrap:anywhere}
+.tpl .sh{display:flex;flex-direction:column;overflow:visible;box-sizing:border-box}
+.tpl .tb{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:visible;box-sizing:border-box;overflow-wrap:anywhere}
 .tpl .tc{display:block;padding:4px 6px;overflow-wrap:anywhere}
 .tpl .tb p,.tpl .tc p{margin:0}
 .tpl .tt{table-layout:fixed;border-collapse:collapse}
@@ -650,16 +659,17 @@ export async function meetingLook(meeting: Meeting, template: Uint8Array): Promi
   const total = plan.length + (file.closing ? 1 : 0)
   const own = (xml: string) => /\{SlideNo\}|\{OrgName\}|<p:ph\b[^>]*type="sldNum"/.test(xml)
   const sources = { title: read(file.files, titlePath), divider: read(file.files, dividerPath), feature: read(file.files, featurePath) }
+  const inherits = { title: inheritOf(file.files, titlePath), divider: inheritOf(file.files, dividerPath), feature: inheritOf(file.files, featurePath) }
   const pages: (Slide | TemplatePage)[] = plan.map((entry, at): Slide | TemplatePage => {
     const common = commonValues(meeting, at + 1, total)
     if (entry.from === 'native') return entry.slide
-    if (entry.from === 'title') return { template: 'title', kind: 'title', label: meetingSlideTitle(meeting), footer: false, html: templateSlideHtml(file, titlePath, fillSlideXml(sources.title, common), sheet, at + 1) }
-    if (entry.from === 'group') return { template: 'divider', kind: 'team', label: entry.values.AssignedTo ?? entry.values.GroupName ?? '', footer: !own(sources.divider), html: templateSlideHtml(file, dividerPath, fillSlideXml(sources.divider, { ...common, ...entry.values }), sheet, at + 1) }
+    if (entry.from === 'title') return { template: 'title', kind: 'title', label: meetingSlideTitle(meeting), footer: false, html: templateSlideHtml(file, titlePath, fillSlideXml(sources.title, common, undefined, inherits.title), sheet, at + 1) }
+    if (entry.from === 'group') return { template: 'divider', kind: 'team', label: entry.values.AssignedTo ?? entry.values.GroupName ?? '', footer: !own(sources.divider), html: templateSlideHtml(file, dividerPath, fillSlideXml(sources.divider, { ...common, ...entry.values }, undefined, inherits.divider), sheet, at + 1) }
     const values: Values = { ...common, ...entry.values }
-    return { template: 'feature', kind: entry.kind ?? 'team', label: `#${values.FeatureId} ${values.FeatureTitle}`, footer: !own(sources.feature), html: templateSlideHtml(file, featurePath, fillSlideXml(sources.feature, values, tones), sheet, at + 1) }
+    return { template: 'feature', kind: entry.kind ?? 'team', label: `#${values.FeatureId} ${values.FeatureTitle}`, footer: !own(sources.feature), html: templateSlideHtml(file, featurePath, fillSlideXml(sources.feature, values, tones, inherits.feature), sheet, at + 1) }
   })
   if (file.closing) {
-    const html = templateSlideHtml(file, file.closing, fillSlideXml(read(file.files, file.closing), commonValues(meeting, total, total)), sheet, total)
+    const html = templateSlideHtml(file, file.closing, fillSlideXml(read(file.files, file.closing), commonValues(meeting, total, total), undefined, inheritOf(file.files, file.closing)), sheet, total)
     pages.push({ template: 'closing', kind: 'closing', label: pageLabel(html.replace(/^<div class="tbg[^>]*><\/div>/, '')).slice(0, 120) || 'Closing slide', footer: false, html })
   }
   const place = footerPlaces(file, featurePath, sheet)

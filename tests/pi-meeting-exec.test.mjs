@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder } from '../src/piMeeting.ts'
-import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, meetingExec, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
+import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, meetingExec, piBuckets, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
 import { addMonths, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup, mergePiFormText, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { executiveLines, topicItems } from '../src/piMeetingExec.ts'
@@ -34,7 +34,7 @@ const pi = [
   feature(208, audits), feature(209, audits),
 ]
 const rows = pi.map((item) => ({ item, epic: item.parentId === 100 ? tools : audits }))
-const headed = (forPi, move, extra = '') => `Feature Review for ${forPi}\nLearnings of ${forPi}:\n- calibrate first\nStruggles of ${forPi}:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${extra || 'Offline Review'}`
+const headed = (forPi, move, extra = '') => `Feature Review for ${forPi}\nLearnings of ${forPi}:\n- calibrate first\nStruggles of ${forPi}:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${extra}`
 const comment = (id, date, text, author = 'Rita Gomez <rita.gomez@example.com>') => ({ id, date, text, author })
 const done = (comments) => ({ state: 'done', comments, capped: false, readAt: '2026-11-26T10:00:00Z' })
 const discussions = {
@@ -113,6 +113,34 @@ test('PIR-55: hours per Epic are the Dashboard’s actuals; Allocation % adds up
   // No Time Writing data, no PI dates: the reason, no figure.
   assert.match(hoursAndUtilization(items, ['2027-03'], today, capacity).hours.why, /No Time Writing data for Mar 2027/)
   assert.match(hoursAndUtilization(items, [], today, capacity).utilization.why, /PI’s months are not known/)
+})
+
+// PIR-55, PIR-56 (PM-36; TC-PIR-244): the executive figures at their boundaries — no available capacity, and a dated PI
+// without Sprints, whose trends go by month (a part month at each end, over a year end).
+test('PIR-55, PIR-56 (PM-36): no available capacity gives no utilization and says why; a PI without Sprints counts its trends by month over a year end (TC-PIR-244)', () => {
+  // Capacity 0 (no working hours): the hours are kept, no percentage anywhere, the reason on the slide.
+  const none = { ...capacity, hoursPerDay: 0 }
+  const { utilization } = hoursAndUtilization(items, piMonths(span), today, none)
+  assert.deepEqual([utilization.actual, utilization.capacity, utilization.percent], [300, 0, null])
+  assert.deepEqual(utilization.byMonth.map((entry) => [entry.month, entry.actual, entry.capacity, entry.percent]), [['2026-09', 60, 0, null], ['2026-10', 60, 0, null], ['2026-11', 180, 0, null]])
+  assert.equal(utilization.why, 'No available capacity for the PI’s months (no working days or everyone absent).')
+  assert.equal(hoursAndUtilization(items, piMonths(span), today, capacity).utilization.why, '', 'with capacity: no reason')
+  const slide = slidesOf(meetingOf({ exec: execOf({ capacity: none }) })).find((entry) => entry.kind === 'utilization')
+  assert.match(slide.body, /No available capacity for the PI’s months \(no working days or everyone absent\)\./)
+  assert.doesNotMatch(slide.body, /NaN|Infinity|\d %/, 'no percentage from a capacity of 0')
+  // PI 27.1 runs 14 Dec 2026 to 5 Feb 2027 with no Sprint: by month — Dec 2026 from the 14th, Jan 2027, Feb 2027 to the 5th.
+  const winter = [node('PI 27.1', '2026-12-14', '2027-02-05')]
+  assert.deepEqual(piBuckets(piSpanOf(winter, 'PI 27.1').span), { by: 'month', buckets: [{ label: 'Dec 2026', start: '2026-12-14', end: '2026-12-31' }, { label: 'Jan 2027', start: '2027-01-01', end: '2027-01-31' }, { label: 'Feb 2027', start: '2027-02-01', end: '2027-02-05' }] })
+  // Closed on the PI's first and last day and either side of the year end count in their month; the day before and
+  // after the PI not at all.
+  const closed = ['2026-12-13T12:00:00Z', '2026-12-14T08:00:00Z', '2026-12-31T22:00:00Z', '2027-01-01T00:30:00Z', '2027-02-05T23:00:00Z', '2027-02-06T00:00:00Z'].map((closedDate, at) => ({ id: 600 + at, title: `Feature ${600 + at}`, epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Closed', closedDate, status: 'reviewed' }))
+  const exec = execOf({ pi: 'PI 27.1', iterations: winter, features: closed, pis: ['p\\PI 27.1'] })
+  assert.equal(exec.trendsBy, 'month')
+  assert.equal(exec.trends[1].measure, 'Features closed (by month)')
+  assert.deepEqual(exec.trends[1].points.map((point) => [point.label, point.value]), [['Dec 2026', 2], ['Jan 2027', 1], ['Feb 2027', 1]])
+  assert.deepEqual(exec.utilization.months, ['2026-12', '2027-01'], 'the hours go by the PI’s months — each month to the PI holding its 15th (PIR-55)')
+  const titles = slidesOf(meetingOf({ pi: 'PI 27.1', exec })).filter((entry) => entry.kind === 'trends').map((entry) => entry.title)
+  assert.deepEqual(titles, ['Actual hours (team, by month)', 'Features closed (by month)', 'Ad-hoc Features added (by month)'])
 })
 
 test('PIR-56: a spike is a point above 1.5 × the PI’s average — one constant; the peak is the highest point (TC-PIR-55)', () => {
@@ -365,7 +393,6 @@ const before = {
 test('PIR-108, PIR-109: the analytics figures are those of before — every table row and every earlier KPI card unchanged; the new KPI cards are the slide’s own numbers (TC-PIR-112)', async () => {
   const slides = meetingSlides(meetingOf())
   const now = Object.fromEntries(analytics.map((kind) => [kind, figuresOf(slides, kind)]))
-  if (process.env.PIR_FIGURES) { (await import('node:fs')).writeFileSync(process.env.PIR_FIGURES, JSON.stringify(now)); return }
   for (const kind of analytics) {
     assert.deepEqual(now[kind].rows, before[kind].rows, `${kind}: the table figures`)
     for (const card of before[kind].cards) assert.ok(now[kind].cards.includes(card), `${kind}: ${card}`)

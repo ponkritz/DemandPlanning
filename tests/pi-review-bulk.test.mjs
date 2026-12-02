@@ -66,7 +66,7 @@ function fakeWrites({ own = {}, failPost = [], failRead = [], failReread = [], b
     reread: (item) => track(async () => { reads.push(item.id); if (failReread.includes(item.id)) throw new Error('Network error') }),
   } }
 }
-const form = { ...emptyReviewForm('PI 27.1'), learnings: 'Book the rig early', struggles: 'Parts late', mode: 'Offline Review', reviewedPi: 'PI 26.4' }
+const form = { ...emptyReviewForm('PI 27.1'), learnings: 'Book the rig early', struggles: 'Parts late', mode: 'Review Offline', reviewedPi: 'PI 26.4' }
 const jobOf = (target, values = form) => ({ target, form: values, text: buildReviewComment(values, builtInFormSetup()) })
 const noSleep = { rateWait: rateLimitWait, sleep: async () => undefined }
 

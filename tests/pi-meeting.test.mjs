@@ -71,23 +71,25 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
   assert.deepEqual(slides.map((slide) => `${slide.kind}: ${slide.title}`), [
     'title: PI Review Meeting — PI 26.4', 'summary: Summary', 'summary-epics: Summary by Epic',
-    'team: Ken Ito', 'reviewed: #202 Supplier audit pack',
+    // PIR-187: #202 is reviewed offline (Review Offline) — no Feature slide; listed on Ken Ito's divider.
+    'team: Ken Ito',
     'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library', 'reviewed: #204 Calibration plan',
     'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
   ])
+  assert.match(slides[3].body, /Reviewed offline \(no Feature slide\): #202 Supplier audit pack/)
   // Within a person: Discuss during Meeting first, then by Epic in the chosen order (PIR-62), counted within the person;
   // without groups the eyebrow has no group name and the divider names the person's Epics.
   assert.equal(slides[3].eyebrow, 'ASSIGNED TO · 1 OF 2')
-  assert.equal(slides[4].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
-  assert.equal(slides[7].eyebrow, 'DISCUSS DURING MEETING · 2 OF 2')
-  assert.equal(slides[8].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
-  assert.match(slides[5].body, /Epics: Tools, Audits, No Epic/)
-  assert.doesNotMatch(slides[5].body, /Groups:/)
-  slides.splice(3, 6, ...slides.slice(3, 9).filter((slide) => slide.kind !== 'team'))
+  assert.equal(slides[4].eyebrow, 'ASSIGNED TO · 2 OF 2')
+  assert.equal(slides[6].eyebrow, 'DISCUSS DURING MEETING · 2 OF 2')
+  assert.equal(slides[7].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
+  assert.match(slides[4].body, /Epics: Tools, Audits, No Epic/)
+  assert.doesNotMatch(slides[4].body, /Groups:/)
+  slides.splice(3, 5, ...slides.slice(3, 8).filter((slide) => slide.kind !== 'team'))
   // The Not reviewed list names each Feature and why, No Epic last.
-  assert.match(slides[7].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
-  assert.match(slides[7].body, /206<\/td>.*The Discussion could not be read/)
-  assert.match(slides[7].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
+  assert.match(slides[6].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
+  assert.match(slides[6].body, /206<\/td>.*The Discussion could not be read/)
+  assert.match(slides[6].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
   // A Feature slide: its facts, Learnings and Struggles, Move with the reason, the advice, Additional Remarks, the byline.
   const rig = slides.find((slide) => slide.title === '#201 Lab rig upgrade').body
   for (const part of ['<dt>Epic</dt><dd>Tools</dd>', '<dt>Assigned to</dt><dd>Rita Gomez</dd>', '<dt>State</dt><dd>Active</dd>', '<h3>Learnings</h3><p>book the rig early</p>', '<h3>Struggles</h3><p>vendor late</p>', '<dt>Review meeting</dt><dd>Discuss during Meeting</dd>', '<h3>Additional Remarks</h3><p>Needs a decision</p>', 'Review by Rita Gomez, ']) assert.ok(rig.includes(part), part)

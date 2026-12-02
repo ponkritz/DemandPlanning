@@ -1,7 +1,7 @@
 import { isFinishedState } from './workStates.ts'
 import type { AzureWorkItem } from './domain'
 import { releaseBaselines, type BaselineRule, type ReleaseScope } from './baseline.ts'
-import type { CapacitySettings, Region } from './capacity.ts'
+import { profileOf, type CapacitySettings, type Region } from './capacity.ts'
 import { applyFilter, monthRange, noFilter, personMonths, totals, type PersonMonth } from './dashboard.ts'
 
 // Planning Overview (OVW-01…OVW-08): the team's month on one page — filters, four headline tiles against the month
@@ -32,17 +32,16 @@ export function delivery(features: AzureWorkItem[], today: string, months: Set<s
 
 export function planningOverview(input: OverviewInput, filter: OverviewFilter = allFilter) {
   const { items, month, today, settings } = input
-  const profiles = settings.profiles ?? {}
   const byId = new Map(items.map((item) => [item.id, item]))
   const epicOf = (item: AzureWorkItem) => { let current: AzureWorkItem | undefined = item; for (let depth = 0; current && depth < 8; depth += 1, current = current.parentId == null ? undefined : byId.get(current.parentId)) if (current.workItemType === 'Epic') return current; return undefined }
-  const regionOf = (person: string) => (profiles[person]?.region ?? '') as Region | ''
+  const regionOf = (person: string) => (profileOf(person, settings)?.region ?? '') as Region | ''
 
   // Choices for the filter bar: the regions in use, the Active Epics (not the absence Epic) and the people with hours.
   const months = monthRange(month, 12)
   const rows = personMonths(items, months, today, settings)
   const epics = items.filter((item) => item.workItemType === 'Epic' && item.id !== settings.absenceEpicId && item.state.trim().toLowerCase() === 'active').sort((a, b) => a.title.localeCompare(b.title))
   const owners = [...new Set(rows.filter((row) => row.plan || row.actual).map((row) => row.person))].sort()
-  const options = { regions: [...new Set(Object.values(profiles).map((profile) => profile.region).filter(Boolean))].sort() as Region[], epics, owners }
+  const options = { regions: [...new Set(Object.values(settings.profiles ?? {}).map((profile) => profile.region).filter(Boolean))].sort() as Region[], epics, owners }
 
   // Hours: the filter applied to the person-months (Epic = that stream's hours only).
   const epic = epics.find((entry) => entry.key === filter.epic)

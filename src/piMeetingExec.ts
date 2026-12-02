@@ -16,7 +16,7 @@ import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings 
 import { shownKinds } from './piMeetingSlides.ts'
 import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
 import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Piece, type TableSpec, type Tile } from './piMeetingLayout.ts'
-import { isNoneText } from './piReview.ts'
+import { discussed, isNoneText, showsLearnings, showsStruggles } from './piReview.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
 
 // Light, print-friendly series colours (validated categorical slots 1 and 2, a neutral grey for "other"; PIR-98: slot 3
@@ -239,17 +239,19 @@ export function repeatSlides(meeting: Meeting): Slide[] {
 }
 
 // PIR-60, PIR-99: Topics for discussion — each point (Learnings, Struggles, Additional Remarks lines) of the Features
-// marked "Discuss during Meeting", grouped by the Feature's Assigned To (display name; people in name order, "Unassigned"
+// marked "Discuss during Meeting" (PIR-195: or another value that shows the Learnings or the Struggles — then only the
+// part it shows, with the remarks), grouped by the Feature's Assigned To (display name; people in name order, "Unassigned"
 // last; within a person by Epic in the chosen order, then by ID), without a date; who raised it (the review's author,
 // display name only) only when it is not the Assigned To.
 export function topicItems(meeting: Meeting) {
   const order = new Map(groupsOf(meeting).map((group, at) => [group.key, at]))
   const keyOf = (feature: MeetingFeature) => feature.epicId != null ? `#${feature.epicId}` : feature.epic ? `name:${feature.epic}` : ''
-  return meeting.features.filter((feature) => feature.status === 'reviewed' && feature.review?.reviewMode === 'Discuss during Meeting')
+  const shown = (feature: MeetingFeature, which: 'learnings' | 'struggles' | 'remarks') => which === 'remarks' || (which === 'learnings' ? showsLearnings(feature.review) : showsStruggles(feature.review))
+  return meeting.features.filter((feature) => feature.status === 'reviewed' && discussed(feature.review))
     .sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || (order.get(keyOf(a)) ?? 0) - (order.get(keyOf(b)) ?? 0) || a.id - b.id)
     .flatMap((feature) => {
       const person = assigneeOf(feature.assignedTo), author = displayName(feature.review!.author)
-      return (['learnings', 'struggles', 'remarks'] as const).flatMap((which) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, title: feature.title, point: which === 'learnings' ? 'Learning' : which === 'struggles' ? 'Struggle' : 'Remark', ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), text: line, person, by: author === person ? '' : author })))
+      return (['learnings', 'struggles', 'remarks'] as const).filter((which) => shown(feature, which)).flatMap((which) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, title: feature.title, point: which === 'learnings' ? 'Learning' : which === 'struggles' ? 'Struggle' : 'Remark', ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), text: line, person, by: author === person ? '' : author })))
     })
 }
 export function topicSlides(meeting: Meeting): Slide[] {

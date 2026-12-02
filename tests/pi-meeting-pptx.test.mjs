@@ -8,11 +8,12 @@ import { buildMeetingHtml, isMeetingHtml } from '../src/piMeeting.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { unzip, zip } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
+import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
 
 // PIR-110…PIR-118 (TC-PIR-115…TC-PIR-120): the PI Review Meeting as a PowerPoint deck in the team's template. Synthetic
 // data only: a quality organisation "Example Quality Org", Features of two synthetic Epics, generated templates.
 const decoder = new TextDecoder()
-const review = (move, mode = 'Offline Review', extra = {}) => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first\nKeep spares', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '', ...extra })
+const review = (move, mode = '', extra = {}) => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first\nKeep spares', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '', ...extra })
 const features = [
   { id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review: review('No', 'Discuss during Meeting'), team: [{ name: 'Rita Gomez', hours: 40, owner: true }, { name: 'Ken Ito', hours: 12 }], storyReviews: [{ storyId: 301, storyTitle: 'Rig drivers', author: 'Ken Ito', date: '21 Nov 2026', from: 'Headings', learnings: 'Driver docs help', struggles: 'Firmware late', remarks: '' }] },
   { id: 202, title: 'Fixture library', epic: 'Tools', epicId: 100, assignedTo: 'Ken Ito', state: 'Active', status: 'reviewed', review: review('Yes') },
@@ -58,7 +59,8 @@ test('PIR-110: an uploaded template is checked as untrusted input — .pptx only
   assert.ok(file.length < maxDeckTemplateBytes, 'small on disk')
   assert.match((await checkDeckTemplate(file, 'bomb.pptx')).problems[0], /unpacks to more than 100 MB/)
   // The built-in template passes its own checks.
-  assert.deepEqual(await checkDeckTemplate(builtInDeckTemplate(), 'built-in.pptx'), { problems: [], warnings: [], unknown: [] })
+  const builtIn = await checkDeckTemplate(builtInDeckTemplate(), 'built-in.pptx')
+  assert.deepEqual({ ...builtIn, report: builtIn.report.map((entry) => entry.role) }, { problems: [], warnings: [], unknown: [], report: ['Title', 'Person divider', 'Feature'] })
 })
 
 test('PIR-111: the placeholders are one list, each named once, shown in the setup; a value is written as escaped XML text, a split placeholder is found, an unknown one stays (TC-PIR-116)', async () => {
@@ -69,7 +71,9 @@ test('PIR-111: the placeholders are one list, each named once, shown in the setu
   const shape = (paragraphs, fill = '') => `<p:sp><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3000000" cy="400000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
   const hostile = '<script>alert("x")</script> & rita@example.com'
   const xml = fillSlideXml(`<p:spTree>${shape('<a:p><a:r><a:rPr lang="en-US" sz="1800" b="1"/><a:t>{Feature</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>Title}</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t> · {Nope}</a:t></a:r></a:p>')}</p:spTree>`, { FeatureTitle: hostile })
-  assert.match(xml, /<a:t>&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; rita@example\.com · \{Nope\}<\/a:t>/, 'escaped as XML text, the unknown placeholder as written, the first run’s look (bold)')
+  // PIR-190 (changed 30 Nov 2026): the split placeholder filled in the run where it starts (its look, bold), the run of the
+  // unknown placeholder kept with its own look.
+  assert.match(xml, /<a:t>&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; rita@example\.com<\/a:t><\/a:r><a:r><a:rPr lang="en-US"\/><a:t> · \{Nope\}<\/a:t>/, 'escaped as XML text, the unknown placeholder as written, the first run’s look (bold)')
   assert.match(xml, /<a:rPr lang="en-US" sz="1800" b="1"\/><a:t>&lt;script/)
   assert.doesNotMatch(xml, /<script>/)
   // A paragraph that is one placeholder becomes one paragraph per line; long text shrinks to fit its box.
@@ -80,7 +84,7 @@ test('PIR-111: the placeholders are one list, each named once, shown in the setu
   const own = fillSlideXml(shape('<a:p><a:r><a:rPr lang="en-US"/><a:t>{Struggles}</a:t></a:r></a:p>', '<a:solidFill><a:srgbClr val="FFEE00"/></a:solidFill>'), { Struggles: 'Late' }, { learnings: '#e8f5e9', struggles: '#fdecea' })
   assert.doesNotMatch(own, /FDECEA/, 'a fill of the template is kept')
   // Feature values: e-mails and identity ids taken out; the members' Story reviews under their names.
-  const values = featureValues(meetingOf(), { ...features[0], review: review('No', 'Offline Review', { remarks: 'Ask ken@example.com', fields: [{ label: 'Risk', text: 'Low' }] }) }, 'Tools team')
+  const values = featureValues(meetingOf(), { ...features[0], review: review('No', '', { remarks: 'Ask ken@example.com', fields: [{ label: 'Risk', text: 'Low' }] }) }, 'Tools team')
   assert.equal(values.Learnings, 'Calibrate first\nKeep spares\nStory review · Ken Ito · #301 Rig drivers\nDriver docs help')
   assert.equal(values.Struggles, 'Vendor late\nStory review · Ken Ito · #301 Rig drivers\nFirmware late')
   assert.equal(values.Remarks, 'Ask [email]\nRisk: Low')
@@ -173,7 +177,7 @@ test('PIR-114, PIR-116: every other slide in the template’s look — its layou
   assert.match(summaryEpics, /<p:ph type="title"\/>[\s\S]*<a:t>Summary by Epic<\/a:t>/, 'the title in the layout’s title placeholder')
   assert.match(summaryEpics, /<a:tbl>/, 'a native table')
   assert.deepEqual(texts(summaryEpics).slice(0, 2), ['Summary by Epic', 'SUMMARY'])
-  assert.match(texts(summaryEpics).join('|'), /Epic\|Features\|Reviewed\|Not reviewed\|Move: Yes\|Move: No\|Discuss\|Offline\|Tools\|2\|2\|0\|1\|1\|1\|1\|Audits\|2\|1\|1\|0\|1\|0\|1/)
+  assert.match(texts(summaryEpics).join('|'), /Epic\|Features\|Reviewed\|Not reviewed\|Move: Yes\|Move: No\|Discuss\|Offline\|Tools\|2\|2\|0\|1\|1\|1\|0\|Audits\|2\|1\|1\|0\|1\|0\|0/)
   const groupsSlide = text(`ppt/slides/slide${at('groups')}.xml`)
   assert.match(groupsSlide, /<a:tbl>/, 'Features per group: its table')
   assert.ok(texts(groupsSlide).includes(chartNote), 'PIR-116: the chart is not drawn; the note says its figures are in the table')
@@ -298,4 +302,44 @@ test('PIR-112, LIM-173: the template’s comment authors are not copied into the
   assert.doesNotMatch(text('ppt/_rels/presentation.xml.rels'), /commentAuthors/)
   assert.doesNotMatch(text('[Content_Types].xml'), /commentAuthors/)
   assert.doesNotMatch(allText(files), /Template Reviewer/)
+})
+
+// PIR-198 (TC-PIR-272, TC-PIR-273): {ScrumMaster} names the people with the Scrum Master role, resolved to active display
+// names (DemandPlanning's cover presenter); without any, the Author of the title page as before (PIR-165).
+test('PIR-198: the title slide resolves the Scrum Master assignments to active display names — no e-mail, no identity id, sorted, each once (TC-PIR-272)', () => {
+  const today = '2026-12-01'
+  const roles = Object.fromEntries(['zed', 'alias', 'amy', 'no-name', 'unknown', 'id', 'removed', 'left', 'future'].map((key) => [`${key}@example.com`, ['Scrum Master']]))
+  roles['rita@example.com'] = ['Tool Owner']
+  const people = [
+    { name: 'Zed West <zed@example.com>', email: 'ZED@example.com' }, { name: 'zed west', email: 'alias@example.com' },
+    { name: 'no-name@example.com', email: 'no-name@example.com' },
+    { name: '12345678-1234-1234-1234-123456789012', email: 'id@example.com' },
+    { name: 'Rita Gomez', email: 'rita@example.com' },
+  ]
+  const profiles = {
+    'Amy & Lee': { email: 'amy@example.com' }, 'Removed Person': { email: 'removed@example.com', removed: true },
+    'Past Member': { email: 'left@example.com', leftOn: '2026-06-04' },
+    'Future Member': { email: 'future@example.com', joinedOn: '2027-01-01' },
+  }
+  assert.deepEqual(scrumMastersForMeeting(roles, people, profiles, today), ['Amy & Lee', 'Zed West'])
+  assert.deepEqual(scrumMastersForMeeting(undefined, people, profiles, today), [])
+  assert.deepEqual(scrumMastersForMeeting({ 'id@example.com': ['Scrum Master'] }, people, profiles, today), [], 'an identity id is never a name')
+  assert.deepEqual(scrumMastersForMeeting({ 'rita@example.com': ['Tool Owner'] }, people, profiles, today), [], 'only the Scrum Master role')
+})
+
+test('PIR-198: {ScrumMaster} on the template’s and the built-in Title — the Scrum Masters, else the Author; the built-in Title names them only when resolved (TC-PIR-273)', async () => {
+  assert.equal(deckPlaceholders.find((entry) => entry.name === 'ScrumMaster')?.layout, 'Title')
+  const named = meetingOf({}, { scrumMasters: ['Amy & Lee', 'Zed West'] })
+  for (const template of [syntheticDeckTemplate(), null]) {
+    const { text } = await filesOf((await buildMeetingPptx(named, template, new Date('2026-12-01T10:00:00Z'))).bytes)
+    const title = texts(text('ppt/slides/slide1.xml')).join('|')
+    assert.match(title, /Amy &amp; Lee, Zed West/)
+    assert.doesNotMatch(title, /@/)
+  }
+  // Without resolved Scrum Masters: the Author (PIR-165, unchanged); the built-in Title has no Scrum Master line then.
+  const plain = meetingOf()
+  const fromTemplate = texts((await filesOf((await buildMeetingPptx(plain, syntheticDeckTemplate(), new Date('2026-12-01T10:00:00Z'))).bytes)).text('ppt/slides/slide1.xml'))
+  assert.ok(fromTemplate.includes('Scrum Master Rita Gomez'))
+  const builtIn = texts((await filesOf((await buildMeetingPptx(plain, null, new Date('2026-12-01T10:00:00Z'))).bytes)).text('ppt/slides/slide1.xml'))
+  assert.ok(!builtIn.some((line) => line.startsWith('Scrum Master')), 'no second line repeating the Author')
 })

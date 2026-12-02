@@ -28,8 +28,8 @@ test('PIR-14: the comment as a nested bullet list — a paragraph’s lines as n
   // PIR-28: the reviewed PI in the Learnings and Struggles headings, no space before their colon.
   assert.match(buildReviewComment({ ...form, reviewedPi: 'PI 26.4' }), /^<p>Feature Review for PI 26\.4<\/p><ul><li>Learnings of PI 26\.4:<ol>.*<li>Struggles of PI 26\.4:<ul>/)
   // Optional parts left out: no remarks, no reason; empty texts (the Close flow) leave their heading out.
-  const short = buildReviewComment({ ...emptyReviewForm('PI 26.5'), mode: 'Offline Review' })
-  assert.equal(short, `<ul><li>Whether the feature needs to be shifted to PI 26.5 : No</li><li>Advise to discuss the Feature during the Review meeting : Offline Review</li></ul><p>${reviewFooter}</p>`)
+  const short = buildReviewComment({ ...emptyReviewForm('PI 26.5'), mode: 'Review Offline' })
+  assert.equal(short, `<ul><li>Whether the feature needs to be shifted to PI 26.5 : No</li><li>Advise to discuss the Feature during the Review meeting : Review Offline</li></ul><p>${reviewFooter}</p>`)
   assert.ok(safeCommentHtml(buildReviewComment(form)) && safeCommentHtml(short))
 })
 
@@ -54,13 +54,13 @@ test('PIR-14: round trip — the HTML built → commentText (as the read path) �
   assert.deepEqual(back, {
     learnings: 'Book the rig early\nshare <the> calendar & more\nplan the docs', struggles: 'Vendor late',
     move: 'Yes\ntwo stories left\ndocs pending', moveValue: 'Yes', moveRest: 'two stories left\ndocs pending', movePi: 'PI 26.5',
-    review: 'Discuss during Meeting', reviewMode: 'Discuss during Meeting', remarks: 'Thanks <b>team</b>',
+    review: 'Discuss during Meeting', reviewMode: 'Discuss during Meeting', reviewShow: 'both', remarks: 'Thanks <b>team</b>',
   })
   assert.deepEqual(readBackReview(buildReviewComment(form)).from, 'Headings')
   assert.deepEqual(reviewFormProblems({ ...form, reviewedPi: 'PI 26.4' }), [])
   assert.deepEqual(reviewFormProblems({ ...form, reviewedPi: 'PI 2026.4' }), [])
-  const no = readBackReview(buildReviewComment({ ...form, move: 'No', moveReason: '', mode: 'Offline Review', remarks: '' }))
-  assert.deepEqual([no.moveValue, no.moveRest, no.reviewMode, no.remarks], ['No', '', 'Offline Review', undefined])
+  const no = readBackReview(buildReviewComment({ ...form, move: 'No', moveReason: '', mode: 'Review Offline', remarks: '' }))
+  assert.deepEqual([no.moveValue, no.moveRest, no.reviewMode, no.remarks], ['No', '', 'Review Offline', undefined])
   // PIR-28: the reviewed PI comes back from the headings.
   const pi = readBackReview(buildReviewComment({ ...form, reviewedPi: 'PI 26.4' }))
   assert.deepEqual([pi.reviewedPi, pi.learnings.split('\n')[0], pi.struggles], ['PI 26.4', 'Book the rig early', 'Vendor late'])
@@ -72,7 +72,7 @@ test('PIR-14, PIR-28: a review written by hand in Azure DevOps in the product ow
   const sibling = '<div><ul><li><span>Learnings of PI 26.4:</span></li><ul><li>New WoW&nbsp;Working</li></ul><li>Struggles of PI 26.4:</li><ul><li>None</li></ul><li>Whether the feature needs to be shifted to PI 27.1 : Yes</li><li>Advise to discuss the Feature during the Review meeting : Offline Review</li></ul></div>'
   for (const html of [nested, sibling]) {
     const split = splitReviewComment(commentText(html))
-    assert.deepEqual([split.learnings, split.struggles, split.moveValue, split.movePi, split.reviewMode], ['New WoW Working', 'None', 'Yes', 'PI 27.1', 'Offline Review'], html)
+    assert.deepEqual([split.learnings, split.struggles, split.moveValue, split.movePi, split.reviewMode], ['New WoW Working', 'None', 'Yes', 'PI 27.1', 'Review Offline'], html)
   }
   assert.equal(splitReviewComment(commentText(nested)).reviewedPi, undefined)
   assert.equal(splitReviewComment(commentText(sibling)).reviewedPi, 'PI 26.4')
@@ -96,8 +96,8 @@ test('PIR-13: the form checks — required fields, the PI, and a line PI Review 
   assert.match(reviewFormProblems({ ...form, reviewedPi: 'PI 26.4', learnings: 'No issues: all fine' }).join(' '), /read Learnings, Struggles back differently/)
   assert.match(reviewFormProblems({ ...form, reviewedPi: 'PI 26.4', remarks: 'Next PI: maybe' }).join(' '), /back differently/)
   // PIR-18: in the Close flow the texts are optional; Move and the advice are not.
-  assert.deepEqual(reviewFormProblems({ ...emptyReviewForm('PI 26.5'), mode: 'Offline Review', reviewedPi: 'PI 26.4' }, { optionalTexts: true }), [])
-  assert.deepEqual(reviewFormProblems({ ...emptyReviewForm('PI 26.5'), mode: 'Offline Review' }, { optionalTexts: true, needsPi: false }), [])
+  assert.deepEqual(reviewFormProblems({ ...emptyReviewForm('PI 26.5'), mode: 'Review Offline', reviewedPi: 'PI 26.4' }, { optionalTexts: true }), [])
+  assert.deepEqual(reviewFormProblems({ ...emptyReviewForm('PI 26.5'), mode: 'Review Offline' }, { optionalTexts: true, needsPi: false }), [])
   assert.equal(reviewFormProblems({ ...emptyReviewForm('PI 26.5'), reviewedPi: 'PI 26.4' }, { optionalTexts: true }).length, 1)
 })
 
@@ -173,12 +173,12 @@ test('PIR-13: the form starts from the latest review split by headings; Partly s
 
 test('PIR-15: the Review meeting and Additional Remarks headings and their short forms (TC-PIR-15)', () => {
   const full = splitReviewComment('Struggles: rig\nAdvise to discuss the Feature during the Review meeting?\nOffline\nAdditional Remarks (If Any): none really')
-  assert.deepEqual([full.review, full.reviewMode, full.remarks], ['Offline', 'Offline Review', 'none really'])
+  assert.deepEqual([full.review, full.reviewMode, full.remarks], ['Offline', 'Review Offline', 'none really'])
   assert.equal(splitReviewComment('Review meeting: yes').reviewMode, 'Discuss during Meeting')
   assert.equal(splitReviewComment('Discuss in meeting - Discuss during Meeting').reviewMode, 'Discuss during Meeting')
   assert.equal(splitReviewComment('Remarks:\nthanks').remarks, 'thanks')
   assert.equal(splitReviewComment('Learnings: a. Additional comments: b').remarks, 'b')
-  assert.deepEqual([reviewModeOf('in the meeting please'), reviewModeOf('no'), reviewModeOf('maybe')], ['Discuss during Meeting', 'Offline Review', undefined])
+  assert.deepEqual([reviewModeOf('in the meeting please'), reviewModeOf('no'), reviewModeOf('maybe')], ['Discuss during Meeting', 'Review Offline', undefined])
   assert.deepEqual(splitReviewComment('We will discuss in the review meeting tomorrow.'), {}, 'in a sentence: no heading')
   assert.equal(splitReviewComment(`Learnings: a\n${reviewFooter}`).learnings, 'a', 'the footer is dropped')
 })

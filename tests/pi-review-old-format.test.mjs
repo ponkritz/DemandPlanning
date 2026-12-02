@@ -54,7 +54,7 @@ test('PIR-75: near-misses are not old-format — one heading, words in a sentenc
   const review = 'Feature Review for PI 26.4\nStruggles: a\nLearnings: b\nMoving to next PI: No'
   assert.ok(reviewHeadingIn(review))
   assert.equal(oldFormatOf(review), undefined)
-  assert.equal(oldFormatOf(commentText(buildReviewComment({ ...emptyReviewForm('PI 26.5'), learnings: 'x', struggles: 'y', move: 'No', mode: 'Offline Review', reviewedPi: 'PI 26.4' }))), undefined)
+  assert.equal(oldFormatOf(commentText(buildReviewComment({ ...emptyReviewForm('PI 26.5'), learnings: 'x', struggles: 'y', move: 'No', mode: 'Review Offline', reviewedPi: 'PI 26.4' }))), undefined)
 })
 
 test('PIR-75, PIR-49: an old-format comment does NOT count as a review — the heading rule stays strict (TC-PIR-75)', () => {
@@ -78,12 +78,12 @@ test('PIR-76: Convert… prefills the form — Struggles, Learnings, Move (+ rea
   // Partly or no answer: Move is left to choose (the form asks Yes or No), the text kept in Additional Remarks.
   const partly = oldFormatForm(oldFormatOf('Struggles: x\nMove to next PI: Partly, vendor'), base, setup)
   assert.deepEqual([partly.move, partly.remarks], ['', 'Partly — vendor'])
-  assert.match(reviewFormProblems({ ...partly, mode: 'Offline Review', learnings: 'None' }, { setup }).join(' '), /Choose whether the Feature moves/)
+  assert.match(reviewFormProblems({ ...partly, mode: 'Review Offline', learnings: 'None' }, { setup }).join(' '), /Choose whether the Feature moves/)
   const unanswered = oldFormatForm(oldFormatOf('Struggles: x\nLearnings: y\nMoving to next PI: depends on the vendor'), base, setup)
   assert.deepEqual([unanswered.move, unanswered.remarks], ['', 'depends on the vendor'])
   // Saved, it is a review for the reviewed PI chosen (the heading first) — and no longer old-format.
-  const html = buildReviewComment({ ...yes, mode: 'Offline Review' }, setup)
-  assert.deepEqual(reviewFormProblems({ ...yes, mode: 'Offline Review' }, { setup }), [])
+  const html = buildReviewComment({ ...yes, mode: 'Review Offline' }, setup)
+  assert.deepEqual(reviewFormProblems({ ...yes, mode: 'Review Offline' }, { setup }), [])
   assert.match(commentText(html), /^Feature Review for PI 26\.4/)
   assert.equal(isReviewFor({ text: commentText(html) }, 'PI 26.4'), true)
   assert.equal(oldFormatOf(commentText(html)), undefined)

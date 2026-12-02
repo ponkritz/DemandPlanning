@@ -1269,6 +1269,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-setup-editor{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 .pir-setup-list{display:grid;gap:10px;min-width:0}.pir-setup-list h3{margin:0;font-size:14px;color:var(--heading)}
 .pir-setup-extra{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:start}.pir-setup-extra label{display:grid}.pir-setup-extra small{font-size:11px;color:var(--muted)}
+.pir-setup-shows{display:grid;gap:6px;border:0;margin:0;min-width:0;padding:0 0 0 12px;border-left:2px solid var(--line)}.pir-setup-shows legend{font-size:11px;color:var(--muted);font-weight:700;padding:0}.pir-setup-shows label{display:grid}.pir-setup-shows small{font-size:11px;color:var(--muted)}
 @media(max-width:760px){.pir-setup-editor,.pir-setup-extra{grid-template-columns:1fr}}
 .pir-setup-gear{padding:6px 10px;font-size:14px;line-height:1;border-radius:8px}
 /* SET-32…SET-35: a page's ⚙ settings pop-up — the Admin panels of its sections as tabs, each with Open in Admin →. */
@@ -1402,7 +1403,11 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .po-owner-field .search-select{width:100%}.po-owner-field .search-select input{width:100%}
 input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-width:0;cursor:pointer;background:var(--surface)}.pir-colour::-webkit-color-swatch-wrapper{padding:0}.pir-colour::-webkit-color-swatch{border:0;border-radius:5px}.pir-colour::-moz-color-swatch{border:0;border-radius:5px}
 
-/* Team Capacity keeps alternating rows legible in each app theme. */
+/* CAP-66: Team Capacity's two tables shade alternating rows (theme tokens only; the Total row keeps its own surface).
+   A deliberate exception to UI-STANDARDS §5 (one DataTable look): asked for this page by the product owner. */
 .team-capacity-striped tbody tr:not(.matrix-total):nth-child(odd) td { background: var(--surface); }
 .team-capacity-striped tbody tr:not(.matrix-total):nth-child(even) td { background: var(--surface-2); }
 .team-capacity-striped tbody tr:not(.matrix-total):hover td { background: var(--accent-soft); }
+/* CAP-72: a row "Planning not updated" keeps the app's row highlight (Tool Validations' amber band: tint and left line,
+   tokens only) over the stripes. */
+.team-capacity-striped tbody tr.tvl-hl-amber:not(.matrix-total):nth-child(n) td { background: var(--hl-amber-bg); }

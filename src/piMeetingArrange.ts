@@ -115,12 +115,17 @@ export function showItem(value: MeetingArrangement, section: string, item: strin
 // pi-review/meetings/PI-<pi>/arrangement.json (piMeetingFile.ts): schema 1, the PI, who saved it (display name only) and
 // the lists above, each only when not empty. Read tolerantly: not JSON, another schema or another PI → no arrangement
 // (with a note); anything that is not a list of short texts is left out; at most 1,000 entries a list.
+// KB-231 (PM-37): ids up to 400 characters — a person's section "person:<name>" with an Azure DevOps display name of up to
+// 256 characters and its Feature items fit — and the same limits apply when the arrangement is written, so what is saved
+// is what the next read keeps.
 export const arrangementKind = 'pi-meeting-arrangement'
-const maxEntries = 1000, maxId = 200
+export const maxArrangementId = 400
+const maxEntries = 1000, maxId = maxArrangementId
 const ids = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0 && entry.length <= maxId))].slice(0, maxEntries) : []
 export function serializeArrangement(pi: string, value: MeetingArrangement, savedBy: string): string {
-  const items = Object.fromEntries(Object.entries(value.items).filter(([, list]) => list.length))
-  return `${JSON.stringify({ schema: 1, kind: arrangementKind, pi, savedBy, ...(value.sections.length ? { sections: value.sections } : {}), ...(Object.keys(items).length ? { items } : {}), ...(value.hidden.length ? { hidden: value.hidden } : {}), ...(value.shown.length ? { shown: value.shown } : {}) }, null, 2)}\n`
+  const items = Object.fromEntries(Object.entries(value.items).slice(0, maxEntries).filter(([key]) => key.length > 0 && key.length <= maxId).map(([key, list]) => [key, ids(list)] as const).filter(([, list]) => list.length))
+  const [sections, hidden, shown] = [ids(value.sections), ids(value.hidden), ids(value.shown)]
+  return `${JSON.stringify({ schema: 1, kind: arrangementKind, pi, savedBy, ...(sections.length ? { sections } : {}), ...(Object.keys(items).length ? { items } : {}), ...(hidden.length ? { hidden } : {}), ...(shown.length ? { shown } : {}) }, null, 2)}\n`
 }
 export function readArrangement(text: string | null | undefined, pi: string): { arrangement: MeetingArrangement; savedBy: string; note: string } {
   const none = (note = '') => ({ arrangement: emptyArrangement(), savedBy: '', note })

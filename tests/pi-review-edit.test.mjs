@@ -9,7 +9,7 @@ import { guardAzureWrites, readDiscussion, requestAzure, shownDateOf } from '../
 // the update-comment write (web and desktop proxy) and its checks. Synthetic data only.
 const require = createRequire(import.meta.url)
 const config = { organization: 'org', project: 'Quality', team: 'T' }
-const form = (learnings, reviewedPi = 'PI 26.4') => ({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 27.1', mode: 'Offline Review', remarks: '', reviewedPi })
+const form = (learnings, reviewedPi = 'PI 26.4') => ({ learnings, struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 27.1', mode: 'Review Offline', remarks: '', reviewedPi })
 const review = (id, date, learnings, author = 'Rita Gomez', authorEmail = 'rita.gomez@example.com', reviewedPi) => ({ id, date, text: buildReviewComment(form(learnings, reviewedPi)).replace(/<[^>]+>/g, '\n'), author, ...(authorEmail ? { authorEmail } : {}) })
 // PIR-49: a review counts for the PI its heading ("Feature Review for PI 26.4") names.
 const counts = () => (entry) => reviewCountOf(entry, reviewPeriodOf('Q\\PI 26.4')).counts

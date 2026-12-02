@@ -7,6 +7,7 @@ import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { emptyArrangement, serializeArrangement } from '../src/piMeetingArrange.ts'
+import { unzip } from '../src/xlsx.ts'
 
 // The PI Review Meeting on screen in two modes (PIR-180…PIR-189; TC-PIR-187 UAT) against a mocked GitHub (access.json,
 // pi-review-form.json with the start date, the arrangement and the meeting written) and a fake dev.azure.com dated around
@@ -33,15 +34,18 @@ const tree = () => node('', [
 const review = (id, offset, form, author = rita) => ({ id, text: buildReviewComment({ struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', remarks: '', reviewedPi: 'PI 2026.4', ...form }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 const comments = () => ({
   201: [review(12, -5, { learnings: 'Calibrate first', mode: 'Discuss during Meeting' })],
-  202: [review(21, -4, { learnings: 'Book the auditor early', mode: 'Offline Review' }, ken)],
-  203: [review(31, -3, { learnings: 'Refresh the library monthly', mode: 'Offline Review' })],
+  202: [review(21, -4, { learnings: 'Book the auditor early', mode: '' }, ken)],
+  203: [review(31, -3, { learnings: 'Refresh the library monthly', mode: '' })],
+  // TC-PIR-241's Features (in its world only).
+  204: [review(41, -2, { learnings: 'List the gauges first', mode: '' }, { displayName: 'Lee Park', uniqueName: 'lee.park@example.com' })],
+  205: [review(51, -2, { learnings: 'Book the rig online', mode: 'Discuss during Meeting' }, { displayName: 'Ana Silva', uniqueName: 'ana.silva@example.com' })],
 })
 function fakeAzure(state) {
   return (route) => {
     const request = route.request(), url = new URL(request.url()), path = decodeURIComponent(url.pathname)
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (path.endsWith('/_apis/work/teamsettings/teamfieldvalues')) return json({ field: { referenceName: 'System.AreaPath' }, values: [{ value: 'Project\\Quality', includeChildren: true }] })
-    if (path.endsWith('/_apis/work/backlogs/Microsoft.EpicCategory/workItems')) return json({ workItems: [{ target: { id: 100 } }] })
+    if (path.endsWith('/_apis/work/backlogs/Microsoft.EpicCategory/workItems')) return json({ workItems: state.world.filter((item) => item.fields['System.WorkItemType'] === 'Epic').map((item) => ({ target: { id: item.id } })) })
     if (path.endsWith('/_apis/wit/workitemsbatch')) { const ids = JSON.parse(request.postData() ?? '{}').ids ?? []; return json({ value: state.world.filter((item) => ids.includes(item.id)) }) }
     if (path.endsWith('/_apis/wit/wiql')) {
       const query = JSON.parse(request.postData() ?? '{}').query ?? ''
@@ -59,8 +63,8 @@ function fakeAzure(state) {
 // The starting matrix (pireview.conduct and, CON-150, Team insights for the Scrum Master), with the team's insights for the
 // Team Member here too.
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.roles['Team Member'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
-async function open(gh, email) {
-  const state = { world: world(), comments: comments(), reads: [] }
+async function open(gh, email, more = []) {
+  const state = { world: [...world(), ...more], comments: comments(), reads: [] }
   const profile = { id: 'tw-pim', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: email }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, init: ({ connection, mail }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -239,6 +243,106 @@ test('TC-PIR-187: a stale save keeps the newer arrangement someone else saved me
   await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   assert.equal(gh.read(arrangement), kens)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-186, PIR-188 (PM-32; TC-PIR-247): the meeting on screen with the keyboard — ← / → / Home / End / Page Up / Page Down
+// on the slides — Reset to setup order, and Download .pptx in Conduct in the arrangement shown (its slides counted).
+test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the keyboard, resets an arrangement to the setup order and downloads the .pptx in the arrangement shown', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
+  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  const counter = dialog.locator('.pir-deck-counter')
+  await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()
+  const total = Number((await counter.innerText()).split(' / ')[1])
+  assert.ok(total > 3, `${total} slides`)
+  const at = async (index) => { await counter.filter({ hasText: `${index} / ${total}` }).waitFor(); await dialog.locator(`.pir-deck-slide[aria-label^="${index} of ${total}: "]`).waitFor() }
+  // The keys work while the slides have the focus.
+  const stage = dialog.getByRole('region', { name: 'Slides', exact: true })
+  await stage.focus()
+  await page.keyboard.press('End')
+  await at(total)
+  assert.equal(await dialog.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true, 'the last slide')
+  await page.keyboard.press('ArrowRight')
+  await at(total)
+  await page.keyboard.press('Home')
+  await at(1)
+  assert.equal(await dialog.getByRole('button', { name: 'Previous', exact: true }).isDisabled(), true, 'the first slide')
+  await page.keyboard.press('ArrowLeft')
+  await at(1)
+  await page.keyboard.press('ArrowRight')
+  await at(2)
+  await page.keyboard.press('PageDown')
+  await at(3)
+  await page.keyboard.press('PageUp')
+  await at(2)
+  // A key pressed on a control inside the stage (Next) is the control's, not a slide change.
+  await dialog.getByRole('button', { name: 'Next', exact: true }).focus()
+  await page.keyboard.press('End')
+  await at(2)
+
+  // Conduct: the Summary and Ken Ito's section hidden — Reset to setup order shows them again and is then off.
+  await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
+  const arrange = dialog.locator('section[aria-label="Arrange slides"]')
+  await arrange.waitFor()
+  const reset = arrange.getByRole('button', { name: 'Reset to setup order', exact: true })
+  assert.equal(await reset.isDisabled(), true, 'already the setup order')
+  assert.equal(await reset.getAttribute('title'), 'Already the setup order.')
+  await arrange.getByRole('checkbox', { name: 'Show Summary', exact: true }).uncheck()
+  await arrange.getByRole('checkbox', { name: 'Show Assigned To · Ken Ito', exact: true }).uncheck()
+  const shown = total - 3 // the Summary, Ken Ito's divider and his Feature slide
+  await counter.filter({ hasText: new RegExp(`^\\d+ / ${shown}$`) }).waitFor()
+  await dialog.getByText('Changes not saved yet: shown here and used by Download.', { exact: false }).waitFor()
+  // Download .pptx in Conduct: the arrangement shown, not the one saved (none) — the same slides as on screen.
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download .pptx', exact: true }).click()])
+  assert.match(download.suggestedFilename(), /^PI-Review-Meeting-PI-2026\.4-.*\.pptx$/)
+  const files = await unzip(new Uint8Array(readFileSync(await download.path())))
+  const slides = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+  assert.equal(slides.length, shown, 'the .pptx has the slides shown')
+  const xml = [...files].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, bytes]) => new TextDecoder().decode(bytes)).join('')
+  assert.doesNotMatch(xml, /Supplier audit pack|<a:t>Summary<\/a:t>/, 'no slide of Ken Ito and no Summary')
+  await page.getByText(new RegExp(`Downloaded PI-Review-Meeting-PI-2026\\.4-.*\\.pptx \\(${shown} slides, the built-in layout\\)\\.`)).waitFor()
+  await reset.click()
+  await arrange.locator('input[aria-label="Show Summary"]:checked').waitFor()
+  await arrange.locator('input[aria-label="Show Assigned To · Ken Ito"]:checked').waitFor()
+  await counter.filter({ hasText: new RegExp(`^\\d+ / ${total}$`) }).waitFor()
+  assert.equal(await reset.isDisabled(), true, 'the setup order again')
+  await dialog.getByText('No change to save.').waitFor()
+  assert.equal(gh.read(arrangement), null, 'nothing saved to Git')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-181, PIR-185 (PM-57; TC-PIR-241): a Product Owner reviews the slides of their own Features and of the Features under
+// the Epics they are the Product Owner of (Admin → Epic setup) — nobody else's, no overview slide, Conduct disabled.
+test('TC-PIR-241: a Product Owner reviews only the slides of their own Features and of their Epics’ Features', async () => {
+  const ana = { displayName: 'Ana Silva', uniqueName: 'ana.silva@example.com' }, lee = { displayName: 'Lee Park', uniqueName: 'lee.park@example.com' }
+  // Audits #110: Ana is its Product Owner; 204 is Lee's. 205 under DP releases is Ana's own.
+  const more = [raw(110, 'Epic', 'Audits', 'Project'), raw(204, 'Feature', 'Gauge calibration list', 'Project\\PI 2026.4', 110, lee), raw(205, 'Feature', 'Rig booking tool', 'Project\\PI 2026.4', 100, ana)]
+  const epicSetup = `${JSON.stringify({ schema: 1, kind: 'epic-setup', lists: [], epics: [{ epicId: 110, epicTitle: 'Audits', fields: [], productOwner: { email: 'ana.silva@example.com', name: 'Ana Silva' } }] }, null, 2)}\n`
+  const owners = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.roles['Product Owner'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'], 'ana.silva@example.com': ['Product Owner'] }; return serializeAccess(value) }
+  const gh = fakeGitHub({ files: { 'access.json': owners(), 'epic-setup.json': epicSetup, 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const { page, context, errors } = await open(gh, 'ana.silva@example.com', more)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/204"]').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Conduct PI Meeting' }).count(), 0, 'no Conduct PI Meeting for a Product Owner')
+  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  await dialog.locator('.pir-deck-slide').waitFor()
+  assert.equal(await dialog.getByRole('radio', { name: 'Conduct', exact: true }).isDisabled(), true)
+  await dialog.getByText('Review: look only. Your slides only: the Features assigned to you and those of the Epics you are the Product Owner of;', { exact: false }).waitFor()
+  const labels = (await slideLabels(dialog)).map((label) => label.replace(/^\d+ of \d+: /, ''))
+  assert.deepEqual(labels.filter((label) => label === 'Ana Silva' || label === 'Lee Park' || /^#\d+ /.test(label)), ['Ana Silva', '#205 Rig booking tool', 'Lee Park', '#204 Gauge calibration list'], labels.join(' | '))
+  assert.ok(!labels.some((label) => /Rita Gomez|Ken Ito|#201|#202|#203|^Summary$|Executive summary|Hours per Epic/.test(label)), labels.join(' | '))
+  assert.equal(labels[0], 'PI Review Meeting — PI 2026.4', 'the Title first')
+  await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('.jobs-button').click()
+  await page.getByRole('dialog', { name: 'Background jobs' }).getByText(/Opened PI Review Meeting — PI 2026\.4 on screen \(\d+ slides, your slides only\)/).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

@@ -1,4 +1,5 @@
 import { pageIdOfPath } from './pageFiles.ts'
+import { isPlanningPath, partOfPath } from './planningSplit.ts'
 
 // GIT-15: picking up what others save to Git while the app is open. Every shared file the app reads or writes is
 // remembered with the version (blob sha) it has; a check lists the folders of those files (one call per folder, no
@@ -49,6 +50,9 @@ const fileNames: [RegExp, string][] = [
 ]
 export function fileLabel(path: string, planningPath: string) {
   if (path === planningPath) return 'Planning data (capacity, calculation profiles, resources, table defaults)'
+  // GIT-41: a part file of the planning data, by its part.
+  const part = partOfPath(path, planningPath)
+  if (part) return `Planning data: ${part.label}`
   // OND-122: a page's file or folder, by its id (the old form "<id>" or the named form "<name>--<id>").
   const page = /(^|\/)on-demand\/[^/]+(?:\.json|\/page\.json|\/rows)$/.test(path) ? pageIdOfPath(path) : null
   if (page) return `On-Demand page ${page.id}`
@@ -107,7 +111,8 @@ const releasePages = ['board', 'windchill', 'home', 'admin:connections']
 export function pagesOfFile(path: string, planningPath: string, dashboardsReading: (pageId: string) => string[] = () => []): FilePages {
   const folder = folderOf(planningPath)
   const name = folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
-  if (path === planningPath) return { pages: ['baselines', 'admin:*'], quiet: 'planning', loader: 'planning' }
+  // GIT-41: the planning data's part files (setup/ next to the data file) and, while there are none, the single file.
+  if (isPlanningPath(path, planningPath)) return { pages: ['baselines', 'admin:*'], quiet: 'planning', loader: 'planning' }
   // OND-31: a row-file page's page.json and rows folder are the page's data; its locks (OND-35, on the branch `locks`, or
   // in the folder locks/ of the data branch) never raise a notice.
   if (/^locks\//.test(name)) return { pages: [], loader: 'none' }

@@ -11,7 +11,7 @@ import { safeCommentHtml } from '../src/azureClient.ts'
 
 // PIR-48…PIR-50 (product owner, 26 Nov 2026): every PI review the app posts starts with "Feature Review for PI 26.4";
 // only a comment with that heading is a PI review, for the PI it names only. Synthetic data only.
-const form = { learnings: 'Book the rig early', struggles: 'Vendor late', move: 'No', moveReason: '', movePi: 'PI 27.1', mode: 'Offline Review', remarks: '', reviewedPi: 'PI 26.4' }
+const form = { learnings: 'Book the rig early', struggles: 'Vendor late', move: 'No', moveReason: '', movePi: 'PI 27.1', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 26.4' }
 const comment = (id, date, text, author = 'Rita Gomez') => ({ id, date, text, author, authorEmail: 'rita.gomez@example.com' })
 const rita = { email: 'rita.gomez@example.com', name: 'Rita Gomez' }
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -26,7 +26,7 @@ test('PIR-48: every review the app writes starts with “Feature Review for <rev
   // Edit review… and the bulk "Update review for (n)" send the same built comment: its heading names the reviewed PI.
   const bulk = startBulkForm([{ item: { id: 7, key: 'k/7', iterationPath: 'Q\\PI 26.4', assignedTo: 'Rita Gomez', state: 'Active' } }], 'Q\\PI 26.4', [], builtInFormSetup())
   assert.equal(bulk.initial.reviewedPi, 'PI 26.4')
-  assert.match(buildReviewComment({ ...bulk.initial, learnings: 'a', struggles: 'b', mode: 'Offline Review' }), /^<p>Feature Review for PI 26\.4<\/p>/)
+  assert.match(buildReviewComment({ ...bulk.initial, learnings: 'a', struggles: 'b', mode: 'Review Offline' }), /^<p>Feature Review for PI 26\.4<\/p>/)
   // Every writer posts buildReviewComment — the Review… / Edit review… pop-up, the bulk pop-up and the Close pop-up —
   // and nothing else builds the comment's HTML.
   assert.equal((source('src/pages/PiReviewForm.tsx').match(/buildReviewComment\(form, setup\)/g) ?? []).length, 1)
@@ -40,7 +40,7 @@ test('PIR-48: every review the app writes starts with “Feature Review for <rev
   assert.deepEqual(reviewFormProblems({ ...form, reviewedPi: '' }, { needsPi: false }), [])
   // Read back: the heading names the reviewed PI; the split reads the fields below it.
   const back = readBackReview(buildReviewComment(form))
-  assert.deepEqual([back.reviewedPi, back.learnings, back.struggles, back.moveValue, back.reviewMode], ['PI 26.4', 'Book the rig early', 'Vendor late', 'No', 'Offline Review'])
+  assert.deepEqual([back.reviewedPi, back.learnings, back.struggles, back.moveValue, back.reviewMode], ['PI 26.4', 'Book the rig early', 'Vendor late', 'No', 'Review Offline'])
 })
 
 test('PIR-49: the heading is matched tolerantly — letter case, spaces, Azure DevOps HTML (<div>, <b>, <br>, &nbsp;), bullets, bold, a trailing colon — but needs its words and a PI (TC-PIR-49)', () => {

@@ -14,7 +14,7 @@
 // Easy to change (PIR-41): each slide type is one small function (`slideMakers`) and the order is one list
 // (`slideOrder`), so the product owner's later wishes change slides and order cheaply.
 import { inlineScript, inlineStyle, publishCsp, sha256Base64 } from './standaloneHtml.ts'
-import { commentsFrom, isNoneText, latestReviewFor, moveLabel, reviewModeLabel, reviewSplit, type Discussion, type MoveValue, type ReviewMode, type SplitFrom } from './piReview.ts'
+import { commentsFrom, discussed, isNoneText, latestReviewFor, moveLabel, offline, reviewModeLabel, reviewSplit, showOf, type Discussion, type MoveValue, type ReviewMode, type ReviewShow, type SplitFrom } from './piReview.ts'
 import { customFields, type PiFormSetup } from './piReviewSetup.ts'
 import { piText } from './piReviewPost.ts'
 import { piName } from './myWork.ts'
@@ -24,7 +24,7 @@ import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
-import { isAdhocTask } from './workItemEdit.ts'
+import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
 import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
 import { completeHidden, completeOrder, defaultSlideOrder, shownKinds, type SlideKind } from './piMeetingSlides.ts'
 import { arrangeEntries, personKey, unitOf, type MeetingArrangement } from './piMeetingArrange.ts'
@@ -44,15 +44,24 @@ export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFi
 export type MeetingStatus = 'reviewed' | 'none' | 'unread' | 'error'
 export interface MeetingReview {
   author: string; date: string; from: SplitFrom; learnings: string; struggles: string; move: string; moveValue?: MoveValue; movePi: string
+  // PIR-197 (changed 1 Dec 2026): moveReason — the optional reason given with Move to next PI = Yes in this review.
+  moveReason?: string
   mode: string; reviewMode?: ReviewMode; remarks: string; fields: { label: string; text: string }[]; text: string
+  // PIR-195: show — what the advice means for the meeting (showOf reads it from the mode when not set). PIR-197:
+  // formValues — every field of the form in use with its answer (id, label, text), for {Field:Name}.
+  show?: ReviewShow; formValues?: { id: string; label: string; text: string }[]
 }
+export { discussed, offline, showOf, showsLearnings, showsStruggles } from './piReview.ts'
 // PIR-51: closedDate, createdDate and adhoc (tagged ad-hoc) for the executive slides. PIR-91, PIR-92: movedTo — a Feature
 // moved to a later PI in Azure DevOps ("PI 27.1": its history shows it in this PI), wasIn — the PIs its Iteration Path
 // was in. PIR-102: team — the Team of the Feature (the owner first) with their hours in the PI; PIR-103: storyReviews —
 // the members' Story reviews for the PI (piMeetingTeam.ts; both set when the meeting is built from the fetched data).
 // PIR-152, PIR-157: teamFrom — the cut-off month of the Historical hours when the PI starts before it: before it the Team's
 // hours are the historical rows mapped to the Feature (Feature ID), from it on Azure DevOps.
-export interface MeetingFeature { id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[] }
+// PIR-196: description and dod — the Feature's Description and its Acceptance Criteria (Feature DoD) from Azure DevOps as
+// plain text (featureTexts), for {FeatureDescription} and {DefinitionOfDone}. PIR-197 (changed 1 Dec 2026): onHold — a
+// whole tag "On Hold" (any letter case), for {ExpectedStatusAtPIClosure}.
+export interface MeetingFeature { description?: string; dod?: string; onHold?: boolean; id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[] }
 // pi: "PI 26.4"; builtAt: the build's date and time as shown (the builder's clock and time zone); builtBy: a display name;
 // start: "PI Review starts from" (YYYY-MM-DD).
 // PIR-51…PIR-62: exec — the executive figures worked out at build time (piMeetingData.ts); settings — the Meeting
@@ -61,8 +70,9 @@ export interface MeetingFeature { id: number; title: string; epic: string; epicI
 // PIR-68: owners — the display name of each Epic's Product Owner (Setup per Epic, EPS-11) by Epic ID, never an email;
 // streamOwners — per release stream, the Product Owners of its Epics. Without them (none set) no Product Owner column.
 // PIR-183, PIR-185: arrangement — this PI's slide arrangement (Conduct), applied to the HTML deck and the .pptx; only — the
-// kinds a scoped Review shows (PIR-181; every kind without it).
-export interface Meeting { pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[] }
+// kinds a scoped Review shows (PIR-181; every kind without it). PIR-198: scrumMasters — the active people with the Scrum
+// Master role, by display name (piMeetingData.ts scrumMastersForMeeting), for {ScrumMaster}.
+export interface Meeting { pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -73,9 +83,23 @@ export const meetingTitle = (pi: string) => `${meetingName} — ${pi}`
 // start date count — applied here again, whatever the Discussion was read with). PIR-49: pi — the PI of the meeting
 // ("PI 26.4"); only a review headed for it counts.
 // PIR-91: a row may be a Feature moved to a later PI (movedTo, wasIn from its history).
+// PIR-196: a rich-text field of Azure DevOps as plain text — the tags removed, the entities decoded, line breaks kept
+// (one per paragraph), at most 3,000 characters; never HTML.
+export const maxFeatureText = 3000
+const capped = (plain: string) => { const value = plain.replace(/\n{2,}/g, '\n').trim(); return value.length > maxFeatureText ? `${value.slice(0, maxFeatureText - 1).trimEnd()}…` : value }
+export const plainFieldText = (html: string | undefined) => capped(editableText(html))
+// PIR-196: the Description and the Definition of Done of a Feature — the DoD from the Acceptance Criteria field, else from
+// "Feature DoD: …" at the start of the Description (BKL-51: where this app writes it), which the Description then leaves out.
+export function featureTexts(item: Pick<AzureWorkItem, 'description' | 'acceptanceCriteria'>): { description: string; dod: string } {
+  const criteria = plainFieldText(item.acceptanceCriteria)
+  const parts = splitDoD(editableText(item.description))
+  return { description: capped(criteria || !parts.dod ? editableText(item.description) : parts.rest), dod: criteria || capped(parts.dod) }
+}
 export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?: string[] }[], discussionOf: (key: string) => Discussion | undefined, setup: PiFormSetup, start: string, pi: string): MeetingFeature[] {
   return rows.map(({ item, epic, movedTo, wasIn }) => {
-    const base = { id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
+    const texts = featureTexts(item)
+    const onHold = (item.tags ?? '').split(';').some((tag) => tag.trim().toLowerCase() === 'on hold')
+    const base = { ...(texts.description ? { description: texts.description } : {}), ...(texts.dod ? { dod: texts.dod } : {}), ...(onHold ? { onHold } : {}), id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
     const entry = discussionOf(item.key)
     if (entry?.state === 'error') return { ...base, status: 'error', error: entry.error }
     if (entry?.state !== 'done') return { ...base, status: 'unread' }
@@ -85,8 +109,11 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
     const review: MeetingReview = {
       author: comment.author, date: formatDateTime(shownDateOf(comment)), from: split.from,
       learnings: split.learnings ?? '', struggles: split.struggles ?? '', move: moveLabel(split), ...(split.moveValue ? { moveValue: split.moveValue } : {}), movePi: split.movePi ?? '',
+      ...(split.from === 'Headings' && split.moveValue === 'Yes' && split.moveRest ? { moveReason: split.moveRest } : {}),
       mode: reviewModeLabel(split), ...(split.reviewMode ? { reviewMode: split.reviewMode } : {}), remarks: split.remarks ?? '',
       fields: customFields(setup).map((field) => ({ label: field.label, text: split.extra?.[field.id] ?? '' })).filter((field) => field.text), text: comment.text,
+      ...(split.reviewShow ? { show: split.reviewShow } : {}),
+      formValues: setup.fields.map((field) => ({ id: field.id, label: field.label, text: field.id === 'move' ? moveLabel(split) : field.id === 'review' ? reviewModeLabel(split) : field.id === 'learnings' || field.id === 'struggles' || field.id === 'remarks' ? split[field.id] ?? '' : split.extra?.[field.id] ?? '' })),
     }
     return { ...base, status: 'reviewed', review }
   })
@@ -109,7 +136,8 @@ export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: 
 // Groups; with groups the Features per group slide right after the Agenda ('groups'). PIR-106 (29 Nov 2026): this is the
 // default order — the Meeting presentation setup may rearrange and hide the kinds (piMeetingSlides.ts).
 export const slideOrder: readonly SlideKind[] = defaultSlideOrder
-const isDiscuss = (feature: MeetingFeature) => feature.review?.reviewMode === 'Discuss during Meeting'
+// PIR-195: a Feature to discuss in the meeting — its advice shows the Learnings, the Struggles or both.
+const isDiscuss = (feature: MeetingFeature) => discussed(feature.review)
 const reviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status === 'reviewed')
 const notReviewed = (meeting: Meeting) => meeting.features.filter((feature) => feature.status !== 'reviewed')
 const noEpic = 'No Epic'
@@ -126,11 +154,14 @@ export function meetingCounts(features: readonly MeetingFeature[]): Counts {
     if (feature.status !== 'reviewed' || !review) { if (feature.status === 'none') counts.none += 1; else counts.unread += 1; continue }
     counts.reviewed += 1
     if (review.moveValue === 'Yes') { counts.yes += 1; const next = review.movePi || 'the next PI (not named)'; counts.nextPis.set(next, (counts.nextPis.get(next) ?? 0) + 1) } else if (review.moveValue === 'No') counts.no += 1; else if (review.moveValue === 'Partly') counts.partly += 1; else counts.noMove += 1
-    if (review.reviewMode === 'Discuss during Meeting') counts.discuss += 1; else if (review.reviewMode === 'Offline Review') counts.offline += 1; else counts.noMode += 1
+    // PIR-195: discussed — a value that shows the Learnings or the Struggles; offline — Review Offline (no Feature slide).
+    if (discussed(review)) counts.discuss += 1; else if (offline(review)) counts.offline += 1; else counts.noMode += 1
   }
   return counts
 }
 
+// PIR-195: the detail of the Review Offline tile — that its Features are listed without a slide, and how many gave no advice.
+const offlineDetail = (counts: Counts, listed: string) => [counts.offline ? listed : '', counts.noMode ? `${counts.noMode} not given` : ''].filter(Boolean).join('; ')
 // PIR-58: the values of the placeholders {PI} {date} {time} {builtBy} {team} — the date and time as built (builtAt is
 // "26 Nov 2026, 14:30 CET"), the builder's display name, the team of the settings (else the meeting's).
 export function meetingValues(meeting: Meeting) {
@@ -170,7 +201,7 @@ const summarySlide = (meeting: Meeting): Slide[] => {
     { label: 'Move to next PI: Yes', value: String(counts.yes), detail: next || 'none moves' },
     { label: 'Move to next PI: No', value: String(counts.no), detail: `${counts.partly ? `${counts.partly} partly` : ''}${counts.partly && counts.noMove ? ', ' : ''}${counts.noMove ? `${counts.noMove} not given` : ''}` },
     { label: 'Discuss during Meeting', value: String(counts.discuss), detail: 'one slide each, next' },
-    { label: 'Offline Review', value: String(counts.offline), detail: counts.noMode ? `${counts.noMode} not given` : '' },
+    { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, 'listed, no Feature slide') },
   ]), ...(counts.reviewed ? [] : [paragraph('muted', `No Feature has a review on or after ${formatDate(meeting.start)}.`)])])
 }
 const epicSlides = (meeting: Meeting): Slide[] => {
@@ -213,12 +244,16 @@ export function teamBlock(team: readonly TeamMember[], from?: string): Block {
   const label = teamLabel(from), plain = `${label} ${teamText(team)}`
   return paragraph('team', plain, { font: 14, lineHeight: 20, max: 2, html: `<strong>${text(label)}</strong> ${team.map((member) => `<span class="member">${text(member.name)}${member.owner ? ' <small>(owner)</small>' : ''} <span class="num">${text(hoursText(member.hours))}</span></span>`).join(' · ')}` })
 }
-const reviewColumns = (learnings: string, struggles: string, className: string) => columns(sectionOf('Learnings', lines(learnings), columnWidth, '—', 'learnings'), sectionOf('Struggles', lines(struggles), columnWidth, '—', 'struggles'), className)
-function storyBlocks(review: StoryReview): Block[] {
+// PIR-195: show — the parts the advice shows: both side by side, else only the Learnings or only the Struggles across.
+const reviewColumns = (learnings: string, struggles: string, className: string, show: ReviewShow | undefined = 'both') =>
+  show === 'learnings' ? section(sectionOf('Learnings', lines(learnings), contentWidth, '—', 'learnings'))
+    : show === 'struggles' ? section(sectionOf('Struggles', lines(struggles), contentWidth, '—', 'struggles'))
+      : columns(sectionOf('Learnings', lines(learnings), columnWidth, '—', 'learnings'), sectionOf('Struggles', lines(struggles), columnWidth, '—', 'struggles'), className)
+function storyBlocks(review: StoryReview, show?: ReviewShow): Block[] {
   const suggested = review.from === 'Keywords'
   return [
     paragraph('story-head', `Story review · ${review.author} · #${review.storyId} ${review.storyTitle} · ${review.date}`, { font: 14, lineHeight: 20, max: 1, padding: 6 }),
-    reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : ''),
+    reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : '', show),
     ...(review.remarks ? [section(sectionOf('Additional Remarks', lines(review.remarks), contentWidth))] : []),
   ]
 }
@@ -234,22 +269,28 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
     ...(feature.team?.length ? [teamBlock(feature.team, feature.teamFrom)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
-      reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : ''),
+      reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : '', showOf(review)),
       facts([{ label: 'Move to next PI', value: review.move }, { label: 'Review meeting', value: review.mode }], 'facts wide', 2),
       ...(review.remarks ? [full('Additional Remarks', review.remarks)] : []),
       ...review.fields.map((field) => full(field.label, field.text)),
     ]),
     paragraph('byline', `Review by ${displayName(review.author)}, ${review.date}`, { font: 14, lineHeight: 20, max: 1 }),
-    ...(feature.storyReviews ?? []).flatMap(storyBlocks),
+    ...(feature.storyReviews ?? []).flatMap((story) => storyBlocks(story, showOf(review))),
   ]
 }
 const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person)).map((slide) => ({ ...slide, item: `feature:${feature.id}` }))
 // PIR-99: a group's Feature slides by Assigned To — people in name order ("Unassigned" last), within a person today's
 // order (Discuss during Meeting first, then the other reviewed Features by Epic); each person's run starts with a small
 // heading on its first slide ("Rita Gomez · 2 Features"). The eyebrows count as before within the group.
+// PIR-195: the line of a person's divider listing their Features reviewed offline, by ID ('' without any).
+export function reviewedOfflineText(features: readonly MeetingFeature[]): string {
+  const list = features.filter((feature) => feature.status === 'reviewed' && offline(feature.review)).sort((a, b) => a.id - b.id)
+  return list.length ? `Reviewed offline (no Feature slide): ${list.map((feature) => `#${feature.id} ${feature.title}`).join(' · ')}` : ''
+}
+// PIR-195: a Feature reviewed offline (Review Offline) has no Feature slide: it is listed on its person's divider.
 export function byPersonOrder(meeting: Meeting): MeetingFeature[] {
   const order = epicOrderOf(meeting)
-  return reviewed(meeting).sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || Number(!isDiscuss(a)) - Number(!isDiscuss(b)) || order(a, b))
+  return reviewed(meeting).filter((feature) => !offline(feature.review)).sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || Number(!isDiscuss(a)) - Number(!isDiscuss(b)) || order(a, b))
 }
 // PIR-158: heading — the small person heading on a person's first slide (PIR-99; not in the sections per person, whose
 // divider names the person); prefix — the start of each Feature slide's eyebrow.
@@ -325,13 +366,14 @@ export function groupOfFeature(meeting: Meeting): Map<number, GroupSection> {
 const groupPrefix = (section: GroupSection | undefined) => (section ? section.team ? section.team.short || section.team.name : section.label : '').toUpperCase()
 // PIR-158: a person's divider — eyebrow "Assigned To · n of N", the person's name as title, the four numbers of their
 // Features as KPI cards (In the PI, Created during the PI, Closed, Carried forward — PIR-98's rules), then Reviewed with
-// the number not reviewed, Discuss during Meeting and Offline Review, and the groups of their Features; then their
+// the number not reviewed, Discuss during Meeting and Review Offline (PIR-195: its Features listed, without a Feature slide), and the groups of their Features; then their
 // Feature slides (Discuss during Meeting first, then the reviewed ones by Epic, PIR-99), each eyebrow starting with the
 // Feature's group (its short name, else its name). Their Features not reviewed stay in the one "Features not reviewed"
 // list (PIR-60 links to it).
 function personSlides(meeting: Meeting, section: PersonSection, at: number, total: number, groups: Map<number, GroupSection>): Slide[] {
   const { name, features } = section, counts = meetingCounts(features)
   const notReviewed = counts.none + counts.unread, moved = features.filter((feature) => feature.movedTo).length
+  const offlineLine = reviewedOfflineText(features)
   // PIR-166: without groups the divider names the person's Epics (in the chosen Epic order) instead of their groups.
   const sections = groupSections(meeting)
   const labels = sections.length ? sections.filter((group) => features.some((feature) => group.features.includes(feature))).map((group) => group.label) : [...new Set([...features].sort(epicOrderOf(meeting)).map(epicName))]
@@ -340,9 +382,11 @@ function personSlides(meeting: Meeting, section: PersonSection, at: number, tota
     tiles([
       { label: 'Reviewed', value: String(counts.reviewed), detail: notReviewed ? `${notReviewed} not reviewed${shownKinds(meeting.settings).includes('not-reviewed') ? ' — in “Features not reviewed”' : ''}` : 'every Feature' },
       { label: 'Discuss during Meeting', value: String(counts.discuss), detail: counts.discuss ? 'one slide each, next' : '' },
-      { label: 'Offline Review', value: String(counts.offline), detail: counts.noMode ? `${counts.noMode} not given` : '' },
+      { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, 'listed below, no Feature slide') },
     ]),
     paragraph('muted', `${sections.length ? 'Groups' : 'Epics'}: ${labels.join(', ')}`, { max: 3 }),
+    // PIR-195: the person's Features reviewed offline — listed here, without a Feature slide.
+    ...(offlineLine ? [paragraph('offline', offlineLine, { max: 3 })] : []),
   ])
   // PIR-182: the person's section moves and hides as one; the divider and each Feature slide are its items.
   const key = section.key

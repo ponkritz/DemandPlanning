@@ -9,7 +9,7 @@ import { syntheticDeckTemplate, tinyPng } from '../e2e/deckTemplate.mjs'
 // PIR-167…PIR-173 (TC-PIR-169…TC-PIR-174): the team's PowerPoint template drawn into the HTML deck — the Title, the person
 // dividers, the Feature slides and the closing slide in the template's format, the footer where the template puts it on
 // every other slide. Synthetic data and generated templates only.
-const review = (move, mode = 'Offline Review') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first\nKeep spares', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
+const review = (move, mode = '') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first\nKeep spares', struggles: 'Vendor late', move, moveValue: move, movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
 const features = [
   { id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review: review('No', 'Discuss during Meeting') },
   { id: 202, title: 'Fixture <script>alert(1)</script> library', epic: 'Tools', epicId: 100, assignedTo: 'Ken Ito <ken.ito@example.com>', state: 'Active', status: 'reviewed', review: review('Yes') },
@@ -101,7 +101,7 @@ test('PIR-171: the Title and the closing slide keep the template’s fixed text 
   const { html } = await build(meetingOf(), syntheticDeckTemplate({ look: true }))
   const sections = sectionsOf(html)
   const textOf = (section) => [...section.html.matchAll(/<span class="[^"]+">([^<]*)<\/span>/g)].map((found) => found[1])
-  assert.deepEqual(textOf(sections[0]), ['PI 26.4 Review', 'Example Quality Org · QMS  · {Mystery}', 'Author: Rita Gomez · Dept:  · ' + textOf(sections[0])[2].split('· Dept:  · ')[1], 'Scrum Master Rita Gomez', 'Quality &amp; Compliance · Fixed subtitle'])
+  assert.deepEqual(textOf(sections[0]), ['PI 26.4 Review', 'Example Quality Org · QMS  · {Mystery}', 'Author: Rita Gomez · Dept:  · 29 Nov 2026', 'Scrum Master Rita Gomez', 'Quality &amp; Compliance · Fixed subtitle'])
   assert.equal(sections[0].label, 'PI 26.4 Review')
   assert.doesNotMatch(sections[0].html, /<footer/, 'no footer on the Title')
   assert.deepEqual(textOf(sections.at(-1)), ['Thank you · Example Quality Org · PI 26.4'])
@@ -192,6 +192,46 @@ test('PIR-173: the HTML deck stays within its size — one copy of each picture 
   const { html } = await build(meeting, syntheticDeckTemplate({ look: true }))
   assert.equal([...html.matchAll(/data:image\/png;base64/g)].length, 1, 'the picture is one class of the style sheet')
   assert.equal(sectionsOf(html).filter((entry) => entry.template === 'feature').length, 30)
+})
+
+// PIR-170 (PM-58; TC-PIR-246): each part of a template the HTML deck leaves out gives its own note — a picture missing
+// from the file, pictures over 2 MB in all, a shape it cannot draw, ink, a chart (or SmartArt or object), a picture on the
+// web — and the rest of the template is still drawn. The parts are added to the closing slide (slide 5) — the template
+// checks refuse them on the layout slides (1–3) — and the web picture to the master.
+test('PIR-170 (PM-58): what the HTML deck leaves out of a template is named, one note each — a missing picture, the 2 MB of pictures in all, an undrawable shape, ink, a chart, a web picture (TC-PIR-246)', async () => {
+  const pic = (id, rel) => `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Picture ${id}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip ${rel}/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${id * 10000}" y="100000"/><a:ext cx="500000" cy="500000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
+  // part: the closing slide, or the master (drawn under every template slide) for a web picture — a closing slide that
+  // links a picture on the web is left out as a whole (PIR-160), as the upload says.
+  const closing = (shapes, rels = [], part = 'ppt/slides/slide5.xml') => changed(syntheticDeckTemplate({ look: true }), {
+    [part]: (xml) => xml.replace('</p:spTree>', `${shapes}</p:spTree>`),
+    [part.replace(/([^/]+)$/, '_rels/$1.rels')]: (xml) => xml.replace('</Relationships>', `${rels.map(([id, to, external]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${to}"${external ? ' TargetMode="External"' : ''}/>`).join('')}</Relationships>`),
+  })
+  const pictures = (html) => [...html.matchAll(/data:image\/png;base64,/g)].length
+  const plain = await build(meetingOf(), syntheticDeckTemplate({ look: true }))
+  assert.deepEqual(plain.notes, [])
+  const cases = [
+    ['a picture missing from the file', pic(81, 'r:embed="rIdM"'), [['rIdM', '../media/missing.png']], 'A picture of the template is missing: it is left out of the HTML deck.'],
+    ['a shape without a fallback', '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="p14"><p:sp/></mc:Choice></mc:AlternateContent>', [], 'A shape of the template that the HTML deck cannot draw is left out.'],
+    ['ink', '<p:contentPart r:id="rIdInk"/>', [], 'Ink of the template is left out of the HTML deck.'],
+    ['a chart', '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="82" name="Chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="100000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC"/></a:graphicData></a:graphic></p:graphicFrame>', [], 'A chart, SmartArt or object of the template is left out of the HTML deck.'],
+    ['a picture on the web', pic(83, 'r:link="rIdW"'), [['rIdW', 'https://pictures.example.invalid/logo.png', true]], 'A picture of the template is linked on the web or missing: it is left out of the HTML deck.', 'ppt/slideMasters/slideMaster1.xml'],
+  ]
+  for (const [name, shapes, rels, note, part] of cases) {
+    const drawn = await build(meetingOf(), await closing(shapes, rels, part))
+    assert.deepEqual(drawn.notes, [note], name)
+    assert.ok(drawn.look, `${name}: the template is still used`)
+    assert.equal(sectionsOf(drawn.html).at(-1).template, 'closing', `${name}: the closing slide is still drawn`)
+    assert.equal(pictures(drawn.html), pictures(plain.html), `${name}: the other pictures kept`)
+    assert.doesNotMatch(drawn.html, /example\.invalid|<mc:|<p:|<c:/, `${name}: nothing of the part in the file`)
+  }
+  // Five different 500 KB pictures (each under the 512 KB of one picture): the first four fit in the 2 MB of all
+  // pictures, the fifth is left out with the note — once.
+  const big = (at) => { const bytes = new Uint8Array(500 * 1024); bytes.set(tinyPng); bytes[bytes.length - 1] = at + 1; return bytes }
+  const five = await changed(await closing([1, 2, 3, 4, 5].map((at) => pic(90 + at, `r:embed="rIdB${at}"`)).join(''), [1, 2, 3, 4, 5].map((at) => [`rIdB${at}`, `../media/big${at}.png`])), Object.fromEntries([1, 2, 3, 4, 5].map((at) => [`ppt/media/big${at}.png`, big(at)])))
+  const capped = await build(meetingOf(), five)
+  assert.deepEqual(capped.notes, ['The template\'s pictures are more than 2 MB in all: the rest are left out of the HTML deck.'])
+  assert.equal(pictures(capped.html), pictures(plain.html) + 4, 'four of the five pictures')
+  assert.equal(4 * 500 * 1024 + tinyPng.length * 2 <= maxPicturesBytes, true, 'the four and the template’s own pictures are within the cap')
 })
 
 test('PIR-169, PIR-173: a template picture is named by its alternative text (escaped), else hidden as decoration; title placeholders are headings (TC-PIR-235)', async () => {

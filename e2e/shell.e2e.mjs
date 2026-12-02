@@ -367,7 +367,8 @@ test('TC-GIT-16, TC-GIT-17: a connection still saved to the old data repository 
   await form.waitFor({ state: 'detached' })
   // After a reload the start-up reads go to the new repository only (reads started before the click may still finish).
   asked.length = 0
-  const views = page.waitForRequest((request) => new URL(request.url()).pathname === '/repos/philips-internal/InD_DemandPlanningStorage/contents/planning-data.json')
+  // GIT-42: the planning data is read first from its part files' folder (setup/ next to the data file).
+  const views = page.waitForRequest((request) => new URL(request.url()).pathname === '/repos/philips-internal/InD_DemandPlanningStorage/contents/setup')
   await page.reload()
   await views
   assert.equal(await page.locator('.notice.git-moved').count(), 0, 'no notice after the switch')
@@ -1124,6 +1125,9 @@ test('TC-ACT-02: Time Writing shows the person\'s KPI cards, month tasks, hours 
   const kpis = await text(content.locator('.act-top .metric-grid'))
   assert.match(kpis, /Capacity.*Planned hours.*Actual hours.*Features Working on/s)
   assert.doesNotMatch(kpis, /Unsaved changes/)
+  // ACT-11 (changed 1 Dec 2026): Actual hours is one share, of the capacity like Planned hours — no "% of plan".
+  assert.match(kpis, /Completed Work without leave and holidays · % of capacity/)
+  assert.doesNotMatch(kpis, /of plan/)
   // One row of equal tiles: the monthly update ring and the last day are tiles too.
   assert.match(kpis, /Features Working on.*Monthly update.*activities updated.*last day/s)
   const heights = await content.locator('.act-top .metric-grid > article').evaluateAll((tiles) => tiles.map((tile) => Math.round(tile.getBoundingClientRect().height)))
@@ -1627,8 +1631,9 @@ test('TC-QV-40: Admin → Overview flags a stream without a bulk creation Epic f
   const row = (stream) => panel.getByRole('row', { name: new RegExp(`^${stream}`) })
   await panel.getByLabel('DP shared bulk Epic').fill('21000')
   await row('DP').getByRole('button', { name: 'Save to Git' }).click()
-  await panel.locator('.notice', { hasText: 'Saved to example/storage · planning-data.json' }).waitFor()
-  assert.equal(JSON.parse(gh.read('planning-data.json')).releaseSourceSettings.bulkEpics.DP, 21000, 'committed to Git, no separate Save to Git')
+  // GIT-43: the first save of the planning data writes its part files (setup/) in one commit.
+  await panel.locator('.notice', { hasText: 'Saved to example/storage · 7 files in setup/' }).waitFor()
+  assert.equal(JSON.parse(gh.read('setup/release-sources.json')).releaseSourceSettings.bulkEpics.DP, 21000, 'committed to Git, no separate Save to Git')
   assert.match(await text(row('DP')), /#21000.*shared/)
   await navigate(page, /Overview$/)
   await item('IOCC').waitFor()

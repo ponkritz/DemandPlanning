@@ -56,8 +56,8 @@ const tree = () => node('', [
 const review = (id, offset, form, author = rita, forPi = 'PI 2026.4') => ({ id, text: buildReviewComment({ struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', remarks: '', reviewedPi: forPi, ...form }), createdBy: author, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
 const comments = () => ({
   201: [review(11, -5, { learnings: 'Calibrate first', struggles: 'Vendor was late', mode: 'Discuss during Meeting' }, ken)],
-  202: [review(21, -60, { learnings: 'Book early', mode: 'Offline Review', move: 'Yes', moveReason: 'Rig late' }, rita, 'PI 2026.3'), review(22, -4, { learnings: 'Book the rig', mode: 'Offline Review', move: 'Yes', moveReason: 'Rig late again' })],
-  212: [review(31, -3, { learnings: 'Plan sooner', mode: 'Offline Review', move: 'Yes', moveReason: 'Waiting for the lab' })],
+  202: [review(21, -60, { learnings: 'Book early', mode: '', move: 'Yes', moveReason: 'Rig late' }, rita, 'PI 2026.3'), review(22, -4, { learnings: 'Book the rig', mode: '', move: 'Yes', moveReason: 'Rig late again' })],
+  212: [review(31, -3, { learnings: 'Plan sooner', mode: '', move: 'Yes', moveReason: 'Waiting for the lab' })],
 })
 function fakeAzure(state) {
   return (route) => {
@@ -227,7 +227,14 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   assert.match(await text(current(file)), new RegExp(`Tools #100 ${tools} h ${Math.round(tools / (tools + audits) * 1000) / 10} %`))
   await shot(file, 'pi-exec-3-hours')
   await go('Utilization')
-  assert.match(await text(current(file)), /Team utilization \d+(\.\d)? %/)
+  // PM-80: the figure itself — the PI's actual hours (Tools and Audits above) ÷ the available capacity the slide states,
+  // to one decimal, as the Dashboard works it out.
+  const utilization = /Team utilization ([\d.]+) % ([\d,.]+) h actual ÷ ([\d,.]+) h available/.exec(await text(current(file)))
+  assert.ok(utilization, await text(current(file)))
+  const [actualHours, available] = [utilization[2], utilization[3]].map((value) => Number(value.replace(/,/g, '')))
+  assert.equal(actualHours, tools + audits)
+  assert.ok(available > 0)
+  assert.equal(utilization[1], String(Math.round(actualHours / available * 1000) / 10))
   // The hours trend: the last month is a spike, labelled and listed with its top contributors.
   await go('Actual hours (team, by month)')
   assert.match(await text(current(file)), /Rule: a spike is a point above 1\.5 × the PI’s average/)
@@ -378,7 +385,7 @@ test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a 
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
   const later = 'Project\\PI 2027.1'
   const more = [raw(214, 'Feature', 'Audit trail export', later, 110), raw(215, 'Feature', 'Gauge database', later, 100), raw(216, 'Feature', 'Rig booking tool', later, 100), raw(217, 'Feature', 'Next year plan', later, 110)]
-  const comments214 = { 214: [review(41, -20, { learnings: 'Scope grew', mode: 'Offline Review', move: 'No' })] }
+  const comments214 = { 214: [review(41, -20, { learnings: 'Scope grew', mode: '', move: 'No' })] }
   const { page, context, errors, state } = await open(gh, more, { updates: updates(), reads: [] })
   Object.assign(state.comments, comments214)
   await navigate(page, 'PI Review')

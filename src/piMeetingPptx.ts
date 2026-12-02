@@ -32,17 +32,22 @@
 // none of the parts that cannot be repeated per slide (charts, SmartArt, embedded objects, links to another slide) on the
 // three layout slides. XML is never parsed by a DOM: text is found with fixed patterns and every value is written as
 // escaped XML text (escapeXml: & < > " and control characters), with e-mail addresses and identity ids taken out (scrub).
+// PIR-190 (KB-232): after those checks every XML part is written in one spelling (ooxmlNormalize.ts: the a: / p: / r: / mc:
+// prefixes whatever the file bound them to, Strict as Transitional, tags without stray spaces or quotes), so the patterns
+// below find the text of a file saved by any program; tags may carry attributes, placeholders may be split over runs.
 // Pure: no DOM, Git or network.
 import { zipBytes } from './xlsx.ts'
+import { normalizePackage, resolveAlternateContent, type PartInfo } from './ooxmlNormalize.ts'
 import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
-import { byPersonOrder, deckKinds, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type GroupSection, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
+import { showsLearnings, showsStruggles } from './piReview.ts'
+import { byPersonOrder, reviewedOfflineText, deckKinds, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type GroupSection, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
 import { arrangeEntries, titleSection, unitOf, type Unit } from './piMeetingArrange.ts'
 import { groupTiles } from './piMeetingExec.ts'
-import { ownerOfEpic } from './piMeetingData.ts'
+import { isClosedState, ownerOfEpic } from './piMeetingData.ts'
 import { movedLabel } from './piMeetingMoved.ts'
 import { footerHeight, headerHeight, padBottom, padTop, padX, slack, slideHeight, slideWidth, titleLines } from './piMeetingLayout.ts'
 
@@ -61,7 +66,7 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'Subtitle', layout: 'Title', filled: 'The Subtitle of the setup, while the title page is not in use' },
   { name: 'QMS', layout: 'Title', filled: 'QMS of the title page' },
   { name: 'Author', layout: 'Title', filled: 'Author of the title page' },
-  { name: 'ScrumMaster', layout: 'Title', filled: 'Another name for {Author}: the Author of the title page' },
+  { name: 'ScrumMaster', layout: 'Title', filled: 'The people with the Scrum Master role (People & access), active, by display name in alphabetical order; without any, as {Author}: the Author of the title page' },
   { name: 'Dept', layout: 'Title', filled: 'Dept of the title page' },
   { name: 'Date', layout: 'Title', filled: 'Date of the title page (default the build’s date)' },
   { name: 'SlideNo', layout: 'Every slide', filled: 'The number of the slide in the deck' },
@@ -72,6 +77,7 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'Created', layout: 'Person divider', filled: 'The person’s Features created during the PI' },
   { name: 'Closed', layout: 'Person divider', filled: 'The person’s Features closed in the PI' },
   { name: 'CarriedForward', layout: 'Person divider', filled: 'The person’s Features carried forward' },
+  { name: 'ReviewedOffline', layout: 'Person divider', filled: 'The person’s Features reviewed offline, which have no Feature slide: “Reviewed offline (no Feature slide): #id Title · …”; empty without any' },
   { name: 'FeatureId', layout: 'Feature', filled: 'The Feature’s ID' },
   { name: 'FeatureTitle', layout: 'Feature', filled: 'The Feature’s title' },
   { name: 'Epic', layout: 'Feature', filled: 'Its Epic (“No Epic” without one)' },
@@ -79,15 +85,29 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'AssignedTo', layout: 'Feature', filled: 'Assigned To (display name); on the person divider (slide 2) the person' },
   { name: 'State', layout: 'Feature', filled: 'Its state (and “Moved to …” for a moved Feature)' },
   { name: 'MoveToNextPI', layout: 'Feature', filled: 'Move to next PI of the review, with the reason' },
-  { name: 'ReviewMode', layout: 'Feature', filled: 'Review meeting: Discuss during Meeting or Offline Review' },
-  { name: 'Learnings', layout: 'Feature', filled: 'The Learnings, one paragraph each; then the members’ Story reviews under their names' },
-  { name: 'Struggles', layout: 'Feature', filled: 'The Struggles, as the Learnings' },
+  { name: 'ReviewMode', layout: 'Feature', filled: 'Review meeting: the advice as chosen, e.g. Discuss during Meeting or Review Offline' },
+  { name: 'Learnings', layout: 'Feature', filled: 'The Learnings, one paragraph each; then the members’ Story reviews under their names. Empty when the advice shows only the Struggles' },
+  { name: 'Struggles', layout: 'Feature', filled: 'The Struggles, as the Learnings. Empty when the advice shows only the Learnings' },
   { name: 'Remarks', layout: 'Feature', filled: 'Additional Remarks and the form’s own fields' },
   { name: 'Team', layout: 'Feature', filled: 'The Team with the hours booked in the PI' },
   { name: 'ReviewedBy', layout: 'Feature', filled: 'Who wrote the review, and when' },
+  // PIR-196, PIR-197 (product owner, 30 Nov 2026): the Feature's own texts and any field of the review form.
+  { name: 'FeatureDescription', layout: 'Feature', filled: 'The Feature’s Description from Azure DevOps, as plain text (line breaks kept, no formatting); without the “Feature DoD: …” paragraph, which is {DefinitionOfDone}' },
+  { name: 'DefinitionOfDone', layout: 'Feature', filled: 'The Feature’s Acceptance Criteria (Feature DoD), as plain text: the Acceptance Criteria field, else “Feature DoD: …” at the start of the Description' },
+  // PIR-197 (changed 1 Dec 2026, product owner): worked out from the data, not from a review-form field.
+  { name: 'ExpectedStatusAtPIClosure', layout: 'Feature', filled: 'Done if Closed; else On Hold with the tag “On Hold” or “[On-Hold]” in the title; else Not completed if open and moving to a later PI (Move to next PI = Yes, or moved in Azure DevOps); otherwise empty' },
+  { name: 'ReasonForNotCompletingFeature', layout: 'Feature', filled: 'The optional reason given with Move to next PI = Yes in the Feature’s review for this PI; empty without one' },
+  { name: 'Field:Name', layout: 'Feature', filled: 'Any field of the PI Review form by its label or id, letter case ignored — e.g. {Field:Customer impact}; a name the form does not have stays empty and is named in a warning after the upload' },
 ]
-const known = new Set(deckPlaceholders.map((entry) => entry.name))
-const placeholderPattern = /\{([A-Za-z][A-Za-z0-9]{0,39})\}/g
+// PIR-197: {Field:Name} — a field of the PI Review form by its label or id (fieldKey: letter case, spaces and a final
+// "?" or ":" ignored).
+const fieldPlaceholder = /^[Ff][Ii][Ee][Ll][Dd]:/
+export const fieldKey = (name: string) => name.replace(fieldPlaceholder, '').trim().replace(/\s+/g, ' ').replace(/\s*[?:]$/, '').toLowerCase()
+const names = new Set(deckPlaceholders.map((entry) => entry.name))
+const known = { has: (name: string) => names.has(name) || fieldPlaceholder.test(name) }
+const placeholderPattern = /\{([Ff][Ii][Ee][Ll][Dd]:[^{}\r\n]{1,80}|[A-Za-z][A-Za-z0-9]{0,39})\}/g
+// PIR-197: a placeholder's value — {Field:Name} by its key, every other by its name.
+const valueOf = (values: Values, name: string) => fieldPlaceholder.test(name) ? values[`Field:${fieldKey(name)}`] ?? '' : values[name] ?? ''
 export const placeholderNames = (text: string) => [...text.matchAll(placeholderPattern)].map((match) => match[1])
 export type Values = Record<string, string>
 
@@ -103,9 +123,17 @@ export const typeIs = (rel: Rel, name: string) => rel.type.endsWith(`/${name}`)
 const unrepeatable = ['chart', 'chartUserShapes', 'diagramData', 'diagramLayout', 'diagramQuickStyle', 'diagramColors', 'diagramDrawing', 'oleObject', 'package', 'slide', 'control', 'activeXControlBinary']
 export const layoutNames = ['Title', 'Person divider', 'Feature'] as const
 
-export interface TemplateCheck { problems: string[]; warnings: string[]; unknown: string[] }
-// PM-71: the same safe opening as the Monthly pack's template (pptxTemplate.ts openPptxSafely).
-export const openTemplate = openPptxSafely
+export interface TemplateCheck { problems: string[]; warnings: string[]; unknown: string[]; report: SlideReport[] }
+// PM-71: the same safe opening as the Monthly pack's template (pptxTemplate.ts openPptxSafely). PIR-190: a file that passes
+// is then written in one spelling (normalizePackage); parts: what each XML part looked like before (for the Template check).
+export async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[]; parts: Map<string, PartInfo> }> {
+  const opened = await openPptxSafely(bytes)
+  if (!opened.files || opened.problems.length) return { ...opened, parts: new Map() }
+  return { ...opened, parts: normalizePackage(opened.files) }
+}
+// PIR-190: an element with or without attributes (never a longer name: <a:pPr> is not <a:p>), or its self-closing form.
+export const elementsRe = (name: string) => new RegExp(`<${name}(?:\\s[^>]*)?/>|<${name}(?:\\s[^>]*)?(?<!/)>[\\s\\S]*?</${name}>`, 'g')
+const textRe = () => /<a:t(?:\s[^>]*)?(?<!\/)>([^<]*)<\/a:t>/g
 
 // ---- PM-52 (KB-191; SM-405, SM-411, SM-432; DF-650, DF-711): links to content outside the file ----
 // Decision D6 was not answered by the product owner; this is the RECOMMENDED DEFAULT, which the product owner may change:
@@ -177,20 +205,58 @@ export async function layoutSlides(files: Map<string, Uint8Array>) {
     else closing = path
     if (slides.length > 4) warnings.push(`${slides.length === 5 ? 'Slide 4 is' : `Slides 4–${slides.length - 1} are`} ignored; slide ${slides.length} is the closing slide.`)
   }
-  return { slides: slides.slice(0, 3), closing, problems, warnings }
+  return { slides: slides.slice(0, 3), closing, total: slides.length, problems, warnings }
 }
-const paragraphText = (paragraph: string) => [...paragraph.matchAll(/<a:t(?:\s[^>]*)?>([^<]*)<\/a:t>/g)].map((match) => unescapeXml(match[1])).join('')
-const paragraphsOf = (xml: string) => [...xml.matchAll(/<a:p>[\s\S]*?<\/a:p>|<a:p\/>/g)].map((match) => match[0])
+export const paragraphText = (paragraph: string) => [...paragraph.matchAll(textRe())].map((match) => unescapeXml(match[1])).join('')
+const paragraphsOf = (xml: string) => [...xml.matchAll(elementsRe('a:p'))].map((match) => match[0])
+
+// ---- PIR-190: the Template check — what this app read on each template slide it uses, never the slide's own text ----
+export type ReportRole = 'Title' | 'Person divider' | 'Feature' | 'Closing'
+export interface SlideReport { role: ReportRole; slide: number; shapes: number; textBoxes: number; tableCells: number; paragraphs: number; known: string[]; unknown: string[]; notes: string[] }
+const countOf = (xml: string, pattern: RegExp) => [...xml.matchAll(pattern)].length
+// A prefix is shown only when it is a plain short name (it is the file's, not the slide's text).
+const prefixLabel = (list: string[]) => list.map((prefix) => prefix === '' ? 'the default namespace' : /^[A-Za-z_][\w.-]{0,15}$/.test(prefix) ? `${prefix}:` : 'another prefix').join(', ')
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+// PIR-197: has — whether a placeholder is recognised (the upload check passes the form's fields, so an unknown {Field:…}
+// is reported unknown).
+export function slideReport(raw: string, info: PartInfo | undefined, role: ReportRole, slide: number, has: (name: string) => boolean = (name) => known.has(name)): SlideReport {
+  const { xml, uses } = resolveAlternateContent(raw)
+  const shapes = countOf(xml, /<p:(?:sp|pic|cxnSp|graphicFrame|contentPart)(?=[\s/>])/g)
+  const textBoxes = [...xml.matchAll(elementsRe('p:sp'))].filter((match) => paragraphText(match[0]).trim()).length
+  const paragraphs = paragraphsOf(xml).filter((paragraph) => paragraphText(paragraph).trim())
+  const names = paragraphs.flatMap((paragraph) => placeholderNames(paragraphText(paragraph)))
+  const split = paragraphs.reduce((sum, paragraph) => sum + placeholderNames(paragraphText(paragraph)).length - [...paragraph.matchAll(elementsRe('a:r'))].reduce((inRuns, run) => inRuns + placeholderNames(paragraphText(run[0])).length, 0), 0)
+  const inherited = [...xml.matchAll(elementsRe('p:sp'))].filter((match) => /<p:ph(?=[\s/>])/.test(match[0]) && !/<a:xfrm(?=[\s/>])/.test(/<p:spPr\/>|<p:spPr\b[\s\S]*?<\/p:spPr>/.exec(match[0])?.[0] ?? '')).length
+  const groups = countOf(xml, /<p:grpSp(?=[\s/>])/g), spell = countOf(xml, /<a:rPr\b[^>]*\berr="1"/g)
+  const notes: string[] = []
+  if (info && !info.scanned) notes.push('Not well formed: read as it is')
+  if (info) notes.push(`Prefixes: ${info.dml.length ? `${prefixLabel(info.dml)} (DrawingML)` : 'no DrawingML'}, ${info.pml.length ? `${prefixLabel(info.pml)} (PresentationML)` : 'no PresentationML'}`)
+  notes.push(`Strict Open XML: ${info?.strict ? 'yes' : 'no'}`)
+  if (groups) notes.push(plural(groups, 'group'))
+  if (uses.length) notes.push(`${plural(uses.length, 'AlternateContent')} (${([['choice', 'Choice used'], ['fallback', 'Fallback used'], ['none', 'left out']] as const).map(([use, label]) => [label, uses.filter((entry) => entry === use).length] as const).filter(([, count]) => count).map(([label, count]) => `${count} ${label}`).join(', ')})`)
+  if (inherited) notes.push(`${plural(inherited, 'placeholder')} placed by the layout or master`)
+  if (split > 0) notes.push(`${plural(split, 'placeholder')} split over several runs`)
+  if (info?.tagExtras) notes.push(`${plural(info.tagExtras, 'text tag')} with attributes or spaces`)
+  if (spell) notes.push(`${plural(spell, 'run')} marked by the spell check`)
+  if (info?.cdata) notes.push(plural(info.cdata, 'CDATA section or character reference', 'CDATA sections or character references'))
+  const unique = (list: string[]) => [...new Set(list)]
+  return { role, slide, shapes, textBoxes, tableCells: countOf(xml, /<a:tc(?=[\s/>])/g), paragraphs: paragraphs.length, known: unique(names.filter(has)), unknown: unique(names.filter((name) => !has(name))), notes }
+}
 // PIR-110, PIR-111: an uploaded template — refused with the problems, else saved with the warnings (unknown placeholders,
 // a layout slide without any placeholder).
-export async function checkDeckTemplate(bytes: Uint8Array, fileName = 'template.pptx'): Promise<TemplateCheck> {
-  if (!/\.pptx$/i.test(fileName)) return { problems: [/\.(pptm|potm|ppsm)$/i.test(fileName) ? 'A macro-enabled file (.pptm) is refused: save it as a PowerPoint Presentation (.pptx).' : 'Choose a PowerPoint Presentation (.pptx).'], warnings: [], unknown: [] }
+// PIR-197: fields — the PI Review form's fields (when given): a {Field:Name} naming none of them is unknown.
+export async function checkDeckTemplate(bytes: Uint8Array, fileName = 'template.pptx', fields?: readonly { id: string; label: string }[]): Promise<TemplateCheck> {
+  const formKeys = fields ? new Set(fields.flatMap((field) => [fieldKey(field.id), fieldKey(field.label)])) : undefined
+  const known = { has: (name: string) => (names.has(name) || fieldPlaceholder.test(name)) && (!formKeys || !fieldPlaceholder.test(name) || formKeys.has(fieldKey(name))) }
+  if (!/\.pptx$/i.test(fileName)) return { problems: [/\.(pptm|potm|ppsm)$/i.test(fileName) ? 'A macro-enabled file (.pptm) is refused: save it as a PowerPoint Presentation (.pptx).' : 'Choose a PowerPoint Presentation (.pptx).'], warnings: [], unknown: [], report: [] }
   const opened = await openTemplate(bytes)
-  if (!opened.files) return { problems: opened.problems, warnings: [], unknown: [] }
+  if (!opened.files) return { problems: opened.problems, warnings: [], unknown: [], report: [] }
   const layouts = await layoutSlides(opened.files)
   const problems = [...opened.problems, ...layouts.problems]
   const unknown = new Set<string>(), warnings: string[] = []
-  const namesOf = (path: string) => paragraphsOf(read(opened.files!, path)).flatMap((paragraph) => placeholderNames(paragraphText(paragraph)))
+  const namesOf = (path: string) => paragraphsOf(resolveAlternateContent(read(opened.files!, path)).xml).flatMap((paragraph) => placeholderNames(paragraphText(paragraph)))
+  // PIR-190: the Template check of each slide used (not of a refused file: it is not read further).
+  const report = opened.problems.length ? [] : [...layouts.slides.map((path, at) => slideReport(read(opened.files!, path), opened.parts.get(path), layoutNames[at], at + 1, known.has)), ...(layouts.closing ? [slideReport(read(opened.files, layouts.closing), opened.parts.get(layouts.closing), 'Closing', layouts.total, known.has)] : [])]
   layouts.slides.forEach((path, at) => {
     const names = namesOf(path)
     for (const name of names) if (!known.has(name)) unknown.add(name)
@@ -203,7 +269,7 @@ export async function checkDeckTemplate(bytes: Uint8Array, fileName = 'template.
   const linked = externalLinksWarning(stripExternalLinks(deckParts(opened.files, [...layouts.slides, ...(layouts.closing ? [layouts.closing] : [])])))
   if (linked) warnings.push(linked)
   if (unknown.size) warnings.unshift(`Unknown placeholders, left as written: ${[...unknown].map((name) => `{${name}}`).join(' ')}.`)
-  return { problems, warnings, unknown: [...unknown] }
+  return { problems, warnings, unknown: [...unknown], report }
 }
 
 // ---- filling a layout slide (PIR-112) ----
@@ -221,22 +287,39 @@ function fillParagraph(paragraph: string, values: Values): { xml: string; text: 
   const joined = paragraphText(paragraph)
   const names = placeholderNames(joined)
   if (!names.length) return null
-  const whole = /^\s*\{([A-Za-z][A-Za-z0-9]*)\}\s*$/.exec(joined)
+  const whole = /^\s*\{([Ff][Ii][Ee][Ll][Dd]:[^{}\r\n]{1,80}|[A-Za-z][A-Za-z0-9]*)\}\s*$/.exec(joined)
   if (whole && known.has(whole[1])) {
-    const all = (values[whole[1]] ?? '').split('\n')
+    const all = valueOf(values, whole[1]).split('\n')
     return { xml: all.map((line) => paragraphWith(paragraph, line)).join(''), text: all, names }
   }
-  const fill = (value: string) => value.replace(placeholderPattern, (match, name: string) => known.has(name) ? values[name] ?? '' : match)
+  const fill = (value: string) => value.replace(placeholderPattern, (match, name: string) => known.has(name) ? valueOf(values, name) : match)
   const filled = fill(joined)
-  // Each placeholder inside one run: filled in its run, so the other runs keep their own look (a bold label).
-  const runs = [...paragraph.matchAll(/<a:r>[\s\S]*?<\/a:r>/g)].map((match) => match[0])
-  if (runs.flatMap((entry) => placeholderNames(paragraphText(entry))).length === names.length) {
-    const xml = paragraph.replace(/<a:r>[\s\S]*?<\/a:r>/g, (entry) => {
-      const value = paragraphText(entry)
-      if (!placeholderNames(value).length) return entry
-      const rPr = rPrOf(entry)
-      return fill(value).split('\n').map((part, at) => `${at ? `<a:br>${cleanRPr(rPr)}</a:br>` : ''}${runOf(rPr, part)}`).join('')
-    })
+  // Each placeholder in the runs — inside one run, or split over several ("{", "FeatureTitle", "}" as the spell check or
+  // an edit leaves it, PIR-190): filled in the run where it starts, the rest of it taken out of the runs after, so every
+  // other run keeps its own look (a bold label before it).
+  const runs = [...paragraph.matchAll(elementsRe('a:r'))].map((match) => ({ xml: match[0], at: match.index, text: paragraphText(match[0]) }))
+  const inRuns = runs.map((run) => run.text).join('')
+  if (placeholderNames(inRuns).length === names.length) {
+    const owner: number[] = []
+    runs.forEach((run, index) => { for (let at = 0; at < run.text.length; at += 1) owner.push(index) })
+    const pieces = runs.map(() => '')
+    let pos = 0
+    for (const match of inRuns.matchAll(placeholderPattern)) {
+      const start = match.index
+      for (; pos < start; pos += 1) pieces[owner[pos]] += inRuns[pos]
+      if (known.has(match[1])) pieces[owner[start]] += valueOf(values, match[1])
+      else for (let at = start; at < start + match[0].length; at += 1) pieces[owner[at]] += inRuns[at]
+      pos = start + match[0].length
+    }
+    for (; pos < inRuns.length; pos += 1) pieces[owner[pos]] += inRuns[pos]
+    let xml = paragraph
+    for (let index = runs.length - 1; index >= 0; index -= 1) {
+      const run = runs[index]
+      if (pieces[index] === run.text) continue
+      const rPr = rPrOf(run.xml)
+      const next = pieces[index] ? pieces[index].split('\n').map((part, at) => `${at ? `<a:br>${cleanRPr(rPr)}</a:br>` : ''}${runOf(rPr, part)}`).join('') : ''
+      xml = xml.slice(0, run.at) + next + xml.slice(run.at + run.xml.length)
+    }
     return { xml, text: filled.split('\n'), names }
   }
   return { xml: paragraphWith(paragraph, filled), text: filled.split('\n'), names }
@@ -264,16 +347,64 @@ function withCellFill(cell: string, hex: string) {
   return cell.replace(tcPr, next)
 }
 export interface Tones { learnings: string; struggles: string }
+// PIR-190: the layout and master of a template slide, for a placeholder without a position of its own.
+export interface Inherit { layout?: string; master?: string }
+export function inheritOf(files: Map<string, Uint8Array>, slidePath: string): Inherit {
+  const layoutPath = relations(read(files, relsOf(slidePath))).filter((rel) => typeIs(rel, 'slideLayout')).map((rel) => resolve(slidePath, rel.target))[0]
+  const masterPath = layoutPath ? relations(read(files, relsOf(layoutPath))).filter((rel) => typeIs(rel, 'slideMaster')).map((rel) => resolve(layoutPath, rel.target))[0] : undefined
+  return { ...(layoutPath ? { layout: read(files, layoutPath) } : {}), ...(masterPath ? { master: read(files, masterPath) } : {}) }
+}
+const sizeRe = /<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/
+// The shapes of the layout and master a placeholder takes its place and style from: the layout's placeholder of the same
+// index (else type), the master's of the same type.
+function placeholderSources(shape: string, inherit?: Inherit): string[] {
+  const ph = /<p:ph\b[^>]*>/.exec(shape)?.[0]
+  if (!ph || !inherit) return []
+  const typeOf = (tag: string) => /\btype="([^"]+)"/.exec(tag)?.[1] ?? 'obj'
+  const general = (value: string) => value === 'ctrTitle' ? 'title' : value === 'subTitle' || value === 'obj' ? 'body' : value
+  const type = typeOf(ph), idx = /\bidx="([^"]+)"/.exec(ph)?.[1]
+  const find = (xml: string | undefined, byIndex: boolean) => {
+    const shapes = [...(xml ?? '').matchAll(elementsRe('p:sp'))].map((match) => ({ xml: match[0], ph: /<p:ph\b[^>]*>/.exec(match[0])?.[0] })).filter((entry): entry is { xml: string; ph: string } => Boolean(entry.ph))
+    return ((byIndex && idx && idx !== '0' ? shapes.find((entry) => /\bidx="([^"]+)"/.exec(entry.ph)?.[1] === idx) : undefined) ?? shapes.find((entry) => byIndex ? typeOf(entry.ph) === type : general(typeOf(entry.ph)) === general(type)))?.xml
+  }
+  return [find(inherit.layout, true), find(inherit.master, false)].filter((xml): xml is string => Boolean(xml))
+}
+// The size of a shape: its own, else (a placeholder) its layout's placeholder's, else the master's.
+function shapeSize(shape: string, inherit?: Inherit): { cx: number; cy: number } | undefined {
+  for (const xml of [shape, ...placeholderSources(shape, inherit)]) { const size = sizeRe.exec(xml); if (size) return { cx: Number(size[3]), cy: Number(size[4]) } }
+  return undefined
+}
+// KB-233: the font size (hundredths of a point) the largest text of a shape takes — each run its own size, a run without
+// one the size its placeholder inherits (the layout's or master's list style, else the master's title / body / other text
+// style), so shrink on overflow is worked out for the text as PowerPoint draws it (a 20 pt line above a 48 pt one).
+function textSize(shape: string, inherit?: Inherit): number {
+  const level1 = (xml: string | undefined) => { const found = xml && /<a:lvl1pPr\b[^>]*>[\s\S]*?<\/a:lvl1pPr>/.exec(xml)?.[0]; return found ? Number(/<a:defRPr\b[^>]*\bsz="(\d+)"/.exec(found)?.[1] ?? 0) || undefined : undefined }
+  const ph = /<p:ph\b[^>]*>/.exec(shape)?.[0]
+  let inherited: number | undefined
+  if (ph && inherit) {
+    for (const source of placeholderSources(shape, inherit)) { inherited ??= level1(/<a:lstStyle\b[\s\S]*?<\/a:lstStyle>/.exec(source)?.[0]) }
+    const type = /\btype="([^"]+)"/.exec(ph)?.[1] ?? 'obj', styles = /<p:txStyles>[\s\S]*?<\/p:txStyles>/.exec(inherit.master ?? '')?.[0] ?? ''
+    const style = /^(?:title|ctrTitle)$/.test(type) ? 'titleStyle' : /^(?:body|subTitle|obj)$/.test(type) ? 'bodyStyle' : 'otherStyle'
+    inherited ??= level1(new RegExp(`<p:${style}>[\\s\\S]*?</p:${style}>`).exec(styles)?.[0])
+  }
+  const sizes = [...shape.matchAll(/<a:rPr\b[^>]*>/g)].map((tag) => Number(/\bsz="(\d+)"/.exec(tag[0])?.[1] ?? 0) || inherited || 0).filter(Boolean)
+  return sizes.length ? Math.max(...sizes) : inherited ?? sizeOf(shape)
+}
+const brRe = /<a:br\b[^>]*?\/>|<a:br\b[^>]*>[\s\S]*?<\/a:br>/
+// The lines of a paragraph (a line break starts a new one), for shrink on overflow.
+const linesOf = (paragraph: string) => paragraph.split(brRe).map(paragraphText)
 // Fills every shape and table cell of a layout slide: the text, shrink on overflow, the Learnings / Struggles fill.
-export function fillSlideXml(slide: string, values: Values, tones?: Tones): string {
-  const fillText = (xml: string) => { let changed = false; const text: string[] = [], names: string[] = []; const out = xml.replace(/<a:p>[\s\S]*?<\/a:p>/g, (paragraph) => { const done = fillParagraph(paragraph, values); if (!done) { text.push(paragraphText(paragraph)); return paragraph } changed = true; text.push(...done.text); names.push(...done.names); return done.xml }); return { out, changed, text, names } }
+// PIR-190: shapes in groups and in mc:AlternateContent too (both branches: PowerPoint shows one); a placeholder without a
+// position of its own is shrunk to its layout's (or master's) box.
+export function fillSlideXml(slide: string, values: Values, tones?: Tones, inherit?: Inherit): string {
+  const fillText = (xml: string) => { let changed = false; const text: string[] = [], names: string[] = []; const out = xml.replace(elementsRe('a:p'), (paragraph) => { const done = fillParagraph(paragraph, values); if (!done) { text.push(...linesOf(paragraph)); return paragraph } changed = true; text.push(...paragraphsOf(done.xml).flatMap(linesOf)); names.push(...done.names); return done.xml }); return { out, changed, text, names } }
   const toneOf = (names: string[]) => tones ? names.includes('Learnings') ? tones.learnings : names.includes('Struggles') ? tones.struggles : '' : ''
-  let xml = slide.replace(/<a:tc\b[^>]*>[\s\S]*?<\/a:tc>/g, (cell) => { const done = fillText(cell); if (!done.changed) return cell; const tone = toneOf(done.names); return tone ? withCellFill(done.out, tone) : done.out })
-  xml = xml.replace(/<p:sp\b[^>]*>[\s\S]*?<\/p:sp>/g, (shape) => {
+  let xml = slide.replace(elementsRe('a:tc'), (cell) => { const done = fillText(cell); if (!done.changed) return cell; const tone = toneOf(done.names); return tone ? withCellFill(done.out, tone) : done.out })
+  xml = xml.replace(elementsRe('p:sp'), (shape) => {
     const done = fillText(shape)
     if (!done.changed) return shape
-    const off = /<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(shape)
-    let out = off ? withAutofit(done.out, fitScale(done.text, Number(off[3]), Number(off[4]), sizeOf(shape))) : done.out
+    const size = shapeSize(shape, inherit)
+    let out = size ? withAutofit(done.out, fitScale(done.text, size.cx, size.cy, textSize(shape, inherit))) : done.out
     const tone = toneOf(done.names)
     if (tone) out = withShapeFill(out, tone)
     return out
@@ -288,8 +419,8 @@ export function commonValues(meeting: Meeting, slideNo: number, slideCount: numb
   const page = usesTitlePage(settingsOf(meeting))
   return {
     OrgName: meetingFooterOrg(meeting), PI: meeting.pi, PITitle: meetingSlideTitle(meeting), Subtitle: page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting)).trim(),
-    // PIR-165: {ScrumMaster} is another name for {Author}.
-    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'),
+    // PIR-165, PIR-198 (changed 1 Dec 2026): {ScrumMaster} — the assigned Scrum Masters, else the Author as before.
+    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: meeting.scrumMasters?.length ? meeting.scrumMasters.join(', ') : titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'),
     SlideNo: String(slideNo), SlideCount: String(slideCount),
   }
 }
@@ -302,21 +433,44 @@ export function groupValues(meeting: Meeting, section: GroupSection): Values {
 export function personValues(meeting: Meeting, section: PersonSection): Values {
   const [inPi, created, closed, carried] = groupTiles(meeting, section.features).map((tile) => tile.value)
   const name = clean(section.name)
-  return { AssignedTo: name, GroupName: name, GroupShort: '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried }
+  // PIR-195: {ReviewedOffline} — the person's Features reviewed offline (no Feature slide), '' without any.
+  return { AssignedTo: name, GroupName: name, GroupShort: '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried, ReviewedOffline: clean(reviewedOfflineText(section.features)) }
 }
 const point = (list: string[]) => list.join('\n')
+// PIR-197 (changed 1 Dec 2026): the expected status at PI closure, the first that applies — Done (Closed), On Hold (a
+// whole tag "On Hold" or "[On-Hold]" in the title, any letter case), Not completed (open and Move to next PI = Yes in
+// the review, or moved to a later PI in Azure DevOps); otherwise empty.
+export function expectedStatusAtPiClosure(feature: Pick<MeetingFeature, 'state' | 'title' | 'onHold' | 'movedTo' | 'review'>): string {
+  const state = feature.state.trim().toLowerCase()
+  if (state === 'closed') return 'Done'
+  if (feature.onHold || /\[on-hold\]/i.test(feature.title)) return 'On Hold'
+  if (state && state !== 'removed' && !isClosedState(state) && (feature.review?.moveValue === 'Yes' || feature.movedTo)) return 'Not completed'
+  return ''
+}
 // PIR-113: a Feature's values — its review's Learnings and Struggles, then each member's Story review under the
 // member's name ("Story review · Ken Ito · #301 Title"), the remarks and the form's own fields.
+// PIR-195: the Learnings (and the Story reviews' Learnings) only when the advice shows them, the Struggles likewise.
+// PIR-196: {FeatureDescription}, {DefinitionOfDone} (plain text); PIR-197: each field of the form as "Field:<key>" by its
+// label and its id; {ExpectedStatusAtPIClosure} and {ReasonForNotCompletingFeature} from the data (changed 1 Dec 2026).
 export function featureValues(meeting: Meeting, feature: MeetingFeature, group = ''): Values {
   const review = feature.review
-  const story = (which: 'learnings' | 'struggles') => (feature.storyReviews ?? []).flatMap((entry) => { const points = lines(entry[which]); return points.length ? [`Story review · ${displayName(entry.author)} · #${entry.storyId} ${entry.storyTitle}`, ...points] : [] })
-  const own = (which: 'learnings' | 'struggles') => review && review.from !== 'None' ? lines(review[which]) : []
+  const shown = (which: 'learnings' | 'struggles') => which === 'learnings' ? showsLearnings(review) : showsStruggles(review)
+  const formValues: Values = {}
+  for (const field of review?.formValues ?? []) {
+    const value = (field.id === 'learnings' || field.id === 'struggles') && !shown(field.id) ? '' : field.text
+    for (const key of [fieldKey(field.label), fieldKey(field.id)]) if (key && !(`Field:${key}` in formValues)) formValues[`Field:${key}`] = value
+  }
+  const story = (which: 'learnings' | 'struggles') => !shown(which) ? [] : (feature.storyReviews ?? []).flatMap((entry) => { const points = lines(entry[which]); return points.length ? [`Story review · ${displayName(entry.author)} · #${entry.storyId} ${entry.storyTitle}`, ...points] : [] })
+  const own = (which: 'learnings' | 'struggles') => review && review.from !== 'None' && shown(which) ? lines(review[which]) : []
   const remarks = review ? [...(review.from === 'None' ? [`Comment: ${review.text.replace(/\s*\n\s*/g, ' ').trim()}`] : []), ...(review.remarks ? lines(review.remarks) : []), ...review.fields.map((field) => `${field.label}: ${field.text.replace(/\s*\n\s*/g, ' ').trim()}`)] : []
   const values: Values = {
     GroupName: group, FeatureId: String(feature.id), FeatureTitle: feature.title, Epic: feature.epic || 'No Epic', ProductOwner: ownerOfEpic(meeting, feature.epicId),
     AssignedTo: assigneeOf(feature.assignedTo), State: `${feature.state}${feature.movedTo ? ` · ${movedLabel(feature.movedTo)}` : ''}`,
     MoveToNextPI: review?.move ?? '', ReviewMode: review?.mode ?? '', Learnings: point([...own('learnings'), ...story('learnings')]), Struggles: point([...own('struggles'), ...story('struggles')]),
     Remarks: point(remarks), Team: feature.team?.length ? `${teamText(feature.team)}${feature.teamFrom ? ` (${teamNote(feature.teamFrom)})` : ''}` : '', ReviewedBy: review ? `${displayName(review.author)}, ${review.date}` : '',
+    FeatureDescription: feature.description ?? '', DefinitionOfDone: feature.dod ?? '',
+    ExpectedStatusAtPIClosure: expectedStatusAtPiClosure(feature), ReasonForNotCompletingFeature: review?.moveReason ?? '',
+    ...formValues,
   }
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, clean(value)]))
 }
@@ -560,14 +714,16 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   title.text(96, y, 1088, 110, [{ runs: [{ text: '{PITitle}', px: 44, bold: true, tone: 'accent' }] }]); y += 120
   if (present.has('Subtitle')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{Subtitle}', px: 20 }] }]); y += 44 }
   if (present.has('QMS')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{QMS}', px: 18 }] }]); y += 44 }
-  for (const [label, name] of [['Author', 'Author'], ['Dept', 'Dept'], ['Date', 'Date']] as const) if (present.has(name)) { title.text(96, y, 1088, 30, [{ runs: [{ text: `${label}  `, px: 15, bold: true, tone: 'muted' }, { text: `{${name}}`, px: 15 }] }]); y += 32 }
+  for (const [label, name] of [['Author', 'Author'], ['Scrum Master', 'ScrumMaster'], ['Dept', 'Dept'], ['Date', 'Date']] as const) if (present.has(name)) { title.text(96, y, 1088, 30, [{ runs: [{ text: `${label}  `, px: 15, bold: true, tone: 'muted' }, { text: `{${name}}`, px: 15 }] }]); y += 32 }
   // Slide 2: the person divider (PIR-159) — the person's name, the four figures of their Features as cards.
   const group = new SlideWriter(geo)
   group.text(padX, padTop - 4, 1184, 24, [{ runs: [{ text: 'ASSIGNED TO', px: 12, bold: true, tone: 'accent' }] }])
   group.text(padX, padTop + 16, 1184, 50, [{ runs: [{ text: '{AssignedTo}', px: 28, bold: true }] }])
   ;[['In the PI', 'InThePI'], ['Created during the PI', 'Created'], ['Closed', 'Closed'], ['Carried forward', 'CarriedForward']].forEach(([label, name], at) => group.text(padX + at * (287 + 12), 170, 287, 112, [{ runs: [{ text: label, px: 13, tone: 'muted' }] }, { runs: [{ text: `{${name}}`, px: 28, bold: true }] }], tile, 'Card'))
+  // PIR-195: the person's Features reviewed offline (no Feature slide of their own), under the cards.
+  group.text(padX, 300, 1184, 90, [{ runs: [{ text: '{ReviewedOffline}', px: 15 }] }])
   footer(group)
-  // Slide 3: the Feature — its facts, Team, Learnings | Struggles (their fills from the setup), Move to next PI and Review
+  // Slide 3: the Feature — its facts, Team, the description and DoD (when present), Learnings | Struggles (their fills from the setup), Move to next PI and Review
   // meeting, Remarks, who reviewed it.
   const feature = new SlideWriter(geo)
   feature.text(padX, padTop - 4, 1184, 24, [{ runs: [{ text: 'FEATURE · {GroupName}', px: 12, bold: true, tone: 'accent' }] }])
@@ -576,8 +732,13 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   const factW = (1184 - 32 * (facts.length - 1)) / facts.length
   facts.forEach(([label, name], at) => feature.text(padX + at * (factW + 32), 128, factW, 48, [{ runs: [{ text: label, px: 12, bold: true, tone: 'muted' }] }, { runs: [{ text: `{${name}}`, px: 15 }] }]))
   if (present.has('Team')) feature.text(padX, 180, 1184, 30, [{ runs: [{ text: 'Team · hours in the PI  ', px: 14, bold: true }, { text: '{Team}', px: 14 }] }])
-  feature.text(padX, 216, 580, 250, [{ runs: [{ text: 'Learnings', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Learnings}', px: 15 }], bullet: true }])
-  feature.text(padX + 604, 216, 580, 250, [{ runs: [{ text: 'Struggles', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Struggles}', px: 15 }], bullet: true }])
+  // PIR-196: the Feature description and the Definition of Done above the review, each only when a Feature has it.
+  const context = ([['FeatureDescription', 'Feature description'], ['DefinitionOfDone', 'Definition of Done']] as const).filter(([name]) => present.has(name))
+  const contextWidth = context.length === 1 ? 1184 : 580
+  const contextHeight = context.length ? 112 : 0
+  context.forEach(([name, label], at) => feature.text(padX + at * 604, 216, contextWidth, contextHeight - 8, [{ runs: [{ text: label, px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: `{${name}}`, px: 15 }] }]))
+  feature.text(padX, 216 + contextHeight, 580, 250 - contextHeight, [{ runs: [{ text: 'Learnings', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Learnings}', px: 15 }], bullet: true }])
+  feature.text(padX + 604, 216 + contextHeight, 580, 250 - contextHeight, [{ runs: [{ text: 'Struggles', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Struggles}', px: 15 }], bullet: true }])
   feature.text(padX, 476, 1184, 30, [{ runs: [{ text: 'Move to next PI  ', px: 14, bold: true }, { text: '{MoveToNextPI}', px: 14 }, { text: '   ·   Review meeting  ', px: 14, bold: true }, { text: '{ReviewMode}', px: 14 }] }])
   feature.text(padX, 512, 1184, 120, [{ runs: [{ text: 'Additional Remarks', px: 13, bold: true, tone: 'accent' }] }, { runs: [{ text: '{Remarks}', px: 15 }] }])
   feature.text(padX, 636, 1184, 24, [{ runs: [{ text: 'Review by {ReviewedBy}', px: 13, tone: 'muted' }] }])
@@ -632,6 +793,10 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const present = new Set(Object.entries(commonValues(meeting, 1, 1)).filter(([key, value]) => value && (usesTitlePage(settings) || !['QMS', 'Author', 'Dept', 'Date'].includes(key))).map(([key]) => key))
   if (Object.values(meeting.owners ?? {}).some(Boolean)) present.add('ProductOwner')
   if (meeting.features.some((feature) => feature.team?.length)) present.add('Team')
+  // PIR-198: the built-in Title names the Scrum Masters only when they are resolved (else it would repeat the Author).
+  if (!meeting.scrumMasters?.length) present.delete('ScrumMaster')
+  // PIR-196: the built-in Feature slide shows the description / DoD boxes only when a Feature slide has the text.
+  for (const name of ['FeatureDescription', 'DefinitionOfDone']) if (plan.some((slide) => slide.from === 'feature' && slide.values[name])) present.add(name)
   const bytes = template ?? builtInDeckTemplate({ accent: settings.accent, present })
   const opened = await openTemplate(bytes)
   if (!opened.files || opened.problems.length) throw new Error(`The PowerPoint template cannot be used: ${opened.problems.join(' ')}`)
@@ -648,6 +813,7 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const org = meetingFooterOrg(meeting), centre = meetingFooter(meeting)
   const sources = { title: read(files, titlePath), group: read(files, groupPath), feature: read(files, featurePath) }
   const relsXml = { title: read(files, relsOf(titlePath)), group: read(files, relsOf(groupPath)), feature: read(files, relsOf(featurePath)) }
+  const inherits = { title: inheritOf(files, titlePath), group: inheritOf(files, groupPath), feature: inheritOf(files, featurePath) }
   const ownFooter = (xml: string) => /\{SlideNo\}|\{OrgName\}|<p:ph\b[^>]*type="sldNum"/.test(xml)
   // Adds the footer to a copied Group / Feature slide that has none of its own.
   const footerShapes = (source: string, xml: string, footer: Footer) => {
@@ -666,10 +832,10 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const made = fullPlan.map((entry, at): { xml: string; rels: string } => {
     const footer: Footer = { slideNo: at + 1, slideCount: total, org, centre }
     const common = commonValues(meeting, at + 1, total)
-    if (entry.from === 'title') return { xml: shown(fillSlideXml(sources.title, common)), rels: keptRels(relsXml.title) }
-    if (entry.from === 'closing') return { xml: shown(fillSlideXml(read(files, entry.path), common)), rels: keptRels(read(files, relsOf(entry.path))) }
-    if (entry.from === 'group') return { xml: shown(footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }), footer)), rels: keptRels(relsXml.group) }
-    if (entry.from === 'feature') return { xml: shown(footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones), footer)), rels: keptRels(relsXml.feature) }
+    if (entry.from === 'title') return { xml: shown(fillSlideXml(sources.title, common, undefined, inherits.title)), rels: keptRels(relsXml.title) }
+    if (entry.from === 'closing') return { xml: shown(fillSlideXml(read(files, entry.path), common, undefined, inheritOf(files, entry.path))), rels: keptRels(read(files, relsOf(entry.path))) }
+    if (entry.from === 'group') return { xml: shown(footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }, undefined, inherits.group), footer)), rels: keptRels(relsXml.group) }
+    if (entry.from === 'feature') return { xml: shown(footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones, inherits.feature), footer)), rels: keptRels(relsXml.feature) }
     const done = nativeSlideXml(entry.slide, geo, tones, footer)
     if (done.chart) charts += 1
     return { xml: done.xml, rels: pptxParts.rels([['rId1', 'slideLayout', `../${nativeLayout.replace(/^ppt\//, '')}`]]) }

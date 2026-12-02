@@ -215,6 +215,9 @@ export function mapAzureWorkItem(item: RawItem, config: AzureConfig): AzureWorkI
     title: text('System.Title'), workItemType: text('System.WorkItemType'), state: text('System.State'), assignedTo,
     ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assigneeEmail) ? { assignedToEmail: assigneeEmail.toLowerCase() } : {}),
     description: text('System.Description'),
+    // PIR-196: the Acceptance Criteria (Feature DoD) of a Feature for {DefinitionOfDone} — returned with every item (the
+    // batch read returns all fields), kept only on a Feature and only when filled (User Stories keep theirs in Azure DevOps).
+    ...(text('System.WorkItemType') === 'Feature' && text('Microsoft.VSTS.Common.AcceptanceCriteria').trim() ? { acceptanceCriteria: text('Microsoft.VSTS.Common.AcceptanceCriteria') } : {}),
     originalEstimate: number('Microsoft.VSTS.Scheduling.OriginalEstimate'),
     completedWork: number('Microsoft.VSTS.Scheduling.CompletedWork'),
     remainingWork: number('Microsoft.VSTS.Scheduling.RemainingWork'),

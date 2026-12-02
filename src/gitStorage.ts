@@ -7,7 +7,9 @@ import { normalizeReleaseSourceSettings, type ReleaseSourceSettings } from './re
 
 // Planning data kept in a private GitHub repository: estimation rules, release scopes, the resource
 // region/role mapping and the capacity settings (absence Epic, hours per day, thresholds, holidays and common
-// activities), so everyone who loads the file gets the same ones. One JSON file; every save is a commit, so the repository history is the audit trail.
+// activities), so everyone who loads the file gets the same ones. Every save is a commit, so the repository history is the audit trail.
+// GIT-41: kept as one file per part in the folder setup/ next to the configured data file (planningSplit.ts); the single
+// file (planning-data.json by default) is read only while no part file exists, and never written again.
 // The token stays in this browser (like the Azure PAT) and is never written to app data or exports.
 export interface GitConfig { owner: string; repo: string; branch: string; path: string }
 export type StoredCapacity = Omit<CapacitySettings, 'profiles'>
@@ -345,16 +347,8 @@ export async function fileSha(config: GitConfig, token: string, fetchImpl: Fetch
   return typeof body.sha === 'string' ? body.sha : null
 }
 
-// Writes the data file as one commit. The sha of the version that was loaded is required, so a concurrent change
-// is refused (GitConflictError) instead of being overwritten.
-export async function writePlanningFile(config: GitConfig, token: string, data: PlanningData, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
-  assertNotViewingAs()
-  const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || 'Update planning data'), content: encodeBase64(serializePlanning(data)), branch: config.branch, ...(sha ? { sha } : {}) }) })
-  if (!response.ok) throw await failure(response, config, 'save the data file')
-  const body = (await response.json()) as { content?: { sha?: string }; commit?: { html_url?: string } }
-  if (typeof body.content?.sha !== 'string') throw new Error('GitHub saved the file but returned no version id. Load the latest version before saving again.')
-  return { sha: body.content.sha, commitUrl: body.commit?.html_url ?? historyUrl(config) }
-}
+// GIT-43: the single data file is never written by this version: Save to Git writes the part files in setup/ next to it
+// (planningSplit.writePlanning), and the single file stays in the repository, unchanged, as the copy older apps read.
 
 // GIT-16: loading the planning data from Git replaces what is in this browser. With unsaved changes the person is asked
 // first, naming what goes; on a save conflict (someone else saved first) the text says so.

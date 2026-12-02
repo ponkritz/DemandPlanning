@@ -119,7 +119,7 @@ test('PIR-93: the histories are read with the existing updates read, a few at a 
 // The meeting of PI 26.4: 201 reviewed Move = Yes (carried by its review), 202 moved to PI 27.1 without a review, 203
 // moved to PI 27.2 AND reviewed Move = Yes (counts once), 204 reviewed Move = No.
 const setup = builtInFormSetup(), start = '2026-09-01'
-const headed = (forPi, move, mode = 'Offline Review') => `Feature Review for ${forPi}\nLearnings of ${forPi}:\n- calibrate first\nStruggles of ${forPi}:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${mode}`
+const headed = (forPi, move, mode = '') => `Feature Review for ${forPi}\nLearnings of ${forPi}:\n- calibrate first\nStruggles of ${forPi}:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : ${move}\nAdvise to discuss the Feature during the Review meeting: ${mode}`
 const done = (texts) => ({ state: 'done', comments: texts.map((text, at) => ({ id: at + 1, date: `2026-11-0${at + 1}T09:00:00Z`, text, author: 'Rita Gomez' })), capped: false, readAt: '2026-11-26T10:00:00Z' })
 const discussions = {
   'o/p/201': done([headed('PI 26.4', 'Yes')]),
