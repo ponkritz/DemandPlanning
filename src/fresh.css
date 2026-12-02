@@ -947,6 +947,16 @@ html{scroll-padding-bottom:calc(var(--app-footer-h) + 8px)}
 .close-title{flex:1 1 220px;min-width:0}
 .close-other{background:var(--surface-2)}
 .close-hours{margin:10px 0;align-items:flex-start}
+/* BKL-58, BKL-59: the hours of each month Task being closed, and the confirmation that stands out until ticked. */
+.close-hours-fields{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 14px;margin:4px 0 2px 26px}
+.close-hours-fields label{display:flex;flex-direction:column;gap:2px}
+.close-hours-fields input{width:9em}
+.close-hours-confirm{display:flex;flex-direction:column;gap:4px;margin:12px 0;padding:10px 12px;border:2px solid var(--warning-line);border-left-width:6px;border-radius:10px;background:var(--warning-soft);color:var(--warning-text)}
+.close-hours-confirm .checkbox-label{display:flex;align-items:center;gap:8px;margin:0}
+.close-hours-confirm.done{border-color:var(--line);background:var(--surface);color:inherit}
+/* CAP-73: the holidays already added for the person on Time Writing. */
+.act-holiday-list{margin:6px 0;padding-left:18px}
+.act-holiday-list li{margin:2px 0}
 .modal:focus{outline:none}
 /* NAV-50: the page fills the width beside the menu (folded or not), inside a thin border, with the margins of My settings →
    Look & feel → Page layout (default 10 / 20 / 10 / 20 px). */

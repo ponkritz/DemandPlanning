@@ -101,8 +101,8 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting template: none yet; the placeholders listed.
-  await navigate(page, 'Feature & PI setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
@@ -188,8 +188,8 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   await page.locator('.sidebar nav').waitFor()
 
   // The template of five slides: slide 4 ignored, slide 5 the closing slide — said after the upload.
-  await navigate(page, 'Feature & PI setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
@@ -261,8 +261,8 @@ test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
 
-  await navigate(page, 'Feature & PI setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
@@ -343,8 +343,8 @@ test('TC-PIR-248: the Scrum Master’s refused templates, Remove template with i
     await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
     await page.reload()
     await page.locator('.sidebar nav').waitFor()
-    await navigate(page, 'Feature & PI setup')
-    const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+    await navigate(page, 'PI Review setup')
+    const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
     if (await tab.count()) await tab.click()
     return { ...opened, panel: page.locator('article.pir-deck-template') }
   }

@@ -5,7 +5,7 @@ import { recordJob } from '../backgroundJobs'
 import { downloadPptx } from '../download'
 import { builtInDeckTemplate, checkDeckTemplate, deckPlaceholders, maxDeckTemplateBytes, meetingTemplateFile, type DeckPlaceholder, type SlideReport } from '../piMeetingPptx'
 
-// PIR-110, PIR-111, PIR-118, PIR-159, PIR-160: Admin → Feature & PI setup → PI Review form → Meeting presentation → the PowerPoint template of
+// PIR-110, PIR-111, PIR-118, PIR-159, PIR-160: Admin → PI Review setup → PowerPoint template of
 // Download .pptx (PI Review). Like the Monthly pack's template (PCK-08): a .pptx uploaded here is checked, then kept only in
 // the private Storage repository (pi-meeting-template.pptx), never in the app; Replace template… and Remove template (a
 // confirmation naming what changes); History in GitHub. Only the holders of "PI Review: set up the review form" with a Git

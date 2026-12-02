@@ -54,7 +54,7 @@ test('PIR-54, PIR-161 (PM-31): the release inputs per ticked stream — no longe
   // No Epic of the stream with a Release Classification: said so, nothing classified.
   const unclassified = meetingReleaseInputs(['Platform'], ['2026-10'], state, profiles, null)[0]
   assert.equal(unclassified.classify, undefined)
-  assert.equal(unclassified.classWhy, 'No Epic of Platform has a Release Classification list (Admin → Feature & PI setup).')
+  assert.equal(unclassified.classWhy, 'No Epic of Platform has a Release Classification list (Admin → Feature setup).')
   assert.equal(unclassified.releases.length, 1, 'the releases are still listed')
   // The stream's query not fetched yet: no releases, the reason instead.
   const partly = { ...state, azureSources: [source('pl', state.azureSources[0].items, '')] }

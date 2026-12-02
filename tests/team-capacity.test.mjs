@@ -30,6 +30,8 @@ const input = {
   settings: {
     ...defaultCapacitySettings, absenceEpicId: 90,
     teamCapacityDeductions: { travel: 2, breaks: 3, meetings: 1 },
+    // CAP-74: Team Capacity follows the default calculation profile; v3 takes the standard deductions off.
+    defaultProfileId: 'current-v3-deductions',
     profiles: {
       Ana: { region: 'India', role: 'QE' }, Ben: { region: 'Netherlands', role: 'QMS' },
       Cora: { region: 'India', role: 'QE', joinedOn: '2026-10-16' }, Dora: { role: 'Lead' }, Eva: { removed: true },
@@ -45,8 +47,8 @@ test('Team Capacity uses recorded zero for PTO and applies mapped holidays and s
   const [ana, ben, cora] = model.rows
   assert.deepEqual([ana.grossHours, ana.holidayHours, ana.ptoHours, ana.sharedHours, ana.capacityHours], [176, 8, 10, 6, 152])
   assert.deepEqual([ben.holidayHours, ben.capacityHours], [0, 170])
-  assert.deepEqual([cora.employedDays, cora.holidayHours, cora.capacityHours], [11, 8, 74])
-  assert.equal(model.totals.capacityHours, 396)
+  assert.deepEqual([cora.employedDays, cora.holidayHours, cora.capacityHours], [11, 8, 77], 'CAP-74: half the month employed, half the 6 h deductions')
+  assert.equal(model.totals.capacityHours, 399)
   assert.deepEqual(model.mappings.holidays, [{ id: 92, title: 'Public Holidays - India', scope: 'India', hours: 8, people: 2 }])
 })
 

@@ -107,3 +107,22 @@ test('BKL-42: Close Tasks lists the ticked Task alone, with the hours question; 
   assert.equal(storyCloseRows([...items, item(18, 'User Story', 'IQOQ', 10)], items.find((entry) => entry.id === 11), me).some((row) => row.remove), false, 'not the last open story: nothing removed')
   assert.equal(storyCloseRows(items, items.find((entry) => entry.id === 11), me, new Date('2026-11-23T10:00:00Z')).filter((row) => row.remove).map((row) => row.item.id).join(), '20', 'the last open story closes the Feature: the later month is removed')
 })
+
+test('BKL-58: the hours typed in the pop-up are saved before the Task closes; a Task whose hours fail stays open with its parents (TC-BKL-47)', async () => {
+  const items = world()
+  const rows = closeTree(items, items[1], me)
+  const hours = new Map([[14, { plan: 40, actual: 38 }], [12, { plan: 5 }], [15, {}]])
+  const selection = closeSelection(rows, new Set([10, 11, 12, 13, 14, 15]), hours)
+  assert.deepEqual([...selection.hours.keys()], [14], 'only month Time Writing Tasks being closed, with a change')
+  const writes = []
+  const write = async (_c, _p, id, update) => { writes.push(`${id}:${update.state}`); return { ...items.find((entry) => entry.id === id), state: update.state } }
+  const setHours = async (_c, _p, id, change) => { writes.push(`${id}:${change.plan}/${change.actual}`); return { ...items.find((entry) => entry.id === id), originalEstimate: change.plan, completedWork: change.actual } }
+  const result = await closeChosen({}, 'pat', selection, write, undefined, undefined, setHours)
+  assert.equal(writes[0], '14:40/38', 'the hours first')
+  assert.ok(writes.indexOf('14:40/38') < writes.findIndex((entry) => entry.startsWith('14:') && !entry.includes('/')), 'saved before the Task closes')
+  assert.ok(result.closed.some((entry) => entry.id === 14), 'then it closes')
+  const failing = async () => { throw new Error('refused') }
+  const kept = await closeChosen({}, 'pat', closeSelection(rows, new Set([10, 11, 12, 13, 14, 15]), new Map([[14, { actual: 38 }]])), write, undefined, undefined, failing)
+  assert.deepEqual(kept.failed, ['#14: the hours were not saved (refused), so it was left open'])
+  assert.ok(!kept.closed.some((entry) => [14, 13, 10].includes(entry.id)), 'the Task, its Time Writing story and the Feature stay open')
+})

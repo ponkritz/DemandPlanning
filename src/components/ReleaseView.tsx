@@ -88,7 +88,7 @@ function ReleaseTable({ keep, onOpenBulkEpics, name, stream: streamName = name, 
     // QV-52 Content: the Title is the release, so there is no release number column. DPF-12 IOCC: Version, then the
     // Release Classification detected from it by the rules of the IOCC bulk Epic (DPF-11; '—' without one).
     ...(titled ? [] : [{ id: 'release', label: typed ? 'Version' : 'Release', value: (release: ReleaseEntry) => release.release || '', render: (release: ReleaseEntry) => release.release || '—' }]),
-    ...(typed ? [{ id: 'class', label: `${classes.label} (detected)`, value: (release: ReleaseEntry) => detected(release), render: (release: ReleaseEntry) => detected(release) || '—', title: () => !ioccEpic ? 'No IOCC bulk creation Epic is set (Admin → Streams → Bulk creation)' : `Detected from the version by Epic #${ioccEpic}’s ${classes.label} (Admin → Feature & PI setup)` }] : []),
+    ...(typed ? [{ id: 'class', label: `${classes.label} (detected)`, value: (release: ReleaseEntry) => detected(release), render: (release: ReleaseEntry) => detected(release) || '—', title: () => !ioccEpic ? 'No IOCC bulk creation Epic is set (Admin → Streams → Bulk creation)' : `Detected from the version by Epic #${ioccEpic}’s ${classes.label} (Admin → Feature setup)` }] : []),
     { id: 'approved', label: 'Approved', value: (release) => release.approvalDate ?? '', render: (release) => release.approvalDate ? formatDate(release.approvalDate) : '—' },
     { id: 'documents', label: 'Documents', value: (release) => release.documents, align: 'right' },
     ...(grouped ? [{ id: 'type', label: 'Type of Release', value: (release: ReleaseEntry) => release.group || '' }] : []),

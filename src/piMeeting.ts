@@ -22,7 +22,7 @@ import { formatDate, formatDateTime } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned } from './piMeetingText.ts'
-import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
+import { cellOf, clampClass, toneInset, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
 import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
@@ -414,6 +414,41 @@ const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meetin
   // PIR-100: each point on the background colour of its kind (Learnings light green, Struggles light red).
   return flowSlides(which, `THEMES · ${plural(items.length, label.slice(0, -1).toUpperCase(), label.toUpperCase())}`, label, [pointList(pointsOf(items.map((item) => ({ text: item.text, prefix: `<span class="fid">#${item.id}</span>`, ...(item.suggested ? { suffix: '<small class="muted">(suggested)</small>', suffixText: '(suggested)' } : {}) })), contentWidth - 88), `themes tone tone-${which}`)])
 }
+// PIR-199 (product owner, 2 Dec 2026): Learnings and Struggles per person — one slide per Assigned To (the sections of
+// PIR-158) whose reviewed Features have a Learning or a Struggle: the Learnings and the Struggles side by side, the same
+// point written for several Features once, with all their IDs ("… #101 #204"; letter case, spaces and a final full stop,
+// colon, semicolon or exclamation mark ignored). At most two slides per person: what does not fit is cut from the longer
+// list and named in a last point ("+ n more — on the Feature slides").
+export const themeKey = (line: string) => line.replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim().toLowerCase()
+export function groupedThemes(features: readonly MeetingFeature[], which: 'learnings' | 'struggles'): { text: string; ids: number[]; suggested: boolean }[] {
+  const byKey = new Map<string, { text: string; ids: number[]; suggested: boolean }>()
+  for (const item of themeItems({ features: [...features] } as Meeting, which)) {
+    const key = themeKey(item.text), found = byKey.get(key)
+    if (!found) byKey.set(key, { text: item.text.trim(), ids: [item.id], suggested: item.suggested })
+    else { if (!found.ids.includes(item.id)) found.ids.push(item.id); found.suggested &&= item.suggested }
+  }
+  return [...byKey.values()]
+}
+export const personThemeMax = 2
+const themePoints = (items: readonly { text: string; ids: number[]; suggested: boolean }[], more: number) => [
+  ...pointsOf(items.map((item) => ({ text: item.text, suffix: `${item.ids.map((id) => `<span class="fid">#${id}</span>`).join(' ')}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, suffixText: `${item.ids.map((id) => `#${id}`).join(' ')}${item.suggested ? ' (suggested)' : ''}` })), columnWidth - toneInset - 20),
+  ...(more ? pointsOf([{ text: `+ ${more} more — on the Feature slides` }], columnWidth - toneInset - 20) : []),
+]
+export function personThemeSlides(meeting: Meeting): Slide[] {
+  const sections = personSections(meeting).map((section) => ({ section, learnings: groupedThemes(section.features, 'learnings'), struggles: groupedThemes(section.features, 'struggles') })).filter((entry) => entry.learnings.length || entry.struggles.length)
+  if (!sections.length) return [{ kind: 'person-themes', eyebrow: 'LEARNINGS AND STRUGGLES', title: 'Learnings and Struggles per person', body: '<p class="muted">No learnings or struggles were written.</p>' }]
+  return sections.flatMap(({ section, learnings, struggles }, at) => {
+    let shownL = learnings.length, shownS = struggles.length, slides: Slide[] = []
+    for (;;) {
+      const left = { label: 'Learnings', list: true, tone: 'learnings' as const, points: themePoints(learnings.slice(0, shownL), learnings.length - shownL), ...(learnings.length ? {} : { empty: '—' }) }
+      const right = { label: 'Struggles', list: true, tone: 'struggles' as const, points: themePoints(struggles.slice(0, shownS), struggles.length - shownS), ...(struggles.length ? {} : { empty: '—' }) }
+      slides = flowSlides('person-themes', `LEARNINGS AND STRUGGLES · ${at + 1} OF ${sections.length}`, section.name, [columns(left, right)])
+      if (slides.length <= personThemeMax || (shownL <= 1 && shownS <= 1)) break
+      if (shownL >= shownS) shownL -= 1; else shownS -= 1
+    }
+    return slides.slice(0, personThemeMax).map((slide) => ({ ...slide, item: section.key }))
+  })
+}
 export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   title: titleSlide, agenda: agendaSlides, groups: groupCountSlides, summary: summarySlide, 'summary-epics': epicSlides,
   executive: executiveSlides, completion: completionSlides, 'pi-trend': piTrendSlides, repeat: repeatSlides, topics: topicSlides,
@@ -422,6 +457,7 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   // or without groups; 'discuss' and 'reviewed' are no longer kinds of the list (each Feature slide once).
   team: teamSlides, discuss: () => [], reviewed: () => [], 'epic-releases': epicReleasesOf,
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
+  'person-themes': personThemeSlides,
 }
 // PIR-106: the kinds in the setup's order (the Title always first); PIR-181: a scoped Review only its kinds.
 export const deckKinds = (meeting: Meeting): SlideKind[] => completeOrder(meeting.settings?.slideOrder ?? defaultSlideOrder).filter((kind) => !meeting.only || meeting.only.includes(kind))

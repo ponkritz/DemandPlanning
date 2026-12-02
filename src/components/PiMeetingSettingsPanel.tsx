@@ -9,14 +9,14 @@ import { completeHidden, completeOrder, defaultSlideOrder, moveKind, sameOrder, 
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
 
-// PIR-58…PIR-62: Admin → Feature & PI setup → PI Review form → Meeting presentation — the settings of the PI Review
+// PIR-58…PIR-62: Admin → PI Review setup → Meeting presentation — the settings of the PI Review
 // Meeting file (piMeetingSettings.ts), saved with the PI Review form setup in Git (pi-review-form.json, schema 2). A
 // summary of the saved values (UI-STANDARDS §3) and Edit meeting presentation… opening the form in a pop-up, disabled
 // with the reason for everyone without "PI Review: set up the review form" and in View as, with the sample, without Git
 // (the reasons of the PI Review form, PIR-31) — they read it only. PIR-85: the long-running limits are months; a file
 // still holding the PI-based ones of PIR-57 shows a one-line note (they are not used) until saved again.
-// PIR-86…PIR-90, PIR-96, PIR-97, SET-39: the groups (formerly "presenting teams") are set in Admin → PO & Team mapping →
-// Groups (PiGroupsPanel below: a summary and Edit groups…, the same rights and reasons, the same file and save): a pop-up
+// PIR-86…PIR-90, PIR-96, PIR-97, SET-39, SET-42: the groups (formerly "presenting teams") are set in Admin → PI Review
+// setup → Groups (PiGroupsPanel below: a summary and Edit groups…, the same rights and reasons, the same file and save): a pop-up
 // with a small table of the groups (order ↑ ↓, Edit…, Remove), the built-in General / Misc row last (Edit… only: its
 // name and the Epics ticked for it) and ＋ Add group… (a pop-up: name, short name, Epics — an Epic of another group
 // cannot be ticked, with why). Entries of the file left out show a note there. The Meeting presentation keeps a one-line
@@ -54,7 +54,7 @@ function slidesSummary(settings: MeetingSettings) {
   return `${shape}${hidden.length ? `; hidden: ${hidden.map((kind) => slideKindLabel[kind]).join(', ')}` : '; every slide shown'}`
 }
 
-// SET-39: onOpenGroups — the link "Groups: PO & Team mapping →" (Admin → PO & Team mapping → Groups).
+// SET-39, SET-42: onOpenGroups — the link "Groups: Groups tab →" (Admin → PI Review setup → Groups).
 export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGroups }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void }) {
   const [editing, setEditing] = useState(false)
   const settings = store.setup.meeting ?? defaultMeetingSettings()
@@ -63,7 +63,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
   const own = Object.entries(settings.longRunningMonths).sort((a, b) => Number(a[0]) - Number(b[0]))
   const save = saver(store, by)
   return <Panel className="admin-section pir-meeting-setup" eyebrow="PI REVIEW" title="Meeting presentation" info={<>
-    <p>How the PI Review Meeting is built — <strong>Conduct PI Meeting</strong>, <strong>Open PI Meeting</strong> and <strong>Download .pptx</strong> (PI Review): the release-based streams whose releases and long-running Features it shows, when a Feature of those streams counts as long-running (a number of months since the Created Date, per Epic), the title slide and the footer of every slide, the colours (the accent and the backgrounds of the Learnings and Struggles), the order of the Epics on every per-Epic slide, and the Agenda sentence above the groups (the groups themselves are set in PO &amp; Team mapping → Groups).</p>
+    <p>How the PI Review Meeting is built — <strong>Conduct PI Meeting</strong>, <strong>Open PI Meeting</strong> and <strong>Download .pptx</strong> (PI Review): the release-based streams whose releases and long-running Features it shows, when a Feature of those streams counts as long-running (a number of months since the Created Date, per Epic), the title slide and the footer of every slide, the colours (the accent and the backgrounds of the Learnings and Struggles), the order of the Epics on every per-Epic slide, and the Agenda sentence above the groups (the groups themselves are set in PI Review setup → Groups).</p>
     <p>Placeholders in the title, subtitle and footer: {meetingPlaceholders.join(' ')} — {'{PI}'} is the PI’s number (“26.4”), {'{team}'} the team name below (else the Azure DevOps project). Saved with the PI Review form in Git; a meeting built after saving uses it.</p>
   </>}
     action={<button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit meeting presentation…</button>}>
@@ -83,7 +83,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
       ['Discussion colours', <span key="tones" className="pir-accent"><span className="pir-swatch" aria-hidden="true" style={{ background: settings.learningsColour }} />Learnings {settings.learningsColour} · <span className="pir-swatch" aria-hidden="true" style={{ background: settings.strugglesColour }} />Struggles {settings.strugglesColour}</span>],
       ['Team name', settings.team || '(the Azure DevOps project)'],
       ['Agenda sentence', `${fillPlaceholders(settings.agenda, example) || '(none)'}${settings.teams.length ? '' : ' (shown with groups only)'}`],
-      ['Groups', onOpenGroups ? <button key="groups" type="button" className="text-button" onClick={onOpenGroups}>PO &amp; Team mapping →</button> : 'PO & Team mapping → Groups'],
+      ['Groups', onOpenGroups ? <button key="groups" type="button" className="text-button" onClick={onOpenGroups}>Groups tab →</button> : 'PI Review setup → Groups'],
     ]} />
     {editing && <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle}
       onSave={async (next, changes) => { await save(next, changes); setEditing(false) }}
@@ -91,7 +91,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
   </Panel>
 }
 
-// SET-39 (PIR-86, PIR-89, PIR-90, PIR-96, PIR-97): Admin → PO & Team mapping → Groups — Epic → Group: the groups in their
+// SET-39 (PIR-86, PIR-89, PIR-90, PIR-96, PIR-97): Admin → PI Review setup → Groups — Epic → Group: the groups in their
 // order with their Epics (General / Misc last), the note of the entries left out, and Edit groups… (pireview.setup;
 // disabled with the reason of the PI Review form otherwise, PIR-31). Saved in pi-review-form.json (meeting.teams,
 // meeting.general), the same save as before.
@@ -195,7 +195,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
       </section>
       <section aria-label="Content">
         <h3>Agenda</h3>
-        <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PO &amp; Team mapping). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
+        <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PI Review setup → Groups). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
         <h3>Slides</h3>
         <div className="azure-table pir-slides"><table aria-label="Slides"><thead><tr><th className="num">Order</th><th>Slide</th><th>Show</th></tr></thead><tbody>
           {order.map((kind, at) => { const label = slideKindLabel[kind], fixedTitle = kind === 'title'; return <tr key={kind}>

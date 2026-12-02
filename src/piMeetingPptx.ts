@@ -2,7 +2,7 @@
 // 2026: "Allow me to update the Template for Individual Slide, Title Page and the Grouping page … it has to pick from the
 // Template. Same for Feature Slide, it has a specific format and that needs to be adhered.").
 //
-// The template is a .pptx uploaded in Admin → Feature & PI setup → PI Review form → Meeting presentation and kept only in
+// The template is a .pptx uploaded in Admin → PI Review setup → Meeting presentation and kept only in
 // the private Storage repository (pi-meeting-template.pptx), never in the app — like the Monthly pack's template (PCK-08),
 // with the same zip reader and writer (xlsx.ts), the same size cap and the same shrink on overflow (pptxTemplate.ts).
 // Its FIRST THREE SLIDES are the three layouts (simpler than slide layout names, which PowerPoint users rarely see):

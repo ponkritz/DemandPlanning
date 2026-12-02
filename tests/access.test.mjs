@@ -188,7 +188,7 @@ test('CON-94: every permission is Allow, Deny or Not set per role; a denial wins
   // Settings pages and View as follow their own permissions.
   const pages = (rights) => settingsPagesFor((key) => rights.actions.has(key)).map((page) => page.key)
   const smOnly = defaultPolicy('lead@example.com'); smOnly.members['sm@example.com'] = ['Scrum Master']
-  assert.deepEqual(pages(rightsFor(smOnly, 'sm@example.com')), ['home', 'connections', 'epics', 'mappings', 'resources', 'pages', 'storage'], 'SET-26, SET-37: the eight pages in order; the Scrum Master’s PI Review form is a section of Feature & PI setup (PIR-29), the groups of PO & Team mapping')
+  assert.deepEqual(pages(rightsFor(smOnly, 'sm@example.com')), ['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'pages', 'storage'], 'SET-26, SET-37, SET-42: the pages in order; the Scrum Master’s PI Review form and groups are PI Review setup (PIR-29, SET-42)')
   setCell(smOnly.roles['Scrum Master'], 'capacity.periods', 'allow')
   assert.ok(pages(rightsFor(smOnly, 'sm@example.com')).includes('capacity'), 'one capacity permission opens the page')
   assert.ok(canViewAs(rightsFor(smOnly, 'lead@example.com')) && !canViewAs(rightsFor(smOnly, 'sm@example.com')))
@@ -245,7 +245,7 @@ test('CON-101: until a roles file is loaded the app is read-only (every menu are
   const none = rightsFor(null, 'lead@example.com')
   assert.equal(none.areas.size, areas.length, 'every menu area stays visible')
   for (const { key } of actions) assert.equal(none.actions.has(key), false, `${key} is denied without a policy`)
-  assert.deepEqual(settingsPagesFor((key) => none.actions.has(key)).map((page) => page.key), ['home', 'connections', 'epics', 'resources', 'pages', 'storage'], 'Data & history (to connect Git storage), People & access, Pages & reports (PGB-12) and Feature & PI setup (Lists and templates, SET-31) stay open, read only with the reasons')
+  assert.deepEqual(settingsPagesFor((key) => none.actions.has(key)).map((page) => page.key), ['home', 'connections', 'epics', 'resources', 'pages', 'storage'], 'Data & history (to connect Git storage), People & access, Pages & reports (PGB-12) and Feature setup (Lists and templates, SET-31) stay open, read only with the reasons')
   assert.equal(canViewAs(none), false)
   // Bootstrap: Git storage read that no access.json exists — Manage access only, nothing else.
   const first = rightsFor(null, 'lead@example.com', true)

@@ -68,16 +68,19 @@ export function toggleTick(rows: CloseRow[], ticked: Set<number>, id: number, on
 
 // What the ticks close, deepest first so children close before parents; and whether hours must be confirmed (a month
 // Time Writing Task is among them).
-export function closeSelection(rows: CloseRow[], ticked: Set<number>) {
+// BKL-58: hours — the Original Estimate and Completed Work typed in the pop-up for a month Time Writing Task being closed
+// (only what differs from the Task's hours), written before it closes.
+export interface HoursChange { plan?: number; actual?: number }
+export function closeSelection(rows: CloseRow[], ticked: Set<number>, hours: ReadonlyMap<number, HoursChange> = new Map()) {
   const removals = rows.filter((row) => ticked.has(row.item.id) && row.remove).map((row) => row.item)
   const chosen = rows.filter((row) => ticked.has(row.item.id) && !row.remove && closeStates(row.item).length)
-  return { items: [...chosen].sort((a, b) => b.depth - a.depth || a.item.id - b.item.id).map((row) => row.item), removals, needsHours: chosen.some((row) => row.monthTask), parentOf: new Map(rows.flatMap((row) => row.parentId != null ? [[row.item.id, row.parentId] as [number, number]] : [])) }
+  return { items: [...chosen].sort((a, b) => b.depth - a.depth || a.item.id - b.item.id).map((row) => row.item), removals, needsHours: chosen.some((row) => row.monthTask), hours: new Map([...hours].filter(([id, change]) => chosen.some((row) => row.monthTask && row.item.id === id) && (change.plan != null || change.actual != null))), parentOf: new Map(rows.flatMap((row) => row.parentId != null ? [[row.item.id, row.parentId] as [number, number]] : [])) }
 }
 
 // Closes the chosen items in order; an item whose child failed is left open.
 // BKL-43: the later months' Tasks are removed first (Original Estimate 0, then State Removed); one that fails keeps its
 // parents open.
-export async function closeChosen(config: AzureConfig, pat: string, selection: ReturnType<typeof closeSelection>, write: (config: AzureConfig, pat: string, id: number, update: { state: string }) => Promise<AzureWorkItem> = updateAzureWorkItem, progress?: (text: string) => void, zero: (config: AzureConfig, pat: string, id: number) => Promise<AzureWorkItem> = (c, p, id) => updateAzureTimeWritingEffort(c, p, id, 0, undefined)) {
+export async function closeChosen(config: AzureConfig, pat: string, selection: ReturnType<typeof closeSelection>, write: (config: AzureConfig, pat: string, id: number, update: { state: string }) => Promise<AzureWorkItem> = updateAzureWorkItem, progress?: (text: string) => void, zero: (config: AzureConfig, pat: string, id: number) => Promise<AzureWorkItem> = (c, p, id) => updateAzureTimeWritingEffort(c, p, id, 0, undefined), setHours: (config: AzureConfig, pat: string, id: number, change: HoursChange) => Promise<AzureWorkItem> = (c, p, id, change) => updateAzureTimeWritingEffort(c, p, id, change.plan, change.actual)) {
   const closed: AzureWorkItem[] = [], removed: AzureWorkItem[] = [], failed: string[] = [], skipped: string[] = []
   const bad = new Set<number>()
   const markUp = (id: number) => { for (let parent = selection.parentOf.get(id); parent != null && !bad.has(parent); parent = selection.parentOf.get(parent)) bad.add(parent) }
@@ -86,10 +89,17 @@ export async function closeChosen(config: AzureConfig, pat: string, selection: R
     try { await zero(config, pat, item.id); removed.push(await write(config, pat, item.id, { state: 'Removed' })) }
     catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}`); markUp(item.id) }
   }
+  // BKL-58: the hours typed in the pop-up first; a Task whose hours could not be saved stays open (and its parents).
+  const items = new Map(selection.items.map((item) => [item.id, item]))
+  for (const [id, change] of selection.hours ?? []) {
+    progress?.(`Saving the hours of #${id}…`)
+    try { const updated = await setHours(config, pat, id, change); items.set(id, updated) }
+    catch (failure) { failed.push(`#${id}: the hours were not saved (${failure instanceof Error ? failure.message : 'update failed'}), so it was left open`); bad.add(id); markUp(id) }
+  }
   for (const [index, item] of selection.items.entries()) {
     progress?.(`Closing ${index + 1} of ${selection.items.length}…`)
-    if (bad.has(item.id)) { skipped.push(`#${item.id} left open: an item below it could not be closed`); markUp(item.id); continue }
-    try { let updated = item; for (const state of closeStates(item)) updated = await write(config, pat, item.id, { state }); closed.push(updated) }
+    if (bad.has(item.id)) { if (!(selection.hours ?? new Map()).has(item.id)) skipped.push(`#${item.id} left open: an item below it could not be closed`); markUp(item.id); continue }
+    try { let updated = items.get(item.id) ?? item; for (const state of closeStates(item)) updated = await write(config, pat, item.id, { state }); closed.push(updated) }
     catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}`); markUp(item.id) }
   }
   return { closed, removed, failed, skipped }

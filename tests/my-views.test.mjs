@@ -45,9 +45,10 @@ test('My views: on a server with a PAT, never named after a stream, never a stre
 })
 
 test('Admin and My settings: the pages, and older links opening where they moved (SET-15, TC-SET-06)', () => {
-  // SET-26, SET-37: eight pages (SET-15's eleven merged, PO & Team mapping added); SET-27: a page needs a right for one of its sections.
-  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
-  assert.deepEqual(settingsPagesFor(() => false).map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'People & access', 'Pages & reports', 'Data & history'])
+  // SET-26, SET-37, SET-42: nine pages (SET-15's eleven merged, PO & Team mapping and PI Review setup added; Feature & PI
+  // setup is Feature setup); SET-27: a page needs a right for one of its sections.
+  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
+  assert.deepEqual(settingsPagesFor(() => false).map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'People & access', 'Pages & reports', 'Data & history'])
   assert.deepEqual(resolveSettings('connections', 'servers'), { tab: 'my', section: 'servers' })
   assert.deepEqual(resolveSettings('connections', 'email'), { tab: 'my', section: 'email' })
   assert.deepEqual(resolveSettings('connections', 'mapping'), { tab: 'connections', section: 'mapping' })
@@ -62,7 +63,10 @@ test('Admin and My settings: the pages, and older links opening where they moved
   assert.equal(settingsLabel('tables'), 'Pages & reports')
   assert.equal(settingsLabel('look'), 'Look & feel')
   assert.deepEqual(resolveSettings('masters'), { tab: 'epics', section: 'setup' }, 'Master data is replaced by the Epic setup (EPS-01)')
-  assert.equal(settingsLabel('masters'), 'Feature & PI setup')
-  assert.deepEqual(resolveSettings('features'), { tab: 'epics', section: 'setup' }, 'EPS-08: Feature setup is a section of Feature & PI setup')
+  assert.equal(settingsLabel('masters'), 'Feature setup')
+  assert.deepEqual(resolveSettings('features'), { tab: 'epics', section: 'setup' }, 'EPS-08: Feature setup is a section of Feature setup (formerly Feature & PI setup)')
+  assert.deepEqual(resolveSettings('pireview'), { tab: 'pireview' }, 'SET-42: the former page PI Review Setup is the page PI Review setup again')
+  assert.deepEqual(resolveSettings('epics', 'pireview'), { tab: 'pireview', section: 'form' })
+  assert.deepEqual(resolveSettings('mappings', 'groups'), { tab: 'pireview', section: 'groups' })
   assert.deepEqual(resolveSettings('epics', 'all'), { tab: 'epics', section: 'setup' }, 'CON-97: the old sections open Setup per Epic')
 })

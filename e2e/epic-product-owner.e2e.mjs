@@ -105,7 +105,7 @@ test('TC-PIR-68: the Tool Owner sets an Epic’s Product Owner; PI Review filter
   await table.locator('tbody tr', { hasText: 'DP releases' }).filter({ hasText: 'Rita Gomez' }).waitFor()
   await shot(table, 'epic-po-mapping-1440-light')
   // Setup per Epic no longer shows or edits the Product Owner (SET-38).
-  await navigate(owner.page, 'Feature & PI setup')
+  await navigate(owner.page, 'Feature setup')
   await owner.page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Setup per Epic' }).click()
   await owner.page.locator('.efe-epics button', { hasText: '#100' }).click()
   await owner.page.locator('.efe-epics button', { hasText: '#100' }).waitFor()

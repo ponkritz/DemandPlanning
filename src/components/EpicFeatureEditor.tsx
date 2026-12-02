@@ -12,7 +12,7 @@ import { dpDateColumns, dpDateLabel } from '../dpBulkDates'
 import { Notice } from './ui'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
 
-// CON-97 Admin → Feature & PI setup → Setup per Epic: one screen per Epic. The Epic list (All Epics first) on the
+// CON-97 Admin → Feature setup → Setup per Epic: one screen per Epic. The Epic list (All Epics first) on the
 // left; on the right a preview of a new Feature and four sections in the order it is built — Fields & title, Definition
 // of Done, User Stories, Month Task — each with one "Customize for this Epic" switch (off: All Epics applies). "Use my
 // own version" edits the person's own copy; one Save writes the Epic setup and the Feature setup together.

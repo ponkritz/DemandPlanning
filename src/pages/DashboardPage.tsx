@@ -683,7 +683,7 @@ function StandardHours({ lines, canEdit, onSave }: { lines: StandardHourLine[]; 
 function DefinitionsTab({ terms, hoursPerDay, absenceEpicId, bands, formula }: { terms: Record<TermKey, string>; hoursPerDay: number; absenceEpicId: number; bands: Bands; formula: string }) {
   return <Panel title="Definitions, assumptions & source">
     <dl className="dash-findings">
-      <dt>Calculation profile</dt><dd>{formula} Set in Admin → Capacity & time → Calculation profiles (CAP-41, CAP-42); the definitions below describe the built-in “Current (v4)”. A month whose figures are locked (Utilization tab) keeps the figures it was locked with (CAP-43).</dd>
+      <dt>Calculation profile</dt><dd>{formula} Set in Admin → Capacity & time → Calculation profiles (CAP-41, CAP-42); the definitions below describe the built-in “v2 — Current”. A month whose figures are locked (Utilization tab) keeps the figures it was locked with (CAP-43).</dd>
       <dt>Source</dt><dd>The Time Writing connection (QMS-0025): month Time Writing Tasks, matched to a month when their title starts or ends with the month and year.</dd>
       <dt>Total planned</dt><dd>Original Estimate on the month's work, training and other NPRA Tasks, plus the common activities that apply to the person.</dd>
       <dt>Total actual</dt><dd>Completed Work on the month's work, training and other NPRA Tasks, plus common activities. A blank value is missing, a 0 is recorded zero.</dd>

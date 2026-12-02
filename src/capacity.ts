@@ -3,6 +3,8 @@ import { isMonthTask, timeWritingMonth, workingDays } from './azureInsights.ts'
 import { isMine, type Me } from './myWork.ts'
 import { absenceKindBy, defaultBucketRules, isNpraTaskBy, isTrainingTaggedBy, isTrainingWorkBy, normalizeBucketRules, rulesOf, type BucketRules } from './bucketRules.ts'
 import { normalizeInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
+// CAP-75: a saved default may be any built-in (v1, v2, v3) or a profile of one's own.
+import { currentProfileId, deductionsProfileId, oldProfileId } from './calculationProfiles.ts'
 import { activeFigureLock, addHours, applyProfile, groupUtilization, type FormulaFigureSet, defaultProfile, emptyCalcInputs, normalizeCalculationProfiles, normalizeFigureLocks, normalizeProfileTerms, profileFormula, type ProfileTerms, type BucketHours, type BucketKey, type CalcInputs, type CalculationProfile, type FigureLock } from './calculationProfiles.ts'
 
 // Capacity model for the selected month. Source rows are the Tasks whose title starts or ends with the month and year
@@ -143,6 +145,8 @@ export interface StreamLoad { key: string; epic?: AzureWorkItem; title: string; 
 export interface PersonLoad {
   name: string; employedDays: number; funded: number; absence: number; absenceByKind: Record<AbsenceKind, number>; reserved: number; available: number
   npra: number; npraPlanned: number; npraTasks: number; npraAllowance: number; npraOver: number; npraDeducted: number
+  // CAP-74: the standard deductions taken off this person's capacity this month (pro-rated); absent in figures locked before.
+  standardDeductions?: number
   // CAP-38: NPRA split into Trainings and Other NPRA; common activities planned / recorded; utilized = every hour that
   // counts as used (work + trainings + other NPRA + common activities). npra = training + npraOther; npraDeducted is 0.
   training: number; trainingPlanned: number; npraOther: number; npraOtherPlanned: number; reservedPlanned: number; reservedActual: number
@@ -180,7 +184,7 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const insightThresholds = normalizeInsightThresholds(raw.insightThresholds)
   const bucketRules = normalizeBucketRules(raw.bucketRules)
   const calculationProfiles = normalizeCalculationProfiles(raw.calculationProfiles)
-  const defaultProfileId = typeof raw.defaultProfileId === 'string' && ['current-v4', 'old-calculation', ...calculationProfiles.map((profile) => profile.id)].includes(raw.defaultProfileId) && raw.defaultProfileId !== 'current-v4' ? raw.defaultProfileId : undefined
+  const defaultProfileId = typeof raw.defaultProfileId === 'string' && [currentProfileId, oldProfileId, deductionsProfileId, ...calculationProfiles.map((profile) => profile.id)].includes(raw.defaultProfileId) && raw.defaultProfileId !== currentProfileId ? raw.defaultProfileId : undefined
   const figureLocks = normalizeFigureLocks(raw.figureLocks)
   const withLocks = { ...settings, ...locks, ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}) }
   return withLocks.availableBelow < withLocks.overloadedAt ? withLocks : { ...withLocks, availableBelow: defaultCapacitySettings.availableBelow, overloadedAt: defaultCapacitySettings.overloadedAt }
@@ -474,7 +478,7 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
   }).sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title))
   // Regional holidays by region (kept for the Resources summary).
   const holidays = regions.map((region) => ({ region, hours: sharedTime.filter((entry) => entry.kind === 'holiday' && entry.scope === region).reduce((sum, entry) => sum + entry.hours, 0), people: [...people.values()].filter(person => profileFor(person.name)?.region === region).length })).filter((entry) => entry.hours > 0)
-  // CAP-38 / CAP-41: the figures come from the default calculation profile. Its built-in "Current (v4)" is the CAP-38
+  // CAP-38 / CAP-41: the figures come from the default calculation profile. Its built-in "v2 — Current" (formerly "Current (v4)", CAP-75) is the CAP-38
   // formula: Utilization = utilized hours ÷ (Contractual hours − Absence hours); Contractual = working days employed ×
   // hours per day (funded); Absence = PTO + Sick Leave + Unplanned Leave + Public holidays + Other absence; Trainings,
   // other NPRA and common activities count as utilized hours. The NPRA allowance is a check only.

@@ -66,6 +66,18 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
       read.onsuccess = () => { open.result.close(); resolve(read.result?.capacitySettings?.teamCapacityDeductions?.travel === 3) }
     }
   })), true), { timeout: 15000 })
+  // CAP-74, CAP-75: Team Capacity takes the standard deductions off when the default calculation profile does — v3.
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Calculation profiles' }).click()
+  const v3 = page.getByRole('table', { name: 'Calculation profiles' }).locator('tbody tr', { hasText: 'v3 — Current with standard deductions' })
+  await v3.getByRole('button', { name: 'Make default' }).click()
+  await v3.getByText('Default', { exact: false }).first().waitFor()
+  await t.waitFor(async () => assert.equal(await page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open('demand-planning-data-v1')
+    open.onsuccess = () => {
+      const read = open.result.transaction('snapshots').objectStore('snapshots').get('current')
+      read.onsuccess = () => { open.result.close(); resolve(read.result?.capacitySettings?.defaultProfileId === 'current-v3-deductions') }
+    }
+  })), true), { timeout: 15000 })
   await page.reload()
   await navigate(page, 'Team Capacity')
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()

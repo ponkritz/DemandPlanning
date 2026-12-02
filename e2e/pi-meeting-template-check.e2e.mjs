@@ -78,8 +78,8 @@ test('TC-PIR-257: the Scrum Master uploads a template saved with other namespace
   await page.locator('.sidebar nav').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting template: upload the template; the Template check appears.
-  await navigate(page, 'Feature & PI setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()

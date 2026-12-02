@@ -336,7 +336,7 @@ const closedOrRemoved = (state: string) => isClosedState(state) || lower(state) 
 // the Created Date to the build day, in months (30.44 days), years (365.25 days) and PIs (the meeting PI's length in
 // days; "—" when the PI's dates are not known — which Features run long does not depend on them). Oldest first.
 export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpics: Record<string, number[]>; streams: readonly string[]; settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>; span?: PiSpan; spanWhy: string; today: string; moveOf: (item: AzureWorkItem) => string }): LongRunningFigures {
-  if (!input.streams.length) return { rows: [], byStream: [], piDays: null, why: 'No release-based streams chosen (Admin → Feature & PI setup → PI Review form → Meeting presentation).' }
+  if (!input.streams.length) return { rows: [], byStream: [], piDays: null, why: 'No release-based streams chosen (Admin → PI Review setup → Meeting presentation).' }
   const piDays = input.span ? spanDays(input.span) : null
   const byId = new Map(input.items.map((item) => [item.id, item]))
   const epicOfItem = (item: AzureWorkItem) => { const seen = new Set<number>(); for (let at = item.parentId == null ? undefined : byId.get(item.parentId); at && !seen.has(at.id); at = at.parentId == null ? undefined : byId.get(at.parentId)) { if (at.workItemType === 'Epic') return at; seen.add(at.id) } return undefined }

@@ -3,5 +3,8 @@ allowBuilds:
   electron-winstaller: false
 # Security fixes for packages pulled in only by electron-builder (build time), until it ships them itself.
 overrides:
-  minimatch@9: ^11.0.1
-  minimatch@10: ^11.0.1
+  cross-spawn@7: ^7.1.0
+  minimatch@9: ^11.0.8
+  minimatch@10: ^11.0.8
+  minimatch@11: ^11.0.8
+  tar@7: ^8.0.0

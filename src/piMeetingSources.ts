@@ -44,7 +44,7 @@ export function meetingReleaseInputs(streams: readonly string[], months: readonl
       // PIR-161: the Supported releases by name (DP: with their date; the others in their month), for Releases per Epic.
       supported: found.flatMap((entry) => entry.stream!.supportedReleases ? entry.stream!.supportedReleases.map((release) => ({ key: release.key, name: release.name, release: release.release, ...(release.date ? { date: release.date } : {}), month: entry.month }))
         : (entry.stream!.supportedEntries ?? []).map((release) => ({ key: release.key, name: release.name ?? release.label, release: release.release ?? '', month: entry.month }))),
-      ...(classes ? { classify: (release: string) => detectClassification(classes, release) } : { classWhy: `No Epic of ${name} has a Release Classification list (Admin → Feature & PI setup).` }),
+      ...(classes ? { classify: (release: string) => detectClassification(classes, release) } : { classWhy: `No Epic of ${name} has a Release Classification list (Admin → Feature setup).` }),
     }
   })
 }

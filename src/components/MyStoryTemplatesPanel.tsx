@@ -7,7 +7,7 @@ import { DataTable, type DataColumn } from './DataTable'
 import { TemplateEditor } from './StoryTemplatesPanel'
 import { EmptyState, Modal, Notice, Panel, WriteBlocked } from './ui'
 
-// STT-04, STT-05: Admin → Feature & PI setup → User Story templates → My templates — everyone's own User Story
+// STT-04, STT-05: Admin → Feature setup → User Story templates → My templates — everyone's own User Story
 // templates (also people whose role may only read the shared ones), with the same fields as a shared template. Kept in
 // this browser only (STT-06); offered after the shared ones, labelled "Mine", wherever a template starts a User Story (STT-07).
 export function MyStoryTemplatesPanel({ email, viewingAs, items, epicFile }: { email: string; viewingAs: boolean; items: AzureWorkItem[]; epicFile: EpicSetupFile | null }) {

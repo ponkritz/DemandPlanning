@@ -1,5 +1,10 @@
 import { useState } from 'react'
-import { closeSelection, defaultTicks, toggleTick, type CloseRow } from '../closeList'
+import { closeSelection, defaultTicks, monthKeyNow, toggleTick, type CloseRow, type HoursChange } from '../closeList'
+import { timeWritingMonth } from '../azureInsights'
+import { actualsLockedNow, planningLockedNow } from '../planningLock'
+import { useWriteBlock } from '../useCan'
+import { formatHours } from '../format'
+import { monthLabelOfKey } from '../featureMonths'
 import type { AzureWorkItem } from '../domain'
 import { recordJob } from '../backgroundJobs'
 import { buildReviewComment, reviewFormProblems, reviewPostBlock, reviewSummary, type ReviewForm } from '../piReviewPost'
@@ -22,7 +27,21 @@ import { usePiIterations } from '../pages/usePiChoice'
 export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm, onClose }: { title: string; intro: string; rows: CloseRow[]; asked?: number; blocked?: string; onConfirm: (items: ReturnType<typeof closeSelection>) => void; onClose: () => void }) {
   const [ticked, setTicked] = useState(() => defaultTicks(rows, asked))
   const [hoursDone, setHoursDone] = useState(false)
-  const selection = closeSelection(rows, ticked)
+  // BKL-58: the hours of each month Time Writing Task, editable here before it closes (typed text per Task ID).
+  const [typed, setTyped] = useState<Record<number, { plan: string; actual: string }>>({})
+  const hoursWhy = useWriteBlock().why('work.hours')
+  const textOf = (value: number | undefined) => value == null ? '' : String(value)
+  const hoursOf = (item: AzureWorkItem) => typed[item.id] ?? { plan: textOf(item.originalEstimate), actual: textOf(item.completedWork) }
+  const parse = (text: string) => { if (!text.trim()) return undefined; const value = Number(text); return Number.isFinite(value) && value >= 0 && value <= 1000000 ? value : NaN }
+  const changes = new Map<number, HoursChange>(), badHours: string[] = []
+  for (const row of rows) {
+    if (!row.monthTask || row.remove || !typed[row.item.id]) continue
+    const plan = parse(typed[row.item.id].plan), actual = parse(typed[row.item.id].actual)
+    if (Number.isNaN(plan) || Number.isNaN(actual)) { badHours.push(`#${row.item.id}`); continue }
+    const change: HoursChange = { ...(plan != null && plan !== row.item.originalEstimate ? { plan } : {}), ...(actual != null && actual !== row.item.completedWork ? { actual } : {}) }
+    if (change.plan != null || change.actual != null) changes.set(row.item.id, change)
+  }
+  const selection = closeSelection(rows, ticked, changes)
   // PIR-18: the review of the one Feature ticked.
   const viewer = useReviewViewer()
   const features = selection.items.filter((item) => item.workItemType === 'Feature')
@@ -67,11 +86,17 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
           <a href={row.item.url} target="_blank" rel="noreferrer" className="close-id" title={`Open #${row.item.id} in Azure DevOps`}>#{row.item.id}</a>
           <span className="close-title">{row.item.title}</span>
           <small className="muted">{row.mine ? 'yours' : owner(row.item)} · {row.remove ? `${row.item.state} → Removed, 0 h (later month)` : row.item.state}</small>
+          {row.monthTask && !row.remove && ticked.has(row.item.id) && <HoursFields item={row.item} value={hoursOf(row.item)} blocked={hoursWhy} onChange={(value) => setTyped((now) => ({ ...now, [row.item.id]: value }))} />}
         </li>)}
       </ul>
       {rows.some((row) => row.remove) && <p className="muted">The Feature closes before these months: their Time Writing Tasks (everyone’s, without Completed Work) are set to 0 h Original Estimate and Removed.</p>}
       {rows.some((row) => !row.mine && !row.remove) && <p className="muted">Other people’s items are not ticked: tick them only if you mean to close them. A parent closes only with everything open below it.</p>}
-      {selection.needsHours && <label className="checkbox-label close-hours"><input type="checkbox" checked={hoursDone} onChange={(event) => setHoursDone(event.target.checked)} />I have updated the hours (Original Estimate and Completed Work) of the Time Writing Tasks being closed — they become read-only.</label>}
+      {/* BKL-59: the confirmation stands out (people missed it): a warning box, required before Close, the reason named next to it. */}
+      {selection.needsHours && <div className={`close-hours-confirm${hoursDone ? ' done' : ''}`} role="group" aria-label="Confirm your Time Writing hours">
+        <label className="checkbox-label"><input type="checkbox" checked={hoursDone} onChange={(event) => setHoursDone(event.target.checked)} /><strong>I have updated my Time Writing hours</strong></label>
+        <small>The Original Estimate and Completed Work of the Time Writing Tasks being closed{selection.hours.size ? ` (${selection.hours.size} changed above, saved before they close)` : ''} are right — closed Tasks become read-only.</small>
+      </div>}
+      {badHours.length > 0 && <Notice tone="error">Hours must be numbers from 0 to 1,000,000: {badHours.join(', ')}.</Notice>}
       {!selection.items.length && !selection.removals.length && <Notice tone="info">Tick what to close.</Notice>}
       {features.length > 1 && <p className="muted">{features.length} Features close: their PI reviews are not asked here — write them in PI Review or My PI Review.</p>}
       {reviewed && reviewBlock && <p className="muted">The PI review of Feature #{reviewed.id} is not asked: {reviewBlock}</p>}
@@ -83,9 +108,23 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
       </section>}
       {blocked && <Notice tone="warning">{blocked}</Notice>}
       {postError && <Notice tone="error">The review was not posted: {postError} Nothing was closed. Close without the review, or Cancel and try again later.</Notice>}
-      <div className="modal-actions">{busy && <WriteBlocked reason="Posting the review…" />}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+      <div className="modal-actions">{busy ? <WriteBlocked reason="Posting the review…" /> : selection.needsHours && !hoursDone ? <WriteBlocked reason="Tick “I have updated my Time Writing hours” to close." /> : null}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
         {postError && <button type="button" className="ghost" disabled={busy} onClick={() => onConfirm(selection)}>Close without the review</button>}
-        <button type="button" className="primary" disabled={busy || Boolean(blocked) || (!selection.items.length && !selection.removals.length) || (selection.needsHours && !hoursDone)} onClick={() => void confirm()}>{`${asking ? 'Post review and close' : 'Close'} ${selection.items.length} item${selection.items.length === 1 ? '' : 's'}${selection.removals.length ? `, remove ${selection.removals.length}` : ''}`}</button></div>
+        <button type="button" className="primary" disabled={busy || Boolean(blocked) || (!selection.items.length && !selection.removals.length) || (selection.needsHours && !hoursDone) || badHours.length > 0} onClick={() => void confirm()}>{`${asking ? 'Post review and close' : 'Close'} ${selection.items.length} item${selection.items.length === 1 ? '' : 's'}${selection.removals.length ? `, remove ${selection.removals.length}` : ''}`}</button></div>
     </div>
   </Modal>
+}
+
+// BKL-58: Original Estimate and Completed Work of one month Time Writing Task being closed, prefilled with its hours.
+// Planning locked for its month: the Original Estimate is read only; actuals locked (or a later month): Completed Work too.
+function HoursFields({ item, value, blocked, onChange }: { item: AzureWorkItem; value: { plan: string; actual: string }; blocked: string; onChange: (value: { plan: string; actual: string }) => void }) {
+  const month = timeWritingMonth(item.title) ?? ''
+  const planWhy = blocked || (month && planningLockedNow(month) ? `Planning of ${monthLabelOfKey(month)} is locked.` : '')
+  const actualWhy = blocked || (month && actualsLockedNow(month) ? `Actuals of ${monthLabelOfKey(month)} are locked.` : month > monthKeyNow() ? 'A later month has no Completed Work yet.' : '')
+  return <div className="close-hours-fields">
+    <label>Original Estimate (h)<input type="number" min="0" max="1000000" step="0.25" aria-label={`Original Estimate (h) of #${item.id}`} value={value.plan} disabled={Boolean(planWhy)} title={planWhy || undefined} placeholder="0" onChange={(event) => onChange({ ...value, plan: event.target.value })} /></label>
+    <label>Completed Work (h)<input type="number" min="0" max="1000000" step="0.25" aria-label={`Completed Work (h) of #${item.id}`} value={value.actual} disabled={Boolean(actualWhy)} title={actualWhy || undefined} placeholder="0" onChange={(event) => onChange({ ...value, actual: event.target.value })} /></label>
+    {(planWhy || actualWhy) && <small className="muted">{[...new Set([planWhy, actualWhy].filter(Boolean))].join(' ')}</small>}
+    {item.originalEstimate != null || item.completedWork != null ? <small className="muted">In Azure DevOps: {formatHours(item.originalEstimate ?? 0)} h planned, {formatHours(item.completedWork ?? 0)} h done</small> : null}
+  </div>
 }

@@ -4,6 +4,7 @@ import {
   type CapacitySettings, type Region, type ResourceRole,
 } from './capacity.ts'
 import { isTrainingWorkBy, rulesOf } from './bucketRules.ts'
+import { defaultProfile, standardDeductionsFor } from './calculationProfiles.ts'
 import type { AzureWorkItem } from './domain.ts'
 import { keepsOwner, ownerOptions } from './epicOwners.ts'
 import { productOwnerOf, type EpicSetupFile } from './epicSetup.ts'
@@ -77,7 +78,8 @@ export function teamCapacity({ items, month, settings, people = [], epicFile }: 
   const profiles = settings.profiles ?? {}
   const rules = rulesOf(settings)
   const deductions = settings.teamCapacityDeductions ?? defaultTeamCapacityDeductions
-  const sharedHours = deductions.travel + deductions.breaks + deductions.meetings
+  // CAP-74: Team Capacity follows the default calculation profile (the product owner, 2 Dec 2026).
+  const takesDeductions = defaultProfile(settings).minusStandardDeductions === true
   const holidays = base.sharedTime.filter((entry) => entry.kind === 'holiday')
   const live = new Map(base.people.map((person) => [person.name, person]))
   // KB-238: a profile whose dates another spelling takes (datesKeyOf) is that person too — one row, not a second one.
@@ -161,6 +163,8 @@ export function teamCapacity({ items, month, settings, people = [], epicFile }: 
     const ptoHours = tasks.reduce((hours, task) => hours + (task.kind === 'pto' ? task.completedWork ?? task.originalEstimate ?? 0 : 0), 0)
     const plannedHours = streams.reduce((hours, stream) => hours + stream.planned, 0)
     const actualHours = streams.reduce((hours, stream) => hours + stream.work, 0)
+    // CAP-74: the standard deductions pro-rated by the working days employed, when the default profile takes them off (v3).
+    const sharedHours = takesDeductions ? standardDeductionsFor(settings, person.employedDays, base.workingDays) : 0
     const capacityHours = Math.max(0, grossHours - holidayHours - ptoHours - sharedHours)
     // CAP-72: the person's own planned work of the month (every counted stream, not only the filtered ones).
     const ownPlannedHours = own.reduce((hours, stream) => hours + stream.planned, 0)
