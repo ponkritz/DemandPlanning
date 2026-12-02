@@ -5,7 +5,8 @@ import type { AzureConfig } from '../azureDevOps'
 import { utcMonthLabel } from '../azureDevOps'
 import { setupHours, type FeatureSetups } from '../featureSetup'
 import { isFutureMonth, monthKeyOfLabel, monthLabelOfKey } from '../featureMonths'
-import { existingMonthNotice, existingMonthTasks, overrideConfirmText, startMonthTasksJob } from '../monthTaskAction'
+import { existingMonthNotice, existingMonthTasks, overrideConfirmText, startMonthTasksJob, storyTargetOf } from '../monthTaskAction'
+import { useStoryHoursStore } from '../useStoryHours'
 import { assignablePeople, featureOf } from '../myWork'
 import { adhocAfterLock } from '../planningLock'
 import { Modal, Notice, WriteBlocked } from './ui'
@@ -29,6 +30,10 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
   // CON-102: the hours need "Enter planned and actual hours"; without it the Tasks can still be created, without hours.
   const write = useWriteBlock(), hoursReason = write.why('work.hours')
   const feature = featureOf(items, item)
+  // BKL-56: on a Feature that tracks hours per User Story, a User Story row holds its own month Tasks.
+  const storyHours = useStoryHoursStore()?.file
+  const story = storyTargetOf(items, item, storyHours)
+  const holderTitle = story?.title ?? feature?.title
   const people = useMemo(() => assignablePeople(items), [items])
   const self = me.trim().toLowerCase()
   const [assigneeName, setAssigneeName] = useState('')
@@ -42,7 +47,7 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
     return setupHours(featureSetup, epic?.id)
   }, [items, feature, featureSetup])
   // The assignee's month Tasks already under this Feature (any story), by month.
-  const mine = useMemo(() => existingMonthTasks(items, feature, assignee), [items, feature, assignee])
+  const mine = useMemo(() => existingMonthTasks(items, feature, assignee, story), [items, feature, assignee, story])
   const keys = rows.map((row) => row.key)
   const duplicate = keys.find((key, index) => key && keys.indexOf(key) !== index)
   const set = (index: number, change: Partial<Row>) => setRows((now) => now.map((row, at) => at === index ? { ...row, ...change } : row))
@@ -60,18 +65,19 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
     const existing = rows.flatMap((row) => { const task = mine.get(row.key); return task ? [{ label: monthLabelOfKey(row.key), task, typed: Boolean(row.plan.trim() || row.done.trim()) }] : [] })
     if (existing.length && !window.confirm(overrideConfirmText(existing))) return
     setError('')
-    const started = startMonthTasksJob({ config, pat, items, item, assignee, entries, setups: featureSetup, onDone, onFailed })
+    const started = startMonthTasksJob({ config, pat, items, item, assignee, entries, setups: featureSetup, storyHours, onDone, onFailed })
     if (!started) { setError('These Time Writing Tasks are already being added in the background (see the top bar).'); return }
     onClose()
   }
 
   return <Modal title="Time Writing Tasks" eyebrow="AZURE DEVOPS WRITE" onClose={onClose}>
     <div className="month-tasks">
-      <p className="muted">Your Time Writing Task per month under “{feature?.title ?? `#${item.id}`}” — “{'{Month}'} | {feature?.title ?? '…'}”. Add the months you need; the hours are optional and can be changed later.</p>
+      <p className="muted">Your Time Writing Task per month under {story ? 'the User Story ' : ''}“{holderTitle ?? `#${item.id}`}” — “{'{Month}'} | {holderTitle ?? '…'}”. Add the months you need; the hours are optional and can be changed later.</p>
+      {story && <Notice tone="info">“{feature?.title}” tracks hours per User Story: the Tasks go under this story, and its hours still count for the Feature.</Notice>}
       {canChoose
         ? <label className="month-tasks-assignee">Assigned to<PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== self).map((person) => person.name)} onChange={setAssigneeName} meLabel={self ? `Me (${self})` : 'Choose a person…'} /></label>
         : <p className="month-tasks-assignee"><strong>Assigned to:</strong> {self || '—'} <small className="muted">(you; assigning work to others needs the right “Assign new work to other people”)</small></p>}
-      {assignee && <small className="muted">Assigned To of the Task and its Time Writing story in Azure DevOps: {assignee}</small>}
+      {assignee && <small className="muted">Assigned To of the Task{story ? '' : ' and its Time Writing story'} in Azure DevOps: {assignee}</small>}
       {hoursReason && <WriteBlocked reason={`${hoursReason} The month Tasks are created without hours.`} />}
       <table className="nf-month-hours"><thead><tr><th scope="col">Month</th><th scope="col">Original Estimate (h)</th><th scope="col">Completed Work (h)</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
         <tbody>{rows.map((row, index) => { const label = row.key ? monthLabelOfKey(row.key) : '', future = Boolean(label) && isFutureMonth(label, todayLabel), existing = mine.get(row.key); return <tr key={index}>

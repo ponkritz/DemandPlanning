@@ -141,10 +141,10 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // TVL-02: the Tool Validations master list is shown on its Release page (a read-only view of the board page).
   if (name === 'tool-validations.json') return { pages: ['board'], loader: 'toolValidations' }
   // PIR-19: the PI Review form setup is loaded quietly on every page (the form, the comment and the split follow it);
-  // only Admin → Feature & PI setup (PIR-29, SET-26: the PI Review form) and PO & Team mapping (SET-39: its Groups), where
-  // someone may be editing it, show the notice.
-  if (name === 'pi-review-form.json') return { pages: ['admin:epics', 'admin:mappings'], quiet: 'piForm', loader: 'piForm' }
-  // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature & PI
+  // only Admin → PI Review setup (SET-42: the Review start, the form, the Meeting presentation and its Groups), where
+  // someone may be editing it, shows the notice.
+  if (name === 'pi-review-form.json') return { pages: ['admin:pireview'], quiet: 'piForm', loader: 'piForm' }
+  // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature
   // setup, where someone may be refreshing one, shows the notice.
   if (name === 'shared-lists.json') return { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' }
   // A file this build does not map: every page, and only a full reload loads it.

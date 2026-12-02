@@ -57,7 +57,7 @@ test('QV-61: IOCC bulk creation uses the IOCC Epic\'s own Feature setup (DoD and
   assert.deepEqual(plan.map((line) => [line.type, line.set.featureDoD, line.set.stories.map((story) => story.title)]), [['Major', 'IOCC DoD', ['IOCC review']], ['Platform Update', 'IOCC DoD', ['IOCC review']]])
   // DPF-09: no built-in Release / PU sets — without a setup a release is skipped and says why.
   const bare = ioccPlan([release('2.0.0.0')], { setup: undefined, qe, board, epicId: 21000, featureTitle: () => 't', featureMatch: () => undefined })
-  assert.deepEqual([bare[0].set, bare[0].baseSkip], [undefined, 'the IOCC bulk Epic has no Feature setup (Admin → Feature & PI setup)'])
+  assert.deepEqual([bare[0].set, bare[0].baseSkip], [undefined, 'the IOCC bulk Epic has no Feature setup (Admin → Feature setup)'])
 })
 
 test('QV-59: a shared bulk creation Epic is saved straight to Git — only with a writable Git connection, else the reason (TC-QV-40)', () => {

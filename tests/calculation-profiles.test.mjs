@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { capacityModel, defaultCapacitySettings, normalizeCapacitySettings, oldCalculation } from '../src/capacity.ts'
 import { allProfiles, defaultProfile, lockedPeople, profileFormula, withViewedProfile } from '../src/calculationProfiles.ts'
+// CAP-75: the built-in v2 (Current) by its id — the list is in version order (v1, v2, v3).
+const v2Of = (list) => list.find((profile) => profile.id === 'current-v4')
 
 const item = (id, extra = {}) => ({ key: `org/project/${id}`, id, title: 'Release - Time Writing', workItemType: 'User Story', state: 'Active', assignedTo: '', areaPath: '', iterationPath: '', tags: '', url: '', organization: 'org', project: 'project', syncedAt: '', ...extra })
 // Ana: work 160 h (plan 120), PTO 16 + sick 8 without an estimate; Ben: work 50 h (plan 60). October 2026: 22 days × 8 h.
@@ -28,8 +30,8 @@ const finance = { id: 'finance', name: 'Finance view', treatment: { work: 'count
 
 test('CAP-41/42: the default profile is "Current (v4)" (CAP-38) until another one is chosen', () => {
   const model = capacityModel(backlog, '2026-10', settings)
-  assert.deepEqual(allProfiles(settings).map((profile) => [profile.id, profile.name, profile.builtIn]), [['current-v4', 'Current (v4)', true], ['old-calculation', 'Old Calculation', true]])
-  assert.equal(model.profile.name, 'Current (v4)')
+  assert.deepEqual(allProfiles(settings).map((profile) => [profile.id, profile.name, profile.builtIn]), [['old-calculation', 'v1 — Old Calculation', true], ['current-v4', 'v2 — Current', true], ['current-v3-deductions', 'v3 — Current with standard deductions', true]], 'CAP-75: in version order')
+  assert.equal(model.profile.name, 'v2 — Current', 'CAP-75: v2 is the default')
   assert.deepEqual(figures(person(model, 'Ana')), [152, 160, 120, 105.26, 78.95, 'Overloaded'])
   assert.match(model.profile.formula, /Actual utilization = Total actual ÷ Available hours; Planned utilization = Total planned ÷ Available hours\. Total actual = Project work \+ Training \+ Other NPRA \+ Common activities \(Completed Work\).*Available hours = Funded Hours \(working days employed × Funded hours per day, 8h\) − Absence hours/)
 })
@@ -65,7 +67,7 @@ test('CAP-41: a custom profile — fixed base, Standard Hours, a deducted, count
 test('CAP-41: a shared-time group left out of a profile leaves every bucket', () => {
   const holiday = [item(70, { workItemType: 'Feature', parentId: 900, title: 'Holidays' }), item(71, { parentId: 70, title: 'Holidays - Time Writing' }), item(72, { workItemType: 'Task', parentId: 71, title: 'October 2026 | Diwali', originalEstimate: 8, completedWork: 8 })]
   const base = { ...settings, sharedTime: [{ id: 70, kind: 'holiday', scope: 'India' }] }
-  const v4copy = { ...allProfiles(settings)[0], id: 'no-india', name: 'Without India holidays', builtIn: undefined, excludedGroups: ['India'] }
+  const v4copy = { ...v2Of(allProfiles(settings)), id: 'no-india', name: 'Without India holidays', builtIn: undefined, excludedGroups: ['India'] }
   const run = (extra) => person(capacityModel([...backlog, ...holiday], '2026-10', { ...normalizeCapacitySettings({ ...base, ...extra }), profiles: { Ana: { region: 'India' } } }), 'Ana').available
   assert.equal(run({}), 144, 'v4: 176 − 24 absence − 8 India holiday')
   assert.equal(run({ calculationProfiles: [v4copy], defaultProfileId: 'no-india' }), 152)
@@ -92,8 +94,8 @@ test('CAP-43: locked figures stay as locked when the data, the settings or the p
   const after = capacityModel(later, '2026-10', { ...locked, hoursPerDay: 7, defaultProfileId: 'old-calculation' })
   assert.deepEqual(after.people.map(figures), before.people.map(figures))
   assert.deepEqual([after.totals.available, after.totals.utilized, after.totals.utilization], [before.totals.available, before.totals.utilized, before.totals.utilization])
-  assert.deepEqual(after.locked, { lockedOn: lock.lockedOn, lockedBy: 'Admin One', profileName: 'Current (v4)' })
-  assert.equal(after.profile.name, 'Current (v4)', 'the profile it was locked with')
+  assert.deepEqual(after.locked, { lockedOn: lock.lockedOn, lockedBy: 'Admin One', profileName: 'v2 — Current' })
+  assert.equal(after.profile.name, 'v2 — Current', 'the profile it was locked with')
   assert.equal(capacityModel(later, '2026-09', locked).locked, undefined, 'other months stay live')
   const unlocked = normalizeCapacitySettings({ ...locked, figureLocks: { '2026-10': [{ ...lock, unlockedOn: '2026-11-10T09:00:00.000Z', unlockedBy: 'Admin One', unlockReason: 'Late PTO booked' }] } })
   assert.equal(unlocked.figureLocks['2026-10'][0].unlockReason, 'Late PTO booked', 'kept as history')
@@ -121,8 +123,8 @@ test('CAP-43: locked figures read from Git are checked', () => {
 test('CAP-44: viewing a page with another profile changes only the settings that page computes with', () => {
   const shared = normalizeCapacitySettings({ ...settings, calculationProfiles: [finance] })
   const viewed = withViewedProfile(shared, 'old-calculation')
-  assert.equal(defaultProfile(viewed).name, 'Old Calculation')
-  assert.equal(defaultProfile(shared).name, 'Current (v4)', 'the shared settings are not changed')
+  assert.equal(defaultProfile(viewed).name, 'v1 — Old Calculation')
+  assert.equal(defaultProfile(shared).name, 'v2 — Current', 'the shared settings are not changed')
   assert.deepEqual(figures(person(capacityModel(backlog, '2026-10', viewed), 'Ana')), [144, 184, 144, 127.78, 100, 'Balanced'] /* exactly at 100%: not overloaded (strictly above) */)
   assert.equal(withViewedProfile(shared, ''), shared, 'no choice: the default')
   assert.equal(withViewedProfile(shared, 'missing'), shared, 'an unknown profile: the default')
@@ -135,7 +137,7 @@ test('CAP-44: viewing a page with another profile changes only the settings that
 
 test('CAP-52: a profile chooses its Absence kinds and NPRA parts; the cards show its names and formulas', async () => {
   const { termHints, termsOf, normalizeProfileTerms, normalizeCalculationProfiles } = await import('../src/calculationProfiles.ts')
-  const holidayPto = { ...allProfiles(settings)[0], id: 'holiday-pto', name: 'Holiday + PTO', builtIn: undefined, absenceKinds: ['PTO', 'Public holiday'], npraIncludes: ['npra'] }
+  const holidayPto = { ...v2Of(allProfiles(settings)), id: 'holiday-pto', name: 'Holiday + PTO', builtIn: undefined, absenceKinds: ['PTO', 'Public holiday'], npraIncludes: ['npra'] }
   const chosen = normalizeCapacitySettings({ ...settings, calculationProfiles: [holidayPto], defaultProfileId: 'holiday-pto', profileTerms: { 'holiday-pto': { funded: 'Contract hours', absence: 'Absence', npra: 'Bad<name>' } } })
   assert.deepEqual(chosen.calculationProfiles[0].absenceKinds, ['PTO', 'Public holiday'], 'kept in the built-in order')
   assert.deepEqual(chosen.profileTerms, { 'holiday-pto': { funded: 'Contract hours' } }, 'a built-in name and an unsafe one are not stored')
@@ -148,7 +150,7 @@ test('CAP-52: a profile chooses its Absence kinds and NPRA parts; the cards show
   assert.equal(person(npra, 'Ben').npra, 0, 'training left out of NPRA Hours')
   assert.equal(person(capacityModel(withNpra, '2026-10', settings), 'Ben').npra, 30, 'the default profile includes training')
   assert.deepEqual(termHints(chosen.calculationProfiles[0], chosen), { utilization: '[Total actual ÷ Available hours]', funded: '[Working days × Funded hrs per day (8h)]', absence: '[Holiday + PTO]', npra: '[Tagged NPRA hours]' })
-  assert.deepEqual(termHints(allProfiles(settings)[0], settings).absence, '[Holiday + PTO + Sick + Unplanned + Other]')
+  assert.deepEqual(termHints(v2Of(allProfiles(settings)), settings).absence, '[Holiday + PTO + Sick + Unplanned + Other]')
   assert.equal(termsOf(chosen, 'holiday-pto').funded, 'Contract hours')
   assert.equal(termsOf(chosen, 'current-v4').funded, 'Funded Hours', 'other profiles keep the built-in names')
   assert.match(capacityModel(backlog, '2026-10', chosen).profile.formula, /Available hours = Contract hours \(working days.*Absence = Public holiday \+ PTO \(other leave ignored\)\. NPRA Hours = NPRA-tagged hours\./)
@@ -157,21 +159,21 @@ test('CAP-52: a profile chooses its Absence kinds and NPRA parts; the cards show
 })
 
 test('CAP-53: a built-in profile can be edited; it keeps its id and place, is marked changed, and reset brings the built-in back', () => {
-  const builtIn = allProfiles(settings)[0]
+  const builtIn = v2Of(allProfiles(settings))
   const edited = normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...builtIn, builtIn: true, name: 'Current (v4)', absenceKinds: ['PTO', 'Public holiday'] }] })
   const profiles = allProfiles(edited)
-  assert.deepEqual(profiles.map((profile) => [profile.id, profile.builtIn, profile.edited ?? false]), [['current-v4', true, true], ['old-calculation', true, false]], 'no extra profile: the built-in is replaced in place')
+  assert.deepEqual(profiles.map((profile) => [profile.id, profile.builtIn, profile.edited ?? false]), [['old-calculation', true, false], ['current-v4', true, true], ['current-v3-deductions', true, false]], 'no extra profile: the built-in is replaced in place')
   assert.equal(defaultProfile(edited).id, 'current-v4')
   assert.equal(person(capacityModel(backlog, '2026-10', edited), 'Ana').available, 160, 'the edited default profile drives the figures (sick leave ignored)')
   const reset = normalizeCapacitySettings({ ...edited, calculationProfiles: [] })
-  assert.equal(allProfiles(reset)[0].edited, undefined)
+  assert.equal(v2Of(allProfiles(reset)).edited, undefined)
   assert.equal(person(capacityModel(backlog, '2026-10', reset), 'Ana').available, 152, 'reset: the built-in figures again')
   assert.equal(normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...builtIn }, { ...builtIn, name: 'Twice' }] }).calculationProfiles.length, 1, 'one stored version per built-in')
 })
 
 test('CAP-54: the utilization formula as Top ÷ Bottom follows the profile and its names', async () => {
   const { formulaSentence, formulaParts } = await import('../src/calculationProfiles.ts')
-  const [current, old] = allProfiles(settings)
+  const [old, current] = allProfiles(settings)
   assert.equal(formulaSentence(current, settings), 'Utilization = (Project work + Training + Other NPRA + Common activities) ÷ (Funded Hours − Absence) × 100')
   assert.equal(formulaSentence(old, settings), 'Utilization = (Project work + Absence + Training + Other NPRA + Common activities) ÷ (Funded Hours − Standard Hours) × 100')
   assert.equal(formulaSentence(finance, settings), 'Utilization = (Project work + Other NPRA) ÷ (Funded Hours − Training − Standard Hours) × 100', 'ignored figures are in neither part')
@@ -183,18 +185,18 @@ test('CAP-54: the utilization formula as Top ÷ Bottom follows the profile and i
 test('CAP-55: a profile with a typed formula — the v4 formula typed gives the v4 figures; another formula drives person and team', async () => {
   const { groupUtilization } = await import('../src/calculationProfiles.ts')
   const ticks = capacityModel(backlog, '2026-10', settings)
-  const v4 = allProfiles(settings)[0]
+  const v4 = v2Of(allProfiles(settings))
   const typed = normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...v4, formula: '=([Project work] + [Training] + [Other NPRA] + [Common activities]) / ([Funded Hours] - [Absence]) * 100' }] })
-  assert.ok(allProfiles(typed)[0].formula, 'kept as the edited built-in')
+  assert.ok(v2Of(allProfiles(typed)).formula, 'kept as the edited built-in')
   const model = capacityModel(backlog, '2026-10', typed)
   for (const name of ['Ana', 'Ben']) assert.deepEqual(figures(person(model, name)), figures(person(ticks, name)), `${name}: same figures as the ticks`)
   assert.equal(model.totals.utilization, ticks.totals.utilization, 'same team total')
-  assert.match(profileFormula(allProfiles(typed)[0], typed), /Utilization =\(\[Project work\].*typed formula/)
+  assert.match(profileFormula(v2Of(allProfiles(typed)), typed), /Utilization =\(\[Project work\].*typed formula/)
   const workOnly = normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...v4, formula: '=[Project work] / [Funded Hours] * 100' }] })
   const other = capacityModel(backlog, '2026-10', workOnly)
   assert.equal(person(other, 'Ana').utilization, Math.round(160 / 176 * 10000) / 100, 'Ana: 160 h ÷ 22 days × 8 h')
   assert.equal(person(other, 'Ana').plannedUtilization, Math.round(120 / 176 * 10000) / 100, 'planned: Original Estimate')
   const people = other.people.filter((entry) => entry.formulaFigures)
-  assert.equal(groupUtilization(people, allProfiles(workOnly)[0]).actual, Math.round((160 + 50) / (176 * people.length) * 10000) / 100, 'the team: the formula on the figures added up')
+  assert.equal(groupUtilization(people, v2Of(allProfiles(workOnly))).actual, Math.round((160 + 50) / (176 * people.length) * 10000) / 100, 'the team: the formula on the figures added up')
   assert.equal(normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...v4, id: 'x', formula: '=[Nope] / 2' }] }).calculationProfiles?.[0]?.formula, undefined, 'a formula that does not read is dropped')
 })

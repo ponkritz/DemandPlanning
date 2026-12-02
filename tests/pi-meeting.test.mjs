@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMeetingHtml, canConductMeeting, displayName, earlierMeetingScriptHashes, isMeetingHtml, meetingScript, isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingCounts, meetingFeatures, meetingFileName, meetingFolder, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, scrub, slideMakers, slideOrder, themeItems } from '../src/piMeeting.ts'
+import { buildMeetingHtml, groupedThemes, personThemeMax, themeKey, canConductMeeting, displayName, earlierMeetingScriptHashes, isMeetingHtml, meetingScript, isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingCounts, meetingFeatures, meetingFileName, meetingFolder, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, scrub, slideMakers, slideOrder, themeItems } from '../src/piMeeting.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { sha256Base64, inlineScript } from '../src/standaloneHtml.ts'
 
@@ -65,7 +65,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
   // PIR-86…PIR-89: 'agenda' and 'groups' are empty without groups (TC-PIR-91). PIR-166: 'discuss' and 'reviewed' are no
   // longer kinds of the list — the Feature slides are in the sections per person ('team'), with or without groups.
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles'])
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes'])
   assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder, 'discuss', 'reviewed'].sort(), 'each slide type is one function')
   assert.deepEqual([slideMakers.discuss(meetingOf()), slideMakers.reviewed(meetingOf())], [[], []], 'the retired kinds give no slides: each Feature slide once')
   const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
@@ -74,7 +74,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
     // PIR-187: #202 is reviewed offline (Review Offline) — no Feature slide; listed on Ken Ito's divider.
     'team: Ken Ito',
     'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library', 'reviewed: #204 Calibration plan',
-    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
+    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles', 'person-themes: Ken Ito', 'person-themes: Rita Gomez',
   ])
   assert.match(slides[3].body, /Reviewed offline \(no Feature slide\): #202 Supplier audit pack/)
   // Within a person: Discuss during Meeting first, then by Epic in the chosen order (PIR-62), counted within the person;
@@ -100,8 +100,30 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   // Without any review: the title, the summary, one Not reviewed list and the empty Themes — still in order.
   const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') }))
   // PIR-166: each person still has a divider (their Features counted, none reviewed); no Feature slide.
-  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles'])
+  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes'])
   assert.match(none[0].body, /7 Discussions were not read when it was built/)
+})
+
+test('PIR-199: Learnings and Struggles per person — one slide per person, the same point grouped with its Feature IDs, at most two slides (TC-PIR-274)', () => {
+  const slides = slidesOf(meetingOf()).filter((slide) => slide.kind === 'person-themes')
+  assert.deepEqual(slides.map((slide) => `${slide.eyebrow} | ${slide.title}`), ['LEARNINGS AND STRUGGLES · 1 OF 2 | Ken Ito', 'LEARNINGS AND STRUGGLES · 2 OF 2 | Rita Gomez'])
+  const rita = slides[1].body
+  // "vendor late" on #201 and #203 is one point with both IDs; the Learnings and the Struggles side by side.
+  assert.match(rita, /<div class="columns">.*<h3>Learnings<\/h3>.*<h3>Struggles<\/h3>/s)
+  assert.match(rita, /vendor late <span class="fid">#201<\/span> <span class="fid">#203<\/span>/)
+  assert.equal(rita.match(/vendor late/g).length, 1)
+  assert.deepEqual(groupedThemes([{ id: 1, review: { learnings: 'Book early.', struggles: '', from: 'Form' } }, { id: 2, review: { learnings: '  book   EARLY ', struggles: 'None', from: 'Form' } }].map((feature) => ({ ...feature, status: 'reviewed' })), 'learnings').map((item) => `${item.text} ${item.ids.join(',')}`), ['Book early. 1,2'])
+  assert.equal(themeKey('Book  Early!'), themeKey('book early'))
+  // A person with many points: at most two slides, the rest named in a last point.
+  const many = Array.from({ length: 40 }, (_, index) => ({ item: feature(400 + index, `Feature ${index}`, 100), epic: tools }))
+  const discussed = Object.fromEntries(many.map(({ item }) => [item.key, done([comment(item.id, '2026-10-02T09:00:00Z', review({ learnings: `- learning number ${item.id} that is written out at some length to take room`, struggles: `- struggle ${item.id}` }))])]))
+  const long = slidesOf(meetingOf({ features: meetingFeatures(many, (key) => discussed[key], setup, start, 'PI 26.4') })).filter((slide) => slide.kind === 'person-themes')
+  assert.equal(long.length, personThemeMax)
+  assert.match(long[1].body, /\+ \d+ more — on the Feature slides/)
+  assert.ok(long.every((slide) => slide.item === long[0].item), 'one person: one item of the section')
+  // Without any Learning or Struggle: one slide saying so.
+  const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') })).filter((slide) => slide.kind === 'person-themes')
+  assert.deepEqual(none.map((slide) => slide.title), ['Learnings and Struggles per person'])
 })
 
 test('PIR-45, PIR-65: long lists run over several slides — as many rows as fit on the 16:9 slide (TC-PIR-64)', () => {

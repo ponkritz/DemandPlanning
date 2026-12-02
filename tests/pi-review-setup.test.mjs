@@ -156,8 +156,8 @@ test('CON-114, PIR-31: who may change the form setup, and why not (TC-CON-71)', 
   assert.match(formSetupBlock(viewer, git, { loaded: false, error: '' }), /still being read/)
 })
 
-test('PIR-19, PIR-29: a newer form setup in Git is loaded quietly, except on Admin → Feature & PI setup → PI Review form (TC-PIR-22)', () => {
-  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json'), { pages: ['admin:epics', 'admin:mappings'], quiet: 'piForm', loader: 'piForm' })
+test('PIR-19, PIR-29: a newer form setup in Git is loaded quietly, except on Admin → PI Review setup (TC-PIR-22)', () => {
+  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json'), { pages: ['admin:pireview'], quiet: 'piForm', loader: 'piForm' })
   assert.equal(fileLabel('data/pi-review-form.json', 'data/planning-data.json'), 'PI Review form')
 })
 
@@ -186,32 +186,32 @@ test('PIR-28: {REVIEWED PI} in the headings — written with the reviewed PI (or
   assert.match(formSetupProblems(clash).join(' '), /would not be read back as written: .*Learnings/)
 })
 
-test('PIR-29, SET-26, SET-27: the PI Review form is a section of Feature & PI setup, only for the holders of “PI Review: set up the review form” (a Scrum Master, a Tool Owner); the old page key opens it, anyone else gets Feature & PI setup without it; Search settings (TC-PIR-30)', () => {
-  const keys = (can) => settingsPagesFor(can).filter((page) => page.key === 'epics').length ? sectionsFor('epics', can).filter((section) => section.key === 'pireview').map(() => 'pireview') : []
+test('PIR-29, SET-26, SET-27, SET-42: the PI Review form is the tab Review form of PI Review setup, only for the holders of “PI Review: set up the review form” (a Scrum Master, a Tool Owner); the old page key and section open it, anyone else gets no PI Review setup; Search settings (TC-PIR-30)', () => {
+  const keys = (can) => settingsPagesFor(can).filter((page) => page.key === 'pireview').length ? sectionsFor('pireview', can).filter((section) => section.key === 'form').map(() => 'pireview') : []
   assert.ok(!keys(() => false).includes('pireview'), 'hidden without the permission (and before the roles file is loaded)')
-  assert.deepEqual(sectionsFor('epics', () => true).map((section) => section.key), ['setup', 'lists', 'templates', 'pireview'], 'the last section of Feature & PI setup')
-  assert.deepEqual(sectionsFor('epics', (action) => action === 'pireview.setup').map((section) => section.label), ['Lists', 'User Story templates', 'PI Review form'], 'the PI Review form and, read only, Lists and templates (SET-31) for a role with only that right')
+  assert.deepEqual(sectionsFor('pireview', () => true).map((section) => section.key), ['start', 'form', 'meeting', 'groups', 'template'], 'the tabs of PI Review setup')
+  assert.deepEqual(sectionsFor('epics', (action) => action === 'pireview.setup').map((section) => section.label), ['Lists', 'User Story templates', 'Hours per User Story'], 'Feature setup keeps no PI section; read only, Lists and templates (SET-31)')
   const policy = defaultPolicy(); policy.members = { 'sm@example.com': ['Scrum Master'], 'to@example.com': ['Tool Owner'], 'tm@example.com': ['Team Member'], 'ad@example.com': ['Admin'], 'pm@example.com': ['People Manager'] }
   const sees = (p, email) => { const rights = rightsFor(p, email); return keys((key) => rights.actions.has(key)).includes('pireview') }
   assert.deepEqual(['sm', 'to', 'tm', 'ad', 'pm'].filter((who) => sees(policy, `${who}@example.com`)), ['sm', 'to'])
   const changed = parseAccess(serializeAccess(policy)); changed.roles['Team Member'].actions.push('pireview.setup')
   assert.equal(sees(changed, 'tm@example.com'), true, 'Role rights decide')
-  assert.equal(settingsLabel('pireview'), 'Feature & PI setup')
+  assert.equal(settingsLabel('pireview'), 'PI Review setup')
   // A remembered tab or an old link: the page for those who may see it, the Overview for everyone else (SET-26).
   const can = (...allowed) => (action) => allowed.includes(action)
-  assert.deepEqual(resolveSettings('pireview'), { tab: 'epics', section: 'pireview' }, 'SET-28: the former page opens the section')
-  assert.equal(shownSettingsTab('pireview', can('pireview.setup')), 'epics')
-  assert.equal(shownSettingsTab('pireview', can()), 'epics', 'Feature & PI setup is everyone’s (SET-31); the PI Review form itself stays hidden')
+  assert.deepEqual(resolveSettings('pireview'), { tab: 'pireview' }, 'SET-28, SET-42: the former page key is the page PI Review setup')
+  assert.equal(shownSettingsTab('pireview', can('pireview.setup')), 'pireview')
+  assert.equal(shownSettingsTab('pireview', can()), 'home', 'PI Review setup only with the right; the Overview for everyone else')
   assert.equal(shownSettingsTab('audit', can()), 'storage', 'the former History opens Data & history …')
   assert.equal(sectionAllowed('storage', 'changes', can()), false, '… whose Changes need “Shared setup in Git” (SET-27)')
   assert.equal(shownSettingsTab('my', can()), 'my')
-  assert.deepEqual(resolveSettings('epics', 'pireview'), { tab: 'epics', section: 'pireview' })
+  assert.deepEqual(resolveSettings('epics', 'pireview'), { tab: 'pireview', section: 'form' }, 'SET-42: the former section opens the tab Review form')
   assert.deepEqual(resolveSettings('epics', 'lists'), { tab: 'epics', section: 'lists' })
   // Search settings lists only the sections the viewer may open (App filters it by settingsPagesFor and sectionAllowed).
   const found = searchSettings('pi review form')
-  assert.equal(found[0]?.tab, 'epics'); assert.equal(found[0]?.page, 'Feature & PI setup'); assert.equal(found[0]?.section, 'pireview')
-  assert.equal(sectionAllowed('epics', 'pireview', can()), false, 'nothing found without the permission')
-  assert.equal(sectionAllowed('epics', 'pireview', can('pireview.setup')), true)
+  assert.equal(found[0]?.tab, 'pireview'); assert.equal(found[0]?.page, 'PI Review setup'); assert.equal(found[0]?.section, 'form')
+  assert.equal(sectionAllowed('pireview', 'form', can()), false, 'nothing found without the permission')
+  assert.equal(sectionAllowed('pireview', 'form', can('pireview.setup')), true)
 })
 
 test('PIR-30: the ⚙ PI Review Setup button — shown exactly when the PI Review form is among the viewer’s sections: by the permission, not the role; in View as by the viewed role (TC-PIR-31)', () => {
@@ -221,7 +221,7 @@ test('PIR-30: the ⚙ PI Review Setup button — shown exactly when the PI Revie
   assert.equal(showsSetupGear({ can: can() }), false, 'without the permission')
   // The starting matrix: Scrum Master and Tool Owner; Role rights changes count (a Team Member allowed, a Scrum Master denied).
   const policy = defaultPolicy(); policy.members = { 'sm@example.com': ['Scrum Master'], 'to@example.com': ['Tool Owner'], 'tm@example.com': ['Team Member'], 'ad@example.com': ['Admin'], 'pm@example.com': ['People Manager'] }
-  const shows = (p, email) => { const rights = rightsFor(p, email); const has = (key) => rights.actions.has(key); assert.equal(showsSetupGear({ can: has }), settingsPagesFor(has).some((page) => page.key === 'epics') && sectionAllowed('epics', 'pireview', has), 'the gear and the menu agree'); return showsSetupGear({ can: has }) }
+  const shows = (p, email) => { const rights = rightsFor(p, email); const has = (key) => rights.actions.has(key); assert.equal(showsSetupGear({ can: has }), settingsPagesFor(has).some((page) => page.key === 'pireview') && sectionAllowed('pireview', 'form', has), 'the gear and the menu agree'); return showsSetupGear({ can: has }) }
   assert.deepEqual(['sm', 'to', 'tm', 'ad', 'pm'].filter((who) => shows(policy, `${who}@example.com`)), ['sm', 'to'])
   const changed = parseAccess(serializeAccess(policy))
   changed.roles['Team Member'].actions.push('pireview.setup')

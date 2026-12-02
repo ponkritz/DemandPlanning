@@ -229,7 +229,7 @@ export function reviewPostBlock(viewer: ReviewViewer, feature: ReviewFeature): s
   const page = reviewPageBlock(viewer)
   if (page) return page
   if (isReviewLead(viewer)) return ''
-  if (!isFeatureAssignee(viewer, feature) && !isEpicOwner(viewer, feature)) return `Only the Feature’s assignee (${feature.assignedTo.trim() || 'nobody'}), the Product Owner of its Epic or a lead with “PI Review: post the review of a Feature” can post its review${viewer.email ? '' : ' (enter your work email on the Time Writing connection: you are matched by it)'}. An Admin can change this in Admin → People & access → Role rights; the Product Owner is set in Admin → Feature & PI setup → Setup per Epic.`
+  if (!isFeatureAssignee(viewer, feature) && !isEpicOwner(viewer, feature)) return `Only the Feature’s assignee (${feature.assignedTo.trim() || 'nobody'}), the Product Owner of its Epic or a lead with “PI Review: post the review of a Feature” can post its review${viewer.email ? '' : ' (enter your work email on the Time Writing connection: you are matched by it)'}. An Admin can change this in Admin → People & access → Role rights; the Product Owner is set in Admin → Feature setup → Setup per Epic.`
   return viewer.can('work.comment') ? '' : writeBlockedReason(false, ['work.comment'])
 }
 

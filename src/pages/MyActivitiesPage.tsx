@@ -3,14 +3,15 @@ import { isRunning, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { addTask, addUserStory, currentIterationPairs, ensureAbsenceStoryMonthTask, ensureMonthTask, ensureStoryMonthTask, futureIterationPairs, readAzureIterations, updateAzureTimeWritingEffort, type AzureIteration } from '../azureDevOps'
 import { azureInsights, isTimeWritingStory, timeWritingMonth } from '../azureInsights'
 import { capacityContext, capacityGap, capacityModel } from '../capacity'
-import { closeChosen, closeTree, type CloseRow, type closeSelection } from '../closeList'
+import { holidayEditBlock, holidayEffort, holidayHoursOf, holidaysFor, type HolidayEntry } from '../regionalHolidays'
+import { closeChosen, closeTree, monthKeyNow, type CloseRow, type closeSelection } from '../closeList'
 import { CloseItemsDialog } from '../components/CloseItemsDialog'
 import { activateAfterHours } from '../closeChain'
 import { featuresWorkingOn } from '../monthTaskStates'
 type CloseSelection = ReturnType<typeof closeSelection>
 import { FeatureEditor } from '../components/FeatureEditor'
 import { SearchSelect } from '../components/SearchSelect'
-import { EmptyState, Metric, Metrics, Modal, Page, WriteBlocked } from '../components/ui'
+import { EmptyState, Metric, Metrics, Modal, Notice, Page, WriteBlocked } from '../components/ui'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { useWriteBlock } from '../useCan'
 import { absenceRuleText, capacityParts, capacityText, personMonths, totals } from '../dashboard'
@@ -86,6 +87,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   // ACT-20: Add a new activity is a pop-up opened from the top of the page, next to "Activities of".
   const [addOpen, setAddOpen] = useState(false)
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null)
+  // CAP-76: the holiday whose hours are being changed, and the hours typed.
+  const [holidayEdit, setHolidayEdit] = useState<{ entry: HolidayEntry; text: string } | null>(null)
   const saving = useSyncExternalStore(subscribeJobs, () => isRunning('activities:save'))
   const label = monthName(month)
   const locks = capacityContext(store.state)
@@ -152,6 +155,33 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   const names = my.known ? myNames(azure.items, my.me) : []
   const ownRows = names.length ? personMonths(azure.items, [month], utcToday(), locks).filter((row) => names.includes(row.person)) : []
   const capacity = ownRows.length ? totals(ownRows).capacity : null
+  // CAP-73: the holidays already counted for the person this month (everyone's and their region's), listed so nobody
+  // adds them again as leave.
+  const holidays = names.length ? holidaysFor(azure.items, month, locks, names) : null
+  // CAP-76: the hours of a holiday of the person's own region can be changed here; everyone's (or another region's) need
+  // the right to edit the holidays. Only for yourself, connected to Azure DevOps, before the month's actuals lock.
+  const holidayBlocked = azure.isSample ? 'Synthetic sample data is loaded: nothing is saved to Azure DevOps.' : !azure.config || !azure.pat.trim() ? 'Connect the Time Writing connection (with its PAT) to save to Azure DevOps.' : !self ? `You are viewing ${my.me.name}'s activities: only your own holidays can be changed.` : write.why('work.hours')
+  const holidayWhy = (entry: HolidayEntry) => holidayEditBlock(entry, { region: holidays?.region, canEditAll: write.can('capacity.time'), actualLocked, label, blocked: holidayBlocked })
+  const holidayCheck = holidayEdit ? holidayHoursOf(holidayEdit.text) : null
+  function saveHolidayHours() {
+    if (!holidayEdit || !holidayCheck || holidayCheck.hours == null) return
+    const entry = holidayEdit.entry, why = holidayWhy(entry)
+    if (why) { setMessage({ tone: 'info', text: why }); return }
+    const effort = holidayEffort(entry, holidayCheck.hours, { planLocked, later: month > monthKeyNow(now) })
+    const config = azure.config!, pat = azure.pat, hoursText = formatHours(holidayCheck.hours)
+    const started = runInBackground('activities:save', `Holiday “${entry.name}” to ${hoursText} h`, async (progress) => {
+      progress(`Saving the hours of #${entry.id}…`)
+      try { await updateAzureTimeWritingEffort(config, pat, entry.id, effort.plan, effort.actual) }
+      catch (failure) { const text = `The hours of ${entry.name} (#${entry.id}) were not saved: ${failure instanceof Error ? failure.message : 'update failed'}`; setMessage({ tone: 'error', text }); return { text, failed: true } }
+      progress('Refreshing your work…')
+      await azure.refresh()
+      const text = `${entry.name} (#${entry.id}) is now ${hoursText} h for ${entry.scope === 'everyone' ? 'everyone' : entry.scope} in ${label}${effort.plan == null ? ' (Completed Work; planning is locked)' : ''}.`
+      setMessage({ tone: 'success', text })
+      return { text, failed: false }
+    })
+    if (!started) setMessage({ tone: 'info', text: 'Your activities are already being saved (see the top bar).' })
+    else setHolidayEdit(null)
+  }
   const capacityWhy = names.length && !ownRows.length ? capacityGap(capacityModel(azure.items, month, locks), names) : undefined
   const unsaved = pendingCount + Object.keys(newHours).filter((key) => newHours[key as keyof Hours]?.trim()).length
   // A small share of capacity next to the planned and actual hours (ACT-11).
@@ -432,6 +462,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
         {conflicts.length > 0 && <p className="act-sub">{conflicts.length} Feature{conflicts.length === 1 ? ' has' : 's have'} more than one possible story: <button type="button" className="act-link" onClick={() => onOpen('bulk')}>choose in Sprint check</button>.</p>}
         {leaveRows.length > 0 && <details className="act-leave">
           <summary>Leave and training <small>— tick only what you take in {label}</small></summary>
+          {holidays && holidays.holidays.length > 0 && <p className="act-sub">Public holidays are not leave: {holidays.holidays.map((entry) => entry.name).join(', ')} {holidays.holidays.length === 1 ? 'is' : 'are'} already added for you (see Holidays below).</p>}
           <table className="act-table"><tbody>
             {leaveRows.map((row) => <tr key={row.key} className={isTicked(row) ? '' : 'act-off'}>
               <td><input type="checkbox" aria-label={`Add ${row.title}`} checked={isTicked(row)} disabled={saving} onChange={(event) => setTicked((current) => ({ ...current, [row.key]: event.target.checked }))} /></td>
@@ -442,6 +473,15 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
           </tbody></table>
         </details>}
       </section>
+      {holidays && <section className="act-card act-block act-holidays" aria-labelledby="act-holidays">
+        <h3 id="act-holidays">Holidays already added for you in {label}{holidays.region ? ` · ${holidays.region}` : ''}</h3>
+        <p className="act-sub"><strong>Do not add these as leave:</strong> they are added for everyone{holidays.region ? ` in ${holidays.region}` : ''} and already taken off your capacity.</p>
+        {holidays.holidays.length ? <ul className="act-holiday-list" aria-label={`Holidays in ${label}`}>
+          {holidays.holidays.map((entry) => { const why = holidayWhy(entry); return <li key={entry.id}><a href={entry.url} target="_blank" rel="noreferrer" title={`Open #${entry.id} in Azure DevOps`}>{entry.name}</a> <small className="muted">· {formatHours(entry.hours)} h · {entry.scope === 'everyone' ? 'everyone' : entry.scope}</small> <button type="button" className="text-button" aria-label={`Edit the hours of ${entry.name}`} disabled={Boolean(why) || saving} title={why || undefined} onClick={() => setHolidayEdit({ entry, text: String(entry.hours) })}>Edit hours…</button>{why && <small className="muted"> {why}</small>}</li> })}
+        </ul> : <p className="act-sub">No holidays {holidays.region ? `for ${holidays.region} ` : ''}in {label}.</p>}
+        {holidays.holidays.length > 0 && <p className="act-sub">{formatHours(holidays.hours)} h in total.</p>}
+        {!holidays.region && <Notice tone="warning">Your region is not set in Admin → People &amp; access → People, so only the holidays for everyone are counted for you{holidays.others ? ` (${holidays.others} regional holiday${holidays.others === 1 ? '' : 's'} this month are not)` : ''}. Ask an Admin to set it.</Notice>}
+      </section>}
       {toAdd.some((row) => row.kind === 'work' && !isTicked(row)) && <section className="act-card act-block" aria-labelledby="act-suggest">
             <h3 id="act-suggest">Suggested missing items <small className="muted">({suggestions.length})</small></h3>
             <p className="act-sub">Your open Features without a {label} task. Nothing is added until you choose Add and then Save.</p>
@@ -453,6 +493,14 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
       </section>}
       </div>
 
+      {holidayEdit && <Modal title={`Hours of ${holidayEdit.entry.name}`} eyebrow={`TIME WRITING · HOLIDAY · ${label.toUpperCase()}`} form onClose={() => setHolidayEdit(null)}>
+        <p>This holiday is added for {holidayEdit.entry.scope === 'everyone' ? 'everyone' : `everyone in ${holidayEdit.entry.scope}`}: the new hours change their capacity for {label}, not only yours. Use it for a half day or a corrected holiday; your own leave is added as leave.</p>
+        <label>Hours (h)<input type="number" min="0" max="1000" step="0.25" aria-label={`Hours of ${holidayEdit.entry.name}`} value={holidayEdit.text} autoFocus onChange={(event) => setHolidayEdit({ ...holidayEdit, text: event.target.value })} /></label>
+        <small className="muted">Now {formatHours(holidayEdit.entry.hours)} h · #{holidayEdit.entry.id} in Azure DevOps{planLocked ? ` · planning of ${label} is locked, so only Completed Work changes` : ''}</small>
+        {holidayCheck?.problem && <p className="field-error" role="alert">{holidayCheck.problem}</p>}
+        <div className="modal-actions">{holidayWhy(holidayEdit.entry) ? <WriteBlocked reason={holidayWhy(holidayEdit.entry)} /> : null}<button type="button" className="ghost" onClick={() => setHolidayEdit(null)}>Cancel</button>
+          <button type="button" className="primary" disabled={Boolean(holidayCheck?.problem) || Boolean(holidayWhy(holidayEdit.entry)) || saving} onClick={saveHolidayHours}>Save hours</button></div>
+      </Modal>}
       {addOpen && <Modal title="Add a new activity" eyebrow={`TIME WRITING · ${label.toUpperCase()}`} form onClose={() => setAddOpen(false)}>
         <section className="act-add-modal" aria-label="Add a new activity">
           {message && <div className={`act-message act-${message.tone}`} role="status">{message.text}</div>}

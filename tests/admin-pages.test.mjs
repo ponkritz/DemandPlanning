@@ -1,22 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { adminSections, readSettingsTab, rememberedSection, resolveSettings, sectionAllowed, sectionsFor, settingsLabel, settingsPages, settingsPagesFor, settingsSectionKey, settingsTabKey, shownSettingsTab } from '../src/settingsTabs.ts'
+import { readFileSync } from 'node:fs'
+import { adminSections, pickSection, readSettingsSections, readSettingsTab, rememberedSection, resolveSettings, saveSettingsSection, sectionAllowed, sectionsFor, settingsLabel, settingsPages, settingsPagesFor, settingsSectionKey, settingsTabKey, shownSettingsTab, subSectionsFor, subSectionsKey } from '../src/settingsTabs.ts'
 import { searchSettings, settingsIndex } from '../src/adminOverview.ts'
 import { defaultPolicy, rightsFor } from '../src/access.ts'
 import { pagesOfFile } from '../src/gitWatch.ts'
 
-// SET-26…SET-29, SET-37…SET-41: Admin in eight pages — the pages and their sections, who sees which (the union of the sections'
+// SET-26…SET-29, SET-37…SET-43: Admin in nine pages — the pages and their sections, who sees which (the union of the sections'
 // rights), and every former page and section opening where it lives now. Synthetic data only.
 const can = (...allowed) => (action) => allowed.includes(action)
 const memory = (entries = {}) => { const data = { ...entries }; return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = String(value) }, removeItem: (key) => { delete data[key] } } }
 
-test('SET-26: eight Admin pages in order, each with its sections (TC-SET-13)', () => {
-  assert.deepEqual(settingsPages.map((page) => page.label), ['Overview', 'Streams', 'Feature & PI setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
-  assert.deepEqual(settingsPages.map((page) => page.key), ['home', 'connections', 'epics', 'mappings', 'resources', 'capacity', 'pages', 'storage'], 'the keys of the pages that stay are kept')
+test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)', () => {
+  assert.deepEqual(settingsPages.map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
+  assert.deepEqual(settingsPages.map((page) => page.key), ['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'storage'], 'the keys of the pages that stay are kept')
   const labels = (key) => adminSections[key].map((section) => section.label)
   assert.deepEqual(labels('connections'), ['Stream mapping', 'Release counts', 'Bulk creation'])
-  assert.deepEqual(labels('epics'), ['Setup per Epic', 'Lists', 'User Story templates', 'PI Review form'])
-  assert.deepEqual(labels('mappings'), ['Product Owners', 'Groups', 'Team members'])
+  assert.deepEqual(labels('epics'), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'], 'SET-42: no PI section left')
+  assert.deepEqual(labels('mappings'), ['Product Owners', 'Team members'], 'SET-42: Groups is in PI Review setup')
+  assert.deepEqual(labels('pireview'), ['Review start', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
   assert.deepEqual(labels('resources'), ['People', 'Role rights'], 'the Team tree is Team members of PO & Team mapping (SET-40)')
   assert.deepEqual(labels('capacity'), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
   assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults'])
@@ -24,33 +26,33 @@ test('SET-26: eight Admin pages in order, each with its sections (TC-SET-13)', (
   assert.ok(!Object.values(adminSections).flat().some((section) => /Read-only sources|Period control|Capacity roles|History$/.test(section.label)), 'no section of the old names (Read-only sources removed)')
 })
 
-test('SET-37: PO & Team mapping right after Feature & PI setup — Product Owners, Groups, Team members, each with the right it had before (TC-SET-22)', () => {
+test('SET-37, SET-42: PO & Team mapping right after Feature setup — Product Owners and Team members, each with the right it had before (TC-SET-22)', () => {
   const at = settingsPages.findIndex((page) => page.key === 'mappings')
-  assert.equal(settingsPages[at - 1].key, 'epics', 'right after Feature & PI setup')
+  assert.equal(settingsPages[at - 1].key, 'epics', 'right after Feature setup')
   assert.equal(settingsLabel('mappings'), 'PO & Team mapping')
-  assert.deepEqual(adminSections.mappings.map((section) => [section.key, section.scope]), [['owners', 'everyone'], ['groups', 'everyone'], ['members', 'everyone']])
-  // The rights where each section lived before: Setup per Epic (EPS-11), the PI Review form (PIR-89), the Team tree (CAP-62).
-  const setup = adminSections.epics.find((section) => section.key === 'setup').needs, form = adminSections.epics.find((section) => section.key === 'pireview').needs
-  assert.deepEqual(adminSections.mappings.map((section) => section.needs), [setup, form, ['people.edit']])
-  assert.deepEqual(settingsPages.find((page) => page.key === 'mappings').needs.sort(), ['azure.write', 'people.edit', 'pireview.setup', 'setup.epic', 'setup.feature'])
+  assert.deepEqual(adminSections.mappings.map((section) => [section.key, section.scope]), [['owners', 'everyone'], ['members', 'everyone']])
+  // The rights where each section lived before: Setup per Epic (EPS-11), the Team tree (CAP-62).
+  const setup = adminSections.epics.find((section) => section.key === 'setup').needs
+  assert.deepEqual(adminSections.mappings.map((section) => section.needs), [setup, ['people.edit']])
+  assert.deepEqual(settingsPages.find((page) => page.key === 'mappings').needs.sort(), ['azure.write', 'people.edit', 'setup.epic', 'setup.feature'])
   // Shown with a right of one of its sections; the other sections hidden; nobody else (the Overview instead).
-  assert.deepEqual(sectionsFor('mappings', can('pireview.setup')).map((section) => section.key), ['groups'])
+  assert.deepEqual(sectionsFor('mappings', can('pireview.setup')).map((section) => section.key), [], 'SET-42: Groups moved to PI Review setup')
   assert.deepEqual(sectionsFor('mappings', can('people.edit')).map((section) => section.key), ['members'])
   assert.deepEqual(sectionsFor('mappings', can('azure.write')).map((section) => section.key), ['owners'], 'read only, as in Setup per Epic before')
   assert.equal(shownSettingsTab('mappings', can()), 'home')
   assert.ok(!settingsPagesFor(can()).some((page) => page.key === 'mappings'))
-  // The starting matrix: a Team Member sees the Product Owners (read only); a Scrum Master also the Groups; a Tool Owner all three.
+  // The starting matrix: a Team Member and a Scrum Master see the Product Owners (read only); a Tool Owner both.
   const policy = defaultPolicy(); policy.members = { 'tm@example.com': ['Team Member'], 'sm@example.com': ['Scrum Master'], 'to@example.com': ['Tool Owner'] }
   const of = (email) => { const rights = rightsFor(policy, email); return (key) => rights.actions.has(key) }
   assert.deepEqual(sectionsFor('mappings', of('tm@example.com')).map((section) => section.key), ['owners'])
-  assert.deepEqual(sectionsFor('mappings', of('sm@example.com')).map((section) => section.key).slice(0, 2), ['owners', 'groups'])
-  assert.deepEqual(sectionsFor('mappings', of('to@example.com')).map((section) => section.key), ['owners', 'groups', 'members'])
-  // The same files: newer data in Git for the Epic setup and the PI Review form is named on this page too (GIT-18).
+  assert.deepEqual(sectionsFor('mappings', of('sm@example.com')).map((section) => section.key)[0], 'owners')
+  assert.deepEqual(sectionsFor('mappings', of('to@example.com')).map((section) => section.key), ['owners', 'members'])
+  // The same files: newer data in Git for the Epic setup is named on this page too (GIT-18); the PI Review form only on PI Review setup (SET-42).
   assert.ok(pagesOfFile('data/epic-setup.json', 'data/planning-data.json').pages.includes('admin:mappings'))
-  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json').pages, ['admin:epics', 'admin:mappings'])
+  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json').pages, ['admin:pireview'])
 })
 
-test('SET-41: the Team tree opens Team members; Search settings finds the three sections by their former places (TC-SET-23)', () => {
+test('SET-41: the Team tree opens Team members; Search settings finds the sections by their former places (TC-SET-23)', () => {
   assert.deepEqual(resolveSettings('resources', 'tree'), { tab: 'mappings', section: 'members' })
   assert.deepEqual(resolveSettings('resources', 'people'), { tab: 'resources', section: 'people' }, 'People stays')
   const saved = globalThis.localStorage
@@ -62,17 +64,18 @@ test('SET-41: the Team tree opens Team members; Search settings finds the three 
   const find = (words) => searchSettings(words).map((entry) => `${entry.tab}:${entry.section}`)[0]
   assert.equal(find('team tree'), 'mappings:members')
   assert.equal(find('product owner'), 'mappings:owners')
-  assert.equal(find('presenting teams'), 'mappings:groups')
-  assert.equal(find('edit groups'), 'mappings:groups')
+  assert.equal(find('presenting teams'), 'pireview:groups', 'SET-42: Groups is in PI Review setup')
+  assert.equal(find('edit groups'), 'pireview:groups')
   assert.ok(!settingsIndex.some((entry) => entry.tab === 'resources' && entry.section === 'tree'), 'one entry per setting')
 })
 
 test('SET-27: a page for the holders of a right of one of its sections; sections without the right hidden (TC-SET-14)', () => {
-  // A role with only “PI Review: set up the review form”: Feature & PI setup with only the PI Review form.
+  // A role with only “PI Review: set up the review form”: PI Review setup, and Feature setup read only (SET-31, SET-42).
   const only = can('pireview.setup')
   assert.ok(settingsPagesFor(only).some((page) => page.key === 'epics'))
-  assert.deepEqual(sectionsFor('epics', only).map((section) => section.key), ['lists', 'templates', 'pireview'], 'Lists and User Story templates are shown to everyone, read only (SET-31)')
-  assert.equal(shownSettingsTab('pireview', only), 'epics')
+  assert.deepEqual(sectionsFor('epics', only).map((section) => section.key), ['lists', 'templates', 'storyhours'], 'Lists and User Story templates are shown to everyone, read only (SET-31)')
+  assert.equal(shownSettingsTab('pireview', only), 'pireview')
+  assert.equal(shownSettingsTab('pireview', can()), 'home', 'SET-42: PI Review setup only for the holders of the right')
   // Capacity & time: the union of its sections' rights (Capacity roles count).
   assert.deepEqual(settingsPages.find((page) => page.key === 'capacity').needs.sort(), ['capacity.periods', 'capacity.rules', 'capacity.settings', 'capacity.time', 'people.capacityRoles'])
   assert.deepEqual(sectionsFor('capacity', can('people.capacityRoles')).map((section) => section.key), ['capacity'])
@@ -85,8 +88,10 @@ test('SET-27: a page for the holders of a right of one of its sections; sections
   // The starting matrix: a Team Member sees Setup per Epic (their own version of the Feature setup) and, read only, Lists and User Story templates (SET-31).
   const policy = defaultPolicy(); policy.members = { 'tm@example.com': ['Team Member'], 'sm@example.com': ['Scrum Master'] }
   const of = (email) => { const rights = rightsFor(policy, email); return (key) => rights.actions.has(key) }
-  assert.deepEqual(sectionsFor('epics', of('tm@example.com')).map((section) => section.key), ['setup', 'lists', 'templates'])
-  assert.deepEqual(sectionsFor('epics', of('sm@example.com')).map((section) => section.key), ['setup', 'lists', 'templates', 'pireview'])
+  assert.deepEqual(sectionsFor('epics', of('tm@example.com')).map((section) => section.key), ['setup', 'lists', 'templates', 'storyhours'])
+  assert.deepEqual(sectionsFor('epics', of('sm@example.com')).map((section) => section.key), ['setup', 'lists', 'templates', 'storyhours'])
+  assert.deepEqual(sectionsFor('pireview', of('sm@example.com')).map((section) => section.key), ['start', 'form', 'meeting', 'groups', 'template'])
+  assert.deepEqual(sectionsFor('pireview', of('tm@example.com')).map((section) => section.key), [])
   assert.deepEqual(sectionsFor('connections', of('tm@example.com')).map((section) => section.key), ['mapping', 'counts'], 'the shared Bulk creation needs “Streams: …”')
 })
 
@@ -95,7 +100,7 @@ test('SET-28: every former page and section opens where it lives now (TC-SET-15)
   const cases = [
     [['options'], { tab: 'connections', section: 'mapping' }], [['options', 'epics'], { tab: 'connections', section: 'mapping' }],
     [['options', 'counts'], { tab: 'connections', section: 'counts' }], [['options', 'bulk'], { tab: 'connections', section: 'bulk' }],
-    [['pireview'], { tab: 'epics', section: 'pireview' }], [['resources', 'capacity-roles'], { tab: 'capacity', section: 'capacity' }],
+    [['epics', 'pireview'], { tab: 'pireview', section: 'form' }], [['mappings', 'groups'], { tab: 'pireview', section: 'groups' }], [['resources', 'capacity-roles'], { tab: 'capacity', section: 'capacity' }],
     [['capacity', 'rules'], { tab: 'capacity', section: 'classification' }], [['capacity', 'time'], { tab: 'capacity', section: 'classification' }],
     [['capacity', 'insights'], { tab: 'capacity', section: 'thresholds' }], [['capacity', 'period'], { tab: 'capacity', section: 'locks' }],
     [['capacity', 'history'], { tab: 'storage', section: 'history' }], [['history'], { tab: 'storage', section: 'history' }],
@@ -124,4 +129,74 @@ test('SET-28: a remembered page or section of before opens where it lives now; t
     globalThis.localStorage = memory()
     assert.equal(readSettingsTab(), 'home', 'nothing remembered: the Overview')
   } finally { globalThis.localStorage = saved }
+})
+
+test('SET-42: PI Review setup — a page of its own with a tab each (Review start, Review form, Meeting presentation, Groups, PowerPoint template); old links and remembered tabs open it on the right tab; the rights as before (TC-SET-27)', () => {
+  const at = settingsPages.findIndex((page) => page.key === 'pireview')
+  assert.equal(settingsPages[at - 1].key, 'mappings', 'right after PO & Team mapping')
+  assert.equal(settingsLabel('pireview'), 'PI Review setup')
+  assert.equal(settingsLabel('epics'), 'Feature setup', 'nothing of PI Review is left on Feature setup')
+  assert.deepEqual(adminSections.pireview.map((section) => [section.key, section.label]), [['start', 'Review start'], ['form', 'Review form'], ['meeting', 'Meeting presentation'], ['groups', 'Groups'], ['template', 'PowerPoint template']])
+  assert.ok(adminSections.pireview.every((section) => section.scope === 'everyone' && section.needs.join() === 'pireview.setup'), '“PI Review: set up the review form”, as in Feature & PI setup and PO & Team mapping before')
+  assert.deepEqual(settingsPages.find((page) => page.key === 'pireview').needs, ['pireview.setup'])
+  assert.ok(!Object.values(adminSections).flat().some((section) => section.key === 'pireview'), 'no section named after the old one')
+  // Old links: the former page (PI Review Setup), the former section (Feature & PI setup → PI Review form), the Groups of PO & Team mapping.
+  assert.deepEqual(resolveSettings('pireview'), { tab: 'pireview' })
+  assert.deepEqual(resolveSettings('epics', 'pireview'), { tab: 'pireview', section: 'form' })
+  assert.deepEqual(resolveSettings('mappings', 'groups'), { tab: 'pireview', section: 'groups' })
+  assert.deepEqual(resolveSettings('pireview', 'meeting'), { tab: 'pireview', section: 'meeting' })
+  // Remembered tabs of before: Feature & PI setup on its PI Review form, PO & Team mapping on Groups.
+  const saved = globalThis.localStorage
+  try {
+    globalThis.localStorage = memory({ [settingsTabKey]: 'epics', [settingsSectionKey]: JSON.stringify({ epics: 'pireview', capacity: 'locks' }) })
+    assert.equal(readSettingsTab(), 'pireview')
+    assert.equal(rememberedSection('pireview'), 'form')
+    assert.deepEqual(readSettingsSections(), { capacity: 'locks', pireview: 'form' }, 'remembered on the new page; Feature setup opens its first section next time')
+    assert.equal(readSettingsTab(), 'pireview', 'the next visit too')
+    globalThis.localStorage = memory({ [settingsTabKey]: 'mappings', [settingsSectionKey]: JSON.stringify({ mappings: 'groups' }) })
+    assert.equal(readSettingsTab(), 'pireview')
+    assert.equal(rememberedSection('pireview'), 'groups')
+    globalThis.localStorage = memory({ [settingsTabKey]: 'mappings', [settingsSectionKey]: JSON.stringify({ mappings: 'members' }) })
+    assert.equal(readSettingsTab(), 'mappings', 'a section that stays: the page stays')
+    globalThis.localStorage = memory({ [settingsTabKey]: 'pireview' })
+    assert.equal(readSettingsTab(), 'pireview', 'the key of the former page PI Review Setup')
+  } finally { globalThis.localStorage = saved }
+  // The new-data notice of the PI Review form file is shown on PI Review setup only (someone may be editing it there).
+  assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json').pages, ['admin:pireview'])
+  // The ⚙ of My PI Review and PI Review opens the Review form; Meeting presentation's link opens the tab Groups.
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /openFormSetup: \(\) => openSettings\('pireview', 'form'\)/)
+  assert.match(app, /onOpenGroups=\{\(\) => openSettings\('pireview', 'groups'\)\}/)
+  const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')
+  for (const part of ['start', 'form', 'meeting', 'template']) assert.match(admin, new RegExp(`${part}: piReview\\?\\.\\('${part}'\\)`), part)
+  assert.match(admin, /groups: piGroups,/)
+  assert.match(admin, /tab === 'pireview' && <SectionTabs page="pireview"/)
+})
+
+test('SET-43: three levels of Admin navigation — a section can have sub-sections, a second row of tabs, each with its own rights and remembered apart (TC-SET-28)', () => {
+  const page = adminSections.pireview, before = [...page]
+  page.push({ key: 'nested', label: 'Nested', scope: 'everyone', needs: ['pireview.setup'], children: [
+    { key: 'one', label: 'One', scope: 'everyone' },
+    { key: 'two', label: 'Two', scope: 'everyone', needs: ['people.edit'] },
+  ] })
+  const saved = globalThis.localStorage
+  try {
+    assert.deepEqual(subSectionsFor('pireview', 'nested', can('pireview.setup')).map((child) => child.key), ['one'], 'a sub-section without the right is hidden')
+    assert.deepEqual(subSectionsFor('pireview', 'nested', can('pireview.setup', 'people.edit')).map((child) => child.key), ['one', 'two'])
+    assert.deepEqual(subSectionsFor('pireview', 'nested', can('people.edit')), [], 'nothing without the right of the section itself')
+    assert.deepEqual(subSectionsFor('pireview', 'form', can('pireview.setup')), [], 'a section without sub-sections: no second row')
+    assert.deepEqual(subSectionsFor('pireview', 'missing', () => true), [])
+    assert.equal(subSectionsKey('pireview', 'nested'), 'pireview:nested')
+    // Remembered apart from the page's own section; a remembered sub-section is not taken for a moved section.
+    globalThis.localStorage = memory()
+    saveSettingsSection('pireview', 'nested'); saveSettingsSection(subSectionsKey('pireview', 'nested'), 'two')
+    assert.equal(rememberedSection('pireview'), 'nested')
+    assert.equal(rememberedSection('pireview:nested'), 'two')
+    assert.equal(pickSection(subSectionsFor('pireview', 'nested', can('pireview.setup')).map((child) => child.key), rememberedSection('pireview:nested')), 'one', 'a remembered sub-section the viewer may not see: the first')
+  } finally { page.splice(0, page.length, ...before); globalThis.localStorage = saved }
+  // The Admin page renders a section with children as a nested SectionTabs (the second row), its nodes 'section:sub'.
+  const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')
+  assert.match(admin, /section\.children\?\.length\s*\? <SectionTabs page=\{subSectionsKey\(page, section\.key\)\} label=\{`\$\{section\.label\} sections`\}/)
+  assert.match(admin, /nodes\[`\$\{section\.key\}:\$\{child\.key\}`\]/)
+  assert.match(readFileSync(new URL('../src/components/SectionTabs.tsx', import.meta.url), 'utf8'), /page: SettingsTab \| SubSectionsKey/)
 })

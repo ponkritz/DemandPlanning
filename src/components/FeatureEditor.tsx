@@ -5,6 +5,9 @@ import { Modal, Info, Notice } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
 import { runInBackground } from '../backgroundJobs'
+import { useCan } from '../useCan'
+import { useStoryHoursStore } from '../useStoryHours'
+import { nameOf } from '../storyHours'
 import { adhocAfterLock } from '../planningLock'
 import { featureMonths, isFutureMonth } from '../featureMonths'
 import { dpTaskMonths } from '../dpBulkDates'
@@ -36,6 +39,11 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   // DPF-17: opened from a DP release (dp), the Parent Epic starts as the DP bulk creation Epic (QV-59), as bulk uses it;
   // it can still be changed.
   const isNew = !resumeFeature
+  // BKL-55: "Track hours per User Story" — chosen at creation (never pre-ticked), saved to story-hours.json after the
+  // Feature exists; with the right to the shared Feature setup and Git storage that can write, else disabled with why.
+  const can = useCan(), storyHoursStore = useStoryHoursStore()
+  const [perStory, setPerStory] = useState(false)
+  const perStoryBlock = storyHoursStore ? storyHoursStore.blockFor(can('setup.feature')) : 'Not available here.'
   const offered = [mode.parent, dp?.epic].filter((epic): epic is AzureWorkItem => Boolean(epic))
   const epicOptions = [...offered.filter((epic, index) => !epics.some((item) => item.key === epic.key) && offered.findIndex((item) => item.key === epic.key) === index), ...epics]
   const [parentChoice, setParent] = useState<AzureWorkItem | null | undefined>(undefined)
@@ -94,13 +102,13 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   const taskOriginalEstimate = hoursOf(monthLabel).plan, taskCompletedWork = isFutureMonth(monthLabel, todayMonth) ? '' : hoursOf(monthLabel).done
   // Planning of the month has locked (Admin → Capacity & time → Month locks): the new Time Writing Task is tagged ad-hoc.
   const lateTask = adhocAfterLock(monthLabel)
-  // The Epic's own setup (Admin → Feature & PI setup → Setup per Epic), if any: its optional User Stories replace the PU / Full Release
+  // The Epic's own setup (Admin → Feature setup → Setup per Epic), if any: its optional User Stories replace the PU / Full Release
   // milestones (all ticked by default) and its Task defaults apply.
   // My own setup of the Epic first, else the shared one; the switch below picks the shared one instead.
   const [preferShared, setPreferShared] = useState(Boolean(dp))
   const epicId = parent?.id ?? resumeFeature?.parentId
   const { setup: unlinkedSetup, source: setupSource } = chooseSetup(featureSetup, epicId, preferShared)
-  // EPS-02: the Epic setup's fields (Admin → Feature & PI setup) apply to every new Feature under the Epic and take the place
+  // EPS-02: the Epic setup's fields (Admin → Feature setup) apply to every new Feature under the Epic and take the place
   // of the Feature setup's title fields.
   const epicFile = useEpicSetupFile()
   // STT-07: Your own User Story can start from a shared template or one of my own ("Mine").
@@ -176,7 +184,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
     if (submitting.current) return
     if (isNew && !parent) { setError('Choose the parent Epic.'); return }
     if (monthsError) { setError(monthsError); return }
-    if (fromFields?.blocked.length) { setError(`Fill ${fromFields.blocked.join(', ')}: the Epic setup of #${epicId} needs ${fromFields.blocked.length === 1 ? 'it' : 'them'} (Admin → Feature & PI setup).`); return }
+    if (fromFields?.blocked.length) { setError(`Fill ${fromFields.blocked.join(', ')}: the Epic setup of #${epicId} needs ${fromFields.blocked.length === 1 ? 'it' : 'them'} (Admin → Feature setup).`); return }
     const data = new FormData(event.currentTarget)
     const token = pat; setError(''); submitting.current = true; setCreating(true)
     const parseHours = (value: string, label: string) => { if (!value.trim()) return undefined; const hours = Number(value); if (!Number.isFinite(hours) || hours < 0 || hours > 1000000) throw new Error(`${label} must be a number from 0 to 1,000,000.`); return hours }
@@ -226,6 +234,10 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
           bundle = { ...bundle, items: [...bundle.items, story] }
           storyText = ` Your User Story #${story.id} “${story.title}” was added${own.comment && !commentError ? ', with your comment' : ''}.${commentError ? ` Its comment could not be added (${commentError}).` : ''}`
         } catch (failure) { storyText = ` Your User Story could not be added (${failure instanceof Error ? failure.message : 'failed'}); add it with New User Story.` }
+      }
+      if (perStory && storyHoursStore && !perStoryBlock) {
+        try { progress('Switching on hours per User Story…'); await storyHoursStore.change([bundle.feature.id], true, nameOf(items, me), `Hours per User Story on: Feature #${bundle.feature.id}`); storyText += ' Hours per User Story: on.' }
+        catch (failure) { storyText += ` Hours per User Story could not be switched on (${failure instanceof Error ? failure.message : 'failed'}); switch it on in Admin → Feature setup → Hours per User Story.` }
       }
       onCreated?.(parent ? [parent, ...bundle.items] : bundle.items)
       const doneText = `Hierarchy complete: ${epicSetup ? epicSetup.stories.length - skipStories.length : 0} optional User Stories, ${reviewStory ? 'Review of Deliverables story, ' : ''}Time Writing story and ${months.length > 1 ? `${months.length} month Tasks (${monthLabel} – ${months[months.length - 1]})` : `${monthLabel} task`} verified${adhoc ? ' (a new Task is tagged ad-hoc: planning is locked)' : ''}.`
@@ -361,6 +373,8 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
             {epicSetup.stories.map((story, index) => <label className="checkbox-label" key={index}><input type="checkbox" checked={!skipStories.includes(index)} onChange={(event) => { setSkipStories((now) => event.target.checked ? now.filter((value) => value !== index) : [...now, index]); if (event.target.checked) setReviewChoice(false) }} />{filled(story.title)}{storySprints[index]?.sprintFrom && <small className={storySprints[index].path ? 'muted nf-story-sprint' : 'warning-text nf-story-sprint'}>{storySprints[index].path ? `${dpMilestoneOf(storySprints[index].sprintFrom)} → ${storySprints[index].sprint}` : storySprints[index].note}</small>}</label>)}
             <label className="checkbox-label"><input type="checkbox" checked={reviewStory} onChange={(event) => chooseReview(event.target.checked)} />{reviewStoryTitle(title.trim() || '{feature}')} <small className="muted">(built-in, in the Sprint)</small></label>
           </fieldset>
+          {isNew && <label className="checkbox-label nf-story-hours"><input type="checkbox" checked={perStory} disabled={creating || Boolean(perStoryBlock)} onChange={(event) => setPerStory(event.target.checked)} />Track hours per User Story <small className="muted">(month Time Writing Tasks under each User Story; changed later in Admin → Feature setup → Hours per User Story)</small></label>}
+          {isNew && perStoryBlock && <small className="muted">{perStoryBlock}</small>}
           <p className="muted nf-always">Always: {title.trim() ? <>“{title.trim()} - Time Writing” at {config.project} (project root), with the Task “{monthLabel} | {title.trim()}”{months.length > 1 ? ` and one for each month up to ${months[months.length - 1]}` : ''}{epicSetup.task.originalEstimate != null ? ` (${epicSetup.task.originalEstimate}h by default)` : ''}.</> : 'the Time Writing User Story and the month Task (enter the title to see them).'}</p>
         </> : null}
         {/* BKL-49: collapsed until opened; the summary names the story once a title is typed. */}

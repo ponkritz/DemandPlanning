@@ -349,7 +349,7 @@ export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { la
 export function releaseSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('releases', 'RELEASES', 'Releases in the PI', [missingBlock(noData)])
-  if (!exec.releases.length) return single('releases', 'RELEASES', 'Releases in the PI', [paragraph('', `${exec.releasesWhy || 'No release-based streams chosen'}.`), paragraph('muted', 'The streams are ticked in Admin → Feature & PI setup → PI Review form → Meeting presentation.')])
+  if (!exec.releases.length) return single('releases', 'RELEASES', 'Releases in the PI', [paragraph('', `${exec.releasesWhy || 'No release-based streams chosen'}.`), paragraph('muted', 'The streams are ticked in Admin → PI Review setup → Meeting presentation.')])
   const known = exec.releases.filter((entry) => entry.releases != null)
   // PIR-68: a stream's Product Owners — those of its Epics (Admin → Streams → Bulk creation, a custom stream's Epics).
   const streamPo = exec.releases.some((entry) => meeting.streamOwners?.[entry.stream])

@@ -137,7 +137,7 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
       <div className={`pir-deck${conducting ? ' conducting' : ''}`}>
         {conducting && <section ref={arrangeBox} className="pir-deck-arrange" aria-label="Arrange slides">
           <h3>Arrange slides</h3>
-          <small className="muted">{deck.savedBy ? `Saved arrangement of ${deck.meeting.pi} by ${deck.savedBy}.` : isEmptyArrangement(deck.arrangement) ? 'The setup order (Admin → Feature & PI setup → PI Review form → Meeting presentation).' : ''}{dirty ? ' Changes not saved yet: shown here and used by Download.' : ''}</small>
+          <small className="muted">{deck.savedBy ? `Saved arrangement of ${deck.meeting.pi} by ${deck.savedBy}.` : isEmptyArrangement(deck.arrangement) ? 'The setup order (Admin → PI Review setup → Meeting presentation).' : ''}{dirty ? ' Changes not saved yet: shown here and used by Download.' : ''}</small>
           <ol className="pir-deck-list">
             {rows.map((row, index) => <li key={row.section} className={row.hidden ? 'hidden' : undefined}>
               <div className="pir-deck-row">
@@ -163,7 +163,7 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
           <div className="button-row"><button type="button" className="ghost" disabled={isEmptyArrangement(draft)} title={isEmptyArrangement(draft) ? 'Already the setup order.' : undefined} onClick={() => setDraft(emptyArrangement())}>Reset to setup order</button></div>
         </section>}
         <div className="pir-deck-stage" tabIndex={0} role="region" aria-label="Slides" onKeyDown={keys}>
-          {failed ? <Notice tone="error">The slides could not be built: {failed} Close and open the meeting again; if it fails again, check the team template in Storage (Admin → Feature &amp; PI setup → PI Review form → Meeting template).</Notice> : !shown ? <p className="muted" role="status">Building the slides…</p> : current ? <SlideFrame key={at} style={shown.style} html={current.html} label={current.label} actual={size === 'actual'} /> : <p className="muted">Every slide is hidden.</p>}
+          {failed ? <Notice tone="error">The slides could not be built: {failed} Close and open the meeting again; if it fails again, check the team template in Storage (Admin → PI Review setup → PowerPoint template).</Notice> : !shown ? <p className="muted" role="status">Building the slides…</p> : current ? <SlideFrame key={at} style={shown.style} html={current.html} label={current.label} actual={size === 'actual'} /> : <p className="muted">Every slide is hidden.</p>}
           <div className="button-row pir-deck-nav">
             <button type="button" className="ghost" disabled={at <= 0} onClick={() => go(at - 1)}>Previous</button>
             <span className="pir-deck-counter">{total ? `${at + 1} / ${total}` : '0 / 0'}</span>

@@ -78,8 +78,8 @@ test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with w
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
   const { page, context, errors } = await open(gh)
   // Admin → Feature & PI setup → PI Review form: the four values, each with what it shows in the meeting.
-  await navigate(page, 'Feature & PI setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review form' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-setup')
   const advice = panel.locator('tbody tr', { hasText: 'Advise to discuss the Feature during the Review meeting?' })

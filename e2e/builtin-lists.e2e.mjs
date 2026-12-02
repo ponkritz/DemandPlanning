@@ -72,7 +72,7 @@ async function open(gh, email, state) {
 }
 const until = async (check, what) => { for (let i = 0; i < 600; i++) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } throw new Error(`Timed out waiting for ${what}`) }
 async function openLists(page) {
-  await navigate(page, 'Feature & PI setup')
+  await navigate(page, 'Feature setup')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Lists' }).click()
   const panel = page.locator('article.panel.shared-lists')
   await panel.waitFor()

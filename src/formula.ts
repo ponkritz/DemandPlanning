@@ -10,6 +10,7 @@ export const formulaFigures = [
   ['Common activities', 'Shared activities such as PI Planning'],
   ['Funded Hours', 'Working days employed × hours per day (or the profile’s fixed hours)'],
   ['Standard Hours', 'The Standard Hours breakup (Settings)'],
+  ['Standard deductions', 'Travel + Breaks + Meetings per person per month, pro-rated by the working days employed (Settings)'],
   ['Working days', 'Mon–Fri days employed in the month'],
   ['Hours per day', 'Funded hours per day (Settings)'],
 ] as const

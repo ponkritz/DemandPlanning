@@ -88,7 +88,7 @@ export function epicReleaseSlides(meeting: Meeting, groups: readonly { label: st
   const exec = meeting.exec, title = 'Releases per Epic'
   if (!exec) return flowSlides(kind, 'RELEASES PER EPIC', title, [missingBlock(noData)])
   const streams = (meeting.settings ?? defaultMeetingSettings()).streams
-  if (!streams.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('', 'No release-based streams chosen.'), paragraph('muted', 'The streams are ticked in Admin → Feature & PI setup → PI Review form → Meeting presentation.')])
+  if (!streams.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('', 'No release-based streams chosen.'), paragraph('muted', 'The streams are ticked in Admin → PI Review setup → Meeting presentation.')])
   const epics = epicReleaseFigures(meeting, groups)
   if (!epics.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('muted', 'No Feature of the PI has an Epic.')])
   const unread = exec.releases.filter((entry) => entry.releases == null).map((entry) => `${entry.stream}: ${entry.why}`)

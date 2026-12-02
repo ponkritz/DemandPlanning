@@ -1,6 +1,6 @@
 // PIR-51…PIR-62 The settings of the PI Review Meeting presentation (product owner, 26 Nov 2026), kept with the PI Review
 // form setup in Git (pi-review-form.json, `meeting`; schema 2 — a file without them, schema 1, still loads with the
-// defaults below) and edited in Admin → Feature & PI setup → PI Review form → Meeting presentation by the holders of
+// defaults below) and edited in Admin → PI Review setup → Meeting presentation by the holders of
 // "PI Review: set up the review form" (others read only):
 // - the release-based streams whose releases and long-running Features the meeting shows (none ticked by default);
 // - "Long-running after (months)" (PIR-85): a number of calendar months per Epic of those streams, and a default for
@@ -430,7 +430,7 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.footer !== after.footer) changes.push('footer')
   if (before.accent !== after.accent || before.titleTheme !== after.titleTheme) changes.push('colours')
   if (JSON.stringify(before.teams) !== JSON.stringify(after.teams) || JSON.stringify(before.general) !== JSON.stringify(after.general) || Boolean(before.teamNotes?.length) !== Boolean(after.teamNotes?.length)) changes.push('groups')
-  // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PO & Team mapping → Groups).
+  // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PI Review setup → Groups).
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
   if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')

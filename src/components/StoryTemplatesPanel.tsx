@@ -8,7 +8,7 @@ import type { GitStorage } from '../useGitStorage'
 import { DataTable, type DataColumn } from './DataTable'
 import { EmptyState, Modal, Notice, Panel } from './ui'
 
-// STT-01 Admin → Feature & PI setup → User Story templates: the shared library of User Stories (title and description)
+// STT-01 Admin → Feature setup → User Story templates: the shared library of User Stories (title and description)
 // tagged with the Epics and Release Classification values they are offered for. Setup per Epic picks them; a picked
 // story stays linked (STT-02), so editing a template here changes every Epic that uses it. Saved with the Epic setup.
 export function StoryTemplatesPanel({ setup, featureSetup, git, items, canEdit }: { setup: EpicSetupStore; featureSetup: FeatureSetup; git: GitStorage; items: AzureWorkItem[]; canEdit: boolean }) {

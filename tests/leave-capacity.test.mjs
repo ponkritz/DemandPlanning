@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { capacityModel, defaultCapacitySettings } from '../src/capacity.ts'
 import { azureInsights } from '../src/azureInsights.ts'
 import { capacityParts, capacityText, personMonths, totals } from '../src/dashboard.ts'
+// CAP-75: the built-in v2 (Current) by its id — the list is in version order (v1, v2, v3).
+const v2Of = (list) => list.find((profile) => profile.id === 'current-v4')
 
 // CAP-63, CAP-64, ACT-28: November 2026 has 21 working days (168 h at 8 h a day). Asha (India) plans 88 h of PTO,
 // India has a 16 h regional holiday and she plans 40 h of project work.
@@ -73,7 +75,7 @@ test('CAP-63: a typed formula reads Absence as deducted; the Old Calculation doe
   const { allProfiles, lockedPeople } = await import('../src/calculationProfiles.ts')
   const { normalizeCapacitySettings: normalize } = await import('../src/capacity.ts')
   const normalizeCapacitySettings = (value) => ({ ...normalize(value), profiles: settings.profiles })
-  const v4 = allProfiles(settings)[0]
+  const v4 = v2Of(allProfiles(settings))
   const typed = normalizeCapacitySettings({ ...settings, calculationProfiles: [{ ...v4, formula: '=[Project work] / ([Funded Hours] - [Absence]) * 100' }] })
   assert.equal(asha(month(), typed).plannedUtilization, 62.5, 'typed: 40 ÷ (168 − 104) — [Absence] is what comes off the capacity')
   const old = normalizeCapacitySettings({ ...settings, defaultProfileId: 'old-calculation' })

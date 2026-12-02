@@ -451,12 +451,16 @@ function assignStory(config: AzureConfig, pat: string, storyId: number, email: s
 // rule of every page (ensureMonthTask: reused when it exists) with the hours typed for that month, else the Epic setup's
 // default; Completed Work only where typed. Stops at the first failure with what was made so far.
 export interface MonthHours { month: string; originalEstimate?: number; completedWork?: number; adhoc?: boolean }
-export async function addMonthTasks(config: AzureConfig, pat: string, featureId: number, assignee: string, months: MonthHours[], defaultHours?: number, transport: AzureTransport = requestAzure, progress?: (text: string) => void) {
+// BKL-56: storyId — on a Feature that tracks hours per User Story, each month's Task goes under that User Story
+// (ensureStoryMonthTask: "<Month> | <Story>", the person's Task of the month under the story reused).
+export async function addMonthTasks(config: AzureConfig, pat: string, featureId: number, assignee: string, months: MonthHours[], defaultHours?: number, transport: AzureTransport = requestAzure, progress?: (text: string) => void, storyId?: number) {
   const items: AzureWorkItem[] = []
   try {
     for (const entry of months) {
       progress?.(`Adding the ${entry.month} Task…`)
-      const result = await ensureMonthTask(config, pat, featureId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours)
+      const result = storyId != null
+        ? await ensureStoryMonthTask(config, pat, storyId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours)
+        : await ensureMonthTask(config, pat, featureId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours)
       let task = result.task
       // An existing Task keeps its hours unless new ones were typed; a new one already has its Original Estimate.
       const plan = result.status === 'exists' ? entry.originalEstimate : undefined

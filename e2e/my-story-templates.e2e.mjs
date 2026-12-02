@@ -86,7 +86,7 @@ async function openApp(gh, azure, email, context) {
   return opened
 }
 async function openTemplates(page) {
-  await navigate(page, 'Feature & PI setup')
+  await navigate(page, 'Feature setup')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'User Story templates' }).click()
   const shared = page.locator('article.panel.story-templates'), mine = page.locator('article.panel.my-story-templates')
   await shared.locator('tbody tr', { hasText: 'SFV : Review of Deliverables' }).waitFor()

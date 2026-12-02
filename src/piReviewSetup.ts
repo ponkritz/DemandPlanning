@@ -236,8 +236,8 @@ export function formSetupBlock(viewer: FormSetupViewer, git: FormSetupGit, state
   return ''
 }
 
-// PIR-30: the ⚙ PI Review Setup button in the headers of My PI Review and PI Review — shown exactly when Admin → Feature & PI setup → PI
-// Review form is among the viewer's sections (PIR-29, SET-27): to a holder of "PI Review: set up the review form" (decided by the
+// PIR-30: the ⚙ PI Review Setup button in the headers of My PI Review and PI Review — shown exactly when Admin → PI Review setup → Review
+// form is among the viewer's sections (PIR-29, SET-27): to a holder of "PI Review: set up the review form" (decided by the
 // permission, so Role rights changes count; Scrum Master and Tool Owner by default). In View as it follows the viewed
 // role, as the menu does, and with the synthetic sample it stays, as the menu entries do; the page then opens read only
 // with the reason (PIR-31). Nobody without the right, and nobody before the roles file is loaded (CON-101), sees it.

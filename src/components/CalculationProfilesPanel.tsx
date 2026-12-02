@@ -73,6 +73,7 @@ function ProfileEditor({ draft, settings, onChange, onCancel, onSave }: { draft:
         <div role="group" aria-label="Bottom: taken off Funded Hours"><strong>Bottom — Funded Hours minus</strong><small className="muted">The capacity base below, less the ticked figures (never below 0).</small>
           {bucketKeys.map((key) => <label key={key} className="inline-check formula-term"><input type="checkbox" aria-label={`${bucketLabel[key]} in the bottom`} checked={draft.treatment[key] === 'deduct'} onChange={(event) => set({ treatment: { ...draft.treatment, [key]: event.target.checked ? 'deduct' : 'ignore' } })} /> {bucketLabel[key]}</label>)}
           <label className="inline-check formula-term"><input type="checkbox" aria-label="Standard Hours in the bottom" checked={draft.minusStandardHours} onChange={(event) => set({ minusStandardHours: event.target.checked })} /> Standard Hours (Team overview → Old Calculation)</label>
+          <label className="inline-check formula-term"><input type="checkbox" aria-label="Standard deductions in the bottom" checked={draft.minusStandardDeductions === true} onChange={(event) => set({ minusStandardDeductions: event.target.checked })} /> Standard deductions (Travel + Breaks + Meetings, pro rata to the days employed)</label>
         </div>
       </div>
       {bucketKeys.some((key) => draft.treatment[key] === 'ignore') && <small className="muted">Not in the formula (ignored): {bucketKeys.filter((key) => draft.treatment[key] === 'ignore').map((key) => bucketLabel[key]).join(', ')}.</small>}

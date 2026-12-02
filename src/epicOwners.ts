@@ -1,5 +1,5 @@
 // EPS-11, PIR-68…PIR-71: the Product Owner of an Epic (product owner, 26 Nov 2026: "We have specific Product Owners for
-// the Epics") — set in Admin → Feature & PI setup → Setup per Epic (the shared Epic setup in Git, epic-setup.json),
+// the Epics") — set in Admin → Feature setup → Setup per Epic (the shared Epic setup in Git, epic-setup.json),
 // stored by work email with the display name shown. Here: whose Epic a Feature is under, the Product Owner filter of
 // PI Review, the Release Details pages and Team overview, and the Product Owner case of who may post a PI review. Pure
 // apart from the remembered filter (this browser's storage, a convenience only).

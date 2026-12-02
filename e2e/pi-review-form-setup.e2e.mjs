@@ -80,10 +80,10 @@ async function open(gh, email, { comments = {} } = {}) {
 }
 // PIR-29: Admin → Feature & PI setup → PI Review form, from the menu.
 async function openSetup(page) {
-  await navigate(page, 'Feature & PI setup')
-  assert.equal(await text(page.locator('header.topbar h1')), 'Feature & PI setup')
+  await navigate(page, 'PI Review setup')
+  assert.equal(await text(page.locator('header.topbar h1')), 'PI Review setup')
   // SET-26: a section of Feature & PI setup (the tab row only when the person sees more than this section).
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PI Review form' })
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review form' })
   if (await tab.count()) await tab.click()
   const panel = page.locator('article.pir-setup')
   await panel.waitFor()
@@ -178,9 +178,10 @@ test('TC-PIR-24: a People Manager has no PI Review Setup — not in the menu, Se
   const comment = buildReviewComment({ ...emptyReviewForm('PI 2026.5', setup), learnings: 'a', struggles: 'b', mode: 'Review Offline', extra: { 'f-6': 'Some sites' }, reviewedPi: 'PI 2026.4' }, setup)
   const { page, context, errors } = await open(gh, 'pia.patel@example.com', { comments: { 205: [{ id: 7, text: comment, createdBy: rita, createdDate: '2026-11-21T14:30:00Z' }] } })
   // PIR-29: without "PI Review: set up the review form" the page is hidden — not in the Admin menu, not found by Search settings.
-  await navigate(page, 'Feature & PI setup')
-  await page.locator('header.topbar h1', { hasText: 'Feature & PI setup' }).waitFor()
-  assert.equal(await page.getByRole('tab', { name: 'PI Review form' }).count(), 0, 'SET-27: no PI Review form section')
+  await navigate(page, 'Feature setup')
+  await page.locator('header.topbar h1', { hasText: 'Feature setup' }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: 'Review form' }).count(), 0, 'SET-27: no PI Review form section')
+  assert.equal(await page.locator('.sidebar nav button', { hasText: 'PI Review setup' }).count(), 0, 'SET-42: no PI Review setup page')
   assert.equal(await page.locator('article.pir-setup').count(), 0)
   await page.keyboard.press('Control+k')
   const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
@@ -215,8 +216,8 @@ test('TC-PIR-31: ⚙ PI Review Setup in My PI Review and PI Review — the Tool 
   await shot(page, 'my-pi-review-gear-tool-owner')
   await button.click()
   await page.locator('article.pir-setup').waitFor()
-  assert.equal(await text(page.locator('header.topbar h1')), 'Feature & PI setup')
-  assert.equal(await page.getByRole('tab', { name: 'PI Review form' }).getAttribute('aria-selected'), 'true', 'the gear opens the PI Review form section')
+  assert.equal(await text(page.locator('header.topbar h1')), 'PI Review setup')
+  assert.equal(await page.getByRole('tab', { name: 'Review form' }).getAttribute('aria-selected'), 'true', 'the gear opens the tab Review form (SET-42)')
   assert.equal(await page.getByRole('button', { name: 'Edit form…' }).isDisabled(), false, 'the Tool Owner may edit')
   // PI Review: the same gear replaces Form setup.
   await navigate(page, 'PI Review')
@@ -247,9 +248,10 @@ test('TC-PIR-31: ⚙ PI Review Setup in My PI Review and PI Review — the Tool 
   await navigate(page, 'My PI Review')
   await page.getByRole('button', { name: 'Review Feature 207' }).waitFor()
   assert.equal(await gear(page).count(), 0, 'no gear for the Team Member')
-  await navigate(page, 'Feature & PI setup')
-  await page.locator('header.topbar h1', { hasText: 'Feature & PI setup' }).waitFor()
-  assert.equal(await page.getByRole('tab', { name: 'PI Review form' }).count(), 0, 'no PI Review form for the Team Member (SET-27)')
+  await navigate(page, 'Feature setup')
+  await page.locator('header.topbar h1', { hasText: 'Feature setup' }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: 'Review form' }).count(), 0, 'no PI Review form for the Team Member (SET-27)')
+  assert.equal(await page.locator('.sidebar nav button', { hasText: 'PI Review setup' }).count(), 0, 'no PI Review setup page for the Team Member (SET-42)')
   assert.equal(await page.locator('article.pir-setup').count(), 0)
   await shot(page, 'my-pi-review-no-gear-team-member')
   assert.deepEqual(member.errors, [])

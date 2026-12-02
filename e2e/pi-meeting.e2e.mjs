@@ -145,7 +145,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   const executive = ['Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features']
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
   // their reviewed Features; each Feature slide once, no Agenda.
-  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles'])
+  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Ken Ito', 'Rita Gomez'])
   const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')

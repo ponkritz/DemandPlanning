@@ -3,7 +3,19 @@ import { checkFormula, evaluateFormula, formulaFigures, maxFormulaLength, type F
 
 // CAP-41…43: calculation profiles. A profile says, for each bucket of hours, whether it counts as utilized, comes off
 // the capacity or is ignored; which hours the plan uses; and how the capacity is built. The default profile drives every
-// utilization figure in the app. Built-in profiles reproduce today's formula ("Current (v4)") and the Old Calculation.
+// utilization figure in the app. Built-in profiles reproduce today's formula ("v2 — Current", formerly "Current (v4)"), the Old Calculation ("v1") and v2 with standard deductions ("v3", CAP-74, CAP-75).
+
+// CAP-74 (product owner, 2 Dec 2026: "The standard deductions are not coming in time writing screen and it is not getting
+// calculated for Capacity… This would go in as v3 version of calculation"): the standard deductions per person per month
+// (Admin → Capacity & time → Capacity: Travel, Breaks, Meetings; CAP-67), pro-rated by the working days employed in the
+// month (a joiner on day 11 of 22 working days: half). A profile takes them off when it says so (minusStandardDeductions;
+// the built-in "v3"). 0 when none is set or the person is employed on no working day.
+export function standardDeductionsFor(settings: Pick<CapacitySettings, 'teamCapacityDeductions'>, employedDays: number, workingDays: number) {
+  const set = settings.teamCapacityDeductions
+  const monthly = set ? set.travel + set.breaks + set.meetings : 0
+  if (!(monthly > 0) || !(employedDays > 0) || !(workingDays > 0)) return 0
+  return Math.round(monthly * Math.min(1, employedDays / workingDays) * 100) / 100
+}
 
 export type BucketKey = 'work' | 'absence' | 'training' | 'npraOther' | 'common'
 export const bucketKeys: BucketKey[] = ['work', 'absence', 'training', 'npraOther', 'common']
@@ -54,6 +66,8 @@ export interface CalculationProfile {
   treatment: Record<BucketKey, Treatment>
   plannedSource: Record<BucketKey, PlannedSource>
   capacityBase: CapacityBase; fixedHours?: number; minusStandardHours: boolean
+  // CAP-74: the standard deductions (pro-rated) come off the capacity — the built-in v3.
+  minusStandardDeductions?: boolean
   excludedGroups: SharedTimeScope[]; statusFrom: 'actual' | 'planned'
   // CAP-52: the leave kinds in the profile's Absence (the others are ignored, not deducted) and what its NPRA Hours
   // include; undefined = all of them (the figures before v7.1.0).
@@ -79,25 +93,29 @@ export const emptyBucket = (): BucketHours => ({ estimate: 0, completed: 0, esti
 export const emptyCalcInputs = (): CalcInputs => ({ own: { work: emptyBucket(), absence: emptyBucket(), training: emptyBucket(), npraOther: emptyBucket(), common: emptyBucket() }, shared: {}, absenceByKind: {} })
 export function addHours(target: BucketHours, add: Partial<BucketHours>) { for (const key of Object.keys(add) as (keyof BucketHours)[]) target[key] += add[key] ?? 0 }
 
-export const currentProfileId = 'current-v4', oldProfileId = 'old-calculation'
+// CAP-75: the built-in profiles by version — v1 Old Calculation, v2 Current (the default; its id is kept from when it was
+// called "Current (v4)", so saved defaults and edits still find it), v3 Current with standard deductions.
+export const currentProfileId = 'current-v4', oldProfileId = 'old-calculation', deductionsProfileId = 'current-v3-deductions'
 const all = <T,>(value: T): Record<BucketKey, T> => ({ work: value, absence: value, training: value, npraOther: value, common: value })
 export function builtInProfiles(settings: Pick<CapacitySettings, 'oldCalcExcludedScopes'>): CalculationProfile[] {
   return [
-    { id: currentProfileId, name: 'Current (v4)', builtIn: true, treatment: { ...all<Treatment>('count'), absence: 'deduct' }, plannedSource: all<PlannedSource>('estimate'), capacityBase: 'workingDays', minusStandardHours: false, excludedGroups: [], statusFrom: 'actual' },
     // The Old Calculation tab's groups (CAP-37) apply to this profile too.
-    { id: oldProfileId, name: 'Old Calculation', builtIn: true, treatment: all<Treatment>('count'), plannedSource: { ...all<PlannedSource>('estimate'), absence: 'estimateElseCompleted' }, capacityBase: 'workingDays', minusStandardHours: true, excludedGroups: [...(settings.oldCalcExcludedScopes ?? [])], statusFrom: 'planned' },
+    { id: oldProfileId, name: 'v1 — Old Calculation', builtIn: true, treatment: all<Treatment>('count'), plannedSource: { ...all<PlannedSource>('estimate'), absence: 'estimateElseCompleted' }, capacityBase: 'workingDays', minusStandardHours: true, excludedGroups: [...(settings.oldCalcExcludedScopes ?? [])], statusFrom: 'planned' },
+    { id: currentProfileId, name: 'v2 — Current', builtIn: true, treatment: { ...all<Treatment>('count'), absence: 'deduct' }, plannedSource: all<PlannedSource>('estimate'), capacityBase: 'workingDays', minusStandardHours: false, excludedGroups: [], statusFrom: 'actual' },
+    { id: deductionsProfileId, name: 'v3 — Current with standard deductions', builtIn: true, treatment: { ...all<Treatment>('count'), absence: 'deduct' }, plannedSource: all<PlannedSource>('estimate'), capacityBase: 'workingDays', minusStandardHours: false, minusStandardDeductions: true, excludedGroups: [], statusFrom: 'actual' },
   ]
 }
 // CAP-53: a stored profile with a built-in id is the edited version of that built-in profile; it keeps the built-in's
 // place and id (so the default and the Old Calculation tab still find it) and is marked edited.
-const builtInIds = new Set([currentProfileId, oldProfileId])
+const builtInIds = new Set([currentProfileId, oldProfileId, deductionsProfileId])
 export const allProfiles = (settings: CapacitySettings): CalculationProfile[] => {
   const stored = settings.calculationProfiles ?? []
   return [...builtInProfiles(settings).map((profile) => { const edited = stored.find((entry) => entry.id === profile.id); return edited ? { ...edited, builtIn: true, edited: true } : profile }), ...stored.filter((entry) => !builtInIds.has(entry.id))]
 }
 export function defaultProfile(settings: CapacitySettings): CalculationProfile {
   const profiles = allProfiles(settings)
-  return profiles.find((profile) => profile.id === settings.defaultProfileId) ?? profiles[0]
+  // CAP-75: without a choice, v2 (Current) is the default.
+  return profiles.find((profile) => profile.id === settings.defaultProfileId) ?? profiles.find((profile) => profile.id === currentProfileId) ?? profiles[0]
 }
 
 // CAP-44: the settings a page computes with when an Admin views it with another profile: that profile as the
@@ -134,7 +152,7 @@ export function normalizeCalculationProfiles(value: unknown): CalculationProfile
     if (capacityBase === 'fixed' && !(Number.isFinite(fixed) && fixed > 0 && fixed <= 744)) return []
     const groups = Array.isArray(entry.excludedGroups) ? entry.excludedGroups : []
     seen.add(id)
-    return [{ id, name: text(entry.name, 80) || 'Profile', treatment, plannedSource, capacityBase, ...(capacityBase === 'fixed' ? { fixedHours: fixed } : {}), minusStandardHours: entry.minusStandardHours === true, excludedGroups: sharedTimeScopes.filter((scope) => groups.includes(scope)), statusFrom: pick(entry.statusFrom, ['actual', 'planned'] as const, 'actual') , ...kindsAndParts(entry), ...formulaOf(entry.formula) }]
+    return [{ id, name: text(entry.name, 80) || 'Profile', treatment, plannedSource, capacityBase, ...(capacityBase === 'fixed' ? { fixedHours: fixed } : {}), minusStandardHours: entry.minusStandardHours === true, ...(entry.minusStandardDeductions === true ? { minusStandardDeductions: true } : {}), excludedGroups: sharedTimeScopes.filter((scope) => groups.includes(scope)), statusFrom: pick(entry.statusFrom, ['actual', 'planned'] as const, 'actual') , ...kindsAndParts(entry), ...formulaOf(entry.formula) }]
   })
 }
 
@@ -165,24 +183,28 @@ export function applyProfile(person: Pick<PersonLoad, 'funded' | 'employedDays'>
       if (hours.tasks > 0 || hours.estimate > 0 || hours.completed > 0) booked = true
     }
   }
-  const available = Math.max(0, base - (profile.minusStandardHours ? standardHoursTotal(settings.standardHours) : 0) - deducted)
+  // CAP-74: the standard deductions (pro-rated) come off the capacity when the profile says so (v3); a typed formula reads
+  // them as [Standard deductions] in any profile.
+  const prorated = standardDeductionsFor(settings, person.employedDays, workingDays)
+  const standardDeductions = profile.minusStandardDeductions ? prorated : 0
+  const available = Math.max(0, base - (profile.minusStandardHours ? standardHoursTotal(settings.standardHours) : 0) - deducted - standardDeductions)
   // CAP-55: with a typed formula, the figures go into it — recorded hours for Utilization, the planned source for
   // Planned utilization (Absence as deducted from capacity in both); blank when none of its hour figures is booked.
-  const formulaFigures = profile.formula ? figuresOf(parts, profile, base, person.employedDays, settings) : undefined
+  const formulaFigures = profile.formula ? figuresOf(parts, profile, base, person.employedDays, settings, prorated) : undefined
   const typed = profile.formula && formulaFigures ? typedUtilization(profile.formula, formulaFigures) : null
   const utilization = typed ? typed.actual : booked ? percent(utilized, available) : null, plannedUtilization = typed ? typed.planned : booked ? percent(utilizedPlanned, available) : null
   const status: LoadStatus = loadStatus(profile.statusFrom === 'planned' ? plannedUtilization : utilization, settings)
   // The profile's Absence and NPRA Hours figures (CAP-52).
   const figures = { ...(person.absenceByKind ? { absence: round(kinds.reduce((sum, kind) => sum + (person.absenceByKind![kind] ?? 0), 0)) } : {}), ...(person.training != null && person.npraOther != null ? { npra: round((npraPartsOf(profile).includes('training') ? person.training : 0) + (npraPartsOf(profile).includes('npra') ? person.npraOther : 0)) } : {}) }
-  return { ...figures, ...(formulaFigures ? { formulaFigures } : {}), available, utilized, utilizedPlanned, utilization, plannedUtilization, status, npraDeducted: (profile.treatment.training === 'deduct' ? parts.training.deducted : 0) + (profile.treatment.npraOther === 'deduct' ? parts.npraOther.deducted : 0) }
+  return { ...figures, ...(formulaFigures ? { formulaFigures } : {}), standardDeductions, available, utilized, utilizedPlanned, utilization, plannedUtilization, status, npraDeducted: (profile.treatment.training === 'deduct' ? parts.training.deducted : 0) + (profile.treatment.npraOther === 'deduct' ? parts.npraOther.deducted : 0) }
 }
 
 // CAP-55: the figures a typed formula reads, recorded and planned, for one person (or summed for a group).
 export type FigureValues = Record<FormulaFigure, number>
 export interface FormulaFigureSet { actual: FigureValues; planned: FigureValues }
 const hourFigures: [FormulaFigure, BucketKey][] = [['Project work', 'work'], ['Absence', 'absence'], ['Training', 'training'], ['Other NPRA', 'npraOther'], ['Common activities', 'common']]
-function figuresOf(parts: Record<BucketKey, BucketHours>, profile: CalculationProfile, base: number, employedDays: number, settings: CapacitySettings): FormulaFigureSet & { booked: FormulaFigure[] } {
-  const fixed = { 'Funded Hours': base, 'Standard Hours': standardHoursTotal(settings.standardHours), 'Working days': employedDays, 'Hours per day': settings.hoursPerDay }
+function figuresOf(parts: Record<BucketKey, BucketHours>, profile: CalculationProfile, base: number, employedDays: number, settings: CapacitySettings, standardDeductions = 0): FormulaFigureSet & { booked: FormulaFigure[] } {
+  const fixed = { 'Funded Hours': base, 'Standard Hours': standardHoursTotal(settings.standardHours), 'Standard deductions': standardDeductions, 'Working days': employedDays, 'Hours per day': settings.hoursPerDay }
   const actual = { ...fixed } as FigureValues, planned = { ...fixed } as FigureValues, booked: FormulaFigure[] = []
   for (const [figure, key] of hourFigures) {
     const hours = parts[key]
@@ -221,7 +243,7 @@ export function formulaParts(profile: CalculationProfile, settings: CapacitySett
   const terms = termsOf(settings, profile.id)
   const name = (key: BucketKey) => key === 'work' ? terms.work : key === 'absence' ? terms.absence : bucketLabel[key]
   const top = bucketKeys.filter((key) => profile.treatment[key] === 'count').map(name)
-  const bottom = [...bucketKeys.filter((key) => profile.treatment[key] === 'deduct').map(name), ...(profile.minusStandardHours ? ['Standard Hours'] : [])]
+  const bottom = [...bucketKeys.filter((key) => profile.treatment[key] === 'deduct').map(name), ...(profile.minusStandardHours ? ['Standard Hours'] : []), ...(profile.minusStandardDeductions ? ['Standard deductions'] : [])]
   return { utilization: terms.utilization, top, base: terms.funded, bottom }
 }
 export function formulaSentence(profile: CalculationProfile, settings: CapacitySettings) {
@@ -236,7 +258,7 @@ export function profileFormula(profile: CalculationProfile, settings: CapacitySe
   const name = (key: BucketKey) => key === 'work' ? terms.work : key === 'absence' ? terms.absence : bucketLabel[key]
   const labels = (treatment: Treatment) => bucketKeys.filter((key) => profile.treatment[key] === treatment).map(name)
   const base = profile.capacityBase === 'fixed' ? `${terms.funded} (${profile.fixedHours ?? 0}h a month, pro rata to the days employed)` : `${terms.funded} (working days employed × Funded hours per day, ${settings.hoursPerDay}h)`
-  const available = [base, ...(profile.minusStandardHours ? [`Standard Hours (${standardHoursTotal(settings.standardHours)}h)`] : []), ...labels('deduct').map((label) => /hours$/i.test(label) ? label : `${label} hours`)].join(' − ')
+  const available = [base, ...(profile.minusStandardHours ? [`Standard Hours (${standardHoursTotal(settings.standardHours)}h)`] : []), ...(profile.minusStandardDeductions ? [`Standard deductions (${standardDeductionsFor(settings, 1, 1)}h a month, pro rata to the days employed)`] : []), ...labels('deduct').map((label) => /hours$/i.test(label) ? label : `${label} hours`)].join(' − ')
   const sources = bucketKeys.filter((key) => profile.treatment[key] === 'count' && profile.plannedSource[key] !== 'estimate').map((key) => `${name(key)}: ${plannedSourceLabel[profile.plannedSource[key]]}`)
   const ignored = labels('ignore'), groups = profile.excludedGroups.map(sharedTimeScopeLabel)
   const kinds = absenceKindsOf(profile), parts = npraPartsOf(profile)

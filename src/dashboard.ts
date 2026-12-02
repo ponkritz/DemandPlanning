@@ -15,7 +15,7 @@ export type MonthStatus = 'elapsed' | 'partial' | 'future'
 export interface DashboardFilter { regions: Region[]; roles: ResourceRole[]; people: string[]; streams: string[] }
 export const noFilter: DashboardFilter = { regions: [], roles: [], people: [], streams: [] }
 export interface StreamHours { key: string; title: string; plan: number; actual: number }
-export interface PersonMonth { month: string; status: MonthStatus; person: string; region?: Region; role?: ResourceRole; plan: number; actual: number; capacity: number; absence: number; holiday: number; reserved: number; tasks: number; contractual: number; work: number; training: number; npraOther: number; activities: number; planLines: number; blankActuals: number; streams: StreamHours[] }
+export interface PersonMonth { month: string; status: MonthStatus; person: string; region?: Region; role?: ResourceRole; plan: number; actual: number; capacity: number; absence: number; holiday: number; reserved: number; tasks: number; contractual: number; work: number; training: number; npraOther: number; activities: number; planLines: number; blankActuals: number; streams: StreamHours[]; deductions?: number }
 export interface Totals { plan: number; actual: number; capacity: number; absence: number; people: number; planUtil: number | null; actualUtil: number | null; gap: number; ratio: number | null }
 
 const ratio = (part: number, whole: number) => whole > 0 ? Math.round(part / whole * 1000) / 10 : null
@@ -117,6 +117,8 @@ export function personMonths(source: AzureWorkItem[], months: string[], today: s
         month, status: monthStatus(month, today), person: person.name, region: profile?.region, role: profile?.role,
         plan: round(person.utilizedPlanned), actual: round(person.utilized), capacity: round(person.available), absence: round(person.absence), holiday: round(person.absenceByKind['Public holiday'] ?? 0), reserved: round(person.reserved), tasks: person.tasks + person.npraTasks,
         // CAP-39: the CAP-38 split, for Workload by person.
+        // CAP-74: the standard deductions taken off (named in the Capacity hint).
+        ...(person.standardDeductions ? { deductions: round(person.standardDeductions) } : {}),
         contractual: round(person.funded), work: round(person.work), training: round(person.training), npraOther: round(person.npraOther), activities: round(person.reservedActual),
         planLines: lines.get(person.name)?.planLines ?? 0, blankActuals: lines.get(person.name)?.blankActuals ?? 0,
         streams: person.streams.map((stream) => ({ key: stream.key, title: stream.title, plan: round(stream.planned), actual: round(stream.work) })),
@@ -132,11 +134,12 @@ export function personMonths(source: AzureWorkItem[], months: string[], today: s
 export function capacityParts(rows: PersonMonth[]) {
   const sum = (pick: (row: PersonMonth) => number) => round(rows.reduce((total, row) => total + pick(row), 0))
   const contractual = sum((row) => row.contractual), holiday = sum((row) => Math.min(row.holiday ?? 0, row.absence)), leave = sum((row) => row.absence - Math.min(row.holiday ?? 0, row.absence)), capacity = sum((row) => row.capacity)
-  const other = Math.max(0, round(contractual - leave - holiday - capacity))
-  return { contractual, leave, holiday, other, capacity }
+  const deductions = sum((row) => row.deductions ?? 0)
+  const other = Math.max(0, round(contractual - leave - holiday - deductions - capacity))
+  return { contractual, leave, holiday, deductions, other, capacity }
 }
 export function capacityText(parts: ReturnType<typeof capacityParts>, hours: (value: number) => string = String) {
-  return [`${hours(parts.contractual)}h contractual`, ...(parts.leave ? [`${hours(parts.leave)}h leave`] : []), ...(parts.holiday ? [`${hours(parts.holiday)}h holiday`] : []), ...(parts.other ? [`${hours(parts.other)}h other deductions`] : [])].join(' − ')
+  return [`${hours(parts.contractual)}h contractual`, ...(parts.leave ? [`${hours(parts.leave)}h leave`] : []), ...(parts.holiday ? [`${hours(parts.holiday)}h holiday`] : []), ...(parts.deductions ? [`${hours(parts.deductions)}h standard deductions`] : []), ...(parts.other ? [`${hours(parts.other)}h other deductions`] : [])].join(' − ')
 }
 export const absenceRuleText = 'leave and holidays: actual if recorded, else planned'
 
