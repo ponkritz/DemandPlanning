@@ -2101,6 +2101,11 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-ACT-24 User Story ID and Task ID on Time Writing, hidden with Columns** — Req ACT-29, ACT-02 — L1 `my-work.test.mjs` ("TC-ACT-24: a Time Writing row shows the Task ID and its parent User Story ID, the Feature shown is the one above that story (ACT-29)": a story moved under another Feature shows that Feature, not the one in the Task's title; a Task directly under a Feature has no User Story; a suggestion has neither); E2E `shell.e2e.mjs` ("TC-ACT-02: Time Writing shows the person's KPI cards, month tasks, hours and deadline": columns Epic, Activity, User Story ID, Task ID, Planned (h), Actual (h); the IDs are links; User Story ID hidden with Columns and shown again); browser check with the Time Writing connection: each month Task's User Story ID and Task ID open the items in Azure DevOps, the Feature in Activity is the parent of that User Story there; hide Task ID with Columns, reload — it stays hidden; Export → CSV has the User Story ID and Task ID columns of the columns shown.
 
+**TC-ACT-25 A leave or training row names its type** — Req ACT-30 — L1 `my-work.test.mjs` ("TC-ACT-25: a leave or training row of Time Writing names its type — PTO, Sick Leave, Unplanned Leave or Training — and shows a non-standard story title (ACT-30)") ; E2E `leave-capacity.e2e.mjs` ("TC-ACT-25: two leave rows under one Feature show PTO and Sick Leave, a named training shows its title"); browser check with the Time Writing connection, as below.
+- Pre: a person with, under one leave Feature of the Team Holidays and Training Epic, a User Story "<Name> | PTO | Time Writing" and a User Story "<Name> | Sick Leave | Time Writing", each with this month's Task; a training User Story whose title is not the standard one (for example "GMP refresher course") with this month's Task; a leave month Task whose User Story title and own title name no type; a leave Feature of theirs without this month's Task (a suggestion). Note the Capacity, Planned hours and Actual hours tiles.
+- Steps: 1. Open **My Work → Time Writing** for that person and read the pill of each leave and training row in **Your activities**. 2. Read the small line under each of those rows. 3. Read the pills in the **Leave and training** suggestions. 4. Compare the tiles and the rows' Planned (h) / Actual (h) with the values noted.
+- Expected: the two rows of the one Feature show the pills **PTO** and **Sick Leave** (no longer the same text); a story or Task naming unplanned leave shows **Unplanned Leave**; the training row shows **Training**; the type is read from the User Story title, else from the Task's own title, and the User Story wins when both name one; the pill reads **Leave** only on the row where neither title says which. The small line under the training row shows "GMP refresher course" before "Added"; rows whose story title is "<Name> | <Type> | Time Writing" or "<Name> | Time Writing" — also written with - or _ as the separator — show no title there. The Leave and training suggestions show the type in their pill too. Leave pills keep one colour, Training the other. Capacity, Planned hours, Actual hours and every row's hours are unchanged, and no item in Azure DevOps is changed.
+
 **TC-ACT-05 Suggestions by state, Add all** — Req ACT-09, ACT-10 — E2E `shell.e2e.mjs` ("TC-ACT-05: suggestions filter by Active / New / Both and Add all moves them into Your activities"); browser check with the Time Writing connection: with a New and an Active Feature of yours without a task, Active / New / Both narrow the suggestions; Add all puts the shown ones in Your activities and Save creates their tasks; the Features keep their state (ATM-28: a New Feature becomes Active only through an Active User Story).
 
 ### 6.26 Planning Overview
@@ -3738,6 +3743,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | ACT-27 | TC-ACT-21 |
 | ACT-28 | TC-ACT-23 |
 | ACT-29 | TC-ACT-24 |
+| ACT-30 | TC-ACT-25 |
 | OVW-01 | TC-OVW-01, TC-OVW-02, TC-OVW-03 |
 | OVW-02 | TC-OVW-02 |
 | OVW-03 | TC-OVW-01 |
@@ -4386,7 +4392,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-25 | TC-WSP-01…07 |
 | UC-26 | TC-MYD-01…05, TC-QV-31, TC-QV-47, TC-QV-48, TC-QV-32, TC-QV-33, TC-QV-34, TC-QV-35, TC-QV-36, TC-QV-37, TC-MYD-06, TC-UI-17, TC-MYD-07, TC-MYD-08, TC-MYD-09, TC-QV-49, TC-MYD-10, TC-MYD-11, TC-MYD-15, TC-MYD-16, TC-CON-102 |
 | UC-27 | TC-HIS-01…11, TC-PIR-158 |
-| UC-28 | TC-ACT-01…12, TC-ACT-24, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-ATM-21, TC-BKL-49 |
+| UC-28 | TC-ACT-01…12, TC-ACT-24, TC-ACT-25, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-ATM-21, TC-BKL-49 |
 | UC-29 | TC-OVW-01…03 |
 | UC-30 | TC-CVA-01…03 |
 | UC-31 | TC-KPT-01…03 |

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf } from '../src/myWork.ts'
+import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf, absenceRowLabel } from '../src/myWork.ts'
 import { guardAzureWrites, ensureMonthTask, updateAzureWorkItem, workItemUpdatePatch, addChildWorkItem, requestAzure, createUserStory } from '../src/azureDevOps.ts'
 // CON-101: the write guard starts closed (as before the app loads the roles); these tests check the requests, so allow them.
 guardAzureWrites(() => true)
@@ -660,4 +660,47 @@ test('TC-ACT-24: a Time Writing row shows the Task ID and its parent User Story 
   assert.deepEqual(ids(byId(14)), [14, undefined, undefined])
   // A suggestion not saved yet has no Task and no story.
   assert.deepEqual(monthTaskLinks(tree, undefined), {})
+})
+
+test('TC-ACT-25: a leave or training row of Time Writing names its type — PTO, Sick Leave, Unplanned Leave or Training — and shows a non-standard story title (ACT-30)', () => {
+  const story = (title, extra = {}) => item(50, 'User Story', title, { parentId: 10, ...ana, ...extra })
+  const task = (title, extra = {}) => item(51, 'Task', title, { parentId: 50, ...ana, ...extra })
+  // Each type, read from the User Story; the standard title "<Name> | <Type> | Time Writing" adds nothing to the small line.
+  for (const type of ['PTO', 'Sick Leave', 'Unplanned Leave', 'Training']) assert.deepEqual(absenceRowLabel(story(`Ana Costa | ${type} | Time Writing`), task('October 2026 | Ana Costa')), { label: type }, type)
+  // Two leave rows of one person no longer look the same.
+  assert.notEqual(absenceRowLabel(story('Ana Costa | PTO | Time Writing')).label, absenceRowLabel(story('Ana Costa | Sick Leave | Time Writing')).label)
+  // The User Story wins over the Task below it (a row not counted as training).
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Sick Leave | Time Writing'), task('October 2026 | Ana Costa | PTO')), { label: 'Sick Leave' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Sick Leave | Time Writing'), task('October 2026 | Ana Costa | PTO'), false), { label: 'Sick Leave' })
+  // A row counted as training (CAP-32) always reads Training, as its colour does: a Training-tagged Task under a PTO story.
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | PTO | Time Writing'), task('October 2026 | Ana Costa', { tags: 'Training' }), true), { label: 'Training' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Sick Leave | Time Writing'), task('October 2026 | Ana Costa | PTO'), true), { label: 'Training' })
+  assert.deepEqual(absenceRowLabel(story('Summer vacation'), undefined, true), { label: 'Training', detail: 'Summer vacation' }, 'the story title still shows')
+  // A story without a type ("<Name> | Time Writing"): the type comes from the month Task's own title, or its Training tag.
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Time Writing'), task('October 2026 | Ana Costa | PTO')), { label: 'PTO' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Time Writing'), task('October 2026 | Ana Costa | Unplanned Leave')), { label: 'Unplanned Leave' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Time Writing'), task('October 2026 | Ana Costa', { tags: 'Training' })), { label: 'Training' })
+  // No story at all (a Task directly under the Feature): the Task alone says which; nothing to show in the small line.
+  assert.deepEqual(absenceRowLabel(undefined, task('October 2026 | Ana Costa | Sick Leave')), { label: 'Sick Leave' })
+  // Neither title says which: "Leave" — or "Training" when the row is known to be training.
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Time Writing'), task('October 2026 | Ana Costa')), { label: 'Leave' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | Time Writing'), task('October 2026 | Ana Costa'), true), { label: 'Training' })
+  assert.deepEqual(absenceRowLabel(undefined), { label: 'Leave' })
+  assert.deepEqual(absenceRowLabel(undefined, undefined, true), { label: 'Training' })
+  // Standard titles with the separators |, - and _ (a pipe also without spaces), with or without the type, any letter case: no detail.
+  for (const [title, label] of [
+    ['Ana Costa | PTO | Time Writing', 'PTO'], ['Ana Costa - PTO - Time Writing', 'PTO'], ['Ana Costa _ PTO _ Time Writing', 'PTO'],
+    ['Ana Costa - Sick Leave - Time Writing', 'Sick Leave'], ['Ana Costa _ Unplanned Leave _ Time Writing', 'Unplanned Leave'], ['Ana Costa - Training - Time Writing', 'Training'],
+    ['Ana Costa | Time Writing', 'Leave'], ['Ana Costa - Time Writing', 'Leave'], ['Ana Costa _ Time Writing', 'Leave'],
+    ['Ana Costa| PTO |Time Writing', 'PTO'], ['Ana Costa|Sick Leave|Time Writing', 'Sick Leave'], ['Ana Costa|Time Writing', 'Leave'],
+    ['ana costa | sick leave | time writing', 'Sick Leave'], ['  Ana Costa | PTO | Time Writing  ', 'PTO'], ['Ana-Maria Costa | PTO | Time Writing', 'PTO'],
+  ]) assert.deepEqual(absenceRowLabel(story(title)), { label }, title)
+  // A title that says more is shown: a named training (by its title or its Training tag), a leave story with its own name.
+  assert.deepEqual(absenceRowLabel(story('GMP refresher training'), task('October 2026 | Ana Costa | GMP refresher')), { label: 'Training', detail: 'GMP refresher training' })
+  assert.deepEqual(absenceRowLabel(story('GMP refresher', { tags: 'Quality; Training' }), task('October 2026 | Ana Costa | GMP refresher'), true), { label: 'Training', detail: 'GMP refresher' })
+  assert.deepEqual(absenceRowLabel(story('  Summer vacation  ')), { label: 'PTO', detail: 'Summer vacation' }, 'trimmed')
+  assert.deepEqual(absenceRowLabel(story('Parental time'), task('October 2026 | Ana Costa')), { label: 'Leave', detail: 'Parental time' }, 'the title still shows when the type is unknown')
+  // A hyphen or underscore is a separator only after a space: a hyphenated name stays a name, "Ana Costa-Time Writing" is its own title.
+  assert.deepEqual(absenceRowLabel(story('Ana Costa-Time Writing')), { label: 'Leave', detail: 'Ana Costa-Time Writing' })
+  assert.deepEqual(absenceRowLabel(story('Ana Costa | PTO | Time Writing | second half')), { label: 'PTO', detail: 'Ana Costa | PTO | Time Writing | second half' }, 'more after "Time Writing" is not the standard title')
 })
