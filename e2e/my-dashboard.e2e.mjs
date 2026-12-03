@@ -83,8 +83,10 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   const { page, context, errors, writes } = await open('ana.costa@example.com', files, 'Tool Owner')
   const content = page.locator('.content')
   // MYD-14: the default My dashboard looks as before — its sections in their order, no block of my own.
-  assert.deepEqual(await sections(page), ['hours', 'work', 'streams', 'releasecounts', 'signed'])
-  assert.match(await text(content), /My hours.*Planned.*Recorded.*Utilization.*My open work.*Ready to close.*My streams and releases.*Release counts.*Signed by me/s)
+  assert.deepEqual(await sections(page), ['hours', 'work', 'streams'])
+  assert.match(await text(content), /My hours.*Planned.*Recorded.*Utilization.*My open work.*Ready to close.*My streams and releases/s)
+  // MYD-31: Release counts and Signed by me are no longer sections of My dashboard.
+  assert.equal(await content.getByRole('heading', { name: /^(Release counts|Signed by me) · / }).count(), 0)
   assert.equal(await content.locator('.dsh-block').count(), 0)
 
   // MYD-16: a bar of Azure DevOps work by state (not filtered by the period).
@@ -111,15 +113,15 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   // MYD-24: a narrative over the Azure DevOps work.
   await addBlock(page, { title: 'Work summary', type: 'Narrative (text)', source: 'Azure DevOps work', more: async (dialog) => { await dialog.getByLabel('Period filter on').selectOption({ value: '' }) } })
   await panel(page, 'Work summary').locator('p, li').first().waitFor()
-  assert.deepEqual(await sections(page), ['hours', 'work', 'streams', 'releasecounts', 'signed'], 'the sections stay; the blocks come after them')
+  assert.deepEqual(await sections(page), ['hours', 'work', 'streams'], 'the sections stay; the blocks come after them')
 
-  // MYD-14: move the bar above Signed by me and make it full width, in Customize.
+  // MYD-14: move the bar above My streams and releases and make it full width, in Customize.
   await content.getByRole('button', { name: 'Customize' }).click()
   await content.getByRole('button', { name: 'Move Work by state up' }).click()
   await content.getByLabel('Width of Work by state').selectOption('full')
   await content.getByRole('button', { name: 'Done' }).click()
   const order = async () => content.locator('.my-dash-grid > *').evaluateAll((list) => list.map((entry) => entry.getAttribute('data-section') ?? (entry.querySelector('h2')?.textContent ?? '').replace(/ⓘ.*$/s, '').trim()))
-  assert.deepEqual((await order()).slice(0, 6), ['hours', 'work', 'streams', 'releasecounts', 'Work by state', 'signed'])
+  assert.deepEqual((await order()).slice(0, 4), ['hours', 'work', 'Work by state', 'streams'])
   await panel(page, 'Work by state').and(page.locator('.chart-w-full')).waitFor()
   // A block's ⋯ menu moves it too.
   const menu = await menuOf(page, 'Utilization by month')
@@ -136,14 +138,14 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   await reloadWithSample(page)
   await navigate(page, 'My dashboard')
   await panel(page, 'Utilization by month').locator('svg').first().waitFor()
-  assert.deepEqual((await order()).slice(0, 6), ['hours', 'work', 'streams', 'releasecounts', 'Work by state', 'signed'], 'kept after a reload')
+  assert.deepEqual((await order()).slice(0, 4), ['hours', 'work', 'Work by state', 'streams'], 'kept after a reload')
   assert.equal(await tile(page, 'Releases this month').count(), 1)
   assert.deepEqual(quiet(errors), [])
 
   // Another person does not see them, even with Ana's file in Git: their own, default My dashboard.
   files['personal-views/ana.costa@example.com.json'] = kept
   const other = await open('ben.jones@example.com', files, 'Tool Owner')
-  assert.deepEqual(await sections(other.page), ['hours', 'work', 'streams', 'releasecounts', 'signed'])
+  assert.deepEqual(await sections(other.page), ['hours', 'work', 'streams'])
   assert.equal(await other.page.locator('.content .dsh-block').count(), 0, 'no block of Ana’s')
   assert.equal(await other.page.getByText('Releases this month').count(), 0)
   assert.deepEqual(quiet(other.errors), [])
@@ -162,7 +164,7 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   await content.getByRole('button', { name: 'Reset to the default My dashboard' }).click()
   await content.getByRole('button', { name: 'Done' }).click()
   await content.locator('.dsh-block').first().waitFor({ state: 'detached' })
-  assert.deepEqual(await sections(page), ['hours', 'work', 'streams', 'releasecounts', 'signed'])
+  assert.deepEqual(await sections(page), ['hours', 'work', 'streams'])
   assert.equal(await tile(page, 'Releases this month').count(), 0)
   assert.deepEqual(quiet(errors), [])
   await context.close()

@@ -32,7 +32,7 @@ import type { StartView } from '../homeTiles'
 import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
 import { formatDate, formatDateTime, formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
-import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, defaultTeamCapacityDeductions, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
+import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { GitStoragePanel, GitSyncBar } from '../components/GitStorage'
@@ -61,10 +61,15 @@ import type { PiSetupPart } from './PiReviewSetupPage'
 import { SectionTabs, type Section } from '../components/SectionTabs'
 import { MonthlyPackSetupPanel } from '../components/MonthlyPackSetupPanel'
 import type { MonthlyPackStore } from '../useMonthlyPack'
-import type { PageSetting } from '../pageSettings'
+import { settingsCatalogue, type CapacityPart, type SettingId } from '../pageSettings'
+import { applyCapacityPart, capacityParts, settingValueText } from '../settingSaves'
+import { CapacitySettingEditor } from '../components/CapacitySettingEditors'
 
-// SET-32: the sections of a page's ⚙ settings pop-up (the person may change each), its stream on a Release Details page.
-export interface PageSettingsOnly { sections: PageSetting[]; stream?: string; onOpenAdmin: (tab: AdminTab, section: string) => void }
+// SET-46, SET-47, SET-52: ONE setting's editor for a ⚙ pop-up of a page (the person may change it) — the same editor and
+// save as on the Admin page. stream: the stream of a Release Details page or of a row; countsMonth: the month whose
+// Release counts are edited (fixed with the stream); blocked: why nothing is saved here (View as); onCancel: Cancel of
+// an editor with its own Cancel / Save.
+export interface PageSettingsOnly { setting: SettingId; stream?: string; countsMonth?: string; blocked?: string; onCancel: () => void }
 
 const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
 
@@ -80,9 +85,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const storyHours = useStoryHoursStore()
   const [reason, setReason] = useState('Approved operational extension')
   const [capacityMessage, setCapacityMessage] = useState('')
-  const [capacityOpen, setCapacityOpen] = useState(false)
+  const [capacityEdit, setCapacityEdit] = useState<CapacityPart | null>(null)
   const capacity = capacityContext(store.state)
-  const deductions = capacity.teamCapacityDeductions ?? defaultTeamCapacityDeductions
   const lockNow = useNow(60000)
   const profiles = capacity.profiles ?? {}
   // Resources (CAP-29…CAP-31): Time Writing people with their figures, plus everyone else who can be given a region and role.
@@ -174,6 +178,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     return result.detail
   }
   function saveCapacityRoles(next: CapacityRoles, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), capacityRoles: next })
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity-roles', detail })
@@ -191,6 +196,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   // Month locks (MON-21…MON-24): the lock dates and early locks of the header month, and the default lock days, kept with
   // the capacity settings (planning data in Git); every lock is worked out from the current time.
   function setLocks(change: (settings: CapacitySettings) => CapacitySettings, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       const now = new Date().toISOString()
       draft.capacitySettings = normalizeCapacitySettings(change(normalizeCapacitySettings(draft.capacitySettings)))
@@ -209,8 +215,9 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
 
   // CAP-41/42: the custom calculation profiles and the default profile, shared in Git and audited.
   function saveProfiles(profiles: CalculationProfile[], defaultId: string, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
-      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), calculationProfiles: profiles, defaultProfileId: defaultId })
+      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), calculationProfiles: profiles, defaultProfileId: defaultId, defaultChosenWithV3: true })
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'calculation-profiles', detail: detail.slice(0, 2000) })
       return draft
     })
@@ -218,6 +225,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
 
   // CAP-52: the names of the figures per calculation profile, shared in Git and audited.
   function saveProfileTerms(terms: ProfileTerms, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), profileTerms: terms })
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'profile-terms', detail: detail.slice(0, 2000) })
@@ -227,6 +235,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
 
   // CAP-46: the bucket rules (words and tags), shared in Git and audited; undefined = the built-in ones.
   function saveBucketRules(rules: BucketRules | undefined, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), bucketRules: rules })
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'bucket-rules', detail: detail.slice(0, 2000) })
@@ -236,6 +245,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
 
   // CAP-47: the insight thresholds, shared in Git and audited; undefined = the built-in values.
   function saveInsightThresholds(thresholds: InsightThresholds | undefined, detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), insightThresholds: thresholds })
       draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'insight-thresholds', detail: detail.slice(0, 2000) })
@@ -243,24 +253,25 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     })
   }
 
-  function saveCapacity(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const teamCapacityDeductions = { travel: data.get('capacityTravel'), breaks: data.get('capacityBreaks'), meetings: data.get('capacityMeetings') }
-    const next = normalizeCapacitySettings({ teamCapacityDeductions, absenceEpicId: data.get('absenceEpicId'), hoursPerDay: data.get('hoursPerDay'), overloadedAt: data.get('overloadedAt'), availableBelow: data.get('availableBelow'), npraHoursPerMonth: data.get('npraHoursPerMonth') })
+  // SET-47: one save per capacity setting (Standard deductions, Funded hours per day, Team Holidays and Training Epic,
+  // Utilization bands, NPRA maximum) — used by this page's Edit… of each and by the ⚙ pop-ups of the pages. It writes
+  // only that setting's fields; everything else (the other four, holidays and activities, default Time tracking
+  // started, month locks, Standard Hours, Old Calculation groups, calculation profiles, locked figures) is kept (KB-41).
+  function saveCapacityPart(part: CapacityPart, input: Record<string, unknown>) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     const now = new Date().toISOString()
     store.update((draft) => {
-      // This form edits the numbers only: everything else (holidays and activities, default Time tracking started, period locks,
-      // Standard Hours, Old Calculation groups, calculation profiles, locked figures) is kept (KB-41).
-      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), absenceEpicId: next.absenceEpicId, hoursPerDay: next.hoursPerDay, overloadedAt: next.overloadedAt, availableBelow: next.availableBelow, npraHoursPerMonth: next.npraHoursPerMonth, teamCapacityDeductions: next.teamCapacityDeductions })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity', detail: `Absence Epic #${next.absenceEpicId}, ${next.hoursPerDay}h/day, overloaded ≥ ${next.overloadedAt}%, capacity < ${next.availableBelow}%, NPRA ${next.npraHoursPerMonth}h/month, Team Capacity deductions per person per month: travel ${teamCapacityDeductions.travel}h, breaks ${teamCapacityDeductions.breaks}h, meetings ${teamCapacityDeductions.meetings}h` })
+      const next = applyCapacityPart(draft.capacitySettings, part, input)
+      draft.capacitySettings = next.settings
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity', detail: next.detail })
       return draft
     })
-    setCapacityMessage('Capacity settings saved here. Save to Git (bar below) so everyone gets them.')
+    setCapacityMessage(`${settingsCatalogue[part].label} saved here. Save to Git (bar below) so everyone gets it.`)
   }
 
   // Holidays and common activities: saved with the capacity settings (shared app data), audited.
   function saveSharedTime(rules: SharedTimeRule[], detail: string) {
+    if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     const now = new Date().toISOString()
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), sharedTime: rules })
@@ -275,7 +286,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const tab = shownSettingsTab(requested, can)
   // ADM-01: the Overview's shared-setup checks.
   const ioccBulk = useBulkEpic('IOCC').epicId, dpBulk = useBulkEpic('DP').epicId, contentBulk = useBulkEpic('Content').epicId
-  const releaseEpic = (only?.stream === 'DP' ? dpBulk : only?.stream === 'IOCC' ? ioccBulk : only?.stream === 'Content' ? contentBulk : 0) || 0
+  const releaseEpic = (only?.setting !== 'releaseClass' ? 0 : only.stream === 'DP' ? dpBulk : only.stream === 'IOCC' ? ioccBulk : only.stream === 'Content' ? contentBulk : 0) || 0
   const facts = { policy: Boolean(access.policy), toolOwner: toolOwnerExists(access.policy), epicSetups: epicSetup.file?.epics.filter((entry) => entry.fields.length).length ?? 0, sharedFeatureSetups: featureSetup.shared?.epics.length ?? 0, bulkEpicsUnset: ([['DP', dpBulk], ['IOCC', ioccBulk], ['Content', contentBulk]] as const).filter(([, epicId]) => !epicId).map(([stream]) => stream), unsaved: git.dirty, gitConnected: git.connected, gitReadOnly: git.readOnly,
     ...setupGaps(featureSetup.shared, [{ stream: 'DP', epicId: dpBulk }, { stream: 'IOCC', epicId: ioccBulk }]) }
   // ADM-04: the Changes (formerly the page History), filtered by area and text.
@@ -295,13 +306,18 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   })
   const connection = (part: 'mapping' | 'counts' | 'bulk' | 'views' | 'sample' | 'mybulk', extra: Partial<Parameters<typeof AzureConnections>[0]> = {}) => <AzureConnections section={part} azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canEnterCounts={can('release.counts')} canManageStreams={access.canManageStreams} {...extra} />
   const gitBar = <div className="shared-time-panel"><GitSyncBar git={git} /></div>
-  // SET-32…SET-36: the panels of each Admin page by section — shown here, or in a page's ⚙ settings pop-up (`only`).
+  // SET-47: the editors of the settings that share an Admin section with others, each on its own for a ⚙ pop-up.
+  const bucketRulesPanel = <BucketRulesPanel settings={capacity} items={azure.items} month={month} canEdit={can('capacity.rules')} onSave={saveBucketRules} />
+  const sharedTimePanel = <SharedTimePanel settings={capacity} items={azure.items} month={month} onSave={saveSharedTime} />
+  const capacityRolesPanel = <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} onSave={saveCapacityRoles} />
+  const releaseClass = only?.setting === 'releaseClass' ? only.stream : undefined
+  // The panels of each Admin page by section — shown here; a page's ⚙ pop-up shows one setting's editor of them (`only`).
   const nodes = {
     connections: {
       // SET-29: Stream mapping, with the Epics to match Features in on each stream's row.
       // SET-34: in a Release Details page's settings, the row of its stream only and its Release counts.
       mapping: connection('mapping', only?.stream ? { stream: only.stream } : {}),
-      counts: connection('counts', only?.stream ? { stream: only.stream } : {}),
+      counts: connection('counts', only?.stream ? { stream: only.stream, countsMonth: only.countsMonth } : {}),
       bulk: connection('bulk'),
     } as Record<string, ReactNode>,
     storage: {
@@ -342,28 +358,20 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
           {holidays.length ? `Regional holidays in ${monthName(month)}: ${holidays.map((item) => `${item.region} ${formatHours(item.hours)}h → ${item.people} ${item.people === 1 ? 'person' : 'people'}`).join(' · ')}.` : `No regional holidays in ${monthName(month)}. Add a Feature such as "Public Holidays - India" under absence Epic #${capacity.absenceEpicId} with a "… - Time Writing" story and "<Month YYYY> | <Holiday>" Tasks.`}
           {unmapped.length > 0 && ` No region yet for ${unmapped.join(', ')}; regional holidays are not applied to them.`}
         </Notice>}
-        <SettingsSummary rows={[['Team Holidays and Training Epic', `#${capacity.absenceEpicId}`], ['Funded hours per day', `${capacity.hoursPerDay}h`], ['Overloaded above', `${capacity.overloadedAt}%`], ['Has capacity below', `${capacity.availableBelow}%`], ['NPRA maximum', `${capacity.npraHoursPerMonth}h per person per month`], ['Standard deductions per person per month (taken off by the v3 profile, pro-rated)', `Travel ${formatHours(deductions.travel)} h · Breaks ${formatHours(deductions.breaks)} h · Meetings ${formatHours(deductions.meetings)} h`]]} />
-        <div className="button-row"><button type="button" className="ghost" onClick={() => setCapacityOpen(true)}>Edit capacity settings…</button></div>
-        {capacityOpen && <Modal title="Capacity and absence" eyebrow="SETTINGS · CAPACITY" form onClose={() => setCapacityOpen(false)}><form onSubmit={(event) => { saveCapacity(event); setCapacityOpen(false) }}>
-          <div className="form-row"><label>Team Holidays and Training Epic ID<input name="absenceEpicId" type="number" min="1" step="1" required defaultValue={capacity.absenceEpicId} /><small>Leave under this Epic counts as absence (Feature and Task titles decide PTO, Sick Leave or Unplanned Leave); a Task, Story or Feature titled with "Training" counts as NPRA instead.</small></label><label>Funded hours per day<input name="hoursPerDay" type="number" min="0.25" step="0.25" required defaultValue={capacity.hoursPerDay} /></label></div>
-          <div className="form-row"><label>Overloaded above (%)<input name="overloadedAt" type="number" min="1" step="1" required defaultValue={capacity.overloadedAt} /></label><label>Has capacity below (%)<input name="availableBelow" type="number" min="0" step="1" required defaultValue={capacity.availableBelow} /></label></div>
-          <div className="form-row"><label>NPRA maximum per person per month (h)<input name="npraHoursPerMonth" type="number" min="0" step="0.5" required defaultValue={capacity.npraHoursPerMonth} /><small>Non-project related activities (internal meetings, trainings): Tasks tagged “NPRA”. Only the NPRA hours booked come off the available hours; they are tracked against this maximum and hours over it are flagged. 0 tracks without a maximum.</small></label></div>
-          <fieldset className="plain-fieldset"><legend>Standard deductions per person per month</legend><p className="muted">Taken off the capacity — on every page, Team Capacity included — when the default calculation profile takes them off (the built-in v3, Calculation profiles), pro-rated by the working days a person is employed in the month.</p>
-            <label>Travel (h)<input name="capacityTravel" type="number" min="0" step="0.01" required defaultValue={deductions.travel} /></label>
-            <label>Breaks (h)<input name="capacityBreaks" type="number" min="0" step="0.01" required defaultValue={deductions.breaks} /></label>
-            <label>Meetings (h)<input name="capacityMeetings" type="number" min="0" step="0.01" required defaultValue={deductions.meetings} /></label>
-          </fieldset>
-          <div className="modal-actions"><button type="button" className="ghost" onClick={() => setCapacityOpen(false)}>Cancel</button><button className="primary">Save capacity settings</button></div>
-        </form></Modal>}
+        {/* SET-47: one Edit… per setting — the editor the ⚙ pop-ups of the pages show too. */}
+        <SettingsSummary rows={capacityParts.map((part) => [part === 'deductions' ? 'Standard deductions per person per month (taken off by the v3 profile, pro-rated)' : settingsCatalogue[part].label, settingValueText(part, { settings: capacity, month }),
+          <button key={part} type="button" className="ghost summary-edit" aria-label={`Edit ${settingsCatalogue[part].label}…`} onClick={() => { setCapacityMessage(''); setCapacityEdit(part) }}>Edit…</button>])} />
+        {capacityEdit && <Modal title={settingsCatalogue[capacityEdit].label} eyebrow="SETTINGS · CAPACITY" form onClose={() => setCapacityEdit(null)}>
+          <CapacitySettingEditor part={capacityEdit} settings={capacity} onCancel={() => setCapacityEdit(null)} onSave={(input) => { saveCapacityPart(capacityEdit, input); setCapacityEdit(null) }} />
+        </Modal>}
         {capacityMessage && <Notice tone="success">{capacityMessage}</Notice>}
       </Panel>}
         {/* CAP-57: the Capacity roles (formerly People & roles → Capacity roles). */}
         {(can('capacity.settings') || can('people.capacityRoles')) && gitBar}
-        {can('people.capacityRoles') && <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} onSave={saveCapacityRoles} />}</>,
+        {can('people.capacityRoles') && capacityRolesPanel}</>,
       profiles: <>{gitBar}<CalculationProfilesPanel settings={capacity} canEdit={can('capacity.settings')} onSave={saveProfiles} onSaveTerms={saveProfileTerms} /></>,
       // Hour classification: the Bucket rules (CAP-46) and the Holidays and common activities.
-      classification: <>{gitBar}{can('capacity.rules') && <BucketRulesPanel settings={capacity} items={azure.items} month={month} canEdit={can('capacity.rules')} onSave={saveBucketRules} />}
-        {can('capacity.time') && <SharedTimePanel settings={capacity} items={azure.items} month={month} onSave={saveSharedTime} />}</>,
+      classification: <>{gitBar}{can('capacity.rules') && bucketRulesPanel}{can('capacity.time') && sharedTimePanel}</>,
       // Thresholds: the Insight thresholds (CAP-47); the Overloaded / Has capacity bands stay with the capacity settings.
       thresholds: <>{gitBar}<InsightThresholdsPanel settings={capacity} canEdit={can('capacity.rules')} onSave={saveInsightThresholds} /></>,
       // Month locks (formerly Period control, MON-21…MON-24).
@@ -411,8 +419,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     epics: {
       // SET-34: in a Release Details page's settings, the Release Classification of its stream — Setup per Epic opened on
       // the stream's bulk creation Epic (its Release Classification field and the rules, DPF-10, are under Fields & title).
-      setup: <>{only?.stream && <Notice tone="info" className="page-settings-class">{releaseEpic ? <>The Release Classification of {only.stream} is the List field <strong>Release Classification</strong> of its bulk creation Epic #{releaseEpic} — its values and the rules that detect them from the release number are under <strong>Fields &amp; title</strong>.</> : <>No {only.stream} bulk creation Epic is mapped yet (Admin → Streams → Bulk creation): the Release Classification is set on that Epic. All Epics is shown.</>}</Notice>}
-        <EpicFeatureEditor key={only?.stream ? `class:${releaseEpic}` : 'setup'} initialEpicId={only?.stream ? releaseEpic : 0} setup={featureSetup} epicSetup={epicSetup} git={git} items={azure.items} dateColumns={dpQueryDateColumns(store.state, azure.connectionProfiles).options} /></>,
+      setup: <>{releaseClass && <Notice tone="info" className="page-settings-class">{releaseEpic ? <>The Release Classification of {releaseClass} is the List field <strong>Release Classification</strong> of its bulk creation Epic #{releaseEpic} — its values and the rules that detect them from the release number are under <strong>Fields &amp; title</strong>.</> : <>No {releaseClass} bulk creation Epic is mapped yet (Admin → Streams → Bulk creation): the Release Classification is set on that Epic. All Epics is shown.</>}</Notice>}
+        <EpicFeatureEditor key={releaseClass ? `class:${releaseEpic}` : 'setup'} initialEpicId={releaseClass ? releaseEpic : 0} setup={featureSetup} epicSetup={epicSetup} git={git} items={azure.items} dateColumns={dpQueryDateColumns(store.state, azure.connectionProfiles).options} /></>,
       // LST-03…LST-07: Lists — the Value lists and, below them, the team lists from Azure DevOps (two files in Git) —
       // both usable as built-in lists of the On-Demand columns (LST-08).
       lists: <><EpicSetupPanel section="lists" setup={epicSetup} git={git} items={azure.items} canEdit={can('setup.epic')} canEditLists={can('setup.values')} />{sharedLists && <SharedListsPanel env={sharedLists} />}</>,
@@ -431,10 +439,22 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       template: piReview?.('template'),
     } as Record<string, ReactNode>,
   }
-  // SET-32…SET-35: a page's ⚙ settings pop-up — only the sections asked (those the person may change), as tabs, each with
-  // Open in Admin →; the same panels, saves and Git bar as on the Admin pages.
-  if (only) return <SectionTabs page="home" remember={false} label="Settings" sections={only.sections.map((entry) => ({ key: `${entry.tab}:${entry.section}`, label: entry.label, scope: entry.scope,
-    node: <><p className="page-settings-admin"><button type="button" className="text-button" onClick={() => only.onOpenAdmin(entry.tab, entry.section)}>Open in Admin →</button></p>{entry.tab === 'home' ? null : nodes[entry.tab][entry.section]}</> }))} />
+  // SET-46, SET-47, SET-52: a ⚙ pop-up of a page — ONE setting's editor: the same panel, save and Git bar as on the
+  // Admin pages (a capacity setting: its own small form; Insight thresholds: the insights of the setting only).
+  // SET-53: in View as (only.blocked) every editor is read only — all its controls are disabled (the pop-up's notice
+  // says why, above the editor) and the saves above write nothing. The capacity form disables its own fields and Save
+  // with the reason next to the button and keeps its Cancel (CapacitySettingEditor blocked), so it is not wrapped.
+  if (only) {
+    const setting = settingsCatalogue[only.setting]
+    const part = capacityParts.find((entry) => entry === only.setting)
+    const readOnly = (node: ReactNode) => <fieldset disabled={Boolean(only.blocked)} className="plain-fieldset">{node}</fieldset>
+    if (part) return <>{readOnly(gitBar)}<CapacitySettingEditor part={part} settings={capacity} stay blocked={only.blocked} onCancel={only.onCancel} onSave={(input) => saveCapacityPart(part, input)} /></>
+    if (setting.groups) return readOnly(<>{gitBar}<InsightThresholdsPanel settings={capacity} canEdit={can('capacity.rules')} onSave={saveInsightThresholds} groups={setting.groups} /></>)
+    if (only.setting === 'bucketRules') return readOnly(<>{gitBar}{bucketRulesPanel}</>)
+    if (only.setting === 'sharedTime') return readOnly(<>{gitBar}{sharedTimePanel}</>)
+    if (only.setting === 'capacityRoles') return readOnly(<>{gitBar}{capacityRolesPanel}</>)
+    return readOnly(setting.tab === 'home' ? null : nodes[setting.tab as 'capacity'][setting.section])
+  }
   // SET-42: PI Review setup says in one sentence what its tabs hold (formerly the intro of the section PI Review form).
   return <Page intro={tab === 'pireview' ? 'When PI Review starts, the fields of the PI review form and the headings each writes in the Feature’s Discussion, the PI Review Meeting presentation, its groups and its PowerPoint template — shared with everyone through Git.' : undefined}>
     {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={(page, section) => page === 'connections' && section === 'bulk' && !can('streams.options') ? onOpenTab('my', 'bulk') : onOpenTab(page, section)} onSearch={onSearch} />}

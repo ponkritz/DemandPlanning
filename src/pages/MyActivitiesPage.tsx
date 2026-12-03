@@ -25,7 +25,7 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
 import { useNow } from '../useNow'
 import type { PageProps } from './types'
-import { usePageSettingsGear } from '../usePageSettingsGear'
+import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { useTimeWritingTitleCheck } from '../useTimeWritingTitleCheck'
 
 // Time Writing (ACT-02…ACT-07): one page for a person's month — this month's activities with their planned and actual
@@ -55,6 +55,8 @@ const adhocTask = (task: AzureWorkItem) => task.tags.split(';').some((tag) => ta
 export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup, onOpen }: { azure: AzureWorkspace; store: PageProps['store']; my: MyWork; month: string; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; onOpen: (page: 'mywork' | 'bulk') => void }) {
   // SET-32: ⚙ Settings for this page (page actions, last), for the people who may change one of its settings.
   const settingsGear = usePageSettingsGear()
+  // SET-46: the item ⚙ of a tile / panel whose figure a shared setting drives (null without the right, SET-53).
+  const gear = useSettingGear()
   const now = useNow(60000)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
   const [hours, setHours] = useState<Record<string, Hours>>({})
@@ -231,6 +233,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
           const result = candidate.story ? await ensureStoryMonthTask(config, pat, candidate.story.id, assignee, label, undefined, planLocked, hours)
             : candidate.leave && candidate.kind ? await ensureAbsenceStoryMonthTask(config, pat, candidate.feature.id, candidate.kind, candidate.storyTitle, absenceStoryType, assignee, label, undefined, planLocked)
             : await ensureMonthTask(config, pat, candidate.feature.id, assignee, label, undefined, planLocked, hours)
+          // BKL-60: said once when a new item went to the project root (no current Sprint found).
+          if (result.iterationNote && !notes.includes(result.iterationNote)) notes.push(result.iterationNote)
           const effort = effortOf(edits[row.key] ?? {})
           if (effort.plan != null || effort.actual != null) {
             const updated = await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual)
@@ -376,7 +380,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
         if (effort.plan != null || effort.actual != null) await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual)
         setNewHours({}); setFeatureId('')
         await azure.refresh()
-        const text = result.status === 'exists' ? `${feature.title} already had its ${label} task; its hours were updated.` : `${feature.title} added for ${label}.`
+        const text = result.status === 'exists' ? `${feature.title} already had its ${label} task; its hours were updated.` : `${feature.title} added for ${label}.${result.iterationNote ? ` ${result.iterationNote}` : ''}`
         setMessage({ tone: 'success', text })
         return { text }
       } catch (failure) {
@@ -417,14 +421,14 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
     { id: 'actual', label: 'Actual (h)', align: 'right', value: (row) => hoursOf(row, 'actual'), render: (row) => hourInput(row, 'actual', row.task ? actualLocked || closedTask(row) : actualLocked || !isTicked(row)) },
   ]
 
-  return <Page className="activities-page" actions={!my.known ? settingsGear ?? undefined : undefined}>
+  return <Page className="activities-page" actions={settingsGear ?? undefined}>
     {!self && my.known && <div className="act-message act-info" role="status">Showing {my.me.name}'s activities. {assignee ? `What you save here is written for ${my.me.name} (assigned to them).` : 'Saving is not available for another person here.'} Choose “Me” to go back.</div>}
     {message && <div className={`act-message act-${message.tone}`} role="status">{message.text}<button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setMessage(null)}>×</button></div>}
     {!my.known ? <EmptyState title="Who are you in Azure DevOps?" detail="Set your work email in Admin → Streams, or choose your name with Person at the top right, to see your activities." /> : <>
     {/* One row of equal tiles (ACT-11, ACT-05): the hours, the tasks, the monthly update and the last day. */}
     <div className="act-top act-sticky">
     <Metrics>
-      <Metric label="Capacity" value={capacity == null ? '—' : `${formatHours(capacity)}h`} hint={capacity != null ? `${capacityText(capacityParts(ownRows), formatHours)} · ${absenceRuleText}` : capacityWhy ?? 'Your name is not known yet'} />
+      <Metric label="Capacity" setting={gear('capacity')} value={capacity == null ? '—' : `${formatHours(capacity)}h`} hint={capacity != null ? `${capacityText(capacityParts(ownRows), formatHours)} · ${absenceRuleText}` : capacityWhy ?? 'Your name is not known yet'} />
       <Metric label="Planned hours" value={<>{formatHours(kpi.plan.value)}{pctOf(kpi.plan.value, capacity)}</>} hint="Original Estimate without leave and holidays · % of capacity" />
       <Metric label="Actual hours" value={<>{formatHours(kpi.actual.value)}{pctOf(kpi.actual.value, capacity)}</>} hint="Completed Work without leave and holidays · % of capacity" />
       <Metric label="Features Working on" value={featuresWorkingOn(azure.items, kpi.monthlyTasks)} hint={`Features with your ${label} Time Writing Task`} />
@@ -436,8 +440,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
         </div>
       </article>
       <article className={`act-tile-deadline${daysLeft <= 3 ? ' act-urgent' : ''}`}>
-        {/* SET-36: the ⚙ of the Month locks sits with the last day it sets. */}
-        <span className="act-deadline-head">{planLocked ? 'Actuals' : 'Plan'}: last day{settingsGear}</span>
+        {/* SET-48: the ⚙ of the Month locks sits with the last day it sets. */}
+        <span className="act-deadline-head">{planLocked ? 'Actuals' : 'Plan'}: last day{gear('lastDay')}</span>
         <strong>{formatDate(deadline)}</strong>
         <small>{daysLeft > 1 ? `${daysLeft} days left` : daysLeft === 1 ? 'Last day tomorrow' : daysLeft === 0 ? 'Today is the last day' : 'Locked'}{!planLocked ? ` · actuals until ${formatDate(actualsDay)}` : ''}</small>
       </article>
@@ -474,7 +478,8 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
         </details>}
       </section>
       {holidays && <section className="act-card act-block act-holidays" aria-labelledby="act-holidays">
-        <h3 id="act-holidays">Holidays already added for you in {label}{holidays.region ? ` · ${holidays.region}` : ''}</h3>
+        {/* The card is named by the title's text only (the span), not by the name of the ⚙ that follows it (SET-46). */}
+        <h3><span id="act-holidays">Holidays already added for you in {label}{holidays.region ? ` · ${holidays.region}` : ''}</span>{gear('holidays')}</h3>
         <p className="act-sub"><strong>Do not add these as leave:</strong> they are added for everyone{holidays.region ? ` in ${holidays.region}` : ''} and already taken off your capacity.</p>
         {holidays.holidays.length ? <ul className="act-holiday-list" aria-label={`Holidays in ${label}`}>
           {holidays.holidays.map((entry) => { const why = holidayWhy(entry); return <li key={entry.id}><a href={entry.url} target="_blank" rel="noreferrer" title={`Open #${entry.id} in Azure DevOps`}>{entry.name}</a> <small className="muted">· {formatHours(entry.hours)} h · {entry.scope === 'everyone' ? 'everyone' : entry.scope}</small> <button type="button" className="text-button" aria-label={`Edit the hours of ${entry.name}`} disabled={Boolean(why) || saving} title={why || undefined} onClick={() => setHolidayEdit({ entry, text: String(entry.hours) })}>Edit hours…</button>{why && <small className="muted"> {why}</small>}</li> })}

@@ -105,7 +105,7 @@ test('ensureMonthTask creates story and task once, then reuses them; another per
   const { transport, calls } = fakeAzure(world)
   const first = await ensureMonthTask(config, 'pat', 2, 'Ana@x.com', 'October 2026', transport)
   assert.deepEqual([first.status, first.storyCreated, first.story.title, first.task.title, first.task.assignedToEmail, first.task.iterationPath], ['created', true, 'CP | Care Pathways | v3.1 - Time Writing', 'October 2026 | CP | Care Pathways | v3.1', 'ana@x.com', 'Quality'])
-  assert.equal(first.story.iterationPath, config.project, 'a new Time Writing story sits at the project root, not in the Feature’s PI')
+  assert.equal(first.story.iterationPath, config.project, 'no current Sprint served (BKL-60 fallback): the new Time Writing story sits at the project root, not in the Feature’s PI')
   const second = await ensureMonthTask(config, 'pat', 2, 'ana@x.com', 'October 2026', transport)
   assert.deepEqual([second.status, second.storyCreated, second.task.id], ['exists', false, first.task.id], 'running again creates nothing')
   assert.equal(calls.filter((call) => call.operation === 'create-child' && !call.validateOnly).length, 2)

@@ -109,7 +109,7 @@ export function splitDoD(text: string) {
 }
 export const joinDoD = (dod: string, rest: string) => [`Feature DoD: ${dod.trim()}`, rest.trim()].filter((part) => part && part !== 'Feature DoD: ').join('\n\n')
 
-// What the edit form locks for an item: the iteration of the Time Writing story and of a month Task (project root),
+// What the edit form locks for an item: the iteration of the Time Writing story and of a month Task (the Sprint it was created in, BKL-60; the project root for older ones),
 // the month in a month Task's title.
 export function editLocks(item: { workItemType: string; title: string }) {
   const monthTask = item.workItemType === 'Task' ? timeWritingMonth(item.title) : undefined

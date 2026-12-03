@@ -1,7 +1,7 @@
 import { finishedStates } from './workStates.ts'
 import { utcToday } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
-import { isTimeWritingStory, isTrainingWork, planMonthStory, timeWritingMonth, timeWritingStoryIds } from './azureInsights.ts'
+import { isTimeWritingItem, isTimeWritingStory, isTrainingWork, planMonthStory, timeWritingMonth, timeWritingStoryIds } from './azureInsights.ts'
 
 // "Me" is matched by Azure email (Assigned To unique name) when known, otherwise by display name.
 export interface Me { email?: string; name?: string }
@@ -193,9 +193,10 @@ export function isPastSprint(path: string, iterations: DatedIteration[], date = 
 // states: which of them to move — New, Active, or both (other pending states are left alone).
 export type MoveStates = 'new' | 'active' | 'both'
 export const matchesMoveStates = (state: string, states: MoveStates) => { const value = state.trim().toLowerCase(); return states === 'both' ? value === 'new' || value === 'active' : value === states }
-// Time Writing stories are not tied to a PI or Sprint, so they are never moved.
+// Time Writing items are operational (ATM-33): never listed or moved here — they get their Sprint when created (BKL-60)
+// or with Move Time Writing items to the current Sprint (BKL-61).
 export function moveCandidates(items: AzureWorkItem[], me: Me, target: string, iterations: DatedIteration[], absenceEpicId?: number, date = new Date(), states: MoveStates = 'both') {
-  return myPendingWork(items, me, absenceEpicId).filter(({ item }) => item.workItemType === 'User Story' && !isTimeWritingStory(item) && matchesMoveStates(item.state, states) && item.iterationPath.trim().toLowerCase() !== target.trim().toLowerCase() && isPastSprint(item.iterationPath, iterations, date))
+  return myPendingWork(items, me, absenceEpicId).filter(({ item }) => item.workItemType === 'User Story' && !isTimeWritingItem(item) && matchesMoveStates(item.state, states) && item.iterationPath.trim().toLowerCase() !== target.trim().toLowerCase() && isPastSprint(item.iterationPath, iterations, date))
 }
 
 // Everyone in the backlog with an Azure email (for choosing who a new work item is assigned to), sorted by name. A name
@@ -232,9 +233,11 @@ export function stateChecks(items: AzureWorkItem[], me: Me, absenceEpicId?: numb
   const byId = new Map(items.map((item) => [item.id, item]))
   const underAbsence = (item: AzureWorkItem) => { const seen = new Set<number>(); for (let current: AzureWorkItem | undefined = item; current && !seen.has(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId)) { if (current.id === absenceEpicId) return true; seen.add(current.id) } return false }
   const children = new Map<number, AzureWorkItem[]>()
-  for (const item of items) if (item.parentId != null && !stateIs(item, 'removed')) children.set(item.parentId, [...(children.get(item.parentId) ?? []), item])
+  // ATM-33: Time Writing stories and month Tasks are neither checked nor counted as children (operational, not work);
+  // the tree still lists them below a check (stateCheckChildren), marked "Time Writing · not counted".
+  for (const item of items) if (item.parentId != null && !stateIs(item, 'removed') && !isTimeWritingItem(item)) children.set(item.parentId, [...(children.get(item.parentId) ?? []), item])
   const checks: StateCheck[] = []
-  for (const item of items.filter((entry) => isMine(entry, me) && !stateIs(entry, 'closed') && !stateIs(entry, 'removed') && !underAbsence(entry)).sort((a, b) => a.id - b.id)) {
+  for (const item of items.filter((entry) => isMine(entry, me) && !stateIs(entry, 'closed') && !stateIs(entry, 'removed') && !underAbsence(entry) && !isTimeWritingItem(entry)).sort((a, b) => a.id - b.id)) {
     if (item.workItemType === 'Feature') {
       const stories = (children.get(item.id) ?? []).filter((child) => child.workItemType === 'User Story')
       if (stories.length && stories.every((story) => stateIs(story, 'closed'))) checks.push({ kind: 'close-feature', item, children: stories })
@@ -360,11 +363,13 @@ export function featureOf(items: AzureWorkItem[], item: AzureWorkItem): AzureWor
 
 // ATM-29: State checks as a tree — the items shown below a check's row (a Feature's User Stories, a User Story's Tasks;
 // Removed ones left out) and whether a row below may be set Active there (only the person's own New User Stories).
+// ATM-33: Time Writing stories and month Tasks are listed below too (traceable, marked "Time Writing · not counted" by
+// the page) but never offered Active here: they satisfy no state rule.
 export function stateCheckChildren(items: AzureWorkItem[], item: Pick<AzureWorkItem, 'id' | 'workItemType' | 'organization' | 'project'>) {
   const type = item.workItemType === 'Feature' ? 'User Story' : item.workItemType === 'User Story' ? 'Task' : ''
   return items.filter((child) => child.parentId === item.id && child.workItemType === type && child.organization === item.organization && child.project === item.project && !stateIs(child, 'removed')).sort((a, b) => a.id - b.id)
 }
-export const canActivateHere = (child: Pick<AzureWorkItem, 'workItemType' | 'state' | 'assignedTo' | 'assignedToEmail'>, me: Me) => child.workItemType === 'User Story' && stateIs(child, 'new') && isMine(child, me)
+export const canActivateHere = (child: Pick<AzureWorkItem, 'workItemType' | 'title' | 'state' | 'assignedTo' | 'assignedToEmail'>, me: Me) => child.workItemType === 'User Story' && !isTimeWritingItem(child) && stateIs(child, 'new') && isMine(child, me)
 
 // CAP-56: every name the person goes by on the board — the chosen / derived name and each Assigned To display name of
 // items carrying their work email (letter case ignored) — so their own figures are found whichever name Azure DevOps shows.
@@ -400,4 +405,23 @@ export function monthTaskLinks(items: AzureWorkItem[], task: AzureWorkItem | und
   const story = parent?.workItemType === 'User Story' ? parent : undefined
   const feature = featureOf(items, story ?? task)
   return { task, ...(story ? { story } : {}), ...(feature ? { feature } : {}) }
+}
+
+// BKL-61: the one-off move of Time Writing items to the current Sprint (Sprint check). The person's open (not Closed, not
+// Removed) Time Writing items still at the project root, as created before BKL-60: their month Tasks of the current or a
+// later month (UTC, NAV-51), and their Time Writing stories that hold such a month Task or none at all (a story left with
+// only earlier months' Tasks stays where it is). Ascending ID.
+export function timeWritingMoveCandidates(items: AzureWorkItem[], me: Me, date = new Date()): AzureWorkItem[] {
+  const month = utcToday(date).slice(0, 7)
+  const open = (item: AzureWorkItem) => !stateIs(item, 'closed') && !stateIs(item, 'removed')
+  const atRoot = (item: AzureWorkItem) => item.iterationPath.trim().toLowerCase() === item.project.trim().toLowerCase()
+  const due = (task: AzureWorkItem) => (timeWritingMonth(task.title) ?? '') >= month
+  const monthTasks = items.filter((item) => item.workItemType === 'Task' && timeWritingMonth(item.title) != null && !stateIs(item, 'removed'))
+  return items.filter((item) => {
+    if (!isMine(item, me) || !open(item) || !atRoot(item)) return false
+    if (item.workItemType === 'Task') return timeWritingMonth(item.title) != null && due(item)
+    if (!isTimeWritingStory(item)) return false
+    const under = monthTasks.filter((task) => task.parentId === item.id && task.organization === item.organization && task.project === item.project)
+    return !under.length || under.some(due)
+  }).sort((a, b) => a.id - b.id)
 }

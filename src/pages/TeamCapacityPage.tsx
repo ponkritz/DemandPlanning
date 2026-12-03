@@ -14,6 +14,7 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { useWriteBlock } from '../useCan'
 import type { PageProps } from './types'
+import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 
 // CAP-65…CAP-67: Team Capacity — the month of the top bar (UI-STANDARDS §7: one period control), the people's capacity
 // after PTO, regional holidays and the shared monthly deductions, beside their planned and actual work.
@@ -30,8 +31,9 @@ type Row = ReturnType<typeof teamCapacity>['rows'][number]
 const countedFromText = (row: Pick<Row, 'countedFrom' | 'countedFromSource' | 'profileName'>) => row.countedFromSource === 'none' ? 'Not set (no default)'
   : `${formatDate(row.countedFrom)} (${row.countedFromSource === 'default' ? 'default' : row.profileName ? `saved as ${row.profileName}` : 'own'})`
 const datesText = (entry: { joinedOn?: string; leftOn?: string }) => [entry.joinedOn && `from ${formatDate(entry.joinedOn)}`, entry.leftOn && `left on ${formatDate(entry.leftOn)}`].filter(Boolean).join(', ')
-
 export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: Props) {
+  // SET-50, SET-52: the page ⚙ and the item ⚙s of the tiles a shared setting drives (null without the right, SET-53).
+  const settingsGear = usePageSettingsGear(), gear = useSettingGear()
   const [filter, setFilter] = useState<TeamCapacityFilter>({})
   const [linking, setLinking] = useState<string | null>(null)
   const [linked, setLinked] = useState(false)
@@ -93,12 +95,12 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
     }
     setLinking(null)
   }
-  return <Page intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work.`}>
+  return <Page intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work.`} actions={settingsGear ?? undefined}>
     <Metrics>
-      <Metric label="Full capacity (h)" value={hours(totals.grossHours)} />
-      <Metric label="PTO (h)" value={hours(totals.ptoHours)} hint="Actual when recorded, otherwise planned" />
-      <Metric label="Holidays (h)" value={hours(totals.holidayHours)} />
-      <Metric label="Standard deductions (h)" value={hours(totals.sharedHours)} />
+      <Metric label="Full capacity (h)" setting={gear('fullCapacity')} value={hours(totals.grossHours)} />
+      <Metric label="PTO (h)" setting={gear('pto')} value={hours(totals.ptoHours)} hint="Actual when recorded, otherwise planned" />
+      <Metric label="Holidays (h)" setting={gear('holidays')} value={hours(totals.holidayHours)} />
+      <Metric label="Standard deductions (h)" setting={gear('deductions')} value={hours(totals.sharedHours)} />
       <Metric label="Available (h)" value={hours(totals.capacityHours)} />
       <Metric label="Planned work (h)" value={hours(totals.plannedHours)} hint={pct(totals.plannedHours, totals.capacityHours)} />
       <Metric label="Actual work (h)" value={hours(totals.actualHours)} hint={pct(totals.actualHours, totals.capacityHours)} />

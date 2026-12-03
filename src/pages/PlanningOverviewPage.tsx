@@ -10,6 +10,7 @@ import { utcToday } from '../businessTime'
 import { allFilter, planningOverview, type ExceptionKind, type OverviewFilter } from '../planningOverview'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { PageProps } from './types'
+import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 
 // Planning Overview (OVW-01…OVW-08), under Testing: the team's month — filters, four tiles against the month before,
 // workload against capacity over 12 months, one exception queue and delivery health per Epic. Read only.
@@ -23,8 +24,9 @@ function Change({ value, unit = 'pp', goodWhenUp = true }: { value: number | nul
   const up = value > 0, good = value === 0 ? undefined : up === goodWhenUp
   return <small className={`ovw-delta${good === undefined ? '' : good ? ' ovw-good' : ' ovw-bad'}`}><span aria-hidden="true">{value === 0 ? '■' : up ? '▲' : '▼'}</span> {value > 0 ? '+' : ''}{value}{unit} <span>vs previous month</span></small>
 }
-
 export function PlanningOverviewPage({ azure, store, month, onOpenPack }: { azure: AzureWorkspace; store: PageProps['store']; month: string; onOpenPack: () => void }) {
+  // SET-50, SET-52: the page ⚙ and the item ⚙s of the tiles a shared setting drives (null without the right, SET-53).
+  const settingsGear = usePageSettingsGear(), gear = useSettingGear()
   const [filter, setFilter] = useState<OverviewFilter>(allFilter)
   const [kind, setKind] = useState<ExceptionKind | 'all'>('all')
   const [hover, setHover] = useState<number | null>(null)
@@ -47,7 +49,7 @@ export function PlanningOverviewPage({ azure, store, month, onOpenPack }: { azur
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((share) => Math.round(top * share))
   const line = trend.map((entry, index) => `${index ? 'L' : 'M'}${left + step * index + step / 2},${y(entry.capacity)}`).join(' ')
 
-  return <Page className="overview-page">
+  return <Page className="overview-page" actions={settingsGear ?? undefined}>
     <header className="act-header"><div><h2>Planning overview</h2><p>The team’s {monthName(month)} at a glance — workload, delivery and what needs attention.</p></div>
       <button type="button" className="act-primary ovw-pack" onClick={onOpenPack}>Generate Monthly Pack</button></header>
 
@@ -62,7 +64,7 @@ export function PlanningOverviewPage({ azure, store, month, onOpenPack }: { azur
       <article className="act-card ovw-tile"><span>Planned utilization</span><strong>{tiles.utilization.now == null ? '—' : `${Math.round(tiles.utilization.now)}%`}</strong><Change value={delta(tiles.utilization.now, tiles.utilization.before)} goodWhenUp={(tiles.utilization.now ?? 0) <= settings.overloadedAt} /></article>
       <article className="act-card ovw-tile"><span>Delivery</span><strong>{tiles.delivery.now.rate == null ? '—' : `${Math.round(tiles.delivery.now.rate)}%`}</strong><small>{tiles.delivery.now.completed} of {tiles.delivery.now.due} Features due this month done</small><Change value={delta(tiles.delivery.now.rate, tiles.delivery.before.rate)} /></article>
       <article className={`act-card ovw-tile${tiles.baseline.over ? ' ovw-alert' : ''}`}><span>Baseline exceptions</span><strong>{tiles.baseline.over}</strong><small>over their baseline by more than 25% · {tiles.baseline.missing} without a baseline</small></article>
-      <article className={`act-card ovw-tile${tiles.capacity.atRisk ? ' ovw-alert' : ''}`}><span>Capacity risk</span><strong>{tiles.capacity.atRisk}</strong><small>of {tiles.capacity.people} people planned over {settings.overloadedAt}% of capacity</small></article>
+      <article className={`act-card ovw-tile${tiles.capacity.atRisk ? ' ovw-alert' : ''}`}><span>Capacity risk{gear('capacityRisk')}</span><strong>{tiles.capacity.atRisk}</strong><small>of {tiles.capacity.people} people planned over {settings.overloadedAt}% of capacity</small></article>
     </section>
 
     <section className="act-card ovw-trend" aria-labelledby="ovw-trend">

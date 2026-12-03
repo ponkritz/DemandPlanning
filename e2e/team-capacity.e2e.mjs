@@ -52,12 +52,14 @@ const chooseMonth = (page, key) => page.locator('header.topbar input[aria-label=
 test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member’s shared deductions after reload', async t => {
   const { page, context, errors } = await openPage(app, { roles: true, ...initial })
   await openSection(page, 'Capacity & time', 'Capacity')
-  await page.getByRole('button', { name: 'Edit capacity settings…', exact: true }).click()
-  const form = page.getByRole('dialog')
+  // SET-47: one Edit… per capacity setting — Standard deductions on its own.
+  await page.getByRole('button', { name: 'Edit Standard deductions…', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Standard deductions' })
+  assert.equal(await form.getByLabel('Funded hours per day').count(), 0, 'only the Standard deductions')
   await form.getByLabel('Travel (h)').fill('3')
   await form.getByLabel('Breaks (h)').fill('1.5')
   await form.getByLabel('Meetings (h)').fill('0.5')
-  await form.getByRole('button', { name: 'Save capacity settings' }).click()
+  await form.getByRole('button', { name: 'Save Standard deductions' }).click()
   await page.getByText('Travel 3 h · Breaks 1.5 h · Meetings 0.5 h', { exact: true }).waitFor()
   await t.waitFor(async () => assert.equal(await page.evaluate(() => new Promise(resolve => {
     const open = indexedDB.open('demand-planning-data-v1')
@@ -66,18 +68,11 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
       read.onsuccess = () => { open.result.close(); resolve(read.result?.capacitySettings?.teamCapacityDeductions?.travel === 3) }
     }
   })), true), { timeout: 15000 })
-  // CAP-74, CAP-75: Team Capacity takes the standard deductions off when the default calculation profile does — v3.
+  // CAP-74, CAP-77: Team Capacity takes the standard deductions off when the default calculation profile does — v3,
+  // the built-in default.
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Calculation profiles' }).click()
   const v3 = page.getByRole('table', { name: 'Calculation profiles' }).locator('tbody tr', { hasText: 'v3 — Current with standard deductions' })
-  await v3.getByRole('button', { name: 'Make default' }).click()
   await v3.getByText('Default', { exact: false }).first().waitFor()
-  await t.waitFor(async () => assert.equal(await page.evaluate(() => new Promise(resolve => {
-    const open = indexedDB.open('demand-planning-data-v1')
-    open.onsuccess = () => {
-      const read = open.result.transaction('snapshots').objectStore('snapshots').get('current')
-      read.onsuccess = () => { open.result.close(); resolve(read.result?.capacitySettings?.defaultProfileId === 'current-v3-deductions') }
-    }
-  })), true), { timeout: 15000 })
   await page.reload()
   await navigate(page, 'Team Capacity')
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()
@@ -136,7 +131,7 @@ test('TC-CAP-37: a viewer without the capacity settings permission cannot edit s
   const { page, context } = await openPage(app, { init: access => localStorage.setItem('demand-planning-access-v1', access), initArg: serializeAccess(policy) })
   await openSection(page, 'Capacity & time', 'Capacity')
   await page.getByRole('heading', { name: 'Capacity roles' }).waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Edit capacity settings…', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^Edit .+…$/ }).count(), 0, 'no Edit… of a capacity setting')
   await context.close()
 })
 

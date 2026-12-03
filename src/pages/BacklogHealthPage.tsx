@@ -11,6 +11,7 @@ import { utcToday } from '../businessTime'
 import type { AzureWorkItem } from '../domain'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import { capacityContext } from '../capacity'
+import { isTimeWritingItem, notCountedLabel, notCountedNote, splitCounted } from '../azureInsights'
 import { FixTimeWritingTitlesButton } from '../components/FixTimeWritingTitles'
 import type { PageProps } from './types'
 
@@ -28,7 +29,9 @@ const stateTone = (state: string): Tone => /new|proposed|to do/i.test(state) ? '
 const shortPath = (path: string) => path.split('\\').slice(1).join(' › ') || path
 
 // Backlog Health: what the Scrum Master needs from the Time Writing backlog, for everyone: open Features, User Stories and Tasks left in Sprints
-// that have ended, Features whose Description has no DoD, and open work nobody is assigned to; each list as CSV.
+// that have ended, Features whose Description has no DoD, and open work nobody is assigned to; each list as CSV. CON-152: the
+// Time Writing stories and month Tasks (operational) are listed after the counted rows, marked "Time Writing · not
+// counted", and left out of the tile numbers, the tab counts and the "n of m" counts (the note says how many there are).
 export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; store: PageProps['store'] }) {
   const { config, pat } = azure
   const absenceEpicId = capacityContext(store.state).absenceEpicId
@@ -65,6 +68,10 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
   const states = [...new Set(rows[list].map((item) => item.state))].sort((a, b) => a.localeCompare(b))
   const inState = states.includes(stateFilter) ? stateFilter : ''
   const shown = rows[list].filter((item) => shownTypes.includes(item.workItemType) && (!who || peopleOf(item, unassigned).includes(who)) && (!sprint || item.iterationPath === sprint) && (!inState || item.state === inState) && (!text || `${item.id} ${item.title} ${item.assignedTo} ${item.iterationPath}`.toLowerCase().includes(text)))
+  // CON-152: what counts (tiles, tab and "n of m" counts) and the Time Writing items listed but not counted.
+  const split = { sprints: splitCounted(rows.sprints), dod: splitCounted(rows.dod), unassigned: splitCounted(rows.unassigned) }
+  const shownSplit = splitCounted(shown)
+  const withNote = (base: string, count: number) => count ? `${base} (${notCountedNote(count)})` : base
   const byId = new Map(azure.items.map((item) => [item.id, item]))
   const current = lists.find((entry) => entry.key === list)!
   const columns = columnsByList[list]
@@ -74,6 +81,8 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
     const link = (entry?: AzureWorkItem) => entry ? <a href={entry.url} target="_blank" rel="noreferrer">#{entry.id} {entry.title}</a> : none
     switch (column) {
       case 'id': return <a href={item.url} target="_blank" rel="noreferrer">#{item.id}</a>
+      case 'type': return item.workItemType
+      case 'title': return isTimeWritingItem(item) ? <>{item.title} <Pill>{notCountedLabel}</Pill></> : item.title
       case 'areaPath': case 'iterationPath': return shortPath(item[column]) || none
       case 'state': return <Pill tone={stateTone(item.state)}>{item.state}</Pill>
       case 'assignedTo': return item.assignedTo || <span className="muted">Unassigned</span>
@@ -94,9 +103,9 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
   // CON-144: Fix Time Writing titles… — the stale Time Writing story and month Task titles of the backlog, in a preview.
   return <Page actions={<FixTimeWritingTitlesButton azure={azure} absenceEpicId={absenceEpicId} />}>
     <Metrics>
-      {lists.map((entry) => <Metric key={entry.key} label={entry.label} value={entry.key === 'sprints' && !iterations ? '—' : rows[entry.key].length} hint={entry.key === 'sprints' ? 'Open Features, Stories and Tasks in Sprints that have ended' : entry.key === 'dod' ? `${openOnly ? 'Open ' : ''}Features whose Description does not mention “DoD”` : 'Open Features, Stories and Tasks without an assignee'} tone={(entry.key !== 'sprints' || iterations) && rows[entry.key].length ? 'negative' : undefined} />)}
+      {lists.map((entry) => <Metric key={entry.key} label={entry.label} value={entry.key === 'sprints' && !iterations ? '—' : split[entry.key].counted.length} hint={withNote(entry.key === 'sprints' ? 'Open Features, Stories and Tasks in Sprints that have ended' : entry.key === 'dod' ? `${openOnly ? 'Open ' : ''}Features whose Description does not mention “DoD”` : 'Open Features, Stories and Tasks without an assignee', entry.key === 'sprints' && !iterations ? 0 : split[entry.key].notCounted.length)} tone={(entry.key !== 'sprints' || iterations) && split[entry.key].counted.length ? 'negative' : undefined} />)}
     </Metrics>
-    <div className="overview-tabs" role="tablist" aria-label="Backlog Health lists">{lists.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={list === entry.key} className={`backlog-tab${list === entry.key ? ' active' : ''}`} onClick={() => setList(entry.key)}>{entry.label} ({entry.key === 'sprints' && !iterations ? '…' : rows[entry.key].length})</button>)}</div>
+    <div className="overview-tabs" role="tablist" aria-label="Backlog Health lists">{lists.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={list === entry.key} className={`backlog-tab${list === entry.key ? ' active' : ''}`} onClick={() => setList(entry.key)}>{entry.label} ({entry.key === 'sprints' && !iterations ? '…' : split[entry.key].counted.length})</button>)}</div>
     {list !== 'dod' && rows[list].length > 0 && rows[list].every((item) => !item.changedBy) && <Notice tone="info">Created By and Updated By come with the next refresh from Azure DevOps (↻ at the top); data fetched before this build does not have them.</Notice>}
     {list === 'sprints' && !canRead && <Notice tone="warning">Sprint dates are read from Azure DevOps: connect the Time Writing connection with its PAT (sample data has no Sprint dates).</Notice>}
     {list === 'sprints' && iterationError && <Notice tone="error">{iterationError}</Notice>}
@@ -107,10 +116,10 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
       <label className="inline-select">Iteration<select aria-label="Iteration Path" value={sprint} onChange={(event) => setIteration(event.target.value)}><option value="">All iterations</option>{iterationPaths.map((path) => <option key={path} value={path}>{shortPath(path)}</option>)}</select></label>
       <PersonPicker value={who} people={people} onChange={setPerson} meLabel="Everyone" label={unassigned ? 'Created or updated by' : 'Assigned to'} />
       {list === 'dod' && <label className="check"><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />Open Features only</label>}
-      <span className="muted">{shown.length} of {rows[list].length}</span>
+      <span className="muted">{withNote(`${shownSplit.counted.length} of ${split[list].counted.length}`, shownSplit.notCounted.length)}</span>
       {can('data.export') && <button type="button" className="ghost" onClick={exportAll}>Export all lists</button>}
     </div>
-    <TablePanel title={current.label} count={`${shown.length} items`} empty={shown.length ? undefined : list === 'sprints' && !iterations ? 'Waiting for the Sprint dates from Azure DevOps.' : 'Nothing here.'}>
+    <TablePanel title={current.label} count={withNote(`${shownSplit.counted.length} item${shownSplit.counted.length === 1 ? '' : 's'}`, shownSplit.notCounted.length)} empty={shown.length ? undefined : list === 'sprints' && !iterations ? 'Waiting for the Sprint dates from Azure DevOps.' : 'Nothing here.'}>
       {/* UI-07: each list on the table default — its columns (the list's own first, the others ticked on in Columns), sort, layout and one Export. */}
       <DataTable key={list} id={`health:${list}`} rows={shown} rowKey={(item) => item.key} exportName={`${current.file}-${todayIso()}`} columns={[...columns, ...healthColumns.map((column) => column.id).filter((id) => !columns.includes(id))].map((column) => ({
         id: column, label: healthColumnLabel(column), defaultHidden: !columns.includes(column), fixed: column === 'id', firstSortDesc: column === 'createdDate' || column === 'changedDate',

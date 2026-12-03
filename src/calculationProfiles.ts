@@ -114,8 +114,8 @@ export const allProfiles = (settings: CapacitySettings): CalculationProfile[] =>
 }
 export function defaultProfile(settings: CapacitySettings): CalculationProfile {
   const profiles = allProfiles(settings)
-  // CAP-75: without a choice, v2 (Current) is the default.
-  return profiles.find((profile) => profile.id === settings.defaultProfileId) ?? profiles.find((profile) => profile.id === currentProfileId) ?? profiles[0]
+  // CAP-77: without a choice, v3 (Current with standard deductions) is the default.
+  return profiles.find((profile) => profile.id === settings.defaultProfileId) ?? profiles.find((profile) => profile.id === deductionsProfileId) ?? profiles[0]
 }
 
 // CAP-44: the settings a page computes with when an Admin views it with another profile: that profile as the

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { monthName } from '../format'
 import { Info, Metric, Metrics, Modal } from './ui'
 import { ViewActions, type ViewAction } from './ViewActions'
+import { useSettingGear } from '../usePageSettingsGear'
 
 // UI-STANDARDS §10 (QV-62): the parts every stream's Release page (DP, CP, IOCC, Content, Tool Validations, S&S IT,
 // ECP) shows in the same order — (1) the source bar, (2) the counts, (3) the Releases | Source data tabs
@@ -46,12 +47,14 @@ export function ReleaseSourceBar({ name, source, fetched, about, period, primary
 export interface CountValue { value: number | string; hint?: ReactNode }
 // `noun` names what is counted (TVL-23: Tool Validations counts Validations, not Releases).
 export function ReleaseCounts({ month, releases, completed, supported, counted, noun, children }: { month: string; releases: CountValue; completed?: CountValue; supported?: CountValue; counted: ReactNode; noun?: 'validations'; children?: ReactNode }) {
+  // SET-46: the item ⚙ of the figure a shared setting drives (null on other pages and without the right, SET-53).
+  const gear = useSettingGear()
   const label = monthName(month)
   const tool = noun === 'validations'
   return <div className="release-counts">
     <Metrics>
       <Metric label={`${tool ? 'Validations' : 'Releases'} in ${label}`} value={releases.value} hint={releases.hint} />
-      {completed && <Metric label={tool ? 'Completed validations' : 'Completed'} value={completed.value} hint={completed.hint} />}
+      {completed && <Metric label={tool ? 'Completed validations' : 'Completed'} setting={gear('counts', { month })} value={completed.value} hint={completed.hint} />}
       {supported && <Metric label={tool ? 'Supported validations' : 'Supported'} value={supported.value} hint={supported.hint} />}
     </Metrics>
     <p className="release-counts-info"><Info label="What was counted">{counted}</Info></p>

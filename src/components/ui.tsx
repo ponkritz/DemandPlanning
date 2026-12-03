@@ -44,16 +44,18 @@ export function Info({ children, label = 'Info', iconOnly = false }: { children:
 }
 
 // titleHidden (CHT-26, a chart's Chart heading element off): the title is read by screen readers but not shown.
-export function Panel({ children, className = '', eyebrow, title, detail, info, action, titleHidden = false, style }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; action?: ReactNode; titleHidden?: boolean; style?: CSSProperties }) {
+// setting (SET-46): the item ⚙ "Change <setting>" of a panel whose content depends on a shared setting — right after the
+// title (UI-STANDARDS §6), never in `action`.
+export function Panel({ children, className = '', eyebrow, title, detail, info, action, titleHidden = false, style, setting }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; action?: ReactNode; titleHidden?: boolean; style?: CSSProperties; setting?: ReactNode }) {
   return <article className={`panel ${className}`} style={style}>
-    {(title || action || info) && <div className="panel-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}{title ? <h2>{titleHidden ? <span className="chart-title-hidden">{title}</span> : title}{info && <> <Info>{info}</Info></>}</h2> : info && <Info>{info}</Info>}{detail && <p className="muted">{detail}</p>}</div>{action}</div>}
+    {(title || action || info) && <div className="panel-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}{title ? <h2>{titleHidden ? <span className="chart-title-hidden">{title}</span> : title}{setting}{info && <> <Info>{info}</Info></>}</h2> : info && <Info>{info}</Info>}{detail && <p className="muted">{detail}</p>}</div>{action}</div>}
     {children}
   </article>
 }
 
 // A table inside a panel: optional heading, record count, search box and empty state so every list looks the same.
-export function TablePanel({ children, className = '', eyebrow, title, detail, info, count, action, empty }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; count?: string; action?: ReactNode; empty?: string }) {
-  return <Panel className={`table-panel ${className}`} eyebrow={eyebrow} title={title} detail={detail} info={info} action={(count || action) && <div className="button-row">{count && <span className="record-count">{count}</span>}{action}</div>}>
+export function TablePanel({ children, className = '', eyebrow, title, detail, info, count, action, empty, setting }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; count?: string; action?: ReactNode; empty?: string; setting?: ReactNode }) {
+  return <Panel className={`table-panel ${className}`} eyebrow={eyebrow} title={title} detail={detail} info={info} setting={setting} action={(count || action) && <div className="button-row">{count && <span className="record-count">{count}</span>}{action}</div>}>
     {children}
     {empty && <EmptyState title={empty} />}
   </Panel>
@@ -63,8 +65,9 @@ export function Metrics({ children, compact = true }: { children: ReactNode; com
   return <div className={`metric-grid ${compact ? 'compact' : ''}`}>{children}</div>
 }
 
-export function Metric({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative' }) {
-  return <article><span>{label}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
+// setting (SET-46): the item ⚙ "Change <setting>" of a tile whose number depends on a shared setting, after its label.
+export function Metric({ label, value, hint, tone, setting }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode }) {
+  return <article><span>{label}{setting}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
 }
 
 // CON-102, UI-STANDARDS §3: the visible line next to (or above) buttons disabled because the viewer lacks a permission
@@ -227,6 +230,7 @@ export function Drawer({ title, eyebrow, onClose, children, footer, headerAction
   </div>, document.body)
 }
 // The saved values of a setting, shown on the page while its editor is a pop-up.
-export function SettingsSummary({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="settings-summary">{rows.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value || '—'}</dd></div>)}</dl>
+// A row may carry its own action (SET-47: the Edit… of one shared setting), shown under its value.
+export function SettingsSummary({ rows }: { rows: ([string, ReactNode] | [string, ReactNode, ReactNode])[] }) {
+  return <dl className="settings-summary">{rows.map(([term, value, action]) => <div key={term}><dt>{term}</dt><dd>{action ? <><span>{value || '—'}</span>{action}</> : value || '—'}</dd></div>)}</dl>
 }

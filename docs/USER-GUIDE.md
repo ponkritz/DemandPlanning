@@ -599,7 +599,7 @@ Every page creates a Feature with the same **New Feature** form: QMS-0025, My Ta
 
 #### Edit My dashboard
 
-Its built-in sections — My hours, My open work, My streams and releases, Release counts and Signed by me — are its **default blocks**. You can add up to 20 blocks of your own and arrange everything.
+Its built-in sections — My hours, My open work and My streams and releases — are its **default blocks**. (Release counts and Signed by me are no longer on My dashboard; the release counts are on the CP / DP / IOCC pages and in Pulse Check.) You can add up to 20 blocks of your own and arrange everything.
 
 **Add a block**
 
@@ -1351,16 +1351,22 @@ The **Admin** group holds the shared setup in nine pages, in this order: **Overv
 
 **Where the former pages went.** Stream options is part of **Streams** (Epics to match is a column of the Stream mapping; your own bulk creation Epics are in **My settings → My bulk creation Epics**); Epic & Feature setup is **Feature setup**; PI Review Setup — formerly Feature & PI setup → PI Review form — and the Groups of PO & Team mapping are **PI Review setup**, one tab each: **Review start**, **Review form**, **Meeting presentation**, **Groups** and **PowerPoint template**; People & roles is **People & access** (its Capacity roles are under **Capacity & time → Capacity**); Reports and Pages & menu are **Pages & reports** (with **Table & chart defaults**, formerly in Look & feel); Data & sharing and History are **Data & history**. Search settings finds a setting by its former name too, and a page or section you had open before opens in its new place. *SET-26…SET-29*
 
-**Settings on the page.** Several pages have a **⚙** at the top right, named *Settings for <page>*, when your role may change at least one of their settings. It opens that page's settings in a pop-up, as tabs — the same panels as in Admin, saved the same way (Save to Git, the same rights) — and each tab has **Open in Admin →** to go to the full Admin section. Escape, × or Close closes it.
+**Settings on the page.** Where a number on a page depends on a shared setting, a small **⚙** in the accent colour sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
+
+The pages with settings also have a **⚙** at the top right, named *Settings for <page>*. It **lists the settings used on that page** with their current values; choose one to change it in the same pop-up, and **← All settings for <page>** to go back to the list.
 
 | Page | Settings in its ⚙ |
 |---|---|
-| Time Writing, My Tasks [Board] | Month locks, Hour classification, Capacity, Setup per Epic, User Story templates (the shared ones; My templates stay in Admin) |
-| Team overview, My dashboard | Capacity, Thresholds, Calculation profiles, Table & chart defaults |
-| Pulse Check | Monthly pack, Table & chart defaults |
+| Time Writing | Standard deductions, Funded hours per day, Team Holidays and Training Epic, Calculation profiles, Hour classification, Holidays and common activities, Month locks, Setup per Epic, User Story templates (the shared ones; My templates stay in Admin) |
+| My Tasks [Board] | Team Holidays and Training Epic, Setup per Epic, User Story templates |
+| My dashboard | Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic |
+| Team overview | Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the thresholds of each of the eight insights, Release counts |
+| Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic |
+| Planning Overview, Capacity vs Actual | Utilization bands, Standard deductions, Funded hours per day, Holidays and common activities |
+| Pulse Check | Release counts, Monthly pack setup, Calculation profiles, NPRA maximum |
 | A Release Details page (DP, CP, IOCC, Content, …) | That stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and its Release Classification — Setup per Epic of the stream's bulk creation Epic (DP, IOCC, Content), where the Release Classification field and its rules are under Fields & title |
 
-You see only the tabs you may change; a Team Member sees no ⚙. In View as the ⚙ follows the viewed person's or role's rights and the settings are read only.
+You see only the settings you may change; a Team Member sees no ⚙. In View as the ⚙ follows the viewed person's or role's rights, the pop-up says that nothing is saved and every editor in it is read only. The ⚙ next to a tile or title is not printed and is not part of an export or the Monthly pack. Table & chart defaults and your personal settings are not listed: they stay in Admin, Look & feel and My settings. *SET-46…SET-54*
 
 ### Overview and Search settings
 

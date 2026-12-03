@@ -8,7 +8,7 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
 ## Building blocks
 
 - `Modal` — `src/components/ui.tsx` (props: `eyebrow` (required), `title`, `onClose`, `wide`, `full`, `form`, `blocking`)
-- `PageSettingsDialog` — `src/components/PageSettings.tsx` (the ⚙ "Settings for <page>" pop-up)
+- `SettingsDialog` — `src/components/PageSettings.tsx` (the ⚙ pop-up: the list of a page's settings — "Settings for <page>" — or one setting of an item ⚙)
 - `Segmented` — `src/components/ui.tsx` (Fit to window / Actual size of a slide viewer)
 - `MeetingDeck` — `src/components/PiMeetingDeck.tsx` (the slide viewer as built for the PI Review Meeting: copy its parts)
 

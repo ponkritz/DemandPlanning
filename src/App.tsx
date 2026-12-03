@@ -94,9 +94,10 @@ import { toolDatasets } from './dashboardSources'
 import { HeaderSlot } from './headerSlot'
 import { SetupGuide } from './components/SetupGuide'
 import { GitSyncBar } from './components/GitStorage'
-import { PageSettingsButton, PageSettingsDialog } from './components/PageSettings'
-import { PageSettingsContext } from './usePageSettingsGear'
-import { pageSettingsFor, settingsPageOf } from './pageSettings'
+import { PageSettingsButton, SettingGear, SettingsDialog } from './components/PageSettings'
+import { SettingsGearContext } from './usePageSettingsGear'
+import { alsoUsedBy, canChangeSetting, changeSettingLabel, itemSettingFor, pageSettingRows, settingOf, settingsFor, settingsPageOf, settingTitle, type SettingId } from './pageSettings'
+import { capacityParts, settingValueText } from './settingSaves'
 import { confirmReplace, defaultGitRepository, isRepositoryUnreadable, movedRepositoryTarget, normalizeSetupLinks, setCommitSaver, type SetupLinks } from './gitStorage'
 import { guideKey, requiredOpen, setupSteps } from './setupGuide'
 import { capacityContext, setAccessRoles, setAzureEmails } from './capacity'
@@ -233,8 +234,9 @@ export default function App() {
   }, [store.ready, azure, git.connected, setupSynced, gitWaitOver])
   // View as (CON-89…CON-92): an Admin sees the app as a person or a role, read-only, for this page load only.
   const [viewAs, setViewAs] = useState<ViewAs | null>(null)
-  // SET-32: the page whose ⚙ settings pop-up is open (its page key and name), else null.
-  const [pageSettingsAt, setPageSettingsAt] = useState<string | null>(null)
+  // SET-46, SET-52: the ⚙ pop-up that is open — the page it belongs to (its page key and name), whether it is the page ⚙'s
+  // list (list) or an item ⚙, the setting shown (null: the list) and the stream of a row's ⚙ — else null.
+  const [settingsAt, setSettingsAt] = useState<{ key: string; list: boolean; setting: SettingId | null; stream?: string; month?: string } | null>(null)
   const [viewAsOpen, setViewAsOpen] = useState(false)
   const access = useAccess(git, azure, viewAs)
   // SET-23: the starter views of the person's own access roles (other-views/role-starters.json) copied once into their
@@ -651,10 +653,23 @@ export default function App() {
   const releaseStream = page === 'board' && view.readOnly ? allStreams().find((stream) => profileForStream(stream, azure.connectionProfiles)?.id === view.id)?.name
     : page === 'windchill' && windchillView ? windchillStreamExports(windchillViews).find((entry) => entry.view?.id === windchillView.id)?.stream.name : undefined
   const settingsPage = settingsPageOf(page, releaseStream)
-  const canChangeSetting = (action: Action) => action === 'streams.manage' ? access.canManageStreams : access.can(action)
-  const pageSettings = settingsPage ? pageSettingsFor(settingsPage, canChangeSetting, releaseStream) : []
+  // SET-53: the rights that count — the viewer's (View as: the viewed person's or role's); the stream mapping is the Tool Owner's.
+  const canChange = (action: Action) => action === 'streams.manage' ? access.canManageStreams : access.can(action)
+  const pageSettings = settingsPage ? settingsFor(settingsPage, canChange, releaseStream) : []
   const pageSettingsKey = `${pageKey}|${pageName}`
-  const pageSettingsGear = pageSettings.length ? <PageSettingsButton pageName={pageName} onOpen={() => setPageSettingsAt(pageSettingsKey)} /> : null
+  const pageSettingsGear = pageSettings.length ? <PageSettingsButton pageName={pageName} onOpen={() => setSettingsAt({ key: pageSettingsKey, list: true, setting: null })} /> : null
+  // SET-46, SET-48…SET-51: the item ⚙ of a tile / panel / figure of this page (null without a right that changes its setting).
+  const itemGear = (item: string, options?: { stream?: string; month?: string }) => {
+    const setting = itemSettingFor(settingsPage, item, canChange, options?.stream ?? releaseStream)
+    return setting ? <SettingGear label={changeSettingLabel(setting.id, options?.stream)} onOpen={() => setSettingsAt({ key: pageSettingsKey, list: false, setting: setting.id, stream: options?.stream, month: options?.month })} /> : null
+  }
+  const settingsGears = { page: pageSettingsGear, item: itemGear }
+  // The pop-up of this page, while the person may still change what it shows (a role change closes it).
+  const settingsOpen = settingsAt?.key === pageSettingsKey && settingsPage && (settingsAt.list ? pageSettings.length > 0 : Boolean(settingsAt.setting)) ? settingsAt : null
+  const settingsStream = settingsOpen?.stream ?? releaseStream
+  const settingShown = settingsOpen?.setting && canChangeSetting(settingsOpen.setting, canChange, settingsPage ?? undefined, settingsStream) ? settingOf(settingsOpen.setting) : null
+  const settingsMonth = settingsOpen?.month ?? month
+  const settingsValueContext = { settings: capacityContext(store.state), month: settingsMonth, stream: settingsStream, counts: normalizeReleaseSourceSettings(store.state.releaseSourceSettings).countOverrides }
   // The dashboards whose blocks or filters read an On-Demand page (from the definitions last read in this browser).
   const dashboardsReading = (pageId: string) => Object.entries(menu.layout.pages).filter(([, entry]) => entry.type === 'dashboard').map(([id]) => id).filter((id) => { const dashboard = cachedDashboard(id); return Boolean(dashboard && [...dashboard.blocks, ...dashboard.filters].some((entry) => pageOfSource(entry.source) === pageId)) })
   const targetOf = (path: string): FilePages => pagesOfFile(path, git.config?.path ?? '', dashboardsReading)
@@ -811,7 +826,7 @@ export default function App() {
       {guideOpen && <SetupGuide steps={steps} busy={azure.busy} problem={azure.fetchProblem} links={setupLinks} linkDefaults={linkDefaults} editLinks={access.can('layout.defaults') && git.connected && !git.readOnly && !azure.isSample ? { links: store.state.setupLinks ?? {}, onChange: (links) => store.update((draft) => { draft.setupLinks = links; return draft }), saveBar: <GitSyncBar git={git} /> } : undefined} inputs={{ connectGit: (token) => git.connect({ ...defaultGitRepository, ...git.config }, token, true), saveEmail: (email) => { azure.setCreatorEmail(email) }, savePat: (token) => { azure.rememberPat(token); azure.reloadConnectionProfiles() }, detectEmail: () => azure.config ? detectWorkEmail(azure.config, azure.pat) : Promise.reject(new Error('Set up the Time Writing connection first.')), gitMessage: git.status === 'error' ? git.message : undefined }} onClose={() => setGuideOpen(false)} onDismiss={dismissGuide} onOpenTab={(tab, section) => { openSettings(tab, section); setGuideOpen(false) }} onFetch={() => void azure.refresh()} />}
       {store.cache.status === 'error' && <Notice tone="error"><p>{store.cache.message}</p><div className="button-row"><button className="ghost" onClick={() => exportStateJson(store.state)}>Export JSON backup now</button><button className="primary" onClick={store.retrySave}>Retry browser save</button></div></Notice>}
       <div className="data-notices"><PageGitNotice key={pageKey} page={pageName} changes={pageChanges} unsaved={unsavedHere} fullReload={fullReload} onLoad={loadNewer} />{git.viewsRemoved && <Notice tone="warning" className="views-removed-note">{git.viewsRemoved}{' '}<button type="button" className="text-button" onClick={git.dismissViewsRemoved}>Dismiss</button></Notice>}{goneNote?.page === pageKey && <Notice tone="success" className="view-gone-note">{goneNote.text}{' '}<button type="button" className="text-button" onClick={() => setGoneNote(null)}>Dismiss</button></Notice>}{accessNote?.page === pageKey && <Notice tone="info" className="access-changed-note">{accessNote.text}{' '}<button type="button" className="text-button" onClick={() => setAccessNote(null)}>Dismiss</button></Notice>}</div>
-      <PageSettingsContext.Provider value={pageSettingsGear}>
+      <SettingsGearContext.Provider value={settingsGears}>
       <Suspense fallback={<p className="muted page-loading" role="status">Loading the page…</p>}><Fragment key={pageReads}>
       {page === 'home' && <HomePage tiles={homeTiles} name={my.me.name} />}
       {/* MYD-15: My dashboard's blocks read what the app has loaded, each source as the viewer's areas allow; View as: read only, the default layout. */}
@@ -842,12 +857,19 @@ export default function App() {
       {page === 'admin' && <AdminPage listsOwner={ownsAPage(menu.layout, viewedEmail)} pagesMenu={<PagesMenuPage duplicates={duplicateNames} git={git} store={onDemand} menu={menu} viewer={viewer} onOpen={openOnDemand} onAddPage={(group) => setAddPageFor(group ?? '')} />} piReview={(part) => <PiReviewSetupSection part={part} store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} onOpenGroups={() => openSettings('pireview', 'groups')} template={git} />} piGroups={<PiGroupsSection store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} />} look={{ startView, onStartView: switchView, onCustomizeMenu: () => setMenuEditor(true) }} key={`${settingsTab}:${settingsVisit}`} tab={settingsTab} onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} setupSteps={steps} onSearch={() => setSearchOpen(true)} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')} />}
       {page === 'docs' && <DocsPage key={docsVisit} git={git} onConfigure={() => openSettings('storage', 'git')} />}
       </Fragment></Suspense>
-      </PageSettingsContext.Provider>
-      {/* SET-32…SET-35: the page's settings in a pop-up — the Admin panels of its sections (AdminPage only), saved the same way. */}
-      {pageSettingsAt === pageSettingsKey && pageSettings.length > 0 && <PageSettingsDialog pageName={pageName} onClose={() => setPageSettingsAt(null)}>
-        <AdminPage tab="home" onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')}
-          only={{ sections: pageSettings, stream: releaseStream, onOpenAdmin: (tab, section) => { setPageSettingsAt(null); openSettings(tab, section) } }} />
-      </PageSettingsDialog>}
+      </SettingsGearContext.Provider>
+      {/* SET-46, SET-52: a ⚙ pop-up — the list of the page's settings (page ⚙) or one setting (item ⚙); its editor is the
+          Admin one (AdminPage only), saved the same way. SET-53: in View as it says that nothing is saved. */}
+      {settingsOpen && settingsPage && (settingsOpen.list || settingShown) && <SettingsDialog pageName={pageName}
+        list={settingsOpen.list ? pageSettings.map((setting) => ({ setting, title: settingTitle(setting.id), value: settingValueText(setting.id, settingsValueContext), where: pageSettingRows[settingsPage].find((entry) => entry.id === setting.id)?.where ?? '' })) : undefined}
+        shown={settingShown} title={settingShown ? settingTitle(settingShown.id, settingsOpen.stream) : ''} alsoUsed={settingShown ? alsoUsedBy(settingShown.id, settingsPage) : ''}
+        readOnly={access.viewingAs ? `Viewing as ${viewAsLabel(access.viewingAs)}: read only — nothing is saved to Git.` : ''}
+        ownActions={Boolean(settingShown && capacityParts.some((part) => part === settingShown.id))}
+        onChoose={(id) => setSettingsAt({ ...settingsOpen, setting: id })} onClose={() => setSettingsAt(null)}
+        onOpenAdmin={() => { if (!settingShown) return; setSettingsAt(null); openSettings(settingShown.tab, settingShown.section) }}>
+        {settingShown && <AdminPage key={`${settingShown.id}|${settingsStream ?? ''}|${settingsMonth}`} tab="home" onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')}
+          only={{ setting: settingShown.id, stream: settingsStream, countsMonth: settingsStream ? settingsMonth : undefined, blocked: access.viewingAs ? 'Viewing as someone else: read only, nothing is saved.' : '', onCancel: () => setSettingsAt(settingsOpen.list ? { ...settingsOpen, setting: null } : null) }} />}
+      </SettingsDialog>}
       {addPageFor != null && <AddPageDialog viewer={viewer} layout={menu.layout} group={addPageFor || undefined} azure={{ connections: dashboardAzure.queryConnections, servers: dashboardAzure.servers, profiles: dashboardAzure.profiles, viewingAs: dashboardAzure.viewingAs }} onCancel={() => setAddPageFor(null)} onCreate={async (input, start) => { const id = await createPage(onDemand, menu, input); if (start) setStartFile({ pageId: id, file: start }); setAddPageFor(null); openOnDemand(id) }} />}
       <footer className="app-footer" aria-label="Version" ref={footerRef}><ZoomControl /><DesktopDownload />{buildStatus}</footer>
     </main>

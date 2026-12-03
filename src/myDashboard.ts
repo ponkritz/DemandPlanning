@@ -5,7 +5,7 @@ import { arrangeSections, type SectionLayout } from './personalViews.ts'
 import type { ColorPins } from './onDemand.ts'
 
 // MYD-14, MYD-23 My dashboard as the person's own dashboard: its built-in sections (My hours, My open work, My streams
-// and releases, Release counts, Signed by me) are its default blocks, and the person adds, removes, moves and resizes
+// and releases) are its default blocks, and the person adds, removes, moves and resizes
 // blocks of the On-Demand Dashboard types over any data source of the registry (src/dashboardSources.ts). The layout is
 // personal: the order and the hidden ones in the personal views' sections of the page (`mydash`, MYD-06), the blocks and
 // the sections' sizes as the personal views entry `my-dashboard` (only the person's own entry is read — never the
@@ -19,9 +19,10 @@ export const mySections = [
   { id: 'hours', label: 'My hours' },
   { id: 'work', label: 'My open work' },
   { id: 'streams', label: 'My streams and releases' },
-  { id: 'releasecounts', label: 'Release counts' },
-  { id: 'signed', label: 'Signed by me' },
 ] as const
+// MYD-31: Release counts (`releasecounts`) and Signed by me (`signed`) were removed for everyone. A saved layout or size
+// that still names them is read as before: arrangeSections drops ids that are no longer offered, and sizes are kept for
+// the sections above only — silently, without a warning.
 export type MySectionId = typeof mySections[number]['id']
 export const isSection = (id: string): id is MySectionId => mySections.some((section) => section.id === id)
 // A personal views entry is kept up to 20,000 characters (MYD-09): 20 blocks fit.

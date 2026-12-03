@@ -1,6 +1,7 @@
 import { formatDate, formatDateTime, monthName } from '../format'
 import { completedCount, supportedCount, type ReleaseStream } from '../releaseOverview'
 import { Panel, Pill } from './ui'
+import { useSettingGear } from '../usePageSettingsGear'
 
 // Overview Releases tab: the summary lines first ("CP [2] : Care Pathways 3.1, Care Pathways 3.2"), next to them the
 // Supported summary in the same format (DP's Supported Releases, S&S IT's releases with a document dated in the month —
@@ -18,6 +19,8 @@ export function SupportedSummary({ lines, month, counted = all, note = '' }: { l
   </Panel>
 }
 export function ReleaseQuadrants({ streams, month, supported = [], counted = all, note = '' }: { streams: ReleaseStream[]; month: string; supported?: SupportedLine[]; counted?: Counted; note?: string }) {
+  // SET-46: the item ⚙ of the figure a shared setting drives (null on other pages and without the right, SET-53).
+  const gear = useSettingGear()
   // QV-58: a CP / DP / IOCC month without data counts what an Admin entered for it. QV-66: only the counted streams.
   const releases = streams.filter((stream) => counted(stream.name)).reduce((sum, stream) => sum + completedCount(stream), 0)
   const documents = streams.filter((stream) => counted(stream.name)).reduce((sum, stream) => sum + stream.documents, 0)
@@ -30,7 +33,7 @@ export function ReleaseQuadrants({ streams, month, supported = [], counted = all
     {supported.length > 0 && <SupportedSummary lines={supported} month={month} counted={counted} note={note} />}
     </div>
     <section className="release-quadrants" aria-label={`Release counts in ${monthName(month)}`}>
-      {streams.map((stream) => <Panel key={stream.id} className={`release-quadrant${counted(stream.name) ? '' : ' not-counted'}`} eyebrow={counted(stream.name) ? 'STREAM' : 'STREAM · NOT COUNTED'} title={stream.name} detail={!counted(stream.name) ? 'Not counted: left out by the Streams filter (the totals ignore it)' : stream.notSetUp ? `Not set up: add a connection named “${stream.name}” (Admin → Streams → Default connections)` : stream.fetchedAt ? `Data fetched ${formatDateTime(stream.fetchedAt)}` : 'Not fetched yet'}>
+      {streams.map((stream) => <Panel key={stream.id} className={`release-quadrant${counted(stream.name) ? '' : ' not-counted'}`} eyebrow={counted(stream.name) ? 'STREAM' : 'STREAM · NOT COUNTED'} title={stream.name} setting={gear('releases', { stream: stream.name, month })} detail={!counted(stream.name) ? 'Not counted: left out by the Streams filter (the totals ignore it)' : stream.notSetUp ? `Not set up: add a connection named “${stream.name}” (Admin → Streams → Default connections)` : stream.fetchedAt ? `Data fetched ${formatDateTime(stream.fetchedAt)}` : 'Not fetched yet'}>
         <div className="quadrant-counts"><div><strong>{completedCount(stream)}</strong><span>{supportedCount(stream) != null ? 'completed' : `release${completedCount(stream) === 1 ? '' : 's'}`}</span></div><div><strong>{supportedCount(stream) ?? stream.documents}</strong><span>{supportedCount(stream) != null ? 'supported' : `document${stream.documents === 1 ? '' : 's'}`}</span></div></div>
         {stream.noData && <p className={stream.entered ? 'muted' : 'warning-text'}>{stream.entered ? `Entered by an Admin: no data (${stream.noData}).` : `No data (${stream.noData}): an Admin can enter the counts in Admin → Streams → Release counts.`}</p>}
         {stream.titles.length ? <ul className="quadrant-titles">{stream.titles.map((doc) => <li key={`${doc.id}:${doc.release}`}><a href={doc.url} target="_blank" rel="noreferrer">{doc.title}</a><small>{[doc.release, doc.approvalDate ? formatDate(doc.approvalDate) : ''].filter(Boolean).join(' · ')}</small></li>)}</ul> : <p className="muted">{stream.supported != null ? `No DT, SFV, PRD or RPE Done in ${monthName(month)}.` : `No documents approved in ${monthName(month)}.`}</p>}

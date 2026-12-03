@@ -8,7 +8,8 @@ description: How to build KPI tiles and charts in the Demand Planning app — Me
 ## Building blocks
 
 - `Metrics` — `src/components/ui.tsx` (the tile row)
-- `Metric` — `src/components/ui.tsx` (`label`, `value`, `hint`, `tone: 'positive' | 'negative'`)
+- `Metric` — `src/components/ui.tsx` (`label`, `value`, `hint`, `tone: 'positive' | 'negative'`, `setting`: the item ⚙ after the label)
+- `useSettingGear` — `src/usePageSettingsGear.ts` (the item ⚙ of a tile whose number a shared setting drives — rules in `ui-buttons`)
 - `ChartFrame` — `src/components/WorkloadCharts.tsx` (`legend`, `table`, `setTable`, `labels`, `legendAt`)
 - `Panel` — `src/components/ui.tsx` (every chart sits in one; header rules in `ui-panels`)
 - `--viz-series-1` — `src/App.css` (Actual)
@@ -21,6 +22,7 @@ description: How to build KPI tiles and charts in the Demand Planning app — Me
 - `Metrics` / `Metric` only: label, number (one size, 24 px — from the CSS), optional hint. No hand-built tiles, no other number sizes.
 - A change against a previous period uses **one** delta format: ▲ / ▼ with the difference (e.g. `▲ 12 h`), as `hint`, with `tone` positive / negative.
 - At most what the page needs; Release pages at most three tiles (see `ui-release-pages`).
+- A tile whose number depends on a shared setting carries the item ⚙ after its label: `<Metric setting={gear('key')} …>` (§6, `ui-buttons`); in a row of tiles driven by one setting only the first has it.
 
 ## Rules — charts
 
@@ -56,6 +58,7 @@ Copy the legend items and SVG markup from `WorkloadCharts.tsx` (it uses `LegendB
 ## Checklist
 
 - [ ] `Metrics` / `Metric`; delta ▲ / ▼ with the difference.
+- [ ] A new tile / panel driven by a shared setting gets its `setting` (the item ⚙: `setting={gear('key')}`) and a catalogue entry in `src/pageSettings.ts` (`itemSettings` for its page, the setting in `settingsCatalogue` and in the page's `pageSettingRows`).
 - [ ] `ChartFrame` with legend, Data labels, Table / Chart.
 - [ ] Actual / Planned / Capacity colours from the tokens.
 - [ ] Sizes and resize from the shared chart-size code.
