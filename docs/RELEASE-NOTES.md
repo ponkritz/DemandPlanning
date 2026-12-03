@@ -2,6 +2,13 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.2.1 — 2026-12-03
+
+**Fixed**
+- **Time Writing: a leave or training row says what it is** — under the Team Holidays and Training Epic every row of a person shows the same Feature title, and the pill said only "Leave" or "Training", so a PTO row and a Sick Leave row looked the same. The pill now names the type — **PTO**, **Sick Leave**, **Unplanned Leave** or **Training** — read from the row's User Story title, else from the month Task's title, in Your activities and in the Leave and training suggestions; "Leave" only when neither title says which. A User Story with a title of its own (a named training, for example) shows that title in the small line under the row. Display only: no Azure DevOps item, hours figure or export changes (ACT-30).
+
+TC-ACT-25.
+
 ## v10.2.0 — 2026-12-03
 
 **Changed**
