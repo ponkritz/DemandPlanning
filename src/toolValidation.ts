@@ -1,6 +1,6 @@
 import { api, encodePath, headers, type GitConfig } from './gitStorage.ts'
 
-// DOC-15: read on request from the private data repository, never bundled or cached in app data.
+// DOC-16: read on request from the private data repository, never bundled or cached in app data.
 export const validationRoot = 'tool-validation/demandplanning'
 export const validationFolders = ['', 'process-references', 'blank-templates', 'records', 'supporting', 'planning']
 export interface ValidationDocument { name: string; path: string; sha: string; size: number; category: string; format: string }

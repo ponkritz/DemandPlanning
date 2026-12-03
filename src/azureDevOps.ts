@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import { utcMonthLabel } from './businessTime.ts'
+import { utcMonthLabel, utcToday } from './businessTime.ts'
 import { featureDoD, fillTitle, missingValues, reviewStoryTitle, titleValues, fieldPlaceholders, type TitleField } from './featureSetup.ts'
 import { isTimeWritingStory, planMonthStory, timeWritingMonth } from './azureInsights.ts'
 import { commentText, editLocks, editProblem, editableText, isAdhocTask, withAdhocTag, type WorkItemEdit } from './workItemEdit.ts'
@@ -7,7 +7,7 @@ import { commentText, editLocks, editProblem, editableText, isAdhocTask, withAdh
 export * from './azureClient.ts'
 export * from './azureRead.ts'
 import { conflictMessage, featureFieldsProblem, isAssignee, requestAzure, storyFieldsProblem, validHours, type AzureConfig, type AzureRequest, type AzureTransport, type FeatureInput, type StoryFields } from './azureClient.ts'
-import { currentIterationPairs, futureIterationPairs, identityName, literal, mapAzureWorkItem, readAzureIterations, type RawItem } from './azureRead.ts'
+import { currentIterationPairs, futureIterationPairs, identityName, literal, mapAzureWorkItem, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
 // The Feature DoD (Definition of Done) is mandatory. It opens the Feature's Description as "Feature DoD: …", where
 // Backlog Health looks for it; these are the defaults per release classification.
 export { featureDoD }
@@ -141,7 +141,7 @@ async function ensureChild(config: AzureConfig, pat: string, parent: AzureWorkIt
   const matches = existing.filter((item) => item.parentId === parent.id && item.workItemType === type && item.title.trim() === title)
   if (matches.length > 1) throw new Error(`Multiple matching ${type} items already exist under #${parent.id}. Review duplicates before continuing.`)
   if (matches.length === 1) {
-    // The Time Writing story is not tied to a PI or Sprint: an existing one is used wherever it is.
+    // anyPlace (the built-in Review of Deliverables story): an existing one is used wherever it is.
     if (options.anyPlace) return matches[0]
     if (matches[0].areaPath !== areaPath || matches[0].iterationPath !== iterationPath) throw new Error(`Existing ${type} #${matches[0].id} has a different area or iteration. Review it before continuing.`)
     return matches[0]
@@ -275,15 +275,40 @@ export async function detectWorkEmail(config: AzureConfig, pat: string, transpor
   return null
 }
 
+// BKL-60 (Scrum Master, 2 Dec 2026: the Time Writing story and Task carry the PI and Sprint, as operational details): where
+// a new Time Writing story or month Task goes — the Sprint whose dates hold today (UTC, NAV-51) under its PI, the first of
+// currentIterationPairs as Sprint check's Move finds it; it is not moved later. Without a current Sprint (iterations
+// unreadable, none around today) the project root as before, with a note saying so; the creation never fails for it.
+export type TimeWritingPlace = { path: string; note?: string }
+export function timeWritingPlaceOf(iterations: AzureIteration[], project: string, date = new Date()): TimeWritingPlace {
+  const pair = currentIterationPairs(iterations, date)[0]
+  return pair ? { path: pair.sprint.path } : { path: project, note: 'No current Sprint was found in the team’s iterations: the new Time Writing item is at the project root.' }
+}
+// A Sprint found is kept for 10 minutes per connection and day (a month Task per month reads the iterations once).
+const placeCache = new WeakMap<AzureTransport, Map<string, { path: string; at: number }>>()
+export async function timeWritingPlace(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure, date = new Date()): Promise<TimeWritingPlace> {
+  const key = `${config.organization}/${config.project}/${utcToday(date)}`.toLowerCase()
+  const cached = placeCache.get(transport)?.get(key)
+  if (cached && Date.now() - cached.at < 10 * 60_000) return { path: cached.path }
+  try {
+    const place = timeWritingPlaceOf(await readAzureIterations(config, pat, transport), config.project, date)
+    if (!place.note) { const entries = placeCache.get(transport) ?? new Map(); entries.set(key, { path: place.path, at: Date.now() }); placeCache.set(transport, entries) }
+    return place
+  } catch (failure) {
+    return { path: config.project, note: `The team’s iterations could not be read (${failure instanceof Error ? failure.message.replace(/\.$/, '') : 'unknown error'}): the new Time Writing item is at the project root.` }
+  }
+}
+
 // Month Time Writing task for one person on one Feature: "<Feature> - Time Writing" story (created if missing) and
 // "<Month YYYY> | <Feature>" Task assigned to that person. Children are re-read from Azure first, so an existing task
 // for the same person is reused rather than duplicated; another person's task with the same title is left alone.
 // storyAssigned: an existing Time Writing story with no Assigned To was given the person (BKL-35).
-export type MonthTaskResult = { status: 'exists' | 'created'; task: AzureWorkItem; story: AzureWorkItem; storyCreated: boolean; storyAssigned?: boolean }
+// iterationNote (BKL-60): set when something was created at the project root because no current Sprint was found.
+export type MonthTaskResult = { status: 'exists' | 'created'; task: AzureWorkItem; story: AzureWorkItem; storyCreated: boolean; storyAssigned?: boolean; iterationNote?: string }
 // adhoc: the month's planning has locked, so a newly created Task is tagged 'ad-hoc' (an existing one is left as it is).
 // BKL-28: the one Time Writing Task rule of every page — "<Month> | <Feature>" under "<Feature> - Time Writing" (the
-// person's own story first), assigned to the person, in the Feature's Area Path and the project root; any month Task of
-// theirs is reused. defaultHours: the Epic setup's Original Estimate, put on a newly created Task only.
+// person's own story first), assigned to the person, in the Feature's Area Path and the current PI + Sprint (BKL-60;
+// the project root when none is found); any month Task of theirs is reused. defaultHours: the Epic setup's Original Estimate, put on a newly created Task only.
 export async function ensureMonthTask(config: AzureConfig, pat: string, featureId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
@@ -303,15 +328,16 @@ export async function ensureMonthTask(config: AzureConfig, pat: string, featureI
   if (plan.status === 'exists') return { status: 'exists', task: plan.task, story: plan.story ?? feature, storyCreated: false }
   if (plan.status === 'conflict') throw new Error(`#${feature.id} has ${plan.stories.length} possible Time Writing stories (${plan.stories.map((item) => `#${item.id}`).join(', ')}). Add your month Task under the right one in Azure DevOps.`)
   let story: AzureWorkItem, storyCreated = false, storyAssigned = false
+  const place = await timeWritingPlace(config, pat, transport)
   if (plan.status === 'use') {
     story = plan.story
     // BKL-35: the story holding the person's Task is assigned to them too — a new one is created so; an existing one with
     // no Assigned To is given the person. Another person's story is never reassigned (ATM-23).
     if (!story.assignedToEmail) { story = await assignStory(config, pat, story.id, email, transport); storyAssigned = true }
-  } else { story = await createChildItem(config, pat, feature, 'User Story', storyTitle, config.project, email, transport); storyCreated = true }
-  let task = await createChildItem(config, pat, story, 'Task', taskTitle, config.project, email, transport, adhoc)
+  } else { story = await createChildItem(config, pat, feature, 'User Story', storyTitle, place.path, email, transport); storyCreated = true }
+  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, adhoc)
   if (defaultHours != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport)
-  return { status: 'created', task, story, storyCreated, storyAssigned }
+  return { status: 'created', task, story, storyCreated, storyAssigned, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
 // BKL-36 (changed 30 Nov 2026): a Feature renamed after its Time Writing story and month Tasks were made leaves them with
@@ -490,9 +516,10 @@ export async function ensureStoryMonthTask(config: AzureConfig, pat: string, sto
   const month = timeWritingMonth(monthLabel) ?? ''
   const existing = (await directChildren(config, pat, story.id, transport)).find((item) => item.workItemType === 'Task' && item.state.toLowerCase() !== 'removed' && item.assignedToEmail === email && timeWritingMonth(item.title) === month)
   if (existing) return { status: 'exists', task: existing, story, storyCreated: false }
-  let task = await createChildItem(config, pat, story, 'Task', taskTitle, config.project, email, transport, adhoc)
+  const place = await timeWritingPlace(config, pat, transport)
+  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, adhoc)
   if (defaultHours != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport)
-  return { status: 'created', task, story, storyCreated: false }
+  return { status: 'created', task, story, storyCreated: false, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
 // A person's leave or training story of one type under their own Feature of the absence Epic (ATM-27): the Feature's
@@ -509,9 +536,10 @@ export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: stri
   const feature = mapAzureWorkItem(raw, config)
   const own = (await directChildren(config, pat, feature.id, transport)).filter((item) => item.workItemType === 'User Story' && item.state.toLowerCase() !== 'removed' && item.assignedToEmail === email && typeOf(item) === kind)
   if (own.length) return ensureStoryMonthTask(config, pat, own[0].id, assignee, monthLabel, transport, adhoc)
-  const story = await createChildItem(config, pat, feature, 'User Story', storyTitle.trim(), config.project, email, transport)
-  const task = await createChildItem(config, pat, story, 'Task', `${monthLabel} | ${storyTitle.trim()}`, config.project, email, transport, adhoc)
-  return { status: 'created', task, story, storyCreated: true }
+  const place = await timeWritingPlace(config, pat, transport)
+  const story = await createChildItem(config, pat, feature, 'User Story', storyTitle.trim(), place.path, email, transport)
+  const task = await createChildItem(config, pat, story, 'Task', `${monthLabel} | ${storyTitle.trim()}`, place.path, email, transport, adhoc)
+  return { status: 'created', task, story, storyCreated: true, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
 async function createChildItem(config: AzureConfig, pat: string, parent: AzureWorkItem, type: 'User Story' | 'Task', title: string, iterationPath: string, assignedTo: string, transport: AzureTransport, adhoc = false) {
@@ -550,7 +578,7 @@ export async function completeReleaseHierarchy(config: AzureConfig, pat: string,
     // BKL-28: the Time Writing story and the month Task by the one rule of every page.
     const month = await ensureMonthTask(config, pat, feature.id, owner, monthLabel, transport, adhoc)
     items.push(month.story, month.task)
-    return { feature, items }
+    return { feature, items, ...(month.iterationNote ? { iterationNote: month.iterationNote } : {}) }
   } catch (failure) {
     throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'Unable to complete the release hierarchy.', items)
   }
@@ -619,7 +647,7 @@ export async function completeFeatureFromSetup(config: AzureConfig, pat: string,
     items.push(month.story)
     const task = month.task
     items.push(task)
-    return { feature, items }
+    return { feature, items, ...(month.iterationNote ? { iterationNote: month.iterationNote } : {}) }
   } catch (failure) {
     throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'Unable to complete the Feature children.', items)
   }

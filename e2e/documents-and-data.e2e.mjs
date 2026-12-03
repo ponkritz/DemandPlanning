@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { fixture, loadSample, navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
+import { fixture, loadSample, navigate, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
 
 // UI-10: every table has one Export that offers Excel or CSV.
 const exportFrom = async (page, scope, format = 'CSV (.csv)') => { await scope.getByRole('button', { name: /^Export/ }).first().click(); const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: format }).click()]); return download }
@@ -16,8 +16,11 @@ test('TC-DOC-01: the Documentation page has one tab per document in docs/, each 
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
   const files = readdirSync(new URL('../docs/', import.meta.url)).filter((file) => file.endsWith('.md'))
-  const tabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
-  assert.equal(await tabs.count(), files.length, `${files.length} tabs, one per document`)
+  // DOC-15: one tab per document, and the Version history (a table read from the release notes, TC-DOC-05).
+  const allTabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
+  assert.equal(await allTabs.count(), files.length + 1, `${files.length} tabs, one per document, and the Version history`)
+  const tabs = allTabs.filter({ hasNotText: /^Version history$/ })
+  assert.equal(await tabs.count(), files.length)
   for (let index = 0; index < files.length; index += 1) {
     await tabs.nth(index).click()
     const panel = page.locator('.docs-panel')
@@ -31,6 +34,43 @@ test('TC-DOC-01: the Documentation page has one tab per document in docs/, each 
   for (const label of ['Validation package', 'Traceability matrix', 'Known issues', 'Software components', 'Security assessment', 'DFMEA', 'Development process']) {
     assert.equal(await tabs.filter({ hasText: label }).count(), 1, `${label} tab`)
   }
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search', async () => {
+  const { page, context, errors } = await openPage(app)
+  await navigate(page, 'Documentation')
+  const tabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
+  const labels = (await tabs.allInnerTexts()).map((label) => label.trim())
+  assert.equal(labels.indexOf('Version history') + 1, labels.indexOf('Release notes'), 'right before the Release notes')
+  await tabs.filter({ hasText: /^Version history$/ }).click()
+  const table = page.locator('.content table').first()
+  await table.locator('tbody tr').first().waitFor()
+  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.replace(/[▾▴]/g, '').trim().toLowerCase()).slice(0, 5), ['date', 'version', 'kind', 'changes', 'pr'])
+  // The newest version of this build first, as in package.json and the release notes.
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  const first = table.locator('tbody tr').first()
+  assert.match(await text(first), new RegExp(`^\\d{4}-\\d{2}-\\d{2}\\s+v${version.replaceAll('.', '\\.')}\\b`))
+  const count = page.locator('.record-count').filter({ hasText: /^\d+ of \d+ versions$/ })
+  const all = await text(count)
+  // Search narrows the rows; Reset filters brings them back.
+  // DemandPlanning v10.1.0 grouped dependency changes with release features in one entry.
+  await page.getByRole('searchbox', { name: 'Search the version history' }).fill('v10.1.0')
+  await count.filter({ hasText: /^1 of / }).waitFor()
+  const release = table.locator('tbody tr').first()
+  assert.deepEqual((await release.locator('td').allInnerTexts()).slice(0, 3), ['2026-12-02', 'v10.1.0', 'Dependencies, Changed, Added'])
+  assert.match(await text(release), /Hours per User Story/)
+  await toggleFilter(page, 'Kind', 'Changed')
+  await count.filter({ hasText: /^1 of / }).waitFor()
+  await toggleFilter(page, 'Kind', 'Changed')
+  await toggleFilter(page, 'Kind', 'Fixed')
+  await count.filter({ hasText: /^0 of / }).waitFor()
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await count.filter({ hasText: all }).waitFor()
+  // The release notes themselves stay one tab further, as a document.
+  await tabs.filter({ hasText: /^Release notes$/ }).click()
+  await page.locator('.docs-panel', { hasText: 'docs/RELEASE-NOTES.md · this build' }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

@@ -12,6 +12,7 @@ import { writePptx, type PptxSlide } from '../pptx'
 import { downloadPptx } from '../download'
 import { Notice, Panel } from './ui'
 import { fillTemplate, overallStatuses } from '../pptxTemplate'
+import { useSettingGear } from '../usePageSettingsGear'
 
 // Pulse Check → Monthly pack: the two slides for the month (2x2 and Performance Pulse), each box with its generated
 // lines (releases per line from the setup, utilisation, YoY, Epic KPIs) and the text typed for the month, saved to
@@ -19,6 +20,8 @@ import { fillTemplate, overallStatuses } from '../pptxTemplate'
 // the 2x2 — in the team's PowerPoint template when one is in Storage (pptxTemplate.ts), else a plain layout (pptx.ts).
 
 export function MonthlyPackPanel({ month, azure, store, git, pack, windchill }: { month: string; azure: AzureWorkspace; store: PageProps['store']; git: GitStorage; pack: MonthlyPackStore; windchill: WindchillWorkspace }) {
+  // SET-46: the item ⚙ of the figure a shared setting drives (null on other pages and without the right, SET-53).
+  const gear = useSettingGear()
   // Keyed by content: the store rebuilds the settings object on every render, which would redo the capacity model per keystroke.
   const settingsKey = JSON.stringify([store.state.capacitySettings ?? null, store.state.resourceProfiles ?? null])
   const settings = useMemo(() => capacityContext(store.state), [settingsKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -131,7 +134,7 @@ export function MonthlyPackPanel({ month, azure, store, git, pack, windchill }: 
   </div>
 
   return <>
-    <Panel className="pack-panel" eyebrow="MONTHLY PACK" title={`${monthLabel(month)} · two slides`} info={<p>The slides for the month before the header month, as presented in the following month's call. Generated lines come from the data in the app: releases per slide line (Admin → Pages & reports → Monthly pack decides which streams and Epics feed each line), actual utilisation of the month and this year (QE apart), the year-on-year change of the supported releases, and the KPI rows read from Epics. Everything else is typed here per month and saved to the Git data repository (monthly-pack/{month}.json), so the team sees the same text. Copy a box or a slide as text into the PowerPoint template, or download both slides as .pptx and restyle them there.</p>}
+    <Panel className="pack-panel" eyebrow="MONTHLY PACK" title={`${monthLabel(month)} · two slides`} setting={gear('pack')} info={<p>The slides for the month before the header month, as presented in the following month's call. Generated lines come from the data in the app: releases per slide line (Admin → Pages & reports → Monthly pack decides which streams and Epics feed each line), actual utilisation of the month and this year (QE apart), the year-on-year change of the supported releases, and the KPI rows read from Epics. Everything else is typed here per month and saved to the Git data repository (monthly-pack/{month}.json), so the team sees the same text. Copy a box or a slide as text into the PowerPoint template, or download both slides as .pptx and restyle them there.</p>}
       action={<div className="button-row">
         <button type="button" className="ghost" onClick={() => void download()}>Download .pptx</button>
         {editable && <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void save()}>Save to Git</button>}

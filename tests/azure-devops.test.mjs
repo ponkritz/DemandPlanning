@@ -448,7 +448,7 @@ for (const [kind, milestones, expectedStories] of [['PU', undefined, 5], ['Relea
     assert.equal(tasks[0].title, 'October 2026 | Example | Service | v1.0')
     assert.equal(tasks[0].iterationPath, config.project)
     for (const story of stories) {
-      assert.equal(story.iterationPath, story.id === timeWriting.id ? config.project : 'Quality Project\\Current PI', 'the Time Writing story sits at the project root, not in a PI or Sprint')
+      assert.equal(story.iterationPath, story.id === timeWriting.id ? config.project : 'Quality Project\\Current PI', 'no current Sprint in the schedule (BKL-60 fallback): the Time Writing story sits at the project root, not in a PI or Sprint')
       assert.equal(story.areaPath, result.feature.areaPath)
     }
     const writesBefore = server.writes.length
@@ -554,7 +554,7 @@ test('new Feature is assigned to the configured creator email, review stories to
   assert.equal(result.feature.iterationPath, 'Quality Project\\PI A')
   assert.equal(server.records.get(result.feature.id).fields['System.AssignedTo'].id, 'creator@example.test')
   const timeWritingStory = result.items.find((item) => item.workItemType === 'User Story' && item.title.endsWith('- Time Writing'))
-  assert.equal(timeWritingStory.iterationPath, config.project, 'not the Sprint, PI or a year')
+  assert.equal(timeWritingStory.iterationPath, config.project, 'not the chosen Sprint, PI or a year (BKL-60: the current Sprint, here none dated: the project root)')
   assert.ok(result.items.filter((item) => item.workItemType === 'User Story' && item !== timeWritingStory).every((item) => item.iterationPath === 'Quality Project\\PI A\\Sprint 1'))
   assert.equal(result.items.find((item) => item.workItemType === 'Task').iterationPath, config.project)
   const writes = server.writes.length

@@ -7,7 +7,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 
 ## Building blocks
 
-- `SettingsSummary` — `src/components/ui.tsx` (`rows: [label, value][]`; empty values show "—")
+- `SettingsSummary` — `src/components/ui.tsx` (`rows: [label, value][]`; empty values show "—"; a row may add its own action as a third element — the **Edit…** of one setting, named "Edit <setting>…")
 - `Modal` — `src/components/ui.tsx` (the editor of shared settings; see `ui-popups`)
 - `Notice` — `src/components/ui.tsx` (`tone="error"` above the buttons)
 - `WriteBlocked` — `src/components/ui.tsx` (the visible reason line; renders nothing when the reason is empty)
@@ -18,7 +18,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 
 ## Rules
 
-- **Shared settings**: the page shows a `SettingsSummary` of the saved values and an **Edit…** (`ghost`) button that opens the form in a `Modal`. Nothing shared saves on a keystroke or a single tick — every shared change has a Save.
+- **Shared settings**: the page shows a `SettingsSummary` of the saved values and an **Edit…** (`ghost`) button that opens the form in a `Modal`. Nothing shared saves on a keystroke or a single tick — every shared change has a Save. Where the summary holds several settings that are also opened from a page's ⚙ (Capacity and absence), each row has its own **Edit…** opening that one setting's editor — the same component the ⚙ pop-up shows (SET-47).
 - **Layout**: one column. Per field: label above the input, help (`<small>`) under it. `form-row` only for two short fields that belong together (From / To).
 - **Required**: the `required` attribute, no marker. **Optional**: the label ends with **(optional)**.
 - **Buttons**: bottom right — **Cancel** (`ghost`) first, the **main action** (`primary`) last. One primary per form. In a pop-up they sit in `.modal-actions`.

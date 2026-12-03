@@ -153,18 +153,35 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
 | Destructive | `text-button danger-text` in a row; `danger-button` for a page-level irreversible action | Remove, Delete, Reset |
 
 - Symbols, only these: **＋** add, **↻** refresh / read again, **✕** remove a chip or line, **→** go to, **⋯** more
-  actions, **▸ / ▾** expand, **⚙** open the setup of this page, **↑ / ↓** move a row or item up / down in its list
-  (a `text-button` whose accessible name is "Move {item} up" / "Move {item} down"). No other emoji or symbols in labels.
+  actions, **▸ / ▾** expand, **⚙** open the setup of this page or change a setting, **↑ / ↓** move a row or item up / down in its
+  list (a `text-button` whose accessible name is "Move {item} up" / "Move {item} down"), **←** back to the list inside the
+  same pop-up ("← All settings for <page>"). No other emoji or symbols in labels.
 - An icon-only button has an `aria-label` naming the action and its object.
 - **Setup of a page** (approved 2026-11-25): a page whose setup lives on an Admin page offers it as an icon-only **⚙**
   button (`ghost`) in the **page actions** (§1), last; its `aria-label` and title are the setup page's name (e.g. "PI
   Review Setup"). It is shown exactly when that Admin page is in the viewer's menu (its permission; in View as the
   viewed role's) and hidden otherwise — it only opens the page, which says itself why it is read only.
-- **Settings of a page** (approved 2026-11-26): a page whose shared settings live in several Admin sections offers them
-  as the same icon-only **⚙** (`ghost`, last in the page actions) named **"Settings for <page>"**, opening a pop-up of
-  that name (§4) with the sections as tabs (`SectionTabs`, not remembered) — the Admin panels themselves, never a second
-  editor — each tab with **Open in Admin →**. It is shown only to people who may change at least one of its sections,
-  and a tab only when they may change it (SET-32…SET-35).
+- **Settings of a page** (approved 2026-11-26; a list instead of tabs since 2026-12-03): a page that uses shared
+  settings offers them as the same icon-only **⚙** (`ghost`, last in the page actions) named **"Settings for <page>"**
+  (`PageSettingsButton`), opening a pop-up of that name (§4, `SettingsDialog`) that **lists the individual settings
+  used on the page** — a table with one row per setting: its name (a `text-button`), its current value in short and
+  where on the page it counts. Choosing a row shows **that setting's editor in the same pop-up** — the editor Admin
+  uses, never a second one — under **← All settings for <page>** (back to the list), with the scope chip, the "Also
+  used by …" line and **Open in Admin →**. No tabs. It is shown only to people who may change at least one of the
+  listed settings, and lists only those (SET-52, SET-53).
+- **Setting of an item** (approved 2026-12-03): a tile, panel or figure whose value depends on a shared setting offers
+  an icon-only **⚙** (`ghost`, small — `SettingGear`) **right after its label or title** (`Metric`, `Panel` and
+  `TablePanel` take it as `setting`; never in a panel's `action`), named **"Change <setting>"**, opening a pop-up (§4)
+  titled with the setting, eyebrow `SETTINGS · <PAGE>`, with **only that setting** — the same editor as Admin — its
+  scope chip, the "Also used by …" line and **Open in Admin →**. A setting edited in a form has **Cancel** and
+  **Save <setting>** as the pop-up's actions; any other editor is followed by **Close**. It is shown only to people who
+  may change the setting; once per setting in a row of tiles (on the first); in a table whose rows each have one, the
+  name says the row ("Change Release counts of DP"). The glyph is drawn by CSS, so the text of the label or title it
+  follows does not change, and it is not printed (SET-46…SET-53).
+- **Colour of the settings icons** (approved 2026-12-03): every ⚙ that opens settings — the item ⚙, the page ⚙ and the
+  ⚙ of the Setup of a page — carries the class **`settings-gear`**: the glyph (and the border of a ⚙ in the page
+  actions) in `--accent`, on hover and keyboard focus `--accent-hover` on `--accent-soft`; a disabled one keeps the
+  muted colour of every disabled button (§11; SET-54). No other button uses this class.
 
 **Today:** private button classes (`act-primary`, `act-ghost`, `backlog-action`); destructive actions in five styles;
 both ⟳ and ↻, both ✕ and ×, both ＋ and +.
@@ -208,7 +225,8 @@ actions (QV-63); the other pages still show their results in the page.
 ## 9. KPI tiles and charts
 
 - **Tiles**: `Metrics` / `Metric` only — label, number (one size), optional hint; a change against a previous period
-  uses one shared delta format (▲ / ▼ with the difference).
+  uses one shared delta format (▲ / ▼ with the difference). A tile whose number depends on a shared setting carries
+  the item ⚙ after its label (`Metric`'s `setting`, §6).
 - **Charts**: inside `ChartFrame` (`components/WorkloadCharts.tsx`) — legend, Data labels toggle and **Table / Chart**
   toggle, axis names (UI-17).
 - **Colours** of measures are the same everywhere: planned, actual and capacity use the `--viz-series-*` tokens.
@@ -268,6 +286,10 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
 
 - **Colours**: only the tokens of `src/index.css` (light and dark). No hard-coded colour in CSS or TSX; a fallback in
   `var(--x, #…)` must equal the token.
+- **Settings icons** (approved 2026-12-03, SET-54): the ⚙ buttons that open settings (class `settings-gear`, §6) use
+  `--accent` for the glyph, `--accent-hover` for the glyph and `--accent-soft` for the background on hover and
+  keyboard focus — at least 3:1 against the background in both themes (measured 6.29:1 light, 6.12:1 dark on
+  `--surface`; 5.87:1 / 6.64:1 on `--bg`; 6.98:1 / 6.53:1 on hover). Disabled: the muted colour of every disabled button.
 - **Type scale**, nothing else:
 
 | Use | Size |
@@ -311,6 +333,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-03 | §6 Buttons: **Setting of an item** added — the item ⚙ "Change <setting>" right after the label of a tile or the title of a panel, opening only that setting; **Settings of a page** changed from the Admin sections as tabs to a **list of the individual settings** of the page, each opening its editor in the same pop-up under "← All settings for <page>" (the symbol **←** added for it); **Colour of the settings icons** — every ⚙ that opens settings in the accent colour (`settings-gear`); §9: a `Metric` may carry the item ⚙; §11: the tokens of the settings icons. ("I want to make the setting button in all pages in a very targetted way.. Like If it has a setting the add just that when they press it."; "give those Settings Icon a different color" — SET-46…SET-54.) | Product owner, 2026-12-03 |
 | 2026-11-30 | §6 Buttons: **↑ / ↓** added to the symbols — move a row or item in its list, each a `text-button` named "Move {item} up" / "Move {item} down". §3 Forms: **file upload** is the shared `FileButton` (a real button, keyboard reachable — never a label around a hidden input). §4 Pop-ups: **unsaved changes in a full-size pop-up** — Close / × / Escape ask Keep editing / Discard changes. §4b **Slide viewer** added: Fit to window / Actual size, ← → Home End, "Slide n of N: title" announced, focus back to the opener. First used by the PI Review Meeting (independent review `PM-48`, `PM-11`, `PM-13`, `PM-64`, `PM-83`). | Product owner, 2026-11-30 |
 | 2026-11-30 | §12 Pre-ticked — **an exception**: in the PI Review Meeting's Conduct footer **"Also save a copy to Git"** (CON-151) is **ticked by default**, although the copy is shared with everyone who reads the data repository; unticked and disabled with the reason where the copy cannot be saved. | Product owner, 2026-11-30 (decision D5) |
 | 2026-11-30 | §3 Forms (and §7 Filters): **one Epic picker** — several Epics: the shared `MultiSelect` showing "#id title"; one Epic: a searchable select showing "#id title"; the pickers that differ today are listed in KNOWN-ISSUES OI-22, to be brought in line by the stream-setup changes (review findings `SE-51`, `SE-57`). | Product owner, 2026-11-30 |

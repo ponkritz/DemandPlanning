@@ -66,7 +66,7 @@ export function PiSetupGear() {
   const viewer = useReviewViewer()
   const open = viewer.env?.openFormSetup
   if (!open || !showsSetupGear(viewer)) return null
-  return <button type="button" className="ghost pir-setup-gear" aria-label={setupGearLabel} title={setupGearLabel} onClick={open}><span aria-hidden="true">⚙</span></button>
+  return <button type="button" className="ghost settings-gear pir-setup-gear" aria-label={setupGearLabel} title={setupGearLabel} onClick={open}><span aria-hidden="true">⚙</span></button>
 }
 
 // The comment a review written with this form gives — each paragraph as a placeholder, each choice its default (else its

@@ -68,7 +68,9 @@ does not.
 - `PersonPicker` — `src/components/PersonPicker.tsx`
 - `ChartFrame` — `src/components/WorkloadCharts.tsx`
 - `PageSettingsButton` — `src/components/PageSettings.tsx`
-- `PageSettingsDialog` — `src/components/PageSettings.tsx`
+- `SettingGear` — `src/components/PageSettings.tsx`
+- `SettingsDialog` — `src/components/PageSettings.tsx`
+- `useSettingGear` — `src/usePageSettingsGear.ts`
 - `useWriteBlock` — `src/useCan.ts`
 - `runInBackground` — `src/backgroundJobs.ts`
 - `recordJob` — `src/backgroundJobs.ts`
@@ -84,7 +86,8 @@ Run this on your diff before every push.
 - [ ] Main action labels are a verb with its object (Save, Save to Git, Add …, Remove …) — never Apply, OK, Done, Confirm.
 - [ ] Every disabled button says why in visible text (`WriteBlocked` for permissions).
 - [ ] Results of actions go to Background jobs (`runInBackground` / `recordJob`), not a notice on the page.
-- [ ] Only the symbols ＋ ↻ ✕ → ⋯ ▸ ▾ ⚙ ↑ ↓; icon-only buttons have an `aria-label` (↑ ↓: "Move {item} up / down").
+- [ ] Only the symbols ＋ ↻ ✕ → ⋯ ▸ ▾ ⚙ ↑ ↓ (and ← for "← All settings for <page>"); icon-only buttons have an `aria-label` (↑ ↓: "Move {item} up / down").
+- [ ] A figure driven by a shared setting has its item ⚙ (`setting`, from `useSettingGear()`), and every settings ⚙ the class `settings-gear` — see `ui-buttons`.
 - [ ] A file upload is a `FileButton`, never a label around a hidden input.
 - [ ] No hard-coded colour, no font size outside the scale, no inline `style` for layout.
 - [ ] Nothing that writes for or shares with others is pre-ticked.

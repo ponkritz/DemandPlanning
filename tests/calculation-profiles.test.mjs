@@ -23,15 +23,18 @@ const withNpra = [...backlog,
   item(60, { workItemType: 'Task', parentId: 20, title: 'October 2026 | Stand-ups', assignedTo: 'Ana', tags: 'npra', originalEstimate: 10, completedWork: 12 }),
   item(61, { workItemType: 'Task', parentId: 22, title: 'October 2026 | White belt', assignedTo: 'Ben', originalEstimate: 20, completedWork: 30 }),
 ]
-const settings = { ...defaultCapacitySettings, npraHoursPerMonth: 0, absenceEpicId: 900 }
+// CAP-77: these figures are v2's (Current); v2 is chosen explicitly now that v3 is the built-in default.
+const settings = { ...defaultCapacitySettings, npraHoursPerMonth: 0, absenceEpicId: 900, defaultProfileId: 'current-v4', defaultChosenWithV3: true }
+const unchosen = { ...defaultCapacitySettings, npraHoursPerMonth: 0, absenceEpicId: 900 }
 const person = (model, name) => model.people.find((entry) => entry.name === name)
 const figures = (entry) => [entry.available, entry.utilized, entry.utilizedPlanned, entry.utilization, entry.plannedUtilization, entry.status]
 const finance = { id: 'finance', name: 'Finance view', treatment: { work: 'count', absence: 'ignore', training: 'deduct', npraOther: 'count', common: 'ignore' }, plannedSource: { work: 'completed' }, capacityBase: 'fixed', fixedHours: 160, minusStandardHours: true, statusFrom: 'planned' }
 
-test('CAP-41/42: the default profile is "Current (v4)" (CAP-38) until another one is chosen', () => {
+test('CAP-41/42: the default profile is v3 (CAP-77) until another one is chosen; v2 when chosen', () => {
+  assert.equal(capacityModel(backlog, '2026-10', unchosen).profile.name, 'v3 — Current with standard deductions', 'CAP-77: v3 is the default')
   const model = capacityModel(backlog, '2026-10', settings)
   assert.deepEqual(allProfiles(settings).map((profile) => [profile.id, profile.name, profile.builtIn]), [['old-calculation', 'v1 — Old Calculation', true], ['current-v4', 'v2 — Current', true], ['current-v3-deductions', 'v3 — Current with standard deductions', true]], 'CAP-75: in version order')
-  assert.equal(model.profile.name, 'v2 — Current', 'CAP-75: v2 is the default')
+  assert.equal(model.profile.name, 'v2 — Current', 'v2 when chosen')
   assert.deepEqual(figures(person(model, 'Ana')), [152, 160, 120, 105.26, 78.95, 'Overloaded'])
   assert.match(model.profile.formula, /Actual utilization = Total actual ÷ Available hours; Planned utilization = Total planned ÷ Available hours\. Total actual = Project work \+ Training \+ Other NPRA \+ Common activities \(Completed Work\).*Available hours = Funded Hours \(working days employed × Funded hours per day, 8h\) − Absence hours/)
 })
@@ -82,7 +85,8 @@ test('CAP-41: profiles read from Git are checked; unknown defaults fall back to 
   assert.deepEqual(read.calculationProfiles.slice(1), [{ id: 'ok', name: 'Mine', treatment: { work: 'count', absence: 'ignore', training: 'ignore', npraOther: 'ignore', common: 'ignore' }, plannedSource: { work: 'estimate', absence: 'estimate', training: 'estimate', npraOther: 'estimate', common: 'estimate' }, capacityBase: 'workingDays', minusStandardHours: false, excludedGroups: ['US'], statusFrom: 'actual' }])
   assert.equal(read.defaultProfileId, 'ok')
   assert.equal('defaultProfileId' in normalizeCapacitySettings({ defaultProfileId: 'missing' }), false)
-  assert.equal('defaultProfileId' in normalizeCapacitySettings({ defaultProfileId: 'current-v4' }), false, 'the built-in default needs no entry')
+  assert.equal('defaultProfileId' in normalizeCapacitySettings({ defaultProfileId: 'current-v3-deductions' }), false, 'the built-in default (v3, CAP-77) needs no entry')
+  assert.equal(normalizeCapacitySettings({ defaultProfileId: 'current-v4', defaultChosenWithV3: true }).defaultProfileId, 'current-v4', 'v2 chosen (Make default) is kept')
   assert.equal('calculationProfiles' in normalizeCapacitySettings({}), false)
 })
 

@@ -20,7 +20,7 @@ import { FeatureEditor, type FeatureEditorMode } from '../components/FeatureEdit
 import { StoryEditor } from '../components/StoryEditor'
 import { WorkItemEditor } from '../components/WorkItemEditor'
 import { completeChildrenOn, type FeatureSetups } from '../featureSetup'
-import { usePageSettingsGear } from '../usePageSettingsGear'
+import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 
 type Log = { tone: 'success' | 'error' | 'info'; text: string }
 const stateTone = (state: string): Tone => /new|proposed|to do/i.test(state) ? 'info' : /active|in progress|committed|doing/i.test(state) ? 'open' : 'neutral'
@@ -29,6 +29,8 @@ const shortPath = (path: string) => path.split('\\').slice(1).join(' › ') || p
 export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivities, assign, featureSetup }: { azure: AzureWorkspace; store: PageProps['store']; my: MyWork; month?: string; onOpenActivities: () => void; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null }) {
   // SET-32: ⚙ Settings for this page (page actions, last), for the people who may change one of its settings.
   const settingsGear = usePageSettingsGear()
+  // SET-46: the item ⚙ of a tile / panel whose figure a shared setting drives (null without the right, SET-53).
+  const gear = useSettingGear()
   const [busy, setBusy] = useState('')
   // CON-102: every button that changes Azure DevOps is disabled when the viewer lacks its permission (one line says why).
   const write = useWriteBlock()
@@ -124,7 +126,7 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
           <Metric label="Pending work" value={pending.length} hint="New or active items assigned to you" />
           <Metric label="Features" value={counts.Feature ?? 0} hint={`${counts['User Story'] ?? 0} stories · ${counts[timeWritingBucket] ?? 0} Auto Time Writing US · ${counts.Bug ?? 0} bugs`} />
           <Metric label="Tasks" value={counts.Task ?? 0} hint="Including Time Writing tasks" />
-          <Metric label={`${month} tasks missing`} value={missing.length} hint={<>{candidates.length - missing.length} of {candidates.length} Features covered · <button type="button" className="text-button" onClick={onOpenActivities}>Time Writing →</button></>} tone={missing.length ? 'negative' : undefined} />
+          <Metric label={`${month} tasks missing`} setting={gear('tasksMissing')} value={missing.length} hint={<>{candidates.length - missing.length} of {candidates.length} Features covered · <button type="button" className="text-button" onClick={onOpenActivities}>Time Writing →</button></>} tone={missing.length ? 'negative' : undefined} />
         </Metrics>
         {sharedMissing.length > 0 && <Notice tone="info">You work on {sharedMissing.length} shared Feature{sharedMissing.length === 1 ? '' : 's'} owned by someone else without your {month} task: {sharedMissing.map((row) => `${row.feature.id} (owner ${row.shared!.owner})`).join(', ')}. <button type="button" className="text-button" onClick={onOpenActivities}>Add in Time Writing →</button></Notice>}
         {blocked && <Notice tone="warning">{blocked}</Notice>}

@@ -8,6 +8,7 @@ import { formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { PageProps } from './types'
+import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 
 // Capacity vs Actual (CVA-01…CVA-06), under Testing: what the team had against what it booked. Read only.
 
@@ -19,8 +20,9 @@ function Delta({ value, unit, goodWhenUp }: { value: number | null; unit: string
   const good = value === 0 || goodWhenUp == null ? undefined : (value > 0) === goodWhenUp
   return <small className={`ovw-delta${good === undefined ? '' : good ? ' ovw-good' : ' ovw-bad'}`}><span aria-hidden="true">{value === 0 ? '■' : value > 0 ? '▲' : '▼'}</span> {value > 0 ? '+' : ''}{unit === 'h' ? formatHours(value) : value}{unit} <span>vs previous month</span></small>
 }
-
 export function CapacityActualPage({ azure, store, month }: { azure: AzureWorkspace; store: PageProps['store']; month: string }) {
+  // SET-50, SET-52: the page ⚙ and the item ⚙s of the tiles a shared setting drives (null without the right, SET-53).
+  const settingsGear = usePageSettingsGear(), gear = useSettingGear()
   const [filter, setFilter] = useState<CvaFilter>(allCva)
   const [hover, setHover] = useState<number | null>(null)
   const [labels, setLabels] = useDataLabels('capacity-actual-trend')
@@ -40,7 +42,7 @@ export function CapacityActualPage({ azure, store, month }: { azure: AzureWorksp
   const line = trend.map((entry, index) => `${index ? 'L' : 'M'}${left + step * index + step / 2},${y(entry.capacity)}`).join(' ')
   const streamTop = Math.max(1, ...model.streams.map((entry) => entry.actual))
 
-  return <Page className="overview-page">
+  return <Page className="overview-page" actions={settingsGear ?? undefined}>
     <header className="act-header"><div><h2>Capacity vs actual</h2><p>What the team had — capacity after leave and holidays — against the hours it booked in {monthName(month)}.</p></div></header>
     <div className="ovw-filters" role="group" aria-label="Filters">
       <label>Region<select value={filter.region} onChange={(event) => set('region')(event.target.value)}><option value="">All regions</option>{model.options.regions.map((region) => <option key={region}>{region}</option>)}</select></label>
@@ -52,7 +54,7 @@ export function CapacityActualPage({ azure, store, month }: { azure: AzureWorksp
     <section className="ovw-tiles" aria-label="Headline figures">
       <article className="act-card ovw-tile"><span>Capacity</span><strong>{formatHours(tiles.capacity.now)}h</strong><small>after leave and holidays</small><Delta value={change(tiles.capacity.now, tiles.capacity.before)} unit="h" /></article>
       <article className="act-card ovw-tile"><span>Actual</span><strong>{formatHours(tiles.actual.now)}h</strong><small>Completed Work booked{filter.epic ? ' on this Epic' : ''}</small><Delta value={change(tiles.actual.now, tiles.actual.before)} unit="h" /></article>
-      <article className={`act-card ovw-tile${usedNow != null && usedNow > settings.overloadedAt ? ' ovw-alert' : ''}`}><span>Actual utilization</span><strong>{usedNow == null ? '—' : `${Math.round(usedNow)}%`}</strong><small>actual ÷ capacity · {model.bands.over} over, {model.bands.onTrack} on track, {model.bands.under} under</small><Delta value={change(usedNow, tiles.used.before)} unit="pp" /></article>
+      <article className={`act-card ovw-tile${usedNow != null && usedNow > settings.overloadedAt ? ' ovw-alert' : ''}`}><span>Actual utilization{gear('actualUtilization')}</span><strong>{usedNow == null ? '—' : `${Math.round(usedNow)}%`}</strong><small>actual ÷ capacity · {model.bands.over} over, {model.bands.onTrack} on track, {model.bands.under} under</small><Delta value={change(usedNow, tiles.used.before)} unit="pp" /></article>
       <article className={`act-card ovw-tile${tiles.headroom.now < 0 ? ' ovw-alert' : ''}`}><span>{tiles.headroom.now < 0 ? 'Over capacity' : 'Headroom'}</span><strong>{formatHours(Math.abs(tiles.headroom.now))}h</strong><small>{tiles.headroom.now < 0 ? 'booked beyond capacity' : 'capacity not booked'}</small><Delta value={tiles.headroom.before == null ? null : change(Math.abs(tiles.headroom.now), (tiles.headroom.now < 0 ? -1 : 1) * tiles.headroom.before)} unit="h" /></article>
     </section>
 

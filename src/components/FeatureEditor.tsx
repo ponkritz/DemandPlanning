@@ -225,7 +225,8 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
           throw new HierarchyCreationError(`Feature #${bundle.feature.id} and its ${monthLabel} Task exist. ${failure instanceof Error ? failure.message : 'A later month Task failed.'} Add the missing months with ＋ Time Writing Task.`, mergeAzureWorkItems(bundle.items, made))
         }
       }
-      let storyText = ''
+      // BKL-60: said when the Time Writing story or Task went to the project root (no current Sprint found).
+      let storyText = 'iterationNote' in bundle && bundle.iterationNote ? ` ${bundle.iterationNote}` : ''
       const own = { title: ownStory.title.trim(), description: ownStory.description.trim(), comment: ownStory.comment.trim() }
       if (own.title) {
         try {

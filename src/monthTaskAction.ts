@@ -28,8 +28,10 @@ export async function addMonthTask(config: AzureConfig, pat: string, items: Azur
   for (let guard = 0; epic && epic.workItemType !== 'Epic' && guard < 6; guard += 1) epic = epic.parentId == null ? undefined : byId.get(epic.parentId)
   const story = storyTargetOf(items, item, storyHours)
   const result = story ? await ensureStoryMonthTask(config, pat, story.id, assignee, month, undefined, adhocAfterLock(month), setupHours(setups, epic?.id)) : await ensureMonthTask(config, pat, feature.id, assignee, month, undefined, adhocAfterLock(month), setupHours(setups, epic?.id))
-  if (story) return { result, feature, text: result.status === 'created' ? `${month} Time Writing Task created under the User Story “${story.title}”.` : `Your ${month} Time Writing Task under “${story.title}” already exists.`, changed: [result.task] }
-  const text = result.status === 'created' ? `${month} Time Writing Task created under ${result.storyCreated ? 'a new' : 'the'} story “${result.story.title}”.` : `Your ${month} Time Writing Task under “${feature.title}” already exists.`
+  // BKL-60: the note when the new Task went to the project root (no current Sprint found).
+  const note = result.iterationNote ? ` ${result.iterationNote}` : ''
+  if (story) return { result, feature, text: result.status === 'created' ? `${month} Time Writing Task created under the User Story “${story.title}”.${note}` : `Your ${month} Time Writing Task under “${story.title}” already exists.`, changed: [result.task] }
+  const text = result.status === 'created' ? `${month} Time Writing Task created under ${result.storyCreated ? 'a new' : 'the'} story “${result.story.title}”.${note}` : `Your ${month} Time Writing Task under “${feature.title}” already exists.`
   return { result, feature, text, changed: [result.task, ...(result.storyCreated || result.storyAssigned ? [result.story] : [])] }
 }
 

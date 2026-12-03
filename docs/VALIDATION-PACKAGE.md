@@ -12,7 +12,7 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 
 ## 1. Documents of the package
 
-The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-15). Downloading a file does not record execution or approval.
+The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-16). Downloading a file does not record execution or approval.
 
 | # | Document | ID | Content | Standard clause |
 |---|---|---|---|---|

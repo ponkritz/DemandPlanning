@@ -8,7 +8,7 @@ const repository = 'https://api.github.com/repos/example/private-docs'
 const privateMetadata = () => Response.json({ visibility: 'private' })
 const file = (path) => ({ name: path.split('/').at(-1), path, size: 12, sha: 'a'.repeat(40), type: 'file' })
 
-test('TC-DOC-05: package listing uses configured repository and read-only authenticated GETs in fixed folders', async () => {
+test('TC-DOC-06: package listing uses configured repository and read-only authenticated GETs in fixed folders', async () => {
   const calls = []
   const docs = await listValidationDocuments(config, token, async (url, init) => {
     calls.push(url)
@@ -33,7 +33,7 @@ test('TC-DOC-05: package listing uses configured repository and read-only authen
   assert.ok(docs.every((doc) => doc.format === 'DOCX'))
 })
 
-test('TC-DOC-05: PDF and Office bytes above 1 MB are fetched raw without transformations', async () => {
+test('TC-DOC-06: PDF and Office bytes above 1 MB are fetched raw without transformations', async () => {
   const binary = Uint8Array.from({ length: 1_200_000 }, (_, index) => index % 256)
   for (const extension of ['pdf', 'docx', 'xlsx']) {
     const bytes = await readValidationDocument(config, token, `${validationRoot}/records/Example.${extension}`, async (url, init) => {
@@ -49,14 +49,14 @@ test('TC-DOC-05: PDF and Office bytes above 1 MB are fetched raw without transfo
   assert.match(validationMime('x.xlsx'), /spreadsheetml/)
 })
 
-test('TC-DOC-05: out-of-scope paths fail before any request', async () => {
+test('TC-DOC-06: out-of-scope paths fail before any request', async () => {
   for (const path of ['planning-data.json', `${validationRoot}/../access.json`, `${validationRoot}/records/../../data.md`, `${validationRoot}/records/x\\y.pdf`, `${validationRoot}/other/x.md`, `${validationRoot}/records/nested/x.md`, `${validationRoot}/records/file.html`]) {
     assert.throws(() => validationPath(path), /Tool Validation/)
     await assert.rejects(readValidationDocument(config, token, path, () => { throw Error('Must not fetch') }), /Tool Validation/)
   }
 })
 
-test('TC-DOC-05: denied credentials and network failures give actionable errors without secrets', async () => {
+test('TC-DOC-06: denied credentials and network failures give actionable errors without secrets', async () => {
   for (const [status, pattern] of [[401, /rejected the PAT/], [403, /Contents: Read/], [404, /not found/], [500, /HTTP 500/]]) {
     await assert.rejects(readValidationDocument(config, token, `${validationRoot}/README.md`, async (url) => url === repository ? privateMetadata() : new Response(token, { status })), (error) => pattern.test(error.message) && !error.message.includes(token))
   }
@@ -65,7 +65,7 @@ test('TC-DOC-05: denied credentials and network failures give actionable errors 
   await assert.rejects(listValidationDocuments(config, token, async (url) => url === repository ? privateMetadata() : Response.json({})), /invalid/)
 })
 
-test('TC-DOC-05: public or unverified repositories cannot list or download package files', async () => {
+test('TC-DOC-06: public or unverified repositories cannot list or download package files', async () => {
   for (const metadata of [{ visibility: 'public' }, { visibility: 'internal' }, {}, null]) {
     const calls = []
     const fetch = async (url) => { calls.push(url); return Response.json(metadata) }

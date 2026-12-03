@@ -38,6 +38,22 @@ export const isTimeWritingStory = (item: { workItemType: string; title: string }
 // Time Writing is recognised from the Task, not from its story: a Task whose title starts or ends with a month and year counts
 // for that month wherever it sits, and its Feature and Epic come from the parent chain. Story titles are free text.
 export const isMonthTask = (item: { workItemType: string; title: string }) => item.workItemType === 'Task' && timeWritingMonth(item.title) != null
+// ATM-33, CON-152: a Time Writing item — a Time Writing story (its title says "Time Writing") or a month Time Writing
+// Task (a Task whose title carries a month, wherever it sits). They are operational, not work: Sprint check and Backlog
+// Health list them, marked "Time Writing · not counted", but leave them out of every count, tile number and state rule,
+// although they now sit in a Sprint (BKL-60). The one predicate for both pages. A work User Story holding a month Task
+// is not one (its title is free text) and counts as work.
+export const isTimeWritingItem = (item: { workItemType: string; title: string }) => isTimeWritingStory(item) || isMonthTask(item)
+// The marker shown next to a listed Time Writing item (a neutral Pill) and written into exports.
+export const notCountedLabel = 'Time Writing · not counted'
+// Rows split into the ones that count and the Time Writing items listed but not counted (order kept in each).
+export function splitCounted<T extends { workItemType: string; title: string }>(rows: T[]): { counted: T[]; notCounted: T[] } {
+  const counted: T[] = [], notCounted: T[] = []
+  for (const row of rows) (isTimeWritingItem(row) ? notCounted : counted).push(row)
+  return { counted, notCounted }
+}
+// The note beside a count when Time Writing items are listed too: "+ 2 Time Writing, not counted"; '' when none.
+export const notCountedNote = (count: number) => count > 0 ? `+ ${count} Time Writing, not counted` : ''
 // Time Writing stories: User Stories that hold a month Task, plus empty ones whose title says "Time Writing".
 export function timeWritingStoryIds(items: Pick<AzureWorkItem, 'id' | 'workItemType' | 'title' | 'parentId'>[]) {
   const stories = new Map(items.filter(item => item.workItemType === 'User Story').map(item => [item.id, item]))
