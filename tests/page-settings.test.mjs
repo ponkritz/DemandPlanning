@@ -12,7 +12,7 @@ const labels = (list) => list.map((entry) => entry.label)
 const names = (page) => pageSettingLists[page].map((id) => settingsCatalogue[id].label)
 const toolOwner = roleCan('Tool Owner'), scrumMaster = roleCan('Scrum Master'), teamMember = roleCan('Team Member'), admin = roleCan('Admin'), productOwner = roleCan('Product Owner')
 const insights = ['Month-end forecast', 'Plan accuracy', 'Stream momentum', 'Resilience', 'Unusual months', 'Plan health', 'Persistent overload', 'Concentration'].map((name) => `Insight thresholds: ${name}`)
-const pages = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'planover', 'capactual', 'pulse']
+const pages = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse']
 
 test('SET-52: the settings each page lists, in order — individual settings, not Admin sections', () => {
   assert.deepEqual(names('activities'), ['Standard deductions', 'Funded hours per day', 'Team Holidays and Training Epic', 'Calculation profiles', 'Hour classification', 'Holidays and common activities', 'Month locks', 'Setup per Epic', 'User Story templates'])
@@ -20,8 +20,7 @@ test('SET-52: the settings each page lists, in order — individual settings, no
   assert.deepEqual(names('mydash'), ['Standard deductions', 'Funded hours per day', 'Utilization bands', 'Calculation profiles', 'Hour classification', 'Holidays and common activities', 'Team Holidays and Training Epic'])
   assert.deepEqual(names('overview'), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights, 'Release counts'])
   assert.deepEqual(names('teamcapacity'), ['Standard deductions', 'Funded hours per day', 'Holidays and common activities', 'Hour classification', 'Capacity roles', 'Team Holidays and Training Epic'])
-  assert.deepEqual(names('planover'), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Holidays and common activities'])
-  assert.deepEqual(names('capactual'), names('planover'), 'Capacity vs Actual as Planning Overview')
+  assert.deepEqual(Object.keys(pageSettingRows), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release'], 'no list for the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(names('pulse'), ['Release counts', 'Monthly pack setup', 'Calculation profiles', 'NPRA maximum'])
   assert.deepEqual(names('release'), ['Stream mapping', 'Release counts', 'Release Classification'])
   for (const [page, rows] of Object.entries(pageSettingRows)) {
@@ -71,7 +70,7 @@ test('SET-53: a Scrum Master, an Admin and a Product Owner see only the settings
   assert.deepEqual(labels(settingsFor('mywork', scrumMaster)), ['Setup per Epic'])
   assert.deepEqual(labels(settingsFor('release', scrumMaster, 'DP')), ['Release Classification'])
   assert.deepEqual(settingsFor('release', scrumMaster, 'CP'), [], 'CP: nothing a Scrum Master may change')
-  for (const page of ['overview', 'mydash', 'pulse', 'teamcapacity', 'planover', 'capactual']) assert.equal(showsPageSettings(page, scrumMaster), false, `${page}: no ⚙ for a Scrum Master`)
+  for (const page of ['overview', 'mydash', 'pulse', 'teamcapacity']) assert.equal(showsPageSettings(page, scrumMaster), false, `${page}: no ⚙ for a Scrum Master`)
   // Admin: everything but the stream mapping itself (Tool Owner) — the Epics to match keep Stream mapping in.
   assert.deepEqual(labels(settingsFor('activities', admin)), names('activities'))
   assert.deepEqual(labels(settingsFor('release', admin, 'IOCC')), ['Stream mapping', 'Release counts', 'Release Classification'])

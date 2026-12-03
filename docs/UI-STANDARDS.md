@@ -42,7 +42,7 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
   eyebrow; what the chart measures, its type, its filters and the rows counted go in ⓘ; a neutral **"Filtered"** pill
   when its own filters or a filter row narrow it; warnings that affect the numbers stay visible on the chart.
 
-**Today:** about 12 hand-built cards (Planning Overview, Capacity vs Actual, Time Writing, Dashboard sections);
+**Today:** hand-built cards (Time Writing, Dashboard sections);
 ~35 headings outside panels; 13 loose ⓘ and one fake ⓘ (a tooltip on `<small>`).
 
 ## 3. Forms
@@ -178,10 +178,11 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
   may change the setting; once per setting in a row of tiles (on the first); in a table whose rows each have one, the
   name says the row ("Change Release counts of DP"). The glyph is drawn by CSS, so the text of the label or title it
   follows does not change, and it is not printed (SET-46…SET-53).
-- **Colour of the settings icons** (approved 2026-12-03): every ⚙ that opens settings — the item ⚙, the page ⚙ and the
+- **Colour of the settings icons** (approved 2026-12-03, changed to orange the same day): every ⚙ that opens settings — the item ⚙, the page ⚙ and the
   ⚙ of the Setup of a page — carries the class **`settings-gear`**: the glyph (and the border of a ⚙ in the page
-  actions) in `--accent`, on hover and keyboard focus `--accent-hover` on `--accent-soft`; a disabled one keeps the
-  muted colour of every disabled button (§11; SET-54). No other button uses this class.
+  actions) in **orange** — `--settings-icon`, on hover and keyboard focus `--settings-icon-hover` on
+  `--settings-icon-soft`; a disabled one keeps the muted colour of every disabled button (§11; SET-54). No other button
+  uses this class, and the orange is used for nothing else (it is not the accent colour and not the amber of warnings).
 
 **Today:** private button classes (`act-primary`, `act-ghost`, `backlog-action`); destructive actions in five styles;
 both ⟳ and ↻, both ✕ and ×, both ＋ and +.
@@ -287,9 +288,11 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
 - **Colours**: only the tokens of `src/index.css` (light and dark). No hard-coded colour in CSS or TSX; a fallback in
   `var(--x, #…)` must equal the token.
 - **Settings icons** (approved 2026-12-03, SET-54): the ⚙ buttons that open settings (class `settings-gear`, §6) use
-  `--accent` for the glyph, `--accent-hover` for the glyph and `--accent-soft` for the background on hover and
-  keyboard focus — at least 3:1 against the background in both themes (measured 6.29:1 light, 6.12:1 dark on
-  `--surface`; 5.87:1 / 6.64:1 on `--bg`; 6.98:1 / 6.53:1 on hover). Disabled: the muted colour of every disabled button.
+  their own orange tokens: `--settings-icon` for the glyph, `--settings-icon-hover` for the glyph and
+  `--settings-icon-soft` for the background on hover and keyboard focus (light #d9480f / #9a3412 / #fff1e6; dark
+  #fb923c / #fdba74 / #3a2414) — at least 3:1 against the background in both themes (measured 4.30:1 light, 7.69:1 dark
+  on `--surface`; 4.01:1 / 8.35:1 on `--bg`; 6.60:1 / 8.63:1 on hover). The orange differs from `--accent` and from the
+  amber `--warning` in each theme and is used by `settings-gear` only. Disabled: the muted colour of every disabled button.
 - **Type scale**, nothing else:
 
 | Use | Size |
@@ -333,6 +336,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-03 | §6 Buttons: **Colour of the settings icons** changed from the accent colour to **orange** — the tokens `--settings-icon`, `--settings-icon-hover` and `--settings-icon-soft` (light and dark), used by `settings-gear` only and different from the accent colour and the amber of warnings; §11: the tokens and their contrast figures (4.30:1 light, 7.69:1 dark on a tile or panel). ("Make the settings icon orange, more visible." — SET-54.) | Product owner, 2026-12-03 |
 | 2026-12-03 | §6 Buttons: **Setting of an item** added — the item ⚙ "Change <setting>" right after the label of a tile or the title of a panel, opening only that setting; **Settings of a page** changed from the Admin sections as tabs to a **list of the individual settings** of the page, each opening its editor in the same pop-up under "← All settings for <page>" (the symbol **←** added for it); **Colour of the settings icons** — every ⚙ that opens settings in the accent colour (`settings-gear`); §9: a `Metric` may carry the item ⚙; §11: the tokens of the settings icons. ("I want to make the setting button in all pages in a very targetted way.. Like If it has a setting the add just that when they press it."; "give those Settings Icon a different color" — SET-46…SET-54.) | Product owner, 2026-12-03 |
 | 2026-11-30 | §6 Buttons: **↑ / ↓** added to the symbols — move a row or item in its list, each a `text-button` named "Move {item} up" / "Move {item} down". §3 Forms: **file upload** is the shared `FileButton` (a real button, keyboard reachable — never a label around a hidden input). §4 Pop-ups: **unsaved changes in a full-size pop-up** — Close / × / Escape ask Keep editing / Discard changes. §4b **Slide viewer** added: Fit to window / Actual size, ← → Home End, "Slide n of N: title" announced, focus back to the opener. First used by the PI Review Meeting (independent review `PM-48`, `PM-11`, `PM-13`, `PM-64`, `PM-83`). | Product owner, 2026-11-30 |
 | 2026-11-30 | §12 Pre-ticked — **an exception**: in the PI Review Meeting's Conduct footer **"Also save a copy to Git"** (CON-151) is **ticked by default**, although the copy is shared with everyone who reads the data repository; unticked and disabled with the reason where the copy cannot be saved. | Product owner, 2026-11-30 (decision D5) |

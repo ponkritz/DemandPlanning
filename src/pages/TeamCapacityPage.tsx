@@ -19,7 +19,9 @@ import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 // CAP-65…CAP-67: Team Capacity — the month of the top bar (UI-STANDARDS §7: one period control), the people's capacity
 // after PTO, regional holidays and the shared monthly deductions, beside their planned and actual work.
 // CAP-71: team — the members of the Time Writing connection's team, read once per session by the app (none with the sample).
-type Props = { azure: AzureWorkspace; store: PageProps['store']; month: string; epicFile?: EpicSetupFile | null; git?: GitStorage; team?: readonly { name: string }[] }
+// CAP-79: azure — the report pages' items (the Historical hours merged in before historyCutoff by HIS-05, once in App);
+// historyCutoff — the first month from Azure DevOps when a history file exists.
+type Props = { azure: AzureWorkspace; store: PageProps['store']; month: string; epicFile?: EpicSetupFile | null; git?: GitStorage; team?: readonly { name: string }[]; historyCutoff?: string }
 const pct = (hours: number, capacity: number) => capacity > 0 ? `${(hours / capacity * 100).toFixed(1)}%` : '—'
 // A table cell: the unit is in the header (UI-STANDARDS §5) — the share with one decimal, '—' without capacity.
 const share = (hours: number, capacity: number) => capacity > 0 ? Math.round(hours / capacity * 1000) / 10 : '—'
@@ -31,7 +33,7 @@ type Row = ReturnType<typeof teamCapacity>['rows'][number]
 const countedFromText = (row: Pick<Row, 'countedFrom' | 'countedFromSource' | 'profileName'>) => row.countedFromSource === 'none' ? 'Not set (no default)'
   : `${formatDate(row.countedFrom)} (${row.countedFromSource === 'default' ? 'default' : row.profileName ? `saved as ${row.profileName}` : 'own'})`
 const datesText = (entry: { joinedOn?: string; leftOn?: string }) => [entry.joinedOn && `from ${formatDate(entry.joinedOn)}`, entry.leftOn && `left on ${formatDate(entry.leftOn)}`].filter(Boolean).join(', ')
-export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: Props) {
+export function TeamCapacityPage({ azure, store, month, epicFile, git, team, historyCutoff }: Props) {
   // SET-50, SET-52: the page ⚙ and the item ⚙s of the tiles a shared setting drives (null without the right, SET-53).
   const settingsGear = usePageSettingsGear(), gear = useSettingGear()
   const [filter, setFilter] = useState<TeamCapacityFilter>({})
@@ -64,7 +66,9 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
     { id: 'status', label: 'Status', value: row => row.status, render: row => row.planningNotUpdated ? <Pill tone="warning">{row.status}</Pill> : row.status },
   ]
   const taskColumns: DataColumn<TeamCapacityTask>[] = [
-    { id: 'task', label: 'Task', value: task => task.title, render: task => task.url ? <a href={task.url} target="_blank" rel="noreferrer">{task.title}</a> : task.title },
+    // CAP-79: an imported row is plain text marked (Historical hours) — it is not in Azure DevOps.
+    { id: 'task', label: 'Task', value: task => task.title, render: task => task.imported ? <>{task.title} <span className="muted">(Historical hours)</span></> : task.url ? <a href={task.url} target="_blank" rel="noreferrer">{task.title}</a> : task.title,
+      exportValue: task => task.imported ? `${task.title} (Historical hours)` : task.title },
     { id: 'epic', label: 'Epic ID', value: task => task.epicId ?? '—' },
     { id: 'feature', label: 'Feature ID', value: task => task.featureId ?? '—' },
     { id: 'story', label: 'User Story ID', value: task => task.storyId ?? '—' },
@@ -76,6 +80,9 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
   const options = (values: readonly string[]): [string, string][] => values.map(value => [value, value])
   const selected = filter.people?.length === 1 ? model.rows.find(row => row.name === filter.people?.[0]) : undefined
   const { totals } = model
+  // CAP-79: the months before the cut-off of the Historical hours count the imported hours (HIS-05).
+  const historicalUntil = historyCutoff && month < historyCutoff ? monthName(historyCutoff) : ''
+  const historyInfo = historyCutoff ? ` Hours before ${monthName(historyCutoff)} from Historical hours (Admin → Data & history → Historical hours); from ${monthName(historyCutoff)} on, Azure DevOps — never both for a month.` : ''
   const source = linking ? settings.profiles?.[linking] : undefined
   // CAP-70: the same change of the profiles as Admin's People drawer — one change of the planning data, one History entry;
   // Save to Git shares it with everyone.
@@ -95,7 +102,7 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
     }
     setLinking(null)
   }
-  return <Page intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work.`} actions={settingsGear ?? undefined}>
+  return <Page intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work${historicalUntil ? ` — from Historical hours, as every month before ${historicalUntil}` : ''}.`} actions={settingsGear ?? undefined}>
     <Metrics>
       <Metric label="Full capacity (h)" setting={gear('fullCapacity')} value={hours(totals.grossHours)} />
       <Metric label="PTO (h)" setting={gear('pto')} value={hours(totals.ptoHours)} hint="Actual when recorded, otherwise planned" />
@@ -106,7 +113,7 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
       <Metric label="Actual work (h)" value={hours(totals.actualHours)} hint={pct(totals.actualHours, totals.capacityHours)} />
       <Metric label="Planning not updated (people)" value={String(totals.planningNotUpdated)} hint={`of ${totals.people} · available hours, no planned work`} />
     </Metrics>
-    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info="Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. Stream and Product Owner filters narrow work hours; capacity remains the person's own. Planning not updated (highlighted): the person has available hours in the month but no planned work — no Original Estimate on a month Task of any stream, whatever the Stream and Product Owner filters; someone with no available hours (e.g. a month of leave) is not flagged.">
+    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info={`Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. Stream and Product Owner filters narrow work hours; capacity remains the person's own. Planning not updated (highlighted): the person has available hours in the month but no planned work — no Original Estimate on a month Task of any stream, whatever the Stream and Product Owner filters; someone with no available hours (e.g. a month of leave) is not flagged.${historyInfo}`}>
       <div className="button-row" role="group" aria-label="Team capacity filters">
         <MultiSelect label="Region" options={options(model.options.regions)} value={[...(filter.regions ?? [])]} onChange={values => setFilter(current => ({ ...current, regions: values as Region[] }))} />
         <MultiSelect label="Role" options={options(model.options.roles)} value={[...(filter.roles ?? [])]} onChange={values => setFilter(current => ({ ...current, roles: values as ResourceRole[] }))} />
@@ -136,7 +143,7 @@ export function TeamCapacityPage({ azure, store, month, epicFile, git, team }: P
         actualFree: totals.capacityHours - totals.actualHours,
       } }} empty="No people match the selected filters." />
     </TablePanel>
-    {selected && <TablePanel title={`${selected.name} · Time Writing`} detail={`Counted from ${countedFromText(selected)}`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info="Original Estimate and Completed Work from the selected month's Tasks.">
+    {selected && <TablePanel title={`${selected.name} · Time Writing`} detail={`Counted from ${countedFromText(selected)}`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info={`Original Estimate and Completed Work from the selected month's Tasks.${historicalUntil ? ` Before ${historicalUntil} these are the rows of the imported Historical hours, marked (Historical hours): no link (they are not in Azure DevOps), and an Epic or Feature ID only where the row names one in the fetched data.` : ''}`}>
       <DataTable className="team-capacity-striped" id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing" empty={`No Tasks in ${monthName(month)}.`} />
     </TablePanel>}
     {linking && source && <SamePersonDialog eyebrow="TEAM CAPACITY · SAME PERSON" from={linking} profile={source} blocked={blocked}

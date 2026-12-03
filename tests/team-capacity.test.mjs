@@ -292,3 +292,55 @@ test('CAP-71: a team-list spelling and an Assigned To spelling of the same perso
   assert.deepEqual(names(teamOnly), ['Example , Joy'])
   assert.deepEqual([teamOnly.rows.find((row) => row.name === 'Example , Joy').employedDays, teamOnly.rows.find((row) => row.name === 'Example , Joy').status], [11, 'Planning not updated'])
 })
+
+// CAP-79 (TC-CAP-49): Team Capacity reads the report pages' items — the Historical hours merged in by withHistory
+// (HIS-05): before the cut-off the imported hours only, from it on Azure DevOps only. Synthetic data only.
+const historyCase = async () => {
+  const { buildHistoryFile, withHistory } = await import('../src/history.ts')
+  const ado = [
+    ...items,
+    task(51, 21, 'Ana', 99, 99, { title: 'August 2026 | Time Writing' }), task(52, 22, 'Ben', 40, 30, { title: 'August 2026 | Time Writing' }),
+  ]
+  const file = buildHistoryFile({ rows: [
+    { person: 'Ana', month: '2026-08', epicId: 1, stream: 'First', activity: 'First release', planned: 100, actual: 90 },
+    { person: 'Ana', month: '2026-08', featureId: 91, stream: 'Leave', activity: 'PTO', actual: 16 },
+    { person: 'All-BLR', month: '2026-08', epicId: 90, stream: 'Holidays', activity: 'Independence Day', planned: 8, actual: 8 },
+    { person: 'Lou Leaver', month: '2026-08', epicId: 2, stream: 'Second', activity: 'Second release', planned: 60, actual: 50 },
+  ], cutoff: '2026-10', source: 'plan.xlsx', sheet: 'TransformedData', importedBy: '', streamEpics: {}, people: {} })
+  const settings = { ...input.settings, profiles: { ...input.settings.profiles, 'Lou Leaver': { region: 'India', role: 'QE', leftOn: '2026-08-31' } } }
+  return { ado, merged: withHistory(ado, file).items, settings }
+}
+
+test('TC-CAP-49: a month before the cut-off counts the imported planned and actual hours, PTO and holidays, and leaves out the Azure DevOps Time Writing Tasks of that month (CAP-79, HIS-05, HIS-09, HIS-12, HIS-13)', async () => {
+  const { merged, settings } = await historyCase()
+  const august = teamCapacity({ ...input, items: merged, month: '2026-08', people: [], settings })
+  const row = (name) => august.rows.find((entry) => entry.name === name)
+  assert.deepEqual([row('Ana').plannedHours, row('Ana').actualHours, row('Ana').ptoHours, row('Ana').holidayHours], [100, 90, 16, 8], 'Ana: the imported hours, her own leave and the All-BLR holiday — not the 99 h Azure DevOps Task')
+  assert.equal(row('Ben'), undefined, 'Ben: his August Azure DevOps Task left out, no imported row, no profile listed')
+  assert.deepEqual([row('Lou Leaver').plannedHours, row('Lou Leaver').actualHours, row('Lou Leaver').region, row('Lou Leaver').role, row('Lou Leaver').holidayHours], [60, 50, 'India', 'QE', 8], 'a leaver of the history listed in a month employed, with the profile of People')
+  assert.deepEqual([august.totals.plannedHours, august.totals.actualHours], [160, 140])
+  // The member's Time Writing table: the imported rows marked, no link, no stand-in IDs (the real Epic and Feature kept).
+  const tasks = row('Ana').tasks.map((entry) => [entry.title, entry.kind, entry.imported, entry.url, entry.epicId, entry.featureId, entry.originalEstimate, entry.completedWork])
+  assert.deepEqual(tasks, [['2026-08 | First release', 'work', true, '', 1, undefined, 100, 90], ['2026-08 | PTO', 'pto', true, '', 90, 91, undefined, 16]])
+  assert.ok(!row('Ana').tasks.some((entry) => entry.id === 51), 'the Azure DevOps August Task is not listed')
+  // September: Lou has left (Left on), so is not listed.
+  assert.equal(teamCapacity({ ...input, items: merged, month: '2026-09', people: [], settings }).rows.find((entry) => entry.name === 'Lou Leaver'), undefined)
+})
+
+test('TC-CAP-49: a month from the cut-off on is unchanged by the Historical hours (CAP-79, HIS-05)', async () => {
+  const { ado, merged, settings } = await historyCase()
+  const without = teamCapacity({ ...input, items: ado, settings }), withImport = teamCapacity({ ...input, items: merged, settings })
+  assert.deepEqual(withImport.totals, without.totals, 'October: the same tiles and totals')
+  assert.deepEqual(withImport.rows.map(({ name, capacityHours, plannedHours, actualHours, status, tasks }) => [name, capacityHours, plannedHours, actualHours, status, tasks.length]),
+    without.rows.map(({ name, capacityHours, plannedHours, actualHours, status, tasks }) => [name, capacityHours, plannedHours, actualHours, status, tasks.length]))
+  assert.ok(withImport.rows.every((entry) => entry.tasks.every((one) => !one.imported)))
+})
+
+test('TC-CAP-49: Planning not updated is not shown for a person with imported Expected hours; a person without an imported row is flagged as before (CAP-79, CAP-72)', async () => {
+  const { merged, settings } = await historyCase()
+  const august = teamCapacity({ ...input, items: merged, month: '2026-08', people: ['Ana', 'Tea Member'], settings })
+  const row = (name) => august.rows.find((entry) => entry.name === name)
+  assert.deepEqual([row('Ana').planningNotUpdated, row('Lou Leaver').planningNotUpdated], [false, false], 'imported Expected hours are planned work')
+  assert.deepEqual([row('Tea Member').status, row('Tea Member').planningNotUpdated], ['Planning not updated', true], 'no imported row: available hours, no planned work')
+  assert.equal(august.totals.planningNotUpdated, 1)
+})

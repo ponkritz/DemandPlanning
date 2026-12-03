@@ -1,6 +1,6 @@
 // Single source for navigation labels, header text and grouping so the sidebar and page header always agree.
-export type Page = 'home' | 'mydash' | 'activities' | 'planover' | 'capactual' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'mywork' | 'bulk' | 'mypireview' | 'baselines' | 'board' | 'health' | 'windchill' | 'brite' | 'snapshots' | 'kpitracker' | 'ondemand' | 'admin' | 'docs'
-export type PageGroup = 'Home' | 'Data Insights' | 'My Work' | 'Testing' | 'I&D Board' | 'Release Details' | 'Other views' | 'On-Demand' | 'Data & governance' | 'Settings'
+export type Page = 'home' | 'mydash' | 'activities' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'mywork' | 'bulk' | 'mypireview' | 'baselines' | 'board' | 'health' | 'windchill' | 'brite' | 'snapshots' | 'kpitracker' | 'ondemand' | 'admin' | 'docs'
+export type PageGroup = 'Home' | 'Data Insights' | 'My Work' | 'I&D Board' | 'Release Details' | 'Other views' | 'On-Demand' | 'Data & governance' | 'Settings'
 
 // hidden: kept in the build but not offered in the menu.
 export interface PageMeta { id: Page; label: string; icon: string; group: PageGroup; detail: string; usesMonth: boolean; hidden?: boolean }
@@ -15,8 +15,6 @@ export const pages: PageMeta[] = [
   { id: 'pireview', label: 'PI Review', icon: '◈', group: 'Data Insights', detail: 'The Features of a PI and their Discussions, read from Azure DevOps.', usesMonth: false },
   { id: 'kpitracker', label: 'KPI tracker', icon: '◫', group: 'Data Insights', detail: 'The team’s KPI tracker from SharePoint, read only: read live in the desktop app, with the copy saved in Git when SharePoint cannot be reached.', usesMonth: false, hidden: true },
   { id: 'activities', label: 'Time Writing', icon: '✎', group: 'My Work', detail: 'Your activities for the month: add this month’s tasks, enter planned and actual hours, and see what is left before the deadline.', usesMonth: true },
-  { id: 'planover', label: 'Planning Overview', icon: '▥', group: 'Testing', detail: 'The team’s month at a glance: workload against capacity, delivery against Target dates, baseline and capacity exceptions, health per Epic.', usesMonth: true },
-  { id: 'capactual', label: 'Capacity vs Actual', icon: '◑', group: 'Testing', detail: 'What the team had — capacity after leave and holidays — against the hours it booked: tiles, 12 months, each person and where the hours went.', usesMonth: true },
   { id: 'mywork', label: 'My Tasks [Board]', icon: '◉', group: 'My Work', detail: 'Your pending Azure DevOps items; finish them with Resolved or Closed.', usesMonth: false },
   { id: 'bulk', label: 'Sprint check', icon: '⇉', group: 'My Work', detail: 'Move your User Stories from past Sprints to the current one, and check the states of your Features and User Stories.', usesMonth: false },
   // PIR-17: the Features assigned to me in a PI and my review of each (Write review…).
@@ -41,16 +39,17 @@ export const pages: PageMeta[] = [
 // the pages added to it and its settings and co-owners (PGB-02, PGB-08) are kept, and its heading and Home tile are shown
 // only while it holds an added page the viewer may open.
 // Settings is a group of its own: one menu entry per Settings page (SET-14).
-// Testing (ACT-01): pages being tried out before they replace others; shown only to the Admin role.
+// Testing (NAV-56): the group and its two pages (Planning Overview, Capacity vs Actual) are removed; a pin, hidden entry or
+// count of them kept from an earlier version names no page any more and is skipped where it is read.
 // On-Demand (OND-01): the pages the team sets up itself, each listed by its name.
-export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'Testing', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'Settings']
+export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'Settings']
 export const pageMeta = (id: Page) => pages.find((page) => page.id === id)!
 
 // The collapsed menu headings remembered in this browser (NAV-17, NAV-37): a heading's key is its name, except I&D Board's
 // (NAV-53), whose key is new so that a state remembered while it held QMS-0025 and Backlog Health is forgotten with the
 // removed sub-lists of Release Details (NAV-52); Expand all / Collapse all then see only the headings in the menu.
 export const navKeyOf = (group: string) => group === 'I&D Board' ? 'group:i-d-board' : group
-export const retiredNavKeys = ['release:ads', 'release:windchill', 'I&D Board']
+export const retiredNavKeys = ['release:ads', 'release:windchill', 'I&D Board', 'Testing']
 export function readCollapsedNav(text: string | null): string[] {
   try { const saved = JSON.parse(text ?? '[]'); return Array.isArray(saved) ? [...new Set(saved.filter((key): key is string => typeof key === 'string' && !retiredNavKeys.includes(key)))] : [] } catch { return [] }
 }

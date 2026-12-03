@@ -400,7 +400,7 @@ The app opens on **Home**: one tile per area. Click a tile to open the area, or 
 
 ![Home with the synthetic sample loaded](user-guide/images/home.png)
 
-The menu on the left groups the pages: **Data Insights**, **My Work** (ending with the QMS-0025 backlog), **Release Details**, **On-Demand**, **Data & governance** (with **Backlog Health** before Documentation) and **Admin** (and **Testing** for Admins). QMS-0025 and Backlog Health were under **I&D Board** in earlier versions; that heading is gone, and who may open them has not changed.
+The menu on the left groups the pages: **Data Insights**, **My Work** (ending with the QMS-0025 backlog), **Release Details**, **On-Demand**, **Data & governance** (with **Backlog Health** before Documentation) and **Admin**. QMS-0025 and Backlog Health were under **I&D Board** in earlier versions; that heading is gone, and who may open them has not changed.
 
 ![The menu](user-guide/images/menu.png)
 
@@ -460,7 +460,7 @@ Your app roles are set in **Admin → People & access**. Someone with several ro
 | Role | Sees | May |
 |---|---|---|
 | Tool Owner | everything | everything, including the stream mapping, the menu groups (Pages & reports) and building On-Demand Dashboards |
-| Admin | everything, plus the Testing pages | everything except the stream mapping, the menu groups and building dashboards |
+| Admin | everything | everything except the stream mapping, the menu groups and building dashboards |
 | Product Owner | Dashboard, I&D Board, Backlog Health, Release Details, Baselines, Documentation, On-Demand | work items (also bulk create and for others), baselines, export, Monthly pack text |
 | People Manager | Dashboard, team insights, My Work, I&D Board, Release Details, Baselines, Snapshots, Documentation, On-Demand | the same as Product Owner |
 | Scrum Master | Dashboard, My Work, I&D Board, Backlog Health, Release Details, Documentation, On-Demand | work items (also for others), export, the shared Feature setup |
@@ -532,6 +532,7 @@ View as is read only: nothing is saved to Azure DevOps or Git while it is on. Re
 ![The My Tasks board](user-guide/images/my-tasks.png)
 
 - Filter by type with the buttons above the table.
+- **Training is listed, leave is not.** Your training under the Team Holidays and Training Epic shows like your other work: your training User Story ("<Your name> | Training | Time Writing", under **Auto Time Writing US**), your Tasks under it, and your Feature there while it holds open training of yours — **▸** on that Feature opens its training stories only. That Feature's row has no **Close Feature**, **Complete children** or **＋ Time Writing Task** (its other stories are your leave; add the month Tasks on **Time Writing**), and closing a training User Story closes that story alone. PTO, Sick Leave and Unplanned Leave are not on the board; plan them on **Time Writing → Leave and training**. Leave and training are never counted in *tasks missing*, and **My open work** on My dashboard leaves both out.
 - **Edit** opens the item in place; **Close Feature** / **Close** finishes it (see below); **＋ User Story** adds a story under a Feature.
 - **Person** in the top bar shows someone else's board (if your role allows).
 
@@ -832,16 +833,7 @@ Open **Data Insights → Team Capacity** and choose the month in the top bar. Na
 
 **Planning not updated.** A member who has available hours in the month but no planned work — no Original Estimate on a month Task of any stream — is highlighted: the row is tinted, the Status reads **Planning not updated**, and the tile **Planning not updated (people)** counts them. The Stream and Product owner filters do not change the flag (it is about the person's own planning). Choose **Status → Planning not updated** to see only them and ask them to plan their month. Someone with no available hours (a whole month of leave) is not flagged, and neither is someone who has planned but not yet booked their hours. Export includes the Status.
 
-### Planning Overview and Capacity vs Actual (Testing)
-
-Admins see a **Testing** group with pages that are being tried out:
-
-- **Planning Overview** — the team's month: tiles for planned utilization, delivery, baseline exceptions and capacity risk; 12 months of hours against capacity; one exception queue with links; delivery health per Epic; and **Generate Monthly Pack**.
-- **Capacity vs Actual** — capacity after leave and holidays against the hours booked: tiles, 12 months (red where the team booked more than it had), each person with % used and a status, and where the hours went per Epic.
-
-![Planning Overview](user-guide/images/planning-overview.png)
-
-![Capacity vs Actual](user-guide/images/capacity-vs-actual.png)
+**Months before the Historical hours cut-off.** When Historical hours are imported (Admin → Data & history → Historical hours), a month before the cut-off shows the imported hours instead of Azure DevOps, the same way the Team overview and Pulse Check do: Expected counts as planned work, Actual as actual work, imported leave as PTO and imported holidays (also the All, All-BLR, All-NL and All-US rows) as holidays. The Azure DevOps Time Writing Tasks of that month are left out, so nothing is counted twice; from the cut-off month on only Azure DevOps counts. People in the history are listed for those months — also someone who has left, with their region and role from People — and someone with imported Expected hours is not flagged as Planning not updated. The intro then ends "— from Historical hours, as every month before {cut-off}". Example: with the cut-off October 2026, choose August 2026 and one member: their Time Writing table lists "2026-08 | Alpha 1.0 (Historical hours)" with its Expected and Actual hours, without a link (it is not in Azure DevOps).
 
 ### Backlog Health
 
@@ -1352,7 +1344,7 @@ The **Admin** group holds the shared setup in nine pages, in this order: **Overv
 
 **Where the former pages went.** Stream options is part of **Streams** (Epics to match is a column of the Stream mapping; your own bulk creation Epics are in **My settings → My bulk creation Epics**); Epic & Feature setup is **Feature setup**; PI Review Setup — formerly Feature & PI setup → PI Review form — and the Groups of PO & Team mapping are **PI Review setup**, one tab each: **Review start**, **Review form**, **Meeting presentation**, **Groups** and **PowerPoint template**; People & roles is **People & access** (its Capacity roles are under **Capacity & time → Capacity**); Reports and Pages & menu are **Pages & reports** (with **Table & chart defaults**, formerly in Look & feel); Data & sharing and History are **Data & history**. Search settings finds a setting by its former name too, and a page or section you had open before opens in its new place. *SET-26…SET-29*
 
-**Settings on the page.** Where a number on a page depends on a shared setting, a small **⚙** in the accent colour sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
+**Settings on the page.** Where a number on a page depends on a shared setting, a small orange **⚙** sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
 
 The pages with settings also have a **⚙** at the top right, named *Settings for <page>*. It **lists the settings used on that page** with their current values; choose one to change it in the same pop-up, and **← All settings for <page>** to go back to the list.
 
@@ -1363,7 +1355,6 @@ The pages with settings also have a **⚙** at the top right, named *Settings fo
 | My dashboard | Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic |
 | Team overview | Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the thresholds of each of the eight insights, Release counts |
 | Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic |
-| Planning Overview, Capacity vs Actual | Utilization bands, Standard deductions, Funded hours per day, Holidays and common activities |
 | Pulse Check | Release counts, Monthly pack setup, Calculation profiles, NPRA maximum |
 | A Release Details page (DP, CP, IOCC, Content, …) | That stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and its Release Classification — Setup per Epic of the stream's bulk creation Epic (DP, IOCC, Content), where the Release Classification field and its rules are under Fields & title |
 

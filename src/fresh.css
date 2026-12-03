@@ -538,38 +538,8 @@ details.act-leave{border:1px solid var(--line);border-radius:10px;padding:8px 12
 .act-id{font-weight:600;color:var(--link);margin-right:6px;font-size:12px;text-decoration:none}.act-id:hover{text-decoration:underline}
 .act-open{display:block;margin-top:4px;font-weight:400;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .act-form textarea{width:100%;padding:10px 11px;font-size:13px;resize:vertical}.act-card>.segmented{margin-top:2px}
-/* Planning Overview (OVW-01…OVW-08). */
-.overview-page{max-width:1500px}.ovw-pack{width:auto;padding:11px 18px}
-.ovw-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:16px}.ovw-filters label{font-size:12px;color:var(--text-2);min-width:200px}.ovw-filters select{width:100%;padding:9px 10px}
-.ovw-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:18px}
-.ovw-tile{gap:4px}.ovw-tile>span{font-size:13px;font-weight:650;color:var(--text-2)}.ovw-tile strong{font-size:32px;color:var(--navy);line-height:1.1}.ovw-tile small{color:var(--muted);font-size:12px}.ovw-tile.ovw-alert strong{color:var(--danger-text)}
-.ovw-delta{font-weight:650}.ovw-delta span:last-child{font-weight:400;color:var(--muted)}.ovw-good{color:var(--success-text)}.ovw-bad{color:var(--danger-text)}.ovw-warn{color:var(--warning-text)}
-.ovw-trend{margin-bottom:18px}.ovw-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.ovw-legend{list-style:none;display:flex;gap:16px;margin:0;padding:0;font-size:12px;color:var(--text-2)}.ovw-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.ovw-k-plan{background:var(--accent-light)}.ovw-k-actual{background:var(--accent)}.ovw-k-cap{background:var(--teal);height:3px!important;vertical-align:3px!important}
-.ovw-chart{width:100%;height:auto}.ovw-grid{stroke:var(--line-soft);stroke-width:1}.ovw-axis{font-size:11px;fill:var(--muted)}
-.ovw-plan{fill:var(--accent-light)}.ovw-actual{fill:var(--accent)}.ovw-cap{fill:none;stroke:var(--teal);stroke-width:2}.ovw-cap-dot{fill:var(--teal);stroke:var(--surface);stroke-width:2}
-.ovw-tip{margin:0;font-size:12.5px;color:var(--text-2)}.ovw-table summary{cursor:pointer;font-size:12px;color:var(--link)}.ovw-table table{margin-top:8px;font-size:12px}
-.ovw-bottom{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+/* The filter chips of Time Writing (ACT; the class name is from the removed Planning Overview, NAV-56). */
 .ovw-chips{display:flex;flex-wrap:wrap;gap:6px}.ovw-chips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;color:var(--text-2)}.ovw-chips button.active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}.ovw-chips b{margin-left:4px}
-.ovw-scroll{overflow:auto;max-height:420px}.ovw-queue td small{display:block}.ovw-queue td a{font-weight:600;color:var(--link);text-decoration:none;margin-right:4px}
-.ovw-issue{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:650;white-space:nowrap}.ovw-over-baseline{background:var(--danger-soft);color:var(--danger-text)}.ovw-missing-baseline{background:var(--warning-soft);color:var(--warning-text)}.ovw-capacity-risk{background:var(--accent-soft);color:var(--accent-text)}
-.ovw-totals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}.ovw-totals strong{display:block;font-size:24px}.ovw-totals span{font-size:11.5px;color:var(--muted)}
-.ovw-health{list-style:none;padding:0;margin:0;display:grid;gap:10px}.ovw-health li{display:grid;grid-template-columns:minmax(0,120px) 1fr 28px;gap:10px;align-items:center;font-size:12.5px}.ovw-health li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ovw-health b{text-align:right}
-.ovw-stack{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;background:var(--surface-2)}.ovw-stack i{display:block}
-.ovw-s-completed{background:var(--success)}.ovw-s-atRisk{background:var(--warning)}.ovw-s-overdue{background:var(--danger)}
-.ovw-legend .ovw-s-completed,.ovw-legend .ovw-s-atRisk,.ovw-legend .ovw-s-overdue{width:10px;height:10px}
-@media(max-width:1100px){.ovw-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovw-bottom{grid-template-columns:1fr}}
-@media(max-width:600px){.ovw-tiles{grid-template-columns:1fr}.ovw-filters label{min-width:0;flex:1 1 100%}}
-.ovw-queue{width:100%;border-collapse:collapse;font-size:12.5px}.ovw-queue th{background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 8px;font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0;text-align:left;font-weight:650}
-.ovw-queue td{padding:9px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top}.ovw-queue td:first-child{min-width:220px}.ovw-queue td small{color:var(--muted);font-size:11px}
-.ovw-queue td:last-child,.ovw-queue td:nth-child(4){white-space:nowrap}
-/* Capacity vs Actual (CVA-01…CVA-06). */
-.cva-over{fill:var(--danger)}.cva-meter{display:inline-block;width:64px;height:6px;border-radius:4px;background:var(--surface-2);margin-right:8px;vertical-align:middle;overflow:hidden}.cva-meter i{display:block;height:100%}
-.cva-meter .cva-over{background:var(--danger)}.cva-meter .cva-ok{background:var(--success)}.cva-meter .cva-under{background:var(--warning)}
-.cva-band-over{background:var(--danger-soft);color:var(--danger-text)}.cva-band-ontrack{background:var(--success-soft);color:var(--success-text)}.cva-band-under{background:var(--warning-soft);color:var(--warning-text)}.cva-band-nocapacity{background:var(--surface-2);color:var(--muted)}
-.ovw-stack .cva-stream{background:var(--accent)}
-.cva-epics li{grid-template-columns:minmax(0,120px) 1fr 70px}.cva-epics b{white-space:nowrap}
 .act-suggest-list{max-height:320px;overflow:auto;display:grid;gap:8px}.act-suggest-list .act-suggest{margin:0}
 .act-suggest-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
 
@@ -720,7 +690,7 @@ label.formula-term{justify-content:flex-start}
 .viz-slice-label{fill:#fff;font-size:11px;font-weight:700;pointer-events:none;paint-order:stroke;stroke:#0006;stroke-width:2px}
 .viz-labels-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;margin-left:auto}
 .viz-toolbar .viz-labels-toggle+button{margin-left:8px}
-.ovw-head .viz-labels-toggle,.dash-chart .legend .viz-labels-toggle{margin-left:12px}
+.dash-chart .legend .viz-labels-toggle{margin-left:12px}
 /* ATM-29: Sprint check — the Sprint panel takes the full width; State checks look like the backlog tree. */
 .sprint-full{display:grid;gap:18px;margin-bottom:18px}
 .backlog-table.state-tree{width:100%;table-layout:auto}
@@ -1278,10 +1248,10 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-setup-shows{display:grid;gap:6px;border:0;margin:0;min-width:0;padding:0 0 0 12px;border-left:2px solid var(--line)}.pir-setup-shows legend{font-size:11px;color:var(--muted);font-weight:700;padding:0}.pir-setup-shows label{display:grid}.pir-setup-shows small{font-size:11px;color:var(--muted)}
 @media(max-width:760px){.pir-setup-editor,.pir-setup-extra{grid-template-columns:1fr}}
 .pir-setup-gear{padding:6px 10px;font-size:14px;line-height:1;border-radius:8px}
-/* SET-54: every ⚙ that opens settings (the item ⚙, the page ⚙, ⚙ PI Review Setup) is drawn in the accent colour —
-   tokens only, so light and dark both work; a disabled one keeps the muted colour of every disabled button. */
-.ghost.settings-gear:not(:disabled){color:var(--accent);border-color:var(--accent)}
-.ghost.settings-gear:not(:disabled):hover,.ghost.settings-gear:not(:disabled):focus-visible{color:var(--accent-hover);border-color:var(--accent-hover);background:var(--accent-soft)}
+/* SET-54: every ⚙ that opens settings (the item ⚙, the page ⚙, ⚙ PI Review Setup) is drawn in orange, the
+   settings-icon tokens of index.css (changed 3 Dec 2026: was the accent colour) — tokens only, so light and dark both work; a disabled one keeps the muted colour of every disabled button. */
+.ghost.settings-gear:not(:disabled){color:var(--settings-icon);border-color:var(--settings-icon)}
+.ghost.settings-gear:not(:disabled):hover,.ghost.settings-gear:not(:disabled):focus-visible{color:var(--settings-icon-hover);border-color:var(--settings-icon-hover);background:var(--settings-icon-soft)}
 /* SET-46: the item ⚙ "Change <setting>" — small, right after the label of a tile or the title of a panel; no box of its
    own (it sits in a line of text), a 24 px target, the focus ring of every button. Not printed. */
 .ghost.setting-gear{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;height:24px;padding:0 4px;margin:-4px 0 -4px 4px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:14px;font-weight:400;line-height:1;letter-spacing:0;text-transform:none;vertical-align:middle;transform:none}

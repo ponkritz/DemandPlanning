@@ -32,8 +32,11 @@ export function closeTree(items: AzureWorkItem[], root: AzureWorkItem, me: Me, d
 
 // Close User Story: the story alone; when it is the last open User Story of its Feature (Time Writing stories not
 // counted), the Feature with its Time Writing story and Tasks too.
-export function storyCloseRows(items: AzureWorkItem[], story: AzureWorkItem, me: Me, now = new Date()): CloseRow[] {
+// ATM-34: storyOnly — a User Story under the Team Holidays and Training Epic closes alone, always: the other stories
+// of its Feature are the person's leave, so the Feature is never brought along.
+export function storyCloseRows(items: AzureWorkItem[], story: AzureWorkItem, me: Me, now = new Date(), storyOnly = false): CloseRow[] {
   const alone = closeTree(items, story, me, 0, undefined, null).slice(0, 1)
+  if (storyOnly) return alone
   const feature = story.parentId == null ? undefined : items.find((item) => item.id === story.parentId && item.workItemType === 'Feature' && same(item, story))
   if (!feature || !open(feature)) return alone
   const others = items.filter((item) => item.parentId === feature.id && same(item, feature) && item.workItemType === 'User Story' && item.id !== story.id && !isTimeWritingStory(item) && open(item))

@@ -10,10 +10,9 @@ import { loadSample, menuOf, navigate, openPage, openSection, profileItem, roles
 // "Change <setting>" right after a tile / panel whose value depends on a shared setting opens a pop-up with only that
 // setting (the editor Admin uses, one store, one save); the page ⚙ "Settings for <page>" lists the page's settings with
 // their current value and where they count; both are shown only with a right that changes the setting (View as: the
-// viewed role, read only, nothing saved) and are drawn in the accent colour in both themes. No ⚙ in the Monthly pack
+// viewed role, read only, nothing saved) and are drawn in orange (the settings-icon tokens) in both themes. No ⚙ in the Monthly pack
 // .pptx, a published HTML file or the printed page. The signed-in person is a person of the sample who counts for the
-// capacity (Chen Wei, QE), so the tiles of Time Writing, My Tasks [Board] and My dashboard are shown; Planning Overview
-// and Capacity vs Actual (Testing) are in the menu of the Admin role only (ACT-01), so those scenarios open as Admin.
+// capacity (Chen Wei, QE), so the tiles of Time Writing, My Tasks [Board] and My dashboard are shown.
 // Synthetic data only; every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -42,10 +41,8 @@ async function open({ role = 'Tool Owner', streams = false } = {}) {
   return opened
 }
 
-// A tile of a .metric-grid by its label (the ⚙ adds nothing to the label's text), a tile of Planning Overview /
-// Capacity vs Actual, and a panel by the start of its title.
+// A tile of a .metric-grid by its label (the ⚙ adds nothing to the label's text), and a panel by the start of its title.
 const tile = (page, name) => page.locator('.metric-grid article').filter({ has: page.locator('span', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first()
-const card = (page, name) => page.locator('article.ovw-tile').filter({ has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) }).first()
 const panel = (page, title) => page.locator('.panel').filter({ has: page.locator('.panel-heading h2', { hasText: title }) }).first()
 const change = (scope, setting) => scope.getByRole('button', { name: `Change ${setting}`, exact: true })
 const pageGear = (page, name) => page.getByRole('button', { name: `Settings for ${name}`, exact: true })
@@ -114,7 +111,7 @@ test('TC-SET-33: a Tool Owner changes Standard deductions from the ⚙ of Time W
   // Step 1: the ⚙ next to the label; the pop-up holds the Standard deductions only.
   assert.equal(await capacity.locator('span').first().innerText(), 'Capacity', 'the ⚙ adds nothing to the text of the tile’s label')
   const dialog = await openSetting(page, change(capacity, 'Standard deductions'), 'Standard deductions', 'Time Writing')
-  assert.equal(await alsoUsed(dialog), 'Also used by My dashboard, Team overview, Team Capacity, Planning Overview and Capacity vs Actual.')
+  assert.equal(await alsoUsed(dialog), 'Also used by My dashboard, Team overview and Team Capacity.')
   assert.deepEqual(await fieldLabels(dialog), ['Travel (h)', 'Breaks (h)', 'Meetings (h)'], 'only the fields of the Standard deductions')
   for (const other of ['Funded hours per day', 'Overloaded above (%)', 'Has capacity below (%)', 'Team Holidays and Training Epic ID']) assert.equal(await dialog.getByLabel(other).count(), 0, `no ${other}`)
   for (const name of ['Travel (h)', 'Breaks (h)', 'Meetings (h)']) assert.equal(await dialog.getByLabel(name).inputValue(), '0', `${name}: the saved value`)
@@ -384,8 +381,8 @@ test('TC-SET-35: the item ⚙s of My dashboard and Team overview — the tiles, 
   await context.close()
 })
 
-test('TC-SET-36: the item ⚙s of Team Capacity, Planning Overview and Capacity vs Actual open the setting behind each tile', async () => {
-  // Planning Overview and Capacity vs Actual (Testing) are in the menu of the Admin role, which holds the capacity rights.
+test('TC-SET-36: the item ⚙s of Team Capacity open the setting behind each tile', async () => {
+  // The Admin role holds the capacity rights.
   const { page, context, errors } = await open({ role: 'Admin' })
   // Step 1: Team Capacity — four tiles, four settings.
   await navigate(page, 'Team Capacity')
@@ -407,20 +404,8 @@ test('TC-SET-36: the item ⚙s of Team Capacity, Planning Overview and Capacity 
   assert.equal(await rules.getByRole('button', { name: '＋ Map an Epic or Feature…', exact: true }).count(), 0)
   await closeSetting(page, rules, 'Change Hour classification')
   assert.deepEqual((await gearNames(page.locator('.content'))).sort(), ['Change Funded hours per day', 'Change Holidays and common activities', 'Change Hour classification', 'Change Standard deductions'])
-  // Step 2 and 3: Capacity risk and Actual utilization → Utilization bands, its two fields only.
-  for (const [name, label] of [['Planning Overview', 'Capacity risk'], ['Capacity vs Actual', 'Actual utilization']]) {
-    await navigate(page, name)
-    const tileOf = card(page, label)
-    await change(tileOf, 'Utilization bands').waitFor()
-    assert.equal(await tileOf.locator('span').first().innerText(), label, 'the ⚙ adds nothing to the tile’s label')
-    const bands = await openSetting(page, change(tileOf, 'Utilization bands'), 'Utilization bands', name)
-    assert.deepEqual(await fieldLabels(bands), ['Overloaded above (%)', 'Has capacity below (%)'])
-    await closeSetting(page, bands, 'Change Utilization bands')
-    assert.deepEqual(await gearNames(page.locator('.content')), ['Change Utilization bands'], `${name}: one item ⚙`)
-  }
-  // Step 4: each of the three pages has its page ⚙, last in the page actions.
-  for (const name of ['Team Capacity', 'Planning Overview', 'Capacity vs Actual']) {
-    await navigate(page, name)
+  // Step 2: the page has its page ⚙, last in the page actions.
+  for (const name of ['Team Capacity']) {
     await pageGear(page, name).waitFor()
     assert.equal(await pageGear(page, name).count(), 1)
     assert.equal(await page.locator('.page-toolbar button').evaluateAll((list) => list.map((button) => button.getAttribute('aria-label') ?? button.textContent).at(-1)), `Settings for ${name}`, `${name}: last in the page actions`)
@@ -485,14 +470,10 @@ async function settingsList(page, name) {
   return { dialog, rows: await dialog.locator('table.settings-list tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.trim()))) }
 }
 
-test('TC-SET-38: Settings for My dashboard, Team Capacity, Planning Overview and Capacity vs Actual list their settings with the current value and where it counts', async () => {
-  // The Admin role: every capacity right, and Planning Overview and Capacity vs Actual in its menu.
+test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings with the current value and where it counts', async () => {
+  // The Admin role: every capacity right.
   const { page, context, errors } = await open({ role: 'Admin' })
   const deductions = 'Travel 0 h · Breaks 0 h · Meetings 0 h', bands = 'Overloaded above 100% · has capacity below 80%'
-  const compare = [
-    ['Utilization bands', bands, 'The utilization tile and the over / on track / under counts'], ['Standard deductions', deductions, 'Taken off each person’s capacity'],
-    ['Funded hours per day', '8 h', 'Full capacity: working days × hours per day'], ['Holidays and common activities', '0 entries', 'Holidays taken off the capacity'],
-  ]
   const expected = {
     'My dashboard': [
       ['Standard deductions', deductions, 'My hours: the capacity under Planned'], ['Funded hours per day', '8 h', 'My hours: the capacity'], ['Utilization bands', bands, 'My hours: when Utilization turns red'],
@@ -503,8 +484,6 @@ test('TC-SET-38: Settings for My dashboard, Team Capacity, Planning Overview and
       ['Standard deductions', deductions, 'The tile and column Standard deductions (h)'], ['Funded hours per day', '8 h', 'Full capacity (h)'], ['Holidays and common activities', '0 entries', 'Holidays (h)'],
       ['Hour classification', 'Built-in words and tags', 'PTO (h): which Tasks are PTO'], ['Capacity roles', 'Built-in', 'Who is left out of the capacity'], ['Team Holidays and Training Epic', '#37778', 'Leave under it counts as PTO'],
     ],
-    'Planning Overview': compare,
-    'Capacity vs Actual': compare,
   }
   for (const [name, rows] of Object.entries(expected)) {
     await navigate(page, name)
@@ -512,13 +491,13 @@ test('TC-SET-38: Settings for My dashboard, Team Capacity, Planning Overview and
     const list = await settingsList(page, name)
     assert.deepEqual(list.rows, rows, `${name}: its settings in order, each with its value now and where it counts`)
     for (const personal of ['Table & chart defaults', 'My templates', 'My bulk creation Epics']) assert.ok(!list.rows.some((entry) => entry[0] === personal), `${name}: no ${personal}`)
-    if (name === 'Planning Overview') {
+    if (name === 'My dashboard') {
       // One click: the editor in the same pop-up, ← back to the list with the focus on the row that was opened.
       await list.dialog.locator('table.settings-list').getByRole('button', { name: 'Utilization bands', exact: true }).click()
       await list.dialog.getByLabel('Overloaded above (%)').waitFor()
       assert.deepEqual(await fieldLabels(list.dialog), ['Overloaded above (%)', 'Has capacity below (%)'])
       assert.equal(await list.dialog.getByRole('button', { name: 'Open in Admin →', exact: true }).count(), 1)
-      await list.dialog.getByRole('button', { name: '← All settings for Planning Overview', exact: true }).click()
+      await list.dialog.getByRole('button', { name: '← All settings for My dashboard', exact: true }).click()
       await list.dialog.locator('table.settings-list').waitFor()
       await page.waitForFunction(() => document.activeElement?.getAttribute('data-setting') === 'bands')
     }
@@ -601,14 +580,14 @@ test('TC-SET-39: View as a Team Member shows no ⚙; View as a role with the rig
   await context.close()
 })
 
-// SET-54: colours. "rgb(79, 70, 229)" → [79, 70, 229]; the WCAG 2 contrast ratio of two colours.
+// SET-54: colours. "rgb(217, 72, 15)" → [217, 72, 15]; the WCAG 2 contrast ratio of two colours.
 const rgb = (value) => value.match(/[\d.]+/g).slice(0, 3).map(Number)
 const luminance = (value) => { const [r, g, b] = rgb(value).map((channel) => { const part = channel / 255; return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 const contrast = (first, second) => { const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a); return (light + 0.05) / (dark + 0.05) }
 // The colour tokens of the theme in use, resolved by the browser.
 const tokens = (page) => page.evaluate(() => {
   const probe = document.createElement('span'); document.body.append(probe)
-  const resolved = Object.fromEntries(['--accent', '--accent-hover', '--accent-soft'].map((name) => { probe.style.color = `var(${name})`; return [name, getComputedStyle(probe).color] }))
+  const resolved = Object.fromEntries(['--settings-icon', '--settings-icon-hover', '--settings-icon-soft', '--accent', '--warning'].map((name) => { probe.style.color = `var(${name})`; return [name, getComputedStyle(probe).color] }))
   probe.remove()
   return resolved
 })
@@ -638,13 +617,15 @@ async function setTheme(page, theme) {
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), theme, `the ${theme} theme is on`)
 }
 
-test('TC-SET-40: every settings ⚙ is drawn in the accent colour in the light and the dark theme; a disabled one stays muted', async () => {
+test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme; a disabled one stays muted', async () => {
   const { page, context, errors } = await open()
-  const accents = {}
+  const oranges = {}
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme)
     const token = await tokens(page)
-    accents[theme] = token['--accent']
+    oranges[theme] = token['--settings-icon']
+    assert.notEqual(token['--settings-icon'], token['--accent'], `${theme}: not the accent colour`)
+    assert.notEqual(token['--settings-icon'], token['--warning'], `${theme}: not the amber of warnings`)
     // The item ⚙ of the Capacity tile and the page ⚙ on Time Writing; the ⚙ PI Review Setup on My PI Review.
     for (const [name, gearOf, kind] of [
       ['Time Writing', () => change(tile(page, 'Capacity'), 'Standard deductions'), 'item'],
@@ -657,39 +638,39 @@ test('TC-SET-40: every settings ⚙ is drawn in the accent colour in the light a
       const label = `${theme} · ${await gear.getAttribute('aria-label')}`
       assert.match(await gear.getAttribute('class'), /(^| )settings-gear( |$)/, `${label}: the shared class`)
       await page.mouse.move(0, 0)
-      const rest = await settled(page, gear, token['--accent'], `${label}: the glyph in --accent`)
+      const rest = await settled(page, gear, token['--settings-icon'], `${label}: the glyph in --settings-icon`)
       assert.equal(rest.disabled, false)
-      if (kind === 'item') assert.equal(rest.glyph, token['--accent'], `${label}: its CSS glyph too`)
-      else { assert.ok(rest.borderWidth > 0, `${label}: it has a border`); assert.equal(rest.border, token['--accent'], `${label}: the border in --accent`) }
+      if (kind === 'item') assert.equal(rest.glyph, token['--settings-icon'], `${label}: its CSS glyph too`)
+      else { assert.ok(rest.borderWidth > 0, `${label}: it has a border`); assert.equal(rest.border, token['--settings-icon'], `${label}: the border in --settings-icon`) }
       assert.ok(contrast(rest.color, rest.background) >= 3, `${label}: contrast ${contrast(rest.color, rest.background).toFixed(2)}:1 of ${rest.color} on ${rest.background} is at least 3:1`)
       // Another secondary (ghost) button of the page that can be used has another colour.
       const other = page.locator('main button.ghost:not(.settings-gear):not(:disabled)').first()
       await other.waitFor()
       assert.notEqual((await drawn(other)).color, rest.color, `${label}: not the colour of the other secondary buttons`)
-      // Pointer over it, and reached with the keyboard: --accent-hover on --accent-soft.
+      // Pointer over it, and reached with the keyboard: --settings-icon-hover on --settings-icon-soft.
       await gear.hover()
-      const hover = await settled(page, gear, token['--accent-hover'], `${label}: --accent-hover on --accent-soft on hover`, token['--accent-soft'])
+      const hover = await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on hover`, token['--settings-icon-soft'])
       assert.ok(contrast(hover.color, hover.own) >= 3, `${label}: hover contrast ${contrast(hover.color, hover.own).toFixed(2)}:1`)
       await page.mouse.move(0, 0)
-      await settled(page, gear, token['--accent'], `${label}: back to --accent`)
+      await settled(page, gear, token['--settings-icon'], `${label}: back to --settings-icon`)
       await page.keyboard.press('Tab')
       await gear.focus()
       assert.equal(await gear.evaluate((element) => element.matches(':focus-visible')), true, `${label}: keyboard focus`)
-      await settled(page, gear, token['--accent-hover'], `${label}: --accent-hover on --accent-soft on keyboard focus`, token['--accent-soft'])
+      await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on keyboard focus`, token['--settings-icon-soft'])
       await gear.blur()
     }
-    // Every settings ⚙ shown on Time Writing (the page ⚙ and the three item ⚙s) has the accent colour.
+    // Every settings ⚙ shown on Time Writing (the page ⚙ and the three item ⚙s) is orange.
     await navigate(page, 'Time Writing')
     await change(tile(page, 'Capacity'), 'Standard deductions').waitFor()
     await page.locator('.act-holidays').waitFor()
     await page.mouse.move(0, 0)
     const all = page.locator('.settings-gear')
     assert.equal(await all.count(), 4)
-    for (let index = 0; index < 4; index++) await settled(page, all.nth(index), token['--accent'], `${theme}: ⚙ ${index + 1} of Time Writing in --accent`)
+    for (let index = 0; index < 4; index++) await settled(page, all.nth(index), token['--settings-icon'], `${theme}: ⚙ ${index + 1} of Time Writing in --settings-icon`)
   }
-  assert.notEqual(accents.light, accents.dark, 'each theme has its own accent')
+  assert.notEqual(oranges.light, oranges.dark, 'each theme has its own orange')
   // No settings ⚙ is ever rendered disabled by the app (a person without the right gets no ⚙ at all, SET-53), so the
-  // muted colour of a disabled ⚙ is covered by the L1 rule test (the accent rules apply only :not(:disabled)).
+  // muted colour of a disabled ⚙ is covered by the L1 rule test (the colour rules apply only :not(:disabled)).
   assert.deepEqual(errors, [])
   await context.close()
 })

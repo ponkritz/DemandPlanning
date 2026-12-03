@@ -18,7 +18,8 @@ export function useMyWork(azure: AzureWorkspace, store: PageProps['store'], view
   const me: Me = viewed ?? (chosen && chosen !== nameFromEmail ? { name: chosen } : { ...(email ? { email } : {}), ...(nameFromEmail ? { name: nameFromEmail } : {}) })
   const known = Boolean(me.email || me.name)
   const absenceEpicId = capacityContext(store.state).absenceEpicId
-  const pending = known ? myPendingWork(azure.items, me, absenceEpicId) : []
+  // ATM-34: My Tasks [Board] and the menu's pending count list the person's training under the absence Epic; leave stays out.
+  const pending = known ? myPendingWork(azure.items, me, absenceEpicId, { training: true }) : []
   const people = [...new Set(azure.items.map((item) => item.assignedTo).filter(Boolean))].sort()
   // NAV-47: My dashboard is always the person themselves — their work email, else the name they chose as theirs before
   // an email was set (or the person viewed as); the person picker of the person-based pages does not change it.

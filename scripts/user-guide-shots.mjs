@@ -443,14 +443,6 @@ const shots = {
     await shot(page, 'monthly-pack')
     await context.close()
   },
-  async 'testing-pages'(app) {
-    const { page, context } = await open(app)
-    await navigate(page, 'Planning Overview')
-    await shot(page, 'planning-overview')
-    await navigate(page, 'Capacity vs Actual')
-    await shot(page, 'capacity-vs-actual')
-    await context.close()
-  },
   async 'backlog-health'(app) {
     const { page, context } = await open(app)
     await navigate(page, 'Backlog Health')

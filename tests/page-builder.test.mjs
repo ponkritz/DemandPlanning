@@ -55,7 +55,7 @@ test('PGB-03: the menu layout file is validated when read — bad groups, ids, e
 
 test('PGB-02, PGB-04: the menu groups — built-in ones in menu order (Settings not configurable, On-Demand accepting pages by default), then custom ones by their order; pages of a group by order then name (TC-PGB-03)', () => {
   const groups = menuGroups(emptyLayout())
-  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'Testing', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance'])
+  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance'])
   assert.deepEqual(groups.filter((group) => group.acceptsPages).map((group) => group.id), ['on-demand'])
   assert.equal(builtInGroups.some((group) => group.name === 'Settings'), false)
   let { layout: next, quality } = layout()
@@ -113,7 +113,8 @@ test('PGB-08…PGB-11: rights — Tool Owner, group co-owner, page co-owner and 
   assert.equal(moveReason(tool, next, 'supplier-issues', 'on-demand'), '')
   assert.match(moveReason(lead, next, 'supplier-issues', 'on-demand'), /Only a Tool Owner can move a page to another group/)
   assert.equal(moveReason(lead, next, 'supplier-issues', quality), '')
-  assert.match(moveReason(tool, next, 'supplier-issues', 'testing'), /does not accept added pages/)
+  assert.match(moveReason(tool, next, 'supplier-issues', 'my-work'), /does not accept added pages/)
+  assert.equal(moveReason(tool, next, 'supplier-issues', 'testing'), 'That group is no longer in the menu.', 'Testing is no longer a built-in group (NAV-56)')
   // Set up the page and edit its rows: page co-owner and group co-owner; Tool Owner and nobody without the role rights.
   assert.deepEqual(pageRights(keeper, next, 'supplier-issues'), { setup: true, rows: true, owner: true })
   assert.deepEqual(pageRights(lead, next, 'supplier-issues'), { setup: true, rows: true, owner: true })
@@ -246,7 +247,7 @@ test('PGB-17: duplicate page names already in Git are kept and listed with their
   assert.equal(menuLabel(named[1], sets), 'CoNQ (On-Demand)')
   assert.equal(menuLabel(named[2], sets), 'conq (Quality)')
   assert.equal(menuLabel(named[3], sets), 'Audits', 'a unique name as it is')
-  assert.deepEqual(duplicatePageNames([{ key: 'admin:home', name: 'Overview', group: 'Admin' }, { key: 'page:x', name: 'overview', group: 'Testing' }]), [], 'built-in names alone are not listed')
+  assert.deepEqual(duplicatePageNames([{ key: 'admin:home', name: 'Overview', group: 'Admin' }, { key: 'page:x', name: 'overview', group: 'Data Insights' }]), [], 'built-in names alone are not listed')
 })
 
 test('PGB-21: the Time Writing team is read once per session and its members are offered as co-owners; a refused read offers the others, silently (TC-PGB-16)', async () => {
