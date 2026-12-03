@@ -19,7 +19,7 @@ import type { AzureWorkItem } from '../domain'
 import { setupHours, type FeatureSetups } from '../featureSetup'
 import { formatDate, formatHours, monthName } from '../format'
 import { endOfUtcDay, utcToday } from '../businessTime'
-import { absenceStoryType, assignablePeople, byFeatureNumber, isMine, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, monthTaskLinks, type MonthTaskCandidate } from '../myWork'
+import { absenceRowLabel, absenceStoryType, assignablePeople, byFeatureNumber, isMine, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, monthTaskLinks, type MonthTaskCandidate } from '../myWork'
 import { actualsLockDate, actualsLocked as isActualsLocked, planLockDate, planningLocked as isPlanningLocked } from '../planningLock'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
@@ -39,6 +39,8 @@ type Row = {
   title: string
   stream: string
   kind: 'work' | 'leave' | 'training'
+  // ACT-30: what the leave or training is (PTO, Sick Leave, Unplanned Leave, Training) and the story's own title when it says more.
+  absence?: { label: string; detail?: string }
   task?: AzureWorkItem
   candidate?: MonthTaskCandidate
   // The item the row's ID links to in Azure DevOps (its Feature, or a leave / training story).
@@ -115,7 +117,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   // ACT-21: every list on the page in order of Feature number.
   const byFeature = byFeatureNumber<Row>(azure.items)
   // ACT-29: the Feature comes from the Task's parent chain through its User Story (shown in its own column).
-  const existing: Row[] = mine.map((task): Row => { const { feature, story } = monthTaskLinks(azure.items, task); return { key: `task:${task.id}`, title: feature?.title ?? task.title, stream: epicOf(task)?.title ?? 'No stream', kind: kindOf(task), task, link: feature ?? task, ...(story ? { story } : {}) } }).sort(byFeature)
+  const existing: Row[] = mine.map((task): Row => { const { feature, story } = monthTaskLinks(azure.items, task); return { key: `task:${task.id}`, title: feature?.title ?? task.title, stream: epicOf(task)?.title ?? 'No stream', kind: kindOf(task), task, link: feature ?? task, ...(story ? { story } : {}), ...(kindOf(task) === 'work' ? {} : { absence: absenceRowLabel(story, task, kindOf(task) === 'training') }) } }).sort(byFeature)
   const work = my.known ? monthTaskCandidates(azure.items, my.me, label, absenceEpicId) : []
   const leave = my.known ? leaveTaskCandidates(azure.items, my.me, label, absenceEpicId) : []
   const toAdd: Row[] = [...work, ...leave].filter((row) => row.status === 'needs-task' || row.status === 'needs-story').map((row): Row => ({
@@ -124,6 +126,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
     link: row.story ?? row.feature,
     stream: epicOf(row.feature)?.title ?? 'No stream',
     kind: !row.leave ? 'work' : row.kind === 'Training' ? 'training' : 'leave',
+    ...(row.leave ? { absence: { label: row.kind ?? 'Leave' } } : {}),
     candidate: row,
   })).sort(byFeature)
   const conflicts = work.filter((row) => row.status === 'conflict')
@@ -394,7 +397,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
 
   if (!azure.items.length) return <Page><EmptyState title="No work items yet" detail="Fetch your Time Writing data from Azure DevOps (Admin → Streams), or load the synthetic sample, to see your activities." /></Page>
 
-  const kindPill = (kind: Row['kind']) => kind === 'work' ? null : <span className={`act-kind act-${kind}`}>{kind === 'training' ? 'Training' : 'Leave'}</span>
+  const kindPill = (row: Row) => row.kind === 'work' ? null : <span className={`act-kind act-${row.kind}`}>{row.absence?.label ?? (row.kind === 'training' ? 'Training' : 'Leave')}</span>
   const hourInput = (row: Row, field: keyof Hours, disabled: boolean) => <input className="act-hours" aria-label={`${field === 'planned' ? 'Planned' : 'Actual'} hours for ${row.title}`} inputMode="decimal" placeholder="0" disabled={disabled || saving} value={valueOf(row, field)} onChange={(event) => setValue(row, field, event.target.value)} />
   const leaveRows = toAdd.filter((row) => row.kind !== 'work')
   const suggestions = toAdd.filter((row) => row.kind === 'work' && !isTicked(row) && (suggestState === 'both' || row.candidate!.feature.state.trim().toLowerCase() === suggestState))
@@ -413,7 +416,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
       : <input type="checkbox" aria-label={`Add ${row.title}`} checked={isTicked(row)} disabled={saving} onChange={(event) => setTicked((current) => ({ ...current, [row.key]: event.target.checked }))} /> },
     { id: 'epic', label: 'Epic', className: 'act-stream', value: (row) => row.stream },
     { id: 'activity', label: 'Activity', value: (row) => row.title, render: (row) => row.task
-      ? <><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row.kind)}<small><span className="act-stream-inline">{row.stream} · </span>{closedTask(row) ? 'Closed · read-only' : 'Added'}{adhocTask(row.task) ? ' · ad-hoc' : ''}</small></>
+      ? <><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row)}<small><span className="act-stream-inline">{row.stream} · </span>{row.absence?.detail ? `${row.absence.detail} · ` : ''}{closedTask(row) ? 'Closed · read-only' : 'Added'}{adhocTask(row.task) ? ' · ad-hoc' : ''}</small></>
       : <><strong>{idLink(row.link)}{row.title}</strong><small><span className="act-stream-inline">{row.stream} · </span>{row.candidate!.status === 'needs-story' ? 'New story and task' : 'New task'}{row.candidate!.shared ? ` · shared with ${row.candidate!.shared.owner}` : ''}</small></> },
     { id: 'story', label: 'User Story ID', groupable: false, value: (row) => row.story?.id ?? null, render: (row) => idCell(row.story, row.task ? 'No parent User Story' : notYet) },
     { id: 'task', label: 'Task ID', groupable: false, value: (row) => row.task?.id ?? null, render: (row) => idCell(row.task, notYet) },
@@ -470,7 +473,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
           <table className="act-table"><tbody>
             {leaveRows.map((row) => <tr key={row.key} className={isTicked(row) ? '' : 'act-off'}>
               <td><input type="checkbox" aria-label={`Add ${row.title}`} checked={isTicked(row)} disabled={saving} onChange={(event) => setTicked((current) => ({ ...current, [row.key]: event.target.checked }))} /></td>
-              <td><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row.kind)}<small>{row.candidate!.story ? 'New task' : 'New story and task'}</small></td>
+              <td><strong>{idLink(row.link)}{row.title}</strong>{kindPill(row)}<small>{row.candidate!.story ? 'New task' : 'New story and task'}</small></td>
               <td>{hourInput(row, 'planned', planLocked || !isTicked(row))}</td>
               <td>{hourInput(row, 'actual', actualLocked || !isTicked(row))}</td>
             </tr>)}
