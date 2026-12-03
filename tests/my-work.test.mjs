@@ -704,3 +704,127 @@ test('TC-ACT-25: a leave or training row of Time Writing names its type — PTO,
   assert.deepEqual(absenceRowLabel(story('Ana Costa-Time Writing')), { label: 'Leave', detail: 'Ana Costa-Time Writing' })
   assert.deepEqual(absenceRowLabel(story('Ana Costa | PTO | Time Writing | second half')), { label: 'PTO', detail: 'Ana Costa | PTO | Time Writing | second half' }, 'more after "Time Writing" is not the standard title')
 })
+
+// ATM-34: the Team Holidays and Training Epic (#37778) with Ana's Feature holding her leave and her training, Ben's
+// Feature next to it, and a Feature of Ana's with leave only.
+const mine = (state = 'Active') => ({ ...ana, state })
+const absenceWorld = [
+  item(1, 'Epic', 'CP'), item(2, 'Feature', 'CP | Care Pathways | v3.1', { parentId: 1, ...ana }), item(5, 'User Story', 'SFV review', { parentId: 2, ...ana, state: 'New' }),
+  item(37778, 'Epic', 'Team Holidays and Training'),
+  item(500, 'Feature', 'Ana Costa - Absence', { parentId: 37778, ...ana }),
+  item(510, 'User Story', 'Ana Costa | PTO | Time Writing', { parentId: 500, ...mine() }), item(511, 'Task', 'October 2026 | Ana Costa | PTO', { parentId: 510, ...mine() }),
+  item(512, 'Task', 'GMP training day', { parentId: 510, ...mine() }),
+  item(520, 'User Story', 'Ana Costa | Sick Leave | Time Writing', { parentId: 500, ...mine() }), item(521, 'Task', 'October 2026 | Ana Costa | Sick Leave', { parentId: 520, ...mine() }),
+  item(525, 'User Story', 'Ana Costa | Unplanned Leave | Time Writing', { parentId: 500, ...mine('New') }),
+  item(530, 'User Story', 'Ana Costa | Training | Time Writing', { parentId: 500, ...mine() }), item(531, 'Task', 'October 2026 | Ana Costa | Training', { parentId: 530, ...mine() }),
+  item(532, 'Task', 'September 2026 | Ana Costa | Training', { parentId: 530, ...mine('Closed') }), item(533, 'Task', 'Removed one', { parentId: 530, ...mine('Removed') }),
+  item(540, 'User Story', 'Auditor course', { parentId: 500, ...mine('New'), tags: 'Quality; Training' }), item(541, 'Bug', 'Course booking broken', { parentId: 540, ...mine() }),
+  item(550, 'User Story', 'Regulatory reading', { parentId: 500, ...mine(), tags: 'NPRA' }),
+  item(560, 'User Story', 'Lean training 2025', { parentId: 500, ...mine('Closed') }), item(561, 'Task', 'Lean follow-up', { parentId: 560, ...mine() }),
+  item(570, 'User Story', 'Ben Okafor | Training | Time Writing', { parentId: 500, ...ben }), item(571, 'Task', 'October 2026 | Ben Okafor | Training', { parentId: 570, ...ben }),
+  item(575, 'User Story', 'Ben Okafor | PTO | Time Writing', { parentId: 500, ...ben }),
+  item(600, 'Feature', 'Ana Costa - Training', { parentId: 37778, ...ana }), item(610, 'User Story', 'Ana Costa | PTO | Time Writing', { parentId: 600, ...mine() }),
+  item(700, 'Feature', 'Ben Okafor - Absence', { parentId: 37778, ...ben }), item(710, 'User Story', 'Safety training', { parentId: 700, ...mine() }),
+  item(720, 'User Story', 'Ben Okafor | Training | Time Writing', { parentId: 700, ...ben }),
+]
+
+test('TC-ATM-27: training under the absence Epic is pending work on the board — stories, their Tasks and the Feature holding them; leave stays out (ATM-34)', async () => {
+  const { bucketCounts, inBucket, isAbsenceTraining, timeWritingBucket } = await import('../src/myWork.ts')
+  const { timeWritingStoryIds } = await import('../src/azureInsights.ts')
+  const rows = myPendingWork(absenceWorld, me, 37778, { training: true })
+  const ids = rows.map(({ item }) => item.id)
+  assert.deepEqual(ids, [2, 500, 5, 530, 540, 550, 710, 541, 512, 531, 561], 'Features, then User Stories, Bugs, Tasks; ascending ID in each')
+  // What is listed under the Epic: the Training story and its open month Task, a story with a Training tag and the Bug
+  // under it, a story with an NPRA tag, a Task titled "training" under the PTO story, the open Task under a closed
+  // training story, my training story under Ben's Feature, and my Feature holding them.
+  const under = rows.filter((row) => row.absence).map(({ item }) => item.id)
+  assert.deepEqual(under, [500, 530, 540, 550, 710, 541, 512, 531, 561])
+  assert.ok(rows.filter((row) => !row.absence).every((row) => row.epic?.id === 1), 'other work is not marked')
+  // Leave stays off: the PTO, Sick Leave and Unplanned Leave stories and the Tasks under them.
+  for (const leave of [510, 511, 520, 521, 525, 610]) assert.equal(ids.includes(leave), false, `#${leave} is leave`)
+  // A Feature under the Epic holding no pending training of mine is not listed — whatever its title says ("… Training").
+  assert.equal(ids.includes(600), false, 'only a PTO story under it: the title of the Feature is not read')
+  // Not mine, not pending: Ben's training and his Feature (no row of its own, as for all other work), a closed training
+  // story, a closed and a Removed Task.
+  for (const other of [570, 571, 575, 700, 720, 560, 532, 533]) assert.equal(ids.includes(other), false, `#${other}`)
+  // The rows carry their Feature and Epic as other rows do.
+  assert.equal(rows.find(({ item }) => item.id === 512).feature.id, 500)
+  assert.equal(rows.find(({ item }) => item.id === 710).feature.id, 700, "my training story under Ben's Feature names it")
+  assert.equal(rows.find(({ item }) => item.id === 531).epic.id, 37778)
+  // The Feature is listed only while it holds a pending training item of mine.
+  const done = absenceWorld.map((entry) => [530, 540, 550, 541, 512, 531, 561].includes(entry.id) ? { ...entry, state: 'Closed' } : entry)
+  assert.deepEqual(myPendingWork(done, me, 37778, { training: true }).map(({ item }) => item.id), [2, 5, 710], 'all my training under #500 closed: the Feature goes, the open leave under it does not bring it back')
+  const reassigned = absenceWorld.map((entry) => entry.id === 500 ? { ...entry, ...ben } : entry)
+  assert.equal(myPendingWork(reassigned, me, 37778, { training: true }).some(({ item }) => item.id === 500), false, 'a Feature that is not mine gets no row')
+  assert.equal(myPendingWork(reassigned, me, 37778, { training: true }).filter((row) => row.absence).length, 8, 'its training rows of mine stay')
+  // The predicate: User Story, Task or Bug that is training by the Time Writing rule (CAP-32); never a Feature or Epic.
+  const by = (id) => absenceWorld.find((entry) => entry.id === id)
+  assert.equal(isAbsenceTraining(by(530)), true); assert.equal(isAbsenceTraining(by(540)), true, 'Training tag'); assert.equal(isAbsenceTraining(by(550)), true, 'NPRA tag')
+  assert.equal(isAbsenceTraining(by(531), [by(530)]), true, 'by its User Story'); assert.equal(isAbsenceTraining(by(512), [by(510)]), true, 'by its own title')
+  assert.equal(isAbsenceTraining(by(510)), false); assert.equal(isAbsenceTraining(by(511), [by(510), by(500)]), false)
+  assert.equal(isAbsenceTraining(by(600)), false, 'a Feature titled Training'); assert.equal(isAbsenceTraining(by(610), [by(600), by(37778)]), false, 'the Feature and Epic above are not read')
+  // Every listed item is in exactly one bucket: the chips add up to Pending work (ATM-31).
+  const storyIds = timeWritingStoryIds(absenceWorld)
+  const counts = bucketCounts(rows, storyIds)
+  assert.deepEqual(counts, { Feature: 2, 'User Story': 4, 'Auto Time Writing US': 1, Bug: 1, Task: 3, Other: 0 })
+  assert.equal(Object.values(counts).reduce((sum, count) => sum + count, 0), rows.length)
+  assert.deepEqual(rows.filter(({ item }) => inBucket(item, timeWritingBucket, storyIds)).map(({ item }) => item.id), [530], '"<Name> | Training | Time Writing" is an Auto Time Writing US')
+  // The search finds the training and never the leave.
+  assert.deepEqual(rows.filter((row) => matchesWork(row, 'holidays training')).map(({ item }) => item.id), under, 'by the Epic title')
+  assert.deepEqual(rows.filter((row) => matchesWork(row, 'pto')).map(({ item }) => item.id), [], 'no PTO row to find')
+  assert.deepEqual(rows.filter((row) => matchesWork(row, 'sick')).map(({ item }) => item.id), [])
+})
+
+test('TC-ATM-27: without the training option nothing under the absence Epic is pending; move candidates, tasks missing and state checks are unchanged (ATM-34)', async () => {
+  const { stateChecks } = await import('../src/myWork.ts')
+  assert.deepEqual(myPendingWork(absenceWorld, me, 37778).map(({ item }) => item.id), [2, 5], 'My dashboard: as before')
+  assert.deepEqual(myPendingWork(absenceWorld, me, 37778, {}).map(({ item }) => item.id), [2, 5])
+  assert.deepEqual(myPendingWork(absenceWorld, me, 37778, { training: false }).map(({ item }) => item.id), [2, 5])
+  assert.equal(myPendingWork(absenceWorld, me, 37778).some((row) => row.absence), false)
+  // No absence Epic set: everything is ordinary work, with or without the option, and nothing is marked.
+  const all = myPendingWork(absenceWorld, me)
+  assert.deepEqual(myPendingWork(absenceWorld, me, undefined, { training: true }), all)
+  assert.equal(all.length, 18); assert.equal(all.some((row) => row.absence), false)
+  // Training is still never moved, never counted as a missing month Task and never state-checked.
+  const iterations = [{ path: 'Quality\\PI 2026.4\\Sprint 1', attributes: { startDate: '2026-09-01T00:00:00Z', finishDate: '2026-09-14T00:00:00Z' } }, { path: 'Quality\\PI 2026.4\\Sprint 2', attributes: { startDate: '2026-10-01T00:00:00Z', finishDate: '2026-10-14T00:00:00Z' } }]
+  const moved = moveCandidates(absenceWorld, me, 'Quality\\PI 2026.4\\Sprint 2', iterations, 37778, new Date('2026-10-05T00:00:00Z'))
+  assert.deepEqual(moved.map(({ item }) => item.id), [5], 'the training stories #540, #550 and #710 sit in the same past Sprint and are not offered')
+  assert.deepEqual(monthTaskCandidates(absenceWorld, me, 'October 2026', 37778).map((row) => row.feature.id), [2], 'no Feature under the Epic is counted in tasks missing')
+  // #540 has no Task and #560's open Task keeps it out anyway; a training story with all Tasks closed is not flagged.
+  const closed = [...absenceWorld, item(580, 'User Story', 'Closed-out training', { parentId: 500, ...mine() }), item(581, 'Task', 'Training notes', { parentId: 580, ...mine('Closed') })]
+  assert.deepEqual(stateChecks(closed, me, 37778).filter((check) => check.item.id >= 500), [], 'nothing under the Epic is state-checked')
+  assert.ok(myPendingWork(closed, me, 37778, { training: true }).some(({ item }) => item.id === 580), 'yet it is listed on the board')
+})
+
+test('TC-ATM-27: a Feature under the absence Epic opens to its training stories only (ATM-34)', async () => {
+  const { featureChildren, isAbsenceTraining } = await import('../src/myWork.ts')
+  const feature = absenceWorld.find((entry) => entry.id === 500)
+  const shape = (rows) => rows.map((row) => [row.item.id, row.children.map((child) => child.id)])
+  // Without the filter (any other Feature): everything under it, everyone's — as before.
+  assert.deepEqual(shape(featureChildren(absenceWorld, feature)), [[510, [511, 512]], [520, [521]], [525, []], [530, [531, 532]], [540, [541]], [550, []], [560, [561]], [570, [571]], [575, []]])
+  // With the training predicate: the training stories (mine and Ben's, any state but Removed) with their Tasks and Bugs;
+  // no PTO, Sick Leave or Unplanned Leave story, of anyone.
+  const open = featureChildren(absenceWorld, feature, isAbsenceTraining)
+  assert.deepEqual(shape(open), [[530, [531, 532]], [540, [541]], [550, []], [560, [561]], [570, [571]]])
+  const titles = open.flatMap((row) => [row.item, ...row.children]).map((entry) => entry.title).join(' · ')
+  assert.doesNotMatch(titles, /PTO|Sick Leave|Unplanned Leave/)
+  // The count on the toggle is the same list, so it says what opens.
+  assert.equal(open.length, 5)
+  // A Feature with leave only opens to nothing; the filter leaves another Feature's work alone when it is not passed.
+  assert.deepEqual(featureChildren(absenceWorld, absenceWorld.find((entry) => entry.id === 600), isAbsenceTraining), [])
+  assert.deepEqual(shape(featureChildren(absenceWorld, absenceWorld.find((entry) => entry.id === 2))), [[5, []]])
+  // Closing a training User Story from the board never brings its Feature and the leave under it (BKL-39): by the usual
+  // rule "Auditor course" is the last open User Story that is not a Time Writing story, so the whole Feature would be listed.
+  const { storyCloseRows } = await import('../src/closeList.ts')
+  const { underEpic } = await import('../src/myWork.ts')
+  const course = absenceWorld.find((entry) => entry.id === 540)
+  const others = absenceWorld.filter((entry) => ![550, 560, 561].includes(entry.id))
+  assert.ok(storyCloseRows(others, course, me).some((row) => row.item.id === 510), 'the usual rule would list the Feature with the PTO story')
+  assert.deepEqual(storyCloseRows(others, course, me, undefined, true).map((row) => row.item.id), [540], 'under the Epic: the story alone')
+  const inAbsence = underEpic(absenceWorld, 37778)
+  assert.deepEqual([500, 540, 541, 2, 5, 37778].map((id) => inAbsence(absenceWorld.find((entry) => entry.id === id))), [true, true, true, false, false, false])
+  assert.equal(underEpic(absenceWorld, undefined)(course), false, 'no Epic set: nothing is under it')
+  // A Task placed straight under the Feature is judged by its own title or tags.
+  const loose = [...absenceWorld, item(590, 'Task', 'Book training room', { parentId: 500, ...ana }), item(591, 'Task', 'October 2026 | Ana Costa | PTO', { parentId: 500, ...ana })]
+  assert.deepEqual(featureChildren(loose, feature, isAbsenceTraining).map((row) => row.item.id), [530, 540, 550, 560, 570, 590])
+})

@@ -44,6 +44,8 @@ export interface TeamCapacityTask {
   originalEstimate?: number
   completedWork?: number
   kind: 'work' | 'pto' | 'holiday' | 'shared' | 'other'
+  // CAP-79: a row of the imported Historical hours (HIS-05) — no link, not in Azure DevOps.
+  imported?: boolean
 }
 
 const recordedHours = (value: number | undefined) => value != null && Number.isFinite(value) && value >= 0 ? value : undefined
@@ -149,9 +151,11 @@ export function teamCapacity({ items, month, settings, people = [], epicFile }: 
       kind = 'other'
     }
     if (kind === 'work' && !keepsStream(epic?.key ?? 'unmapped', epic?.id)) continue
-    tasks.push({ id: task.id, key: task.key, title: task.title, url: task.url, parentId: task.parentId,
-      storyId: story?.id, featureId: feature?.id, epicId: epic?.id, originalEstimate: recordedHours(task.originalEstimate),
-      completedWork: recordedHours(task.completedWork), kind })
+    // CAP-79: an imported row's stand-in Epic or Feature (negative ID, HIS-05) has no ID to show; a real one keeps its ID.
+    const realId = (entry?: AzureWorkItem) => entry && entry.id > 0 ? entry.id : undefined
+    tasks.push({ id: task.id, key: task.key, title: task.title, url: historical ? '' : task.url, parentId: task.parentId,
+      storyId: realId(story), featureId: realId(feature), epicId: realId(epic), originalEstimate: recordedHours(task.originalEstimate),
+      completedWork: recordedHours(task.completedWork), kind, ...(historical ? { imported: true } : {}) })
   }
 
   const rows = roster.filter(({ name, region, role }) => matches(filter.people, name) && matches(filter.regions, region) && matches(filter.roles, role)).map((person) => {

@@ -10,7 +10,7 @@ import { countStreams } from './releaseSource.ts'
 // SET-48…SET-51) and the page ⚙ "Settings for <page>", which lists the settings used on the page (pageSettingRows,
 // SET-52). Both are shown only to people who hold a right that changes the setting (SET-53; in View as the viewed
 // person's or role's rights). Personal settings and Table & chart defaults stay in Admin / My settings.
-export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'overview' | 'teamcapacity' | 'planover' | 'capactual' | 'pulse'
+export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'overview' | 'teamcapacity' | 'pulse'
 
 // The eight insights of Team overview (the `group` of insightThresholds.ts thresholdFields), one setting each.
 export const insightSettings = {
@@ -110,17 +110,13 @@ const insightRows = [
   row('thr:resilience', 'Where does the team depend on one person?'), row('thr:unusual', 'Which months stand out for a person?'), row('thr:health', 'How healthy is the plan?'),
   row('thr:persistent', 'Repeated overload & concentration'), row('thr:concentration', 'Repeated overload & concentration'),
 ]
-const capacityCompare = [
-  row('bands', 'The utilization tile and the over / on track / under counts'), row('deductions', 'Taken off each person’s capacity'), row('hoursPerDay', 'Full capacity: working days × hours per day'),
-  row('sharedTime', 'Holidays taken off the capacity'),
-]
 export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: string }[]> = {
   activities: [
     row('deductions', 'The Capacity tile'), row('hoursPerDay', 'The Capacity tile: working days × hours per day'), row('absenceEpic', 'Leave under it counts as absence'),
     row('profiles', 'How the Capacity tile is worked out'), row('bucketRules', 'Which Tasks count as PTO, sick leave, training or NPRA'), row('sharedTime', 'The card Holidays already added for you'),
     row('locks', 'The tile Plan / Actuals: last day'), row('epicSetup', 'The fields of New Feature'), row('templates', 'The User Stories a new Feature gets'),
   ],
-  mywork: [row('absenceEpic', 'Its Features are not counted in the tile tasks missing'), row('epicSetup', 'The fields of New Feature'), row('templates', 'The User Stories a new Feature gets')],
+  mywork: [row('absenceEpic', 'Its Features are not counted in the tile tasks missing; leave under it is left out of the list, training is shown'), row('epicSetup', 'The fields of New Feature'), row('templates', 'The User Stories a new Feature gets')],
   mydash: [
     row('deductions', 'My hours: the capacity under Planned'), row('hoursPerDay', 'My hours: the capacity'), row('bands', 'My hours: when Utilization turns red'), row('profiles', 'How the capacity is worked out'),
     row('bucketRules', 'Which hours count as absence, training or NPRA'), row('sharedTime', 'Holidays taken off the capacity'), row('absenceEpic', 'My open work: work under it is left out'),
@@ -134,8 +130,6 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
     row('deductions', 'The tile and column Standard deductions (h)'), row('hoursPerDay', 'Full capacity (h)'), row('sharedTime', 'Holidays (h)'), row('bucketRules', 'PTO (h): which Tasks are PTO'),
     row('capacityRoles', 'Who is left out of the capacity'), row('absenceEpic', 'Leave under it counts as PTO'),
   ],
-  planover: capacityCompare,
-  capactual: capacityCompare,
   pulse: [row('counts', 'Releases: the counts of CP, DP and IOCC'), row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
   // SET-51: a Release Details page — its stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and the
   // Release Classification of its bulk creation Epic (Setup per Epic opened on that Epic; DP, IOCC, Content).
@@ -154,8 +148,6 @@ export const itemSettings: Record<SettingsPage, Record<string, SettingId>> = {
     resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles',
   },
   teamcapacity: { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules' },
-  planover: { capacityRisk: 'bands' },
-  capactual: { actualUtilization: 'bands' },
   pulse: { releases: 'counts', pack: 'pack', npra: 'npra' },
   release: { counts: 'counts' },
 }
@@ -201,10 +193,10 @@ export const settingsEyebrow = (pageName: string) => `SETTINGS · ${pageName.toU
 
 // SET-46: "Also used by …" — the other pages whose list names the setting (thr:monitor: its two insights).
 export const settingsPageNames: Record<SettingsPage, string> = {
-  activities: 'Time Writing', mywork: 'My Tasks [Board]', mydash: 'My dashboard', overview: 'Team overview', teamcapacity: 'Team Capacity', planover: 'Planning Overview',
-  capactual: 'Capacity vs Actual', pulse: 'Pulse Check', release: 'the Release Details pages',
+  activities: 'Time Writing', mywork: 'My Tasks [Board]', mydash: 'My dashboard', overview: 'Team overview', teamcapacity: 'Team Capacity',
+  pulse: 'Pulse Check', release: 'the Release Details pages',
 }
-const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'planover', 'capactual', 'pulse', 'release']
+const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release']
 const sentence = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
   const ids: SettingId[] = id === 'thr:monitor' ? ['thr:persistent', 'thr:concentration'] : [id]
@@ -214,7 +206,7 @@ export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
 
 // The app page a settings list belongs to (a Release Details page is a read-only stream view or a Windchill export).
 export function settingsPageOf(page: string, releaseStream?: string): SettingsPage | null {
-  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'overview' || page === 'pulse' || page === 'teamcapacity' || page === 'planover' || page === 'capactual') return page
+  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'overview' || page === 'pulse' || page === 'teamcapacity') return page
   if ((page === 'board' || page === 'windchill') && releaseStream) return 'release'
   return null
 }

@@ -53,8 +53,7 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
   assert.deepEqual(itemSettings.mydash, { planned: 'deductions', utilization: 'bands', openWork: 'absenceEpic' })
   assert.deepEqual(itemSettings.overview, { plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles' })
   assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules' })
-  assert.deepEqual(itemSettings.planover, { capacityRisk: 'bands' })
-  assert.deepEqual(itemSettings.capactual, { actualUtilization: 'bands' })
+  assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(itemSettings.pulse, { releases: 'counts', pack: 'pack', npra: 'npra' })
   assert.deepEqual(itemSettings.release, { counts: 'counts' })
   // Every item ⚙ of a page opens a setting the page ⚙ lists too (thr:monitor: its two insights) — one click either way.
@@ -94,7 +93,7 @@ test('SET-53: an item ⚙ only with a right that changes its setting; none witho
 })
 
 test('SET-46: "Also used by" names the other pages whose list has the setting', () => {
-  assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard, Team overview, Team Capacity, Planning Overview and Capacity vs Actual.')
+  assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard, Team overview and Team Capacity.')
   assert.equal(alsoUsedBy('locks', 'activities'), '', 'used on Time Writing only')
   assert.equal(alsoUsedBy('pack', 'pulse'), '')
   assert.equal(alsoUsedBy('counts', 'pulse'), 'Also used by Team overview and the Release Details pages.')
@@ -189,12 +188,12 @@ test('SET-52: the current value of a setting in short', () => {
   for (const id of Object.keys(settingsCatalogue)) assert.equal(typeof settingValueText(id, context), 'string', id)
 })
 
-test('SET-54: every ⚙ that opens settings shares one class, drawn with the accent tokens only', () => {
+test('SET-54: every ⚙ that opens settings shares one class, drawn with the settings-icon tokens only', () => {
   const css = readFileSync(new URL('../src/fresh.css', import.meta.url), 'utf8')
   const rules = css.split('\n').filter((line) => line.includes('.settings-gear'))
-  assert.ok(rules.some((line) => line.includes('color:var(--accent)')), 'the glyph in --accent')
-  assert.ok(rules.some((line) => line.includes(':hover') && line.includes('color:var(--accent-hover)') && line.includes('background:var(--accent-soft)')), 'hover / focus: --accent-hover on --accent-soft')
-  for (const line of rules.filter((rule) => !rule.trim().startsWith('/*') && !rule.trim().startsWith('@media'))) { assert.ok(line.includes(':not(:disabled)'), `a disabled ⚙ keeps the muted colour: ${line}`); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(line), 'no hard-coded colour') }
+  assert.ok(rules.some((line) => line.includes('color:var(--settings-icon)') && line.includes('border-color:var(--settings-icon)')), 'the glyph (and the border) in --settings-icon')
+  assert.ok(rules.some((line) => line.includes(':hover') && line.includes('color:var(--settings-icon-hover)') && line.includes('background:var(--settings-icon-soft)')), 'hover / focus: --settings-icon-hover on --settings-icon-soft')
+  for (const line of rules.filter((rule) => !rule.trim().startsWith('/*') && !rule.trim().startsWith('@media'))) { assert.ok(line.includes(':not(:disabled)'), `a disabled ⚙ keeps the muted colour: ${line}`); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(line), 'no hard-coded colour'); assert.deepEqual((line.match(/var\(--[a-z0-9-]+\)/g) ?? []).filter((token) => !/^var\(--settings-icon(-hover|-soft)?\)$/.test(token)), [], `only the settings-icon tokens: ${line}`) }
   const source = (file) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8')
   assert.equal(source('PageSettings.tsx').match(/className="ghost settings-gear /g).length, 2, 'the item ⚙ and the page ⚙')
   assert.match(source('PiFormSetupPanel.tsx'), /className="ghost settings-gear pir-setup-gear"/, '⚙ PI Review Setup')
@@ -257,25 +256,28 @@ const luminance = (hex) => { const [r, g, b] = [0, 2, 4].map((at) => parseInt(he
 const contrast = (first, second) => { const [low, high] = [luminance(first), luminance(second)].sort((a, b) => a - b); return (high + 0.05) / (low + 0.05) }
 const tokenIn = (block, name) => { const hex = new RegExp(`--${name}:\\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\\b`).exec(block)?.[1]; return hex && `#${hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex}` }
 
-test('SET-54: the accent colour of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks', () => {
+test('SET-54: the orange of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks', () => {
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   // The light theme, the chosen dark theme and the system's dark theme (the same values twice).
   const blocks = [css.split(':root[data-theme="dark"]')[0], ...css.split(/:root\[data-theme="dark"\]|:root:not\(\[data-theme="light"\]\)/).slice(1, 3)]
   assert.equal(blocks.length, 3)
   // The figures SET-54 records: [on --surface (a tile, a panel, the page ⚙'s own background), on --bg, hover / focus].
-  const recorded = [['6.29', '5.87', '6.98'], ['6.12', '6.64', '6.53'], ['6.12', '6.64', '6.53']]
+  const recorded = [['4.30', '4.01', '6.60'], ['7.69', '8.35', '8.63'], ['7.69', '8.35', '8.63']]
   blocks.forEach((block, index) => {
     const theme = ['light', 'dark (chosen)', 'dark (system)'][index]
-    const token = Object.fromEntries(['accent', 'accent-hover', 'accent-soft', 'surface', 'bg'].map((name) => [name, tokenIn(block, name)]))
+    const token = Object.fromEntries(['settings-icon', 'settings-icon-hover', 'settings-icon-soft', 'surface', 'bg', 'accent', 'warning'].map((name) => [name, tokenIn(block, name)]))
     for (const [name, value] of Object.entries(token)) assert.ok(value, `${theme}: --${name} is a colour of src/index.css`)
-    const pairs = [['accent', 'surface'], ['accent', 'bg'], ['accent-hover', 'accent-soft']]
+    const pairs = [['settings-icon', 'surface'], ['settings-icon', 'bg'], ['settings-icon-hover', 'settings-icon-soft']]
     const ratios = pairs.map(([glyph, behind]) => contrast(token[glyph], token[behind]))
     pairs.forEach(([glyph, behind], at) => assert.ok(ratios[at] >= 3, `${theme}: --${glyph} ${token[glyph]} on --${behind} ${token[behind]} is ${ratios[at].toFixed(2)}:1, below 3:1`))
     assert.deepEqual(ratios.map((ratio) => ratio.toFixed(2)), recorded[index], `${theme}: the ratios SET-54 records`)
+    // Its own colour: not the accent of links and primary buttons, not the amber of warnings.
+    assert.notEqual(token['settings-icon'].toLowerCase(), token.accent.toLowerCase(), `${theme}: --settings-icon differs from --accent`)
+    assert.notEqual(token['settings-icon'].toLowerCase(), token.warning.toLowerCase(), `${theme}: --settings-icon differs from --warning`)
   })
   // The ⚙ takes no colour of its own: fresh.css redefines none of these tokens (a second definition would not be measured here).
   const fresh = readFileSync(new URL('../src/fresh.css', import.meta.url), 'utf8')
-  for (const name of ['accent', 'accent-hover', 'accent-soft', 'surface', 'bg']) assert.ok(!new RegExp(`--${name}:`).test(fresh), `fresh.css does not redefine --${name}`)
+  for (const name of ['settings-icon', 'settings-icon-hover', 'settings-icon-soft', 'surface', 'bg']) assert.ok(!new RegExp(`--${name}:`).test(fresh), `fresh.css does not redefine --${name}`)
   // And the surfaces the ⚙ sits on are those tokens: a tile and a panel on --surface, a ghost button too.
   assert.match(fresh, /\.panel,\.metric-grid article\{background:var\(--surface\)/)
   assert.match(fresh, /\.ghost\{background:var\(--surface\)/)

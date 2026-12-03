@@ -6,7 +6,7 @@ import { pageSettingsLabel, settingsEyebrow, type SettingDef, type SettingId } f
 // SET-46…SET-54: targeted settings — the ⚙ buttons of a page and the pop-up they open. The app decides who sees which
 // (pageSettings.ts: a right that changes the setting; in View as the viewed rights) and gives the buttons to the page
 // through SettingsGearContext (usePageSettingsGear.ts). Every ⚙ that opens settings carries the class `settings-gear`
-// (SET-54: drawn in the accent colour).
+// (SET-54: drawn in orange, the settings-icon tokens).
 
 // The item ⚙ (UI-STANDARDS §6 "Setting of an item"): right after the label of a tile or the title of a panel whose value
 // depends on a shared setting; named "Change <setting>"; opens SettingsDialog with only that setting.

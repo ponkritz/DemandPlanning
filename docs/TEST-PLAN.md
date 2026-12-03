@@ -347,6 +347,23 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-NAV-55 Resource Mapping tile on Home** — Req NAV-55, NAV-43 — E2E `home-resource-mapping.e2e.mjs` ("TC-NAV-55: Home shows a Resource Mapping tile when the page exists, and it opens the page; no page, no tile"); browser check: with the Resource Mapping page in Git, Home shows its tile next to On-Demand and it opens the page.
 
+**TC-NAV-56 The Testing menu, Planning Overview and Capacity vs Actual removed** — Req NAV-56 — L1 `remove-testing.test.mjs` ("TC-NAV-56: the registry has no Testing group and neither Planning Overview nor Capacity vs Actual (NAV-56)", "TC-NAV-56: a stale pin, hidden entry or usage count of a removed page is left out without an error (NAV-56)", "TC-NAV-56: an older menu layout naming the testing group is read — the group is dropped and its page falls back to On-Demand (NAV-56, PGB-04)") ; E2E `remove-testing.e2e.mjs` ("TC-NAV-56: no Testing heading, Planning Overview or Capacity vs Actual in the menu, on Home, in Search settings or Customize menu; a stored pin of a removed page does not break the menu").
+- Pre: synthetic sample with an access policy and a known person of the sample in the **Admin** role (the only role that had the Testing heading before, ACT-01 retired). Personal views kept from an earlier version: Planning Overview (`planover`) and Snapshots pinned, Capacity vs Actual (`capactual`) hidden, and My page usage on with a count for `planover`. For step 6 (L1): a `menu-layout.json` written by an earlier version that names the group `testing` and holds one added page placed in it. Note the values of Utilization bands, Standard deductions, Funded hours per day and Holidays and common activities in Admin → Capacity & time.
+- Steps:
+  1. Open the app as the Admin and read the headings and entries of the menu, PINNED included.
+  2. Open Home: read the tiles and their links; type "Planning Overview", then "Capacity vs Actual" in its page search.
+  3. Press Ctrl K (Search settings): type "Planning Overview", then "Capacity vs Actual", then "Testing".
+  4. Profile menu → Customize menu: read the pages it offers to pin or hide; open My page usage.
+  5. Open the page ⚙ "Settings for Team Capacity" and, on Time Writing, the ⚙ of the Capacity tile (Standard deductions); then Admin → Capacity & time.
+  6. L1: read the older `menu-layout.json` of the Pre; read the personal views of the Pre; list the page registry and its groups.
+- Expected:
+  - Step 1: the menu has no heading **TESTING** and no entry Planning Overview or Capacity vs Actual — for the Admin role too; PINNED shows Snapshots only; the other headings and their pages are as before, no error message is shown and the start page opens (nobody lands on an empty page).
+  - Step 2: no Home tile links to Planning Overview or Capacity vs Actual; the search finds nothing for either name.
+  - Step 3: no result names Planning Overview, Capacity vs Actual or a Testing menu group.
+  - Step 4: Customize menu offers neither page and no Testing group; My page usage lists no row for Planning Overview.
+  - Step 5: no settings list is offered for the two pages; the line "Also used by …" of Standard deductions reads "Also used by My dashboard, Team overview and Team Capacity."; the four settings noted in the Pre have the same values as before (no shared setting changed, nothing deleted from the Git data repository).
+  - Step 6: the layout is read without an error, its `testing` group entry is dropped and the page placed in it is listed under **On-Demand** (PGB-04); the pin, the hidden entry and the count of `planover` / `capactual` are left out while the Snapshots pin is kept; the registry has no group `testing` and no page `planover` or `capactual`.
+
 **TC-NAV-50 Pages fill the width inside a border, with set margins** — Req NAV-50 — L1 `page-layout.test.mjs` ("NAV-50: the page margins default to 10 / 20 / 10 / 20 px with a border"; "NAV-50: each side is kept between 0 and 64 px; anything else falls back to its default"; "NAV-50: a saved layout is read back; a broken saved value gives the defaults"; "NAV-50: applying sets one CSS variable per side and turns the border off only when asked"); E2E `shell.e2e.mjs` ("TC-NAV-50: every page fills the width beside the menu inside a border, with the margins of Look & feel, also when the menu is folded"); browser check in the desktop app: fold the menu — the page widens; set Left to 40 — the gap grows at once.
 
 **TC-NAV-45 My page usage** — Req NAV-45 — L1 `usage-counts.test.mjs` ("NAV-45: page usage is off until turned on; nothing is counted or stored while off (TC-NAV-45)"; "NAV-45: on, each opening of a page counts; off deletes the counts; most used first (TC-NAV-45)"; "NAV-45: a tampered or broken entry is read safely (TC-NAV-45)"); E2E `shell.e2e.mjs` ("TC-NAV-45: My page usage is off by default; turned on, it counts the pages opened in this browser; off deletes the counts"); inspection: an exported JSON backup and a Git snapshot contain no usage counts.
@@ -657,7 +674,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-ATM-02 Pending list** — Req ATM-04, ATM-05
 - Expected:
-  - Closed, Resolved and Done items, Epics and absence items are absent.
+  - Closed, Resolved and Done items, Epics and the leave under the Team Holidays and Training Epic are absent; the person's training under that Epic is listed (ATM-34, TC-ATM-27).
   - The list opens on the Feature chip and is always in ascending ID order, on every chip.
   - The type chips filter the list and show counts; Auto Time Writing US sits after User Story (TC-ATM-24).
   - The bulk panels are not on this page. "Bulk actions →" on the month-tasks metric opens the Bulk actions page, whose lists are also in ascending ID order.
@@ -705,6 +722,26 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-ATM-25 Expand an Auto Time Writing US: Month Tasks and highlight** — Req ATM-32 — L1 `my-work.test.mjs` ("TC-ATM-25: a Time Writing User Story opens to its Month Tasks, any assignee, Removed and other projects left out (ATM-32)"); E2E `board-time-writing-bucket.e2e.mjs` ("TC-ATM-25: My Tasks [Board] lists the Time Writing User Stories in "Auto Time Writing US" and highlights one when expanded"); browser check in light and dark theme: + opens the story's Month Tasks, the story and its Tasks get the accent background and left bar, the label reads "Auto Time Writing US · expanded" and the button Collapse … (aria-expanded true); − removes the highlight; a Time Writing story opened under its Feature (All, ＋ on the Feature) is highlighted the same way.
 
 **TC-ATM-26 Sprint check lists Time Writing items, not counted** — Req ATM-33, ATM-07, ATM-29, ATM-30 — L1 `time-writing-sprint.test.mjs` ("ATM-33, CON-152: a Time Writing item is a Time Writing story or a month Task — the one predicate (TC-ATM-26, TC-CON-112)", "ATM-33: Sprint check counts no Time Writing item — not moved, no state rule triggered or satisfied — but lists them in the State checks tree (TC-ATM-26)", "ATM-33: an Active Feature whose only Active User Story is its Time Writing story is flagged; the tree lists that story (TC-ATM-26)"); E2E `time-writing-sprint.e2e.mjs` ("TC-BKL-50: …"): a Time Writing story in a past Sprint is not in the Move list; an Active Time Writing story under a New Feature gives no "should be Active too" check; the Active Feature #500 whose only Active story is its Time Writing story #501 is the one check, and Choose a User Story lists #501 with the pill "Time Writing · not counted" and no button, and the work story #502 with Set User Story to Active; the State checks neither check a Time Writing story nor count it or a month Task as a child; a Time Writing story in a later PI causes no PI mismatch; a work User Story holding a month Task counts as work.
+
+**TC-ATM-27 Training on My Tasks [Board]** — Req ATM-34, ATM-04 — L1 `my-work.test.mjs` ("TC-ATM-27: training under the absence Epic is pending work on the board — stories, their Tasks and the Feature holding them; leave stays out (ATM-34)", "TC-ATM-27: without the training option nothing under the absence Epic is pending; move candidates, tasks missing and state checks are unchanged (ATM-34)", "TC-ATM-27: a Feature under the absence Epic opens to its training stories only (ATM-34)") ; E2E `board-training.e2e.mjs` ("TC-ATM-27: My Tasks [Board] lists my training story, its Task and my Feature under the Team Holidays and Training Epic; PTO and Sick Leave stay off")
+- Pre: under the Team Holidays and Training Epic, a pending Feature assigned to me that holds, all assigned to me and pending: a training User Story (the word "training" in its title, or a Training / NPRA tag) with a Task; the standard story "<Name> | Training | Time Writing"; a PTO, a Sick Leave and an Unplanned Leave User Story, each with a Task; plus a leave User Story of another person. A second person has a Feature under the Epic that holds only leave. Note the board's Pending work and the My dashboard figures before the training items exist (or from the same data without them).
+- Steps:
+  1. Open My Tasks [Board] as me; read Pending work and the chip counts; go through the chips All, Feature, User Story, Auto Time Writing US and Task.
+  2. Search for the ID and the title of the training Task, then of the PTO, Sick Leave and Unplanned Leave stories and their Tasks.
+  3. On the Feature chip, open the Feature under the Epic with ▸.
+  4. Show work for the second person.
+  5. Read the pending count on the sidebar's My Tasks [Board] entry and on Home.
+  6. Open Sprint check (Move to current PI + Sprint, State checks) and My dashboard (My open work, "{Month} tasks missing").
+  7. Back on My Tasks [Board], read the actions on the row of the Feature under the Epic and on the training User Story; choose Close User Story on the training User Story (set it to Active first if needed) and read the pop-up; cancel.
+- Expected:
+  - The Feature under the Epic is listed under Feature, the training User Story under User Story and its Task under Task, each in ascending ID order with my other work (ATM-04); "<Name> | Training | Time Writing" is listed under Auto Time Writing US and not under User Story (ATM-31).
+  - No PTO, Sick Leave or Unplanned Leave User Story and none of their Tasks is listed under any chip, All included; the search finds the training Task and shows no match for the leave items.
+  - Every listed item is in exactly one bucket: the chip counts add up to Pending work, which has risen by exactly the listed training items and the Feature.
+  - Opened, the Feature shows its training User Stories and their Tasks only — no PTO, Sick Leave or Unplanned Leave row, of mine or of the other person.
+  - For the second person, the Feature holding only leave is not listed and nothing under the Epic is counted.
+  - The sidebar badge and the Home badge show the same number as the board's Pending work.
+  - Move to current PI + Sprint offers no item under the Epic and the State checks list none; My dashboard's My open work shows no item under the Epic and the "{Month} tasks missing" count is the same as before the training items existed.
+  - The Feature row under the Epic offers no Close Feature, Complete children or ＋ Time Writing Task (Edit and ＋ User Story stay); the User Stories under the Epic offer no ＋ Time Writing Task. The Close User Story pop-up lists the training User Story only — not the Feature and no leave item — and nothing is written before it is confirmed.
 
 **TC-ATM-03 Close an item** — Req ATM-06 — **UAT**
 - Steps:
@@ -1230,6 +1267,8 @@ TC-OVR-01 to TC-OVR-03 tested the earlier Overview and are **retired** with OVR-
 
 **TC-CAP-48 A v2 default saved before v3 reads as v3** — Req CAP-78, CAP-77 — L1 `standard-deductions.test.mjs` ("CAP-78: a v2 default saved before v3 became the default reads as v3 once; a choice made since is kept (TC-CAP-48)"): a stored v2 default without the mark is dropped, the default is v3 and Time Writing's capacity takes the deductions off (168 h − 12 h = 156 h); v2 with the mark is kept and stays kept when read back; v1 is not changed; `calculation-profiles.test.mjs` ("CAP-41/42 …"): v2 made the default with Make default is kept.
 
+**TC-CAP-49 Historical hours on Team Capacity** — Req CAP-79, HIS-05, HIS-09, HIS-12, HIS-13, CAP-72 — **UAT** — L1 `team-capacity.test.mjs` ("TC-CAP-49: a month before the cut-off counts the imported planned and actual hours, PTO and holidays, and leaves out the Azure DevOps Time Writing Tasks of that month (CAP-79, HIS-05, HIS-09, HIS-12, HIS-13)"; "TC-CAP-49: a month from the cut-off on is unchanged by the Historical hours (CAP-79, HIS-05)"; "TC-CAP-49: Planning not updated is not shown for a person with imported Expected hours; a person without an imported row is flagged as before (CAP-79, CAP-72)"): August (cut-off October) counts Ana's imported 100 h planned / 90 h actual, her imported 16 h leave as PTO and the All-BLR holiday, not her 99 h Azure DevOps Task; a leaver of the history is listed with the region and role of People in August and not after Left on; the member's table marks the imported rows, without a link or stand-in IDs; October gives the same rows, tiles and totals with and without the history; imported Expected hours are planned work (not flagged), a team member without an imported row is flagged; E2E `team-capacity-history.e2e.mjs` ("TC-CAP-49: Team Capacity shows the Historical hours for a month before the cut-off and Azure DevOps from it on, never both"): with history-hours.json in a fake Git (cut-off May), April shows 42 h planned / 35 h actual from the history (not the Azure DevOps April Tasks), the intro names the Historical hours, the leaver listed, Planning not updated only for the person with no imported row, the member's Time Writing row "(Historical hours)" with no link; May shows the Azure DevOps hours only. Browser check (UAT): with the team's real history file, compare a month before the cut-off on Team Capacity with the same month on the Team overview (planned, actual, PTO per person).
+
 **TC-CAP-46 Change a holiday's hours on Time Writing** — Req CAP-76, CAP-73, CAP-60, MON-06, MON-07 — **UAT** — L1 `regional-holidays.test.mjs` ("CAP-76: a holiday’s hours can be changed for your own region; everyone’s or another region’s need the right to edit the holidays; not after the actuals lock (TC-CAP-46)", "CAP-76: the new holiday hours follow Time Writing’s lock rules and are checked (TC-CAP-46)", "CAP-76: each listed holiday keeps its own Original Estimate and Completed Work (TC-CAP-46)"); E2E `holiday-hours.e2e.mjs` ("TC-CAP-46: Time Writing — a Team Member changes the hours of their own region’s holiday; everyone’s holiday needs the right to edit the holidays"): against a mocked dev.azure.com, a Team Member in the Netherlands changes Kings Day from 8 h to 4 h (a negative value is refused, Save hours disabled); one PATCH to dev.azure.com for that Task only, with Original Estimate and Completed Work before the planning lock, Completed Work only after it; the list shows 4 h; everyone's Year-end shutdown is disabled with the reason.
 
 **TC-CAP-40 A space before the comma does not hide a joiner's start** — Req CAP-68 — L1 `team-capacity.test.mjs` ("CAP-68: spaces around a comma do not hide a joiner’s Time tracking started (TC-CAP-40)": "Example , Joy" in Azure DevOps finds the profile "Example, Joy" with Time tracking started 1 Dec 2026 — no row in October and November, December counted from 1 Dec (own, saved as "Example, Joy"), no warning; "Example, Joy" and "Joy Example" stay different); "CAP-68: a profile is found through the work e-mail Azure DevOps gives another spelling of the name (TC-CAP-40)": the team's "Example, Jay" and the Assigned To "Jay X. Example" with the same work e-mail are one person; two profiles with that e-mail: none; the Assigned To's e-mail wins over the team's; Team Capacity recomputes when the e-mails arrive.
@@ -1539,7 +1578,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   6. Time Writing → the Capacity tile's ⚙ → Open in Admin →.
   7. Pulse Check → Monthly pack: download the .pptx; on an On-Demand page choose **Publish interactive HTML…** → Publish now (the app's only HTML export) and open the saved file in a browser, each of its tabs; open the print preview of Time Writing.
 - Expected:
-  - Step 1: a pop-up titled "Standard deductions" with the eyebrow `SETTINGS · TIME WRITING`, the chip "Everyone · Shared in Git", the line "Also used by My dashboard, Team overview, Team Capacity, Planning Overview and Capacity vs Actual.", Open in Admin →, and only the fields Travel (h), Breaks (h) and Meetings (h) with their saved values — no Funded hours per day, no Utilization bands, no tabs; the buttons are Cancel and Save Standard deductions (no second Close). The tile's text is still "Capacity" and its value.
+  - Step 1: a pop-up titled "Standard deductions" with the eyebrow `SETTINGS · TIME WRITING`, the chip "Everyone · Shared in Git", the line "Also used by My dashboard, Team overview and Team Capacity." (no Planning Overview or Capacity vs Actual since NAV-56), Open in Admin →, and only the fields Travel (h), Breaks (h) and Meetings (h) with their saved values — no Funded hours per day, no Utilization bands, no tabs; the buttons are Cancel and Save Standard deductions (no second Close). The tile's text is still "Capacity" and its value.
   - Step 2: "Travel (h): enter a number of 0 or more." is shown and Save Standard deductions is disabled; nothing is saved.
   - Step 3: the pop-up stays open with "Standard deductions saved here. Save to Git (bar above) so everyone gets it."; with Git storage connected the Save to Git bar shows the unsaved change.
   - Step 4: the pop-up closes and the focus is on the Capacity tile's ⚙; the Capacity tile shows the new capacity.
@@ -1575,17 +1614,14 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 4: "Change Calculation profiles" opens the Calculation profiles table of Admin.
   - Step 5: the Old Calculation tab adds no ⚙ of its own (Standard Hours and groups are edited in place): the only ⚙s on the page are the two of the tiles above the tabs, "Change Utilization bands" and "Change Standard deductions"; My dashboard has its three ⚙s of step 1 and none on a custom block. No panel or tile of Team overview has a "Change Release counts" ⚙: Release counts are in the list of the page ⚙ (TC-SET-38 step 6) and the Delivery tile opens Pulse Check (TC-SET-37).
 
-**TC-SET-36 The item ⚙s of Team Capacity, Planning Overview and Capacity vs Actual** — Req SET-50, SET-46 — L1 `targeted-settings.test.mjs` ("SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behind it") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-36: the item ⚙s of Team Capacity, Planning Overview and Capacity vs Actual open the setting behind each tile").
-- Pre: synthetic sample, a known person of the sample in the **Admin** role: Planning Overview and Capacity vs Actual (Testing group) are in the menu of the Admin role only (ACT-01), not the Tool Owner's; the Admin role holds the capacity rights the ⚙s need.
+**TC-SET-36 The item ⚙s of Team Capacity** — Req SET-50, SET-46 — L1 `targeted-settings.test.mjs` ("SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behind it") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-36: …": the item ⚙s of Team Capacity open the setting behind each tile). *(Changed 3 Dec 2026 by NAV-56: the steps on Planning Overview — Capacity risk — and Capacity vs Actual — Actual utilization — went with the two pages, see TC-NAV-56.)*
+- Pre: synthetic sample, a known person of the sample holding the capacity rights the ⚙s need (the E2E uses a person in the **Admin** role).
 - Steps:
   1. Team Capacity: the ⚙ of the tiles Standard deductions (h), Full capacity (h), Holidays (h) and PTO (h).
-  2. Planning Overview: the ⚙ of the tile Capacity risk.
-  3. Capacity vs Actual: the ⚙ of the tile Actual utilization.
-  4. On each of the three pages look at the page actions (top right).
+  2. Look at the page actions of Team Capacity (top right).
 - Expected:
   - Step 1: the pop-ups are "Standard deductions", "Funded hours per day" (one field), "Holidays and common activities" and "Hour classification" (the bucket rules, without the holidays list), each with the eyebrow `SETTINGS · TEAM CAPACITY`.
-  - Step 2 and 3: "Change Utilization bands" opens "Utilization bands" with Overloaded above (%) and Has capacity below (%) only.
-  - Step 4: each page has the ⚙ "Settings for (page)" last in its page actions (none of the three had one before).
+  - Step 2: the page has the ⚙ "Settings for Team Capacity" last in its page actions.
 
 **TC-SET-37 Pulse Check and Release Details: the stream's settings** — Req SET-51, SET-46 — L1 `page-settings.test.mjs` ("SET-52, SET-53: a Tool Owner gets every setting of every page; a Team Member none (no page ⚙)" — DP, CP, Content and S&S IT by stream) ; L1 `targeted-settings.test.mjs` ("SET-53: an item ⚙ only with a right that changes its setting; none without a role; streams without the setting have none", "SET-51: Release counts fixed to a stream without counts show nothing — never the counts of another stream") ; E2E `page-settings.e2e.mjs` ("TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream mapping, its Release counts and its Release Classification") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-37: on Pulse Check the ⚙ of a stream’s Release counts, of the NPRA table and of the Monthly pack open that setting only").
 - Pre: synthetic sample with the read-only views DP, CP, IOCC and Content beside Time Writing (the E2E adds them in the browser's connection list; their queries are never answered); a Tool Owner; Pulse Check with its tabs Releases, Current month releases, Last month and Monthly pack.
@@ -1604,22 +1640,22 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 5: the list is Stream mapping, Release counts, Release Classification; Stream mapping shows DP's row only (no Time Writing, CP, IOCC, Content or Tool Validations row and none of the panels below the mapping); Release counts has the stream DP fixed; Release Classification shows the Setup per Epic of DP's bulk creation Epic or, without a mapped one, the line saying where to map it.
   - Step 6: CP lists Stream mapping and Release counts; Content Stream mapping and Release Classification; S&S IT Stream mapping only.
 
-**TC-SET-38 Settings for the page lists the page's settings, one click away** — Req SET-52, SET-46 — **UAT** — L1 `page-settings.test.mjs` ("SET-52: the settings each page lists, in order — individual settings, not Admin sections", "SET-52: which app pages have settings") ; L1 `targeted-settings.test.mjs` ("SET-52: the current value of a setting in short") ; E2E `page-settings.e2e.mjs` ("TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Month lock day there and Admin shows the same change; ← All settings and Open in Admin → work") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-38: Settings for My dashboard, Team Capacity, Planning Overview and Capacity vs Actual list their settings with the current value and where it counts") ; UAT day 7.
-- Pre: synthetic sample, a Tool Owner (steps 1–5 and, in step 6, Team overview and Pulse Check); for Planning Overview and Capacity vs Actual in step 6 a known person in the **Admin** role — those two pages (Testing group) are in the menu of the Admin role only (ACT-01), not the Tool Owner's; the E2E opens My dashboard and Team Capacity as that Admin too.
+**TC-SET-38 Settings for the page lists the page's settings, one click away** — Req SET-52, SET-46 — **UAT** — L1 `page-settings.test.mjs` ("SET-52: the settings each page lists, in order — individual settings, not Admin sections", "SET-52: which app pages have settings") ; L1 `targeted-settings.test.mjs` ("SET-52: the current value of a setting in short") ; E2E `page-settings.e2e.mjs` ("TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Month lock day there and Admin shows the same change; ← All settings and Open in Admin → work") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-38: …": Settings for My dashboard and Team Capacity list their settings with the current value and where it counts) ; UAT day 7. *(Changed 3 Dec 2026 by NAV-56: the lists of Planning Overview and Capacity vs Actual went with the two pages, see TC-NAV-56.)*
+- Pre: synthetic sample, a Tool Owner (the E2E `targeted-settings.e2e.mjs` opens My dashboard and Team Capacity as a known person in the **Admin** role).
 - Steps:
   1. Time Writing: press the ⚙ "Settings for Time Writing" at the top right (last in the page actions).
   2. Choose Month locks; set "Last day to update the plan" to 9.
   3. Press ← All settings for Time Writing; press Escape.
   4. Admin → Capacity & time → Month locks.
   5. My Tasks [Board] → ⚙ → User Story templates; ← back; Team Holidays and Training Epic; Open in Admin →.
-  6. Open the page ⚙ of Team overview, Pulse Check, My dashboard, Team Capacity, Planning Overview and Capacity vs Actual.
+  6. Open the page ⚙ of Team overview, Pulse Check, My dashboard and Team Capacity.
 - Expected:
   - Step 1: the pop-up "Settings for Time Writing" shows a table Setting / Now / Where it counts on this page with nine rows in this order — Standard deductions, Funded hours per day, Team Holidays and Training Epic, Calculation profiles, Hour classification, Holidays and common activities, Month locks, Setup per Epic, User Story templates — each with its current value in short (e.g. "Travel … h · Breaks … h · Meetings … h") and a sentence saying where on the page it counts; no tabs; there is exactly one "Settings for Time Writing" button.
   - Step 2: the Month locks editor opens in the same pop-up (one click) with ← All settings for Time Writing and Open in Admin →; the field keeps 9.
   - Step 3: the list is shown again with the focus on the Month locks row; Escape closes the pop-up and the focus is on the ⚙.
   - Step 4: "Last day to update the plan" is 9 (one store; saved the same way).
   - Step 5: the list is Team Holidays and Training Epic, Setup per Epic, User Story templates; User Story templates shows the shared templates and no "My templates"; the Epic editor has only the field Team Holidays and Training Epic ID; Open in Admin → closes the pop-up and opens Admin → Capacity & time on the tab Capacity.
-  - Step 6: Team overview — Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the eight "Insight thresholds: …" rows, Release counts; Pulse Check — Release counts, Monthly pack setup, Calculation profiles, NPRA maximum; My dashboard — Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic; Team Capacity — Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic; Planning Overview and Capacity vs Actual — Utilization bands, Standard deductions, Funded hours per day, Holidays and common activities. No list has Table & chart defaults, My templates or My bulk creation Epics.
+  - Step 6: Team overview — Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the eight "Insight thresholds: …" rows, Release counts; Pulse Check — Release counts, Monthly pack setup, Calculation profiles, NPRA maximum; My dashboard — Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic; Team Capacity — Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic. No list has Table & chart defaults, My templates or My bulk creation Epics.
 
 **TC-SET-39 No ⚙ without the right; View as read only** — Req SET-53 — L1 `targeted-settings.test.mjs` ("SET-53: an item ⚙ only with a right that changes its setting; none without a role; streams without the setting have none", "SET-53: in View as every editor of a ⚙ pop-up is read only — disabled, and its saves write nothing") ; L1 `page-settings.test.mjs` ("SET-53: a Scrum Master, an Admin and a Product Owner see only the settings their role may change; View as follows the viewed role") ; E2E `page-settings.e2e.mjs` ("TC-SET-39: a Team Member sees no ⚙ settings on Time Writing, My Tasks [Board] or a Release Details page") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-39: View as a Team Member shows no ⚙; View as a role with the right opens the pop-up read only and nothing is saved") ; E2E `team-capacity.e2e.mjs` ("TC-CAP-37: a viewer without the capacity settings permission cannot edit shared deductions").
 - Pre: synthetic sample with the views DP, CP, IOCC and Content; the starting role matrix; a Team Member, and a Tool Owner who can use View as; note the Standard deductions in Admin → Capacity & time → Capacity and, in Admin → Capacity & time → Month locks, the two default last days, the month's two dates and whether Planning and Actuals read Open or Locked.
@@ -1638,7 +1674,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 5: the Standard deductions, the default last days, the month's dates and the Open / Locked pills are those noted in Pre; Changes has no new entry (no "Standard deductions …", no "… locked now", no "Default planning lock day = …").
   - Step 6: only the Holidays (h) tile has a ⚙; "Settings for Team Capacity" lists Holidays and common activities only (not Hour classification, not Standard deductions).
 
-**TC-SET-40 The settings icons in the accent colour** — Req SET-54 — L1 `targeted-settings.test.mjs` ("SET-54: every ⚙ that opens settings shares one class, drawn with the accent tokens only", "SET-54: the accent colour of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-40: every settings ⚙ is drawn in the accent colour in the light and the dark theme; a disabled one stays muted") ; inspection and browser check below.
+**TC-SET-40 The settings icons in orange** — Req SET-54 — L1 `targeted-settings.test.mjs` ("SET-54: every ⚙ that opens settings shares one class, drawn with the settings-icon tokens only", "SET-54: the orange of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme; a disabled one stays muted") ; inspection and browser check below.
 - Pre: synthetic sample, a Tool Owner; a page with an item ⚙ and a page ⚙ (Time Writing), My PI Review with the ⚙ PI Review Setup; the theme button of the top bar.
 - Steps:
   1. Inspection: read the rules of `.settings-gear` in `src/fresh.css` and the class of the three ⚙ buttons (`PageSettings.tsx`, `PiFormSetupPanel.tsx`).
@@ -1646,9 +1682,9 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   3. Switch to the dark theme and repeat step 2.
   4. Run `pnpm test` (the two L1 tests): the disabled state and the recorded contrast figures. The app never renders a settings ⚙ disabled (a person without the right gets no ⚙ at all, SET-53), so there is no disabled ⚙ to look at in the browser.
 - Expected:
-  - Step 1: the three buttons carry the class `settings-gear`; its rules use only `var(--accent)`, `var(--accent-hover)` and `var(--accent-soft)`, apply only `:not(:disabled)` and contain no hard-coded colour.
-  - Step 2 and 3: the glyph of each ⚙ (and the border of the page ⚙) has the computed colour of `--accent` of the theme, different from the colour of the other `ghost` button; on hover and keyboard focus it is `--accent-hover` on a `--accent-soft` background; the glyph's contrast against its background is at least 3:1 in both themes, at rest and on hover; all four ⚙s of Time Writing (the page ⚙ and its three item ⚙s) have the colour of `--accent`, and the two themes have different accent colours.
-  - Step 4: "a disabled one stays muted" is verified by the L1 CSS-rule test only ("SET-54: every ⚙ that opens settings shares one class, …": every `.settings-gear` colour rule applies only `:not(:disabled)`, so a disabled ⚙ keeps the muted colour of every disabled button) — the E2E scenario asserts no disabled ⚙, although its name mentions one. The L1 contrast test computes, from the tokens of `src/index.css`, the ratios SET-54 records for the light theme and both dark-theme blocks (chosen and system): 6.29:1 / 6.12:1 on a tile or panel (`--surface`), 5.87:1 / 6.64:1 on the page background (`--bg`), 6.98:1 / 6.53:1 on hover (`--accent-hover` on `--accent-soft`), each at least 3:1, and `src/fresh.css` redefines none of these tokens.
+  - Step 1: the three buttons carry the class `settings-gear`; its rules use only `var(--settings-icon)`, `var(--settings-icon-hover)` and `var(--settings-icon-soft)`, apply only `:not(:disabled)` and contain no hard-coded colour.
+  - Step 2 and 3: the glyph of each ⚙ (and the border of the page ⚙) is orange — the computed colour of `--settings-icon` of the theme, which is neither `--accent` nor `--warning` —, different from the colour of the other `ghost` button; on hover and keyboard focus it is `--settings-icon-hover` on a `--settings-icon-soft` background; the glyph's contrast against its background is at least 3:1 in both themes, at rest and on hover; all four ⚙s of Time Writing (the page ⚙ and its three item ⚙s) have the colour of `--settings-icon`, and the two themes have different oranges.
+  - Step 4: "a disabled one stays muted" is verified by the L1 CSS-rule test only ("SET-54: every ⚙ that opens settings shares one class, …": every `.settings-gear` colour rule applies only `:not(:disabled)`, so a disabled ⚙ keeps the muted colour of every disabled button) — the E2E scenario asserts no disabled ⚙, although its name mentions one. The L1 contrast test computes, from the tokens of `src/index.css`, the ratios SET-54 records for the light theme and both dark-theme blocks (chosen and system): 4.30:1 / 7.69:1 on a tile or panel (`--surface`), 4.01:1 / 8.35:1 on the page background (`--bg`), 6.60:1 / 8.63:1 on hover (`--settings-icon-hover` on `--settings-icon-soft`), each at least 3:1; `--settings-icon` differs from `--accent` and from `--warning` in each block, and `src/fresh.css` redefines none of these tokens.
 
 **TC-SET-04 Master data, audit, reset** — Req SET-10…12, OI-06, OI-09
 - Expected:
@@ -1814,7 +1850,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-UI-07 Desktop zoom and Auto** — Req UI-14 — L1 `desktop-zoom.test.mjs` ("UI-14: Auto zoom fits the 1440 × 880 layout into the window, 67%–100% in 5% steps; − / + in 10% steps, 50%–200%"; "UI-14: the zoom setting is kept per computer — Auto on by default, a hand-set zoom turns it off"); E2E `shell.e2e.mjs` ("TC-UI-07: the desktop app zooms — Auto fits the window, − / + / 100% and Ctrl keys set it by hand and turn Auto off; the browser has no zoom control"); desktop check: on a 1366 × 768 screen (or a smaller window) the app opens zoomed out so the whole page fits; resize the window — the zoom follows; Ctrl + / Ctrl − / Ctrl + wheel change it and untick Auto; restart — the zoom is kept.
 
-**TC-UI-08 My Work page names** — Req UI-15 — L1 `format.test.mjs` ("page registry has unique ids, known groups and header text for every page": My Work lists Time Writing, My Tasks [Board], Sprint check); E2E `shell.e2e.mjs` ("TC-ACT-01: Time Writing is under My Work for everyone; the Testing heading is for the Admin role only"); browser check: the menu shows Time Writing and My Tasks [Board] under My Work, each opens with that heading, and My dashboard's links read Time Writing → and My Tasks [Board] →.
+**TC-UI-08 My Work page names** — Req UI-15 — L1 `format.test.mjs` ("page registry has unique ids, known groups and header text for every page": My Work lists Time Writing, My Tasks [Board], Sprint check); E2E `shell.e2e.mjs` ("TC-ACT-01: Time Writing is under My Work for everyone; no role has a Testing heading"); browser check: the menu shows Time Writing and My Tasks [Board] under My Work, each opens with that heading, and My dashboard's links read Time Writing → and My Tasks [Board] →.
 
 **TC-UI-09 Side menu folds to icons** — Req UI-16 — E2E `shell.e2e.mjs` ("TC-UI-09: the side menu folds to icons and back, names on hover, kept after a reload"); browser check at 1440 px: « folds the menu to icons, hovering shows the page name, » shows the names again, a reload keeps the choice; below 1000 px the toggle is hidden.
 
@@ -2053,9 +2089,9 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-HIS-11 Tag column** — Req HIS-16, CAP-32 — L1 `history.test.mjs` ("historical hours: a Tag column marks training / NPRA rows; the app's own tags cannot be set from it (TC-HIS-11)"); browser check: add a Tag column to the workbook and mark training rows "Training" under the person's absence Feature — after saving, Pulse Check and My dashboard count them as NPRA and the untagged PTO rows as absence; a Tag "Shared: everyone" is ignored.
 
-### 6.25 Time Writing and Testing
+### 6.25 Time Writing
 
-**TC-ACT-01 Testing heading for admins only; Time Writing in My Work** — Req ACT-01, ACT-02, ACT-07 — E2E `shell.e2e.mjs` ("TC-ACT-01: Time Writing is under My Work for everyone; the Testing heading is for the Admin role only"); browser check: with access.json, an Admin sees TESTING › Time Writing, a Team Member does not (also not through View as a Team Member); without a policy nobody sees it; on a phone the cards stack and the stream shows under the activity.
+**TC-ACT-01 Time Writing in My Work for everyone** — Req ACT-02, ACT-07 — E2E `shell.e2e.mjs` ("TC-ACT-01: Time Writing is under My Work for everyone; no role has a Testing heading"); browser check: with access.json, an Admin and a Team Member (also through View as a Team Member) both see Time Writing under MY WORK, and so does everyone without a policy; the menu has no TESTING heading for any role (TC-NAV-56); Time Writing opens with the row of tiles, Your activities and Add a new activity; on a phone the cards stack and the stream shows under the activity. *(Changed 3 Dec 2026 by NAV-56: the Testing heading for the Admin role, ACT-01, is retired; its removal is tested by TC-NAV-56.)*
 
 **TC-ACT-02 Time Writing lists the month and saves once** — Req ACT-03, ACT-05, ACT-06 — **UAT** — E2E `shell.e2e.mjs` ("TC-ACT-02: Time Writing shows the person's KPI cards, month tasks, hours and deadline"); L1 `my-work.test.mjs` (TC-ATM-16…19, the month-task rules it reuses); browser check with the Time Writing connection: a Feature of yours without a task is listed only under Suggested missing items, not in Your activities, and Save stays disabled; Add moves it into Your activities, enter hours, Save adds "<Month> \| <Feature>" with those hours, once; unticking it returns it to the suggestions; change an actual and Save updates Completed Work; tick a leave row and its task is added under your leave story; with sample data or during View as nothing is saved and the reason is shown; the KPI cards, the last day and the suggestions follow.
 
@@ -2073,7 +2109,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-ACT-10 Activities of another person** — Req ACT-14 — E2E `shell.e2e.mjs` ("TC-ACT-10: Time Writing can show another person, chosen at the top right"); browser check with the Time Writing connection: as a person without the right to create work for others, choose a colleague — their month shows and saving says it needs that right; with the right, add a task for them — it is assigned to them, not to you; choose Me to go back.
 
-**TC-ACT-11 Time Writing replaces Monthly Time Writing and the Bulk month tasks** — Req ACT-15, ACT-01 — E2E `shell.e2e.mjs` ("TC-ACT-01: Time Writing is under My Work for everyone; the Testing heading is for the Admin role only": the menu lists Time Writing, My Tasks [Board], Sprint check under My Work and no Monthly Time Writing or Bulk actions, also for a Team Member); browser check: My dashboard's My hours link and My Tasks [Board]'s month-tasks links open Time Writing; an old pinned Monthly Time Writing or Bulk actions page in a personal menu no longer shows.
+**TC-ACT-11 Time Writing replaces Monthly Time Writing and the Bulk month tasks** — Req ACT-15 — E2E `shell.e2e.mjs` ("TC-ACT-01: …": the menu lists Time Writing, My Tasks [Board], Sprint check under My Work and no Monthly Time Writing or Bulk actions, also for a Team Member); browser check: My dashboard's My hours link and My Tasks [Board]'s month-tasks links open Time Writing; an old pinned Monthly Time Writing or Bulk actions page in a personal menu no longer shows.
 
 **TC-ACT-12 A new Feature from Time Writing uses the New Feature form** — Req ACT-16, BKL-26 — E2E `shell.e2e.mjs` ("TC-ACT-02: Time Writing shows the person's KPI cards, month tasks, hours and deadline": the Feature choice has no form of its own, only Open New Feature, disabled with the sample-data reason); browser check with the Time Writing connection: Add a new activity → Feature → Open New Feature opens the New Feature form with the person shown as assignee and the header month in "Time Writing (<Month>)"; under an Epic with a Feature setup its title fields, DoD and User Stories appear as on Backlogs; Save creates the Feature in the Epic's Area Path and the chosen PI, the stories in the Sprint and the Time Writing story and Task with the setup's paths (else the project root and the Feature's area).
 
@@ -2110,19 +2146,23 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 ### 6.26 Planning Overview
 
-**TC-OVW-01 Delivery and health by Target date** — Req OVW-03, OVW-07, OVW-01 — L1 `planning-overview.test.mjs` ("Planning Overview: delivery by Target date — done, overdue, open; the absence Epic left out (TC-OVW-01)"); browser check: Testing → Planning Overview — the Delivery tile counts the Features due this month that are done; Delivery health lists the Epics with completed / open / overdue Features of the next six months; only Active Epics in the Epic filter.
+*Retired with the Testing menu and the Planning Overview page (NAV-56): its removal is tested by TC-NAV-56.*
 
-**TC-OVW-02 Exceptions and filters** — Req OVW-02, OVW-04, OVW-06, OVW-01 — L1 `planning-overview.test.mjs` ("Planning Overview: exceptions — over 25% baseline, missing baseline, capacity risk; filters narrow them (TC-OVW-02)"); browser check: with baselines set, a release booked more than 25% over its baseline is listed with its % over and the tile counts it; a release without a baseline is "Missing baseline"; a person planned over the overload threshold is "Capacity risk"; Region, Epic and Owner narrow every figure; the type chips filter the queue; an item's ID opens it in Azure DevOps.
+**TC-OVW-01 Delivery and health by Target date** — *(Retired — see TC-NAV-56)* Req OVW-03, OVW-07, OVW-01 — L1 `planning-overview.test.mjs` ("Planning Overview: delivery by Target date — done, overdue, open; the absence Epic left out (TC-OVW-01)"); browser check: Testing → Planning Overview — the Delivery tile counts the Features due this month that are done; Delivery health lists the Epics with completed / open / overdue Features of the next six months; only Active Epics in the Epic filter.
 
-**TC-OVW-03 The page for admins** — Req OVW-01, OVW-05, OVW-08 — E2E `shell.e2e.mjs` ("TC-OVW-03: an Admin opens the Planning Overview with its tiles, chart, queue and health"); browser check: the chart shows 12 months with the legend, hover gives the month's figures and "Show as a table" the same numbers; Generate Monthly Pack opens Settings → Monthly pack; a Team Member does not see the page.
+**TC-OVW-02 Exceptions and filters** — *(Retired — see TC-NAV-56)* Req OVW-02, OVW-04, OVW-06, OVW-01 — L1 `planning-overview.test.mjs` ("Planning Overview: exceptions — over 25% baseline, missing baseline, capacity risk; filters narrow them (TC-OVW-02)"); browser check: with baselines set, a release booked more than 25% over its baseline is listed with its % over and the tile counts it; a release without a baseline is "Missing baseline"; a person planned over the overload threshold is "Capacity risk"; Region, Epic and Owner narrow every figure; the type chips filter the queue; an item's ID opens it in Azure DevOps.
+
+**TC-OVW-03 The page for admins** — *(Retired — see TC-NAV-56)* Req OVW-01, OVW-05, OVW-08 — E2E `shell.e2e.mjs` ("TC-OVW-03: an Admin opens the Planning Overview with its tiles, chart, queue and health"); browser check: the chart shows 12 months with the legend, hover gives the month's figures and "Show as a table" the same numbers; Generate Monthly Pack opens Settings → Monthly pack; a Team Member does not see the page.
 
 ### 6.27 Capacity vs Actual
 
-**TC-CVA-01 Tiles, people and Epics** — Req CVA-02, CVA-04, CVA-05 — L1 `capacity-actual.test.mjs` ("Capacity vs Actual: tiles, bands per person and hours by Epic (TC-CVA-01)"); browser check: Testing → Capacity vs Actual — Actual equals the Completed Work booked in the month; utilization = actual ÷ capacity; a person over the overload threshold shows **Over**, below the available threshold **Under**; the Epic list adds up to Actual.
+*Retired with the Testing menu and the Capacity vs Actual page (NAV-56): its removal is tested by TC-NAV-56.*
 
-**TC-CVA-02 Filters** — Req CVA-01 — L1 `capacity-actual.test.mjs` ("Capacity vs Actual: Region, Owner and Epic filters (TC-CVA-02)"); browser check: Region and Owner narrow the people and every figure; an Epic narrows the actual hours to that Epic while capacity stays the same; Clear filters restores all.
+**TC-CVA-01 Tiles, people and Epics** — *(Retired — see TC-NAV-56)* Req CVA-02, CVA-04, CVA-05 — L1 `capacity-actual.test.mjs` ("Capacity vs Actual: tiles, bands per person and hours by Epic (TC-CVA-01)"); browser check: Testing → Capacity vs Actual — Actual equals the Completed Work booked in the month; utilization = actual ÷ capacity; a person over the overload threshold shows **Over**, below the available threshold **Under**; the Epic list adds up to Actual.
 
-**TC-CVA-03 The page for admins** — Req CVA-01, CVA-03, CVA-06 — E2E `shell.e2e.mjs` ("TC-CVA-03: an Admin opens Capacity vs Actual with its tiles, chart and people"); browser check: 12 months on the chart, bars over capacity in red, hover and the table view give the same figures; on a phone the tiles stack; a Team Member does not see the page.
+**TC-CVA-02 Filters** — *(Retired — see TC-NAV-56)* Req CVA-01 — L1 `capacity-actual.test.mjs` ("Capacity vs Actual: Region, Owner and Epic filters (TC-CVA-02)"); browser check: Region and Owner narrow the people and every figure; an Epic narrows the actual hours to that Epic while capacity stays the same; Clear filters restores all.
+
+**TC-CVA-03 The page for admins** — *(Retired — see TC-NAV-56)* Req CVA-01, CVA-03, CVA-06 — E2E `shell.e2e.mjs` ("TC-CVA-03: an Admin opens Capacity vs Actual with its tiles, chart and people"); browser check: 12 months on the chart, bars over capacity in red, hover and the table view give the same figures; on a phone the tiles stack; a Team Member does not see the page.
 
 **TC-KPT-01 KPI tracker from the Git copy** — Req KPT-01, KPT-04 — E2E `shell.e2e.mjs` ("TC-KPT-01: the KPI tracker page is hidden from the menu (kept in the build)"); L1 `kpi-tracker.test.mjs` ("KPT-04: a sheet shows as a table — the first row with text is the header; blank and repeated headings get names"); browser check: Data Insights has no KPI tracker entry and Customize menu does not offer it (hidden since v7.11.0); once shown again: with Git storage connected and kpi-tracker.json saved, the page shows the table, the Sheet choice and "Showing the copy saved in Git …".
 
@@ -2450,7 +2490,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PGB-10 No ownership: everything disabled with the reason** — Req PGB-11, PGB-12, OND-07 — E2E `page-builder.e2e.mjs` ("TC-PGB-10: a person with no ownership and no rights sees Pages & menu and the added pages with every change disabled and the reason"); browser check: no ⋯ on the menu groups; Admin → Pages & reports → Menu groups & pages and the page show the rows with every button disabled and the reason as a line and as the tooltip; nothing is written.
 
-**TC-PGB-11 Edit, move, reorder and remove pages; pin and hide them** — Req PGB-07, PGB-04, PGB-06, PGB-14 — browser check as a Tool Owner: Edit a page → change its icon and type to Table + Insights, move it to On-Demand — the menu follows and the Insights tab appears; with unsaved changes on the page a rename is refused with "Save or discard the unsaved changes …"; ↑ ↓ reorder pages in a group and groups of your own; Remove a page names its rows and columns and deletes its file; Remove an empty group asks first; a group holding pages cannot be removed ("Move or remove its N pages first …"); a group set to not accept added pages hides its ⋯ and its co-owners' buttons; Customize menu pins an added page under PINNED and hides another; a page placed in Testing is shown to the Admin role only; the co-owners' emails are shown only in Admin → Pages & reports → Menu groups & pages and the page's ⓘ and are removed with Edit.
+**TC-PGB-11 Edit, move, reorder and remove pages; pin and hide them** — Req PGB-07, PGB-04, PGB-06, PGB-14 — browser check as a Tool Owner: Edit a page → change its icon and type to Table + Insights, move it to On-Demand — the menu follows and the Insights tab appears; with unsaved changes on the page a rename is refused with "Save or discard the unsaved changes …"; ↑ ↓ reorder pages in a group and groups of your own; Remove a page names its rows and columns and deletes its file; Remove an empty group asks first; a group holding pages cannot be removed ("Move or remove its N pages first …"); a group set to not accept added pages hides its ⋯ and its co-owners' buttons; Customize menu pins an added page under PINNED and hides another; no built-in group Testing is offered when a page is moved (NAV-56), and a page whose group no longer exists is listed under On-Demand (TC-NAV-56); the co-owners' emails are shown only in Admin → Pages & reports → Menu groups & pages and the page's ⓘ and are removed with Edit.
 
 **TC-PGB-12 Unique page names** — Req PGB-15, PGB-16 — L1 `page-builder.test.mjs` ("PGB-15, PGB-16: page names are compared ignoring case, spaces and width forms; a clash names the page and its group"); E2E `page-builder.e2e.mjs` ("TC-PGB-12: a page name already in the menu — another case, extra spaces, full-width letters, a built-in page — shows the error at the name field and Save stays disabled (Add page, Edit, Rename page)"); browser check as a Tool Owner: ＋ Add page… named "  conq " — "There is already a page named “CoNQ” (in On-Demand). Choose another name." under the name field, Add page disabled; "DP" (a release stream) and "Pages & menu" (an Admin page) are refused the same way; Rename page… on an On-Demand Dashboard to an existing name is refused; Edit of a page moving it to another group keeps working with its own name.
 
@@ -3240,6 +3280,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | NAV-53 | TC-NAV-53 |
 | NAV-54 | TC-NAV-54 |
 | NAV-55 | TC-NAV-55 |
+| NAV-56 | TC-NAV-56 |
 | CON-01…03 | TC-CON-01 |
 | CON-04…08, CON-19 | TC-CON-02 |
 | CON-09 | TC-CON-03 |
@@ -3344,7 +3385,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | MON-23 | TC-MON-09 |
 | MON-24 | TC-MON-10 |
 | ATM-01…03 | TC-ATM-01 |
-| ATM-04, ATM-05 | TC-ATM-02, TC-ATM-24 |
+| ATM-04, ATM-05 | TC-ATM-02, TC-ATM-24, TC-ATM-27 |
 | ATM-06 | TC-ATM-03, TC-ATM-08 |
 | ATM-07…09 | TC-ATM-04, TC-ATM-20, TC-ATM-26 |
 | ATM-10…12 | TC-ATM-05 |
@@ -3367,6 +3408,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | ATM-31 | TC-ATM-24 |
 | ATM-32 | TC-ATM-25 |
 | ATM-33 | TC-ATM-26, TC-BKL-50 |
+| ATM-34 | TC-ATM-27 |
 | BKL-01…03, BKL-12 | TC-BKL-01, TC-BKL-34 |
 | BKL-04…09, BKL-11 | TC-BKL-02 |
 | BKL-10 | TC-BKL-03, TC-ATM-11 |
@@ -3537,6 +3579,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | CAP-76 | TC-CAP-46 |
 | CAP-77 | TC-CAP-47, TC-CAP-16, TC-CAP-37 |
 | CAP-78 | TC-CAP-48 |
+| CAP-79 | TC-CAP-49 |
 | BAS-01…04 | TC-BAS-01 |
 | BAS-05…07 | TC-BAS-02 |
 | BAS-08…10 | TC-BAS-03 |
@@ -3702,11 +3745,11 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | HIS-02 | TC-HIS-02, TC-PIR-158 |
 | HIS-03 | TC-HIS-02 |
 | HIS-04 | TC-HIS-03, TC-PIR-158 |
-| HIS-05 | TC-HIS-04, TC-PIR-150 |
+| HIS-05 | TC-HIS-04, TC-PIR-150, TC-CAP-49 |
 | HIS-06 | TC-HIS-05 |
 | HIS-07 | TC-HIS-04 |
 | HIS-08 | TC-HIS-03 |
-| HIS-09 | TC-HIS-04 |
+| HIS-09 | TC-HIS-04, TC-CAP-49 |
 | HIS-10 | TC-HIS-06, TC-PIR-158 |
 | HIS-11 | TC-HIS-06 |
 | HIS-12 | TC-HIS-07 |
@@ -3714,7 +3757,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | HIS-14 | TC-HIS-09, TC-PIR-158 |
 | HIS-15 | TC-HIS-10 |
 | HIS-16 | TC-HIS-11 |
-| ACT-01 | TC-ACT-01 |
+| ACT-01 | retired: see NAV-56 (TC-NAV-56; TC-ACT-01 no longer tests a Testing heading) |
 | ACT-02 | TC-ACT-01, TC-ACT-09, TC-ACT-24 |
 | ACT-03 | TC-ACT-02 |
 | ACT-04 | TC-ACT-03, TC-ACT-09 |
@@ -4365,15 +4408,15 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 | Use case | Test cases |
 |---|---|
-| UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54 |
+| UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54, TC-NAV-56 |
 | UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103 |
 | UC-03 | TC-CON-03, TC-FET-01…06, TC-FET-09 |
 | UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51 |
 | UC-05 | TC-MON-07, TC-FET-11 |
-| UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32 |
+| UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32 |
 | UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-SET-37 |
 | UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19 |, TC-UI-20…25, TC-CON-72, TC-CON-74 |
-| UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48 |
+| UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48, TC-CAP-49 |
 | UC-10 | TC-OV-11 (Months, Streams), TC-OV-13 |
 | UC-11 | TC-BAS-01…04 |
 | UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44 |
@@ -4391,10 +4434,10 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-24 | TC-PCK-01…10 |
 | UC-25 | TC-WSP-01…07 |
 | UC-26 | TC-MYD-01…05, TC-QV-31, TC-QV-47, TC-QV-48, TC-QV-32, TC-QV-33, TC-QV-34, TC-QV-35, TC-QV-36, TC-QV-37, TC-MYD-06, TC-UI-17, TC-MYD-07, TC-MYD-08, TC-MYD-09, TC-QV-49, TC-MYD-10, TC-MYD-11, TC-MYD-15, TC-MYD-16, TC-CON-102 |
-| UC-27 | TC-HIS-01…11, TC-PIR-158 |
+| UC-27 | TC-HIS-01…11, TC-PIR-158, TC-CAP-49 |
 | UC-28 | TC-ACT-01…12, TC-ACT-24, TC-ACT-25, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-ATM-21, TC-BKL-49 |
-| UC-29 | TC-OVW-01…03 |
-| UC-30 | TC-CVA-01…03 |
+| UC-29 | *(Retired — Planning Overview removed, see TC-NAV-56)* TC-OVW-01…03 |
+| UC-30 | *(Retired — Capacity vs Actual removed, see TC-NAV-56)* TC-CVA-01…03 |
 | UC-31 | TC-KPT-01…03 |
 | UC-32 | TC-DPF-01…04, TC-DPF-05, TC-DPF-06, TC-DPF-07, TC-DPF-08, TC-DPF-09, TC-DPF-10, TC-DPF-11, TC-DPF-12…16, TC-DPF-17, TC-DPF-18, TC-UI-26 |
 | UC-33 | TC-CNB-01, TC-CNB-02 |

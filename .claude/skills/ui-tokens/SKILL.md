@@ -18,14 +18,15 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--epic` — `src/index.css`, `--feature` — `src/index.css`, `--story` — `src/index.css` (work-item types)
 - `--hl-green-bg` — `src/index.css` (row highlights: `--hl-{green,red,amber,blue,grey,orange,purple,yellow}-{bg,line}`)
 - `--viz-series-1` — `src/App.css` (chart colours: see `ui-kpi-charts`)
-- `.settings-gear` — `src/fresh.css` (the settings icons: `--accent`, hover / focus `--accent-hover` on `--accent-soft`, SET-54)
+- `--settings-icon` — `src/index.css`, also `--settings-icon-hover`, `--settings-icon-soft` (the orange of the settings icons, SET-54)
+- `.settings-gear` — `src/fresh.css` (the settings icons: `--settings-icon`, hover / focus `--settings-icon-hover` on `--settings-icon-soft`, SET-54)
 
 ## Rules
 
 - **Colours: only tokens.** Every colour in CSS or TSX is `var(--token)`. No hex, `rgb()` or named colour. A fallback in `var(--x, #…)` must equal the token's light value. Tokens already switch for dark mode (`[data-theme="dark"]` and `prefers-color-scheme`) — never write a dark-mode colour yourself.
 - **Field borders**: inputs, pick lists, text areas and the segmented control use `var(--field-border)` (already set globally — do not override a field's border with `--line` or `--line-soft`, which are too faint for a field outline).
 - Work items: Epic `var(--epic)`, Feature `var(--feature)`, User Story `var(--story)` — never their hex.
-- **Settings icons** (SET-54): a ⚙ that opens settings takes its colour from the class `settings-gear` only — glyph `var(--accent)`, hover and keyboard focus `var(--accent-hover)` on `var(--accent-soft)`, disabled the muted colour of every disabled button; at least 3:1 against its background in both themes (6.29:1 light, 6.12:1 dark on `--surface`). Do not give a ⚙ another colour, and do not use the class on other buttons.
+- **Settings icons** (SET-54): a ⚙ that opens settings takes its colour from the class `settings-gear` only — orange: glyph `var(--settings-icon)`, hover and keyboard focus `var(--settings-icon-hover)` on `var(--settings-icon-soft)`, disabled the muted colour of every disabled button; at least 3:1 against its background in both themes (4.30:1 light, 7.69:1 dark on `--surface`). Do not give a ⚙ another colour, do not use the class on other buttons, and do not use the `--settings-icon*` tokens for anything else (they are not the accent and not the amber `--warning`).
 - A new token is added to `src/index.css` for light **and** both dark blocks, in the same change, and named in the PR.
 - **Type scale — nothing else:**
 

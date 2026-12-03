@@ -1,7 +1,7 @@
 :root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Aptos, Roboto, sans-serif; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; color-scheme:light;
   --bg:#f6f7f9; --surface:#fff; --surface-2:#f3f4f6; --line:#e3e6eb; --field-border:#7c8494; --line-soft:#eceef2; --text:#111827; --text-2:#4b5563; --text-3:#8b93a1;
   --brand:#0f2440; --brand-2:#163656; --sidebar-text:#cbd9e5; --sidebar-muted:#8fa6b8; --sidebar-line:#ffffff1f; --sidebar-hover:#ffffff14;
-  --accent:#4f46e5; --accent-hover:#4338ca; --accent-soft:#eef0ff; --accent-line:#c9cdfb; --accent-light:#a5acf6; --accent-text:#3730a3; --link:#4338ca; --focus:#4f46e533;
+  --accent:#4f46e5; --accent-hover:#4338ca; --accent-soft:#eef0ff; --accent-line:#c9cdfb; --accent-light:#a5acf6; --accent-text:#3730a3; --link:#4338ca; --focus:#4f46e533; --settings-icon:#d9480f; --settings-icon-hover:#9a3412; --settings-icon-soft:#fff1e6;
   --teal:#0f9d8f; --teal-light:#5fd3c6; --teal-text:#0b7b70;
   --success:#15803d; --success-soft:#ecfaf1; --success-line:#b5e8c8; --success-text:#166534;
   --warning:#b45309; --warning-soft:#fff7e8; --warning-line:#f6d9a4; --warning-text:#92400e;
@@ -12,7 +12,7 @@
 :root[data-theme="dark"] { color-scheme:dark;
   --bg:#0f1115; --surface:#171a21; --surface-2:#1f232c; --line:#2b303b; --field-border:#7a8190; --line-soft:#242934; --text:#e8eaee; --text-2:#a4aab5; --text-3:#6e7583;
   --brand:#121a26; --brand-2:#141c29; --sidebar-text:#b9c6d3; --sidebar-muted:#7f94a8; --sidebar-line:#ffffff14; --sidebar-hover:#ffffff10;
-  --accent:#8b8ff8; --accent-hover:#a5a8fa; --accent-soft:#25274a; --accent-line:#3d4080; --accent-light:#5b5fb8; --accent-text:#c9cbfd; --link:#a5a8fa; --focus:#8b8ff855;
+  --accent:#8b8ff8; --accent-hover:#a5a8fa; --accent-soft:#25274a; --accent-line:#3d4080; --accent-light:#5b5fb8; --accent-text:#c9cbfd; --link:#a5a8fa; --focus:#8b8ff855; --settings-icon:#fb923c; --settings-icon-hover:#fdba74; --settings-icon-soft:#3a2414;
   --teal:#2cc4b4; --teal-light:#67d7cc; --teal-text:#5fd3c6;
   --success:#4ade80; --success-soft:#12291c; --success-line:#1f5b37; --success-text:#86efac;
   --warning:#fbbf24; --warning-soft:#2f2410; --warning-line:#6b4f14; --warning-text:#fcd34d;
@@ -22,7 +22,7 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme:dark;
   --bg:#0f1115; --surface:#171a21; --surface-2:#1f232c; --line:#2b303b; --field-border:#7a8190; --line-soft:#242934; --text:#e8eaee; --text-2:#a4aab5; --text-3:#6e7583;
   --brand:#121a26; --brand-2:#141c29; --sidebar-text:#b9c6d3; --sidebar-muted:#7f94a8; --sidebar-line:#ffffff14; --sidebar-hover:#ffffff10;
-  --accent:#8b8ff8; --accent-hover:#a5a8fa; --accent-soft:#25274a; --accent-line:#3d4080; --accent-light:#5b5fb8; --accent-text:#c9cbfd; --link:#a5a8fa; --focus:#8b8ff855;
+  --accent:#8b8ff8; --accent-hover:#a5a8fa; --accent-soft:#25274a; --accent-line:#3d4080; --accent-light:#5b5fb8; --accent-text:#c9cbfd; --link:#a5a8fa; --focus:#8b8ff855; --settings-icon:#fb923c; --settings-icon-hover:#fdba74; --settings-icon-soft:#3a2414;
   --teal:#2cc4b4; --teal-light:#67d7cc; --teal-text:#5fd3c6;
   --success:#4ade80; --success-soft:#12291c; --success-line:#1f5b37; --success-text:#86efac;
   --warning:#fbbf24; --warning-soft:#2f2410; --warning-line:#6b4f14; --warning-text:#fcd34d;

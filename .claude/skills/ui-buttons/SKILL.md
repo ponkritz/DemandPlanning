@@ -1,6 +1,6 @@
 ---
 name: ui-buttons
-description: How to build buttons in the Demand Planning app — the four kinds (primary, ghost, text-button, danger), the only allowed symbols, icon-only buttons with aria-label, the ⚙ setup button, the item ⚙ "Change <setting>", the page ⚙ "Settings for <page>" and the accent colour of the settings icons (UI-STANDARDS §6). Use for every button.
+description: How to build buttons in the Demand Planning app — the four kinds (primary, ghost, text-button, danger), the only allowed symbols, icon-only buttons with aria-label, the ⚙ setup button, the item ⚙ "Change <setting>", the page ⚙ "Settings for <page>" and the orange colour of the settings icons (UI-STANDARDS §6). Use for every button.
 ---
 
 # Buttons (UI-STANDARDS §6)
@@ -15,7 +15,7 @@ description: How to build buttons in the Demand Planning app — the four kinds 
 - `itemSettings` — `src/pageSettings.ts` (per page: item key → setting; add the item here first)
 - `pageSettingRows` — `src/pageSettings.ts` (per page: the settings its ⚙ lists, in order, each with where it counts)
 - `settingsCatalogue` — `src/pageSettings.ts` (every setting once: name, shared fields, Admin section, rights)
-- `.settings-gear` — `src/fresh.css` (the accent colour of every ⚙ that opens settings)
+- `.settings-gear` — `src/fresh.css` (the orange of every ⚙ that opens settings)
 
 ## The four kinds — nothing else
 
@@ -41,7 +41,7 @@ Use exactly these characters: full-width ＋ (not +), ↻ (not ⟳), ✕ (not ×
 - **Setup of a page** (one Admin page): icon-only ⚙, `ghost`, **last** in the page actions; `aria-label` and `title` = the setup page's name (e.g. "PI Review Setup"). Shown **exactly when** that Admin page is in the viewer's menu; hidden otherwise.
 - **Settings of a page**: `PageSettingsButton` (⚙ "Settings for <page>") last in the page actions (`usePageSettingsGear()`), opening `SettingsDialog` with the **list of the individual settings used on the page** (name, current value, where it counts); a row opens that setting's editor in the same pop-up under **← All settings for <page>**, with **Open in Admin →**. No tabs. Shown only to people who may change at least one listed setting; the list holds only those. The list comes from `pageSettingRows` — never write it in the page.
 - **Setting of an item**: a tile, panel or figure whose value depends on a shared setting gets the item ⚙ **right after its label or title** — `<Metric setting={gear('key')} …>`, `<Panel setting={…}>`, `<TablePanel setting={…}>`, or `{gear('key')}` at the end of a hand-built label — with `const gear = useSettingGear()`. It is named "Change <setting>" and opens only that setting, the same editor as Admin. Add the item to `itemSettings` (page → key → setting) and the setting to the page's `pageSettingRows`; a new setting goes into `settingsCatalogue` with its rights and gets its editor in `AdminPage` (`only`). Once per setting in a row of tiles (the first); a row of a table passes its stream (`gear('releases', { stream, month })`) so each ⚙ has its own name. Never in a panel's `action`; never a second editor; never write the ⚙ glyph into the label (CSS draws it, so the label's text stays the same).
-- **Colour of the settings icons**: every ⚙ that opens settings has the class `settings-gear` (the three components above have it; a Setup-of-a-page ⚙ adds it by hand): `--accent`, on hover / focus `--accent-hover` on `--accent-soft`; disabled keeps the muted colour. No other button uses the class, and no ⚙ sets a colour of its own.
+- **Colour of the settings icons**: every ⚙ that opens settings has the class `settings-gear` (the three components above have it; a Setup-of-a-page ⚙ adds it by hand): orange — `--settings-icon`, on hover / focus `--settings-icon-hover` on `--settings-icon-soft`; disabled keeps the muted colour. No other button uses the class, and no ⚙ sets a colour of its own.
 - Disabled buttons say why (see `ui-forms`).
 
 ## Pattern
@@ -78,4 +78,4 @@ const settingsGear = usePageSettingsGear(), gear = useSettingGear()
 - [ ] ↑ / ↓ move buttons are named "Move {item} up" / "Move {item} down".
 - [ ] Page ⚙ last in page actions and only for people who may use it; its list comes from `pageSettingRows`.
 - [ ] Item ⚙ right after the label / title (`setting`), from `useSettingGear()`, its item in `itemSettings`; one per setting in a row of tiles.
-- [ ] Every settings ⚙ has `settings-gear` (accent colour); none sets its own colour.
+- [ ] Every settings ⚙ has `settings-gear` (orange); none sets its own colour.

@@ -38,7 +38,7 @@ export async function startApp() {
 
 // CON-101: the app is read-only until a roles file is loaded. A scenario that changes something opens with one cached in
 // this browser (as after an earlier read from Git), the starting matrix with everyone else in `role` (Tool Owner: every
-// right, no Testing pages, as the app had before without a file).
+// right, as the app had before without a file).
 export const cachedRoles = (role = 'Tool Owner') => { const policy = defaultPolicy(); policy.defaultRole = role; return serializeAccess(policy) }
 // The same roles as access.json in a mocked GitHub contents answer (a read that finds no file would drop the cached copy).
 export const rolesFile = (role = 'Tool Owner') => ({ type: 'file', encoding: 'base64', content: Buffer.from(cachedRoles(role)).toString('base64'), sha: 'roles' })

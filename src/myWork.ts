@@ -48,14 +48,38 @@ function ancestry(items: AzureWorkItem[]) {
   }
 }
 
-// Pending (not finished) items assigned to me, excluding absence, grouped by type and ordered Feature → Story → Bug → Task, oldest first.
-export function myPendingWork(items: AzureWorkItem[], me: Me, absenceEpicId?: number) {
+// Whether an item sits under the given Epic (the Team Holidays and Training Epic, ATM-34); never true without an Epic ID.
+export function underEpic(items: AzureWorkItem[], epicId: number | undefined) {
   const chainOf = ancestry(items)
-  const pending = items.filter((item) => isPending(item) && isMine(item, me) && item.workItemType !== 'Epic').map((item) => {
+  return (item: AzureWorkItem) => epicId != null && chainOf(item).some((entry) => entry.workItemType === 'Epic' && entry.id === epicId)
+}
+// ATM-34: what counts as training under the Team Holidays and Training Epic — a User Story, Task or Bug that is training
+// by the Time Writing rule (CAP-32, isTrainingWork: "training" in its title or its User Story's, or a Training / NPRA tag
+// on one of them; the Feature's and the Epic's titles and tags are not read). `chain` is what sits above the item.
+type TrainingItem = Pick<AzureWorkItem, 'title' | 'workItemType' | 'tags'>
+const trainingTypes: readonly string[] = ['User Story', 'Task', 'Bug']
+export const isAbsenceTraining = (item: TrainingItem, chain: TrainingItem[] = []) => trainingTypes.includes(item.workItemType) && isTrainingWork(item, chain)
+
+// Pending (not finished) items assigned to me, excluding absence, grouped by type and ordered Feature → Story → Bug → Task, oldest first.
+// ATM-34: with `training` (My Tasks [Board]) the person's training under the absence Epic is kept — their training User
+// Stories, Tasks and Bugs (isAbsenceTraining), and their own Feature under the Epic while one of those rows sits under
+// it. Leave, and a Feature holding no pending training of theirs, stay out. Kept rows carry `absence: true`.
+export interface PendingOptions { training?: boolean }
+export interface PendingRow { item: AzureWorkItem; feature?: AzureWorkItem; epic?: AzureWorkItem; absence?: true }
+export function myPendingWork(items: AzureWorkItem[], me: Me, absenceEpicId?: number, options: PendingOptions = {}): PendingRow[] {
+  const chainOf = ancestry(items)
+  const trainingAbove = new Set<number>()
+  const pending = items.filter((item) => isPending(item) && isMine(item, me) && item.workItemType !== 'Epic').map((item): PendingRow | null => {
     const chain = chainOf(item)
-    if (absenceEpicId != null && chain.some((entry) => entry.workItemType === 'Epic' && entry.id === absenceEpicId)) return null
-    return { item, feature: chain.find((entry) => entry.workItemType === 'Feature'), epic: chain.find((entry) => entry.workItemType === 'Epic') }
-  }).filter((row): row is NonNullable<typeof row> => row != null)
+    const row: PendingRow = { item, feature: chain.find((entry) => entry.workItemType === 'Feature'), epic: chain.find((entry) => entry.workItemType === 'Epic') }
+    if (absenceEpicId == null || !chain.some((entry) => entry.workItemType === 'Epic' && entry.id === absenceEpicId)) return row
+    if (!options.training) return null
+    row.absence = true
+    if (item.workItemType === 'Feature') return row
+    if (!isAbsenceTraining(item, chain)) return null
+    for (const entry of chain) trainingAbove.add(entry.id)
+    return row
+  }).filter((row): row is PendingRow => row != null && !(row.absence && row.item.workItemType === 'Feature' && !trainingAbove.has(row.item.id)))
   const rank = (type: string) => { const index = (workTypes as readonly string[]).indexOf(type); return index < 0 ? workTypes.length : index }
   return pending.sort((a, b) => rank(a.item.workItemType) - rank(b.item.workItemType) || a.item.id - b.item.id)
 }
@@ -314,10 +338,13 @@ export function followUpQuestion(follow: NonNullable<CloseFollowUp>) {
 // in ascending ID order, each with its own children the same way. Items of other people are included: the point is
 // to see the whole Feature.
 export interface FeatureChild { item: AzureWorkItem; children: AzureWorkItem[] }
-export function featureChildren(items: AzureWorkItem[], feature: Pick<AzureWorkItem, 'id' | 'organization' | 'project'>): FeatureChild[] {
+// ATM-34: `keep` narrows what is listed — an item directly under the Feature, and each item under a kept one, is listed
+// only when keep(item, chain) says so (chain: the kept item above it; the Feature itself is not part of it). For a
+// Feature under the Team Holidays and Training Epic the board passes isAbsenceTraining: training only, never leave.
+export function featureChildren(items: AzureWorkItem[], feature: Pick<AzureWorkItem, 'id' | 'organization' | 'project'>, keep?: (item: AzureWorkItem, chain: AzureWorkItem[]) => boolean): FeatureChild[] {
   const live = items.filter((item) => item.state.trim().toLowerCase() !== 'removed' && item.organization === feature.organization && item.project === feature.project)
-  const childrenOf = (id: number) => live.filter((item) => item.parentId === id && item.id !== id).sort((a, b) => a.id - b.id)
-  return childrenOf(feature.id).map((item) => ({ item, children: childrenOf(item.id) }))
+  const childrenOf = (id: number, chain: AzureWorkItem[]) => live.filter((item) => item.parentId === id && item.id !== id && (!keep || keep(item, chain))).sort((a, b) => a.id - b.id)
+  return childrenOf(feature.id, []).map((item) => ({ item, children: childrenOf(item.id, [item]) }))
 }
 
 // "Complete children" is offered only for a Feature without any optional User Story: a User Story under it (not
