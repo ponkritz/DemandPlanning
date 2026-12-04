@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { usePageTabs } from '../usePageTabs'
 import { ViewActions } from '../components/ViewActions'
 import { runInBackground, recordJob } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
@@ -50,6 +51,8 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
   const block = useWriteBlock()
   const data = queries.datasets[0]
   const rows = data && !data.problem ? filterRows(data.page, search) : []
+  // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab….
+  const tabsUi = usePageTabs({ page, embedded, onOpen })
   if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
   const gitReason = !git.connected ? 'Connect Git storage (Admin → Data & history) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
   const rights = pageRights(viewer, menu.layout, page.id)
@@ -132,6 +135,7 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
         { key: 'hide', label: hidden ? 'Show page' : 'Hide page', disabled: Boolean(hidingReason), title: hidingReason || undefined, onClick: toggleHidden },
         { key: 'delete', label: 'Delete page…', danger: true, disabled: Boolean(removeReason), title: removeReason || undefined, onClick: () => setPageDialog('remove') },
       ]),
+      ...tabsUi.items,
       ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: () => { store.discard(page.id); void store.reload() } }] : []),
     ]} />}>
     {gitReason && <Notice tone={git.isSample ? 'warning' : 'info'}>{gitReason}</Notice>}
@@ -139,9 +143,11 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
     {invalid && <Notice tone="warning">{invalid}</Notice>}
     {hidden && !embedded && <Notice tone="info" className="od-hidden-note">{page.name} is hidden: it is not in the menu, on Home or in search for anyone. Its query reference stays in Git; it opens from Admin → Pages & reports → Menu groups & pages.{!hidingReason && <>{' '}<button type="button" className="ghost" onClick={toggleHidden}>Show page</button></>}</Notice>}
     {!gitReason && !rights.setup && kind === 'table-insights' && <WriteBlocked reason={block.noteFor('on this page', 'ondemand.setup')} />}
-    {kind === 'table' ? table : <ResultTabs id={`on-demand:${page.id}`} mainLabel="Data" rawLabel="Insights" rawCount={page.insights.length}
+    {tabsUi.notice}
+    {tabsUi.wrap(kind === 'table' ? table : <ResultTabs id={`on-demand:${page.id}`} mainLabel="Data" rawLabel="Insights" rawCount={page.insights.length}
       raw={<InsightsTab page={insightsPage} canSetup={!setupReason} setupReason={setupReason} blockNote={gitReason || rights.setup ? '' : block.noteFor('on this tab', 'ondemand.setup')} saveBar={saveBar} views={views} onChange={saveInsights} />}
-      main={table} />}
+      main={table} />)}
+    {tabsUi.dialogs}
     {pageDialog === 'rename' && <PageNameDialog title="Rename the page" action="Save to Git" name={page.name} description={page.description} except={`ondemand:${page.id}`} note="Saved to Git for everyone at once." onCancel={() => setPageDialog(null)} onSave={async (name, description) => {
       await inBackground(`Save to Git · ${page.name} · rename`, async () => { const saved = await store.update(page.id, (base) => renamePage(base, name, description), `On-Demand: rename ${page.name} to ${name.trim()}`); return { value: saved, text: `${outcomeText(saved)} ${store.filePath(page.id)}` } })
       setPageDialog(null)

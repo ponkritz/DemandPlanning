@@ -1,5 +1,5 @@
 import { assertNotViewingAs } from './viewAs.ts'
-import { fileSha, GitConflictError, listEntries, planningData, readPlanningFile, readTextFile, type Fetch, type GitConfig, type PlanningData } from './gitStorage.ts'
+import { fileSha, GitConflictError, listEntries, planningData, readPlanningFile, readTextFile, type Fetch, type GitConfig, type PlanningData, gitFetch } from './gitStorage.ts'
 import { commitFiles } from './gitTrees.ts'
 import type { BaselineRule, ReleaseScope } from './baseline.ts'
 import type { ResourceProfile } from './capacity.ts'
@@ -83,7 +83,7 @@ export interface PlanningRead extends PlanningBase { data: PlanningData | null; 
 export const emptyBase = (): PlanningBase => ({ mode: 'none', versions: {}, texts: {}, singleSha: null })
 
 // GIT-42: the part files when there is at least one (one folder listing, then each part file); else the single file as before.
-export async function readPlanning(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<PlanningRead> {
+export async function readPlanning(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<PlanningRead> {
   const folder = setupFolderOf(config.path)
   const listing = (await listEntries({ ...config, path: folder }, token, fetchImpl)).filter((entry) => entry.type === 'file')
   const present = planningParts.filter((entry) => listing.some((file) => file.path === `${folder}/${entry.file}`))
@@ -116,7 +116,7 @@ const conflict = () => new GitConflictError('The planning data changed in Git si
 // (and a part file that is missing). The single file is never written. Conflict check at the commit the save is made on:
 // a part to write must still have the version loaded here; on the first save no part file may exist yet (someone else
 // moved first) and the single file must still be the version loaded here. Null when nothing differs.
-export async function writePlanning(config: GitConfig, token: string, data: PlanningData, base: PlanningBase, message: string, fetchImpl: Fetch = fetch): Promise<{ commitUrl: string; base: PlanningBase; written: PlanningPart[] } | null> {
+export async function writePlanning(config: GitConfig, token: string, data: PlanningData, base: PlanningBase, message: string, fetchImpl: Fetch = gitFetch): Promise<{ commitUrl: string; base: PlanningBase; written: PlanningPart[] } | null> {
   assertNotViewingAs()
   const next = splitPlanning(data)
   const folder = setupFolderOf(config.path)

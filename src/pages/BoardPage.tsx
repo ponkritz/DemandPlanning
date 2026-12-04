@@ -372,16 +372,15 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     : isCp && cp ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<CpReportView keep={keepRelease} report={(cpShown ?? cp).report} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} enrichment={cp.enrichmentName} />} raw={raw(source.items)} />
     : role === 'release-source' || stream ? <ReleaseView keep={keepRelease} name={name} stream={stream?.name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
     : <TablePanel><QueryView name={name} items={items} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
-  return <Page className="release-page" actions={settingsGear ?? undefined}>
-    {/* (1) QV-48, QV-70: the source bar; Show (on CP too since QV-72: All months lists every release container signed in any month; its counts stay the header month's), ↻ and ⋯. */}
-    <ReleaseSourceBar name={name} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
+  // (1) QV-48, QV-70: the source bar; Show (on CP too since QV-72: All months lists every release container signed in any month; its counts stay the header month's), ↻ and ⋯.
+  // QV-73: on the row of the page actions, ⚙ last; the warnings about the data shown under that row.
+  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={name} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
       fetched={source ? `fetched ${formatDateTime(source.fetchedAt)}${'fromGit' in source && source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
       about={notes.length > 0 ? notes.map((note) => <p key={note}>{note}</p>) : undefined}
-      period={source && !toolPage && !isToolDocuments ? <><PeriodSelect month={month} value={scope} onChange={setScope} /><ProductOwnerFilter filter={owners} /></> : undefined} primary={refresh} menu={menu} last={viewActions.items}>
+      period={source && !toolPage && !isToolDocuments ? <><PeriodSelect month={month} value={scope} onChange={setScope} /><ProductOwnerFilter filter={owners} /></> : undefined} primary={refresh} menu={menu} last={viewActions.items} />}>
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The data shown is from {formatDateTime(source.fetchedAt)}.</Notice>}
       {!azure.isSample && gitNote?.tone === 'error' && <Notice tone="error">{gitNote.text}</Notice>}
       {stale && !busy && <Notice tone="warning">The saved data was fetched with different columns than the connection's query now has. Refresh from Azure to load every column's values.</Notice>}
-    </ReleaseSourceBar>
     {/* TVL-23: on Tool Validations the counts show on the Master list tab only. */}
     {toolPage ? null : counts}
     {body}

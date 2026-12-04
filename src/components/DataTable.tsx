@@ -4,7 +4,7 @@ import { ExportNoteContext } from '../exportNote'
 import { csvCell } from '../csv'
 import { useTableDefaults } from './tableDesign'
 import { compareCells, moveId, moveIdTo, orderedIds, tableCsv, tableSheet, totalsRow, type CellValue, type ExportFormat, type TableDensity } from '../tableDefaults'
-import { chooseTableView, fitTableView, newerForEveryone, parseTableView, readOwnView, shareableView, startOwnView, writeOwnView, type TableView } from '../tableViews'
+import { chooseTableView, fitTableView, tableGrouping, newerForEveryone, parseTableView, readOwnView, shareableView, startOwnView, writeOwnView, type TableView } from '../tableViews'
 import { viewEntryKey } from '../personalViews'
 import { resizeHandle, widthStyle } from './columnWidths'
 import { ViewForEveryoneBar } from './ViewForEveryone'
@@ -13,7 +13,7 @@ import { downloadCsv, downloadXlsx } from '../download'
 import { writeXlsx } from '../xlsx'
 import { Info, Modal } from './ui'
 import { StickyScrollbar } from './StickyScrollbar'
-import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupedOrder, groupKeys, groupLines, groupTree, isGroupOpen, maxGroupLevels, toggleGroup, visibleRows, type GroupState, type ShownValue } from '../tableGroups'
+import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupedOrder, groupKeys, groupLines, groupRowLayout, groupTree, isGroupOpen, maxGroupLevels, toggleGroup, visibleRows, type GroupState, type ShownValue } from '../tableGroups'
 
 // The one table of the app (UI-07…12). Every table is built on it and follows the design default (Settings → Table
 // defaults): resizable columns, columns moved by dragging a heading or with ↑ ↓ in the Columns list, columns ticked on
@@ -25,6 +25,9 @@ import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupedOr
 // UI-25…UI-28 (switched on with groupFilter; first the On-Demand Table pages, OND-132): Group by up to four columns with
 // ▸ / ▾ per group and Expand all / Collapse all, and Filter by column — both part of the table's view (own and for
 // everyone), "Start collapsed" in the view for everyone; which groups are open is the viewer's, for this visit.
+// UI-35: a table with groupTotals shows each group's subtotals in its group row, under their columns (Team Capacity, CAP-80).
+// UI-37: a table with Group by only (filterByColumn false) and its own filter bar (toolbar) draws Group by on the filters'
+// line, after them; defaultGroupBy is its built-in grouping until a view chooses one (Team Capacity, CAP-80).
 
 export interface DataColumn<T> {
   id: string
@@ -47,6 +50,9 @@ export interface DataColumn<T> {
   align?: 'left' | 'right' | 'center'
   // On the column's cells and its heading (e.g. a column hidden on a phone).
   className?: string
+  // UI-36: a class for one row's cell (e.g. a band tint of a block of columns); it follows the column when moved or hidden;
+  // not on the Total or group rows, and nothing of it is exported.
+  cellClassName?: (row: T) => string | undefined
   title?: (row: T) => string | undefined
   // Kept first and never hidden or moved (e.g. a selection tick box).
   fixed?: boolean
@@ -70,6 +76,8 @@ export interface DataTableProps<T> {
   toolbar?: ReactNode // the table's own controls (search, filters), shown left of the table controls
   status?: ReactNode | ((shown: number) => ReactNode) // e.g. "12 of 40 items"; a function gets the rows left after the column filters
   limit?: number // rows drawn at most (all are exported)
+  // The order of the exported rows when it differs from the sort (e.g. sections the page draws, ACT-33).
+  exportOrder?: (rows: T[]) => T[]
   defaultSort?: { id: string; desc?: boolean }
   sort?: { id: string; desc: boolean } | null // controlled sort (the owner sorts the rows itself)
   onSort?: (sort: { id: string; desc: boolean }) => void
@@ -101,12 +109,22 @@ export interface DataTableProps<T> {
   // UI-25…UI-28: Group by, Expand all / Collapse all and Filter by column for this table (OND-132: the On-Demand Table
   // pages). Another table gets them with this one prop.
   groupFilter?: boolean
+  // UI-35: with groupFilter, false offers Group by only — no Filter by column — for a page whose own filter bar the tiles
+  // and Total row follow (Team Capacity, CAP-80); a column filter saved in a view is then ignored.
+  filterByColumn?: boolean
+  // UI-37: with groupFilter, the table's built-in grouping (column ids, outermost first) until a view says otherwise — an
+  // own view or the view for everyone with any grouping, "No grouping" ([]) included, wins (Team Capacity: Role, Region).
+  defaultGroupBy?: string[]
+  // UI-35: a group's subtotals, a value per column id (as totals.values): the group row then shows ▸ / ▾, the value and
+  // the count in the first shown columns and each subtotal under its column, following order and hidden columns. Not
+  // exported (Export writes the rows and the Total row, UI-25). Without it a group row is one line across the table.
+  groupTotals?: (rows: T[]) => Record<string, ReactNode>
   // UI-29: kept up to date with the rows actually visible (in the order shown, closed groups left out), for an action
   // outside the row click (e.g. a row's Edit button) that needs Previous / Next in that order.
   shownRef?: { current: T[] }
 }
 
-export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, shownRef }: DataTableProps<T>) {
+export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, filterByColumn = true, defaultGroupBy, groupTotals, shownRef, exportOrder }: DataTableProps<T>) {
   const defaults = useTableDefaults()
   // UI-20…UI-23: the viewer's own view (this browser), else the view for everyone (shared views defaults in Git), else
   // the table's built-in one.
@@ -162,9 +180,10 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     const value = valueOf(column, row)
     return value instanceof Date ? value.toLocaleString() : value == null ? '' : String(value)
   }
-  const filters: Record<string, string> = Object.fromEntries(activeFilters(layout.filters).filter(([id]) => filterable(byId.get(id))))
+  const columnFilters = groupFilter && filterByColumn
+  const filters: Record<string, string> = columnFilters ? Object.fromEntries(activeFilters(layout.filters).filter(([id]) => filterable(byId.get(id)))) : {}
   const filterKey = JSON.stringify(filters)
-  const levels = groupFilter ? (layout.groupBy ?? []).filter((id) => groupable.some((column) => column.id === id)).slice(0, maxGroupLevels) : []
+  const levels = groupFilter ? tableGrouping(layout, defaultGroupBy).filter((id) => groupable.some((column) => column.id === id)).slice(0, maxGroupLevels) : []
   // eslint-disable-next-line react-hooks/exhaustive-deps -- filters by its text; shownOf reads the columns
   const filtered = useMemo(() => filterTableRows(sorted, filters, shownOf, (id) => byId.get(id)?.filterOptions), [sorted, filterKey, ownColumns])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- grouped by the level ids; shownOf reads the columns
@@ -234,21 +253,25 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     } : {}
     return [<tr key={`${prefix}${key}`} className={[rowClassName?.(row), onRowOpen ? 'data-table-row-open' : ''].filter(Boolean).join(' ') || undefined} {...opens}>{shownColumns.map((column) => {
       const value = valueOf(column, row)
-      return <td key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? ''].filter(Boolean).join(' ') || undefined} title={column.title?.(row) ?? (typeof value === 'string' && value.length > 40 ? value : undefined)}>{column.render ? column.render(row) : value instanceof Date ? value.toLocaleString() : value ?? ''}</td>
+      return <td key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', column.cellClassName?.(row) ?? ''].filter(Boolean).join(' ') || undefined} title={column.title?.(row) ?? (typeof value === 'string' && value.length > 40 ? value : undefined)}>{column.render ? column.render(row) : value instanceof Date ? value.toLocaleString() : value ?? ''}</td>
     })}</tr>, ...(detail ? [<tr key={`${prefix}${key}/detail`} className="data-table-detail"><td colSpan={shownColumns.length}>{detail}</td></tr>] : []), ...(subRows?.(row) ?? []).flatMap((child, childIndex) => rowLines(child, childIndex, `${prefix}${key}/`))]
   }
   // UI-25: a group row — ▸ / ▾, the column, the value ("(blank)" for none) and its row count — indented by its level.
   const groupBody = (): ReactNode[] => groups ? groupLines(groups, (key) => isGroupOpen(groupState, key), limit).flatMap((line): ReactNode[] => {
     if (line.kind === 'row') return rowLines(line.row, indexes.get(line.row) ?? -1, `${line.group}|`)
     const { group, open } = line, count = group.rows.length, label = byId.get(group.columnId)?.label ?? group.columnId
-    return [<tr key={`g:${group.key}`} className={`data-table-group data-table-group-${Math.min(group.depth, 3)}`} data-group-depth={group.depth}><td colSpan={shownColumns.length}>
+    const sums = groupTotals?.(group.rows)
+    // UI-35: with subtotals the label spans the columns before the first subtotal; each later column has its own cell.
+    const { span, rest } = sums ? groupRowLayout(shownColumns.map((column) => column.id), sums) : { span: shownColumns.length, rest: [] }
+    return [<tr key={`g:${group.key}`} className={`data-table-group data-table-group-${Math.min(group.depth, 3)}`} data-group-depth={group.depth}><td colSpan={span}>
       <button type="button" className="text-button data-table-group-toggle" style={{ marginLeft: group.depth * 18 }} aria-expanded={open} onClick={() => setGroupState(toggleGroup(groupState, group.key))}>{open ? '▾' : '▸'} {label}: {group.value || '(blank)'}</button>{' '}
       <span className="muted data-table-group-count">{count} row{count === 1 ? '' : 's'}</span>
-    </td></tr>]
+    </td>{rest.map((columnId) => { const column = shownColumns.find((entry) => entry.id === columnId)
+      return <td key={columnId} className={[column?.align ? `align-${column.align}` : '', column?.className ?? ''].filter(Boolean).join(' ') || undefined}>{sums?.[columnId] ?? ''}</td> })}</tr>]
   }) : []
   // UI-25: a grouped-by column is exported even while hidden, so that the file shows the grouping; no extra columns.
   const exported = [...fixed, ...ordered].filter((column) => column.value && (column.export === 'always' || (column.export !== false && (shownColumns.includes(column) || levels.includes(column.id)))))
-  const exportRows = () => [...visible.map((row) => exported.map((column) => column.exportValue ? column.exportValue(row) : valueOf(column, row))), ...(totals?.exportValues ? [totalsRow(exported.map((column) => column.id), totals.exportValues, totals.label ?? 'Total')] : [])]
+  const exportRows = () => [...(exportOrder ? exportOrder(visible) : visible).map((row) => exported.map((column) => column.exportValue ? column.exportValue(row) : valueOf(column, row))), ...(totals?.exportValues ? [totalsRow(exported.map((column) => column.id), totals.exportValues, totals.label ?? 'Total')] : [])]
   const note = useContext(ExportNoteContext)
   const runExport = (format: ExportFormat) => {
     setExporting(false)
@@ -270,15 +293,24 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   const filterNames = Object.keys(filters).map((id) => byId.get(id)?.label ?? id)
   const statusText = typeof status === 'function' ? status(shownRows.length) : status
 
+  const groupInToolbar = groupFilter && !columnFilters && Boolean(toolbar)
+  const groupBar = groupFilter ? <div className={groupInToolbar ? 'data-table-group-bar' : 'data-table-toolbar data-table-group-bar'} role="group" aria-label={columnFilters ? 'Group and filter the table' : 'Group the table'}>
+      {columnFilters && <button type="button" className="ghost data-table-button" aria-pressed={filterRow || filterNames.length > 0} onClick={() => { if (filterRow || filterNames.length) { setFilterRow(false); if (filterNames.length) setLayout({ filters: {} }) } else setFilterRow(true) }}>{filterRow || filterNames.length ? 'Hide filters' : 'Filter by column'}</button>}
+      {[...levels, ''].slice(0, maxGroupLevels).map((value, level) => <label key={level} className="inline-select">{level ? 'then by' : 'Group by'}<select aria-label={level ? `Group level ${level + 1}` : 'Group by'} value={value} onChange={(event) => regroup(event.target.value ? [...levels.slice(0, level), event.target.value] : levels.slice(0, level))}><option value="">{level ? '—' : 'No grouping'}</option>{groupable.filter((column) => column.id === value || !levels.slice(0, level).includes(column.id)).map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}</select></label>)}
+      {levels.length > 0 && <span className="button-row"><button type="button" className="ghost data-table-button" disabled={!canExpandAll(groupState, allGroupKeys)} onClick={() => setGroupState({ closed: false, flipped: [] })}>Expand all</button><button type="button" className="ghost data-table-button" disabled={!canCollapseAll(groupState, allGroupKeys)} onClick={() => setGroupState({ closed: true, flipped: [] })}>Collapse all</button></span>}
+      {filterNames.length > 0 && <span className="muted data-table-filter-note">{shownRows.length} of {rows.length} row{rows.length === 1 ? '' : 's'} match the column filter{filterNames.length === 1 ? '' : 's'} on {filterNames.join(', ')} · <button type="button" className="text-button" onClick={() => setLayout({ filters: {} })}>Clear column filters</button></span>}
+    </div> : null
+
   return <div className={`data-table data-table-${density} ${className}`}>
     <div className="data-table-toolbar">
-      {toolbar}
+      {/* UI-37: Group by only (no Filter by column) beside the table's own filter bar: on the filters' line, after them. */}
+      {groupInToolbar ? <div className="data-table-filter-line">{toolbar}{groupBar}</div> : toolbar}
       {statusText && <span className="muted data-table-status">{statusText}</span>}
       <span className="data-table-controls">
         {(defaults.chooseColumns || defaults.reorder) && movable.length > 1 && <button type="button" className="ghost data-table-button" aria-expanded={picking} onClick={() => setPicking(!picking)}>Columns{hidden.length ? ` (${shownColumns.length - fixed.length} of ${movable.length})` : ''}</button>}
         {defaults.wrapToggle && <label className="check wrap-toggle"><input type="checkbox" checked={wrap} onChange={(event) => setLayout({ wrap: event.target.checked })} />Wrap text</label>}
         {defaults.densityToggle && <select className="data-table-density" aria-label="Row density" value={density} onChange={(event) => setLayout({ density: event.target.value as TableDensity })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>}
-        {changed && <button type="button" className="text-button" title={everyone ? `Back to the view for everyone: its widths, order, columns, wrap, density and sort${groupFilter ? ', grouping and column filters' : ''}` : `Back to the table\u2019s default widths, order, columns, wrap, density and sort${groupFilter ? ', without grouping or column filters' : ''}`} onClick={() => { setOwn(undefined); setOpenGroups({ sig: '', state: { closed: false, flipped: [] } }) }}>Reset layout</button>}
+        {changed && <button type="button" className="text-button" title={everyone ? `Back to the view for everyone: its widths, order, columns, wrap, density and sort${groupFilter ? columnFilters ? ', grouping and column filters' : ', grouping' : ''}` : `Back to the table\u2019s default widths, order, columns, wrap, density and sort${groupFilter ? `${defaultGroupBy?.length ? ', its default grouping' : ', without grouping'}${columnFilters ? ' and no column filters' : ''}` : ''}`} onClick={() => { setOwn(undefined); setOpenGroups({ sig: '', state: { closed: false, flipped: [] } }) }}>Reset layout</button>}
         {formats.length > 0 && <span className="data-table-export" ref={menu}>
           {formats.length === 1 ? <button type="button" className="ghost data-table-button" title={exportNote} onClick={() => runExport(formats[0])}>Export {formats[0] === 'xlsx' ? 'Excel' : 'CSV'}</button>
             : <button type="button" className="ghost data-table-button" aria-haspopup="menu" aria-expanded={exporting} title={exportNote} onClick={() => setExporting(!exporting)}>Export ▾</button>}
@@ -286,12 +318,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
         </span>}
       </span>
     </div>
-    {groupFilter && <div className="data-table-toolbar data-table-group-bar" role="group" aria-label="Group and filter the table">
-      <button type="button" className="ghost data-table-button" aria-pressed={filterRow || filterNames.length > 0} onClick={() => { if (filterRow || filterNames.length) { setFilterRow(false); if (filterNames.length) setLayout({ filters: {} }) } else setFilterRow(true) }}>{filterRow || filterNames.length ? 'Hide filters' : 'Filter by column'}</button>
-      {[...levels, ''].slice(0, maxGroupLevels).map((value, level) => <label key={level} className="inline-select">{level ? 'then by' : 'Group by'}<select aria-label={level ? `Group level ${level + 1}` : 'Group by'} value={value} onChange={(event) => regroup(event.target.value ? [...levels.slice(0, level), event.target.value] : levels.slice(0, level))}><option value="">{level ? '—' : 'No grouping'}</option>{groupable.filter((column) => column.id === value || !levels.slice(0, level).includes(column.id)).map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}</select></label>)}
-      {levels.length > 0 && <span className="button-row"><button type="button" className="ghost data-table-button" disabled={!canExpandAll(groupState, allGroupKeys)} onClick={() => setGroupState({ closed: false, flipped: [] })}>Expand all</button><button type="button" className="ghost data-table-button" disabled={!canCollapseAll(groupState, allGroupKeys)} onClick={() => setGroupState({ closed: true, flipped: [] })}>Collapse all</button></span>}
-      {filterNames.length > 0 && <span className="muted data-table-filter-note">{shownRows.length} of {rows.length} row{rows.length === 1 ? '' : 's'} match the column filter{filterNames.length === 1 ? '' : 's'} on {filterNames.join(', ')} · <button type="button" className="text-button" onClick={() => setLayout({ filters: {} })}>Clear column filters</button></span>}
-    </div>}
+    {groupFilter && !groupInToolbar && groupBar}
     {picking && <fieldset className="column-chooser"><legend>Columns — {defaults.chooseColumns ? 'tick the ones to show; ' : ''}{defaults.reorder ? 'drag or use ↑ ↓ to move' : ''}</legend>
       <ViewForEveryoneBar entryKey={viewKey} what={what} source={source} hasEveryone={Boolean(everyone)} newer={newerForEveryone(own, everyoneMeta?.at)} canSave={shared.canSave} meta={everyoneMeta}
         onUse={() => setOwn(undefined)} onSave={() => { if (groupFilter) setSavingView({ collapsed: Boolean(everyone?.startCollapsed) }); else saveForEveryone() }} onClear={() => { shared.clear(viewKey, what) }} />
@@ -313,7 +340,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
           {defaults.resize && widths.handle(column.id, column.label)}
         </th>
       })}</tr>
-      {groupFilter && (filterRow || filterNames.length > 0) && <tr className="data-table-filters">{shownColumns.map((column) => <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined}>{filterable(column) && (column.filterOptions?.length
+      {columnFilters && (filterRow || filterNames.length > 0) && <tr className="data-table-filters">{shownColumns.map((column) => <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined}>{filterable(column) && (column.filterOptions?.length
         ? <select aria-label={`Filter ${column.label}`} value={filters[column.id] ?? ''} onChange={(event) => setFilter(column.id, event.target.value)}><option value="">All</option>{filters[column.id] && !column.filterOptions.some((option) => option.toLowerCase() === filters[column.id].trim().toLowerCase()) && <option value={filters[column.id]}>Contains “{filters[column.id]}”</option>}{column.filterOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select>
         : <input type="search" aria-label={`Filter ${column.label}`} placeholder="Filter…" value={filters[column.id] ?? ''} onChange={(event) => setFilter(column.id, event.target.value)} />)}</th>)}</tr>}
       </thead>
@@ -325,7 +352,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       <ul className="data-table-save-summary">
         <li>Columns, order, widths, Wrap text, density and sort as you see them now.</li>
         <li>Group by: {levels.length ? levels.map((id) => byId.get(id)?.label ?? id).join(' → ') : 'no grouping'}.</li>
-        <li>Column filters: {filterNames.length ? Object.entries(filters).map(([id, text]) => `${byId.get(id)?.label ?? id} “${text}”`).join(', ') : 'none'}.</li>
+        {columnFilters && <li>Column filters: {filterNames.length ? Object.entries(filters).map(([id, text]) => `${byId.get(id)?.label ?? id} “${text}”`).join(', ') : 'none'}.</li>}
       </ul>
       <label className="check"><input type="checkbox" checked={savingView.collapsed && levels.length > 0} disabled={!levels.length} onChange={(event) => setSavingView({ collapsed: event.target.checked })} />Start collapsed</label>
       <small className="muted">{levels.length ? 'Only the outermost group rows show at first; each person opens the groups they need. Off: the groups open expanded.' : 'Choose a Group by first: without grouping there is nothing to collapse.'}</small>

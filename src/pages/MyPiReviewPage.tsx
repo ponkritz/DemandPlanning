@@ -19,6 +19,7 @@ import { cutoffNote, reviewStartOf, shownFrom } from '../piReviewStart'
 import { MeetingOpenButton } from './PiMeeting'
 import { usePiMeeting, type MeetingContext, type MeetingGit } from '../usePiMeeting'
 import { capacityContext } from '../capacity'
+import { teamPeople } from '../people'
 import type { HistoryFile } from '../history'
 import type { PageProps } from './types'
 import { shownDateOf, type WorkItemComment } from '../azureDevOps'
@@ -83,7 +84,9 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   const shownMe: Me | undefined = useMemo(() => who ? personOf(items, who) : self.known ? self.me : undefined, [who, items, self.known, self.me])
   const name = shownMe?.name
   const piRows = useMemo(() => piFeatures(items, pi), [items, pi])
-  const people = useMemo(() => [...new Set(piRows.filter((item) => !(self.known && isMine(item, self.me))).map((item) => item.assignedTo.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [piRows, self.known, self.me])
+  // NAV-57: without the people marked Not part of the team (CAP-33).
+  const state = store?.state
+  const people = useMemo(() => teamPeople([...new Set(piRows.filter((item) => !(self.known && isMine(item, self.me))).map((item) => item.assignedTo.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), state ? capacityContext(state) : {}), [piRows, self.known, self.me, state])
   // PIR-71: My Epics (as Product Owner) — the PI's Features under the Epics whose Product Owner (Setup per Epic) is the
   // person shown, matched by work email; offered once any Epic has a Product Owner.
   const epicFile = useEpicSetupFile()

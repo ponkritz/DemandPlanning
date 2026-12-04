@@ -7,7 +7,7 @@ description: How to lay out a page of the Demand Planning app — the Page wrapp
 
 ## Building blocks
 
-- `Page` — `src/components/ui.tsx` (props: `intro`, `actions`, `className`, `embedded`)
+- `Page` — `src/components/ui.tsx` (props: `intro`, `bar`, `actions`, `className`, `embedded`)
 - `Metrics` — `src/components/ui.tsx`
 - `Panel` — `src/components/ui.tsx`
 - `TablePanel` — `src/components/ui.tsx`
@@ -20,6 +20,10 @@ description: How to lay out a page of the Demand Planning app — the Page wrapp
 - Order under the top bar, each part optional:
   1. one **intro sentence** → `intro`
   2. **page actions** (whole-page actions: Export, Refresh ↻, ＋ New …, ⚙ last) → `actions`, right-aligned by `Page`
+     - the page's **own controls row** (a Release page's source bar, a period or filter bar, "Work assigned to") →
+       `bar`: `Page` puts it on the **same row** as the page actions, first and filling the row, ⚙ last at the right
+       (UI-STANDARDS §1: "A page's own controls row (source, period or filter bar) shares the row of the page actions
+       (`Page` `bar`), ⚙ last."; UI-33). Never render such a bar as the first child under a row that holds only ⚙.
   3. **KPI tiles** → `<Metrics>` (see `ui-kpi-charts`)
   4. **panels**, top to bottom by importance (see `ui-panels`)
 - No free-standing `h2` / `h3` between panels; a heading always belongs to a panel.
@@ -56,6 +60,7 @@ export default function ExamplePage({ rows, refresh }: Props) {
 ## Do not
 
 - `<h2>{pageTitle}</h2>`, `act-header`, `me-bar` or `p.muted` built as your own intro.
+- A period / filter / source bar as the first child of `Page` while `actions` holds only ⚙ — pass it as `bar`.
 - A Notice used as the intro.
 - Content outside a panel, or a page without `Page` (the Windchill pages are a known gap, not an example).
 
@@ -63,5 +68,6 @@ export default function ExamplePage({ rows, refresh }: Props) {
 
 - [ ] `Page` wraps everything; no repeated page title.
 - [ ] Intro is one sentence; actions are only whole-page actions, ⚙ last.
+- [ ] The page's own bar (period, filters, source bar) is `bar`, on the row of the page actions — no row holding only ⚙.
 - [ ] Tiles before panels; panels ordered by importance.
 - [ ] No heading outside a panel.

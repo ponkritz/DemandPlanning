@@ -19,10 +19,12 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--hl-green-bg` — `src/index.css` (row highlights: `--hl-{green,red,amber,blue,grey,orange,purple,yellow}-{bg,line}`)
 - `--viz-series-1` — `src/App.css` (chart colours: see `ui-kpi-charts`)
 - `--settings-icon` — `src/index.css`, also `--settings-icon-hover`, `--settings-icon-soft` (the orange of the settings icons, SET-54)
+- `.util-over` — `src/fresh.css`, also `.util-balanced`, `.util-spare` (a utilization in the Utilization bands: `--danger`, `--success`, `--viz-series-1` — only through `Util`, see `ui-kpi-charts`)
 - `.settings-gear` — `src/fresh.css` (the settings icons: `--settings-icon`, hover / focus `--settings-icon-hover` on `--settings-icon-soft`, SET-54)
 
 ## Rules
 
+- **Utilization colours** (UI-STANDARDS §9, §11): over `--danger` with ↑, balanced `--success`, spare `--viz-series-1` with ↓ — only through the `Util` component; never colour a percentage yourself.
 - **Colours: only tokens.** Every colour in CSS or TSX is `var(--token)`. No hex, `rgb()` or named colour. A fallback in `var(--x, #…)` must equal the token's light value. Tokens already switch for dark mode (`[data-theme="dark"]` and `prefers-color-scheme`) — never write a dark-mode colour yourself.
 - **Field borders**: inputs, pick lists, text areas and the segmented control use `var(--field-border)` (already set globally — do not override a field's border with `--line` or `--line-soft`, which are too faint for a field outline).
 - Work items: Epic `var(--epic)`, Feature `var(--feature)`, User Story `var(--story)` — never their hex.

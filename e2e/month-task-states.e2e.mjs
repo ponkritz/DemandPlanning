@@ -9,7 +9,9 @@ import { loadSample, navigate, openPage, startApp, text } from './helpers.mjs'
 // with their own Time Writing stories (another person's Task is never written); on Time Writing the tile "Features
 // Working on" counts the Features with a Month Task, and saving hours on a New Month Task sets the Task, its Time
 // Writing story and its New Feature to Active (each PATCH body checked). With the synthetic sample, and with an
-// on-premises Time Writing connection, nothing is written. Synthetic data only; every step waits for what it needs.
+// on-premises Time Writing connection, nothing is written. With the same mocked server, TC-FET-12 (FET-25): the result of
+// ⟳ Time Writing and of ↻ Refresh is a Background jobs entry, not a notice above the page. Synthetic data only; every
+// step waits for what it needs.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -140,10 +142,10 @@ test('TC-ACT-20: with the synthetic sample, and with an on-premises Time Writing
   const first = await openApp(onPrem)
   await first.page.locator('.fetch-time-writing').click()
   await navigate(first.page, 'Time Writing')
-  await first.page.getByText('Time Writing fetched from Azure DevOps and saved').first().waitFor()
-  assert.ok(first.azure.reads > 0, 'the on-premises server was read')
+  // FET-25: the fetch's result is a Background jobs entry, not a notice on the page.
   const panel = await jobsPanel(first.page)
-  await panel.locator('li.job').first().waitFor()
+  await panel.locator('li.job', { hasText: 'Fetch Time Writing' }).getByText('Time Writing fetched from Azure DevOps and saved.').waitFor()
+  assert.ok(first.azure.reads > 0, 'the on-premises server was read')
   assert.equal(await panel.locator('li.job', { hasText: 'Month Task states' }).count(), 0, 'no Month Task states job on-premises')
   assert.deepEqual(first.azure.patches, [])
   assert.deepEqual(first.azure.writes, [])
@@ -157,6 +159,31 @@ test('TC-ACT-20: with the synthetic sample, and with an on-premises Time Writing
   await page.locator('main').getByText(/activities|Time Writing/).first().waitFor()
   if (await page.locator('.jobs-button').count()) { const list = await jobsPanel(page); assert.equal(await list.locator('li.job', { hasText: 'Month Task states' }).count(), 0, 'no Month Task states job with the sample') }
   assert.deepEqual(writes, [])
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-FET-12: the result of ⟳ Time Writing and of ↻ Refresh is a Background jobs entry, not a notice above the page', async () => {
+  const { page, context, errors } = await openApp(cloud)
+  // The fetch at start has ended (its own entry), so the buttons are free again.
+  const startup = await jobsPanel(page)
+  await startup.locator('li.job.job-done', { hasText: 'Fetch Azure DevOps at start' }).waitFor()
+  await startup.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.locator('.fetch-time-writing:not([disabled])').click()
+  const panel = await jobsPanel(page)
+  const entry = panel.locator('li.job', { hasText: 'Fetch Time Writing · Time Writing' })
+  await entry.getByText('Time Writing fetched from Azure DevOps and saved.').waitFor()
+  assert.match(await text(entry), /^Fetch Time Writing · Time Writing Done/)
+  await shot(page, 'fetch-notice-jobs')
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
+  // ↻ Refresh: every connection, one entry with how many were fetched.
+  await page.locator('.icon-refresh:not([disabled])').click()
+  const again = await jobsPanel(page)
+  await again.locator('li.job', { hasText: 'Fetch all connections' }).getByText('1 of 1 connection fetched and saved.').waitFor()
+  await again.getByRole('button', { name: 'Close', exact: true }).click()
+  // Nothing about the fetch above the page: no notice says fetched or saved.
+  assert.equal(await page.locator('.data-notices .notice').count(), 0, 'no notice above the page')
+  await shot(page, 'fetch-notice-page-top')
   assert.deepEqual(errors, [])
   await context.close()
 })

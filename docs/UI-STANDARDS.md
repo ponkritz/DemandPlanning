@@ -19,6 +19,7 @@ section ends with **Today** — the main differences found in the inventory of 2
   border, with the margins of **Look & feel → Page layout** (default 10 / 20 / 10 / 20 px, NAV-50).
 - Optional, in this order under the top bar: one **intro sentence** (`Page intro`), then the **page actions**
   (`Page actions`, right-aligned) for actions on the whole page (Export, Refresh, ＋ New …).
+- A page's own controls row (source, period or filter bar) shares the row of the page actions (`Page` `bar`), ⚙ last.
 - Then **KPI tiles** (§9) when the page has them, then **panels** (§2) top to bottom by importance.
 - No free-standing `h2` / `h3` between panels: a heading always belongs to a panel.
 
@@ -137,6 +138,20 @@ Approved by the product owner on 2026-11-23.
   "(blank)" last and "n rows", indented 18 px per level. While a filter is set a line names the filtered columns with
   **Clear column filters**. Grouping and filters are part of the table's view (Save view for everyone, with **Start
   collapsed** in its pop-up); which groups are open is per visit.
+- **Group by on the filters' line** (2026-12-03, UI-37): a table with **Group by only** (`filterByColumn={false}`)
+  whose filters are its `toolbar` (§7) has **Group by**, **then by** and **Expand all / Collapse all** on the line of
+  the filters, right after **Reset filters** — not on a row of their own; they wrap onto the next line where they do not
+  fit, and the fields there are at least 110 px wide (as the Insights filter row) so that the filters and Group by share
+  the line at 1280 px. It comes with `DataTable` — no page places Group by itself. A table with Filter by column, or
+  without a filter bar, keeps the Group by row under the toolbar.
+- **Default grouping** (2026-12-03, UI-37): no grouping unless the product owner names one for a table (`defaultGroupBy`,
+  e.g. Team Capacity: Role, then Region); it shows in the Group by pick lists, and any grouping the person or a view for
+  everyone chose — **No grouping** included — wins over it.
+- **Row-part highlight** (2026-12-03, CAP-83, UI-36): to mark **some cells of a row** (e.g. a member's actual hours by
+  their status) a column gives the cell a class (`cellClassName` of `DataColumn`) — never a style, never cells picked
+  by position. The class is one of the band tints (`band-tint band-tint-warning | over | balanced`, §9); it is drawn
+  over the row stripes, only on body rows (not on group or Total rows), follows the column when it is moved or hidden
+  and is never exported. A whole-row highlight stays the row's own class (e.g. the warning row of Planning not updated).
 - Inside a `TablePanel` the table's toolbar (filters, search, Columns, Export), its first column and the read-only
   reason line up with the panel's title; the table's lines run the full width (one shared rule, KB-93).
 
@@ -194,6 +209,14 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 - **Filters**: one filter bar under the panel heading: `MultiSelect` for a filter with several values, a segmented
   control for two to four exclusive options, a search box last, and **Reset filters** (ghost) at the end.
   An **Epic** filter is the Epic picker of §3: `MultiSelect`, options "#id title".
+- **A table's filters** (approved 2026-12-03): the filter bar of a `DataTable` is passed as its **`toolbar`** — one
+  `button-row` with `role="group"` and an `aria-label` ("{Table} filters"), on the table's toolbar line left of
+  Columns / Wrap text / density / Export, wrapping onto a further line when it does not fit — never a separate bar
+  between the panel heading and the table. Its fields filter the rows given to the table, so the table's count, the
+  page's tiles and a Total row follow them. Filter by column (§5) is extra, for a table without such a bar.
+  **To convert** (each in its own change): **Version history** (a filter bar above the table; Team Capacity's **Team
+  workload** converted 2026-12-03, with Group by on its line, §5); People, PI Review, My PI Review and Tool Validations already pass theirs as `toolbar` but in their
+  own wrappers (`people-filters`, `pir-filters`, `tool-filter-bar`) instead of the `button-row` group.
 - **Period**: the top-bar month is the default everywhere. A page that needs another period offers one control,
   **Show: Selected month / All months**, or one period picker — the same on every page.
 
@@ -221,13 +244,36 @@ next to the running and finished jobs — not into the page. Warnings about the 
 **Today:** results are shown in the page — 19 hand-built notices and a private `act-message`, ~6 styles each for
 loading, success and empty; the "Who are you in Azure DevOps?" empty state has four different details. The top-bar
 "Background jobs" panel holds the jobs (New Feature, Bulk actions, Time Writing) and the results of the Release pages'
-actions (QV-63); the other pages still show their results in the page.
+actions (QV-63) and the results of fetching Azure DevOps from the top bar (⟳ Time Writing, ↻ Refresh, Fetch all, Save
+preview, Discard; FET-25); the other pages still show their results in the page.
 
 ## 9. KPI tiles and charts
 
 - **Tiles**: `Metrics` / `Metric` only — label, number (one size), optional hint; a change against a previous period
   uses one shared delta format (▲ / ▼ with the difference). A tile whose number depends on a shared setting carries
   the item ⚙ after its label (`Metric`'s `setting`, §6).
+- **Tiles per row** (approved 2026-12-03): the shared grid of `Metrics` decides, never the page: up to **four** tiles
+  in one row of four columns; **five or six** in rows of five; **seven or eight** in **two even rows of four** (not
+  5 + 3); **nine or more** in rows of five. Every tile in a row is as wide as the others. Under 1000 px two columns,
+  on a phone one. **Today:** six tiles stand as 5 + 1 — a page with six tiles is brought to two rows of three in its
+  own change.
+- **Utilization** (approved 2026-12-03): every utilization in % — a tile's value or hint, a table cell, a Total or
+  group row — is drawn with the shared **`Util`** (`components/Util.tsx`) in the **Utilization bands** of the capacity
+  settings (Admin → Capacity & time: *Overloaded above*, *Has capacity below*): **↑ over** in `--danger`, **balanced**
+  in `--success`, **↓ spare** in `--viz-series-1`, one decimal, "—" without capacity; the % in the column header, not
+  the cell (`unit={false}`). A status beside it (e.g. Overloaded) uses the same bands, so status and colour never
+  disagree. Never a plain or grey percentage, never another colour rule.
+- **Band tint** (2026-12-03, CAP-83, UI-36): a tile that stands for a state gets it from `Metric`'s **`band`** —
+  `warning` (amber), `over` (red), `balanced` (green), `spare` (blue) — which tints its background and border from the
+  highlight tokens (`--hl-amber-*`, `--hl-red-*`, `--hl-green-*`, `--hl-blue-*`) and sets the label and hint in
+  `--text-2` and a `Util` on it in its text token (`--danger-text`, `--success-text`, `--link`), at least 4.5:1 in both
+  themes; the hint names a warning state in words ("Actuals not updated · …"), never by colour alone. No page tints a
+  tile with its own class or style.
+- **Two counts in one tile** (2026-12-03, CAP-83, UI-36): two counts of one subject (e.g. *Not updated (people)*:
+  Planning and Actuals) are **one** tile, `MetricPair` — one label, two halves of value and short label split by a
+  1 px `--line` divider — in the space of one tile (same width and height as its row; the labels cut with … rather
+  than grow it), each half a group named "{label}: {half}, {value} ({note})" with the note as its tooltip. Not more
+  than two halves; a third count is its own tile.
 - **Charts**: inside `ChartFrame` (`components/WorkloadCharts.tsx`) — legend, Data labels toggle and **Table / Chart**
   toggle, axis names (UI-17).
 - **Colours** of measures are the same everywhere: planned, actual and capacity use the `--viz-series-*` tokens.
@@ -287,6 +333,8 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
 
 - **Colours**: only the tokens of `src/index.css` (light and dark). No hard-coded colour in CSS or TSX; a fallback in
   `var(--x, #…)` must equal the token.
+- **Utilization colours** (approved 2026-12-03, §9): over `--danger` with ↑, balanced `--success`, spare
+  `--viz-series-1` with ↓ — only through `Util` (classes `util-over`, `util-balanced`, `util-spare`), in both themes.
 - **Settings icons** (approved 2026-12-03, SET-54): the ⚙ buttons that open settings (class `settings-gear`, §6) use
   their own orange tokens: `--settings-icon` for the glyph, `--settings-icon-hover` for the glyph and
   `--settings-icon-soft` for the background on hover and keyboard focus (light #d9480f / #9a3412 / #fff1e6; dark
@@ -324,6 +372,9 @@ What a person gets without choosing (the UI/UX reviewer lists every one in its *
 - **First tab / section**: the overview or the most used one; the last choice is remembered per page.
 - **Sort**: newest first for dated lists, by number for work items (Feature number), by name otherwise; the default
   sort shows in the header.
+- **Grouping** of a table: none, unless the product owner names one for that table (Team Capacity's Team workload: Role,
+  then Region, CAP-80); it shows in the Group by pick lists and a chosen grouping or No grouping wins (§5). A grouping
+  only changes how the person's own view is laid out, so it is no "pre-ticked" choice that writes for others.
 - **Period**: the top-bar month.
 - A default that matters is **visible** on the page (not only in a tooltip), and the same on every page that shows the
   same thing.
@@ -336,6 +387,10 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-03 | §5 Tables: **Group by on the filters' line** — a table with Group by only and its filters as its `toolbar` has Group by, then by and Expand all / Collapse all on the filters' line after Reset filters, wrapping (fields at least 110 px there); **Default grouping** — none unless named for a table, a chosen grouping or No grouping wins; §7: Team Capacity's Team workload converted to the `toolbar` filter bar (its Product owner filter removed); §12: **Grouping** among the defaults. ("group by in team capacity can be moved to the same row as Filters", "By default - Group it by Role and then by Region on Team Capacity.", "remove Product Owner filter in team capacity" — UI-37, CAP-80, CAP-66.) | Product owner, 2026-12-03 |
+| 2026-12-03 | §1 Page layout: **a page's own controls row** (source, period or filter bar) shares the row of the page actions (`Page` `bar`), ⚙ last — the rule the Release pages, Pulse Check, Team overview and My Tasks [Board] already follow (UI-33, QV-73), now written in the standard. §8 (no change to the rule): the result of ⟳ Time Writing, ↻ Refresh and the other fetches of Azure DevOps is a Background jobs entry, no longer a notice above every page (FET-25). | Product owner, 2026-12-03 |
+| 2026-12-03 | §5 Tables: **row-part highlight** (`cellClassName` with a band-tint class; body rows only, over the stripes, never exported); §9 KPI tiles: **band tint** of a tile (`Metric` `band`: warning, over, balanced, spare from the `--hl-*` tokens, text at 4.5:1) and **two counts in one tile** (`MetricPair`, the size of one tile). ("Maybe highlight the whole block for actual hours based on the status.. in team Capacity", "-- KPI Card", "Split the last card … into 2", "Fit both in that same space.." — CAP-83, UI-36.) | Product owner, 2026-12-03 (asked for the highlight and the split tile; the rules written with them) |
+| 2026-12-03 | §7 Tabs and filters: **a table's filters** are its `DataTable` `toolbar` — one `button-row` group on the toolbar line, wrapping — with the pages to convert named (Team Capacity's Team workload, Version history; the own wrappers of People, PI Review, My PI Review, Tool Validations); §9 KPI tiles: **tiles per row** (up to four in one row, five or six in rows of five, seven or eight in two even rows of four, nine or more in rows of five; six as 5 + 1 still to convert) and **utilization** always with `Util` in the Utilization bands, a status beside it on the same bands (CAP-81); §11: the utilization colours `--danger` / `--success` / `--viz-series-1`. ("Yes, standardize it - any which way it is fine" — KB-241, CAP-66, CAP-81.) | Product owner, 2026-12-03 |
 | 2026-12-03 | §6 Buttons: **Colour of the settings icons** changed from the accent colour to **orange** — the tokens `--settings-icon`, `--settings-icon-hover` and `--settings-icon-soft` (light and dark), used by `settings-gear` only and different from the accent colour and the amber of warnings; §11: the tokens and their contrast figures (4.30:1 light, 7.69:1 dark on a tile or panel). ("Make the settings icon orange, more visible." — SET-54.) | Product owner, 2026-12-03 |
 | 2026-12-03 | §6 Buttons: **Setting of an item** added — the item ⚙ "Change <setting>" right after the label of a tile or the title of a panel, opening only that setting; **Settings of a page** changed from the Admin sections as tabs to a **list of the individual settings** of the page, each opening its editor in the same pop-up under "← All settings for <page>" (the symbol **←** added for it); **Colour of the settings icons** — every ⚙ that opens settings in the accent colour (`settings-gear`); §9: a `Metric` may carry the item ⚙; §11: the tokens of the settings icons. ("I want to make the setting button in all pages in a very targetted way.. Like If it has a setting the add just that when they press it."; "give those Settings Icon a different color" — SET-46…SET-54.) | Product owner, 2026-12-03 |
 | 2026-11-30 | §6 Buttons: **↑ / ↓** added to the symbols — move a row or item in its list, each a `text-button` named "Move {item} up" / "Move {item} down". §3 Forms: **file upload** is the shared `FileButton` (a real button, keyboard reachable — never a label around a hidden input). §4 Pop-ups: **unsaved changes in a full-size pop-up** — Close / × / Escape ask Keep editing / Discard changes. §4b **Slide viewer** added: Fit to window / Actual size, ← → Home End, "Slide n of N: title" announced, focus back to the opener. First used by the PI Review Meeting (independent review `PM-48`, `PM-11`, `PM-13`, `PM-64`, `PM-83`). | Product owner, 2026-11-30 |

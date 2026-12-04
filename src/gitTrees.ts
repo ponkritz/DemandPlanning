@@ -1,4 +1,4 @@
-import { api, assertReadable, decodeBase64, encodePath, failure, GitConflictError, headers, signMessage, type Fetch, type GitConfig } from './gitStorage.ts'
+import { api, assertReadable, decodeBase64, encodePath, failure, GitConflictError, headers, signMessage, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { GitQueueError } from './gitSaveQueue.ts'
 import { assertNotViewingAs } from './viewAs.ts'
 
@@ -21,7 +21,7 @@ async function sendJson<T>(fetchImpl: Fetch, method: string, url: string, token:
 }
 
 // The entries of a tree (a folder), by its sha: name, blob sha and type. One call for up to 100,000 entries.
-export async function readTree(config: GitConfig, token: string, sha: string, fetchImpl: Fetch = fetch): Promise<{ name: string; sha: string; type: string }[]> {
+export async function readTree(config: GitConfig, token: string, sha: string, fetchImpl: Fetch = gitFetch): Promise<{ name: string; sha: string; type: string }[]> {
   if (!shaPattern.test(sha)) throw new Error('Unknown folder version.')
   const body = await getJson<{ tree?: { path?: unknown; sha?: unknown; type?: unknown }[]; truncated?: boolean }>(fetchImpl, `${repoUrl(config)}/git/trees/${sha}`, token, config, 'list the rows')
   if (body.truncated) throw new Error('GitHub cut the list of rows short: too many rows in one page.')
@@ -36,7 +36,7 @@ async function inParallel<T>(items: T[], limit: number, work: (item: T) => Promi
   let next = 0
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) await work(items[next++]) }))
 }
-export async function readBlobs(config: GitConfig, token: string, shas: string[], fetchImpl: Fetch = fetch): Promise<Map<string, string>> {
+export async function readBlobs(config: GitConfig, token: string, shas: string[], fetchImpl: Fetch = gitFetch): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   const wanted = [...new Set(shas.filter((sha) => shaPattern.test(sha)))]
   const batches = Array.from({ length: Math.ceil(wanted.length / blobBatch) }, (_, index) => wanted.slice(index * blobBatch, (index + 1) * blobBatch))
@@ -61,7 +61,7 @@ export async function readBlobs(config: GitConfig, token: string, shas: string[]
 }
 
 // The commit a branch points to now, and its tree.
-export async function headOf(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = fetch): Promise<{ commit: string; tree: string }> {
+export async function headOf(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = gitFetch): Promise<{ commit: string; tree: string }> {
   const ref = await getJson<{ object?: { sha?: unknown } }>(fetchImpl, `${repoUrl(config)}/git/ref/heads/${encodePath(branch)}`, token, config, `read the branch ${branch}`)
   const commit = String(ref.object?.sha ?? '')
   if (!shaPattern.test(commit)) throw new Error(`GitHub returned no commit for the branch ${branch}.`)
@@ -80,7 +80,7 @@ export async function headOf(config: GitConfig, token: string, branch: string, f
 // path (a page's folder renamed) travels without being read or sent again.
 export type CommitFile = string | null | { sha: string }
 const knownSha = (sha: string) => { if (!shaPattern.test(sha)) throw new Error('Unknown file version.'); return sha }
-export async function commitFiles(config: GitConfig, token: string, build: (commit: string) => Promise<{ files: Record<string, CommitFile>; message: string }>, fetchImpl: Fetch = fetch, tries = 3): Promise<{ commit: string; commitUrl: string }> {
+export async function commitFiles(config: GitConfig, token: string, build: (commit: string) => Promise<{ files: Record<string, CommitFile>; message: string }>, fetchImpl: Fetch = gitFetch, tries = 3): Promise<{ commit: string; commitUrl: string }> {
   assertNotViewingAs()
   for (let attempt = 1; attempt <= tries; attempt++) {
     const head = await headOf(config, token, config.branch, fetchImpl)
@@ -96,7 +96,7 @@ export async function commitFiles(config: GitConfig, token: string, build: (comm
   throw new GitQueueError(`${config.branch} kept changing in Git while saving (${tries} tries). Nothing was changed: try again.`)
 }
 
-export async function branchExists(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = fetch): Promise<boolean> {
+export async function branchExists(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = gitFetch): Promise<boolean> {
   const found = await fetchImpl(`${repoUrl(config)}/git/ref/heads/${encodePath(branch)}`, { headers: headers(token), cache: 'no-store' })
   if (found.ok) return true
   // GIT-25: a missing branch only in a repository this token can read.
@@ -105,7 +105,7 @@ export async function branchExists(config: GitConfig, token: string, branch: str
 }
 // OND-35: the branch for the locks, made from the data branch when it is missing. 'refused': the token or the
 // repository's rules do not allow a new branch (the locks are then kept in a folder of the data branch).
-export async function ensureBranch(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = fetch): Promise<'exists' | 'created' | 'refused'> {
+export async function ensureBranch(config: GitConfig, token: string, branch: string, fetchImpl: Fetch = gitFetch): Promise<'exists' | 'created' | 'refused'> {
   const url = `${repoUrl(config)}/git/ref/heads/${encodePath(branch)}`
   const found = await fetchImpl(url, { headers: headers(token), cache: 'no-store' })
   if (found.ok) return 'exists'

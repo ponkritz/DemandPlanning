@@ -37,7 +37,7 @@ import { mergeSharedListsText, sharedListsFile } from './sharedLists'
 import { mergeOnDemandText, onDemandPath, pageIdPattern, type OnDemandPage } from './onDemand'
 import { copySets, dashboardFilePath, dashboardsFolder, gitBlobSha, markerVersion, olderThan, pageStem, parseStem, stemFilePath, stemFolderPath, updateMarker, updateMarkerPath, type CopySet, type PageLocation } from './pageFiles'
 import { bringStrays, dashboardTarget, ensureUpdateMarker, listDashboards, listPages, locate, removeOlderCopies, removePage, saveRowHead, writePageFile } from './pageFilesGit'
-import { listEntries } from './gitStorage'
+import { gitFetch, listEntries } from './gitStorage'
 import { branchExists, ensureBranch } from './gitTrees'
 import { commitPageChange, convertPage, createRowFile, dropLock, keepLock, loadRowPage, readLocks, takeLock, takeRowNumber, type HeldLock, type RowPageRead } from './rowPageGit'
 import { diffPages, isMovedMarker, mergeRowText, pageJsonPath, rowFilePath, rowMessage, rowPageQueue, rowsFolder, serializeHead, serializeRow } from './rowFiles'
@@ -753,8 +753,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       if (!diff.head && !rowsChanged) outcome = { ...outcome, unchanged: true }
       else if (!diff.head && rowsChanged === 1 && diff.added.length === 1) {
         const atLeast = base.rows.reduce((max, row) => Math.max(max, row.seq ?? 0), 0) + 1
-        const seq = await takeRowNumber(target, token, base, atLeast, fetch, 6, stem)
-        const created = await createRowFile(target, token, base, { ...diff.added[0], seq }, (row) => rowMessage(base, row, 'add'), at, fetch, Math.random, stem)
+        const seq = await takeRowNumber(target, token, base, atLeast, gitFetch, 6, stem)
+        const created = await createRowFile(target, token, base, { ...diff.added[0], seq }, (row) => rowMessage(base, row, 'add'), at, gitFetch, Math.random, stem)
         seenText.current[rowTarget(created.row).path] = created.text
         outcome = { ...outcome, sha: created.sha, commitUrl: created.commitUrl }
       } else if (single && diff.updated.length === 1) {
@@ -862,7 +862,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   }
   const releaseRowLock = async (pageId: string, rowKey: string, sha: string, message: string, keepalive = false) => {
     if (!config || !token) return false
-    return dropLock(await lockConfig(false), token, pageId, rowKey, sha, message, fetch, keepalive)
+    return dropLock(await lockConfig(false), token, pageId, rowKey, sha, message, gitFetch, keepalive)
   }
   // OND-36: the inactivity timeout, a shared setting next to the planning data (Admin and Tool Owner change it).
   const readLockSettings = useCallback(async () => {
@@ -938,7 +938,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const target = config, key = full(dashboardPath(id)), path = full(dashboardPathOf(id))
     queued.current.add(key)
-    const removed = await saving(path, () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage, fetch, dashboardsFolder)))
+    const removed = await saving(path, () => queue.current.enqueue(key, saveStamp(), () => removePage(target, token, id, commitMessage, gitFetch, dashboardsFolder)))
     delete watch.current.seen[path]; forget(path); delete seenText.current[path]; delete dashStems.current[id]
     return removed
   }

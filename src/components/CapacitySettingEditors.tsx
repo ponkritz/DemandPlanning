@@ -19,7 +19,7 @@ export function CapacitySettingEditor({ part, settings, onSave, onCancel, blocke
   const problem = capacityPartProblem(part, draft)
   return <form className="setting-editor" onSubmit={(event) => { event.preventDefault(); if (problem || blocked) return; onSave(draft); setSaved(true) }}>
     {intro && <p className="muted">{intro}</p>}
-    {fields.map((field) => <label key={field.name}>{field.label}<input name={field.name} type="number" min={field.min} step={field.step} required disabled={Boolean(blocked)} value={draft[field.name] ?? ''} onChange={(event) => { setSaved(false); setDraft({ ...draft, [field.name]: event.target.value }) }} />{field.hint && <small>{field.hint}</small>}</label>)}
+    {fields.map((field) => <label key={field.name}>{field.label}<input name={field.name} type="number" min={field.min} max={field.max} step={field.step} required disabled={Boolean(blocked)} value={draft[field.name] ?? ''} onChange={(event) => { setSaved(false); setDraft({ ...draft, [field.name]: event.target.value }) }} />{field.hint && <small>{field.hint}</small>}</label>)}
     {problem && <Notice tone="error">{problem}</Notice>}
     {stay && saved && <Notice tone="success">{label} saved here. Save to Git (bar above) so everyone gets it.</Notice>}
     <div className="modal-actions">

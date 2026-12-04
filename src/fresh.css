@@ -207,7 +207,7 @@ td small{color:var(--text-3)}
   .data-notices{padding:0 12px}
   .panel{padding:14px 12px;margin-bottom:12px;overflow-x:auto}
   .panel-heading{flex-wrap:wrap;gap:8px}
-  .metric-grid,.metric-grid:has(> article:nth-child(5)){grid-template-columns:repeat(2,1fr);gap:8px}
+  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)){grid-template-columns:repeat(2,1fr);gap:8px}
   .dash-cards,.dash-cards-4,.dash-cards-5,.dash-grid-2,.dash-grid-wide,.release-quadrants,.dashboard-grid,.admin-grid,.connection-form,.form-row{grid-template-columns:1fr}
   .dash-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .dash-filters>button{grid-column:1/-1}
@@ -228,7 +228,7 @@ td small{color:var(--text-3)}
   .update-toast{left:12px;right:12px}
 }
 @media(max-width:420px){
-  .metric-grid,.metric-grid:has(> article:nth-child(5)),.dash-filters{grid-template-columns:1fr}
+  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)),.dash-filters{grid-template-columns:1fr}
   .topbar h1{font-size:17px}
 }
 /* Tablets (761–1000px): the narrow icon rail shows icons only — no clipped brand text, group headings or labels; the
@@ -416,13 +416,22 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .view-actions-menu .danger-text{color:var(--danger-text)}
 .view-actions-menu label input[type=file]{display:none}
 /* Release pages (UI-STANDARDS §10, QV-62): source bar, counts, Releases | Source data tabs, Releases table. */
+/* UI-33: a page's own controls row (Page `bar`: a source, period or filter bar) shares the row of the page actions —
+   the bar fills the row, the page actions (⚙ last) stay at its right end, both on the line of the controls; no row of
+   its own under a near-empty one. On a phone the bar's controls wrap and ⚙ stays beside their last line. */
+.page-toolbar-bar{flex-wrap:nowrap;align-items:flex-end;column-gap:8px}
+.page-toolbar-bar>.page-bar{flex:1 1 auto;min-width:0}
+.page-toolbar-bar>.page-bar>*{margin:0}
+.page-toolbar-bar>.page-actions{flex:0 0 auto;margin-left:auto}
+.page-toolbar-bar:has(>.page-bar>.me-bar),.page-toolbar-bar:has(>.page-bar>.act-bar){align-items:center}
 .release-page{display:flex;flex-direction:column;gap:14px}
-.release-page>.panel,.release-page .metric-grid,.release-page .result-tabs{margin:0}
+.release-page>.page-toolbar,.release-page>.panel,.release-page .metric-grid,.release-page .result-tabs,.release-page>.notice,.release-page>.windchill-import{margin:0}
 .release-source .view-source-bar{margin:0;justify-content:flex-end}
+/* QV-73: Show, Product Owner (its label beside the field), ↻ and ⋯ on one line, wrapping right-aligned when narrow. */
+.release-source .view-source-bar>.button-row{flex-wrap:wrap;justify-content:flex-end;align-items:center}
 /* QV-70: the first line of the source bar's ⋯ menu — where the data comes from and when it was fetched; not an action. */
 .view-actions-menu .view-actions-note{margin:0 0 4px;padding:6px 10px 8px;border-bottom:1px solid var(--line);font-size:12px;color:var(--text-2);max-width:340px;overflow-wrap:anywhere}
 .release-source-about p{margin:0 0 8px}
-.release-source .notice,.release-source .windchill-import{margin:12px 0 0}
 .release-counts{display:grid;gap:8px}
 .release-counts .metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .release-counts-info{margin:0}
@@ -442,6 +451,15 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:32px}
 .table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:32px}
 .table-panel>.write-blocked{display:block;padding:0 32px 8px}
+/* KB-241: a filter bar under the heading (button-row role="group", UI-STANDARDS §7) and a Notice placed straight in a
+   TablePanel line up with the title too; the filter fields keep their own width, wrap onto the next line instead of
+   running past the panel, and Reset filters stands on the fields' line at its own height. */
+.table-panel>.button-row[role="group"]{flex-wrap:wrap;align-items:flex-end;gap:12px 10px;padding:0 32px;margin-bottom:12px}
+.table-panel>.notice{margin-inline:32px}
+/* QV-73: a query's summary strip (State / Type / People chips) inside a table panel lines up with the panel's title and
+   toolbar (32px) and follows the heading without a gap of its own; without a heading it keeps the heading's top space. */
+.table-panel .query-view>.view-summary{margin:0 32px 12px}
+.table-panel>.query-view:first-child>.view-summary{margin-top:24px}
 /* Product owner: more room in table panels — between the rows of controls (N window, filters, Columns / Export),
    above the table, and between panels and the tiles above them. */
 .table-panel .data-table{gap:16px}
@@ -449,10 +467,11 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .table-panel .data-table-scroll{margin-top:8px}
 .table-panel{margin-bottom:24px}
 .metric-grid+.table-panel,.metric-grid+.panel,div:has(>.metric-grid)+.table-panel{margin-top:4px}
-@media(max-width:700px){.table-panel .panel-heading{padding:16px 24px 12px}.table-panel .data-table>.data-table-toolbar{padding:0 24px}.table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:24px}.table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:24px}.table-panel>.write-blocked{padding:0 24px 8px}}
+@media(max-width:700px){.table-panel .query-view>.view-summary{margin:0 24px 12px}.table-panel>.query-view:first-child>.view-summary{margin-top:16px}.table-panel .panel-heading{padding:16px 24px 12px}.table-panel .data-table>.data-table-toolbar{padding:0 24px}.table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:24px}.table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:24px}.table-panel>.write-blocked{padding:0 24px 8px}.table-panel>.button-row[role="group"]{padding:0 24px}.table-panel>.notice{margin-inline:24px}}
 .data-table-controls{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
 .data-table-button{padding:6px 10px}
-.data-table-density{padding:5px 8px;font-size:12px}
+/* KB-241: the density pick list as tall as the Columns and Export buttons beside it (36px, .ghost). */
+.data-table-density{padding:5px 8px;font-size:12px;min-height:36px}
 .data-table-export{position:relative;display:inline-flex}
 .data-table-scroll{overflow:auto;max-width:100%}
 .data-table-compact td{padding:5px 10px;font-size:12px}
@@ -517,7 +536,21 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .act-done{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--success-soft);color:var(--success-text);font-size:12px;font-weight:800}
 .act-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;vertical-align:1px}.act-leave .act-kind,.act-kind.act-leave{background:var(--warning-soft);color:var(--warning-text)}.act-kind.act-training{background:var(--accent-soft);color:var(--accent-text)}
 .act-table td strong .act-kind,.act-table td strong+.act-kind{display:inline-block}
-details.act-leave{border:1px solid var(--line);border-radius:10px;padding:8px 12px}details.act-leave summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--text)}details.act-leave summary small{color:var(--muted);font-weight:400}
+/* ACT-31, ACT-33: the section "Leave and holidays" of Your activities (training stays with the work rows) — a divider row, then the absence rows in
+   the table's own columns, drawn as one grouped block in one contrasting colour (product owner, 3 Dec 2026: "a different
+   colour … contrast and grouped", not the dark theme). ACT-36 (4 Dec 2026: "No purple, something contrast"; "For dark theme
+   go with a lighter colour"): teal, a hue no band, pill or warning of the app uses — its own tokens --act-leave-bg (light
+   #d5f2ee, dark #114440, lighter than the dark page) and --act-leave-line (light #0d9488, dark #2dd4bf), on the divider and
+   every absence row. ACT-35 (4 Dec 2026: "Give rounded corners, keep clean borders, right side border is not there"): one
+   2 px outline round the whole block with rounded corners, drawn with inset shadows on the outer cells (left on the first
+   cell, right on the last, top on the divider, bottom on the last row), so the table keeps separate cells (border-spacing
+   0) and the corners can be rounded. Text, small line, links, pills and hour fields keep their tokens (≥ 4.5:1 on the tint
+   in both themes). A deliberate exception to one look per table. */
+.data-table.act-table table{border-collapse:separate;border-spacing:0}.act-table tr.act-absence{color:var(--text);--act-edge:var(--act-leave-line);--act-round:10px}.act-table tr.act-absence td{background:var(--act-leave-bg);border-bottom-color:var(--line)}.act-table tr.act-absence td:first-child{box-shadow:inset 2px 0 0 var(--act-edge)}.act-table tr.act-absence td:last-child{box-shadow:inset -2px 0 0 var(--act-edge)}.act-table tr.act-absence:last-child td{border-bottom-color:transparent;box-shadow:inset 0 -2px 0 var(--act-edge)}.act-table tr.act-absence:last-child td:first-child{box-shadow:inset 2px 0 0 var(--act-edge),inset 0 -2px 0 var(--act-edge);border-bottom-left-radius:var(--act-round)}.act-table tr.act-absence:last-child td:last-child{box-shadow:inset -2px 0 0 var(--act-edge),inset 0 -2px 0 var(--act-edge);border-bottom-right-radius:var(--act-round)}
+.act-table tr.act-absence.act-absence-head td{text-align:left;padding-top:14px;box-shadow:inset 2px 0 0 var(--act-edge),inset -2px 0 0 var(--act-edge),inset 0 2px 0 var(--act-edge);border-radius:var(--act-round) var(--act-round) 0 0}.act-table tr.act-absence.act-absence-head:last-child td{border-bottom-color:transparent;box-shadow:inset 0 0 0 2px var(--act-edge);border-radius:var(--act-round)}.act-table tr.act-absence-head .act-absence-title{display:inline;font-size:13px;margin-right:10px}.act-table tr.act-absence-head .act-leave-toggle{font-size:13px;font-weight:650}.act-table tr.act-absence-head small{display:inline;color:var(--text-2)}.act-table tr.act-absence-head .act-leave-note{margin:4px 0 0;color:var(--text-2)}
+.act-table tr.act-absence td small{color:var(--text-2)}.act-table tr.act-absence.act-off td{opacity:1}.act-table tr.act-absence.act-off td strong{color:var(--text-2)}
+/* ACT-33: a Training row to add sits with the work rows, unticked: readable (not faded), its title in the secondary colour. */
+.act-table tr.act-training-row.act-off td{opacity:1}.act-table tr.act-training-row.act-off td strong{color:var(--text-2)}
 .act-primary{width:100%;border:0;border-radius:9px;padding:12px 16px;background:var(--accent);color:#fff;font-weight:700;font-size:14px;cursor:pointer}.act-primary:hover:not(:disabled){background:var(--accent-hover)}.act-primary:disabled{opacity:.5;cursor:default}
 .act-ghost{border:1px solid var(--accent-line);background:var(--surface);color:var(--accent-text);border-radius:8px;padding:6px 12px;font-weight:650;font-size:12px;cursor:pointer}
 .act-link{border:0;background:none;padding:0;color:var(--link);font-weight:650;cursor:pointer;font-size:inherit}
@@ -568,7 +601,8 @@ details.act-leave{border:1px solid var(--line);border-radius:10px;padding:8px 12
 .act-deadline-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 @media (max-width:1100px){.activities-page .act-top .metric-grid:has(> article){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.activities-page .act-top .metric-grid:has(> article){grid-template-columns:repeat(2,minmax(0,1fr))}}
-.act-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.act-card-head h3{margin:0}.act-card-head .act-save-top{width:auto;margin:0;padding:9px 18px}
+/* ACT-34: the row of Your activities — its title and actions — is the page's own bar, on the row of the page ⚙. */
+.act-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.act-bar-title{font-size:16px;font-weight:700;color:var(--text)}.act-bar .act-save-top{width:auto;margin:0;padding:9px 18px}
 .setup-step-head .info-trigger,.setup-step-head button[aria-label^="About"]{margin-left:2px}.setup-link{text-decoration:none;display:inline-flex;align-items:center}.setup-links-edit{border-top:1px solid var(--line);padding-top:8px}.setup-links-edit summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--text-2)}.setup-links-grid{display:grid;gap:8px;margin:8px 0}
 /* BKL-29: the New Feature sections (Feature → DoD → User Stories → Estimates for the month), shown one after another. */
 .nf-step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:border-color .2s,box-shadow .2s}
@@ -676,11 +710,10 @@ label.formula-term{justify-content:flex-start}
   .nav-mini .sidebar-footer small{display:none}
   .nav-mini .sidebar-tools .download-link{font-size:0;justify-content:center}.nav-mini .sidebar-tools .download-link span{font-size:16px}
 }
-/* ACT-18 / ACT-19: Close mode in the activities card head; Add a new activity folds to its heading, and while folded
+/* ACT-18 / ACT-19: Close mode in the row of Your activities (ACT-34); Add a new activity folds to its heading, and while folded
    the activities table takes the full width. */
-.act-card-head{gap:12px}
 .act-close-mode{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
-.act-close-mode+.act-save-top{margin-left:0}
+.act-close-mode+.act-save-top,.act-close-mode+.act-close-mode{margin-left:0}
 .act-fold{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
 .act-grid.act-add-folded{grid-template-columns:minmax(0,1fr)}
 /* UI-17: axis names and data labels on every chart; the Data labels box sits in each chart's legend row. */
@@ -896,8 +929,11 @@ html{scroll-padding-bottom:calc(var(--app-footer-h) + 8px)}
 .app-shell>main>.content,.app-shell>main>.data-notices{width:100%;box-sizing:border-box;margin-left:auto;margin-right:auto;flex:0 0 auto}
 .app-shell>main>.content{margin-top:0;margin-bottom:0}
 /* ACT-22: the Time Writing cards stay at the top, under the top bar, however far the page scrolls. */
-.act-top.act-sticky{position:sticky;top:var(--topbar-h,64px);z-index:6;background:var(--bg);padding:10px 0 12px;margin:-10px 0 8px;box-shadow:0 10px 12px -12px #0f2a4a40}
-@media(max-width:800px){.act-top.act-sticky{position:static;box-shadow:none;margin:0 0 20px;padding:0}}
+/* ACT-34: the row of Your activities with the page ⚙ sticks first, the cards right below it (--act-bar-h: the row's
+   measured height). */
+.activities-page>.page-toolbar-bar{position:sticky;top:var(--topbar-h,64px);z-index:7;background:var(--bg);padding:8px 0;margin:-8px 0 10px}
+.act-top.act-sticky{position:sticky;top:calc(var(--topbar-h,64px) + var(--act-bar-h,0px));z-index:6;background:var(--bg);padding:10px 0 12px;margin:-10px 0 8px;box-shadow:0 10px 12px -12px #0f2a4a40}
+@media(max-width:800px){.act-top.act-sticky{position:static;box-shadow:none;margin:0 0 20px;padding:0}.activities-page>.page-toolbar-bar{position:static;padding:0;margin:0 0 18px;align-items:flex-start}}
 /* NAV-49: the footer shows only the version and build; the rest is in Force Update. */
 .app-footer .build-version{font-size:12.5px;color:var(--text);font-weight:600}
 .build-details{display:grid;gap:8px;margin:10px 0 4px;padding-top:10px;border-top:1px solid var(--line-soft)}
@@ -921,8 +957,6 @@ html{scroll-padding-bottom:calc(var(--app-footer-h) + 8px)}
 .close-hours-confirm .checkbox-label{display:flex;align-items:center;gap:8px;margin:0}
 .close-hours-confirm.done{border-color:var(--line);background:var(--surface);color:inherit}
 /* CAP-73: the holidays already added for the person on Time Writing. */
-.act-holiday-list{margin:6px 0;padding-left:18px}
-.act-holiday-list li{margin:2px 0}
 .modal:focus{outline:none}
 /* NAV-50: the page fills the width beside the menu (folded or not), inside a thin border, with the margins of My settings →
    Look & feel → Page layout (default 10 / 20 / 10 / 20 px). */
@@ -1329,9 +1363,20 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
    toolbar, the filter row under the headings, and the group rows indented by their level. */
 .data-table-group-bar .inline-select{white-space:nowrap}.data-table-group-bar .inline-select select{max-width:200px}
 .data-table-filter-note{font-size:12px}
+/* UI-37: a table with its own filter bar (toolbar) and Group by only: one line of the filters, Reset filters, then Group by,
+   then by and Expand all / Collapse all, wrapping where it does not fit; the two groups keep their roles and names. */
+.data-table-filter-line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 10px;flex:1 1 auto;min-width:0}
+.data-table-filter-line>[role="group"]{display:contents}
+/* The fields as narrow as the Insights filter row (.compact-filters) so that at 1280 px the filters, Reset filters and
+   Group by fit on one line (CAP-84: 104 px, with Plan status and Actual status in Group by); a field still grows with its content. */
+.data-table-filter-line .multi-button{min-width:104px}
+/* UI-38 (product owner, 4 Dec 2026, Team Capacity with no rows: "Fix the drop down being cut off"): a panel scrolls its
+   overflow (.table-panel; .panel on small screens), which cut off an open filter list, person list or actions menu at the
+   panel's edge when the table was short or empty. While one is open the panel lets it out, over what follows. */
+.panel:has(.multi-list,.person-options,.view-actions-menu){overflow:visible}
 .data-table .data-table-filters th{padding:4px 6px;background:var(--surface-2)}
 .data-table-filters input,.data-table-filters select{width:100%;min-width:60px;padding:3px 6px;font-size:12px}
-.data-table-group td{background:var(--surface-2);font-weight:600}
+.data-table-group td{background:var(--surface-2);font-weight:600;vertical-align:middle}
 .data-table-group-1 td,.data-table-group-2 td,.data-table-group-3 td{background:color-mix(in srgb,var(--surface-2) 45%,var(--surface))}
 .data-table-group-toggle{font-weight:600;color:var(--heading)}
 .data-table-group-count{font-weight:400;font-size:12px}
@@ -1394,10 +1439,36 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-width:0;cursor:pointer;background:var(--surface)}.pir-colour::-webkit-color-swatch-wrapper{padding:0}.pir-colour::-webkit-color-swatch{border:0;border-radius:5px}.pir-colour::-moz-color-swatch{border:0;border-radius:5px}
 
 /* CAP-66: Team Capacity's two tables shade alternating rows (theme tokens only; the Total row keeps its own surface).
-   A deliberate exception to UI-STANDARDS §5 (one DataTable look): asked for this page by the product owner. */
-.team-capacity-striped tbody tr:not(.matrix-total):nth-child(odd) td { background: var(--surface); }
-.team-capacity-striped tbody tr:not(.matrix-total):nth-child(even) td { background: var(--surface-2); }
-.team-capacity-striped tbody tr:not(.matrix-total):hover td { background: var(--accent-soft); }
+   A deliberate exception to UI-STANDARDS §5 (one DataTable look): asked for this page by the product owner.
+   CAP-80: a group row keeps the group look of every table (UI-25) — not striped, not highlighted on hover. */
+.team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(odd) td { background: var(--surface); }
+.team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(even) td { background: var(--surface-2); }
+.team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):hover td { background: var(--accent-soft); }
 /* CAP-72: a row "Planning not updated" keeps the app's row highlight (Tool Validations' amber band: tint and left line,
    tokens only) over the stripes. */
 .team-capacity-striped tbody tr.tvl-hl-amber:not(.matrix-total):nth-child(n) td { background: var(--hl-amber-bg); }
+
+/* UI-36 (UI-STANDARDS §9, §11): a band tint — a whole KPI tile (Metric band) or a block of table cells (cellClassName)
+   tinted by the state of its figure with the row-highlight tokens: warning amber (not updated), over red, balanced
+   green, spare blue. On a tint the label and hint use --text-2 and a utilization keeps its arrow in its band's text
+   colour (--danger-text, --success-text, --link): at least 4.5:1 on every tint in both themes. */
+.band-tint-warning{--band-bg:var(--hl-amber-bg);--band-line:var(--hl-amber-line)}
+.band-tint-over{--band-bg:var(--hl-red-bg);--band-line:var(--hl-red-line)}
+.band-tint-balanced{--band-bg:var(--hl-green-bg);--band-line:var(--hl-green-line)}
+.band-tint-spare{--band-bg:var(--hl-blue-bg);--band-line:var(--hl-blue-line)}
+.metric-grid article.band-tint{background:var(--band-bg);border-color:var(--band-line)}
+.metric-grid article.band-tint span,.metric-grid article.band-tint small{color:var(--text-2)}
+.metric-grid .band-tint .util-over,.data-table td.band-tint .util-over{color:var(--danger-text)}
+.metric-grid .band-tint .util-balanced,.data-table td.band-tint .util-balanced{color:var(--success-text)}
+.metric-grid .band-tint .util-spare,.data-table td.band-tint .util-spare{color:var(--link)}
+/* CAP-83: Team Capacity's actual-hours block (Actual work, Actual utilization, Actual free) tinted per row, over the stripes and the hover. */
+.team-capacity-striped tbody tr:not(.matrix-total):nth-child(n) td.band-tint{background:var(--band-bg)}
+/* UI-36: a pair tile — two counts side by side in one tile of the row's size, a thin divider between them. */
+.metric-grid article.metric-pair{display:flex;flex-direction:column;min-width:0}
+.metric-pair-parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.metric-pair-part{min-width:0}
+.metric-pair-part+.metric-pair-part{border-left:1px solid var(--line);padding-left:12px}
+.metric-pair-part small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Keep the Team Capacity reset aligned with its adjacent filter fields. */
+.team-capacity-striped [aria-label="Team capacity filters"] > button.ghost { min-height: 38px; }

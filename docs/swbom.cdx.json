@@ -2418,8 +2418,8 @@
     {
       "type": "library",
       "name": "@vitejs/plugin-react",
-      "version": "6.3.0",
-      "purl": "pkg:npm/%40vitejs/plugin-react@6.3.0",
+      "version": "6.3.1",
+      "purl": "pkg:npm/%40vitejs/plugin-react@6.3.1",
       "scope": "excluded",
       "licenses": [
         {
@@ -2431,7 +2431,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1fd13de79695bc3d85e333470b0e1e2196c87c5eb12a576587b30dbbe85253bc7043387ae6523f37e0895aa99f862d0f1230d722dfc7ed3ec9ff8c14eb72898b"
+          "content": "91873f99067c867a455cd25776b6e6ea451b2f26be57e439a375768f4ead47ee25552c98f4f831d1e070f9e61356c78d522318da1affdcf33f10754e60d2ae1f"
         }
       ],
       "properties": [
@@ -3468,8 +3468,8 @@
     {
       "type": "library",
       "name": "chalk",
-      "version": "5.6.2",
-      "purl": "pkg:npm/chalk@5.6.2",
+      "version": "6.0.1",
+      "purl": "pkg:npm/chalk@6.0.1",
       "scope": "excluded",
       "licenses": [
         {
@@ -3481,7 +3481,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ecdcc12f4acde9f3145be7fb03a228e21e34a90946fb11a6b4cc5f6e71ff2bb4c0b6df094165502beea0d145ca31e549a3257912490db04ad0f29543ddb2c76c"
+          "content": "fc27ba28d9b7bc86d674c94d9dae9154867f2024319c9c4289c7ade4b04a2bd65f7c192acc3c34c61f4488a4a58dd46d8884354b5cf862072c714506ccd096ac"
         }
       ],
       "properties": [
@@ -3888,8 +3888,8 @@
     {
       "type": "library",
       "name": "concurrently",
-      "version": "10.0.7",
-      "purl": "pkg:npm/concurrently@10.0.7",
+      "version": "10.1.0",
+      "purl": "pkg:npm/concurrently@10.1.0",
       "scope": "excluded",
       "licenses": [
         {
@@ -3901,7 +3901,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ccc09e2e16b05488f748b6e9834fc1582749975c1c052a5c1ca6cdae168cd353f7c4094459c1f7d0b79adaaf85e2e199ed8334b1c0cad1d8295b29f5b82263eb"
+          "content": "660f9c9aabd72adbd89ebb627191d3bac4816e47ab5e3049523bed6bfba3148b24057de5b8242b2885ffc93b850b8d974bfeb1e95a1efcd7808f0b1fadd173d2"
         }
       ],
       "properties": [
@@ -9825,6 +9825,36 @@
     },
     {
       "type": "library",
+      "name": "string-width",
+      "version": "8.3.0",
+      "purl": "pkg:npm/string-width@8.3.0",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "65b9993342428a140df757569f1a22a53d8a384c87a84c9f4575328ee4615bc6ffc67a8f0e8ab88161150294d56bd75bdb037c9a6a229201416e387bd7e70679"
+        }
+      ],
+      "properties": [
+        {
+          "name": "swbom:scope",
+          "value": "build / test"
+        },
+        {
+          "name": "swbom:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "strip-ansi",
       "version": "6.0.1",
       "purl": "pkg:npm/strip-ansi@6.0.1",
@@ -9946,8 +9976,8 @@
     {
       "type": "library",
       "name": "supports-color",
-      "version": "10.2.2",
-      "purl": "pkg:npm/supports-color@10.2.2",
+      "version": "11.0.0",
+      "purl": "pkg:npm/supports-color@11.0.0",
       "scope": "excluded",
       "licenses": [
         {
@@ -9959,7 +9989,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "492fa3c78e461754238045d0c78349655f489aa98ed8d3f3e4536c207aec0e387662c1e76b0a5a9fb48d435a3c36e86b6c7672f4066122809488279a5bf0bcd2"
+          "content": "ff3c8898b77185dca00486955f4c5395084a6820cb0ab9baeb96aa1e4f31a8afcf6ba93ad5f2fa83040642ad64df5c8dcb3eb1e793e9a50805d833323d06b9c7"
         }
       ],
       "properties": [
@@ -10962,8 +10992,8 @@
     {
       "type": "library",
       "name": "yargs",
-      "version": "18.0.0",
-      "purl": "pkg:npm/yargs@18.0.0",
+      "version": "18.2.0",
+      "purl": "pkg:npm/yargs@18.2.0",
       "scope": "excluded",
       "licenses": [
         {
@@ -10975,7 +11005,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e1412a75cd916061d973b0e8caa92baa2967de9f57d83655c5a19bc219f6a62eccad16a029a39c20a7bc2f73b161c6e15cb80b1544b7cc062e4232814209ae36"
+          "content": "f4ea4a38b79aa0d15e704a7b3fa8986f3cdeff90aa5a81fb37748cb3feb2d571789ccbc532ca44199cc9eae162f4c990c17872cea62848428ededbc0dd9fe8db"
         }
       ],
       "properties": [

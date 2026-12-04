@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canCollapseAll, canExpandAll, compareGroupValues, filterTableRows, groupedOrder, groupKeys, groupLines, groupTree, isGroupOpen, matchesColumnFilter, shownValues, toggleGroup, visibleRows } from '../src/tableGroups.ts'
+import { canCollapseAll, canExpandAll, compareGroupValues, filterTableRows, groupedOrder, groupKeys, groupLines, groupRowLayout, groupTree, isGroupOpen, matchesColumnFilter, shownValues, toggleGroup, visibleRows } from '../src/tableGroups.ts'
 import { chooseTableView, fitTableView, parseTableView, readOwnView, shareableView, startOwnView, writeOwnView } from '../src/tableViews.ts'
 
 // Synthetic rows of an On-Demand Table page: State (Dropdown), Assignee (Text), Sites (Multi-select), Due (Date as shown).
@@ -162,4 +162,17 @@ test('UI-29: Export, “Select every row shown” and Previous / Next take only 
   const sites = groupTree(rows, ['Sites'], valueOf)
   const berlinClosed = toggleGroup(open, sites[0].key)
   assert.deepEqual(ids(visibleRows(sites, (key) => isGroupOpen(berlinClosed, key))), ['r1', 'r2', 'r4', 'r6', 'r3'], 'Berlin closed: r1 still under Leeds, r6 under Lyon; r5 (Berlin only) left out')
+})
+
+test('UI-35: a group row with subtotals spans the label over the columns before the first subtotal and gives every later column its cell, following order and hidden columns (TC-UI-31)', () => {
+  const sums = { hours: 10, share: '50.0' }
+  assert.deepEqual(groupRowLayout(['name', 'role', 'hours', 'status', 'share'], sums), { span: 2, rest: ['hours', 'status', 'share'] })
+  // Columns moved: the label then spans only what comes before the first subtotal.
+  assert.deepEqual(groupRowLayout(['name', 'share', 'role', 'hours'], sums), { span: 1, rest: ['share', 'role', 'hours'] })
+  // A subtotal column moved first: the label keeps the first cell (its subtotal gives way), the rest follow.
+  assert.deepEqual(groupRowLayout(['hours', 'name', 'share'], sums), { span: 1, rest: ['name', 'share'] })
+  // Subtotal columns hidden: one cell across the table, as without subtotals.
+  assert.deepEqual(groupRowLayout(['name', 'role'], sums), { span: 2, rest: [] })
+  // An empty subtotal still has its column ('' kept as a cell).
+  assert.deepEqual(groupRowLayout(['name', 'hours'], { hours: '' }), { span: 1, rest: ['hours'] })
 })

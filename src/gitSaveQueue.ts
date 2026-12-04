@@ -1,4 +1,4 @@
-import { deleteFile, fileCommits, fileSha, GitConflictError, GitServerError, isNetworkFailure, readTextFile, writeBinaryFile, writeTextFile, type GitConfig } from './gitStorage.ts'
+import { deleteFile, fileCommits, fileSha, GitConflictError, GitServerError, isNetworkFailure, isGitTimeout, gitRequestMs, readTextFile, writeBinaryFile, writeTextFile, type GitConfig, gitFetch } from './gitStorage.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to the shared Git files that used to be last-writer-wins — the
 // historical hours, the default views, the KPI tracker copy, the connection backups and the Monthly pack template — are
@@ -23,7 +23,7 @@ export function stampOf(message: string, date = ''): string | null {
   return Number.isFinite(parsed) ? saveStamp(new Date(parsed)) : null
 }
 // The time of the latest save of a file: its commit's [saved …] stamp, else the commit date; null when it has none.
-export async function latestStamp(target: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<string | null> {
+export async function latestStamp(target: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {
   const [last] = await fileCommits(target, token, 1, fetchImpl)
   return last ? stampOf(last.message, last.date) : null
 }
@@ -125,6 +125,8 @@ const sizeHint = (path: string, bytes: number) => {
 export function saveFailureText(failure: unknown, path: string, bytes = 0): string {
   const raw = failure instanceof Error ? failure.message : String(failure ?? '')
   if (failure instanceof GitServerError) return `GitHub had a problem saving ${path} (HTTP ${failure.status}). Your change is kept here — press Retry in a minute. If it keeps failing, ${sizeHint(path, bytes)}.${failure.detail ? ` (GitHub: ${failure.detail})` : ''}`
+  // GIT-46: a request given up after the time limit.
+  if (isGitTimeout(failure)) return `GitHub did not answer within ${Math.round(gitRequestMs / 60000)} minutes (network, VPN or proxy): ${path} is not saved. Your change is kept here — check the connection and press Retry.`
   if (isNetworkFailure(failure)) return `GitHub could not be reached (network, VPN or proxy): ${path} is not saved. Your change is kept here — check the connection and press Retry. (Browser: ${raw})`
   return raw
 }
@@ -154,7 +156,7 @@ export interface TextChange { text: string; base: string | null; at: string; mes
 // replaced (GIT-18): the version in Git this save replaced (or found already the same), so a listing that still shows it
 // is not taken for newer data saved by someone else.
 // GIT-27: a network or server failure (of the read or the write) starts again from the read once, after `pause` ms.
-export async function writeQueuedText(target: GitConfig, token: string, change: TextChange, fetchImpl: Fetch = fetch, tries = maxSaveTries, pause: () => number = transientPause): Promise<QueuedOutcome & { text: string; replaced: string | null }> {
+export async function writeQueuedText(target: GitConfig, token: string, change: TextChange, fetchImpl: Fetch = gitFetch, tries = maxSaveTries, pause: () => number = transientPause): Promise<QueuedOutcome & { text: string; replaced: string | null }> {
   let again = true
   for (let attempt = 1; attempt <= tries; attempt++) {
     let next = change.text
@@ -178,7 +180,7 @@ export async function writeQueuedText(target: GitConfig, token: string, change: 
 }
 
 // The binary template: replaced (or removed, bytes null) only when no newer save is in Git; never merged.
-export async function writeQueuedBinary(target: GitConfig, token: string, change: { bytes: Uint8Array | null; at: string; message: string }, fetchImpl: Fetch = fetch, tries = maxSaveTries): Promise<QueuedOutcome> {
+export async function writeQueuedBinary(target: GitConfig, token: string, change: { bytes: Uint8Array | null; at: string; message: string }, fetchImpl: Fetch = gitFetch, tries = maxSaveTries): Promise<QueuedOutcome> {
   for (let attempt = 1; attempt <= tries; attempt++) {
     const theirs = await latestStamp(target, token, fetchImpl)
     if (theirs && theirs > change.at) return { sha: null, commitUrl: '', merged: false, unchanged: false, keptNewer: true }

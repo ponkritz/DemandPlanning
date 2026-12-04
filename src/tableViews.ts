@@ -74,6 +74,10 @@ export function chooseTableView(own: TableView | undefined, everyone: TableView 
   return { view: {}, source: 'table' }
 }
 
+// UI-37: the grouping of a view — its own when it has one ([] "No grouping" included, so a deliberate none is kept),
+// else the table's built-in grouping (none unless the table gives one).
+export const tableGrouping = (view: TableView, builtIn: readonly string[] = []): string[] => [...(view.groupBy ?? builtIn)]
+
 // UI-22: a view on today's columns — a column that no longer exists is ignored (in the order, hidden list, widths and
 // sort); a column the view does not know comes at the end and is shown (DataTable's order puts it there).
 export function fitTableView(view: TableView, columnIds: string[]): TableView {

@@ -835,6 +835,8 @@ Open **Data Insights → Team Capacity** and choose the month in the top bar. Na
 
 **Months before the Historical hours cut-off.** When Historical hours are imported (Admin → Data & history → Historical hours), a month before the cut-off shows the imported hours instead of Azure DevOps, the same way the Team overview and Pulse Check do: Expected counts as planned work, Actual as actual work, imported leave as PTO and imported holidays (also the All, All-BLR, All-NL and All-US rows) as holidays. The Azure DevOps Time Writing Tasks of that month are left out, so nothing is counted twice; from the cut-off month on only Azure DevOps counts. People in the history are listed for those months — also someone who has left, with their region and role from People — and someone with imported Expected hours is not flagged as Planning not updated. The intro then ends "— from Historical hours, as every month before {cut-off}". Example: with the cut-off October 2026, choose August 2026 and one member: their Time Writing table lists "2026-08 | Alpha 1.0 (Historical hours)" with its Expected and Actual hours, without a link (it is not in Azure DevOps).
 
+**Charts on Team Capacity.** Under the table, **Insights** shows charts over the table's rows, with its filters. The Tool Owner (or a role allowed to build dashboards) adds one with **＋ Add chart…** — e.g. a bar chart of *Planned work (h)* by *Team member* — and **Arrange on the page** moves (drag ⠿) and sizes (the corner) them for everyone; **Done arranging** ends it. Each chart's **⋯** edits, moves or removes it.
+
 ### Backlog Health
 
 **Data & governance → Backlog Health** lists what needs attention in the backlog, for everyone:
@@ -1069,6 +1071,18 @@ The **⋯** next to the page's main action holds **Rename page…**, **Hide page
 
 ![The page menu of CoNQ](user-guide/images/page-menu.png)
 
+It also holds **＋ Add insights…** and **＋ Add tab…** (and **Tabs…** once the page has tabs), for the people who may change the page.
+
+### Add a tab to a page
+
+**⋯ → ＋ Add tab…**: type a **Tab name** (e.g. "Actions") and choose what the tab holds — a table of its own, a Table (Query) or an On-Demand Dashboard — then **Add tab**. The page now shows a row of tabs: the page itself first, then your tab. The tab is a page of its own, hidden from the menu and owned by the page's co-owners. **⋯ → Tabs…** renames, reorders (↑ ↓) and removes tabs; **Save to Git** keeps the change for everyone. Removing a tab does not delete its rows: its page stays in Git, hidden, and the Tool Owner can show it again in Admin → Pages & reports.
+
+If the page warns that some tabs are "no longer on" it, an older version of the app saved the page without its tabs: press **Put the tabs back**.
+
+### Add insights to a page
+
+**⋯ → ＋ Add insights…** asks first **which page the insights go to** (Add to page: the pages you may change, this one chosen). Press **Add insights…**, then build the block as on a dashboard — the chosen page's rows are the data source at first. A dashboard gets the block; a table page gets an **Insights** tab with it. The page opens on the new insights.
+
 ### Replace a value in a column
 
 When one person hands their work over to another — a QE leaves and their releases go to a colleague — **Replace…** changes the name in every row at once. It is in the page's **⋯** menu on a Table or Table + Insights page.
@@ -1299,7 +1313,7 @@ An **On-Demand Dashboard** is a read-only page of KPI tiles, charts and summary 
 - **Tabs and filters…** — the dashboard's tabs and its filter row.
 - **Copy to…** in a block's ⋯ copies it to this or another dashboard.
 
-Each change is saved to Git at once. Blocks over the Time Writing hours show only to people who may see Team overview.
+Each change is saved to Git at once. Blocks over the Time Writing hours show only to people who may see Team overview; a published HTML file holds them only as totals without names (see Publish interactive HTML).
 
 **Azure DevOps queries as data sources.** In **＋ Add block…** the Data source list also offers:
 
@@ -1337,6 +1351,14 @@ Every column of the query is a field: people by display name (never an email), *
 - **Schedule**: Off, Daily or Weekly at a time, saved for this page on your computer only, with your filters at that moment. It runs while the app is open; a missed run runs at the next start.
 - The file needs **JavaScript** turned on. It makes no request to the network and holds no token or Git address.
 - In a browser, Chrome and Edge remember the file; Firefox and Safari download it instead. Never from Sample.
+- **Time Writing hours** on a dashboard are published **only as totals by stream, Feature and month, without names**: a block by Stream, Feature or Month (Sum of Planned or Booked hours) is published with its totals; a block by **Team member, Region or Role** (or filtered by them, or an Average), or whose title names a person, is left out — and so is every hours block when you ticked a team member, region or role in the filter row. The pop-up and the file's header say what was left out and that the hours are totals without names.
+  - **Small groups are hidden**: a figure whose hours come from **fewer than 3 people** shows **"fewer than 3 people"** instead of the hours — the hours are not in the file — and so does every total that includes it (a row, column or grand total, a sub-total, a KPI tile, a share), so nobody can work it out by subtraction. Charts leave such a figure out (no bar or point, not 0); a pie names the slices it leaves out. Two spellings of one person (a name and the work e-mail) count once. Files published with the same fields hide the same figures; two files with different groupings (e.g. by Stream, and by Stream and Feature) can still be compared, so publish the finer one only when that is fine.
+  - **No sample hours**: while the synthetic sample is loaded, no block over the hours is published; the pop-up and the file say "Sample data is shown for the Time Writing hours: load your Azure DevOps data to publish them."
+  - **You decide** (OND-144): the rules above are the **defaults**. The pop-up's **Time Writing hours** box offers:
+    - **Totals only, without names** (default) or **By team member, with names**. The second is never pre-selected; the pop-up warns that anyone who receives the file can read each person's hours — also people who may not see Team overview — and the file shows the banner **Named team members' hours.** Every block over the hours is then published, names included. Choose it only when everyone who will get the file may see those hours.
+    - **Hide figures from fewer than 3 people** (ticked by default; not available with names). Unticked, small groups keep their hours and the file's header says so.
+    - **Publish the sample hours, marked as sample data** (only while the sample is loaded; unticked by default): the file shows the banner **Sample data.**
+    - Your choices are remembered **for this dashboard on this computer**. **Save schedule** keeps them with the schedule; a schedule saved without them uses the safe defaults. The file's header states the choices used in one line, e.g. "Time Writing hours: totals only, without names; figures from fewer than 3 people hidden; sample hours refused."
 
 ## Admin
 

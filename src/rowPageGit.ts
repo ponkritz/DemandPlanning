@@ -1,4 +1,4 @@
-import { GitConflictError, deleteFileAt, listEntries, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
+import { GitConflictError, deleteFileAt, listEntries, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { stampMessage } from './gitSaveQueue.ts'
 import { commitFiles, readBlobs, readTree, type CommitFile } from './gitTrees.ts'
 import { stemFilePath } from './pageFiles.ts'
@@ -21,7 +21,7 @@ export const refOf = (page: PageRef) => typeof page === 'string' ? { id: page, s
 // batches (gitTrees.readBlobs). cache: row texts by blob sha, kept for the next read, so a page read again fetches only
 // the rows that changed. null when the folder holds no page.json.
 export interface RowPageRead { page: OnDemandPage; headSha: string; headText: string; rowsSha: string | null; rows: Record<string, { sha: string; text: string }>; calls: number }
-export async function loadRowPage(config: GitConfig, token: string, pageRef: PageRef, cache: Map<string, string>, fetchImpl: Fetch = fetch, ref = config.branch): Promise<RowPageRead | null> {
+export async function loadRowPage(config: GitConfig, token: string, pageRef: PageRef, cache: Map<string, string>, fetchImpl: Fetch = gitFetch, ref = config.branch): Promise<RowPageRead | null> {
   let calls = 1
   const { id, stem } = refOf(pageRef)
   const entries = await listEntries(at(config, pageFolder(stem), ref), token, fetchImpl)
@@ -48,7 +48,7 @@ export async function loadRowPage(config: GitConfig, token: string, pageRef: Pag
 // counter.json holds the next free number; it is taken with a version-checked update, so two people adding a row at the
 // same moment never get the same number: the second update is refused (the file changed), read again and retried.
 // atLeast: the highest number on the page here + 1 (a counter behind the rows never gives a number twice).
-export async function takeRowNumber(config: GitConfig, token: string, page: Pick<OnDemandPage, 'id' | 'name'>, atLeast: number, fetchImpl: Fetch = fetch, tries = 6, stem = page.id): Promise<number> {
+export async function takeRowNumber(config: GitConfig, token: string, page: Pick<OnDemandPage, 'id' | 'name'>, atLeast: number, fetchImpl: Fetch = gitFetch, tries = 6, stem = page.id): Promise<number> {
   const target = at(config, counterPath(stem))
   for (let attempt = 1; attempt <= tries; attempt++) {
     const read = await readTextFile(target, token, fetchImpl)
@@ -60,7 +60,7 @@ export async function takeRowNumber(config: GitConfig, token: string, page: Pick
 }
 // A new row's file, created (never replacing one): when a file with its key exists (the same 4 random characters on
 // the same day, a key clash), the row gets a new key and is created again.
-export async function createRowFile(config: GitConfig, token: string, page: OnDemandPage, row: OnDemandRow, message: (row: OnDemandRow) => string, stamp: string, fetchImpl: Fetch = fetch, random: () => number = Math.random, stem = page.id): Promise<{ row: OnDemandRow; sha: string; commitUrl: string; text: string }> {
+export async function createRowFile(config: GitConfig, token: string, page: OnDemandPage, row: OnDemandRow, message: (row: OnDemandRow) => string, stamp: string, fetchImpl: Fetch = gitFetch, random: () => number = Math.random, stem = page.id): Promise<{ row: OnDemandRow; sha: string; commitUrl: string; text: string }> {
   let current = row
   const taken = new Set(page.rows.flatMap((entry) => entry.key ? [entry.key] : []))
   for (let attempt = 1; attempt <= 5; attempt++) {
@@ -77,7 +77,7 @@ export async function createRowFile(config: GitConfig, token: string, page: OnDe
 // OND-32: a page's single file converted into row files, as one commit: the page is read from the file at the commit
 // the conversion is made on (so nothing saved meanwhile is lost) and written as page.json, a file per row, counter.json,
 // and the marker in place of the file.
-export async function convertPage(config: GitConfig, token: string, ref: PageRef, message: (page: OnDemandPage) => string, fetchImpl: Fetch = fetch): Promise<{ page: OnDemandPage; commit: string; commitUrl: string }> {
+export async function convertPage(config: GitConfig, token: string, ref: PageRef, message: (page: OnDemandPage) => string, fetchImpl: Fetch = gitFetch): Promise<{ page: OnDemandPage; commit: string; commitUrl: string }> {
   let converted: OnDemandPage | null = null
   const { id, stem } = refOf(ref)
   const result = await commitFiles(at(config, ''), token, async (commit) => {
@@ -98,7 +98,7 @@ const rebase = (config: GitConfig, files: Record<string, CommitFile>) => Object.
 // next readable IDs from counter.json at that commit, which is moved on in the same commit; when someone added a row
 // meanwhile (their counter update moved the branch), the commit is made again from theirs (commitFiles), so no key or
 // ID is given twice.
-export async function commitPageChange(config: GitConfig, token: string, ref: PageRef, change: (page: OnDemandPage) => OnDemandPage, message: string, cache: Map<string, string>, fetchImpl: Fetch = fetch, random: () => number = Math.random) {
+export async function commitPageChange(config: GitConfig, token: string, ref: PageRef, change: (page: OnDemandPage) => OnDemandPage, message: string, cache: Map<string, string>, fetchImpl: Fetch = gitFetch, random: () => number = Math.random) {
   const { stem: id } = refOf(ref)
   return commitFiles(at(config, ''), token, async (commit) => {
     const read = await loadRowPage(config, token, ref, cache, fetchImpl, commit)
@@ -124,7 +124,7 @@ export async function commitPageChange(config: GitConfig, token: string, ref: Pa
   }, fetchImpl)
 }
 // OND-10: removing a row-file page removes every file of its folder and the marker, as one commit.
-export async function removeRowPage(config: GitConfig, token: string, ref: PageRef, message: string, fetchImpl: Fetch = fetch) {
+export async function removeRowPage(config: GitConfig, token: string, ref: PageRef, message: string, fetchImpl: Fetch = gitFetch) {
   const { id, stem } = refOf(ref)
   return commitFiles(at(config, ''), token, async (commit) => {
     const entries = await listEntries(at(config, pageFolder(stem), commit), token, fetchImpl)
@@ -141,7 +141,7 @@ export async function removeRowPage(config: GitConfig, token: string, ref: PageR
 // lockConfig: the data repository with the branch the locks are kept on (`locks`, or the data branch in the fallback).
 export interface HeldLock { lock: RowLock; sha: string }
 // The locks of a page: its lock folder listed (one call); a lock file not read before (by version) is read once.
-export async function readLocks(lockConfig: GitConfig, token: string, pageId: string, cache: Map<string, RowLock | null>, fetchImpl: Fetch = fetch): Promise<Record<string, HeldLock>> {
+export async function readLocks(lockConfig: GitConfig, token: string, pageId: string, cache: Map<string, RowLock | null>, fetchImpl: Fetch = gitFetch): Promise<Record<string, HeldLock>> {
   const entries = (await listEntries(at(lockConfig, lockFolderOf(pageId)), token, fetchImpl)).filter((entry) => entry.type === 'file' && keyOfRowFile(entry.name))
   const out: Record<string, HeldLock> = {}
   for (const entry of entries) {
@@ -154,7 +154,7 @@ export async function readLocks(lockConfig: GitConfig, token: string, pageId: st
 // Edit: the row's lock taken — created when there is none (GitHub refuses to create a file that exists), else taken
 // over when it is the person's own or expired (an update of the version read: two takeovers cannot both win). ok false:
 // someone else holds it (the lock read back, to say who and since when).
-export async function takeLock(lockConfig: GitConfig, token: string, pageId: string, key: string, who: { by: string; name: string; session: string }, now: number, timeoutMs: number, fetchImpl: Fetch = fetch): Promise<{ ok: true; lock: RowLock; sha: string } | { ok: false; lock: RowLock | null }> {
+export async function takeLock(lockConfig: GitConfig, token: string, pageId: string, key: string, who: { by: string; name: string; session: string }, now: number, timeoutMs: number, fetchImpl: Fetch = gitFetch): Promise<{ ok: true; lock: RowLock; sha: string } | { ok: false; lock: RowLock | null }> {
   const target = at(lockConfig, lockPath(pageId, key))
   const lock = newLock(who, now, timeoutMs)
   const message = `Lock ${key} of ${pageId} (${who.by})`
@@ -172,7 +172,7 @@ export async function takeLock(lockConfig: GitConfig, token: string, pageId: str
 }
 // The heartbeat: the lock renewed (an update of the version this window wrote). ok false: the lock is gone or someone
 // else's now (released by an owner, or taken over after it expired) — the edit must stop.
-export async function keepLock(lockConfig: GitConfig, token: string, pageId: string, key: string, held: HeldLock, now: number, timeoutMs: number, fetchImpl: Fetch = fetch): Promise<{ ok: true; lock: RowLock; sha: string } | { ok: false; lock: RowLock | null }> {
+export async function keepLock(lockConfig: GitConfig, token: string, pageId: string, key: string, held: HeldLock, now: number, timeoutMs: number, fetchImpl: Fetch = gitFetch): Promise<{ ok: true; lock: RowLock; sha: string } | { ok: false; lock: RowLock | null }> {
   const target = at(lockConfig, lockPath(pageId, key))
   const lock = renewLock(held.lock, now, timeoutMs)
   try { const written = await writeTextFile(target, token, serializeLock(lock), held.sha, `Keep the lock of ${key} of ${pageId} (${lock.by})`, fetchImpl); return { ok: true, lock, sha: written.sha } }
@@ -183,4 +183,4 @@ export async function keepLock(lockConfig: GitConfig, token: string, pageId: str
 }
 // Save, Cancel, close or timeout: the lock released (the version this window wrote; best effort — the expiry covers a crash).
 // An owner's Release lock: the version they saw.
-export const dropLock = (lockConfig: GitConfig, token: string, pageId: string, key: string, sha: string, message: string, fetchImpl: Fetch = fetch, keepalive = false) => deleteFileAt(at(lockConfig, lockPath(pageId, key)), token, sha, message, fetchImpl, keepalive)
+export const dropLock = (lockConfig: GitConfig, token: string, pageId: string, key: string, sha: string, message: string, fetchImpl: Fetch = gitFetch, keepalive = false) => deleteFileAt(at(lockConfig, lockPath(pageId, key)), token, sha, message, fetchImpl, keepalive)

@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties, type KeyboardEvent, type ReactNode
 import { arcPath, barPath, columnPath, epicSlots, niceTicks, otherColor, useElementWidth } from '../chartUtils'
 import { useDataLabels } from '../useDataLabels'
 import { useHeightFactor } from '../useChartSize'
-import { additive, displayText, rowId, type ColorPins as Pins, type Insight, type OnDemandPage, type OnDemandRow } from '../onDemand'
+import { additive, displayText, hiddenFigure, isHiddenFigure, rowId, type ColorPins as Pins, type Insight, type OnDemandPage, type OnDemandRow } from '../onDemand'
 import { chartData, countLines, currencyText, dateGroupLabels, drillRows, formatShown, formatValue, grainOf, insightProblems, isGrouped, isNestedPivot, ownValueName, measureText, noneKey, otherKey, valueText, type Bucket, type ChartData, type InsightData } from '../onDemandInsights'
 import { darkText, labelOn, pinColor } from '../chartColors'
 import { AxisTitles, WrappedLabel } from './chartLabels'
@@ -36,8 +36,14 @@ const colors = (buckets: Bucket[], pins?: ColorPins) => {
 // CHT-41: a label drawn on a bar or slice of a "#rrggbb" colour takes the readable text colour (no halo on dark text);
 // on a palette colour the chart's label style applies as before.
 const onFill = (color: string | undefined) => { const fill = color ? labelOn(color) : ''; return fill ? { fill, stroke: fill === darkText ? 'none' : undefined } : undefined }
+// OND-143: a withheld figure (NaN) is drawn as missing — no bar, point or slice — and its text is hiddenFigure.
+const gone = (value: number | null | undefined) => value == null || isHiddenFigure(value)
+const num = (value: number | null | undefined) => gone(value) ? 0 : value!
+const pct = (value: number) => isHiddenFigure(value) ? hiddenFigure : value.toFixed(1)
+// A stack's total as text: withheld when one of its parts is.
+const endOf = (row: (number | null)[], drawn: number) => row.some(isHiddenFigure) ? NaN : drawn
 const tick = (value: number) => Math.abs(value) >= 10000 ? `${Number((value / 1000).toFixed(1))}K` : formatValue(value)
-const tickOf = (unit: '' | '%') => (value: number) => unit === '%' ? `${formatValue(value)}%` : tick(value)
+const tickOf = (unit: '' | '%') => (value: number) => unit === '%' && !isHiddenFigure(value) ? `${formatValue(value)}%` : tick(value)
 // Ticks over [min, max] with zero on the axis.
 function scale(min: number, max: number, count: number) {
   if (min >= 0) return niceTicks(max > 0 ? max : 1, count)
@@ -113,11 +119,12 @@ export function PivotTable({ page, insight, data, share = false }: { page: OnDem
   const measure = unit || insight.options?.cumulative || ownValueName(insight) ? valueText(page, insight, data.currency) : measureText(page, insight, data.currency)
   const show = (value: number | null | undefined) => formatShown(value, unit)
   const sum = data.values.reduce((all, row) => all + (row[0] ?? 0), 0)
+  const shareOf = (value: number | null) => isHiddenFigure(sum) ? hiddenFigure : sum ? ((num(value) / sum) * 100).toFixed(1) : '—'
   const pareto = insight.type === 'pareto' && data.shares && data.cumulative
   const grain = insight.type === 'line' || page.columns.find((column) => column.id === insight.category)?.type === 'date' ? grainOf(insight) : 'month'
   return <div className="azure-table od-pivot"><table className="matrix viz-table">
     <thead><tr><th>{name(page, insight.category)}{insight.type === 'line' ? ` (${dateGroupLabels[grain].unit})` : ''}</th>{split ? data.series.map((ser) => <th key={ser.key} className="num">{ser.label}</th>) : null}<th className="num">{split ? 'Total' : measure}</th>{share && <th className="num">Share (%)</th>}{pareto && <><th className="num">Share (%)</th><th className="num">Cumulative (%)</th></>}</tr></thead>
-    <tbody>{data.categories.map((cat, row) => <tr key={cat.key}><td>{cat.label}</td>{split ? data.values[row].map((value, col) => <td key={data.series[col].key} className="num">{show(value)}</td>) : null}<td className="num">{show(data.categoryTotals[row])}</td>{share && <td className="num">{sum ? (((data.values[row][0] ?? 0) / sum) * 100).toFixed(1) : '—'}</td>}{pareto && <><td className="num">{data.shares![row].toFixed(1)}</td><td className="num">{data.cumulative![row].toFixed(1)}</td></>}</tr>)}
+    <tbody>{data.categories.map((cat, row) => <tr key={cat.key}><td>{cat.label}</td>{split ? data.values[row].map((value, col) => <td key={data.series[col].key} className="num">{show(value)}</td>) : null}<td className="num">{show(data.categoryTotals[row])}</td>{share && <td className="num">{shareOf(data.values[row][0])}</td>}{pareto && <><td className="num">{pct(data.shares![row])}</td><td className="num">{pct(data.cumulative![row])}</td></>}</tr>)}
       <tr className="matrix-total"><td>Total</td>{split ? data.seriesTotals.map((value, col) => <td key={data.series[col].key} className="num">{show(value)}</td>) : null}<td className="num">{show(data.total)}</td>{share && <td className="num">100</td>}{pareto && <><td className="num">100</td><td className="num" /></>}</tr></tbody>
   </table>{data.rows.multi && insight.measure !== 'average' && <p className="muted od-pivot-note">A row with several values of a Multi-select counts in each of them; the totals take each row once.</p>}</div>
 }
@@ -146,7 +153,7 @@ function labelMaker({ page, insight, data, raw, el }: ChartProps, short: (value:
 // The numbers of the data table and the totals: as the chart shows them, or in the owner's number format (CHT-28).
 function valueFormat(el: ResolvedElements, data: ChartData) {
   if (el.decimals == null && !el.code) return (value: number | null | undefined) => formatShown(value, data.unit)
-  return (value: number | null | undefined) => value == null ? '—' : data.unit === '%' ? labelPercent(value, el.decimals, 1) : labelNumber(value, { decimals: el.decimals, code: el.code, currency: data.currency, short: formatValue })
+  return (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : data.unit === '%' ? labelPercent(value, el.decimals, 1) : labelNumber(value, { decimals: el.decimals, code: el.code, currency: data.currency, short: formatValue })
 }
 const seriesNames = (page: OnDemandPage, insight: Insight, data: ChartData) => insight.second ? data.series.map((ser) => ser.label) : [valueText(page, insight, data.currency)]
 function TrendLegend({ trends, names, palette }: { trends: { col: number }[]; names: string[]; palette: string[] }) {
@@ -174,8 +181,9 @@ function BarChart(props: ChartProps) {
   const show = (value: number | null | undefined) => formatShown(value, data.unit)
   const ticked = tickOf(data.unit)
   const target = insight.options?.target
-  const stacks = data.values.map((row) => { let pos = 0, neg = 0; return row.map((value) => { const v = value ?? 0; const start = grouped ? 0 : v >= 0 ? pos : neg; if (!grouped) { if (v >= 0) pos += v; else neg += v } return { start, end: start + v, value: v, empty: value == null } }) })
+  const stacks = data.values.map((row) => { let pos = 0, neg = 0; return row.map((value) => { const v = num(value); const start = grouped ? 0 : v >= 0 ? pos : neg; if (!grouped) { if (v >= 0) pos += v; else neg += v } return { start, end: start + v, value: v, empty: gone(value) } }) })
   const ends = stacks.map((row) => row.reduce((all, part) => all + part.value, 0))
+  const endText = (index: number) => endOf(data.values[index], ends[index])
   // CHT-33: the trendlines' ends are on the value axis too.
   const trends = el.trendline ? trendLines(data.values, data.series.length) : []
   const reach = trends.flatMap((line) => [line.from, line.to])
@@ -193,7 +201,7 @@ function BarChart(props: ChartProps) {
   // CHT-28: the owner's data labels (position, contents, number format); the plain labels are drawn as before.
   const custom = labels[0] && !el.plain
   const label = labelMaker(props, ticked)
-  const texts = custom || grouped ? data.values.map((row, index) => row.map((value, col) => custom ? label(index, col, value ?? 0) : ticked(value ?? 0))) : []
+  const texts = custom || grouped ? data.values.map((row, index) => row.map((value, col) => isHiddenFigure(value) ? hiddenFigure : custom ? label(index, col, num(value)) : ticked(num(value)))) : []
   const outside = (custom || (grouped && labels[0])) && !stacked && el.position === 'outsideEnd'
   // CHT-27, CHT-28: an axis or its title left out gives its room to the plot; Outside End labels take what they need.
   const pad = { top: target ? 20 : 6, right: outside ? Math.min(Math.round(width * 0.4), Math.max(64, ...texts.flat().map((text) => textWidth(text) + 12))) : 64, bottom: el.axisX ? el.titleX ? 44 : 30 : el.titleX ? 26 : 10, left: el.axisY ? Math.min(narrow ? 110 : 180, Math.round(width * 0.34)) : el.titleY ? 28 : 10 }
@@ -219,7 +227,7 @@ function BarChart(props: ChartProps) {
   const names = seriesNames(page, insight, data)
   const legend = <>{split ? <Legend series={data.series} palette={palette} /> : <LegendBar color={palette[0]} label={valueText(page, insight, data.currency)} />}<TargetLegend insight={insight} unit={data.unit} /><TrendLegend trends={trends} names={names} palette={palette} /></>
   const rows = data.categories.length
-  const named = (index: number) => grouped ? `${data.categories[index].label} (${data.series.map((ser, col) => `${ser.label} ${show(data.values[index][col])}`).join(', ')})` : `${data.categories[index].label} ${show(ends[index])}`
+  const named = (index: number) => grouped ? `${data.categories[index].label} (${data.series.map((ser, col) => `${ser.label} ${show(data.values[index][col])}`).join(', ')})` : `${data.categories[index].label} ${show(endText(index))}`
   return <ChartFrame legend={legend} legendAt={el.legend} table={table} setTable={setTable} labels={labels}><LegendAround at={el.legend} legend={legend}><div ref={wrap}>
     {table ? <PivotTable page={page} insight={insight} data={data} /> : <div className="viz-plot">
       <svg className={`viz-fixed${onDrill ? ' viz-drill' : ''}`} width={width} height={height} style={{ width, height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${id}-title`} aria-describedby={onDrill ? `${id}-desc` : undefined} tabIndex={0} onKeyDown={keyDown} onPointerLeave={() => setHover(null)}>
@@ -230,7 +238,7 @@ function BarChart(props: ChartProps) {
         {el.grid.minorH && Array.from({ length: rows }, (_, index) => <line key={`minor-h-${index}`} className="viz-grid viz-grid-minor" x1={pad.left} x2={pad.left + plotWidth} y1={pad.top + (index + 0.5) * rowHeight} y2={pad.top + (index + 0.5) * rowHeight} />)}
         {ticks.map((value) => <g key={value}>{el.grid.majorV && <line className="viz-grid" x1={x(value)} x2={x(value)} y1={pad.top} y2={height - pad.bottom} />}{el.axisX && <text className="viz-tick" x={x(value)} y={height - pad.bottom + 16} textAnchor="middle">{ticked(value)}</text>}</g>)}
         {data.categories.map((cat, index) => {
-          const single = custom && !split ? along(texts[index][0], x(0), x(data.values[index][0] ?? 0), (data.values[index][0] ?? 0) >= 0 ? width - x(data.values[index][0] ?? 0) : x(data.values[index][0] ?? 0) - pad.left) : null
+          const single = custom && !split && !gone(data.values[index][0]) ? along(texts[index][0], x(0), x(num(data.values[index][0])), num(data.values[index][0]) >= 0 ? width - x(num(data.values[index][0])) : x(num(data.values[index][0])) - pad.left) : null
           return <g key={cat.key} onPointerEnter={() => setHover(index)} onClick={onDrill ? () => onDrill(index, null) : undefined}>
             <rect className={index === hover ? 'viz-row-active' : 'viz-row-hit'} x={0} y={pad.top + index * rowHeight} width={width} height={rowHeight} rx={4} />
             {el.axisY && <WrappedLabel className="viz-row-label" text={cat.label} x={pad.left - 8} y={grouped ? rowMid(index) : rowY(index) + barHeight / 2} anchor="end" middle chars={chars} lines={rowHeight >= 28 ? 2 : 1} lineHeight={12} />}
@@ -257,7 +265,7 @@ function BarChart(props: ChartProps) {
               </g>
             })}
             {/* The value at the bar's end, as before — replaced by the owner's data label on a single bar (CHT-28); grouped bars label each bar. */}
-            {!grouped && !(custom && !stacked) && <text className="viz-end-label" x={x(Math.max(0, ends[index] > 0 ? stacks[index].reduce((all, part) => Math.max(all, part.end), 0) : 0)) + 6} y={rowY(index) + barHeight / 2} dominantBaseline="middle">{el.plain ? show(stacked ? ends[index] : data.values[index][0]) : valueFormat(el, data)(stacked ? ends[index] : data.values[index][0])}</text>}
+            {!grouped && !(custom && !stacked && !gone(data.values[index][0])) && <text className="viz-end-label" x={x(Math.max(0, ends[index] > 0 ? stacks[index].reduce((all, part) => Math.max(all, part.end), 0) : 0)) + 6} y={rowY(index) + barHeight / 2} dominantBaseline="middle">{el.plain ? show(stacked ? endText(index) : data.values[index][0]) : valueFormat(el, data)(stacked ? endText(index) : data.values[index][0])}</text>}
             {single && <text className={el.position === 'outsideEnd' ? 'viz-end-label' : 'viz-slice-label'} x={single.at} y={rowY(index) + barHeight / 2} textAnchor="middle" dominantBaseline="middle">{single.text}</text>}
           </g>
         })}
@@ -266,7 +274,7 @@ function BarChart(props: ChartProps) {
         {target && <g className="viz-target-group"><line className="viz-reference viz-target" x1={x(target.value)} x2={x(target.value)} y1={pad.top - 4} y2={height - pad.bottom} /><text className="viz-reference-label" x={x(target.value)} y={pad.top - 8} textAnchor={x(target.value) > width - 90 ? 'end' : 'middle'}>{target.label || 'Target'} {show(target.value)}</text></g>}
         <AxisTitles x={insight.options?.xTitle || valueText(page, insight, data.currency)} y={insight.options?.yTitle || name(page, insight.category)} left={pad.left} right={pad.left + plotWidth} bottom={height - 4} height={pad.top * 2 + data.categories.length * rowHeight} showX={el.titleX} showY={el.titleY} />
       </svg>
-      {hover != null && <Tooltip left={x(Math.max(0, grouped ? Math.max(0, ...data.values[hover].map((value) => value ?? 0)) : ends[hover]))} top={rowY(hover) + rowHeight} width={width}><strong>{data.categories[hover].label}</strong>
+      {hover != null && <Tooltip left={x(Math.max(0, grouped ? Math.max(0, ...data.values[hover].map(num)) : ends[hover]))} top={rowY(hover) + rowHeight} width={width}><strong>{data.categories[hover].label}</strong>
         {split ? data.series.map((ser, at) => <TooltipRow key={ser.key} color={palette[at]} value={show(data.values[hover][at])} label={ser.label} />) : <TooltipRow color={palette[0]} value={show(data.values[hover][0])} label={valueText(page, insight, data.currency)} />}
         {split && (stacked || additive(insight.measure)) && <small>Total (each row once): {show(data.categoryTotals[hover])}</small>}</Tooltip>}
     </div>}
@@ -291,15 +299,16 @@ function ColumnChart(props: ChartProps) {
   const show = (value: number | null | undefined) => formatShown(value, data.unit)
   const ticked = tickOf(data.unit)
   const target = insight.options?.target
-  const stacks = data.values.map((row) => { let pos = 0, neg = 0; return row.map((value) => { const v = value ?? 0; const start = grouped ? 0 : v >= 0 ? pos : neg; if (!grouped) { if (v >= 0) pos += v; else neg += v } return { start, end: start + v, value: v, empty: value == null } }) })
+  const stacks = data.values.map((row) => { let pos = 0, neg = 0; return row.map((value) => { const v = num(value); const start = grouped ? 0 : v >= 0 ? pos : neg; if (!grouped) { if (v >= 0) pos += v; else neg += v } return { start, end: start + v, value: v, empty: gone(value) } }) })
   const ends = stacks.map((row) => row.reduce((all, part) => all + part.value, 0))
+  const endText = (index: number) => endOf(data.values[index], ends[index])
   const trends = el.trendline && !pareto ? trendLines(data.values, data.series.length) : []
   const reach = trends.flatMap((line) => [line.from, line.to])
   const min = Math.min(0, target ? target.value : 0, ...stacks.flat().map((part) => Math.min(part.start, part.end)), ...reach), max = Math.max(0, target ? target.value : 0, ...stacks.flat().map((part) => Math.max(part.start, part.end)), ...reach)
   const count = data.categories.length
   const custom = labels[0] && !el.plain
   const label = labelMaker(props, ticked)
-  const texts = custom ? data.values.map((row, index) => row.map((value, col) => label(index, col, value ?? 0))) : []
+  const texts = custom ? data.values.map((row, index) => row.map((value, col) => isHiddenFigure(value) ? hiddenFigure : label(index, col, num(value)))) : []
   // Outside End labels take up to two lines of their column's width: the plot starts lower to keep them in the chart.
   const roughBand = Math.max(1, width - 82) / Math.max(1, count)
   const twoLines = custom && !split && el.position === 'outsideEnd' && texts.some((row) => (fitText(row[0], roughBand - 4, 1) == null))
@@ -337,12 +346,12 @@ function ColumnChart(props: ChartProps) {
     <TargetLegend insight={insight} unit={data.unit} />
     <TrendLegend trends={trends} names={names} palette={palette} />
   </>
-  const linePath = pareto ? pareto.map((share, index) => `${index ? 'L' : 'M'}${cx(index).toFixed(1)},${yShare(share).toFixed(1)}`).join('') : ''
+  const linePath = pareto ? pareto.map((share, index) => isHiddenFigure(share) ? '' : `${index && !isHiddenFigure(pareto[index - 1]) ? 'L' : 'M'}${cx(index).toFixed(1)},${yShare(share).toFixed(1)}`).join('') : ''
   const total = (value: number) => el.decimals == null && !el.code ? ticked(value) : valueFormat(el, data)(value)
   return <ChartFrame legend={legend} legendAt={el.legend} table={table} setTable={setTable} labels={labels}><LegendAround at={el.legend} legend={legend}><div ref={wrap}>
     {table ? <PivotTable page={page} insight={insight} data={data} /> : <div className="viz-plot">
       <svg className={`viz-fixed${onDrill ? ' viz-drill' : ''}`} width={width} height={height} style={{ width, height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${id}-title`} aria-describedby={onDrill ? `${id}-desc` : undefined} tabIndex={0} onKeyDown={keyDown} onPointerLeave={() => setHover(null)}>
-        <title id={`${id}-title`}>{`${insight.title}: ${data.categories.map((cat, index) => grouped ? `${cat.label} (${data.series.map((ser, col) => `${ser.label} ${show(data.values[index][col])}`).join(', ')})` : `${cat.label} ${show(ends[index])}${pareto ? ` (cumulative ${pareto[index].toFixed(0)}%)` : ''}`).join(', ')}`}</title>
+        <title id={`${id}-title`}>{`${insight.title}: ${data.categories.map((cat, index) => grouped ? `${cat.label} (${data.series.map((ser, col) => `${ser.label} ${show(data.values[index][col])}`).join(', ')})` : `${cat.label} ${show(endText(index))}${pareto ? ` (cumulative ${isHiddenFigure(pareto[index]) ? hiddenFigure : `${pareto[index].toFixed(0)}%`})` : ''}`).join(', ')}`}</title>
         {onDrill && <desc id={`${id}-desc`}>{drillHint}</desc>}
         {el.grid.minorH && minorTicks(ticks).map((value) => <line key={`minor-${value}`} className="viz-grid viz-grid-minor" x1={pad.left} x2={pad.left + plotWidth} y1={y(value)} y2={y(value)} />)}
         {el.grid.majorV && Array.from({ length: count + 1 }, (_, index) => <line key={`major-v-${index}`} className="viz-grid" x1={pad.left + band * index} x2={pad.left + band * index} y1={pad.top} y2={pad.top + plotHeight} />)}
@@ -350,8 +359,8 @@ function ColumnChart(props: ChartProps) {
         {ticks.map((value) => <g key={value}>{el.grid.majorH && <line className="viz-grid" x1={pad.left} x2={pad.left + plotWidth} y1={y(value)} y2={y(value)} />}{el.axisY && <text className="viz-tick" x={pad.left - 8} y={y(value)} textAnchor="end" dominantBaseline="middle">{ticked(value)}</text>}</g>)}
         {pareto && el.axisY && [0, 20, 40, 60, 80, 100].map((share) => <text key={share} className="viz-tick" x={pad.left + plotWidth + 6} y={yShare(share)} dominantBaseline="middle">{share}%</text>)}
         {data.categories.map((cat, index) => {
-          const value = data.values[index][0] ?? 0
-          const single = custom && !split ? along(texts[index][0], y(0), y(value), value >= 0 ? y(value) - 2 : pad.top + plotHeight - y(value), el.position === 'outsideEnd') : null
+          const value = num(data.values[index][0])
+          const single = custom && !split && !gone(data.values[index][0]) ? along(texts[index][0], y(0), y(value), value >= 0 ? y(value) - 2 : pad.top + plotHeight - y(value), el.position === 'outsideEnd') : null
           return <g key={cat.key} onPointerEnter={() => setHover(index)} onClick={onDrill ? () => onDrill(index, null) : undefined}>
             <rect className={index === hover ? 'viz-row-active' : 'viz-row-hit'} x={pad.left + band * index} y={pad.top} width={band} height={plotHeight} rx={4} />
             {grouped ? stacks[index].map((part, at) => {
@@ -379,7 +388,7 @@ function ColumnChart(props: ChartProps) {
                 {segment && <g style={onFill(palette[at])}><ChartLabel className="viz-slice-label" lines={segment.lines} x={cx(index)} y={segment.at} /></g>}
               </g>
             })}
-            {labels[0] && !grouped && (el.plain || stacked) && band >= 26 && <text className="viz-data-label" x={cx(index)} y={y(Math.max(0, ...stacks[index].map((part) => part.end))) - 6} textAnchor="middle">{el.plain ? ticked(stacked ? ends[index] : data.values[index][0] ?? 0) : total(ends[index])}</text>}
+            {labels[0] && !grouped && (el.plain || stacked) && band >= 26 && <text className="viz-data-label" x={cx(index)} y={y(Math.max(0, ...stacks[index].map((part) => part.end))) - 6} textAnchor="middle">{el.plain ? ticked(stacked ? endText(index) : data.values[index][0] ?? 0) : total(endText(index))}</text>}
             {single && <ChartLabel className={el.position === 'outsideEnd' ? 'viz-data-label' : 'viz-slice-label'} lines={single.lines} x={cx(index)} y={single.at} />}
             {el.axisX && index % step === 0 && <WrappedLabel text={cat.label} x={cx(index)} y={height - pad.bottom + 16} chars={chars} />}
           </g>
@@ -388,7 +397,7 @@ function ColumnChart(props: ChartProps) {
         {pareto && <g className="viz-pareto">
           <line className="viz-reference viz-target" x1={pad.left} x2={pad.left + plotWidth} y1={yShare(80)} y2={yShare(80)} />
           <path d={linePath} fill="none" stroke="var(--viz-series-2)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          {pareto.map((share, index) => <circle key={index} className="viz-marker" cx={cx(index)} cy={yShare(share)} r={index === hover ? 5 : 3.5} fill="var(--viz-series-2)" />)}
+          {pareto.map((share, index) => !isHiddenFigure(share) && <circle key={index} className="viz-marker" cx={cx(index)} cy={yShare(share)} r={index === hover ? 5 : 3.5} fill="var(--viz-series-2)" />)}
         </g>}
         {trends.map((line) => <line key={`trend-${line.col}`} className="viz-trendline" x1={cx(0) + (grouped ? slots.offsets[line.col] : 0)} x2={cx(count - 1) + (grouped ? slots.offsets[line.col] : 0)} y1={y(line.from)} y2={y(line.to)} stroke={palette[line.col]}><title>{trendName(names[line.col] ?? '')}</title></line>)}
         {target && <g className="viz-target-group"><line className="viz-reference viz-target" x1={pad.left} x2={pad.left + plotWidth} y1={y(target.value)} y2={y(target.value)} /><text className="viz-reference-label" x={pad.left + plotWidth - 4} y={y(target.value) - 5} textAnchor="end">{target.label || 'Target'} {show(target.value)}</text></g>}
@@ -397,7 +406,7 @@ function ColumnChart(props: ChartProps) {
       {hover != null && <Tooltip left={cx(hover)} width={width}><strong>{data.categories[hover].label}</strong>
         {split ? data.series.map((ser, at) => <TooltipRow key={ser.key} color={palette[at]} value={show(data.values[hover][at])} label={ser.label} />) : <TooltipRow color={palette[0]} value={show(data.values[hover][0])} label={valueText(page, insight, data.currency)} />}
         {split && (stacked || additive(insight.measure)) && <small>Total (each row once): {show(data.categoryTotals[hover])}</small>}
-        {pareto && data.shares && <small>Share {data.shares[hover].toFixed(1)}% · cumulative {pareto[hover].toFixed(1)}%</small>}</Tooltip>}
+        {pareto && data.shares && <small>Share {pct(data.shares[hover])}{isHiddenFigure(data.shares[hover]) ? '' : '%'} · cumulative {pct(pareto[hover])}{isHiddenFigure(pareto[hover]) ? '' : '%'}</small>}</Tooltip>}
     </div>}
     {!table && el.dataTable && <DataTableOf {...props} palette={palette} />}
   </div></LegendAround></ChartFrame>
@@ -417,12 +426,12 @@ function LineChart(props: ChartProps) {
   const ticked = tickOf(data.unit)
   const target = insight.options?.target
   const trends = el.trendline ? trendLines(data.values, data.series.length) : []
-  const all = [...data.values.flat().filter((value): value is number => value != null), ...trends.flatMap((line) => [line.from, line.to])]
+  const all = [...data.values.flat().filter((value): value is number => !gone(value)), ...trends.flatMap((line) => [line.from, line.to])]
   const min = Math.min(0, target ? target.value : 0, ...all), max = Math.max(0, target ? target.value : 0, ...all)
   const count = data.categories.length
   const custom = labels[0] && !el.plain
   const label = labelMaker(props, ticked)
-  const texts = custom ? data.values.map((row, index) => row.map((value, col) => value == null ? '' : label(index, col, value))) : []
+  const texts = custom ? data.values.map((row, index) => row.map((value, col) => gone(value) ? '' : label(index, col, value!))) : []
   // Left / Right labels of the first and last points need room beside the plot.
   const widest = custom ? Math.max(0, ...texts.flat().map((text) => textWidth(text))) : 0
   const side = Math.max(0, widest + 10 - (Math.max(1, width - 82) / Math.max(1, count)) / 2)
@@ -434,9 +443,9 @@ function LineChart(props: ChartProps) {
   const x = (index: number) => pad.left + band * (index + 0.5)
   const y = (value: number) => pad.top + plotHeight - (value - low) / (high - low || 1) * plotHeight
   const step = Math.max(1, Math.ceil(46 / band))
-  const path = (col: number) => { let d = '', open = false; data.values.forEach((row, index) => { const value = row[col]; if (value == null) { open = false; return } d += `${open ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`; open = true }); return d }
+  const path = (col: number) => { let d = '', open = false; data.values.forEach((row, index) => { const value = row[col]; if (value == null || gone(value)) { open = false; return } d += `${open ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`; open = true }); return d }
   // CHT-28, CHT-29: the owner's labels beside each point — those that would leave the chart or overlap another left out.
-  const placed = custom ? keepApart(data.series.flatMap((_ser, col) => data.values.map((row, index) => row[col] == null ? null : { ...lineLabelAt(el.position, x(index), y(row[col]!), textWidth(texts[index][col]), 12), key: `${col}-${index}`, text: texts[index][col] })).filter((box): box is NonNullable<typeof box> => box != null && inside(box, width, height))) : []
+  const placed = custom ? keepApart(data.series.flatMap((_ser, col) => data.values.map((row, index) => gone(row[col]) ? null : { ...lineLabelAt(el.position, x(index), y(row[col]!), textWidth(texts[index][col]), 12), key: `${col}-${index}`, text: texts[index][col] })).filter((box): box is NonNullable<typeof box> => box != null && inside(box, width, height))) : []
   const names = seriesNames(page, insight, data)
   const legend = <>{split ? data.series.map((ser, index) => <LegendLine key={ser.key} color={palette[index]} label={ser.label} />) : <LegendLine color={palette[0]} label={valueText(page, insight, data.currency)} />}<TargetLegend insight={insight} unit={data.unit} /><TrendLegend trends={trends} names={names} palette={palette} /></>
   const pick = (clientX: number, rect: DOMRect) => Math.min(count - 1, Math.max(0, Math.floor((clientX - rect.left - pad.left) / band)))
@@ -456,8 +465,8 @@ function LineChart(props: ChartProps) {
         {hover != null && <rect className="viz-selected-band" x={x(hover) - band / 2} y={pad.top} width={band} height={plotHeight} rx={4} />}
         {data.series.map((ser, col) => <g key={ser.key}>
           <path d={path(col)} fill="none" stroke={palette[col]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          {data.values.map((row, index) => row[col] != null && <circle key={index} className="viz-marker" cx={x(index)} cy={y(row[col]!)} r={index === hover ? 5 : count > 24 ? 2.5 : 4} fill={palette[col]} />)}
-          {labels[0] && el.plain && count <= 24 && data.values.map((row, index) => row[col] != null && <text key={index} className="viz-data-label" x={x(index)} y={y(row[col]!) - 9} textAnchor="middle">{ticked(row[col]!)}</text>)}
+          {data.values.map((row, index) => !gone(row[col]) && <circle key={index} className="viz-marker" cx={x(index)} cy={y(row[col]!)} r={index === hover ? 5 : count > 24 ? 2.5 : 4} fill={palette[col]} />)}
+          {labels[0] && el.plain && count <= 24 && data.values.map((row, index) => !gone(row[col]) && <text key={index} className="viz-data-label" x={x(index)} y={y(row[col]!) - 9} textAnchor="middle">{ticked(row[col]!)}</text>)}
         </g>)}
         {placed.length > 0 && <g className="viz-data-labels">{placed.map((box) => <text key={box.key} className="viz-data-label" x={box.x + box.width / 2} y={box.y + box.height / 2} textAnchor="middle" dominantBaseline="middle">{box.text}</text>)}</g>}
         {trends.map((line) => <line key={`trend-${line.col}`} className="viz-trendline" x1={x(0)} x2={x(count - 1)} y1={y(line.from)} y2={y(line.to)} stroke={palette[line.col]}><title>{trendName(names[line.col] ?? '')}</title></line>)}
@@ -482,12 +491,14 @@ function PieChart(props: ChartProps) {
   const labels = useDataLabels(`ondemand-${insight.id}`, el.labels)
   const id = useId()
   const palette = colors(data.categories, pins)
-  const slices = data.categories.map((cat, index) => ({ ...cat, index, value: Math.max(0, data.values[index][0] ?? 0), color: palette[index] })).filter((slice) => slice.value > 0)
+  const slices = data.categories.map((cat, index) => ({ ...cat, index, value: Math.max(0, num(data.values[index][0])), color: palette[index] })).filter((slice) => slice.value > 0)
   const total = slices.reduce((all, slice) => all + slice.value, 0)
   const scale = useHeightFactor(), size = Math.round(196 * scale), center = size / 2, outer = Math.round(92 * scale), inner = Math.round(60 * scale)
   const arcs = slices.map((slice, index) => { const before = slices.slice(0, index).reduce((all, entry) => all + entry.value, 0); const start = -Math.PI / 2 + before / total * Math.PI * 2; return { ...slice, start, end: start + slice.value / total * Math.PI * 2, share: slice.value / total * 100 } })
   const active = hover == null ? undefined : arcs[hover]
-  const negative = data.values.some((row) => (row[0] ?? 0) < 0)
+  const negative = data.values.some((row) => num(row[0]) < 0)
+  // OND-143: withheld slices are left out; the centre's Total is withheld then, and a line names them.
+  const withheld = data.categories.filter((_, index) => isHiddenFigure(data.values[index][0])).map((cat) => cat.label)
   const custom = labels[0] && !el.plain
   const label = labelMaker(props, formatValue)
   const texts = custom ? arcs.map((arc) => { const text = label(arc.index, 0, arc.value, arc.share); return fitText(text, 150, 2) ?? fitText(text, 150, 3) ?? [text] }) : []
@@ -509,11 +520,12 @@ function PieChart(props: ChartProps) {
           {spot.leader && <polyline className="viz-leader" fill="none" points={`${cx + spot.leader[0]},${cy + spot.leader[1]} ${cx + spot.leader[2]},${cy + spot.leader[3]} ${cx + spot.leader[4]},${cy + spot.leader[5]}`} />}
           <g style={spot.outside ? undefined : onFill(arcs[index].color)}><ChartLabel className={spot.outside ? 'viz-data-label' : 'viz-slice-label'} lines={texts[index]} x={cx + spot.x} y={cy + spot.y} anchor={spot.anchor} /></g>
         </g>)}</g>}
-        <text className="viz-donut-value" x={cx} y={cy - 2} textAnchor="middle">{formatValue(active ? active.value : total)}</text>
+        <text className="viz-donut-value" x={cx} y={cy - 2} textAnchor="middle">{formatValue(active ? active.value : withheld.length ? NaN : total)}</text>
         <text className="viz-donut-label" x={cx} y={cy + 16} textAnchor="middle">{active ? `${active.label.slice(0, 18)} · ${active.share.toFixed(0)}%` : 'Total'}</text>
       </svg>
       {(at === 'right' || at === 'bottom') && list}
       {negative && <p className="muted">Categories below zero are left out of the pie; the Table view lists them.</p>}
+      {withheld.length > 0 && <p className="muted">Left out of the pie ({hiddenFigure}): {withheld.join(', ')}. The shares are of the slices shown.</p>}
     </div>}
   </ChartFrame>
 }

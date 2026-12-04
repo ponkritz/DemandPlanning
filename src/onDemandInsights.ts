@@ -1,4 +1,4 @@
-import { additive, blankNarrative, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
+import { additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
 
 // OND-11…OND-17 Insights of an On-Demand page: what each chart or summary table is made of, the checks of its column
 // references, and the aggregation of the page's rows into categories × series. Kept free of React so that every rule
@@ -267,7 +267,8 @@ export function prepare(page: OnDemandPage, insight: Insight, currencyWanted?: s
     if (insight.measure === 'distinct') d = value ? valuesOf(row.cells[value.id]).map((entry) => entry.trim()).filter(Boolean) : []
     else if (insight.measure !== 'count') {
       if (money) { const amount = moneyOf(row.cells[value.id], value.currency); x = amount?.amount ?? null; if (amount && amount.currency !== currency) { otherCurrency++; return [] } }
-      else x = value ? numberOf(row.cells[value.id]) : null
+      // OND-143: a withheld figure of a published file counts as NaN, so every total that includes it is withheld too.
+      else x = value ? row.cells[value.id] === hiddenFigure ? NaN : numberOf(row.cells[value.id]) : null
     }
     if (x == null) { noNumber++; return [] }
     let cats = bucketsOf(category, row.cells[category.id], grain)
@@ -374,11 +375,12 @@ export function chartData(page: OnDemandPage, insight: Insight, currency = ''): 
   const out: ChartData = { ...data, unit: '' }
   const options = insight.options ?? {}
   if (insight.type === 'pareto') {
-    const bars = data.values.map((row) => Math.max(0, row[0] ?? 0))
+    const bars = data.values.map((row) => isHiddenFigure(row[0]) ? NaN : Math.max(0, row[0] ?? 0))
     const sum = bars.reduce((all, value) => all + value, 0)
     let running = 0
-    out.shares = bars.map((value) => sum ? value / sum * 100 : 0)
-    out.cumulative = bars.map((value) => { running += value; return sum ? running / sum * 100 : 0 })
+    // OND-143: with a withheld bar the sum is unknown, so every share is withheld (NaN) too.
+    out.shares = bars.map((value) => Number.isNaN(sum) ? NaN : sum ? value / sum * 100 : 0)
+    out.cumulative = bars.map((value) => { running += value; return Number.isNaN(sum) ? NaN : sum ? running / sum * 100 : 0 })
     return out
   }
   if (!additive(insight.measure)) return out
@@ -390,11 +392,12 @@ export function chartData(page: OnDemandPage, insight: Insight, currency = ''): 
   }
   if (options.percent && (insight.type === 'bar' || insight.type === 'line' || insight.type === 'table')) {
     const total = data.total ?? 0
-    const share = (value: number | null) => value == null ? null : total ? value / total * 100 : 0
+    // OND-143: a share of a withheld total is withheld (NaN) too.
+    const share = (value: number | null) => value == null ? null : isHiddenFigure(total) ? NaN : total ? value / total * 100 : 0
     out.values = out.values.map((row) => row.map(share))
     out.categoryTotals = out.categoryTotals.map(share)
     out.seriesTotals = out.seriesTotals.map(share)
-    out.total = total ? 100 : 0
+    out.total = isHiddenFigure(total) ? NaN : total ? 100 : 0
     out.unit = '%'
   }
   return out
@@ -413,9 +416,9 @@ export function drillRows(page: OnDemandPage, insight: Insight, data: InsightDat
 }
 
 // ---- words (OND-11, OND-14) ----
-export const formatValue = (value: number | null | undefined) => value == null ? '—' : Number(value.toFixed(2)).toLocaleString('en')
+export const formatValue = (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : Number(value.toFixed(2)).toLocaleString('en')
 // CHT-06: a value as the chart shows it — a share in % with one decimal, else as formatValue.
-export const formatShown = (value: number | null | undefined, unit: '' | '%' = '') => unit === '%' ? value == null ? '—' : `${Number(value.toFixed(1)).toLocaleString('en')}%` : formatValue(value)
+export const formatShown = (value: number | null | undefined, unit: '' | '%' = '') => unit === '%' ? value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : `${Number(value.toFixed(1)).toLocaleString('en')}%` : formatValue(value)
 const measureName: Record<InsightMeasure, string> = { count: 'Count of rows', sum: 'Sum', average: 'Average', min: 'Minimum', max: 'Maximum', distinct: 'Distinct count' }
 // currency: the currency shown (OND-24), named after the column: "Sum of Cost (EUR)".
 export function measureText(page: OnDemandPage, insight: Insight, currency = '') {

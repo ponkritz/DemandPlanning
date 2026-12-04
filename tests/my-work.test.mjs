@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf, absenceRowLabel } from '../src/myWork.ts'
+import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf, absenceRowLabel, absenceLast } from '../src/myWork.ts'
 import { guardAzureWrites, ensureMonthTask, updateAzureWorkItem, workItemUpdatePatch, addChildWorkItem, requestAzure, createUserStory } from '../src/azureDevOps.ts'
 // CON-101: the write guard starts closed (as before the app loads the roles); these tests check the requests, so allow them.
 guardAzureWrites(() => true)
@@ -827,4 +827,99 @@ test('TC-ATM-27: a Feature under the absence Epic opens to its training stories 
   // A Task placed straight under the Feature is judged by its own title or tags.
   const loose = [...absenceWorld, item(590, 'Task', 'Book training room', { parentId: 500, ...ana }), item(591, 'Task', 'October 2026 | Ana Costa | PTO', { parentId: 500, ...ana })]
   assert.deepEqual(featureChildren(loose, feature, isAbsenceTraining).map((row) => row.item.id), [530, 540, 550, 560, 570, 590])
+})
+
+// ACT-31 (KB-242): a regional holiday Feature under the absence Epic whose story and month Task are assigned to a person.
+const holidayWorld = () => {
+  const pat = { assignedTo: 'Pat Doe', assignedToEmail: 'pat@example.com' }, sam = { assignedTo: 'Sam Roe', assignedToEmail: 'sam@example.com' }
+  const M = 'December 2026'
+  return { pat, sam, M, items: [
+    item(100, 'Epic', 'Quality stream'), item(200, 'Feature', 'Core platform', { parentId: 100, ...pat }), item(201, 'User Story', 'Core platform - Time Writing', { parentId: 200, ...pat }), item(202, 'Task', `${M} | Core platform`, { parentId: 201, ...pat, originalEstimate: 80 }),
+    item(210, 'Feature', 'Sam work', { parentId: 100, ...sam }), item(211, 'User Story', 'Sam work - Time Writing', { parentId: 210, ...sam }), item(212, 'Task', `${M} | Sam work`, { parentId: 211, ...sam, originalEstimate: 80 }),
+    item(37778, 'Epic', 'Team Holidays & Trainings'), item(37783, 'Feature', 'Pat Doe - Absence', { parentId: 37778, ...pat }),
+    item(37790, 'Feature', 'Sam Roe - Absence', { parentId: 37778, ...sam }),
+    item(37802, 'Feature', 'Company Holiday - Americas', { parentId: 37778 }),
+    item(39904, 'User Story', 'Company Holiday - Americas - Time Writing', { parentId: 37802, ...pat }),
+    item(39908, 'Task', `${M} | Company Holiday - Americas`, { parentId: 39904, ...pat, originalEstimate: 40, completedWork: 40 }),
+  ] }
+}
+const holidaySettings = { sharedTime: [{ id: 37802, kind: 'holiday', scope: 'US' }] }
+
+test('TC-ACT-26: a holiday Feature assigned to a person is not their leave Feature — its four leave rows go, their own Feature keeps its four (ACT-31)', async () => {
+  const { leaveTaskCandidates } = await import('../src/myWork.ts')
+  const { items: world, M } = holidayWorld(), pat = { email: 'pat@example.com', name: 'Pat Doe' }
+  const before = leaveTaskCandidates(world, pat, M, 37778)
+  assert.ok(before.some((row) => row.feature.id === 37802), 'without the mapping the holiday Feature (no holiday in its name) looks like a leave Feature')
+  const rows = leaveTaskCandidates(world, pat, M, 37778, holidaySettings)
+  assert.deepEqual(rows.map((row) => [row.feature.id, row.kind, row.status]), [[37783, 'PTO', 'needs-story'], [37783, 'Training', 'needs-story'], [37783, 'Sick Leave', 'needs-story'], [37783, 'Unplanned Leave', 'needs-story']])
+  // A Feature named "Public Holidays - <Region>" under the Epic is a holiday without a mapping (CAP-04).
+  const named = world.map((entry) => entry.id === 37802 ? { ...entry, title: 'Public Holidays - US' } : entry)
+  assert.deepEqual([...new Set(leaveTaskCandidates(named, pat, M, 37778).map((row) => row.feature.id))], [37783])
+  // A common activity mapped onto a Feature under the Epic is not personal leave either.
+  assert.deepEqual([...new Set(leaveTaskCandidates(world, pat, M, 37778, { sharedTime: [{ id: 37802, kind: 'activity', scope: 'everyone' }] }).map((row) => row.feature.id))], [37783])
+})
+
+test('TC-ACT-26: a Feature mapped as holidays outside the absence Epic is never a missing month Task; a common activity still is (ACT-31)', () => {
+  const { items: world, M, pat: who } = holidayWorld(), pat = { email: 'pat@example.com', name: 'Pat Doe' }
+  const moved = [...world, item(500, 'Feature', 'Site closure days', { parentId: 100, ...who }), item(510, 'Feature', 'PI Planning', { parentId: 100, ...who })]
+  assert.deepEqual(monthTaskCandidates(moved, pat, M, 37778).map((row) => row.feature.id).sort(), [200, 500, 510], 'without the mapping both are work')
+  const rows = monthTaskCandidates(moved, pat, M, 37778, { sharedTime: [{ id: 500, kind: 'holiday', scope: 'everyone' }, { id: 510, kind: 'activity', scope: 'everyone' }] })
+  assert.deepEqual(rows.map((row) => row.feature.id).sort(), [200, 510])
+})
+
+test('TC-ACT-26: the holiday Task assigned to a person is counted once — the region\'s holiday, never also their leave (ACT-31, CAP-11)', async () => {
+  const { capacityModel, defaultCapacitySettings } = await import('../src/capacity.ts')
+  const { items: world, M, pat: who } = holidayWorld()
+  const settings = { ...defaultCapacitySettings, ...holidaySettings, profiles: { 'Pat Doe': { region: 'US' }, 'Sam Roe': { region: 'US' } } }
+  const model = capacityModel(world, '2026-12', settings)
+  const person = (name) => model.people.find((entry) => entry.name === name)
+  for (const name of ['Pat Doe', 'Sam Roe']) {
+    assert.equal(person(name).funded, 184)
+    assert.equal(person(name).absence, 40, `${name}: 40 h off, once`)
+    assert.deepEqual(person(name).absenceByKind, { 'PTO': 0, 'Sick Leave': 0, 'Unplanned Leave': 0, 'Public holiday': 40, 'Other absence': 0 })
+  }
+  assert.deepEqual(model.sharedTime.map((entry) => [entry.id, entry.scope, entry.hours]), [[37802, 'US', 40]])
+  // Before the fix Pat was offered "#37802 PTO": leave booked there was spread over everyone in US as a holiday. Under
+  // their own Feature it is theirs alone.
+  const own = capacityModel([...world, item(39960, 'User Story', 'Pat Doe | PTO | Time Writing', { parentId: 37783, ...who }), item(39961, 'Task', `${M} | Pat Doe | PTO | Time Writing`, { parentId: 39960, ...who, originalEstimate: 16 })], '2026-12', settings)
+  assert.deepEqual(own.people.map((entry) => [entry.name, entry.absence, entry.absenceByKind.PTO]), [['Pat Doe', 56, 16], ['Sam Roe', 40, 0]])
+})
+
+test('TC-ACT-27: Add a new activity — User Story and Task list the absence Epic and the person\'s own Feature under it; never the holiday Feature or someone else\'s; Time Writing task and Feature do not (ACT-32)', async () => {
+  const { addActivityChoices, leaveTaskCandidates } = await import('../src/myWork.ts')
+  const { items: world, M, pat: who } = holidayWorld(), pat = { email: 'pat@example.com', name: 'Pat Doe' }
+  for (const kind of ['story', 'work']) {
+    const { epics, features } = addActivityChoices(world, pat, kind, 37778, holidaySettings)
+    assert.deepEqual(epics.map((epic) => epic.id), [100, 37778], `${kind}: the Active Epics and the absence Epic`)
+    assert.deepEqual(features.map((feature) => feature.id), [200, 37783], `${kind}: Pat's own Features — not the holiday Feature, not Sam's absence Feature`)
+    assert.deepEqual(addActivityChoices(world, pat, kind, 37778, holidaySettings, 37778).features.map((feature) => feature.id), [37783], `${kind}: the absence Epic chosen`)
+  }
+  for (const kind of ['task', 'feature']) {
+    const { epics, features } = addActivityChoices(world, pat, kind, 37778, holidaySettings)
+    assert.deepEqual(epics.map((epic) => epic.id), [100], `${kind}: the absence Epic keeps its own Leave and training list`)
+    assert.deepEqual(features.map((feature) => feature.id), [200])
+  }
+  // A finished absence Epic is not offered.
+  assert.deepEqual(addActivityChoices(world.map((entry) => entry.id === 37778 ? { ...entry, state: 'Closed' } : entry), pat, 'story', 37778, holidaySettings).epics.map((epic) => epic.id), [100])
+  // A User Story added there is then a row of Leave and training by its title: training, a leave type, or plain Leave.
+  const story = (id, title) => item(id, 'User Story', title, { parentId: 37783, ...who })
+  const rows = leaveTaskCandidates([...world, story(40001, 'GMP refresher training'), story(40002, 'Vacation week'), story(40003, 'Conference visit')], pat, M, 37778, holidaySettings)
+  assert.deepEqual(rows.filter((row) => row.story).map((row) => [row.story.id, row.kind ?? 'Leave', row.status]), [[40003, 'Leave', 'needs-task'], [40001, 'Training', 'needs-task'], [40002, 'PTO', 'needs-task']], 'no type word: plain Leave (decided from the existing rules)')
+  const { capacityModel, defaultCapacitySettings } = await import('../src/capacity.ts')
+  const booked = capacityModel([...world, story(40003, 'Conference visit'), item(40004, 'Task', `${M} | Conference visit`, { parentId: 40003, ...who, originalEstimate: 8 })], '2026-12', { ...defaultCapacitySettings, ...holidaySettings })
+  assert.equal(booked.people.find((entry) => entry.name === 'Pat Doe').absenceByKind['Other absence'], 8, 'its month Task counts as Other absence')
+})
+
+test('TC-ACT-28: the export of Your activities lists the work and training rows first, then the leave and holiday rows, each part in its sorted order (ACT-33)', async () => {
+  const { inLeaveBlock } = await import('../src/myWork.ts')
+  const rows = [{ key: 'pto', abs: true }, { key: 'b', abs: false }, { key: 'holiday', abs: true }, { key: 'a', abs: false }]
+  assert.deepEqual(absenceLast(rows, (row) => row.abs).map((row) => row.key), ['b', 'a', 'pto', 'holiday'])
+  // Only leave and public holiday rows (kind 'leave') are in the block; training stays with the work rows.
+  assert.equal(inLeaveBlock({ kind: 'leave' }), true)
+  assert.equal(inLeaveBlock({ kind: 'training' }), false)
+  assert.equal(inLeaveBlock({ kind: 'work' }), false)
+  const sorted = [{ key: 'gmp', kind: 'training' }, { key: 'pto', kind: 'leave' }, { key: 'core', kind: 'work' }, { key: 'holiday', kind: 'leave' }, { key: 'course', kind: 'training' }]
+  assert.deepEqual(absenceLast(sorted, inLeaveBlock).map((row) => row.key), ['gmp', 'core', 'course', 'pto', 'holiday'])
+  assert.deepEqual(absenceLast([], () => true), [])
+  assert.deepEqual(absenceLast(rows, () => false), rows)
 })

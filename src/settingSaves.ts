@@ -1,4 +1,4 @@
-import { defaultTeamCapacityDeductions, normalizeCapacitySettings, type CapacitySettings } from './capacity.ts'
+import { actualsNotUpdatedBelowOf, planningNotCompletedBelowOf, defaultTeamCapacityDeductions, normalizeCapacitySettings, type CapacitySettings } from './capacity.ts'
 import { defaultInsightThresholds, normalizeInsightThresholds, thresholdFields, validThreshold, type InsightThresholds, type ThresholdKey } from './insightThresholds.ts'
 import { defaultProfile } from './calculationProfiles.ts'
 import { actualsLockDate, planLockDate } from './planningLock.ts'
@@ -9,12 +9,14 @@ import { settingsCatalogue, type CapacityPart, type SettingId } from './pageSett
 // every other shared setting as it is (KB-41) — holidays and activities, locks, profiles, roles, thresholds, the other
 // four parts — with one Changes entry naming the setting. Pure: the Admin page and the pop-ups use the same functions.
 
-export interface PartField { name: string; label: string; min: number; step: number; whole?: boolean; hint?: string }
+// keep: a field a caller may leave out (undefined), which then keeps its saved value (CAP-82, added to a part later).
+export interface PartField { name: string; label: string; min: number; max?: number; step: number; whole?: boolean; hint?: string; keep?: boolean }
 export const capacityParts: CapacityPart[] = ['absenceEpic', 'hoursPerDay', 'bands', 'npra', 'deductions']
 export const capacityPartFields: Record<CapacityPart, { intro?: string; fields: PartField[] }> = {
   absenceEpic: { fields: [{ name: 'absenceEpicId', label: 'Team Holidays and Training Epic ID', min: 1, step: 1, whole: true, hint: 'Leave under this Epic counts as absence (Feature and Task titles decide PTO, Sick Leave or Unplanned Leave); a Task, Story or Feature titled with "Training" counts as NPRA instead.' }] },
   hoursPerDay: { fields: [{ name: 'hoursPerDay', label: 'Funded hours per day', min: 0.25, step: 0.25, hint: 'A person’s full capacity is the working days they are employed in the month × these hours.' }] },
-  bands: { intro: 'A person or team above the first is Overloaded, below the second Has capacity, between them Balanced.', fields: [{ name: 'overloadedAt', label: 'Overloaded above (%)', min: 1, step: 1 }, { name: 'availableBelow', label: 'Has capacity below (%)', min: 0, step: 1 }] },
+  // CAP-82: Actuals not updated below (% of plan); CAP-84: Planning not completed below (% of available), next to the bands (Team Capacity's Status and Actual work tile).
+  bands: { intro: 'A person or team above the first is Overloaded, below the second Has capacity, between them Balanced.', fields: [{ name: 'overloadedAt', label: 'Overloaded above (%)', min: 1, step: 1 }, { name: 'availableBelow', label: 'Has capacity below (%)', min: 0, step: 1 }, { name: 'planningNotCompletedBelow', label: 'Planning not completed below (% of available)', min: 1, max: 100, step: 1, whole: true, keep: true, hint: 'Team Capacity: a member with planned work below this share of their available hours (but above 0 h) has the Plan status Planning not completed.' }, { name: 'actualsNotUpdatedBelow', label: 'Actuals not updated below (% of plan)', min: 1, max: 100, step: 1, whole: true, keep: true, hint: 'Team Capacity: a member (and the team on the Actual work tile) whose actual work is below this share of the planned work is Actuals not updated — checked against the whole month plan from the last 7 days of the month until the actuals closure (Month locks), never before or after. 1 to 100, default 50.' }] },
   npra: { fields: [{ name: 'npraHoursPerMonth', label: 'NPRA maximum per person per month (h)', min: 0, step: 0.5, hint: 'Non-project related activities (internal meetings, trainings): Tasks tagged “NPRA”. Only the NPRA hours booked come off the available hours; they are tracked against this maximum and hours over it are flagged. 0 tracks without a maximum.' }] },
   deductions: {
     intro: 'Per person per month. Taken off the capacity — on every page, Team Capacity included — when the default calculation profile takes them off (the built-in v3, Calculation profiles), pro-rated by the working days a person is employed in the month.',
@@ -27,7 +29,7 @@ export function capacityPartValues(part: CapacityPart, settings: CapacitySetting
   if (part === 'deductions') return { capacityTravel: deductions.travel, capacityBreaks: deductions.breaks, capacityMeetings: deductions.meetings }
   if (part === 'absenceEpic') return { absenceEpicId: settings.absenceEpicId }
   if (part === 'hoursPerDay') return { hoursPerDay: settings.hoursPerDay }
-  if (part === 'bands') return { overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow }
+  if (part === 'bands') return { overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow, planningNotCompletedBelow: planningNotCompletedBelowOf(settings), actualsNotUpdatedBelow: actualsNotUpdatedBelowOf(settings) }
   return { npraHoursPerMonth: settings.npraHoursPerMonth }
 }
 const numberOf = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
@@ -35,8 +37,9 @@ const numberOf = (value: unknown) => typeof value === 'number' ? value : typeof 
 // (normalizeCapacitySettings would otherwise replace a wrong value by the built-in default without a word.)
 export function capacityPartProblem(part: CapacityPart, input: Record<string, unknown>): string {
   for (const field of capacityPartFields[part].fields) {
+    if (field.keep && input[field.name] === undefined) continue
     const number = numberOf(input[field.name])
-    if (!Number.isFinite(number) || number < field.min || number > 1000000 || (field.whole && !Number.isInteger(number))) return `${field.label}: enter a ${field.whole ? 'whole ' : ''}number of ${field.min} or more.`
+    if (!Number.isFinite(number) || number < field.min || number > (field.max ?? 1000000) || (field.whole && !Number.isInteger(number))) return `${field.label}: enter a ${field.whole ? 'whole ' : ''}number ${field.max != null ? `from ${field.min} to ${field.max}` : `of ${field.min} or more`}.`
   }
   if (part === 'bands' && numberOf(input.availableBelow) >= numberOf(input.overloadedAt)) return 'Has capacity below must be lower than Overloaded above.'
   return ''
@@ -56,7 +59,7 @@ export function applyCapacityPart(current: unknown, part: CapacityPart, input: R
   }
   if (part === 'absenceEpic') { const settings = normalizeCapacitySettings({ ...saved, absenceEpicId: value('absenceEpicId') }); return { settings, detail: `Team Holidays and Training Epic: #${String(settings.absenceEpicId)}` } }
   if (part === 'hoursPerDay') { const settings = normalizeCapacitySettings({ ...saved, hoursPerDay: value('hoursPerDay') }); return { settings, detail: `Funded hours per day: ${String(settings.hoursPerDay)}h` } }
-  if (part === 'bands') { const settings = normalizeCapacitySettings({ ...saved, overloadedAt: value('overloadedAt'), availableBelow: value('availableBelow') }); return { settings, detail: `Utilization bands: overloaded above ${String(settings.overloadedAt)}%, has capacity below ${String(settings.availableBelow)}%` } }
+  if (part === 'bands') { const settings = normalizeCapacitySettings({ ...saved, overloadedAt: value('overloadedAt'), availableBelow: value('availableBelow'), ...(input.planningNotCompletedBelow != null ? { planningNotCompletedBelow: value('planningNotCompletedBelow') } : {}), ...(input.actualsNotUpdatedBelow != null ? { actualsNotUpdatedBelow: value('actualsNotUpdatedBelow') } : {}) }); return { settings, detail: `Utilization bands: overloaded above ${String(settings.overloadedAt)}%, has capacity below ${String(settings.availableBelow)}%; planning not completed below ${String(planningNotCompletedBelowOf(settings))}% of available; actuals not updated below ${String(actualsNotUpdatedBelowOf(settings))}% of plan` } }
   const settings = normalizeCapacitySettings({ ...saved, npraHoursPerMonth: value('npraHoursPerMonth') })
   return { settings, detail: `NPRA maximum: ${String(settings.npraHoursPerMonth)}h per person per month` }
 }
@@ -92,7 +95,7 @@ export function settingValueText(id: SettingId, context: { settings: CapacitySet
     case 'deductions': return `Travel ${trim(deductions.travel)} h · Breaks ${trim(deductions.breaks)} h · Meetings ${trim(deductions.meetings)} h`
     case 'hoursPerDay': return `${trim(settings.hoursPerDay)} h`
     case 'absenceEpic': return `#${settings.absenceEpicId}`
-    case 'bands': return `Overloaded above ${trim(settings.overloadedAt)}% · has capacity below ${trim(settings.availableBelow)}%`
+    case 'bands': return `Overloaded above ${trim(settings.overloadedAt)}% · has capacity below ${trim(settings.availableBelow)}% · planning not completed below ${planningNotCompletedBelowOf(settings)}% of available · actuals not updated below ${actualsNotUpdatedBelowOf(settings)}% of plan`
     case 'npra': return settings.npraHoursPerMonth > 0 ? `${trim(settings.npraHoursPerMonth)} h per person per month` : 'No maximum'
     case 'profiles': return `Default: ${defaultProfile(settings).name}`
     case 'bucketRules': return settings.bucketRules ? 'Own words and tags' : 'Built-in words and tags'

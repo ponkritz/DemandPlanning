@@ -2,6 +2,7 @@ import { finishedStates } from './workStates.ts'
 import { utcToday } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingItem, isTimeWritingStory, isTrainingWork, planMonthStory, timeWritingMonth, timeWritingStoryIds } from './azureInsights.ts'
+import { defaultCapacitySettings, sharedTimeOf, type CapacitySettings } from './capacity.ts'
 
 // "Me" is matched by Azure email (Assigned To unique name) when known, otherwise by display name.
 export interface Me { email?: string; name?: string }
@@ -135,16 +136,34 @@ export function mentions(description: string | undefined, me: Me) {
   for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) if (!/[\p{L}\p{N}]/u.test(text[at + wanted.length] ?? '')) return true
   return false
 }
+// ACT-31 (KB-242): the shared-time rule (CAP-10, CAP-11) of an item or of anything above it — a holiday or common
+// activity Feature or Epic (mapped, or a "Public Holidays - <Region>" Feature under the absence Epic), the item itself
+// included. Such an item belongs to everyone in its scope, never to the person it is assigned to.
+export type SharedTimeSettings = Partial<Pick<CapacitySettings, 'sharedTime' | 'absenceEpicId'>>
+// ACT-33: work rows first, then the absence rows, each part keeping the order it had (the sort) — the export of
+// Your activities follows the section split of the screen.
+// ACT-33 (product owner, 3 Dec 2026): the "Leave and holidays" block of Time Writing holds the leave and public holiday
+// rows only (kind 'leave'; a public holiday row is a leave-kind row); work and training rows stay above the divider.
+export const inLeaveBlock = (row: { kind: 'work' | 'leave' | 'training' }) => row.kind === 'leave'
+export const absenceLast = <T>(rows: T[], isAbsence: (row: T) => boolean): T[] => [...rows.filter((row) => !isAbsence(row)), ...rows.filter(isAbsence)]
+
+export function sharedTimeAbove(item: AzureWorkItem, chain: AzureWorkItem[], settings: SharedTimeSettings = {}) {
+  return sharedTimeOf(item, [item, ...chain], { ...defaultCapacitySettings, absenceEpicId: settings.absenceEpicId ?? -1, sharedTime: settings.sharedTime })
+}
 // Leave (ATM-24): my PTO / Sick Leave / Unplanned Leave Features under the Team Holidays and Training Epic — assigned
 // to me or holding a User Story of mine, not finished, not training — offered apart in Bulk actions, never counted as a
 // missing month Task (leave is not every month). Same story and Task rules as work.
-export function leaveTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: string, absenceEpicId?: number): MonthTaskCandidate[] {
+// ACT-31 (KB-242): a holiday or common-activity Feature under the Epic (shared time, sharedTimeAbove) is never a person's
+// leave Feature, even when it or its story is assigned to them: its Tasks count for everyone in scope (CAP-11), so leave
+// booked there would be taken off everyone's capacity as a holiday.
+export function leaveTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: string, absenceEpicId?: number, settings: SharedTimeSettings = {}): MonthTaskCandidate[] {
   if (absenceEpicId == null) return []
   const chainOf = ancestry(items)
   const underEpic = (item: AzureWorkItem) => chainOf(item).some((entry) => entry.workItemType === 'Epic' && entry.id === absenceEpicId)
+  const shared = (item: AzureWorkItem) => Boolean(sharedTimeAbove(item, chainOf(item), { ...settings, absenceEpicId }))
   const featureIds = new Set<number>()
   for (const item of items) {
-    if (!isMine(item, me) || item.state.trim().toLowerCase() === 'removed' || !underEpic(item) || timeWritingMonth(item.title)) continue
+    if (!isMine(item, me) || item.state.trim().toLowerCase() === 'removed' || !underEpic(item) || timeWritingMonth(item.title) || shared(item)) continue
     const feature = item.workItemType === 'Feature' ? item : item.workItemType === 'User Story' ? chainOf(item).find((entry) => entry.workItemType === 'Feature') : undefined
     if (feature && isPending(feature)) featureIds.add(feature.id)
   }
@@ -177,10 +196,13 @@ export function leaveTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: 
   for (const row of monthRows(items, me, monthLabel, legacy, new Map())) rows.push({ ...row, leave: true })
   return rows
 }
-export function monthTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: string, absenceEpicId?: number): MonthTaskCandidate[] {
+// ACT-31 (KB-242): a Feature mapped as holidays (CAP-10) is never missing a person's month Task, wherever it sits: its
+// Tasks are everyone's holidays in scope, not the person's work. (Common activities are kept as before.)
+export function monthTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: string, absenceEpicId?: number, settings: SharedTimeSettings = {}): MonthTaskCandidate[] {
   const chainOf = ancestry(items)
   // The Team Holidays and Training Epic is left out: its leave and training stories have their own list (ATM-24, ATM-27).
-  const inAbsence = (item: AzureWorkItem) => absenceEpicId != null && chainOf(item).some((entry) => entry.workItemType === 'Epic' && entry.id === absenceEpicId)
+  const holiday = (item: AzureWorkItem) => sharedTimeAbove(item, chainOf(item), { ...settings, absenceEpicId })?.kind === 'holiday'
+  const inAbsence = (item: AzureWorkItem) => (absenceEpicId != null && chainOf(item).some((entry) => entry.workItemType === 'Epic' && entry.id === absenceEpicId)) || holiday(item)
   const storyIds = timeWritingStoryIds(items)
   const featureIds = new Set<number>()
   // ATM-23: a Feature in my name, or an active Feature holding a User Story in my name — in any state but Removed, my own
@@ -213,6 +235,28 @@ function monthRows(items: AzureWorkItem[], me: Me, monthLabel: string, featureId
     const reason = shared.get(feature.id)
     return { feature, storyTitle: plan.status === 'use' ? plan.story.title : storyTitle, taskTitle, status, ...(reason ? { shared: { owner: feature.assignedTo.trim() || 'nobody', reason } } : {}) }
   })
+}
+
+// Add a new activity on Time Writing (ACT-04, ACT-08, ACT-17): the Epics offered — the Active ones; ACT-32: for a User
+// Story or a Task (kinds 'story' and 'work') also the Team Holidays and Training Epic while it is not finished (its
+// month Tasks keep their own Leave and training list, ATM-24) — and the person's own Features (assigned to them, or
+// holding a User Story or Task of theirs) in state Active or New under them, under `epicId` when one is chosen. A Feature
+// mapped as holidays (ACT-31, CAP-10) is never offered: its Tasks are everyone's holidays in scope, not the person's.
+export type AddActivityKind = 'task' | 'story' | 'work' | 'feature'
+export function addActivityChoices(items: AzureWorkItem[], me: Me, kind: AddActivityKind, absenceEpicId?: number, settings: SharedTimeSettings = {}, epicId?: number) {
+  const chainOf = ancestry(items)
+  const withAbsence = kind === 'story' || kind === 'work'
+  const epics = items.filter((item) => item.workItemType === 'Epic' && (item.id !== absenceEpicId ? item.state.trim().toLowerCase() === 'active' : withAbsence && isPending(item))).sort((a, b) => a.title.localeCompare(b.title))
+  const epicIds = new Set(epics.map((epic) => epic.id))
+  const epicOf = (item: AzureWorkItem) => chainOf(item).find((entry) => entry.workItemType === 'Epic')
+  const featureOf = (item: AzureWorkItem) => item.workItemType === 'Feature' ? item : chainOf(item).find((entry) => entry.workItemType === 'Feature')
+  const own = new Set(items.flatMap((item) => isMine(item, me) ? [featureOf(item)?.id].filter((id): id is number => id != null) : []))
+  const features = items.filter((item) => {
+    if (item.workItemType !== 'Feature' || !own.has(item.id) || !['active', 'new'].includes(item.state.trim().toLowerCase())) return false
+    const epic = epicOf(item)?.id ?? -1
+    return epicIds.has(epic) && (epicId == null || epic === epicId) && sharedTimeAbove(item, chainOf(item), { ...settings, absenceEpicId })?.kind !== 'holiday'
+  }).sort((a, b) => a.title.localeCompare(b.title))
+  return { epics, features }
 }
 
 // Dated iterations from Azure (path + start/finish), as read for the Sprint picker.

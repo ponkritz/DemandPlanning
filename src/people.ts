@@ -1,4 +1,4 @@
-import { normalizeProfiles, type Region, type ResourceProfile, type ResourceRole } from './capacity.ts'
+import { normalizeProfiles, profileOf, type CapacitySettings, type Region, type ResourceProfile, type ResourceRole } from './capacity.ts'
 import { normalEmail, roles as accessRoles, withMemberRoles, type AccessPolicy, type Role } from './access.ts'
 
 // Admin → People & access → People (CAP-58…CAP-62): the read-only list of people, its Status and filters, and the
@@ -18,6 +18,13 @@ export function personStatus(profile: ResourceProfile | undefined, inAzure: bool
   if (!inAzure) return 'not-in-azure'
   if (profile?.leftOn && !(today && profile.leftOn >= today)) return 'left'
   return 'active'
+}
+
+// NAV-57: the Person pickers (top bar, NAV-47, and My PI Review, PIR-24) list only the people of the team: a person marked
+// Not part of the team (CAP-33) is left out, found by the profile rule of capacity (profileOf: the name, else the same
+// work email). Left and Not in Azure DevOps stay. keep: names always listed (the viewer themselves, also when viewed as).
+export function teamPeople(names: readonly string[], settings: Pick<CapacitySettings, 'profiles' | 'azureEmails'>, keep: readonly (string | undefined)[] = []): string[] {
+  return names.filter((name) => keep.includes(name) || !profileOf(name, settings)?.removed)
 }
 
 // The Status column: "Active since {Time tracking started}" (the person's own date, else the default one, CAP-15),

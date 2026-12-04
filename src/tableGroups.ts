@@ -92,3 +92,13 @@ export function visibleRows<T>(groups: TableGroup<T>[], isOpen: (key: string) =>
   walk(groups)
   return out
 }
+
+// UI-35: a group row with subtotals (a table with groupTotals, e.g. Team Capacity, CAP-80) follows the columns shown, in
+// their order, as the Total row does: ▸ / ▾, the value and the count span the shown columns before the first one with a
+// subtotal (at least the first column, whose subtotal then gives way to the label); every later column gets its own
+// cell — its subtotal, or empty.
+export function groupRowLayout(columnIds: string[], totals: Record<string, unknown>): { span: number; rest: string[] } {
+  const first = columnIds.findIndex((id) => id in totals)
+  const span = first < 0 ? columnIds.length : Math.max(1, first)
+  return { span, rest: columnIds.slice(span) }
+}

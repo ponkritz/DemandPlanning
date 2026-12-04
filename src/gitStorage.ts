@@ -112,7 +112,16 @@ export const serverErrorStatuses = [500, 502, 503, 504]
 // GIT-27: no answer at all — the browser's own network error ("Failed to fetch" in Chrome and Edge, "NetworkError when
 // attempting to fetch resource." in Firefox, "Load failed" in Safari): offline, DNS, a VPN or proxy, a firewall, or an
 // answer the browser had to drop (a gateway error without the CORS headers).
-export const isNetworkFailure = (error: unknown) => error instanceof TypeError || /failed to fetch|networkerror|load failed|network ?error|network request failed/i.test(error instanceof Error ? error.message : String(error ?? ''))
+export const isNetworkFailure = (error: unknown) => error instanceof TypeError || isGitTimeout(error) || /failed to fetch|networkerror|load failed|network ?error|network request failed/i.test(error instanceof Error ? error.message : String(error ?? ''))
+// GIT-46: a GitHub request that has not answered within gitRequestMs is given up (the browser's AbortSignal.timeout), so
+// no Save to Git or read waits for ever on a connection that hangs (a VPN or proxy that drops the answer): the failure is
+// a network failure of GIT-27 — tried once more, then said in plain words with the change kept and Retry.
+export const gitRequestMs = 120_000
+export const isGitTimeout = (error: unknown) => Boolean(error && typeof error === 'object' && (error as { name?: unknown }).name === 'TimeoutError')
+export function withTimeLimit(fetchImpl: Fetch, ms: number): Fetch {
+  return (input, init = {}) => init.signal ? fetchImpl(input, init) : fetchImpl(input, { ...init, signal: AbortSignal.timeout(ms) })
+}
+export const gitFetch: Fetch = (input, init) => withTimeLimit(fetch, gitRequestMs)(input, init)
 export async function failure(response: Response, config: GitConfig, action: string): Promise<Error> {
   if (response.status === 401) return new Error('GitHub rejected the token. Create a fine-grained token with Contents: Read and write on this repository.')
   if (response.status === 403) return new Error(`GitHub refused to ${action}: the token needs Contents: Read and write on ${config.owner}/${config.repo}, or the rate limit was reached.`)
@@ -127,7 +136,7 @@ export async function failure(response: Response, config: GitConfig, action: str
 // Whether the token may write to the repository (null when unknown). The repository's permissions say what the user
 // may do; a fine-grained token can still be read-only, so an empty write follows: GitHub refuses it (403) for a token
 // without write access, and rejects it as incomplete (422) otherwise. It has no content, so nothing is ever written.
-export async function canWrite(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<boolean | null> {
+export async function canWrite(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<boolean | null> {
   const repo = await fetchImpl(`${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`, { headers: headers(token), cache: 'no-store' })
   if (!repo.ok) return null
   const permissions = ((await repo.json()) as { permissions?: { push?: unknown } }).permissions
@@ -154,7 +163,7 @@ function tokenHash(token: string) { let hash = 0x811c9dc5; for (let at = 0; at <
 const probeKey = (config: GitConfig, token: string) => `${config.owner.toLowerCase()}/${config.repo.toLowerCase()}@${config.branch}#${tokenHash(token)}`
 // A read that answered 200 shows the repository and branch are readable: no probe is needed for them.
 function markReadable(config: GitConfig, token: string) { const key = probeKey(config, token); if (!probes.get(key) || probes.get(key)?.error) probes.set(key, { at: Date.now(), result: Promise.resolve(null) }) }
-export async function assertReadable(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<void> {
+export async function assertReadable(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<void> {
   const key = probeKey(config, token)
   let probe = probes.get(key)
   // An unreadable answer is asked again after a minute; any other failure (rate limit, network) at the next read.
@@ -188,7 +197,7 @@ async function contentText(body: ContentsBody, config: GitConfig, token: string,
 }
 
 // Reads the data file. A missing file (with an accessible repository) returns data null so it can be created.
-export async function readPlanningFile(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<{ data: PlanningData | null; sha: string | null }> {
+export async function readPlanningFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ data: PlanningData | null; sha: string | null }> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) { await assertReadable(config, token, fetchImpl); return { data: null, sha: null } }
   if (!response.ok) throw await failure(response, config, 'read the data file')
@@ -207,7 +216,7 @@ export function siblingConfig(config: GitConfig, file: string): GitConfig {
 
 // CON-99: the commits that changed a file, newest first (at most `count`), and the file as it was at one of them.
 // Read only: nothing is written.
-export async function fileCommits(config: GitConfig, token: string, count = 30, fetchImpl: Fetch = fetch): Promise<{ sha: string; date: string; message: string }[]> {
+export async function fileCommits(config: GitConfig, token: string, count = 30, fetchImpl: Fetch = gitFetch): Promise<{ sha: string; date: string; message: string }[]> {
   const url = `${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/commits?path=${encodeURIComponent(config.path)}&sha=${encodeURIComponent(config.branch)}&per_page=${Math.max(1, Math.min(100, count))}`
   const response = await fetchImpl(url, { headers: headers(token), cache: 'no-store' })
   if (!response.ok) throw await failure(response, config, `read the history of ${config.path}`)
@@ -216,7 +225,7 @@ export async function fileCommits(config: GitConfig, token: string, count = 30, 
 }
 // GIT-18: who saved a file last and when (the app user of its latest commit, GIT-22, else its author name; its date), for the page notice; null when
 // the history cannot be read. Read only.
-export async function lastCommit(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<{ by: string; at: string; inApp?: boolean } | null> {
+export async function lastCommit(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ by: string; at: string; inApp?: boolean } | null> {
   const url = `${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/commits?path=${encodeURIComponent(config.path)}&sha=${encodeURIComponent(config.branch)}&per_page=1`
   try {
     const response = await fetchImpl(url, { headers: headers(token), cache: 'no-store' })
@@ -253,7 +262,7 @@ let currentSaver = ''
 export function setCommitSaver(saver: Saver) { currentSaver = saverTag(saver) }
 export const signMessage = (message: string, tag = currentSaver) => !tag || saverPattern.test(message) ? message : `${message.trim()} ${tag}`
 
-export async function readTextAt(config: GitConfig, token: string, ref: string, fetchImpl: Fetch = fetch): Promise<string | null> {
+export async function readTextAt(config: GitConfig, token: string, ref: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {
   if (!/^[0-9a-f]{40}$/.test(ref)) throw new Error('Unknown version.')
   const response = await fetchImpl(`${fileUrl(config)}?ref=${ref}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) return missing(null, { ...config, branch: ref }, token, fetchImpl)
@@ -262,7 +271,7 @@ export async function readTextAt(config: GitConfig, token: string, ref: string, 
 }
 
 // Plain text read / commit of a file, with the same errors and conflict check as the planning data file.
-export async function readTextFile(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<{ text: string | null; sha: string | null }> {
+export async function readTextFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ text: string | null; sha: string | null }> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) return missing({ text: null, sha: null }, config, token, fetchImpl)
   if (!response.ok) throw await failure(response, config, `read ${config.path}`)
@@ -272,7 +281,7 @@ export async function readTextFile(config: GitConfig, token: string, fetchImpl: 
   markReadable(config, token)
   return { text, sha: body.sha }
 }
-export async function writeTextFile(config: GitConfig, token: string, text: string, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
+export async function writeTextFile(config: GitConfig, token: string, text: string, sha: string | null, message: string, fetchImpl: Fetch = gitFetch): Promise<{ sha: string; commitUrl: string }> {
   assertNotViewingAs()
   const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Update ${config.path}`), content: encodeBase64(text), branch: config.branch, ...(sha ? { sha } : {}) }) })
   if (!response.ok) throw await failure(response, config, `save ${config.path}`)
@@ -283,7 +292,7 @@ export async function writeTextFile(config: GitConfig, token: string, text: stri
 
 // A binary file (the Monthly pack's PowerPoint template): written as base64 like a text file, read raw as bytes.
 export function bytesToBase64(bytes: Uint8Array) { let binary = ''; for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000)); return btoa(binary) }
-export async function writeBinaryFile(config: GitConfig, token: string, bytes: Uint8Array, sha: string | null, message: string, fetchImpl: Fetch = fetch): Promise<{ sha: string; commitUrl: string }> {
+export async function writeBinaryFile(config: GitConfig, token: string, bytes: Uint8Array, sha: string | null, message: string, fetchImpl: Fetch = gitFetch): Promise<{ sha: string; commitUrl: string }> {
   assertNotViewingAs()
   const response = await fetchImpl(fileUrl(config), { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Update ${config.path}`), content: bytesToBase64(bytes), branch: config.branch, ...(sha ? { sha } : {}) }) })
   if (!response.ok) throw await failure(response, config, `save ${config.path}`)
@@ -291,7 +300,7 @@ export async function writeBinaryFile(config: GitConfig, token: string, bytes: U
   if (typeof body.content?.sha !== 'string') throw new Error(`GitHub saved ${config.path} but returned no version id.`)
   return { sha: body.content.sha, commitUrl: body.commit?.html_url ?? historyUrl(config) }
 }
-export async function readBinaryFile(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<Uint8Array | null> {
+export async function readBinaryFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<Uint8Array | null> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: { ...headers(token), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' })
   if (response.status === 404) return missing(null, config, token, fetchImpl)
   if (!response.ok) throw await failure(response, config, `read ${config.path}`)
@@ -300,7 +309,7 @@ export async function readBinaryFile(config: GitConfig, token: string, fetchImpl
 
 // Deletes a file as one commit; false when it does not exist. The version id is read first, so the delete is of the
 // file as it is now.
-export async function deleteFile(config: GitConfig, token: string, message: string, fetchImpl: Fetch = fetch): Promise<boolean> {
+export async function deleteFile(config: GitConfig, token: string, message: string, fetchImpl: Fetch = gitFetch): Promise<boolean> {
   assertNotViewingAs()
   const sha = await fileSha(config, token, fetchImpl)
   if (!sha) return false
@@ -311,11 +320,11 @@ export async function deleteFile(config: GitConfig, token: string, message: stri
 }
 
 // Folder listing (files only); a missing folder is empty (in a readable repository, GIT-25).
-export async function listFolder(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<{ name: string; path: string; sha: string }[]> {
+export async function listFolder(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ name: string; path: string; sha: string }[]> {
   return (await listEntries(config, token, fetchImpl)).filter((entry) => entry.type === 'file').map(({ name, path, sha }) => ({ name, path, sha }))
 }
 // OND-31: a folder listing with its folders too (a folder's sha is its tree's: it changes when anything inside changes).
-export async function listEntries(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<{ name: string; path: string; sha: string; type: 'file' | 'dir' }[]> {
+export async function listEntries(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ name: string; path: string; sha: string; type: 'file' | 'dir' }[]> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) return missing([], config, token, fetchImpl)
   if (!response.ok) throw await failure(response, config, `list ${config.path}`)
@@ -324,7 +333,7 @@ export async function listEntries(config: GitConfig, token: string, fetchImpl: F
 }
 // A file deleted with the version id already known (a lock, OND-38): one call; keepalive lets it finish while the page
 // closes. False when the file was not there (or changed meanwhile).
-export async function deleteFileAt(config: GitConfig, token: string, sha: string, message: string, fetchImpl: Fetch = fetch, keepalive = false): Promise<boolean> {
+export async function deleteFileAt(config: GitConfig, token: string, sha: string, message: string, fetchImpl: Fetch = gitFetch, keepalive = false): Promise<boolean> {
   assertNotViewingAs()
   const response = await fetchImpl(fileUrl(config), { method: 'DELETE', keepalive, headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: signMessage(message.trim() || `Delete ${config.path}`), sha, branch: config.branch }) })
   if (response.status === 404 || response.status === 409 || response.status === 422) return false
@@ -332,14 +341,14 @@ export async function deleteFileAt(config: GitConfig, token: string, sha: string
   return true
 }
 // Raw file text (works for files above 1 MB, which the JSON form returns without content); null when missing.
-export async function readRawFile(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<string | null> {
+export async function readRawFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: { ...headers(token), Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' })
   if (response.status === 404) return missing(null, config, token, fetchImpl)
   if (!response.ok) throw await failure(response, config, `read ${config.path}`)
   return response.text()
 }
 // Version id of a file (needed to replace it), whatever its size; null when it does not exist yet.
-export async function fileSha(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<string | null> {
+export async function fileSha(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) return missing(null, config, token, fetchImpl)
   if (!response.ok) throw await failure(response, config, `read ${config.path}`)

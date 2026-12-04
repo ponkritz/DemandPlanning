@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { seedState } from '../src/seed.ts'
 import { connectionPresets } from '../src/connectionPresets.ts'
-import { navigate, openPage, openPerson, openSection, startApp, toggleFilter } from './helpers.mjs'
+import { navigate, openPage, openPerson, openSection, startApp, text, toggleFilter } from './helpers.mjs'
 
 let app
 before(async () => { app = await startApp() })
@@ -45,9 +45,16 @@ const initial = { init: ({ data, epics }) => {
     sessionStorage.setItem('team-capacity-fixture', 'loaded')
   }
 }, initArg: { data, epics } }
+// CAP-82: a day after April's Actuals not updated window (closed on 4 May), so April's statuses and colours do not
+// depend on the real date; the CAP-82 test sets its own days.
+const outsideWindow = (page) => page.clock.setFixedTime(new Date(Date.UTC(year, 6, 15, 12)))
 const tile = (page, label) => page.locator('.metric-grid article').filter({ has: page.getByText(label, { exact: true }) })
+// CAP-83: a half of the Not updated (people) tile with its count.
+const notUpdated = (page, half, count) => page.getByRole('group', { name: new RegExp(`^Not updated \\(people\\): ${half}, ${count === '—' ? '—' : count} `) }).waitFor()
 const checkTile = (page, label, expected) => tile(page, label).getByText(String(expected), { exact: true }).waitFor()
 const chooseMonth = (page, key) => page.locator('header.topbar input[aria-label="Month"]').fill(key)
+// KB-241: a utilization cell in the default bands (overloaded above 100 %, spare below 80 %): ↑ / ↓ and one decimal, the unit in the header.
+const utilText = (value) => `${value > 100 ? '↑ ' : value < 80 ? '↓ ' : ''}${value.toFixed(1)}`
 
 test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member’s shared deductions after reload', async t => {
   const { page, context, errors } = await openPage(app, { roles: true, ...initial })
@@ -87,8 +94,8 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
   const total = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Total / team', exact: true }) })
   const net = gross - 10
   assert.deepEqual(await total.getByRole('cell').allTextContents(), [
-    'Total / team', '', '', '', String(gross), '0', '0', '10', String(net), '50', String(Math.round(50 / net * 1000) / 10),
-    String(net - 50), '27', String(Math.round(27 / net * 1000) / 10), String(net - 27), '',
+    'Total / team', '', '', '', String(gross), '0', '0', '10', String(net), '50', utilText(50 / net * 100),
+    String(net - 50), '', '27', utilText(27 / net * 100), String(net - 27), '',
   ])
   const reset = () => filters.getByRole('button', { name: 'Reset filters' }).click()
   for (const [label, option, planned] of [['Region', 'India', 20], ['Role', 'QMS', 30], ['Team member', ada, 20]]) {
@@ -103,7 +110,9 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
     }
     await reset()
   }
-  for (const [label, option, plan, actual] of [['Stream', 'Platform', 20, 15], ['Product owner', 'Jo Example', 30, 12]]) {
+  // CAP-66 (changed 3 Dec 2026): no Product owner filter — Stream is the one filter of the work hours.
+  assert.equal(await filters.getByRole('button', { name: /^Product owner/ }).count(), 0, 'no Product owner filter')
+  for (const [label, option, plan, actual] of [['Stream', 'Platform', 20, 15], ['Stream', 'Services', 30, 12]]) {
     await toggleFilter(page, label, option)
     await checkTile(page, 'Planned work (h)', plan)
     await checkTile(page, 'Actual work (h)', actual)
@@ -142,6 +151,7 @@ test('TC-CAP-37: Team Capacity stripes follow displayed rows in both themes and 
   const fixtureData = { ...data, azureWorkItems: [...items, extra],
     azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, extra.key] } }
   const { page, context, errors } = await openPage(app, { roles: true, ...initial, initArg: { data: fixtureData, epics } })
+  await outsideWindow(page)
   await navigate(page, 'Team Capacity')
   const filters = page.getByRole('group', { name: 'Team capacity filters' })
   await chooseMonth(page, `${year}-04`)
@@ -149,6 +159,9 @@ test('TC-CAP-37: Team Capacity stripes follow displayed rows in both themes and 
   const sheets = page.locator('.team-capacity-striped')
   const workload = sheets.first()
   const taskA = `April ${year} | Core`, taskB = extra.title
+  // The stripes of the plain list: No grouping instead of the default Role / Region (CAP-80; the group rows, TC-CAP-51).
+  await workload.getByRole('combobox', { name: 'Group by' }).selectOption({ label: 'No grouping' })
+  await workload.locator('tr.data-table-group').first().waitFor({ state: 'detached' })
 
   async function checkColors(table, expectedNames, withTotal) {
     await page.mouse.move(1, 1)
@@ -292,7 +305,8 @@ test('TC-CAP-37: Same person as… in Admin → People links a name not in Azure
 // the tile; the Status filter shows only him; Nia is not listed before her start and is from it. Synthetic data only;
 // every step waits for what it needs.
 test('TC-CAP-37: every team member is listed and a member without planned work is highlighted as Planning not updated', async () => {
-  const now = new Date()
+  // The 10th of this month: before its Actuals not updated window (CAP-82), whatever the real day.
+  const real = new Date(), now = new Date(Date.UTC(real.getUTCFullYear(), real.getUTCMonth(), 10, 12))
   const monthKey = (offset) => { const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)); return date.toISOString().slice(0, 7) }
   const label = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const person = (name) => ({ displayName: name, uniqueName: `${name.split(' ')[0].toLowerCase()}@example.com` })
@@ -325,6 +339,7 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
     sessionStorage.setItem('team-capacity-fixture', 'loaded')
   }, initArg: { list: [cloud], data: fixture } })
   await context.route('https://dev.azure.com/**', route)
+  await page.clock.setFixedTime(now)
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
   await page.reload()
@@ -345,10 +360,10 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
   assert.deepEqual(highlight.cells, [highlight.amber], 'the row in the warning tint, over the stripes')
   assert.equal(highlight.marked, true)
   assert.equal(await adaRow.evaluate((row) => row.classList.contains('tvl-hl-amber')), false, 'planned work: not highlighted')
-  await checkTile(page, 'Planning not updated (people)', 1)
+  await notUpdated(page, 'Planning', 1)
   assert.equal(await nia.count(), 0, 'not listed before her Time tracking started')
-  // The Status filter shows the people whose planning is not updated first and only.
-  await toggleFilter(page, 'Status', 'Planning not updated')
+  // The Status filter (CAP-84: its Plan options) shows the people whose planning is not updated first and only.
+  await toggleFilter(page, 'Status', 'Plan: Planning not updated')
   await adaRow.waitFor({ state: 'detached' })
   assert.equal(await ben.count(), 1)
   await page.getByRole('group', { name: 'Team capacity filters' }).getByRole('button', { name: 'Reset filters' }).click()
@@ -356,7 +371,340 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
   // Next month: Nia is listed from her start; nobody has planned work yet, so all three are flagged.
   await chooseMonth(page, monthKey(1))
   await nia.getByRole('cell', { name: 'Planning not updated', exact: true }).waitFor()
-  await checkTile(page, 'Planning not updated (people)', 3)
+  await notUpdated(page, 'Planning', 3)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// KB-241 (TC-CAP-50): Team Capacity fits the window — no sideways scroll of the page at 1280 and 1920 px (nor on a phone),
+// the filter bar and the table's toolbar inside the panel and lined up with its title, the eight tiles in two even rows,
+// and the utilizations and statuses in the colours of Team overview (Settings bands, Pill tones), in both themes.
+test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even tiles and utilization colours', async () => {
+  // Sam's 300 h on top of 30 h is far above any month's capacity (Overloaded); Ada's 20 h far below (spare).
+  const heavy = item(206, 'Task', `April ${year} | Service update review`, 202, sam, 300, 0)
+  const fixtureData = { ...data, azureWorkItems: [...items, heavy],
+    azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, heavy.key] } }
+  const { page, context, errors } = await openPage(app, { width: 1280, roles: true, ...initial, initArg: { data: fixtureData, epics } })
+  await outsideWindow(page)
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  const filters = page.getByRole('group', { name: 'Team capacity filters' })
+  await filters.waitFor()
+  const layout = () => page.evaluate(() => {
+    const panel = document.querySelector('.table-panel').getBoundingClientRect()
+    const title = document.querySelector('.table-panel .panel-heading h2').getBoundingClientRect()
+    const notice = document.querySelector('.table-panel > .notice')?.getBoundingClientRect()
+    const reset = [...document.querySelectorAll('.table-panel [role="group"] button')].find((button) => button.textContent === 'Reset filters').getBoundingClientRect()
+    const fields = [...document.querySelectorAll('.table-panel [role="group"] .multi-button')].map((field) => field.getBoundingClientRect())
+    const controls = [...document.querySelectorAll('.team-capacity-striped .data-table-controls > *')].map((control) => control.getBoundingClientRect())
+    const tiles = [...document.querySelectorAll('.metric-grid > article')].map((tile) => tile.getBoundingClientRect())
+    const rows = [...new Set(tiles.map((tile) => Math.round(tile.top)))].map((top) => tiles.filter((tile) => Math.round(tile.top) === top).length)
+    return {
+      sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      inPanel: [reset, ...fields, ...controls, ...tiles].every((rect) => rect.left >= panel.left - 1 && rect.right <= panel.right + 1),
+      lined: Math.abs(fields[0].left - title.left) <= 1 && (!notice || Math.abs(notice.left - title.left) <= 1),
+      resetOnFieldLine: fields.some((field) => Math.abs(field.bottom - reset.bottom) <= 1 && Math.abs(field.height - reset.height) <= 1),
+      controlHeights: controls.filter((rect) => rect.height > 20).map((rect) => Math.round(rect.height)),
+      // UI-37: Group by on the filters' line — its pick list with the same vertical middle as a filter field.
+      groupByOnFieldLine: (() => { const select = document.querySelector('.team-capacity-striped [role="group"][aria-label="Group the table"] select[aria-label="Group by"]').getBoundingClientRect(), middle = select.top + select.height / 2
+        return fields.some((field) => Math.abs(field.top + field.height / 2 - middle) <= 3) && select.left > reset.right && select.right <= panel.right + 1 })(),
+      rows, widths: [...new Set(tiles.map((tile) => Math.round(tile.width)))].length,
+    }
+  })
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const shown = await layout()
+    assert.equal(shown.sideways, false, `${width} px: no sideways scroll of the page`)
+    assert.equal(shown.inPanel, true, `${width} px: filters, Reset filters, the table controls and the tiles stay inside the page`)
+    assert.equal(shown.lined, true, `${width} px: the filter bar and the notice line up with the panel title`)
+    assert.equal(shown.resetOnFieldLine, true, `${width} px: Reset filters on the fields' line, as tall as a field`)
+    assert.equal(shown.groupByOnFieldLine, true, `${width} px: Group by after Reset filters on the filters' line`)
+    assert.deepEqual([...new Set(shown.controlHeights)], [36], `${width} px: Columns, the density pick list and Export share one height`)
+    assert.deepEqual(shown.rows, [4, 4], `${width} px: eight tiles in two rows of four`)
+    assert.equal(shown.widths, 1, `${width} px: every tile as wide as the others`)
+  }
+  await page.setViewportSize({ width: 390, height: 900 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, '390 px: no sideways scroll of the page')
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  // The utilizations: ↑ red over the band, ↓ blue under it (Util, as on Team overview); the statuses in their Pill tones.
+  const rowOf = (name) => page.locator('.team-capacity-striped').first().getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
+  const tone = async (locator) => locator.evaluate((element) => ({ cls: element.className, text: element.textContent, color: getComputedStyle(element).color }))
+  const token = (name) => page.evaluate((name) => { const swatch = document.createElement('span'); swatch.style.color = `var(--${name})`; document.body.append(swatch); const value = getComputedStyle(swatch).color; swatch.remove(); return value }, name)
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme })
+    const [samPlan, adaPlan] = [await tone(rowOf(sam).locator('.util').first()), await tone(rowOf(ada).locator('.util').first())]
+    assert.equal(samPlan.cls, 'util util-over', `${scheme}: Sam's plan utilization is over the band`)
+    assert.match(samPlan.text, /^↑ \d+\.\d$/)
+    assert.equal(samPlan.color, await token('danger'), `${scheme}: over in the danger colour`)
+    assert.equal(adaPlan.cls, 'util util-spare', `${scheme}: Ada's plan utilization is under the band`)
+    assert.match(adaPlan.text, /^↓ \d+\.\d$/)
+    assert.equal(adaPlan.color, await token('viz-series-1'), `${scheme}: spare in the series blue`)
+    const hint = await tone(tile(page, 'Planned work (h)').locator('small .util'))
+    assert.match(hint.cls, /^util util-(over|balanced|spare)$/, 'the tile hint is a utilization in its band')
+    assert.equal(hint.color, await token(hint.cls.endsWith('over') ? 'danger' : hint.cls.endsWith('spare') ? 'viz-series-1' : 'success'), `${scheme}: the tile hint keeps its band colour`)
+    // CAP-84: the Plan status is the first pill of a row, the Actual status the second.
+    assert.equal(await rowOf(sam).locator('.pill').first().getAttribute('class'), 'pill pill-danger', 'Overloaded in the danger pill')
+    assert.equal(await text(rowOf(sam).locator('.pill').first()), 'Overloaded')
+    assert.equal(await rowOf(ada).locator('.pill').first().getAttribute('class'), 'pill pill-warning', 'Planning not completed (20 h, below 50 % of the available hours) in the warning pill')
+    assert.equal(await text(rowOf(ada).locator('.pill').first()), 'Planning not completed')
+    assert.equal(await rowOf(ada).locator('.pill').last().getAttribute('class'), 'pill pill-info', 'the Actual status Capacity in the info pill')
+    assert.equal(await text(rowOf(ada).locator('.pill').last()), 'Capacity')
+  }
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// CAP-80, UI-35, UI-37 (TC-CAP-51): Group by on Team workload — grouped by Role, then Region by default (changed 3 Dec
+// 2026), Group by on the filters' line; grouped by Region each group row shows
+// its member count and the subtotals of its members under their columns (utilizations from the sums, the statuses empty), the
+// groups add up to the Total / team row, groups close and open, and the grouping stays after a reload (the table's view) —
+// also a deliberate No grouping, which the default does not replace. No Filter by column: the page's own filter bar is the one filter. Synthetic data only; every step waits on what it needs.
+test('TC-CAP-51: Team workload groups by Region with subtotals that add up to the Total / team row, and groups close and open', async () => {
+  const lee = 'Lee Example'
+  const extra = item(207, 'Task', `April ${year} | Service update tests`, 202, lee, 12, 9)
+  const fixtureData = { ...data, azureWorkItems: [...items, extra],
+    azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, extra.key] },
+    resourceProfiles: { ...data.resourceProfiles, [lee]: { listed: true, region: 'US', role: 'QE' } } }
+  const { page, context, errors } = await openPage(app, { width: 1536, roles: true, ...initial, initArg: { data: fixtureData, epics } })
+  await outsideWindow(page)
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  const table = page.locator('.team-capacity-striped').first()
+  const bar = table.getByRole('group', { name: 'Group the table' })
+  const groupBy = bar.getByRole('combobox', { name: 'Group by' })
+  await table.getByRole('cell', { name: lee, exact: true }).waitFor()
+  // Default: grouped by Role, then Region, the groups open; Group by offers Role, Region, Plan status and Actual status only; no Filter by
+  // column (the page's filter bar is the one filter).
+  assert.equal(await groupBy.inputValue(), 'role', 'grouped by Role by default')
+  assert.equal(await bar.getByRole('combobox', { name: 'Group level 2' }).inputValue(), 'region', 'then by Region by default')
+  assert.deepEqual(await table.locator('tr.data-table-group').evaluateAll((rows) => rows.map((row) => row.cells[0].textContent.trim())),
+    ['▾ Role: QE 2 rows', '▾ Region: India 1 row', '▾ Region: US 1 row', '▾ Role: QMS 1 row', '▾ Region: US 1 row'], 'Role, then Region within it, open')
+  await table.getByRole('cell', { name: sam, exact: true }).waitFor()
+  assert.deepEqual(await groupBy.locator('option').allTextContents(), ['No grouping', 'Role', 'Region', 'Plan status', 'Actual status'])
+  assert.equal(await table.getByRole('button', { name: 'Filter by column' }).count(), 0, 'no Filter by column')
+  await groupBy.selectOption({ label: 'Region' })
+  await table.locator('tr.data-table-group').getByRole('button', { name: '▾ Role: QE' }).waitFor({ state: 'detached' })
+  await table.locator('tr.data-table-group').nth(1).waitFor()
+  // Every row of the table body as { group, cells by column label } (a group row's label cell spans the first columns).
+  const read = () => table.evaluate((box) => {
+    const labels = [...box.querySelectorAll('thead tr:first-child th')].map((th) => th.querySelector('.sort-button')?.textContent.replace(/ [▴▾]$/, '') ?? '')
+    return [...box.querySelectorAll('tbody > tr')].map((row) => {
+      const cells = {}; let at = 0
+      for (const cell of row.cells) { cells[labels[at]] = cell.textContent.trim(); at += cell.colSpan }
+      return { group: row.classList.contains('data-table-group'), total: row.classList.contains('matrix-total'), cells }
+    })
+  })
+  const hourColumns = ['Full capacity (h)', 'PTO (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Free / gap (h)', 'Actual work (h)', 'Actual free (h)']
+  const check = (rows) => {
+    const groups = [], total = rows.find((row) => row.total)
+    for (const row of rows.filter((entry) => !entry.total)) if (row.group) groups.push({ row, members: [] }); else groups.at(-1).members.push(row)
+    assert.deepEqual(groups.map(({ row, members }) => [row.cells['Team member'], members.map((member) => member.cells['Team member'])]),
+      [['▾ Region: India 1 row', [ada]], ['▾ Region: US 2 rows', [lee, sam]]], 'India, then US; each with its count, the members under it')
+    const sum = (list, label) => list.reduce((hours, row) => hours + Number(row.cells[label]), 0)
+    for (const { row, members } of groups) {
+      for (const label of hourColumns) assert.ok(Math.abs(Number(row.cells[label]) - sum(members, label)) < 1e-9, `${row.cells['Team member']}: ${label} is the sum of its members`)
+      assert.equal(row.cells['Plan utilization (%)'], utilText(sum(members, 'Planned work (h)') / sum(members, 'Available (h)') * 100), 'plan utilization from the sums')
+      assert.equal(row.cells['Actual utilization (%)'], utilText(sum(members, 'Actual work (h)') / sum(members, 'Available (h)') * 100), 'actual utilization from the sums')
+      assert.deepEqual([row.cells['Plan status'], row.cells['Actual status']], ['', ''], 'no status in a group row')
+    }
+    for (const label of hourColumns) assert.ok(Math.abs(Number(total.cells[label]) - groups.reduce((hours, { row }) => hours + Number(row.cells[label]), 0)) < 1e-9, `the groups add up to the Total / team ${label}`)
+  }
+  check(await read())
+  // The subtotal utilizations in the colours of the cells (Util): a band class on each.
+  assert.equal(await table.locator('tr.data-table-group .util').count(), 4)
+  // Close and open one group; Collapse all leaves the group rows with their subtotals; Expand all brings the rows back.
+  const us = table.locator('tr.data-table-group').getByRole('button', { name: '▾ Region: US' })
+  await us.click()
+  await table.getByRole('cell', { name: lee, exact: true }).waitFor({ state: 'detached' })
+  assert.equal(await table.locator('tr.data-table-group').getByRole('button', { name: '▸ Region: US' }).getAttribute('aria-expanded'), 'false')
+  await table.locator('tr.data-table-group').getByRole('button', { name: '▸ Region: US' }).click()
+  await table.getByRole('cell', { name: lee, exact: true }).waitFor()
+  await bar.getByRole('button', { name: 'Collapse all' }).click()
+  await table.getByRole('cell', { name: ada, exact: true }).waitFor({ state: 'detached' })
+  assert.equal(await table.locator('tbody tr:not(.data-table-group):not(.matrix-total)').count(), 0, 'only the group rows and the Total row')
+  assert.equal(await table.locator('tr.data-table-group').count(), 2)
+  await bar.getByRole('button', { name: 'Expand all' }).click()
+  await table.getByRole('cell', { name: sam, exact: true }).waitFor()
+  check(await read())
+  // The grouping is part of the table's view: kept after a reload; No grouping brings the plain list back.
+  await page.reload()
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await table.locator('tr.data-table-group').nth(1).waitFor()
+  assert.equal(await groupBy.inputValue(), 'region')
+  await groupBy.selectOption({ label: 'No grouping' })
+  await table.locator('tr.data-table-group').first().waitFor({ state: 'detached' })
+  await table.getByRole('cell', { name: lee, exact: true }).waitFor()
+  // A deliberate No grouping is kept: after a reload the plain list, not the default Role / Region.
+  await page.reload()
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await table.getByRole('cell', { name: lee, exact: true }).waitFor()
+  assert.equal(await groupBy.inputValue(), '', 'No grouping kept after a reload')
+  assert.equal(await table.locator('tr.data-table-group').count(), 0)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// CAP-82, CAP-83, UI-36 (TC-CAP-53): Actuals not updated — Sam (12 of 30 h planned, 40 %) is below the default 50 %
+// in April's window (from 24 April until the actuals closure on 4 May): his Actual status pill (CAP-84), his actual-hours block in
+// amber, the Actuals half of the Not updated tile counts him; before the window nothing of it shows ("—" with the
+// window). The threshold is changed from the ⚙ of the Actual work tile: at 60 % the team (27 of 50 h, 54 %) is behind
+// too and the tile turns amber; at 30 % nobody is. The pair tile is as wide and as tall as its row neighbours.
+// Synthetic data; the days are fixed with the page clock; every step waits on what it needs.
+test('TC-CAP-53: Actuals not updated in its window — the pill, the amber actual-hours block and tile, the split tile, and the threshold from the Actual work tile', async () => {
+  const { page, context, errors } = await openPage(app, { width: 1280, roles: true, ...initial })
+  const table = page.locator('.team-capacity-striped').first()
+  const rowOf = (name) => table.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
+  const actualTile = tile(page, 'Actual work (h)')
+  const blockOf = (name) => rowOf(name).locator('td.band-tint').evaluateAll((cells) => cells.map((cell) => cell.className.replace(/align-right ?/, '').trim()))
+  // Before the window (20 April): no Actuals not updated anywhere; the Actuals half says when it is checked.
+  await page.clock.setFixedTime(new Date(Date.UTC(year, 3, 20, 12)))
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await rowOf(sam).getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
+  await page.getByRole('group', { name: new RegExp(`^Not updated \\(people\\): Actuals, — \\(Actuals not updated is checked from April 24, ${year} until May 4, ${year}\\)$`) }).waitFor()
+  assert.equal(await table.getByText('Actuals not updated', { exact: true }).count(), 0)
+  // In the window (28 April): Sam is flagged — pill, amber block of his three actual-hours cells and his Actual status; Ada (75 %) is not.
+  await page.clock.setFixedTime(new Date(Date.UTC(year, 3, 28, 12)))
+  await chooseMonth(page, `${year}-05`)
+  await chooseMonth(page, `${year}-04`)
+  await rowOf(sam).getByRole('cell', { name: 'Actuals not updated', exact: true }).waitFor()
+  assert.equal(await rowOf(sam).locator('.pill').last().getAttribute('class'), 'pill pill-warning', 'the Actual status pill')
+  assert.deepEqual(await blockOf(sam), ['band-tint band-tint-warning', 'band-tint band-tint-warning', 'band-tint band-tint-warning', 'band-tint band-tint-warning'], 'Actual work, Actual utilization, Actual free and Actual status (CAP-84) in amber')
+  assert.deepEqual(await blockOf(ada), [], 'spare and updated: no tint')
+  await notUpdated(page, 'Actuals', 1)
+  await notUpdated(page, 'Planning', 0)
+  assert.equal(await actualTile.getAttribute('data-band'), 'spare', 'the team at 54 % of its plan: not behind; its actual utilization is spare')
+  // Colours: the tint is the amber token, the utilization on it keeps the readable band text colour.
+  const colours = await rowOf(sam).evaluate((row) => {
+    const swatch = document.createElement('span'); document.body.append(swatch)
+    const token = (name) => { swatch.style.backgroundColor = `var(--${name})`; return getComputedStyle(swatch).backgroundColor }
+    const amber = token('hl-amber-bg'); swatch.remove()
+    return { amber, cells: [...row.querySelectorAll('td.band-tint')].map((cell) => getComputedStyle(cell).backgroundColor) }
+  })
+  assert.deepEqual([...new Set(colours.cells)], [colours.amber], 'the block in the amber tint, over the stripes')
+  // The threshold from the ⚙ of the Actual work tile: 60 % — the team is behind too, the tile turns amber.
+  const setThreshold = async (value) => {
+    await actualTile.getByRole('button', { name: 'Change Utilization bands', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Utilization bands', exact: true })
+    await dialog.getByLabel('Actuals not updated below (% of plan)').fill(String(value))
+    await dialog.getByRole('button', { name: 'Save Utilization bands', exact: true }).click()
+    await dialog.getByText('Utilization bands saved here.', { exact: false }).waitFor()
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+  }
+  await setThreshold(60)
+  await page.waitForFunction(() => document.querySelector('.metric-grid article[data-band="warning"]')?.textContent.includes('Actual work (h)'))
+  assert.match(await text(actualTile.locator('small')), /^Actuals not updated · /)
+  const tint = await actualTile.evaluate((tile) => { const swatch = document.createElement('span'); document.body.append(swatch); swatch.style.backgroundColor = 'var(--hl-amber-bg)'; const amber = getComputedStyle(swatch).backgroundColor; swatch.remove(); return { amber, own: getComputedStyle(tile).backgroundColor } })
+  assert.equal(tint.own, tint.amber, 'the Actual work tile in the amber tint')
+  // 30 %: nobody is behind any more.
+  await setThreshold(30)
+  await rowOf(sam).getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
+  await notUpdated(page, 'Actuals', 0)
+  assert.equal(await actualTile.getAttribute('data-band'), 'spare')
+  // The split tile is the size of its row neighbours at 1280 and 1920 px, and fits at 390 px.
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const boxes = await page.locator('.metric-grid > article').evaluateAll((tiles) => tiles.map((tile) => { const box = tile.getBoundingClientRect(); return { pair: tile.classList.contains('metric-pair'), top: Math.round(box.top), width: box.width, height: box.height } }))
+    const pair = boxes.find((box) => box.pair), row = boxes.filter((box) => box.top === pair.top && !box.pair)
+    assert.equal(row.length, 3, `${width} px: the pair tile in a row of four`)
+    for (const other of row) {
+      assert.ok(Math.abs(other.width - pair.width) <= 1, `${width} px: as wide as its neighbours`)
+      assert.ok(Math.abs(other.height - pair.height) <= 1, `${width} px: as tall as its neighbours`)
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 900 })
+  assert.equal(await page.locator('.metric-pair').evaluate((tile) => tile.scrollWidth <= tile.clientWidth + 1 && [...tile.querySelectorAll('.metric-pair-part')].every((part) => part.getBoundingClientRect().right <= tile.getBoundingClientRect().right + 1)), true, '390 px: nothing runs out of the tile')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, '390 px: no sideways scroll')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// CAP-84 (TC-CAP-54, TC-CAP-55 UAT): Plan status and Actual status in two columns. In April (outside the Actuals not
+// updated window) Ada has 20 h planned and Sam 30 h of 176 h available (11 % and 17 %): both below the default 50 % —
+// Planning not completed — and both spare on their actual hours (Capacity). At 15 % (set from the ⚙ of the Actual work
+// tile, with the Utilization bands) only Ada is; Sam's Plan status is the band (Capacity). The Status filter's Plan and
+// Actual options narrow by each status; Group by offers both. Synthetic data; every step waits on what it needs.
+test('TC-CAP-55: Plan status and Actual status in two columns, Planning not completed below its threshold, one Status filter for both', async () => {
+  const { page, context, errors } = await openPage(app, { width: 1280, roles: true, ...initial })
+  await outsideWindow(page)
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  const table = page.locator('.team-capacity-striped').first()
+  const rowOf = (name) => table.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
+  const statuses = (name) => rowOf(name).locator('.pill').allTextContents()
+  await rowOf(ada).locator('.pill').nth(1).waitFor()
+  const headers = await table.locator('thead tr:first-child th').evaluateAll((cells) => cells.map((cell) => cell.querySelector('.sort-button')?.textContent.replace(/ [▴▾]$/, '') ?? ''))
+  assert.equal(headers.indexOf('Plan status'), headers.indexOf('Free / gap (h)') + 1, 'Plan status after the plan figures')
+  assert.equal(headers.indexOf('Actual status'), headers.indexOf('Actual free (h)') + 1, 'Actual status after the actual figures')
+  assert.equal(headers.includes('Status'), false, 'no single Status column any more')
+  assert.deepEqual(await statuses(ada), ['Planning not completed', 'Capacity'])
+  assert.deepEqual(await statuses(sam), ['Planning not completed', 'Capacity'])
+  // 15 %: Ada (11 %) still below, Sam (17 %) not — his Plan status is the band of his plan utilization.
+  await tile(page, 'Actual work (h)').getByRole('button', { name: 'Change Utilization bands', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Utilization bands', exact: true })
+  await dialog.getByLabel('Planning not completed below (% of available)').fill('15')
+  await dialog.getByRole('button', { name: 'Save Utilization bands', exact: true }).click()
+  await dialog.getByText('Utilization bands saved here.', { exact: false }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await rowOf(sam).locator('.pill').first().filter({ hasText: /^Capacity$/ }).waitFor()
+  assert.deepEqual(await statuses(ada), ['Planning not completed', 'Capacity'])
+  // The Status filter: a Plan option keeps only Ada; adding an Actual option keeps the people with both.
+  await toggleFilter(page, 'Status', 'Plan: Planning not completed')
+  await rowOf(sam).waitFor({ state: 'detached' })
+  assert.equal(await rowOf(ada).count(), 1)
+  await toggleFilter(page, 'Status', 'Actual: Overloaded')
+  await rowOf(ada).waitFor({ state: 'detached' })
+  await page.getByRole('group', { name: 'Team capacity filters' }).getByRole('button', { name: 'Reset filters' }).click()
+  await rowOf(sam).waitFor()
+  // Group by the Actual status: both under Capacity.
+  const groupBy = table.getByRole('group', { name: 'Group the table' }).getByRole('combobox', { name: 'Group by' })
+  await groupBy.selectOption({ label: 'Actual status' })
+  await table.locator('tr.data-table-group').getByRole('button', { name: '▾ Actual status: Capacity' }).waitFor()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// UI-38: an open filter list is never cut off by its panel — with no rows left (the panel at its shortest) the Status
+// list shows whole, its last option visible and on top, over the Insights panel below.
+test('TC-UI-34: a filter list opened over a short or empty table is shown whole, not cut off by the panel', async () => {
+  const { page, context, errors } = await openPage(app, { width: 1440, roles: true, ...initial })
+  await outsideWindow(page)
+  await navigate(page, 'Team Capacity')
+  await chooseMonth(page, `${year}-04`)
+  await page.locator('.team-capacity-striped').first().waitFor()
+  await toggleFilter(page, 'Status', 'Actual: Overloaded')
+  await toggleFilter(page, 'Status', 'Plan: Planning not updated')
+  await page.getByText('No people match the selected filters.').first().waitFor()
+  await page.getByRole('button', { name: /^Status: / }).click()
+  const list = page.getByRole('listbox', { name: 'Status', exact: true })
+  await list.waitFor()
+  const last = list.getByRole('checkbox').last()
+  await last.scrollIntoViewIfNeeded()
+  const seen = await list.evaluate((element) => {
+    const options = [...element.querySelectorAll('input[type="checkbox"]')], box = element.getBoundingClientRect()
+    const panel = element.closest('.panel').getBoundingClientRect()
+    const shown = options.map((option) => { const r = option.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return element.contains(hit) })
+    return { shown, below: box.bottom > panel.bottom, overflow: getComputedStyle(element.closest('.panel')).overflowY }
+  })
+  assert.ok(seen.below, 'the list reaches past the short panel (the case that was cut off)')
+  assert.equal(seen.overflow, 'visible', 'the panel lets the open list out')
+  // Every option of the list can be seen and clicked (on top of what follows), the last one included.
+  for (let at = 0; at < seen.shown.length; at += 1) {
+    await list.getByRole('checkbox').nth(at).scrollIntoViewIfNeeded()
+    assert.equal(await list.getByRole('checkbox').nth(at).evaluate((option) => { const r = option.getBoundingClientRect(); return option.closest('[role="listbox"]').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }), true, `option ${at + 1} visible`)
+  }
+  await last.click()
+  assert.equal(await last.isChecked(), true)
+  // Closed again, the panel scrolls its overflow as before.
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.table-panel').filter({ has: page.getByRole('group', { name: 'Team capacity filters' }) }).evaluate((panel) => getComputedStyle(panel).overflowY), 'auto')
   assert.deepEqual(errors, [])
   await context.close()
 })
