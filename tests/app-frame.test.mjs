@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { selfOf } from '../src/myWork.ts'
-import { fetchAllOrder } from '../src/fetchOrder.ts'
+import { fetchAllOrder, fetchAllResult } from '../src/fetchOrder.ts'
+import { readFileSync } from 'node:fs'
+import { listJobs, recordJob, resetJobs } from '../src/backgroundJobs.ts'
 
 test('NAV-47: My dashboard always shows you — your work email, else the name you chose before an email; never the Person picked on other pages (TC-NAV-47)', () => {
   assert.deepEqual(selfOf('ana@x.com', 'Ana Costa', 'Fatima Zahra'), { email: 'ana@x.com', name: 'Ana Costa' }, 'the email wins over a person picked')
@@ -17,4 +19,23 @@ test('FET-22: Refresh fetches the Time Writing connection first, then the read-o
   assert.deepEqual(fetchAllOrder(profiles, 'dp').map((profile) => profile.id), ['dp', 'docs'], 'an id that is not a Time Writing connection adds nothing first')
   assert.deepEqual(fetchAllOrder(profiles, undefined).map((profile) => profile.id), ['dp', 'docs'])
   assert.deepEqual(fetchAllOrder([{ id: 'norole' }, { id: 'dp', role: 'release-source' }], 'norole').map((profile) => profile.id), ['norole', 'dp'], 'CON-100: a connection without a role counts as read-only')
+})
+
+test('FET-25: the result of a fetch is a Background jobs entry, not a notice above every page; partly done counts as failed (TC-FET-12)', () => {
+  assert.deepEqual(fetchAllResult(3, 3), { text: '3 of 3 connections fetched and saved.', failed: false })
+  assert.deepEqual(fetchAllResult(1, 1), { text: '1 of 1 connection fetched and saved.', failed: false })
+  assert.deepEqual(fetchAllResult(1, 2), { text: '1 of 2 connections fetched and saved. See Admin → Streams for the one that failed.', failed: true })
+  // The entry as the workspace records it (recordJob): finished, named after the connection.
+  resetJobs()
+  recordJob('azure:fetch-time-writing', 'Fetch Time Writing · Time Writing', { text: 'Time Writing fetched from Azure DevOps and saved.' })
+  assert.deepEqual(listJobs().map(({ label, state, detail }) => ({ label, state, detail })), [{ label: 'Fetch Time Writing · Time Writing', state: 'done', detail: 'Time Writing fetched from Azure DevOps and saved.' }])
+  resetJobs()
+  // Every fetched / saved result of the workspace goes through recordJob; none is set as the page notice any more.
+  const source = readFileSync(new URL('../src/useAzureWorkspace.ts', import.meta.url), 'utf8')
+  const messages = [...source.matchAll(/setMessage\((`[^`]*`|'[^']*')/g)].map((match) => match[1])
+  assert.ok(messages.length > 0)
+  for (const text of messages) assert.doesNotMatch(text, /fetched|team-backlog records saved|Preview discarded/, `still a notice: ${text}`)
+  for (const key of ['fetch-time-writing', 'fetch-all', 'refresh', 'save-preview', 'discard-preview']) assert.match(source, new RegExp(`fetchResult\\('${key}'`), `${key} is a Background jobs entry`)
+  const notices = readFileSync(new URL('../src/components/DataStatus.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(notices, /Preview discarded/, 'Discard records its result as a job')
 })

@@ -187,3 +187,33 @@ export function gitDataApi(files, writes, repo = '/repos/example/storage') {
     return false
   }
 }
+
+// UI-33, QV-73: the row of the page actions — the page's own bar (Page `bar`: a Release page's source bar, a period or
+// filter bar) and the page actions with ⚙ last on one row, and no empty band under it. Waits for the page ⚙, then
+// measures (CSS px): sameRow — ⚙ overlaps the bar's last line of controls vertically; gap — from the row to the next
+// thing shown; height — of the row; line — the tallest control of the bar's last line; toolbars — rows of page actions.
+export async function actionRow(page, gearName) {
+  const toolbar = page.locator('.content > .page-toolbar')
+  const gearButton = toolbar.getByRole('button', { name: gearName, exact: true })
+  await gearButton.waitFor()
+  return toolbar.evaluate((row, name) => {
+    const shown = (element) => element.getClientRects().length > 0
+    const box = (element) => element.getBoundingClientRect()
+    const buttons = [...row.querySelectorAll('button')].filter(shown)
+    const gear = box(buttons.find((button) => button.getAttribute('aria-label') === name))
+    const controls = [...row.querySelectorAll('.page-bar button, .page-bar select, .page-bar input, .page-bar .me-bar')].filter(shown).map(box)
+    if (!controls.length) return { toolbars: row.parentElement.querySelectorAll(':scope > .page-toolbar').length, sameRow: false, gearLast: true, gap: 0, height: Math.round(box(row).height), line: 0 }
+    const lastLine = Math.max(...controls.map((control) => control.bottom))
+    const onLast = controls.filter((control) => control.bottom > lastLine - 12)
+    let next = row.nextElementSibling
+    while (next && !shown(next)) next = next.nextElementSibling
+    return {
+      toolbars: row.parentElement.querySelectorAll(':scope > .page-toolbar').length,
+      sameRow: onLast.some((control) => gear.top < control.bottom && gear.bottom > control.top),
+      gearLast: gear.right >= Math.max(...controls.map((control) => control.right)),
+      gap: next ? Math.round(box(next).top - box(row).bottom) : 0,
+      height: Math.round(box(row).height),
+      line: Math.round(Math.max(...onLast.map((control) => control.height))),
+    }
+  }, gearName)
+}

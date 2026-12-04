@@ -25,7 +25,7 @@ test('TC-NAV-56: the registry has no Testing group and neither Planning Overview
   }
   for (const id of Object.keys(settingsCatalogue)) for (const page of [null, ...Object.keys(pageSettingRows)]) assert.doesNotMatch(alsoUsedBy(id, page), /Planning Overview|Capacity vs Actual/, `${id} from ${page}`)
   // The shared settings the two pages read stay for the pages that still use them.
-  assert.equal(alsoUsedBy('bands', 'mydash'), 'Also used by Team overview.')
+  assert.equal(alsoUsedBy('bands', 'mydash'), 'Also used by Team overview and Team Capacity.', 'Team Capacity reads the bands too (CAP-81, CAP-82)')
   assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard, Team overview and Team Capacity.')
   // A newer file in Git is no longer announced for them (GIT-18).
   assert.equal(pagesOfFile('data/planning-data.json', 'data/planning-data.json').pages.some((page) => removed.includes(page)), false)

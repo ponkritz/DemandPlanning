@@ -52,7 +52,7 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
   assert.deepEqual(itemSettings.mywork, { tasksMissing: 'absenceEpic' })
   assert.deepEqual(itemSettings.mydash, { planned: 'deductions', utilization: 'bands', openWork: 'absenceEpic' })
   assert.deepEqual(itemSettings.overview, { plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles' })
-  assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules' })
+  assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands' }, 'CAP-82: the Actual work tile → Utilization bands (with Actuals not updated below)')
   assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(itemSettings.pulse, { releases: 'counts', pack: 'pack', npra: 'npra' })
   assert.deepEqual(itemSettings.release, { counts: 'counts' })
@@ -125,7 +125,7 @@ test('SET-47: a save of one capacity setting writes only its fields and keeps ev
   }
   assert.deepEqual(applyCapacityPart(saved(), 'deductions', partInput.deductions).settings.teamCapacityDeductions, { travel: 3, breaks: 1.5, meetings: 0.5 })
   assert.equal(applyCapacityPart(saved(), 'deductions', partInput.deductions).detail, 'Standard deductions per person per month: travel 3h, breaks 1.5h, meetings 0.5h')
-  assert.equal(applyCapacityPart(saved(), 'bands', partInput.bands).detail, 'Utilization bands: overloaded above 105%, has capacity below 75%')
+  assert.equal(applyCapacityPart(saved(), 'bands', partInput.bands).detail, 'Utilization bands: overloaded above 105%, has capacity below 75%; planning not completed below 50% of available; actuals not updated below 50% of plan')
   assert.equal(applyCapacityPart(saved(), 'npra', partInput.npra).settings.npraHoursPerMonth, 0, '0 = no maximum')
   // Nothing saved before (a fresh install): the part is written onto the built-in values.
   assert.equal(applyCapacityPart(undefined, 'hoursPerDay', { hoursPerDay: 6 }).settings.hoursPerDay, 6)
@@ -146,7 +146,7 @@ test('SET-47: a value that cannot be saved is refused with the reason — never 
   assert.throws(() => applyCapacityPart(saved(), 'npra', {}), /NPRA/)
   // The editor starts from the saved values, by field name.
   assert.deepEqual(capacityPartValues('deductions', saved()), { capacityTravel: 4, capacityBreaks: 6, capacityMeetings: 8 })
-  assert.deepEqual(capacityPartValues('bands', saved()), { overloadedAt: 110, availableBelow: 70 })
+  assert.deepEqual(capacityPartValues('bands', saved()), { overloadedAt: 110, availableBelow: 70, planningNotCompletedBelow: 50, actualsNotUpdatedBelow: 50 })
   for (const part of capacityParts) assert.deepEqual(Object.keys(capacityPartValues(part, saved())), capacityPartFields[part].fields.map((field) => field.name), part)
 })
 
@@ -178,7 +178,7 @@ test('SET-52: the current value of a setting in short', () => {
   assert.equal(settingValueText('deductions', context), 'Travel 4 h · Breaks 6 h · Meetings 8 h')
   assert.equal(settingValueText('hoursPerDay', context), '7.5 h')
   assert.equal(settingValueText('absenceEpic', context), '#4242')
-  assert.equal(settingValueText('bands', context), 'Overloaded above 110% · has capacity below 70%')
+  assert.equal(settingValueText('bands', context), 'Overloaded above 110% · has capacity below 70% · planning not completed below 50% of available · actuals not updated below 50% of plan')
   assert.equal(settingValueText('npra', context), '12 h per person per month')
   assert.equal(settingValueText('locks', context), 'Plan: last day 2026-11-09 · actuals: 2026-12-03')
   assert.equal(settingValueText('thr:health', context), '80 points · 60 points')
@@ -218,8 +218,8 @@ test('SET-47: the Changes entry of a capacity setting states the value as stored
   const hours = applyCapacityPart(saved(), 'hoursPerDay', { hoursPerDay: '7.625' })
   assert.equal(hours.settings.hoursPerDay, 7.625); assert.equal(hours.detail, 'Funded hours per day: 7.625h')
   const bands = applyCapacityPart(saved(), 'bands', { overloadedAt: '102.125', availableBelow: '79.999' })
-  assert.equal(bands.detail, `Utilization bands: overloaded above ${bands.settings.overloadedAt}%, has capacity below ${bands.settings.availableBelow}%`)
-  assert.equal(bands.detail, 'Utilization bands: overloaded above 102.125%, has capacity below 79.999%')
+  assert.equal(bands.detail, `Utilization bands: overloaded above ${bands.settings.overloadedAt}%, has capacity below ${bands.settings.availableBelow}%; planning not completed below 50% of available; actuals not updated below 50% of plan`)
+  assert.equal(bands.detail, 'Utilization bands: overloaded above 102.125%, has capacity below 79.999%; planning not completed below 50% of available; actuals not updated below 50% of plan')
   const npra = applyCapacityPart(saved(), 'npra', { npraHoursPerMonth: '12.345' })
   assert.equal(npra.detail, `NPRA maximum: ${npra.settings.npraHoursPerMonth}h per person per month`)
   assert.equal(applyCapacityPart(saved(), 'absenceEpic', { absenceEpicId: '5151' }).detail, 'Team Holidays and Training Epic: #5151')

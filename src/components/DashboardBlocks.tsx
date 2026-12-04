@@ -9,7 +9,7 @@ import { PreviewHeading } from './ChartElements'
 import { ChartCountInfo, InsightView } from './InsightCharts'
 import { NestedPivot } from './NestedPivot'
 import { EmptyState, Info, Metric, Modal, Notice, Pill } from './ui'
-import { hasOptions, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
+import { hasOptions, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
 import { narrativeInfo } from '../narratives'
 import { NarrativeFields } from './NarrativeFields'
 import { EditorTabs } from './EditorTabs'
@@ -106,8 +106,8 @@ function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Na
   const category = page.columns.find((column) => column.id === block.category)?.name ?? 'Category'
   const columns: DataColumn<SummaryRow>[] = [
     { id: 'dsh-category', label: `${category}${block.type === 'table' && page.columns.find((column) => column.id === block.category)?.type === 'date' ? ' (month)' : ''}`, sortable: false, value: (row) => row.label },
-    ...(split ? data.series.map((ser, at): DataColumn<SummaryRow> => ({ id: `dsh-s${at}`, label: ser.label || noneLabel, align: 'right', sortable: false, value: (row) => row.values[at] ?? '', render: (row) => show(row.values[at]) })) : []),
-    { id: 'dsh-total', label: split ? 'Total' : measure, align: 'right', sortable: false, value: (row) => row.total ?? '', render: (row) => show(row.total) },
+    ...(split ? data.series.map((ser, at): DataColumn<SummaryRow> => ({ id: `dsh-s${at}`, label: ser.label || noneLabel, align: 'right', sortable: false, value: (row) => row.values[at] ?? '', exportValue: (row) => isHiddenFigure(row.values[at]) ? hiddenFigure : row.values[at] ?? '', render: (row) => show(row.values[at]) })) : []),
+    { id: 'dsh-total', label: split ? 'Total' : measure, align: 'right', sortable: false, value: (row) => row.total ?? '', exportValue: (row) => isHiddenFigure(row.total) ? hiddenFigure : row.total ?? '', render: (row) => show(row.total) },
   ]
   const more = rows.length - tableLimit
   return <>

@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 import { rulesOf } from './bucketRules.ts'
-import { defaultCapacitySettings, isNpraTask, regions, resourceRoles, sharedTimeOf, type CapacitySettings } from './capacity.ts'
+import { defaultCapacitySettings, isNpraTask, personKey, profileKeyOf, regions, resourceRoles, sharedTimeOf, type CapacitySettings } from './capacity.ts'
 import { personMonths } from './dashboard.ts'
 import { datasetPage, hoursSource, hoursSourceName, missingDataset, type Dataset } from './dashboardPages.ts'
 import type { OnDemandColumn, OnDemandRow } from './onDemand.ts'
@@ -96,14 +96,31 @@ export function hoursLinesCached(items: AzureWorkItem[], months: string[], today
   return lines
 }
 
+// OND-143: who a Team member value is, to count the distinct people behind a published total — the person Team overview
+// finds (CAP-68 profileKeyOf: the profile under that name apart from letter case and spaces, or the one with that Azure
+// DevOps e-mail); an e-mail as the value: the profile or the one team member with that e-mail, else read as a name
+// ("first.last@…" as "first last"). Two spellings of one person count once; in doubt, fewer people are counted (more
+// totals withheld), never more.
+type People = Pick<CapacitySettings, 'profiles' | 'azureEmails'>
+export function hoursPersonKey(name: string, settings?: People): string {
+  const raw = name.trim()
+  if (!raw) return ''
+  const found = settings ? profileKeyOf(raw, settings) : undefined
+  if (found) return personKey(found)
+  if (!raw.includes('@')) return personKey(raw)
+  const email = raw.toLowerCase()
+  const same = [...new Set([...Object.entries(settings?.profiles ?? {}).filter(([, profile]) => profile.email?.trim().toLowerCase() === email).map(([key]) => key), ...Object.entries(settings?.azureEmails ?? {}).filter(([, value]) => value.trim().toLowerCase() === email).map(([key]) => settings ? profileKeyOf(key, settings) ?? key : key)].map(personKey))]
+  return same.length === 1 ? same[0] : personKey(email.slice(0, email.indexOf('@')).replace(/[._-]+/g, ' '))
+}
+
 // The dataset of the blocks: the lines as rows of a table page (Month as the month's first day, so the period applies).
-export function hoursDataset(lines: HoursLine[]): Dataset {
+export function hoursDataset(lines: HoursLine[], settings?: People): Dataset {
   const people = [...new Set(lines.map((line) => line.person))].sort((a, b) => a.localeCompare(b))
   const streams = [...new Set(lines.map((line) => line.stream))].filter((stream) => stream !== otherTime).sort((a, b) => a.localeCompare(b))
   const columns = hoursColumns.map((column) => column.id === 'tw-person' ? { ...column, options: people } : column.id === 'tw-stream' ? { ...column, options: [...streams, ...(lines.some((line) => line.stream === otherTime) ? [otherTime] : [])] } : column)
   const rows: OnDemandRow[] = lines.map((line, index) => ({ id: `tw${index + 1}`, cells: { 'tw-person': line.person, 'tw-region': line.region ?? '', 'tw-role': line.role ?? '', 'tw-stream': line.stream, 'tw-feature': line.feature, 'tw-month': `${line.month}-01`, 'tw-planned': String(line.planned), 'tw-booked': String(line.booked) } }))
-  return { key: hoursSource, name: hoursSourceName, kind: 'as in Team overview', note: `Planned and booked hours of the Time Writing data as Team overview counts them, by team member, region, role, stream, Feature and month (${lines.length} line${lines.length === 1 ? '' : 's'} in the period). Measure: Sum or Average of Planned hours or Booked hours.`, page: datasetPage('time-writing-hours', hoursSourceName, columns, rows) }
+  return { key: hoursSource, name: hoursSourceName, kind: 'as in Team overview', note: `Planned and booked hours of the Time Writing data as Team overview counts them, by team member, region, role, stream, Feature and month (${lines.length} line${lines.length === 1 ? '' : 's'} in the period). Measure: Sum or Average of Planned hours or Booked hours.`, page: datasetPage('time-writing-hours', hoursSourceName, columns, rows), samePerson: (name: string) => hoursPersonKey(name, settings) }
 }
 
 // The data source as a viewer gets it: the hours, or "Not available for your role." for those who may not see Team overview.
-export const hoursFor = (allowed: boolean, lines: HoursLine[]): Dataset => allowed ? hoursDataset(lines) : missingDataset(hoursSource, notAvailable)
+export const hoursFor = (allowed: boolean, lines: HoursLine[], settings?: People): Dataset => allowed ? hoursDataset(lines, settings) : missingDataset(hoursSource, notAvailable)

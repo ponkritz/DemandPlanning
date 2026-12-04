@@ -8,7 +8,11 @@ description: How to build KPI tiles and charts in the Demand Planning app — Me
 ## Building blocks
 
 - `Metrics` — `src/components/ui.tsx` (the tile row)
-- `Metric` — `src/components/ui.tsx` (`label`, `value`, `hint`, `tone: 'positive' | 'negative'`, `setting`: the item ⚙ after the label)
+- `Metric` — `src/components/ui.tsx` (`label`, `value`, `hint`, `tone: 'positive' | 'negative'`, `setting`: the item ⚙ after the label, `band`: the band tint)
+- `MetricPair` — `src/components/ui.tsx` (two counts of one subject in the space of one tile: `label`, `parts` of `{ label, value, note?, band? }`)
+- `BandTint` — `src/components/ui.tsx` (`'warning' | 'over' | 'balanced' | 'spare'`)
+- `.band-tint` — `src/fresh.css` (the tint of a tile or cell from the `--hl-*` tokens, with `.band-tint-warning` / `-over` / `-balanced` / `-spare`)
+- `Util` — `src/components/Util.tsx` (a utilization in the Utilization bands: ↑ red over, green balanced, ↓ blue spare; `unit={false}` in a table column whose header carries the %. Bands from the capacity settings: `{ overloadedAt, availableBelow }`)
 - `useSettingGear` — `src/usePageSettingsGear.ts` (the item ⚙ of a tile whose number a shared setting drives — rules in `ui-buttons`)
 - `ChartFrame` — `src/components/WorkloadCharts.tsx` (`legend`, `table`, `setTable`, `labels`, `legendAt`)
 - `Panel` — `src/components/ui.tsx` (every chart sits in one; header rules in `ui-panels`)
@@ -21,8 +25,11 @@ description: How to build KPI tiles and charts in the Demand Planning app — Me
 
 - `Metrics` / `Metric` only: label, number (one size, 24 px — from the CSS), optional hint. No hand-built tiles, no other number sizes.
 - A change against a previous period uses **one** delta format: ▲ / ▼ with the difference (e.g. `▲ 12 h`), as `hint`, with `tone` positive / negative.
-- At most what the page needs; Release pages at most three tiles (see `ui-release-pages`).
+- At most what the page needs; Release pages at most three tiles (see `ui-release-pages`). The shared grid sets the tiles per row (UI-STANDARDS §9): up to four in one row of four, five or six in rows of five, seven or eight in two even rows of four, nine or more in rows of five — never set your own column count (six tiles still stand 5 + 1: to convert, not to copy).
+- A utilization (tile value, tile hint, table cell, Total or group row) is `<Util value={…} bands={{ overloadedAt, availableBelow }} />` from the capacity settings — ↑ over `--danger`, balanced `--success`, ↓ spare `--viz-series-1`; `unit={false}` in a column whose header has the %. Never a plain or grey percentage, never your own colours. A status next to it (Overloaded, Balanced, Capacity) uses the same bands (`bandOf`), so status and colour agree.
 - A tile whose number depends on a shared setting carries the item ⚙ after its label: `<Metric setting={gear('key')} …>` (§6, `ui-buttons`); in a row of tiles driven by one setting only the first has it.
+- A tile that stands for a state is tinted with `band` (warning amber, over red, balanced green, spare blue) — never a class or style of your own; a warning state is named in the hint too ("Actuals not updated · …"), not by colour alone (UI-STANDARDS §9).
+- Two counts of one subject are **one** `MetricPair` tile (two halves, a 1 px divider, short labels), the size of its neighbours — not two tiles, never more than two halves.
 
 ## Rules — charts
 
@@ -57,7 +64,9 @@ Copy the legend items and SVG markup from `WorkloadCharts.tsx` (it uses `LegendB
 
 ## Checklist
 
-- [ ] `Metrics` / `Metric`; delta ▲ / ▼ with the difference.
+- [ ] `Metrics` / `Metric`; delta ▲ / ▼ with the difference; no own column count.
+- [ ] Every utilization is `Util` with the settings' bands; a status beside it on the same bands.
+- [ ] A state tile uses `band` (text at 4.5:1 checked in light and dark); two counts of one subject are a `MetricPair` as large as its neighbours.
 - [ ] A new tile / panel driven by a shared setting gets its `setting` (the item ⚙: `setting={gear('key')}`) and a catalogue entry in `src/pageSettings.ts` (`itemSettings` for its page, the setting in `settingsCatalogue` and in the page's `pageSettingRows`).
 - [ ] `ChartFrame` with legend, Data labels, Table / Chart.
 - [ ] Actual / Planned / Capacity colours from the tokens.

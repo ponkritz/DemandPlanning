@@ -12,7 +12,7 @@ import { formatDateTime } from '../format'
 import { chartCurrency, emptyChoice, resolveFilterSetup, type ViewerChoice } from '../insightFilters'
 import { cellSortValue, cellText, displayText, rowId, type Insight, type OnDemandColumn } from '../onDemand'
 import { filterText, insightRules, insightSubject, insightTypeLabel } from '../onDemandInsights'
-import { cutLine, dashboardFilterLabel, dashboardRows, sourcePage, type PublishedDashboard, type PublishedFile, type PublishedRow, type PublishedSource } from '../publishData'
+import { cutLine, dashboardFilterLabel, dashboardRows, hoursNamesNote, hoursSampleNote, sourcePage, type PublishedDashboard, type PublishedFile, type PublishedRow, type PublishedSource } from '../publishData'
 import { DashboardFilterRow, TableFilterRow } from './ViewerFilters'
 import { emptyPeriod, narrowViewerTable, viewerMonths, yearsIn } from './viewerFilterRules'
 
@@ -46,7 +46,8 @@ function Header({ data }: { data: PublishedFile }) {
     </div>
     <p className="pv-published">Published by <strong>{meta.by || 'unknown'}</strong> on {meta.at}{meta.scheduled ? ' (scheduled publish)' : ''}</p>
     <p className="pv-cut" data-testid="published-cut">{cutLine(data)}</p>
-    {meta.notes.map((note) => <p key={note} className="muted pv-note">{note}</p>)}
+    {/* OND-144: sample hours and named people's hours are said in a warning banner, the other notes as lines. */}
+    {meta.notes.map((note) => note === hoursSampleNote || note === hoursNamesNote ? <Notice key={note} tone="warning" className="pv-note pv-banner"><strong>{note === hoursSampleNote ? 'Sample data.' : 'Named team members’ hours.'}</strong> {note}</Notice> : <p key={note} className="muted pv-note">{note}</p>)}
     <p className="muted pv-note">A snapshot as it was when published: it does not change and reads nothing from anywhere. Hidden rows are never published. The filters below narrow further within these rows only.</p>
   </header>
 }

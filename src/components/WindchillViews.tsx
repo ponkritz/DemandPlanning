@@ -138,16 +138,15 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
     counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the {noun}s the Releases table lists for the month — each {noun} with at least one document whose {result.dateColumn ? `“${result.dateColumn}”` : 'date'} is in the month (UTC), read from the {result.source === 'location' ? 'Location' : 'document names'} as chosen under Read from.</li><li><strong>Supported</strong>: the same {noun}s — Pulse Check and the Monthly pack count every {noun} of a Windchill stream with a document dated in the month as supported (with Read from on Automatic).</li><li><strong>Completed</strong> is not counted: the export has no completion event (no signature, milestone or Release Notes rule), only the documents' dates.</li>{!dated && <li>The export has no date column (a column named like Last Modified, Modified, Released or Date), so nothing can be counted for a month.</li>}</ul>} /> : null
   // ⋯ → About this source… (QV-70): the Git copy of the results (saved, unchanged); a failed save to Git stays on the page as a warning.
   const about = gitNote && gitNote.tone !== 'error' ? <p>{gitNote.text}</p> : undefined
-  return <Page className="release-page" actions={settingsGear ?? undefined}>
-    <ReleaseSourceBar name={view.name} source={view.exportFile ? `Windchill export ${view.exportFile}` : view.entitySet}
+  // QV-73: the source bar on the row of the page actions (⚙ last); the import form and the warnings under that row.
+  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={view.name} source={view.exportFile ? `Windchill export ${view.exportFile}` : view.entitySet}
       fetched={source ? `${source.rows.length} results · ${view.exportFile ? 'imported' : 'fetched'} ${formatDateTime(source.fetchedAt)}${source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
-      about={about} period={source && month ? <PeriodSelect month={month} value={scope} onChange={setScope} /> : undefined} primary={primary} menu={menu} last={exportActions.items}>
+      about={about} period={source && month ? <PeriodSelect month={month} value={scope} onChange={setScope} /> : undefined} primary={primary} menu={menu} last={exportActions.items} />}>
       {upload}
       {!view.exportFile && <WindchillImport view={view} windchill={windchill} />}
       {/* Warnings about the data shown (§8): the last fetch failed, so the results are older; the Git copy is not saved. */}
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The results shown are from {formatDateTime(source.fetchedAt)}.</Notice>}
       {gitNote?.tone === 'error' && <Notice tone="warning">{gitNote.text}</Notice>}
-    </ReleaseSourceBar>
     {counts}
     {!source ? <Panel><EmptyState title={`“${view.name}” has not been fetched yet.`} detail="Fetch it from Windchill, or Open in browser, save the results (Ctrl+S) or copy them, then Import file or Paste results. Results saved to Git from another computer also appear here." /></Panel>
       // QV-47: the consolidation (the releases; ECP's projects) and the source data (the imported rows) are two tabs of the page.

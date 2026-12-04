@@ -1,5 +1,5 @@
 import type { AppState, Snapshot } from './domain'
-import { listFolder, readRawFile, siblingConfig, writeTextFile, type GitConfig } from './gitStorage.ts'
+import { listFolder, readRawFile, siblingConfig, writeTextFile, type GitConfig, gitFetch } from './gitStorage.ts'
 import { withoutMyViews } from './myViews.ts'
 
 // SNP-04…08: LTE, PI Review and Monthly Pack snapshots are JSON files in the Git data repository (the private
@@ -37,7 +37,7 @@ const describe = (config: GitConfig, name: string, id: string): CloudSnapshotFil
 
 // A new file only (no version id is sent, so an existing file is never replaced); read back and compared before
 // success is reported.
-export async function uploadSnapshot(config: GitConfig, token: string, snapshot: ReturnType<typeof freezeSnapshot>, fetchImpl: Fetch = fetch): Promise<CloudSnapshotFile> {
+export async function uploadSnapshot(config: GitConfig, token: string, snapshot: ReturnType<typeof freezeSnapshot>, fetchImpl: Fetch = gitFetch): Promise<CloudSnapshotFile> {
   const name = snapshotFileName(snapshot)
   const body = JSON.stringify(snapshot, null, 2)
   if (new Blob([body]).size > maxSnapshotBytes) throw new Error('Snapshot exceeds the 50 MB limit for a file in Git. Nothing was saved.')
@@ -49,7 +49,7 @@ export async function uploadSnapshot(config: GitConfig, token: string, snapshot:
 }
 
 // Snapshot history: only snapshot files of the folder, newest month first (then by name).
-export async function listSnapshots(config: GitConfig, token: string, fetchImpl: Fetch = fetch): Promise<CloudSnapshotFile[]> {
+export async function listSnapshots(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<CloudSnapshotFile[]> {
   const entries = await listFolder(siblingConfig(config, snapshotFolder), token, fetchImpl)
   return entries.filter((entry) => namePattern.test(entry.name)).map((entry) => describe(config, entry.name, entry.sha))
     .sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name))

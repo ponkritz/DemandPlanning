@@ -19,10 +19,24 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - **Sections of a page** → `SectionTabs`. **Views of one result** → `ResultTabs`. Never a third tab implementation.
 - The chosen tab is clearly highlighted and remembered per page (both blocks do it).
 - **One filter bar** under the panel heading, in this order: `MultiSelect` filters → segmented controls → search box **last** → **Reset filters** (`ghost`) at the end. The wording is "Reset filters", never "Clear filters".
+- **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (`filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity). Pages still to convert: Version history; People, PI Review, My PI Review, Tool Validations (own wrappers).
 - **Epic filter**: the Epic picker of UI-STANDARDS §3 — `MultiSelect` with `search`, options "#id title" (see `ui-forms`).
 - **Period**: the top-bar month is the default everywhere. A page needing another period offers **one** control: the segmented toggle **Show: Selected month / All months** (not a drop-down repeating the month), or one period picker — the same on every page.
 
 ## Pattern — filter bar
+
+A table's filters (the wrapper is the table's `toolbar`):
+
+```tsx
+<DataTable id="dp-releases" columns={columns} rows={shown} rowKey={(r) => r.id} exportName="DP releases"
+  toolbar={<div className="button-row" role="group" aria-label="Release filters">
+    <MultiSelect label="Stream" options={streams.map((s) => [s.key, s.name])} value={chosen} onChange={setChosen} />
+    <input type="search" placeholder="Search…" aria-label="Search releases" value={text} onChange={(e) => setText(e.target.value)} />
+    <button type="button" className="ghost" onClick={resetFilters}>Reset filters</button>
+  </div>} />
+```
+
+A page's filters (not of one table, e.g. a period bar):
 
 ```tsx
 <div className="button-row" role="group" aria-label="Release filters">
@@ -52,5 +66,6 @@ The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pul
 - [ ] `SectionTabs` / `ResultTabs` only.
 - [ ] A new segmented control is `Segmented` (arrow keys, one Tab stop); a disabled option has its reason in visible text next to it.
 - [ ] Filter bar order: MultiSelect → segmented → search → Reset filters.
+- [ ] A table's filter bar is its `DataTable` `toolbar` (a `button-row` group), not a bar above the table.
 - [ ] Period defaults to the top-bar month; one period control at most.
 - [ ] An Epic filter is `MultiSelect` with `search` and "#id title" options.

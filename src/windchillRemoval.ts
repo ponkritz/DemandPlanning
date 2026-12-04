@@ -1,4 +1,4 @@
-import { fileSha, siblingConfig, type Fetch, type GitConfig } from './gitStorage.ts'
+import { fileSha, siblingConfig, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { commitFiles } from './gitTrees.ts'
 import { windchillFolder } from './windchillSnapshots.ts'
 import { windchillAnalysisFolder } from './windchillReleases.ts'
@@ -15,7 +15,7 @@ export const windchillExportPaths = (id: string) => {
 const at = (config: GitConfig, path: string, ref = config.branch): GitConfig => ({ ...siblingConfig(config, path), branch: ref })
 
 // The files of the export that are in Git now (what the confirmation lists).
-export async function windchillExportFiles(config: GitConfig, token: string, id: string, fetchImpl: Fetch = fetch) {
+export async function windchillExportFiles(config: GitConfig, token: string, id: string, fetchImpl: Fetch = gitFetch) {
   const found: string[] = []
   for (const path of windchillExportPaths(id)) if (await fileSha(at(config, path), token, fetchImpl)) found.push(siblingConfig(config, path).path)
   return found
@@ -23,7 +23,7 @@ export async function windchillExportFiles(config: GitConfig, token: string, id:
 
 // Deletes them as one commit, made from the repository as it is at that commit (a file deleted meanwhile is left out).
 // No commit when none is left. Returns the paths deleted and the commit's link.
-export async function deleteWindchillExportInGit(config: GitConfig, token: string, id: string, name: string, fetchImpl: Fetch = fetch): Promise<{ deleted: string[]; commitUrl?: string }> {
+export async function deleteWindchillExportInGit(config: GitConfig, token: string, id: string, name: string, fetchImpl: Fetch = gitFetch): Promise<{ deleted: string[]; commitUrl?: string }> {
   let deleted: string[] = []
   const present = async (ref: string) => {
     const out: string[] = []

@@ -1,13 +1,13 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { fixture, loadSample, navigate, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, fixture, loadSample, navigate, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
 
 // UI-10: every table has one Export that offers Excel or CSV.
 const exportFrom = async (page, scope, format = 'CSV (.csv)') => { await scope.getByRole('button', { name: /^Export/ }).first().click(); const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: format }).click()]); return download }
 
 // Documentation, Windchill export and data-safety scenarios of the UAT (TC-DOC-01, TC-DOC-02, TC-CON-39, TC-CON-37,
-// TC-STO-04, TC-INS-01, TC-QV-23, TC-QV-43, TC-QV-40, TC-QV-44), automated against the built web app.
+// TC-STO-04, TC-INS-01, TC-QV-23, TC-QV-43, TC-QV-55, TC-QV-40, TC-QV-44), automated against the built web app.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -571,6 +571,50 @@ test('TC-QV-43: every Release page has the source bar, counts, Releases | Source
   await show.getByRole('radio', { name: 'Selected month' }).click()
   const [listed] = (await text(releases().locator('.record-count'))).match(/^\d+/) ?? ['']
   assert.equal(await text(page.locator('.release-counts .metric-grid article').first().locator('strong')), listed, 'S&S IT: Releases in the month = the releases the table lists')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-QV-55: every Release page shows Show, Product Owner, ↻, ⋯ and ⚙ on one row, with no empty band above the tiles', async () => {
+  // The DP, CP, IOCC, Content and Tool Validations pages read the synthetic sample (as TC-QV-43); an Epic with a Product
+  // Owner in the cached Epic setup brings the Product Owner filter into the bar (its label beside the field).
+  const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
+  const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Example%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'CP', 'IOCC', 'Content', 'Tool Validations'].map(view)]
+  const epicSetup = { schema: 1, kind: 'epic-setup', lists: [], epics: [{ epicId: 1, epicTitle: 'Sample Epic', fields: [], productOwner: { email: 'owner.a@example.com', name: 'Owner A' } }] }
+  const { page, context, errors } = await openPage(app, { width: 1536, roles: true, init: ([list, setup]) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)); localStorage.setItem('demand-planning-epic-setup-v1', JSON.stringify(setup)) }, initArg: [profiles, epicSetup] })
+  await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  const guide = page.getByRole('dialog').filter({ hasText: 'Get started' })
+  if (await guide.waitFor({ timeout: 10000 }).then(() => true, () => false)) await guide.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await loadSample(page)
+  const check = async (name, { owner = true } = {}) => {
+    const row = await actionRow(page, `Settings for ${name}`)
+    assert.equal(row.toolbars, 1, `${name}: one row of page actions`)
+    assert.ok(row.sameRow, `${name}: ⚙ on the row of Show, ↻ and ⋯ (${JSON.stringify(row)})`)
+    assert.ok(row.gearLast, `${name}: ⚙ last, at the right end`)
+    assert.ok(row.height <= row.line + 4, `${name}: the row is one line of controls high (${row.height} px for a ${row.line} px line)`)
+    assert.ok(row.gap >= 0 && row.gap <= 20, `${name}: no empty band under the row (${row.gap} px)`)
+    const bar = page.locator('.page-toolbar .release-source')
+    assert.equal(await bar.getByRole('button', { name: `More actions: ${name}`, exact: true }).count(), 1, `${name}: ⋯ in the row`)
+    if (owner) assert.equal(await bar.getByRole('button', { name: /^Product Owner: / }).count(), 1, `${name}: the Product Owner filter in the row`)
+    // The first thing under the row (a warning about the data, else the tiles) follows at the page's gap.
+    const top = await page.locator('.release-page > .release-counts, .release-page > .result-tabs').first().evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    const under = await page.locator('.content > .page-toolbar').evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
+    const notices = await page.locator('.release-page > .notice').evaluateAll((list) => list.reduce((sum, notice) => sum + Math.round(notice.getBoundingClientRect().height) + 14, 0))
+    assert.ok(top - under - notices <= 20, `${name}: the tiles or tabs follow the row and its warnings (${top - under - notices} px of empty space)`)
+  }
+  for (const name of ['DP', 'CP', 'IOCC', 'Content', 'Tool Validations']) {
+    await page.locator('.sidebar nav button').filter({ hasText: new RegExp(`(^|[^A-Za-z])${name}$`) }).first().click()
+    await page.locator('.page-loading').waitFor({ state: 'detached' })
+    await page.locator('.release-source').getByRole('button', { name: `More actions: ${name}`, exact: true }).waitFor()
+    await check(name, { owner: name !== 'Tool Validations' })
+  }
+  // A Windchill stream's page (S&S IT, imported from an export) has the same row.
+  await navigate(page, 'Import Windchill export')
+  await page.getByLabel(/^Name/).first().fill('S&S IT')
+  await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
+  await page.getByRole('tab', { name: /^Source data/ }).waitFor()
+  await check('S&S IT', { owner: false })
   assert.deepEqual(errors, [])
   await context.close()
 })

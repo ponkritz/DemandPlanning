@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseTableView, fitTableView, newerForEveryone, parseTableView, readOwnView, shareableView, startOwnView, writeOwnView } from '../src/tableViews.ts'
+import { chooseTableView, fitTableView, newerForEveryone, parseTableView, readOwnView, shareableView, startOwnView, tableGrouping, writeOwnView } from '../src/tableViews.ts'
 import { emptyViews, parseViewMeta, parseViews, serializeViews, viewEntryKey, viewMetaKey, withDefaultEntries, withDefaults } from '../src/personalViews.ts'
 import { mergeViewsDefaultsText } from '../src/gitSaveQueue.ts'
 import { orderedIds } from '../src/tableDefaults.ts'
@@ -77,4 +77,18 @@ test('views for everyone: People filters read back only in known shapes (TC-UI-1
   assert.equal(readPeopleFilters('x'), undefined)
   assert.deepEqual(readPeopleFilters({ regions: ['EMEA', 3], status: ['active'], text: 7 }), { regions: ['EMEA'], roles: [], access: [], status: ['active'], text: '' })
   assert.deepEqual(readPeopleFilters({}).status, emptyFilters.status, 'no status: the built-in start')
+})
+
+test('UI-37: a table’s built-in grouping applies until a view chooses one; a deliberate No grouping is kept (TC-UI-33)', () => {
+  const builtIn = ['role', 'region']
+  assert.deepEqual(tableGrouping(chooseTableView(undefined, undefined).view, builtIn), builtIn, 'nothing saved: the built-in grouping')
+  assert.deepEqual(tableGrouping(chooseTableView(undefined, undefined).view), [], 'a table without one: no grouping')
+  assert.deepEqual(tableGrouping(chooseTableView({ wrap: true }, everyone).view, builtIn), builtIn, 'views without any grouping (e.g. saved before it): the built-in grouping')
+  assert.deepEqual(tableGrouping(chooseTableView(undefined, { ...everyone, groupBy: ['status'] }).view, builtIn), ['status'], 'the view for everyone wins')
+  assert.deepEqual(tableGrouping(chooseTableView(undefined, { ...everyone, groupBy: [] }).view, builtIn), [], 'No grouping for everyone is kept')
+  assert.deepEqual(tableGrouping(chooseTableView({ groupBy: [] }, { groupBy: ['status'] }).view, builtIn), [], 'my own No grouping wins over both')
+  // Read back from the browser: an own No grouping survives the round trip (an empty list is a choice, not nothing).
+  const store = memory()
+  writeOwnView('team-capacity', { groupBy: [] }, store)
+  assert.deepEqual(tableGrouping(chooseTableView(readOwnView('team-capacity', store), undefined).view, builtIn), [], 'No grouping kept after a reload')
 })

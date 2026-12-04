@@ -1,15 +1,16 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { recordJob } from '../backgroundJobs'
 import { outcomeText } from '../gitSaveQueue'
-import { defaultIcon, deleteReason, gitReasonOf, isHidden, kindLabel as pageKindLabel, kindOf, onDemandGroup, placementOf, removePlacement, serializeMenuLayout, setHidden, withListOwners, type MenuLayout, type PageKind } from '../menuLayout'
+import { defaultIcon, deleteReason, gitReasonOf, isHidden, kindLabel as pageKindLabel, kindOf, onDemandGroup, removePlacement, serializeMenuLayout, setHidden, withListOwners, type PageKind } from '../menuLayout'
 import { renamePage } from '../onDemand'
-import { createPage, type MenuLayoutStore } from '../useMenuLayout'
+import { createPage } from '../useMenuLayout'
 import { usePageNameClash } from '../usePageNames'
 import { utcToday } from '../businessTime'
 import { formatDate, formatDateTime, monthName } from '../format'
 import { statusText, type ToolMonthStatus, type ToolStatusRow } from '../toolQueries'
 import { windchillCell } from '../windchillViews'
 import { addSource, emptyMapping, categoryLabel, categoryOf, categoryProblem, feedsMasterList, setCategory, sourceCategories, type SourceCategory, azureFieldOptions, azureInputs, azureLock, completionDated, completionNote, dueFromText, isAzureKind, readsCompletion, cleanDays, daysLeftText, defaultValidityMonths, dueFromLabel, dueOf, editOf, editProblem, entryState, entryStateLabel, expiryRows, guessMapping, inputsFromRows, kindLabel, mappingFields, mappingFor, markMerged, maxExpiryDays, mergeSource, mergeSummary, nameLocked, removeSource, removeTool, saveTool, setMapping, setTeam, sourceKinds, sourceProblem, statusLabel, openToolTab, toolKey, toolTabDocuments, toolTabTools, toolTabExpiry, mapped, noField, isAzureField, toolTabMaster, toolTabSetup, toolTabs, toolValidationsFile, addTab, addTabReason, customToolTabs, hiddenPageChoices, listReason, parseToolValidations, tabOwnerCounts, tabOwnersBehind, tabOwnersLayout, maxCustomTabs, maxTabName, moveTab, removeTab, renameTab, tabNameProblem, validityOf, bandCounts, bandFor, bandLabel, bandShort, bandsOf, colourLabel, defaultHighlights, highlightColours, highlightsProblem, maxHighlightDays, maxHighlights, setHighlights, sortBands, type CustomTab, type EntryState, type ExpiryRow, type ExpiryStatus, type ToolEdit, type ToolEntry, type ToolInput, type ToolMapping, type ToolSource, type ToolSourceKind, type ToolValidationsFile, type HighlightBand, type HighlightColour } from '../toolValidations'
+import { ownedMenu } from '../ownedMenu'
 import { useToolValidationsEnv, type CustomTabsEnv, type SourceData, type ToolValidationsEnv } from '../useToolValidations'
 import { DataTable, type DataColumn } from './DataTable'
 import { OwnersField, PageNameField } from './PageDialogs'
@@ -932,24 +933,6 @@ const OnDemandPage = lazy(() => import('../pages/OnDemandPage').then((module) =>
 const CustomDashboardPage = lazy(() => import('../pages/CustomDashboardPage').then((module) => ({ default: module.CustomDashboardPage })))
 const QueryTablePage = lazy(() => import('../pages/QueryTablePage').then((module) => ({ default: module.QueryTablePage })))
 const noop = () => undefined
-// The menu layout as the tab's page sees it: the viewer counted as a co-owner of the page when they may change the list;
-// a save of the layout from the page keeps the page's own co-owners as they were.
-function ownedMenu(menu: MenuLayoutStore, pageId: string, email: string, fallback: PageKind): MenuLayoutStore {
-  if (!email) return menu
-  const current = placementOf(menu.layout, pageId)
-  const owners = menu.layout.pages[pageId]?.owners ?? []
-  // TVL-25: the placement's other fields (the owners written from the list among them) are kept as they are.
-  const layout: MenuLayout = { ...menu.layout, pages: { ...menu.layout.pages, [pageId]: { ...menu.layout.pages[pageId], type: menu.layout.pages[pageId]?.type ?? fallback, group: current.group, order: current.order, icon: current.icon, owners: owners.includes(email) ? owners : [...owners, email], ...(current.hidden ? { hidden: true } : {}) } } }
-  const save = (next: MenuLayout, message: string) => {
-    const entry = next.pages[pageId]
-    if (!entry) return menu.save(next, message)
-    const kept = entry.owners.filter((owner) => owners.includes(owner))
-    const out = { ...entry, owners: kept }
-    if (entry.ownersFromList) { const listed = entry.ownersFromList.filter((owner) => kept.includes(owner)); if (listed.length) out.ownersFromList = listed; else delete out.ownersFromList }
-    return menu.save({ ...next, pages: { ...next.pages, [pageId]: out } }, message)
-  }
-  return { ...menu, layout, save }
-}
 function CustomTabView({ env, tab }: { env: ToolValidationsEnv; tab: CustomTab }) {
   const pages = env.pages
   if (!pages) return <Missing />

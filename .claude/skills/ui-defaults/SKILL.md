@@ -17,6 +17,7 @@ description: What a person gets without choosing in the Demand Planning app — 
 - **Pre-selected**: only when there is exactly **one** sensible value. With several (overlapping PI / Sprint), nothing is chosen and the person must pick (`required`, empty first option "Choose…").
 - **First tab / section**: the overview or the most used one; the last choice is remembered per page (the tab blocks do this).
 - **Sort**: newest first for dated lists; by number for work items (Feature number); by name otherwise. The default sort shows in the header.
+- **Grouping** of a table: none (`DataTable` without `defaultGroupBy`) unless the product owner named one for that table (Team Capacity: Role, then Region); a saved grouping or No grouping wins.
 - **Period**: the top-bar month.
 - A default that matters is **visible** on the page (not only in a tooltip) and the **same on every page** that shows the same thing.
 - **Approved exception**: in the PI review form (PIR-13) and the Close pop-up's PI review (PIR-18), **Move to next PI = No** is pre-selected, and shows in the form and the Preview. The Review meeting advice has no default.

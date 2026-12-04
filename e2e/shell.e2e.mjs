@@ -1,10 +1,10 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { cachedRoles, loadSample, navigate, openPage, openPerson, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, cachedRoles, loadSample, navigate, openPage, openPerson, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 
 // Shell, navigation and first-run scenarios of the UAT (TC-NAV-01, TC-NAV-03, TC-NAV-37, TC-NAV-52, TC-NAV-53, TC-HIS-01, TC-ACC-04, TC-NAV-31, TC-NAV-33, TC-UI-01, TC-SMP-01,
-// TC-UPD-02, TC-GIT-06, TC-GIT-16, TC-GIT-17, TC-GIT-20, TC-SET-05), automated against the built web app.
+// TC-UPD-02, TC-GIT-06, TC-GIT-16, TC-GIT-17, TC-GIT-20, TC-SET-05, TC-UI-29), automated against the built web app.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -914,6 +914,23 @@ test('TC-CON-56: Storage → Shared setup in Git offers Back up and clean up; re
   await context.close()
 })
 
+test('TC-UI-29: Pulse Check, Team overview and My Tasks [Board] show their period, filter or who bar and the page ⚙ on one row, with no near-empty row above', async () => {
+  const { page, context, errors } = await openPage(app, { width: 1536, roles: true })
+  await loadSample(page)
+  for (const [name, bar] of [['Pulse Check', 'Pulse Check period and streams'], ['Team overview', 'Dashboard filters'], ['My Tasks [Board]', '']]) {
+    await navigate(page, name)
+    const row = await actionRow(page, `Settings for ${name}`)
+    assert.equal(row.toolbars, 1, `${name}: one row of page actions`)
+    assert.ok(row.sameRow, `${name}: ⚙ on the bar's line (${JSON.stringify(row)})`)
+    assert.ok(row.gearLast, `${name}: ⚙ last, at the right end`)
+    assert.ok(row.gap >= 0 && row.gap <= 20, `${name}: no empty band under the row (${row.gap} px)`)
+    if (bar) assert.equal(await page.locator('.content > .page-toolbar .page-bar').getByRole('group', { name: bar }).count(), 1, `${name}: the bar in the row of the page actions`)
+    else assert.equal(await page.locator('.content > .page-toolbar .page-bar .me-bar').count(), 1, `${name}: Work assigned to in the row of the page actions`)
+  }
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 test('TC-MYD-01: My dashboard — my hours, my open work and my streams, no Release counts or Signed by me; Pulse Check offers quarter, half-year and year', async () => {
   const { page, context, errors } = await openPage(app, { init: () => { localStorage.setItem('demand-planning-my-name-v1', 'Ana Costa') } })
   assert.equal(await text(page.locator('header.topbar h1')), 'Home', 'the start page is Home (NAV-42)')
@@ -1140,8 +1157,8 @@ test('TC-ACT-02: Time Writing shows the person\'s KPI cards, month tasks, hours 
   const heights = await content.locator('.act-top .metric-grid > article').evaluateAll((tiles) => tiles.map((tile) => Math.round(tile.getBoundingClientRect().height)))
   assert.equal(new Set(heights).size, 1, `tiles of one height: ${heights}`)
   assert.equal(await content.locator('.act-ring').count(), 1, 'the ring is back')
-  // Save sits in the heading row of Your activities.
-  assert.equal(await content.locator('.act-card-head').getByRole('button', { name: /^Save \d+ activit|^Nothing to save/ }).count(), 1, 'Save is next to the heading')
+  // Save sits in the row of Your activities — the page's top row (ACT-34).
+  assert.equal(await content.locator('.act-bar').getByRole('button', { name: /^Save \d+ activit|^Nothing to save/ }).count(), 1, 'Save is next to the title')
   // Suggested missing items sit below Your activities, in the first column.
   assert.equal(await content.locator('.act-main #act-copy').count(), 1)
   // ACT-18: Close Features — a check box next to Save; ticked, the Feature rows get tick boxes and Save becomes Close.
@@ -1165,14 +1182,15 @@ test('TC-ACT-02: Time Writing shows the person\'s KPI cards, month tasks, hours 
   assert.equal(await taskBoxes.count(), 0)
   await content.getByRole('textbox', { name: /^Actual hours for / }).first().fill('1')
   assert.match(await text(content.locator('.act-top .metric-grid')), /Unsaved changes/)
-  // ACT-20: ＋ Add a new activity is a button of the list (in its heading row, not a page heading) and opens a pop-up.
-  assert.equal(await content.locator('.act-card-head').getByRole('button', { name: '＋ Add a new activity' }).count(), 1)
+  // ACT-20: ＋ Add a new activity is a button of the list (in its row, not a page heading) and opens a pop-up.
+  assert.equal(await content.locator('.act-bar').getByRole('button', { name: '＋ Add a new activity' }).count(), 1)
   assert.equal(await content.getByRole('heading', { name: 'Add activities' }).count(), 0, 'no “Add activities” heading')
   // ACT-22: the cards stay at the top under the top bar when the page scrolls.
   await page.setViewportSize({ width: 1280, height: 520 })
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const stuck = await page.evaluate(() => Math.abs(document.querySelector('.act-top').getBoundingClientRect().top - document.querySelector('header.topbar').getBoundingClientRect().bottom))
-  assert.ok(stuck <= 1, `the cards sit under the top bar (${stuck}px)`)
+  // ACT-34: the row of Your activities sits right under the top bar, the cards right under that row.
+  const stuck = await page.evaluate(() => Math.abs(document.querySelector('.act-top').getBoundingClientRect().top - document.querySelector('.activities-page > .page-toolbar').getBoundingClientRect().bottom) + Math.abs(document.querySelector('.activities-page > .page-toolbar').getBoundingClientRect().top - document.querySelector('header.topbar').getBoundingClientRect().bottom))
+  assert.ok(stuck <= 1, `the row and the cards sit under the top bar (${stuck}px)`)
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.evaluate(() => window.scrollTo(0, 0))
   assert.equal(await content.locator('.act-grid.act-add-folded').count(), 1)
@@ -1330,10 +1348,11 @@ test('TC-CAP-43: Time Writing lists the holidays already added for the person, w
   const { page, context, errors } = await openPage(app, { init: (name) => { localStorage.setItem('demand-planning-my-name-v1', name) }, initArg: 'Ana Costa' })
   await loadSample(page)
   await navigate(page, 'Time Writing')
-  const block = page.locator('.content .act-holidays')
+  // ACT-38: in the Leave and holidays block (no separate card), with the person's region (sample: Netherlands).
+  const block = page.locator('.content .act-absence-head .act-leave-note')
   await block.waitFor()
-  assert.match(await text(block.getByRole('heading')), /^Holidays already added for you in .+ · Netherlands$/, 'the person’s region (sample: Netherlands)')
-  assert.match(await text(block), /Do not add these as leave: they are added for everyone in Netherlands and already taken off your capacity\./)
+  assert.match(await text(block), /^(Public holidays · Netherlands: [\d.]+ h, added for everyone in Netherlands and already taken off your capacity — do not add them as leave\.|No public holidays for Netherlands in .+\.)$/)
+  assert.equal(await page.locator('.act-holidays').count(), 0)
   assert.deepEqual(errors, [])
   await context.close()
 })

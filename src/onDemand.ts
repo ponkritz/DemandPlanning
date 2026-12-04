@@ -3,6 +3,7 @@ import { csvCell } from './csv.ts'
 import type { Merge } from './gitSaveQueue.ts'
 import { cleanElements, type ChartElements } from './chartElements.ts'
 import { pageSourceOut, parsePageSource, type PageSource } from './pageType.ts'
+import { pageTabsPart, parsePageTabs, parseTabOf, tabOfPart, type PageTab } from './pageTabs.ts'
 
 // OND-01…OND-10 On-Demand pages: blank tables the team sets up itself — CoNQ (Cost of Non-Quality) first, more pages
 // added, renamed and removed by the roles allowed "Set up On-Demand pages". Each page is one JSON file in the Git data
@@ -58,7 +59,7 @@ export interface OnDemandRow { id: string; key?: string; link?: string; seq?: nu
 // PGB-23, PGB-27: source — where the table's rows come from: absent, the team's own rows (Build your own, every page
 // from before); a saved Azure DevOps query's reference (Table (Query): its rows are read live, never written here);
 // or a source this build cannot use (shown read only with the reason). src/pageType.ts.
-export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; rows: OnDemandRow[]; insights: Insight[]; colors?: ColorPins; storage?: 'rows'; lastSeq?: number; insightFilters?: InsightFilterSetup; sample?: true; source?: PageSource }
+export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; rows: OnDemandRow[]; insights: Insight[]; colors?: ColorPins; storage?: 'rows'; lastSeq?: number; insightFilters?: InsightFilterSetup; sample?: true; source?: PageSource; tabs?: PageTab[]; tabOf?: string } // PGB-37: tabs — the page's own tabs; tabOf — the page whose tab this page is
 
 // OND-11…OND-17 Insights: charts and summary tables built from the page's rows, kept in the same file (an `insights`
 // list, written only when the page has one) so they travel with the page and are merged with it. Columns are referred
@@ -117,6 +118,12 @@ export const insightTypeKeys: InsightType[] = ['bar', 'line', 'pie', 'table', 'p
 export const measureKeys: InsightMeasure[] = ['count', 'sum', 'average', 'min', 'max', 'distinct']
 // Count and Sum add up; the others cannot be stacked, shown as shares, summed into a running total or a Pareto.
 export const additive = (measure: InsightMeasure) => measure === 'count' || measure === 'sum'
+// OND-143: a figure withheld from a published file (the Time Writing hours of fewer than 3 people). The file's number
+// cell holds this text instead of the hours; the aggregation measures such a row as NaN, so every sum that includes it
+// is NaN too (a total that includes a withheld figure is withheld as well), and the figure is shown as this text — in
+// tables, tiles, tooltips, data labels and exports — while a chart draws it as missing (never as 0).
+export const hiddenFigure = 'fewer than 3 people'
+export const isHiddenFigure = (value: unknown): boolean => typeof value === 'number' && Number.isNaN(value)
 export const dateGroups: DateGroup[] = ['day', 'week', 'month', 'quarter', 'year']
 export const maxTop = 50, maxTargetLabel = 40, maxColorPins = 200, maxAxisTitle = 60, maxValueName = 60
 // CHT-09: the colours of the chart palette a value can be pinned to (--viz-series-1…5).
@@ -686,8 +693,10 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
   const colors = parseColors(file.colors)
   // PGB-27: the table's source, validated; a query page never holds columns or rows of its own (they are read live).
   const source = parsePageSource((file as { source?: unknown }).source)
-  if (source) return { schema: 1, kind: 'on-demand-page', id, name, description: text(file.description, 300).trim(), keyPrefix, columns: [], rows: [], insights: parseInsights(file.insights), ...(colors ? { colors } : {}), ...insightFiltersPart(parseInsightFilterSetup(file.insightFilters)), source }
-  return { schema: 1, kind: 'on-demand-page', id, name, description: text(file.description, 300).trim(), keyPrefix, columns, rows, insights: parseInsights(file.insights), ...(colors ? { colors } : {}), ...(file.storage === 'rows' ? { storage: 'rows' as const } : {}), ...(typeof file.lastSeq === 'number' && Number.isInteger(file.lastSeq) && file.lastSeq >= 1 && file.lastSeq <= maxSeq ? { lastSeq: file.lastSeq } : {}), ...insightFiltersPart(parseInsightFilterSetup(file.insightFilters)) }
+  // PGB-37: the page's tabs and the page it is a tab of, validated (written only when set).
+  const tabsOf = { ...pageTabsPart(parsePageTabs((file as { tabs?: unknown }).tabs, id)), ...tabOfPart(parseTabOf((file as { tabOf?: unknown }).tabOf, id)) }
+  if (source) return { schema: 1, kind: 'on-demand-page', id, name, description: text(file.description, 300).trim(), keyPrefix, columns: [], rows: [], insights: parseInsights(file.insights), ...(colors ? { colors } : {}), ...insightFiltersPart(parseInsightFilterSetup(file.insightFilters)), source, ...tabsOf }
+  return { schema: 1, kind: 'on-demand-page', id, name, description: text(file.description, 300).trim(), keyPrefix, columns, rows, insights: parseInsights(file.insights), ...(colors ? { colors } : {}), ...(file.storage === 'rows' ? { storage: 'rows' as const } : {}), ...(typeof file.lastSeq === 'number' && Number.isInteger(file.lastSeq) && file.lastSeq >= 1 && file.lastSeq <= maxSeq ? { lastSeq: file.lastSeq } : {}), ...insightFiltersPart(parseInsightFilterSetup(file.insightFilters)), ...tabsOf }
 }
 // LST-09: a row's keys as read — only for a built-in list column of the page and one per value (else that column's keys
 // are dropped), each an identity id (a GUID, lower case) or ''; a column whose keys are all '' is left out.
@@ -762,9 +771,9 @@ export function serializeOnDemandPage(input: OnDemandPage, { fill = true }: { fi
   if (input.sample) throw new Error(`Sample data is shown for ${input.name}: nothing is saved to Git. Switch to Live to change it.`)
   // OND-18, OND-19: a saved file has a key and a sequential number on every row.
   // PGB-23: a query page writes its reference and its insights — never columns or rows (the query's rows stay in memory).
-  if (input.source) return sized(`${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: input.id, name: input.name, description: input.description, keyPrefix: input.keyPrefix, columns: [], rows: [], ...pageSourceOut(input.source), ...(input.insights.length ? { insights: input.insights.map(insightOut) } : {}), ...(input.colors && Object.keys(input.colors).length ? { colors: input.colors } : {}), ...insightFiltersPart(input.insightFilters) }, null, 1)}\n`)
+  if (input.source) return sized(`${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: input.id, name: input.name, description: input.description, keyPrefix: input.keyPrefix, columns: [], rows: [], ...pageSourceOut(input.source), ...(input.insights.length ? { insights: input.insights.map(insightOut) } : {}), ...(input.colors && Object.keys(input.colors).length ? { colors: input.colors } : {}), ...insightFiltersPart(input.insightFilters), ...pageTabsPart(input.tabs), ...tabOfPart(input.tabOf) }, null, 1)}\n`)
   const page = fill ? withRowNumbers(withRowKeys(input)) : input
-  const out = `${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns.map(({ id, name, type, options, required, description, currency, list }) => ({ id, name, type, ...(hasOptions(type) ? { options } : {}), ...(required ? { required } : {}), ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currency ?? defaultCurrency } : {}), ...(list && hasOptions(type) ? { list } : {}) })), rows: page.rows.map(({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }) => ({ id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log?.length ? { log: log.map(logOut) } : {}), ...(hidden ? { hidden } : {}), ...(refs && Object.keys(refs).length ? { refs } : {}), cells })), ...(page.insights.length ? { insights: page.insights.map(insightOut) } : {}), ...(page.colors && Object.keys(page.colors).length ? { colors: page.colors } : {}), ...(page.storage === 'rows' ? { storage: 'rows' } : {}), ...(page.lastSeq ? { lastSeq: page.lastSeq } : {}), ...insightFiltersPart(page.insightFilters) }, null, 1)}\n`
+  const out = `${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns.map(({ id, name, type, options, required, description, currency, list }) => ({ id, name, type, ...(hasOptions(type) ? { options } : {}), ...(required ? { required } : {}), ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currency ?? defaultCurrency } : {}), ...(list && hasOptions(type) ? { list } : {}) })), rows: page.rows.map(({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }) => ({ id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log?.length ? { log: log.map(logOut) } : {}), ...(hidden ? { hidden } : {}), ...(refs && Object.keys(refs).length ? { refs } : {}), cells })), ...(page.insights.length ? { insights: page.insights.map(insightOut) } : {}), ...(page.colors && Object.keys(page.colors).length ? { colors: page.colors } : {}), ...(page.storage === 'rows' ? { storage: 'rows' } : {}), ...(page.lastSeq ? { lastSeq: page.lastSeq } : {}), ...insightFiltersPart(page.insightFilters), ...pageTabsPart(page.tabs), ...tabOfPart(page.tabOf) }, null, 1)}\n`
   return sized(out)
 }
 function sized(out: string) {
@@ -843,8 +852,14 @@ export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLat
   // PGB-26, PGB-31: the table's source is set when the page is added; only its query changes (Change query…). It merges as
   // one entry: the side that changed it, the later save's where both did.
   const source = later(base ? pageSourceOut(base.source) : undefined, pageSourceOut(mine.source), pageSourceOut(theirs.source), mineLater) ?? pageSourceOut(mine.source)
+  // PGB-37: the tabs merged by id like the insights (a name both changed: the later save's), their order following the
+  // save that changed it; the host a tab page belongs to is one entry.
+  const tabs = mergeById(base?.tabs ?? null, mine.tabs ?? [], theirs.tabs ?? [], mineLater)
+  const tabOrder = later(base ? (base.tabs ?? []).map((entry) => entry.id) : undefined, (mine.tabs ?? []).map((entry) => entry.id), (theirs.tabs ?? []).map((entry) => entry.id), mineLater) ?? []
+  const orderedTabs = [...tabOrder.flatMap((id) => tabs.filter((entry) => entry.id === id)), ...tabs.filter((entry) => !tabOrder.includes(entry.id))]
+  const tabOf = later(base ? base.tabOf ?? '' : undefined, mine.tabOf ?? '', theirs.tabOf ?? '', mineLater) ?? ''
   // Read back through the parser: values of columns that are gone are dropped, every rule of the file applies.
-  return serializeOnDemandPage(parseOnDemandPage(JSON.stringify({ schema: 1, kind: 'on-demand-page', id: mine.id, ...head, columns: ordered, rows, insights: orderedInsights.map(insightOut), ...(colors ? { colors } : {}), ...(mine.storage === 'rows' || theirs.storage === 'rows' ? { storage: 'rows' } : {}), ...(Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) ? { lastSeq: Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) } : {}), ...insightFiltersPart(insightFilters), ...source }), mine.id))
+  return serializeOnDemandPage(parseOnDemandPage(JSON.stringify({ schema: 1, kind: 'on-demand-page', id: mine.id, ...head, columns: ordered, rows, insights: orderedInsights.map(insightOut), ...(colors ? { colors } : {}), ...(mine.storage === 'rows' || theirs.storage === 'rows' ? { storage: 'rows' } : {}), ...(Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) ? { lastSeq: Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) } : {}), ...insightFiltersPart(insightFilters), ...source, ...pageTabsPart(orderedTabs), ...tabOfPart(tabOf) }), mine.id))
 }
 
 // ---- the Insights filter row (OND-50…OND-56) ----

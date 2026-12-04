@@ -3,7 +3,11 @@ import test from 'node:test'
 import { mapAzureWorkItem, savedBacklogItems } from '../src/azureRead.ts'
 import { validateBackup } from '../src/browserState.ts'
 import { defaultCapacitySettings } from '../src/capacity.ts'
-import { teamCapacity } from '../src/teamCapacity.ts'
+import { actualsBehind, actualsWindow, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses } from '../src/teamCapacity.ts'
+import { actualsNotUpdatedBelowOf, normalizeCapacitySettings, planningNotCompletedBelowOf } from '../src/capacity.ts'
+import { applyCapacityPart, capacityPartProblem } from '../src/settingSaves.ts'
+import { groupTree } from '../src/tableGroups.ts'
+import { bandOf } from '../src/dashboard.ts'
 
 const item = (id, workItemType, title, fields = {}) => ({
   id, key: `org/project/${id}`, workItemType, title, state: 'Active', tags: '', assignedTo: '',
@@ -37,7 +41,6 @@ const input = {
       Cora: { region: 'India', role: 'QE', joinedOn: '2026-10-16' }, Dora: { role: 'Lead' }, Eva: { removed: true },
     },
   },
-  epicFile: { epics: [{ epicId: 1, productOwner: { name: 'Owner', email: 'owner@example.invalid' } }] },
 }
 
 test('Team Capacity uses recorded zero for PTO and applies mapped holidays and shared hours by person', () => {
@@ -52,9 +55,12 @@ test('Team Capacity uses recorded zero for PTO and applies mapped holidays and s
   assert.deepEqual(model.mappings.holidays, [{ id: 92, title: 'Public Holidays - India', scope: 'India', hours: 8, people: 2 }])
 })
 
-test('Team Capacity uses monthly Task fields and filters workload by stream and Product Owner without reducing capacity', () => {
+test('Team Capacity uses monthly Task fields and filters workload by stream without reducing capacity', () => {
   assert.deepEqual([teamCapacity(input).totals.plannedHours, teamCapacity(input).totals.actualHours], [35, 21])
-  const model = teamCapacity(input, { regions: ['India'], roles: ['QE'], people: ['Ana'], streams: ['org/project/1'], owners: ['OWNER@example.invalid'] })
+  // CAP-66 (changed 3 Dec 2026): no Product owner filter — an old `owners` value is not read (nothing filtered by it).
+  assert.deepEqual(teamCapacity(input, { owners: ['nobody@example.invalid'] }).totals, teamCapacity(input).totals, 'owners ignored')
+  assert.equal('owners' in teamCapacity(input).options, false, 'no Product owner options')
+  const model = teamCapacity(input, { regions: ['India'], roles: ['QE'], people: ['Ana'], streams: ['org/project/1'] })
   assert.equal(model.totals.people, 1)
   assert.deepEqual([model.totals.plannedHours, model.totals.actualHours, model.totals.capacityHours, model.totals.remainingHours], [12, 10, 152, 140])
   assert.deepEqual(model.rows[0].tasks.filter(task => task.kind === 'work').map(({ id, storyId, featureId, epicId, originalEstimate, completedWork }) => [id, storyId, featureId, epicId, originalEstimate, completedWork]), [[31, 21, 11, 1, 12, 10]])
@@ -258,19 +264,19 @@ test('CAP-71, CAP-72: every team member listed, Planning not updated for availab
   assert.deepEqual([tea.employedDays, tea.grossHours, tea.holidayHours, tea.ptoHours, tea.sharedHours, tea.capacityHours, tea.plannedHours, tea.tasks.length],
     [22, 176, 0, 0, 6, 170, 0, 0], 'no profile, no Tasks: the full month after the standard deductions')
   assert.deepEqual([tea.countedFrom, tea.countedFromSource], ['2026-05-01', 'default'])
-  assert.deepEqual([tea.status, tea.planningNotUpdated], ['Planning not updated', true])
-  assert.deepEqual([row('Pia Plan').status, row('Pia Plan').planningNotUpdated, row('Pia Plan').actualHours], ['Capacity', false, 0], 'planned, nothing recorded yet: not flagged')
+  assert.deepEqual([tea.planStatus, tea.planningNotUpdated], ['Planning not updated', true])
+  assert.deepEqual([row('Pia Plan').planStatus, row('Pia Plan').planningNotUpdated, row('Pia Plan').actualHours], ['Planning not completed', false, 0], 'planned, nothing recorded yet: not Planning not updated; its plan is below 50 % of the available hours (CAP-84)')
   assert.deepEqual([row('Ana').planningNotUpdated, row('Ben').planningNotUpdated], [false, false])
-  assert.deepEqual([row('Lea Leave').capacityHours, row('Lea Leave').status, row('Lea Leave').planningNotUpdated], [0, 'No capacity', false], 'a month of leave: not flagged')
+  assert.deepEqual([row('Lea Leave').capacityHours, row('Lea Leave').planStatus, row('Lea Leave').planningNotUpdated], [0, 'No capacity', false], 'a month of leave: not flagged')
   assert.deepEqual([row('Example, Joy').plannedHours, row('Example, Jay').plannedHours], [6, 4], 'the team list’s "Example , Joy" / "Jay Example" (same work e-mail) and the Assigned To spelling: one row with its Tasks')
   assert.equal(model.totals.planningNotUpdated, 1)
   assert.ok(model.options.people.includes('Tea Member'))
   // The Stream filter narrows the work hours, not the flag: Pia's plan is in another stream.
   const filtered = teamCapacity(base, { streams: ['org/project/2'] })
-  assert.deepEqual([row('Pia Plan', filtered).plannedHours, row('Pia Plan', filtered).planningNotUpdated, row('Pia Plan', filtered).status], [0, false, 'Capacity'])
+  assert.deepEqual([row('Pia Plan', filtered).plannedHours, row('Pia Plan', filtered).planningNotUpdated, row('Pia Plan', filtered).planStatus], [0, false, 'Planning not completed'])
   assert.equal(row('Tea Member', filtered).planningNotUpdated, true)
-  // The Status filter shows the people to follow up; the totals follow it.
-  const flagged = teamCapacity(base, { statuses: ['Planning not updated'] })
+  // The Plan status filter shows the people to follow up; the totals follow it.
+  const flagged = teamCapacity(base, { planStatuses: ['Planning not updated'] })
   assert.deepEqual([flagged.rows.map(({ name }) => name), flagged.totals.people, flagged.totals.planningNotUpdated], [['Tea Member'], 1, 1])
   // November: the joiner is listed from their start; the leaver still not.
   const november = teamCapacity({ ...base, month: '2026-11' })
@@ -290,7 +296,7 @@ test('CAP-71: a team-list spelling and an Assigned To spelling of the same perso
   assert.deepEqual(names(teamCapacity({ ...input, items: withTask, people: [], settings })), ['Example, Joy'], 'the listed profile alone does not add a second row either')
   const teamOnly = teamCapacity({ ...input, items, people: ['Example , Joy'], settings })
   assert.deepEqual(names(teamOnly), ['Example , Joy'])
-  assert.deepEqual([teamOnly.rows.find((row) => row.name === 'Example , Joy').employedDays, teamOnly.rows.find((row) => row.name === 'Example , Joy').status], [11, 'Planning not updated'])
+  assert.deepEqual([teamOnly.rows.find((row) => row.name === 'Example , Joy').employedDays, teamOnly.rows.find((row) => row.name === 'Example , Joy').planStatus], [11, 'Planning not updated'])
 })
 
 // CAP-79 (TC-CAP-49): Team Capacity reads the report pages' items — the Historical hours merged in by withHistory
@@ -331,8 +337,8 @@ test('TC-CAP-49: a month from the cut-off on is unchanged by the Historical hour
   const { ado, merged, settings } = await historyCase()
   const without = teamCapacity({ ...input, items: ado, settings }), withImport = teamCapacity({ ...input, items: merged, settings })
   assert.deepEqual(withImport.totals, without.totals, 'October: the same tiles and totals')
-  assert.deepEqual(withImport.rows.map(({ name, capacityHours, plannedHours, actualHours, status, tasks }) => [name, capacityHours, plannedHours, actualHours, status, tasks.length]),
-    without.rows.map(({ name, capacityHours, plannedHours, actualHours, status, tasks }) => [name, capacityHours, plannedHours, actualHours, status, tasks.length]))
+  assert.deepEqual(withImport.rows.map(({ name, capacityHours, plannedHours, actualHours, planStatus, tasks }) => [name, capacityHours, plannedHours, actualHours, planStatus, tasks.length]),
+    without.rows.map(({ name, capacityHours, plannedHours, actualHours, planStatus, tasks }) => [name, capacityHours, plannedHours, actualHours, planStatus, tasks.length]))
   assert.ok(withImport.rows.every((entry) => entry.tasks.every((one) => !one.imported)))
 })
 
@@ -341,6 +347,171 @@ test('TC-CAP-49: Planning not updated is not shown for a person with imported Ex
   const august = teamCapacity({ ...input, items: merged, month: '2026-08', people: ['Ana', 'Tea Member'], settings })
   const row = (name) => august.rows.find((entry) => entry.name === name)
   assert.deepEqual([row('Ana').planningNotUpdated, row('Lou Leaver').planningNotUpdated], [false, false], 'imported Expected hours are planned work')
-  assert.deepEqual([row('Tea Member').status, row('Tea Member').planningNotUpdated], ['Planning not updated', true], 'no imported row: available hours, no planned work')
+  assert.deepEqual([row('Tea Member').planStatus, row('Tea Member').planningNotUpdated], ['Planning not updated', true], 'no imported row: available hours, no planned work')
   assert.equal(august.totals.planningNotUpdated, 1)
+})
+
+// CAP-80 (TC-CAP-51): Group by on Team workload — each group's subtotals are the sums of its members, the groups of one
+// level add up to the Total / team row, and the utilizations are recomputed from the sums (not averaged).
+test('CAP-80: group subtotals are the sums of their members and add up to the Total / team row; utilizations from the sums (TC-CAP-51)', () => {
+  const model = teamCapacity(input)
+  const groups = groupTree(model.rows, ['region'], (row) => row.region ?? '')
+  assert.deepEqual(groups.map((group) => [group.value, group.rows.map((row) => row.name)]), [['India', ['Ana', 'Cora']], ['Netherlands', ['Ben']]])
+  const india = capacitySums(groups[0].rows)
+  const [ana, , cora] = model.rows
+  for (const key of ['grossHours', 'ptoHours', 'holidayHours', 'sharedHours', 'capacityHours', 'plannedHours', 'actualHours', 'remainingHours']) {
+    assert.equal(india[key], ana[key] + cora[key], `India ${key} is Ana's plus Cora's`)
+    assert.equal(groups.reduce((hours, group) => hours + capacitySums(group.rows)[key], 0), model.totals[key], `the groups' ${key} add up to the Total / team row`)
+  }
+  assert.equal(india.people, 2)
+  assert.deepEqual(capacitySums(model.rows), model.totals, 'the Total / team row is the same sum over every row')
+  // Utilization of a group: sum of planned ÷ sum of available — not the mean of the members' utilizations.
+  const synthetic = [{ capacityHours: 100, plannedHours: 100 }, { capacityHours: 50, plannedHours: 0 }].map((row) => ({ employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, sharedHours: 0, actualHours: 0, remainingHours: row.capacityHours - row.plannedHours, planningNotUpdated: false, ...row }))
+  const sums = capacitySums(synthetic)
+  assert.equal(Math.round(sums.plannedHours / sums.capacityHours * 1000) / 10, 66.7, '100 of 150 h, not the mean of 100 % and 0 %')
+  assert.deepEqual(capacitySums([]), { people: 0, employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, sharedHours: 0, capacityHours: 0, plannedHours: 0, actualHours: 0, remainingHours: 0, planningNotUpdated: 0 })
+})
+
+test('CAP-80: a group of one member’s Tasks sums the Original estimate and Completed work that are recorded; none recorded stays empty (TC-CAP-51)', () => {
+  assert.deepEqual(taskSums([{ originalEstimate: 8, completedWork: 0 }, { originalEstimate: 4 }, { completedWork: 6 }]), { originalEstimate: 12, completedWork: 6 })
+  assert.deepEqual(taskSums([{}, { originalEstimate: undefined }]), { originalEstimate: undefined, completedWork: undefined })
+  const ana = teamCapacity(input).rows[0]
+  const byType = groupTree(ana.tasks, ['kind'], (task) => task.kind)
+  assert.equal(byType.reduce((hours, group) => hours + (taskSums(group.rows).originalEstimate ?? 0), 0), taskSums(ana.tasks).originalEstimate, 'the Type groups add up to all Tasks')
+})
+
+// CAP-81 (TC-CAP-52): the Status of a member follows the Utilization bands of the settings — Overloaded above *Overloaded
+// above*, Capacity below *Has capacity below*, Balanced between — the same rule as the colour of the plan utilization.
+test('CAP-81: Overloaded, Balanced and Capacity follow the Utilization bands of the settings, as the colour of the plan utilization (TC-CAP-52)', () => {
+  // CAP-84: Planning not completed set to 1 % so the bands alone decide here (TC-CAP-54 tests it).
+  const statusAt = (overloadedAt, availableBelow) => teamCapacity({ ...input, settings: { ...input.settings, overloadedAt, availableBelow, planningNotCompletedBelow: 1 } }).rows.filter((row) => row.capacityHours > 0 && !row.planningNotUpdated)
+  const tone = { over: 'Overloaded', balanced: 'Balanced', spare: 'Capacity' }
+  for (const [over, below] of [[100, 80], [5, 2], [120, 1], [1, 0]]) {
+    const rows = statusAt(over, below)
+    assert.ok(rows.length > 0)
+    for (const row of rows) assert.equal(row.planStatus, tone[bandOf(row.plannedHours / row.capacityHours * 100, { overloadedAt: over, availableBelow: below })], `${row.name} at ${over} / ${below}: Status and colour agree`)
+  }
+  // The default (Overloaded above 100 %) is unchanged: planned work above the available hours.
+  const ana = statusAt(100, 80).find((row) => row.name === 'Ana')
+  assert.equal(ana.planStatus, ana.plannedHours > ana.capacityHours ? 'Overloaded' : ana.plannedHours / ana.capacityHours >= 0.8 ? 'Balanced' : 'Capacity')
+  assert.equal(statusAt(1, 0).find((row) => row.name === 'Ana').planStatus, 'Overloaded', 'a lower Overloaded above makes a member Overloaded sooner')
+})
+
+// CAP-82 (TC-CAP-53): Actuals not updated — actual work below X % (default 50, set with the Utilization bands) of the
+// month's planned work, checked only from the last seven days of the month until the actuals closure (Month locks).
+test('CAP-82: below the threshold is Actuals not updated — 49 % is, 50 % and 51 % are not; only with planned work and in the window (TC-CAP-53)', () => {
+  assert.deepEqual([49, 50, 51].map((actual) => actualsBehind(100, actual, true, 50)), [true, false, false])
+  assert.equal(actualsBehind(0, 0, true, 50), false, 'no planned work: never')
+  assert.equal(actualsBehind(100, 0, false, 50), false, 'outside the window: never')
+  assert.deepEqual([79, 80].map((actual) => actualsBehind(100, actual, true, 80)), [true, false], 'a custom threshold')
+})
+
+test('CAP-82: the window runs from the last seven days of the month until the actuals closure, in UTC; past and future months are outside (TC-CAP-53)', () => {
+  const at = (iso, month = '2026-10', settings = {}) => actualsWindow(month, settings, new Date(iso))
+  assert.deepEqual(at('2026-10-24T23:59:59Z'), { from: '2026-10-25', until: '2026-11-04', open: false }, 'before the window: the day before the last seven')
+  assert.equal(at('2026-10-25T00:00:00Z').open, true, 'the first day of the window (31 − 6 = the 25th)')
+  assert.equal(at('2026-10-31T12:00:00Z').open, true, 'during the window')
+  assert.equal(at('2026-11-04T23:59:59Z').open, true, 'the last day before the closure (the actuals lock day, 4th of the next month)')
+  assert.equal(at('2026-11-05T00:00:00Z').open, false, 'after the closure')
+  assert.equal(at('2026-10-28T10:00:00Z', '2026-09').open, false, 'a past month whose actuals are closed')
+  assert.equal(at('2026-10-28T10:00:00Z', '2026-11').open, false, 'a future month')
+  assert.equal(at('2026-02-21T10:00:00Z', '2026-02').from, '2026-02-22', 'February: the last seven days start on the 22nd')
+  assert.deepEqual(at('2026-11-06T10:00:00Z', '2026-10', { monthLocks: { '2026-10': { actualsOn: '2026-11-07' } } }), { from: '2026-10-25', until: '2026-11-07', open: true }, 'a closure moved in Month locks')
+  assert.equal(at('2026-10-28T10:00:00Z', '2026-10', { monthLocks: { '2026-10': { actualsLocked: true } } }).open, false, 'actuals locked early: closed')
+  assert.equal(at('2026-10-28T10:00:00Z', '2026-10', { actualsLockDay: 2 }).until, '2026-11-02', 'the actuals lock day of Month locks')
+})
+
+test('CAP-82: a member is Actuals not updated in the window only, after Planning not updated and before the load statuses; the team flag on the totals (TC-CAP-53)', () => {
+  const run = (now, below) => teamCapacity({ ...input, now: new Date(now), settings: { ...input.settings, ...(below ? { actualsNotUpdatedBelow: below } : {}) } })
+  // Ana: 20 h planned, 17 h actual of her own (85 %).
+  const ana = (model) => model.rows.find((row) => row.name === 'Ana')
+  assert.equal(ana(run('2026-10-28T10:00:00Z', 86)).actualStatus, 'Actuals not updated', '85 % below 86 %: flagged in the window')
+  assert.notEqual(ana(run('2026-10-28T10:00:00Z', 85)).actualStatus, 'Actuals not updated', '85 % is not below 85 %')
+  assert.notEqual(ana(run('2026-10-20T10:00:00Z', 86)).actualStatus, 'Actuals not updated', 'before the window: not flagged')
+  assert.notEqual(ana(run('2026-11-05T10:00:00Z', 86)).actualStatus, 'Actuals not updated', 'after the closure: not flagged')
+  const inWindow = run('2026-10-28T10:00:00Z', 100)
+  for (const row of inWindow.rows) {
+    if (row.capacityHours <= 0) assert.equal(row.planStatus, 'No capacity')
+    else if (row.planningNotUpdated) assert.equal(row.planStatus, 'Planning not updated', 'Planning not updated comes first')
+  }
+  assert.equal(inWindow.actualsNotUpdated, inWindow.rows.filter((row) => row.actualStatus === 'Actuals not updated').length)
+  assert.ok(inWindow.actualsNotUpdated > 0)
+  assert.equal(inWindow.teamActualsNotUpdated, inWindow.totals.actualHours < inWindow.totals.plannedHours, 'the team at 100 %: behind when actual < planned')
+  assert.equal(run('2026-10-20T10:00:00Z', 100).teamActualsNotUpdated, false, 'the team flag is in the window only')
+  assert.deepEqual(teamCapacity(input, { actualStatuses: ['Actuals not updated'] }).rows.every((row) => row.actualStatus === 'Actuals not updated'), true, 'the Actual status filter offers it')
+})
+
+test('CAP-82: Actuals not updated below is a whole number from 1 to 100, 50 by default and for an old settings file; saved with the Utilization bands (TC-CAP-53)', () => {
+  assert.equal(actualsNotUpdatedBelowOf(normalizeCapacitySettings({ overloadedAt: 100, availableBelow: 80 })), 50, 'an old file without it reads 50')
+  assert.equal('actualsNotUpdatedBelow' in normalizeCapacitySettings({}), false, 'not written until set')
+  assert.equal(normalizeCapacitySettings({ actualsNotUpdatedBelow: 70 }).actualsNotUpdatedBelow, 70)
+  for (const wrong of [0, 101, 50.5, '', 'x', null]) assert.equal(actualsNotUpdatedBelowOf(normalizeCapacitySettings({ actualsNotUpdatedBelow: wrong })), 50, `${String(wrong)}: the default`)
+  const input = { overloadedAt: '100', availableBelow: '80' }
+  assert.match(capacityPartProblem('bands', { ...input, actualsNotUpdatedBelow: '0' }), /from 1 to 100/)
+  assert.match(capacityPartProblem('bands', { ...input, actualsNotUpdatedBelow: '101' }), /from 1 to 100/)
+  assert.match(capacityPartProblem('bands', { ...input, actualsNotUpdatedBelow: '40.5' }), /whole number/)
+  const saved = applyCapacityPart({ overloadedAt: 100, availableBelow: 80, hoursPerDay: 7 }, 'bands', { ...input, actualsNotUpdatedBelow: '60' })
+  assert.equal(saved.settings.actualsNotUpdatedBelow, 60)
+  assert.equal(saved.settings.hoursPerDay, 7, 'the other settings kept')
+  assert.match(saved.detail, /actuals not updated below 60% of plan/)
+  assert.equal(applyCapacityPart(saved.settings, 'bands', input).settings.actualsNotUpdatedBelow, 60, 'a caller without the field keeps the saved value')
+})
+
+// CAP-84 (TC-CAP-54): Plan status "Planning not completed" — the person's own planned work above 0 h but below X % (default
+// 50, set with the Utilization bands) of their available hours; after Planning not updated, before the load bands.
+test('CAP-84: Planning not completed below the set share of the available hours, after Planning not updated and before the bands (TC-CAP-54)', () => {
+  const run = (below) => teamCapacity({ ...input, settings: { ...input.settings, ...(below ? { planningNotCompletedBelow: below } : {}) } })
+  for (const below of [undefined, 1, 30, 100]) {
+    const share = below ?? 50
+    const model = run(below)
+    assert.equal(model.planBelow, share, 'the threshold used (50 without a saved value)')
+    for (const row of model.rows) {
+      const expected = row.capacityHours <= 0 ? 'No capacity' : row.ownPlannedHours <= 0 ? 'Planning not updated'
+        : row.ownPlannedHours < row.capacityHours * share / 100 ? 'Planning not completed' : undefined
+      if (expected) assert.equal(row.planStatus, expected, `${row.name} at ${share} %`)
+      else assert.ok(['Overloaded', 'Balanced', 'Capacity'].includes(row.planStatus), `${row.name} at ${share} %: a band`)
+    }
+  }
+  assert.ok(run(100).rows.some((row) => row.planStatus === 'Planning not completed'), 'at 100 % someone is below')
+  // The Plan status filter offers it; the totals follow the filter.
+  const flagged = teamCapacity(input, { planStatuses: ['Planning not completed'] })
+  assert.ok(flagged.rows.every((row) => row.planStatus === 'Planning not completed'))
+  assert.equal(flagged.totals.people, flagged.rows.length)
+})
+
+test('CAP-84: Planning not completed below is a whole number from 1 to 100, 50 by default and for an old settings file; saved with the Utilization bands (TC-CAP-54)', () => {
+  assert.equal(planningNotCompletedBelowOf(normalizeCapacitySettings({ overloadedAt: 100, availableBelow: 80 })), 50, 'an old file without it reads 50')
+  assert.equal('planningNotCompletedBelow' in normalizeCapacitySettings({}), false, 'not written until set')
+  assert.equal(normalizeCapacitySettings({ planningNotCompletedBelow: 40 }).planningNotCompletedBelow, 40)
+  for (const wrong of [0, 101, 50.5, '', 'x', null]) assert.equal(planningNotCompletedBelowOf(normalizeCapacitySettings({ planningNotCompletedBelow: wrong })), 50, `${String(wrong)}: the default`)
+  const input = { overloadedAt: '100', availableBelow: '80' }
+  assert.match(capacityPartProblem('bands', { ...input, planningNotCompletedBelow: '0' }), /Planning not completed below.*from 1 to 100/)
+  assert.match(capacityPartProblem('bands', { ...input, planningNotCompletedBelow: '40.5' }), /whole number/)
+  const saved = applyCapacityPart({ overloadedAt: 100, availableBelow: 80, hoursPerDay: 7, actualsNotUpdatedBelow: 60 }, 'bands', { ...input, planningNotCompletedBelow: '40' })
+  assert.deepEqual([saved.settings.planningNotCompletedBelow, saved.settings.actualsNotUpdatedBelow, saved.settings.hoursPerDay], [40, 60, 7], 'the other settings kept')
+  assert.match(saved.detail, /planning not completed below 40% of available; actuals not updated below 60% of plan/)
+  assert.equal(applyCapacityPart(saved.settings, 'bands', input).settings.planningNotCompletedBelow, 40, 'a caller without the field keeps the saved value')
+})
+
+// CAP-84 (TC-CAP-55): Actual status — Actuals not updated in its window (CAP-82), else the Utilization band of the actual
+// utilization shown (actual work ÷ available hours), the same rule as its colour; No capacity without available hours.
+test('CAP-84: Actual status — Actuals not updated in the window, else the band of the actual utilization; its own filter (TC-CAP-55)', () => {
+  const tone = { over: 'Overloaded', balanced: 'Balanced', spare: 'Capacity' }
+  for (const [over, below] of [[100, 80], [5, 2], [120, 1]]) {
+    const model = teamCapacity({ ...input, now: new Date('2026-10-20T10:00:00Z'), settings: { ...input.settings, overloadedAt: over, availableBelow: below } })
+    for (const row of model.rows) {
+      if (row.capacityHours <= 0) assert.equal(row.actualStatus, 'No capacity')
+      else assert.equal(row.actualStatus, tone[bandOf(row.actualHours / row.capacityHours * 100, { overloadedAt: over, availableBelow: below })], `${row.name} at ${over} / ${below}: Actual status and colour agree`)
+    }
+  }
+  const ana = (model) => model.rows.find((row) => row.name === 'Ana')
+  const inWindow = teamCapacity({ ...input, now: new Date('2026-10-28T10:00:00Z'), settings: { ...input.settings, actualsNotUpdatedBelow: 86 } })
+  assert.equal(ana(inWindow).actualStatus, 'Actuals not updated', 'in the window: Actuals not updated')
+  assert.notEqual(ana(inWindow).planStatus, 'Actuals not updated', 'the Plan status is not changed by the actuals')
+  // Plan status and Actual status are separate: each filter narrows by its own status, both together by both.
+  const both = teamCapacity(input, { planStatuses: ['Overloaded', 'Balanced', 'Capacity', 'Planning not completed'], actualStatuses: ['Capacity'] })
+  assert.ok(both.rows.length > 0)
+  assert.ok(both.rows.every((row) => row.actualStatus === 'Capacity' && row.planStatus !== 'Planning not updated' && row.planStatus !== 'No capacity'))
+  assert.deepEqual(teamCapacityPlanStatuses, ['Planning not updated', 'Planning not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'])
+  assert.deepEqual(teamCapacityActualStatuses, ['Actuals not updated', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'])
 })

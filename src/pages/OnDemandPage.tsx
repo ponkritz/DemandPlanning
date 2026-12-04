@@ -18,6 +18,7 @@ import type { OnDemandStore } from '../useOnDemand'
 import { deleteReason, findGroup, hideReason, isHidden, pageMenuReason, pageRights, placementOf, removePlacement, setHidden, type PageKind, type Viewer } from '../menuLayout'
 import type { MenuLayoutStore } from '../useMenuLayout'
 import { InsightsTab } from './OnDemandInsights'
+import { usePageTabs } from '../usePageTabs'
 import type { PersonalViewsStore } from '../usePersonalViews'
 import { countdown, draftRestore, editPhase, heldBy, shouldRenew, type RowDraft, type RowLock } from '../rowLocks'
 import { useRowLocks } from '../useRowLocks'
@@ -129,6 +130,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // GIT-18: what Load the newer data would drop: the columns or the name being set up (a change kept after a failed
   // save stays: it is applied on top of the page read again).
   useUnsavedEdit(!page ? false : columnsOpen ? `the columns you are setting up on ${page.name}` : starting ? `the columns you are starting from a file on ${page.name}` : pageDialog === 'rename' ? `the new name of ${page.name}` : false)
+  // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab… (not on a page shown as a tab).
+  const tabsUi = usePageTabs({ page, embedded, onOpen })
   if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
   const placement = placementOf(menu.layout, page.id)
   const groupName = findGroup(menu.layout, placement.group)?.name ?? 'On-Demand'
@@ -297,6 +300,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
         { key: 'hide', label: hidden ? 'Show page' : 'Hide page', disabled: Boolean(hidingReason), title: hidingReason || undefined, onClick: toggleHidden },
         { key: 'delete', label: 'Delete page…', danger: true, disabled: Boolean(removeReason), title: removeReason || undefined, onClick: () => setPageDialog('remove') },
       ]),
+      ...tabsUi.items,
       { key: 'template', label: 'Download Excel template…', disabled: Boolean(templateReason), title: templateReason || 'An Excel file of the page’s columns with drop-down lists and checks, to fill and upload', onClick: () => setBulk('template') },
       { key: 'upload', label: 'Upload Excel…', disabled: Boolean(uploadReason), title: uploadReason || 'Add and update rows from the filled template, after a preview', onClick: () => setBulk('upload') },
       { key: 'replace', label: 'Replace…', disabled: Boolean(replaceReason), title: replaceReason || 'Replace a value of one column in every row that holds it', onClick: () => setReplacing(true) },
@@ -312,10 +316,11 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     {store.errors.map((error) => <Notice key={error} tone="error">On-Demand: {error}</Notice>)}
     {hidden && !embedded && <Notice tone="info" className="od-hidden-note">{page.name} is hidden: it is not in the menu, on Home or in search for anyone. Its rows stay in Git and dashboards keep reading them; it opens from Admin → Pages & reports → Menu groups & pages.{!hidingReason && <>{' '}<button type="button" className="ghost" onClick={toggleHidden}>Show page</button></>}</Notice>}
     {store.loaded && !store.inGit(page.id) && <Notice tone="info">{page.name} is not in Git yet: it is created with its first save to Git.</Notice>}
+    {tabsUi.notice}
     <OlderCopies store={store} git={git} viewer={viewer} id={page.id} name={page.name} />
     {locking.active && git.lockFallback && <Notice tone="info">Row locks are kept in the folder locks/ of the data branch: the data repository did not allow a branch “locks”. They work the same.</Notice>}
     {locking.error && <Notice tone="warning">The row locks of {page.name} could not be read ({locking.error}). Who is editing a row is not shown; two edits of the same row are still merged field by field.</Notice>}
-    {(() => { const table = <TablePanel className="od-panel" eyebrow={groupName.toUpperCase()} title={page.name} detail={page.description || undefined}
+    {tabsUi.wrap((() => { const table = <TablePanel className="od-panel" eyebrow={groupName.toUpperCase()} title={page.name} detail={page.description || undefined}
       info={<>Click a row (or press Enter on it) to open it on the right: its ID, key, who added it and when, every value with its column’s description, and its History; Edit there changes it, and Save to Git saves it for everyone at once. Each column has a type — Text, Long text (a paragraph), Number, Currency (an amount and its currency), Date, Dropdown (one value) or Multi-select with the options of its list — and may have a description (ⓘ on its heading) saying how or what to fill. A value that no longer fits its column (an option removed, the type changed) is kept and marked, e.g. “not in the list”, until it is changed. Every row gets a readable ID such as {page.keyPrefix}-0001 when it is saved to Git, and records who added it and when; every saved change is logged in the row’s History (who, when, what changed — the last {maxLog}). Last updated by / on can be shown with Columns. The export holds the IDs, values, Added by / on and Last updated by / on (in UTC), not the History. Every change — a row, the columns, the name, a chart — is saved to Git {rowFiles ? <>in {path} the moment it is saved: each row is its own file, so two people adding or editing rows at the same time never get in each other’s way. Edit takes the row’s lock — others see who is editing it and cannot edit that row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity (the unsaved values are then kept in that browser as a draft for one day)</> : <>as {path} the moment it is saved (no separate Save to Git); two saves at the same time are merged row by row and column by column, the later one winning where both changed the same</>}.{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners (set up the page and edit its rows): {[...new Set(owners)].join(', ')}.</>}</>}
       action={<span className="button-row">{!page.columns.length && <button type="button" className="ghost" disabled={Boolean(startReason)} title={startReason || 'Make the columns from the header of an Excel or CSV file and add its rows, after a preview'} onClick={() => setStarting({})}>Start from a file…</button>}<button type="button" className="ghost" disabled={!canSetup} title={setupReason || undefined} onClick={() => setColumnsOpen(true)}>Set up columns…</button></span>}>
       {!gitReason && <WriteBlocked reason={block.noteFor('on this page', ...blocked)} />}
@@ -335,7 +340,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
         raw={<InsightsTab page={withoutHidden(page)} canSetup={canSetup} setupReason={setupReason} blockNote={gitReason || rights.setup ? '' : block.noteFor('on this tab', 'ondemand.setup')} saveBar={saveBar} views={views}
           onChange={(next, message) => { void saveChange('insights', (base) => { const out = { ...base, insights: next.insights }; if (next.colors) out.colors = next.colors; else delete out.colors; if (next.insightFilters !== page.insightFilters) { if (next.insightFilters) out.insightFilters = next.insightFilters; else delete out.insightFilters } return out }, message ?? `${page.name}: change the charts and tables`, 'charts and tables').catch(() => undefined) }} />}
         main={table} />
-    })()}
+    })())}
+    {tabsUi.dialogs}
     {drawer && current && <RowDrawer key={drawer.draft ? drawer.draft.id : 'row'} page={page} row={current} isNew={!page.rows.some((entry) => entry.id === current.id)} startEditing={drawer.edit}
       canEdit={!editRowsReason} editReason={editRowsReason} queueFailed={queue.failed > 0}
       locking={locking.active && current.key && page.rows.some((entry) => entry.id === current.id) ? (() => { const key = current.key; const held = locking.locks[key]; return {

@@ -67,6 +67,7 @@ does not.
 - `MultiSelect` — `src/components/MultiSelect.tsx`
 - `PersonPicker` — `src/components/PersonPicker.tsx`
 - `ChartFrame` — `src/components/WorkloadCharts.tsx`
+- `Util` — `src/components/Util.tsx`
 - `PageSettingsButton` — `src/components/PageSettings.tsx`
 - `SettingGear` — `src/components/PageSettings.tsx`
 - `SettingsDialog` — `src/components/PageSettings.tsx`

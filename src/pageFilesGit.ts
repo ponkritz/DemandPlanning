@@ -1,4 +1,4 @@
-import { deleteFile, fileCommits, GitConflictError, listEntries, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
+import { deleteFile, fileCommits, GitConflictError, listEntries, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { GitQueueError, latestStamp, maxSaveTries, stampMessage, type Merge, type QueuedOutcome } from './gitSaveQueue.ts'
 import { commitFiles, readTree, type CommitFile } from './gitTrees.ts'
 import { contested, dashboardFilePath, dashboardsFolder, gitBlobSha, pageEntryOf, pageFilesFolder, type CopySet, type PageFolder, pageStem, parseStem, resolvePages, stemFilePath, stemFolderPath, updateMarker, updateMarkerPath, updateMarkerStem, type PageLocation } from './pageFiles.ts'
@@ -31,17 +31,17 @@ async function resolveFolder(config: GitConfig, token: string, folder: PageFolde
   }
   return { entries, locations: resolvePages(entries, markerShas, dates, folder) }
 }
-export async function listPages(config: GitConfig, token: string, fetchImpl: Fetch = fetch, ref = config.branch): Promise<PageListing> {
+export async function listPages(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch, ref = config.branch): Promise<PageListing> {
   const { entries, locations } = await resolveFolder(config, token, pageFilesFolder, fetchImpl, ref)
   const marker = entries.find((entry) => entry.type === 'file' && entry.name === `${updateMarkerStem}.json`)
   return { locations, update: marker ? { sha: marker.sha } : null }
 }
 // OND-134: the Dashboard blocks files in dashboards/, by page id (both forms; an older copy flagged as for the pages).
-export const listDashboards = async (config: GitConfig, token: string, fetchImpl: Fetch = fetch, ref = config.branch) => (await resolveFolder(config, token, dashboardsFolder, fetchImpl, ref)).locations
-export const locate = async (config: GitConfig, token: string, id: string, fetchImpl: Fetch = fetch, ref = config.branch) => (await listPages(config, token, fetchImpl, ref)).locations.find((location) => location.id === id) ?? null
+export const listDashboards = async (config: GitConfig, token: string, fetchImpl: Fetch = gitFetch, ref = config.branch) => (await resolveFolder(config, token, dashboardsFolder, fetchImpl, ref)).locations
+export const locate = async (config: GitConfig, token: string, id: string, fetchImpl: Fetch = gitFetch, ref = config.branch) => (await listPages(config, token, fetchImpl, ref)).locations.find((location) => location.id === id) ?? null
 
 // OND-121: the update marker written once (never replaced by an older app version's).
-export async function ensureUpdateMarker(config: GitConfig, token: string, minVersion: string, fetchImpl: Fetch = fetch): Promise<boolean> {
+export async function ensureUpdateMarker(config: GitConfig, token: string, minVersion: string, fetchImpl: Fetch = gitFetch): Promise<boolean> {
   const target = at(config, updateMarkerPath)
   if ((await readTextFile(target, token, fetchImpl)).text != null) return false
   try { await writeTextFile(target, token, updateMarker(minVersion), null, `On-Demand: page files are named after the page from app version ${minVersion}`, fetchImpl); return true }
@@ -58,7 +58,7 @@ export async function ensureUpdateMarker(config: GitConfig, token: string, minVe
 export interface TextChange { text: string; base: string | null; at: string; message: string; merge: Merge }
 export interface PageSaved extends QueuedOutcome { text: string; replaced: string | null; stem: string; fromStem: string | null; dashboard?: { from: string; to: string } }
 class Relocate extends Error {}
-export async function writePageFile(config: GitConfig, token: string, id: string, change: TextChange, knownStem: string | null, fetchImpl: Fetch = fetch, tries = maxSaveTries): Promise<PageSaved> {
+export async function writePageFile(config: GitConfig, token: string, id: string, change: TextChange, knownStem: string | null, fetchImpl: Fetch = gitFetch, tries = maxSaveTries): Promise<PageSaved> {
   let stem = knownStem, listed = false
   for (let attempt = 1; attempt <= tries + 1; attempt++) {
     let latest: { text: string | null; sha: string | null } = stem ? await readPageText(at(config, stemFilePath(stem)), token, fetchImpl) : { text: null, sha: null }
@@ -115,7 +115,7 @@ export async function writePageFile(config: GitConfig, token: string, id: string
 
 // ---- a page kept as row files (OND-124, OND-129) ----
 // Every file under a folder at a commit, as paths below it ("page.json", "rows/K.json") with their versions.
-export async function folderFiles(config: GitConfig, token: string, stem: string, ref: string, fetchImpl: Fetch = fetch): Promise<{ file: string; sha: string }[]> {
+export async function folderFiles(config: GitConfig, token: string, stem: string, ref: string, fetchImpl: Fetch = gitFetch): Promise<{ file: string; sha: string }[]> {
   const out: { file: string; sha: string }[] = []
   const entries = await listEntries(at(config, stemFolderPath(stem), ref), token, fetchImpl)
   const walk = async (prefix: string, sha: string) => { for (const entry of await readTree(config, token, sha, fetchImpl)) { if (entry.type === 'blob') out.push({ file: `${prefix}/${entry.name}`, sha: entry.sha }); else if (entry.type === 'tree') await walk(`${prefix}/${entry.name}`, entry.sha) } }
@@ -126,7 +126,7 @@ export async function folderFiles(config: GitConfig, token: string, stem: string
 // the name of a page kept under its name changes (not one of the form before, OND-133), the whole folder moves to
 // "<new name>--<id>" in the same commit (every file by its version, none
 // read or sent again). From the commit it is made on: a folder renamed meanwhile is found again there.
-export async function saveRowHead(config: GitConfig, token: string, id: string, change: TextChange, fetchImpl: Fetch = fetch): Promise<{ commit: string; commitUrl: string; text: string; stem: string; fromStem: string; merged: boolean }> {
+export async function saveRowHead(config: GitConfig, token: string, id: string, change: TextChange, fetchImpl: Fetch = gitFetch): Promise<{ commit: string; commitUrl: string; text: string; stem: string; fromStem: string; merged: boolean }> {
   let result = { text: change.text, stem: '', fromStem: '' }
   const done = await commitFiles(at(config, ''), token, async (commit) => {
     const where = await locate(config, token, id, fetchImpl, commit)
@@ -152,7 +152,7 @@ export async function saveRowHead(config: GitConfig, token: string, id: string, 
 // the old name (a row, the counter) without page.json: they are brought into the page's folder in one commit — a row
 // file replaces the copy that moved with the rename (it is the later save), the counter takes the higher number. A
 // folder that holds page.json is a copy of its own (OND-123), never touched. false when there was nothing to bring.
-export async function bringStrays(config: GitConfig, token: string, fromStem: string, toStem: string, message: string, fetchImpl: Fetch = fetch): Promise<boolean> {
+export async function bringStrays(config: GitConfig, token: string, fromStem: string, toStem: string, message: string, fetchImpl: Fetch = gitFetch): Promise<boolean> {
   if (fromStem === toStem) return false
   let moved = false
   const head = await listEntries(at(config, stemFolderPath(fromStem)), token, fetchImpl)
@@ -179,7 +179,7 @@ export async function bringStrays(config: GitConfig, token: string, fromStem: st
 // Every file and folder of the page's id — its file or folder in either form, an older copy, the marker — as ONE commit,
 // from the folder as it is at that commit. false when the page has nothing in Git (deleted meanwhile).
 class Nothing extends Error {}
-export async function removePage(config: GitConfig, token: string, id: string, message: string, fetchImpl: Fetch = fetch, folder: PageFolder = pageFilesFolder): Promise<boolean> {
+export async function removePage(config: GitConfig, token: string, id: string, message: string, fetchImpl: Fetch = gitFetch, folder: PageFolder = pageFilesFolder): Promise<boolean> {
   // A page kept in one file and nothing else of its id (the usual case): that file deleted, as before.
   const own = (await listEntries(at(config, folder), token, fetchImpl)).flatMap((entry) => { const page = pageEntryOf(entry, folder); return page?.id === id ? [page] : [] })
   if (!own.length) return false
@@ -203,7 +203,7 @@ export async function removePage(config: GitConfig, token: string, id: string, m
 // ---- the Dashboard blocks file (OND-134) ----
 // Where a page's blocks file is when the save runs: listed, else named as the page's own file (pageStem; a page from
 // before: its id). The write itself is the queued, merged save of GIT-17 (gitSaveQueue.writeQueuedText).
-export async function dashboardTarget(config: GitConfig, token: string, id: string, pageStemNow: string | null, fetchImpl: Fetch = fetch): Promise<string> {
+export async function dashboardTarget(config: GitConfig, token: string, id: string, pageStemNow: string | null, fetchImpl: Fetch = gitFetch): Promise<string> {
   const found = (await listDashboards(config, token, fetchImpl)).find((location) => location.id === id)
   return found ? found.path : dashboardFilePath(pageStemNow ?? id)
 }
@@ -212,7 +212,7 @@ export async function dashboardTarget(config: GitConfig, token: string, id: stri
 // The older copies of a page (OND-123) — its file or folder, its Dashboard blocks file — deleted in ONE commit, from
 // the repository as it is at that commit: only a path that is still an older copy there is deleted (never the copy
 // the reader reads, never one that became the newer meanwhile). Nothing left to delete: an error, nothing written.
-export async function removeOlderCopies(config: GitConfig, token: string, id: string, sets: CopySet[], message: string, fetchImpl: Fetch = fetch): Promise<{ commit: string; commitUrl: string; deleted: string[] }> {
+export async function removeOlderCopies(config: GitConfig, token: string, id: string, sets: CopySet[], message: string, fetchImpl: Fetch = gitFetch): Promise<{ commit: string; commitUrl: string; deleted: string[] }> {
   let deleted: string[] = []
   const done = await commitFiles(at(config, ''), token, async (commit) => {
     const files: Record<string, CommitFile> = {}

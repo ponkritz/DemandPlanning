@@ -19,10 +19,11 @@ export function PeriodSelect({ month, value, onChange }: { month: string; value:
 // (1) The source bar (QV-62, QV-70): only the controls, right-aligned — Show, ↻ and ⋯ (the page title already names
 // the view). Where the data comes from and when it was fetched or imported is the first line of the ⋯ menu (not an
 // action); the details of the view (month filter rule, items fetched, milestone names, the Git copy) are behind
-// ⋯ → About this source…, a pop-up with the same source line. Warnings about the data shown (fetch failed, other
-// columns) follow as children.
+// ⋯ → About this source…, a pop-up with the same source line.
+// QV-73, UI-33: the bar is the page's `bar` (Page), so it shares one row with the page actions (⚙ last); the warnings
+// about the data shown (fetch failed, other columns) are the page's first children, under that row.
 // `last`: destructive items after About this source… (SET-19, CON-116: an Other view's Delete…).
-export function ReleaseSourceBar({ name, source, fetched, about, period, primary, menu, last = [], children }: { name: string; source: string; fetched?: string; about?: ReactNode; period?: ReactNode; primary?: ReactNode; menu: ViewAction[]; last?: ViewAction[]; children?: ReactNode }) {
+export function ReleaseSourceBar({ name, source, fetched, about, period, primary, menu, last = [] }: { name: string; source: string; fetched?: string; about?: ReactNode; period?: ReactNode; primary?: ReactNode; menu: ViewAction[]; last?: ViewAction[] }) {
   const [open, setOpen] = useState(false)
   const line = fetched ? `${source} · ${fetched}` : source
   const items: ViewAction[] = [
@@ -32,8 +33,7 @@ export function ReleaseSourceBar({ name, source, fetched, about, period, primary
     ...last,
   ]
   return <div className="release-source">
-    <div className="view-source-bar"><div className="button-row">{period}<ViewActions label={name} primary={primary} items={items} /></div></div>
-    {children}
+    <div className="view-source-bar"><div className="button-row compact-filters">{period}<ViewActions label={name} primary={primary} items={items} /></div></div>
     {open && <Modal eyebrow={`RELEASE PAGE · ${name.toUpperCase()}`} title="About this source" form={false} onClose={() => setOpen(false)}>
       <div className="release-source-about"><p className="muted">{line}</p>{about}</div>
       <div className="modal-actions"><button type="button" className="primary" onClick={() => setOpen(false)}>Close</button></div>

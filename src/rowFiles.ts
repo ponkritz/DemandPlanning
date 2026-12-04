@@ -71,7 +71,7 @@ export function convertedFiles(page: OnDemandPage, stem: string = page.id): { pa
 }
 
 // ---- a change of the page as files (OND-33) ----
-export const headOf = (page: OnDemandPage) => ({ name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns, insights: page.insights, colors: page.colors ?? null })
+export const headOf = (page: OnDemandPage) => ({ name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns, insights: page.insights, colors: page.colors ?? null, tabs: page.tabs ?? [], tabOf: page.tabOf ?? '' }) // PGB-37: the tabs and the host are the head's too
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export interface PageDiff { head: boolean; added: OnDemandRow[]; updated: OnDemandRow[]; removed: OnDemandRow[] }
 export function diffPages(before: OnDemandPage, after: OnDemandPage): PageDiff {

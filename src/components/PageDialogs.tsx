@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { MultiSelect } from './MultiSelect'
 import { ownerOptions, ownersFromList } from '../ownerPeople'
 import { OwnerPeopleContext } from '../usePageNames'
@@ -64,7 +64,12 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
 // PGB-05: ＋ Add page — type, name, description, icon, menu group (one that accepts added pages and that the viewer may
 // add to, or ＋ New group… for a Tool Owner) and the page's co-owners. OND-136: with Table (Build your own) ticked, Start
 // from a file (optional); onCreate gets the file read, to open the new page's Start from a file with it.
-export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, onCreate }: { viewer: Viewer; layout: MenuLayout; group?: string; azure: QueryPickerOptions; onCancel: () => void; onCreate: (input: NewPage, start?: StartFile) => Promise<void> }) {
+// PGB-32 (KB-244): the pop-up is never left busy — a file still being read or refused is said before anything is saved
+// (busy is set only once every check has passed) and busy is cleared on every way out of the save (done, refused,
+// thrown). While Git has not answered, Cancel reads Close: the pop-up closes and the save goes on, its result in
+// Background jobs (createPage records it); onCreated (open the new page) runs only while the pop-up is still open. A
+// request GitHub never answers is given up after GIT-46's time limit.
+export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, onCreate, onCreated }: { viewer: Viewer; layout: MenuLayout; group?: string; azure: QueryPickerOptions; onCancel: () => void; onCreate: (input: NewPage) => Promise<string>; onCreated: (id: string, start?: StartFile) => void }) {
   const groups = groupsForAdding(viewer, layout)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -74,6 +79,8 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
   const [owners, setOwners] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const open = useRef(true)
+  useEffect(() => () => { open.current = false }, [])
   const clash = usePageNameClash(name)
   const choice = usePageTypeChoice(azure, () => setError(''))
   const kind = choice.kind
@@ -90,13 +97,17 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
     const isNew = group === newGroupKey
     if (isNew) { const problem = groupNameError(layout, groupName); if (problem) { setError(problem); return } }
     else if (!groups.some((entry) => entry.id === group)) { setError('Choose a menu group.'); return }
+    if (startReason) { setError(startReason); return }
+    if (busy) return
     setBusy(true); setError('')
-    if (startReason) return
-    try { await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners, ...(chosen.source ? { source: chosen.source } : {}) }, ownTable && start.file ? start.file : undefined) }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) }
+    const file = ownTable && start.file ? start.file : undefined
+    try { const id = await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners, ...(chosen.source ? { source: chosen.source } : {}) }); if (open.current) onCreated(id, file) }
+    catch (failure) { if (open.current) setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { if (open.current) setBusy(false) }
   }
+  const close = () => { open.current = false; onCancel() }
   const presetName = preset ? findGroup(layout, preset)?.name : undefined
-  return <Modal eyebrow="PAGES & MENU" title={presetName ? `Add a page to ${presetName}` : 'Add a page'} onClose={() => { if (!busy) onCancel() }}>
+  return <Modal eyebrow="PAGES & MENU" title={presetName ? `Add a page to ${presetName}` : 'Add a page'} onClose={close}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
       {choice.field}
       {ownTable && <StartFileField value={start} onChange={setStart} />}
@@ -111,7 +122,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
       <OwnersField label="Page co-owners (optional)" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
       <small className="muted">The page is created in Git at once (on-demand/page-id.json) and its place in the menu is saved to menu-layout.json{kind === 'dashboard' ? '; its blocks are saved to dashboards/page-id.json when the first one is added' : choice.query ? queryNote(choice.queryMode) : ''}.</small>
       {error && <Notice tone="error">{error}</Notice>}
-      <div className="modal-actions">{typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add page'}</button></div>
+      <div className="modal-actions">{busy ? <span className="muted" role="status">Saving to Git… Close leaves it saving: the result is in Background jobs.</span> : typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" onClick={close}>{busy ? 'Close' : 'Cancel'}</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add page'}</button></div>
     </form>
   </Modal>
 }

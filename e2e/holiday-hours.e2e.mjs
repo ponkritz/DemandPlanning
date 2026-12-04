@@ -77,11 +77,13 @@ async function openApp(role) {
 test('TC-CAP-46: Time Writing — a Team Member changes the hours of their own region’s holiday; everyone’s holiday needs the right to edit the holidays', async () => {
   const { page, context, errors, azure } = await openApp('Team Member')
   await navigate(page, 'Time Writing')
-  const block = page.locator('.content .act-holidays')
-  const kings = block.locator('li', { hasText: 'Kings Day' })
+  // ACT-38: the holidays are rows of the Leave and holidays block only (no card of their own).
+  const block = page.locator('.data-table.act-table')
+  const kings = block.locator('tbody tr.act-absence', { has: page.getByRole('link', { name: '#303', exact: true }) })
   await kings.waitFor()
-  assert.match(await text(block.getByRole('heading')), /· Netherlands$/)
-  const shutdown = block.locator('li', { hasText: 'Year-end shutdown' })
+  assert.match(await text(block.locator('.act-leave-note')), /^Public holidays · Netherlands: 24 h, added for everyone in Netherlands and already taken off your capacity — do not add them as leave\.$/)
+  assert.equal(await page.locator('.act-holidays').count(), 0, 'no separate holidays card')
+  const shutdown = block.locator('tbody tr.act-absence', { has: page.getByRole('link', { name: '#403', exact: true }) })
   assert.equal(await shutdown.getByRole('button', { name: 'Edit the hours of Year-end shutdown' }).isDisabled(), true, 'everyone’s holiday needs the right')
   assert.match(await text(shutdown), /This holiday is for everyone: changing it needs the right to edit the holidays/)
   await kings.getByRole('button', { name: 'Edit the hours of Kings Day' }).click()
@@ -102,7 +104,54 @@ test('TC-CAP-46: Time Writing — a Team Member changes the hours of their own r
   const written = Object.fromEntries(patch.body.filter((entry) => entry.path.startsWith('/fields/Microsoft.VSTS.Scheduling.')).map((entry) => [entry.path.slice(34), entry.value]))
   assert.deepEqual(written, planOpen ? { OriginalEstimate: 4, CompletedWork: 4 } : { CompletedWork: 4 }, 'the hours follow the month’s planning lock')
   assert.deepEqual(azure.patches.map((entry) => entry.id).filter((id) => id !== 303), [], 'nothing else is written')
-  await kings.getByText(/· 4 h · Netherlands/).waitFor()
+  await page.waitForFunction(() => [...document.querySelectorAll('.data-table.act-table tbody tr.act-absence')].some((row) => row.querySelector('a[href*="303"]') && [...row.querySelectorAll('input.act-hours')].some((input) => input.value === '4')))
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-ACT-30: Time Writing — the holidays of the month are rows of the Leave and holidays block, each with Edit hours…, even when their Task is not the person’s', async () => {
+  const { page, context, errors, azure } = await openApp('Team Member')
+  await navigate(page, 'Time Writing')
+  const activities = page.locator('.data-table.act-table')
+  const rowOf = (task) => activities.locator('tbody tr.act-absence', { has: page.getByRole('link', { name: `#${task}`, exact: true }) })
+  const kings = rowOf(303), shutdown = rowOf(403)
+  await kings.waitFor()
+  // Both holidays of the month sit below the divider, as public holidays, though their month Tasks are assigned to nobody.
+  await activities.locator('tbody tr.act-absence-head').waitFor()
+  const order = await activities.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.classList.contains('act-absence-head') ? 'divider' : row.querySelector('a.act-id')?.textContent ?? row.textContent.slice(0, 20)))
+  assert.ok(order.indexOf('divider') >= 0 && order.indexOf('divider') < order.findIndex((entry) => /Public Holidays - Netherlands|#300/.test(entry)), `holidays after the divider: ${order.join(' | ')}`)
+  for (const [row, name, scope] of [[kings, 'Kings Day', 'everyone in Netherlands'], [shutdown, 'Year-end shutdown', 'everyone']]) {
+    assert.equal(await text(row.locator('.act-kind')), 'Public holiday')
+    assert.match(await text(row.locator('td small').first()), new RegExp(`${name} · for ${scope} · Added for you`))
+    // Shown only: their hours are read-only in the table, and nothing to close.
+    assert.equal(await row.getByRole('textbox', { name: /^Planned hours for / }).isDisabled(), true)
+    assert.equal(await row.getByRole('textbox', { name: /^Actual hours for / }).isDisabled(), true)
+  }
+  assert.equal(await kings.getByRole('textbox', { name: /^Planned hours for / }).inputValue(), '8')
+  // Everyone's holiday needs the right to edit the holidays (CAP-76): the reason is shown with the disabled button.
+  assert.equal(await shutdown.getByRole('button', { name: 'Edit the hours of Year-end shutdown' }).isDisabled(), true)
+  assert.match(await text(shutdown), /This holiday is for everyone: changing it needs the right to edit the holidays/)
+  // Their own region's holiday: Edit hours… in the block opens the same pop-up and writes only that Task.
+  await kings.getByRole('button', { name: 'Edit the hours of Kings Day' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hours of Kings Day' })
+  await dialog.waitFor()
+  await dialog.getByLabel('Hours of Kings Day').fill('6')
+  await dialog.getByRole('button', { name: 'Save hours' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('.act-message', { hasText: /Kings Day \(#303\) is now 6 h for Netherlands/ }).waitFor()
+  assert.deepEqual(azure.patches.map((entry) => entry.id), [303], 'only the holiday is written')
+  assert.equal(azure.patches[0].host, 'dev.azure.com')
+  // The row shows the new hours once refreshed; nothing is left unsaved.
+  await page.waitForFunction(() => [...document.querySelectorAll('.data-table.act-table tbody tr.act-absence')].some((row) => row.querySelector('a[href*="303"]') && [...row.querySelectorAll('input.act-hours')].some((input) => input.value === '6')))
+  assert.equal(await page.locator('.metric-grid article', { hasText: 'Unsaved changes' }).count(), 0)
+  // Close Tasks offers no box on a holiday that is not the person's.
+  const closeTasks = page.getByRole('checkbox', { name: 'Close Tasks', exact: true })
+  if (await closeTasks.count()) {
+    await closeTasks.check()
+    await activities.getByRole('checkbox', { name: /^Close / }).first().waitFor()
+    assert.equal(await kings.getByRole('checkbox', { name: /^Close / }).count(), 0)
+    assert.equal(await shutdown.getByRole('checkbox', { name: /^Close / }).count(), 0)
+  }
   assert.deepEqual(errors, [])
   await context.close()
 })

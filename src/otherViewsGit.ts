@@ -1,4 +1,4 @@
-import { GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
+import { GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { retryTransient } from './gitSaveQueue.ts'
 import { parseViews, serializeViews, viewsFile } from './viewDefinitions.ts'
 import { assignOtherView, mergeOwnOtherViews, migrateOtherViews, otherViewsPath, parseOwnOtherViews, parseUnassigned, serializeOwnOtherViews, serializeUnassigned, unassignedOtherViewsPath, type OtherView } from './otherViews.ts'
@@ -22,7 +22,7 @@ async function withConflictRetry<T>(run: () => Promise<T>, path: string): Promis
 // part-way never loses a view), then the shared setup without them. Returns the names moved and the setup's version
 // before and after this computer's write (after: null when it wrote nothing), so the forced load (GIT-29) does not take
 // this computer's own write for someone else's.
-export async function migrateOtherViewsInGit(config: GitConfig, token: string, removedIds: string[] = [], fetchImpl: Fetch = fetch) {
+export async function migrateOtherViewsInGit(config: GitConfig, token: string, removedIds: string[] = [], fetchImpl: Fetch = gitFetch) {
   const setupTarget = siblingConfig(config, setupPath), listTarget = siblingConfig(config, unassignedOtherViewsPath)
   return withConflictRetry(async () => {
     const setup = await readTextFile(setupTarget, token, fetchImpl)
@@ -38,11 +38,11 @@ export async function migrateOtherViewsInGit(config: GitConfig, token: string, r
   }, setupTarget.path)
 }
 
-export async function readUnassigned(config: GitConfig, token: string, fetchImpl: Fetch = fetch) {
+export async function readUnassigned(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch) {
   const file = await readTextFile(siblingConfig(config, unassignedOtherViewsPath), token, fetchImpl)
   return { ...parseUnassigned(file.text), sha: file.sha }
 }
-export async function readOwnOtherViews(config: GitConfig, token: string, email: string, fetchImpl: Fetch = fetch) {
+export async function readOwnOtherViews(config: GitConfig, token: string, email: string, fetchImpl: Fetch = gitFetch) {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Set your work email (My settings) to keep your own Other views.')
   const file = await readTextFile(siblingConfig(config, path), token, fetchImpl)
@@ -50,7 +50,7 @@ export async function readOwnOtherViews(config: GitConfig, token: string, email:
 }
 
 // CON-120: this person's Other views saved to their file, merged with what is there (removed: the ids taken out).
-export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, email: string, here: AzureConnectionProfileSummary[], removed: string[], message: string, fetchImpl: Fetch = fetch): Promise<{ views: OtherView[]; changed: boolean; sha: string | null; path: string }> {
+export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, email: string, here: AzureConnectionProfileSummary[], removed: string[], message: string, fetchImpl: Fetch = gitFetch): Promise<{ views: OtherView[]; changed: boolean; sha: string | null; path: string }> {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Set your work email (My settings) to keep your own Other views.')
   const target = siblingConfig(config, path)
@@ -66,7 +66,7 @@ export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, e
 
 // CON-122: an admin assigns an unassigned view to a person — first into the person's file (so a failure part-way never
 // loses the view; assigning again finds it there), then out of the unassigned list with its id recorded as assigned.
-export async function assignOtherViewInGit(config: GitConfig, token: string, id: string, email: string, by: string, fetchImpl: Fetch = fetch, now = new Date()) {
+export async function assignOtherViewInGit(config: GitConfig, token: string, id: string, email: string, by: string, fetchImpl: Fetch = gitFetch, now = new Date()) {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Enter the work email of the person to assign the view to.')
   const listTarget = siblingConfig(config, unassignedOtherViewsPath), ownerTarget = siblingConfig(config, path)

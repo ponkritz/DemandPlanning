@@ -752,8 +752,9 @@ export const removeTab = (file: ToolValidationsFile, pageId: string): ToolValida
 // page left behind when its tab was removed with "Kept in Git, hidden", or when an app version before the tabs dropped
 // them from tool-validations.json (LIM-70). The sample pages are never offered. By name.
 export interface PageChoice { id: string; name: string; kind: PageKind; rows: number }
-export function hiddenPageChoices(pages: { id: string; name: string; rows: unknown[]; sample?: boolean }[], layout: MenuLayout, file: Pick<ToolValidationsFile, 'tabs'>): PageChoice[] {
-  return pages.filter((page) => !page.sample && isHidden(layout, page.id) && !file.tabs.some((tab) => tab.pageId === page.id))
+// PGB-34: a page that is a tab of another added page (tabOf) is not offered.
+export function hiddenPageChoices(pages: { id: string; name: string; rows: unknown[]; sample?: boolean; tabOf?: string }[], layout: MenuLayout, file: Pick<ToolValidationsFile, 'tabs'>): PageChoice[] {
+  return pages.filter((page) => !page.sample && !page.tabOf && isHidden(layout, page.id) && !file.tabs.some((tab) => tab.pageId === page.id))
     .map((page) => ({ id: page.id, name: page.name, kind: kindOf(layout, page.id), rows: page.rows.length }))
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
 }

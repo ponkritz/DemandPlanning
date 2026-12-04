@@ -118,7 +118,6 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
     <button type="button" className="ghost" disabled={!excluded.length} onClick={() => saveChoice({ excluded: [] })}>Reset filters</button>
   </div>
   const viewLine = <PageViewForEveryone entryKey={pulseStreamsKey} what="Pulse Check streams not counted" value={{ excluded }} onUse={() => { /* the page reads the choice from the views */ }} />
-  const bar = <>{periodBar}{viewLine}</>
   if (chosen) {
     const before = previousPeriod(chosen)
     const windchillLines = (at: string) => windchillLinesOf(windchill, at)
@@ -127,10 +126,11 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
     // after the current one left empty (not read).
     const current = utcToday().slice(0, 7)
     const cumulative = period.kind === 'year' ? cumulativeYear(chosen.months, chosen.months.map((at) => at > current ? [] : monthCounts(defaultStreamReleases(store.state, azure.connectionProfiles, at), windchillLines(at))), utcToday(), excluded) : undefined
-    return <Page actions={settingsGear ?? undefined}>{bar}<PeriodPulse label={chosen.label} previous={before.label} months={chosen.months} rows={periodComparison(of(chosen.months), of(before.months))} azure={azure} absenceEpicId={capacityContext(store.state).absenceEpicId} counted={counted} note={note} cumulative={cumulative && { data: cumulative, switches, onSwitches: setSwitches }} /></Page>
+    return <Page actions={settingsGear ?? undefined} bar={periodBar}>{viewLine}<PeriodPulse label={chosen.label} previous={before.label} months={chosen.months} rows={periodComparison(of(chosen.months), of(before.months))} azure={azure} absenceEpicId={capacityContext(store.state).absenceEpicId} counted={counted} note={note} cumulative={cumulative && { data: cumulative, switches, onSwitches: setSwitches }} /></Page>
   }
-  return <Page actions={settingsGear ?? undefined}>
-    {bar}
+  // UI-33: the period bar shares the row of the page actions (⚙ last).
+  return <Page actions={settingsGear ?? undefined} bar={periodBar}>
+    {viewLine}
     <div className="overview-tabs" role="tablist" aria-label="Pulse Check sections">{tabLabels.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`backlog-tab ${tab === key ? 'backlog-tab-active' : ''}`} onClick={() => setTab(key)}>{label}</button>)}</div>
     {tab === 'releases' && releases(lastStreams, last)}
     {tab === 'last' && <LastMonth month={month} last={last} azure={azure} store={store} my={my} navigate={navigate} current={streams} canPickProfile={canPickProfile} counted={counted} note={note} />}

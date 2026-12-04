@@ -1,4 +1,4 @@
-import { deleteFile, fileSha, GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
+import { deleteFile, fileSha, GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { snapshotFileName, snapshotFolder } from './gitSnapshots.ts'
 import { parseViews, parseViewRemovals, removalBackupName, serializeViewRemovals, serializeViews, viewsBackupFolder, viewsFile, viewsRemovedPath, withRemoval, withoutRemoval, type RemovalMode, type ViewRemoval } from './viewDefinitions.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
@@ -7,12 +7,12 @@ import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 // Every file sits next to the planning data file (siblingConfig). Nothing here reads or writes a PAT.
 const viewsPath = 'azure-views.json'
 
-export async function readRemovals(config: GitConfig, token: string, fetchImpl: Fetch = fetch) {
+export async function readRemovals(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch) {
   const file = await readTextFile(siblingConfig(config, viewsRemovedPath), token, fetchImpl)
   return { removals: parseViewRemovals(file.text), sha: file.sha }
 }
 // The data files in Git of a shared view that exist (its on-prem data, azure-data/<id>.json): what Delete deletes.
-export async function viewDataFiles(config: GitConfig, token: string, id: string, fetchImpl: Fetch = fetch) {
+export async function viewDataFiles(config: GitConfig, token: string, id: string, fetchImpl: Fetch = gitFetch) {
   const target = siblingConfig(config, `${snapshotFolder}/${snapshotFileName(id)}`)
   return (await fileSha(target, token, fetchImpl)) ? [target.path] : []
 }
@@ -27,7 +27,7 @@ async function saveRemovals(config: GitConfig, token: string, change: (removals:
 // PAT or email) as a new file in azure-views-backups/, (2) the removal marker in azure-views-removed.json — from then
 // on every computer leaves the view out and removes it at its next start —, (3) the shared setup (azure-views.json)
 // without it, (4) Delete only: its data files in Git.
-export async function removeViewInGit(config: GitConfig, token: string, view: AzureConnectionProfileSummary, mode: RemovalMode, by: string, fetchImpl: Fetch = fetch, now = new Date()) {
+export async function removeViewInGit(config: GitConfig, token: string, view: AzureConnectionProfileSummary, mode: RemovalMode, by: string, fetchImpl: Fetch = gitFetch, now = new Date()) {
   if (view.mine) throw new Error('A personal view (My views) is not part of the shared setup.')
   const name = view.viewName || view.reason, verb = mode === 'delete' ? 'Delete' : 'Remove'
   const files = mode === 'delete' ? await viewDataFiles(config, token, view.id, fetchImpl) : []
@@ -46,5 +46,5 @@ export async function removeViewInGit(config: GitConfig, token: string, view: Az
   return { backup: backup.path, deleted, entry }
 }
 // Restore (CON-112): the marker goes, so the view comes back for everyone; false when it had none.
-export const clearRemovalInGit = (config: GitConfig, token: string, id: string, name: string, fetchImpl: Fetch = fetch) =>
+export const clearRemovalInGit = (config: GitConfig, token: string, id: string, name: string, fetchImpl: Fetch = gitFetch) =>
   saveRemovals(config, token, (removals) => removals.some((entry) => entry.id === id) ? withoutRemoval(removals, id) : null, `Restore shared view for everyone: ${name}`, fetchImpl)

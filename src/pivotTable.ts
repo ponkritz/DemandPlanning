@@ -1,4 +1,4 @@
-import { additive, hasOptions, type Insight, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { additive, hasOptions, hiddenFigure, isHiddenFigure, type Insight, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
 import { bucketsOf, dateGroupLabels, grainOf, noneKey, otherKey, pivotColumnFields, pivotRowFields, prepare, valueText, type Bucket, type InsightData } from './onDemandInsights.ts'
 
 // CHT-74…CHT-82 The nested Pivot table (chart type 'table' with more than one row or column field): rows by up to 3
@@ -121,12 +121,13 @@ export function pivotData(page: OnDemandPage, insight: Insight, currency = ''): 
   const percent = Boolean(insight.options?.percent) && additive(insight.measure)
   const grand = value([], []) ?? 0
   if (percent) {
-    const share = (entry: number | null) => entry == null ? null : grand ? entry / grand * 100 : 0
+    // OND-143: a share of a withheld grand total is withheld (NaN) too.
+    const share = (entry: number | null) => entry == null ? null : Number.isNaN(grand) ? NaN : grand ? entry / grand * 100 : 0
     const shares = (nodes: PivotNode[]): PivotNode[] => nodes.map((node) => ({ ...node, values: node.values.map(share), children: shares(node.children) }))
     rows = shares(rows)
   }
   return {
-    rowFields, columnFields, columns, head, rows, total: percent ? total0.map((entry) => entry == null ? null : grand ? entry / grand * 100 : 0) : total0, unit: percent ? '%' : '', kept: kept ? [...kept] : null,
+    rowFields, columnFields, columns, head, rows, total: percent ? total0.map((entry) => entry == null ? null : Number.isNaN(grand) ? NaN : grand ? entry / grand * 100 : 0) : total0, unit: percent ? '%' : '', kept: kept ? [...kept] : null,
     counted: { all: page.rows.length, matched: prep.matched.length, used: entries.length, noNumber: insight.measure === 'count' || insight.measure === 'distinct' ? 0 : prep.noNumber, noDate: prep.noDate, multi, otherCurrency: prep.otherCurrency },
     currencies: prep.currencies, currency: prep.currency,
   }
@@ -190,7 +191,7 @@ export function pivotRows(page: OnDemandPage, insight: Insight, data: Pick<Pivot
 // on a row), then one column per value column — the column fields' combinations ("Stream A · Jan 2026"), the outer
 // Subtotals and the Total — as numbers to 2 decimals; every line, whatever is open, shown or capped on screen.
 export function pivotExport(page: OnDemandPage, insight: Insight, data: PivotData): { head: string[]; rows: (string | number)[][] } {
-  const number = (value: number | null) => value == null ? '' : Number(value.toFixed(2))
+  const number = (value: number | null) => value == null ? '' : isHiddenFigure(value) ? hiddenFigure : Number(value.toFixed(2))
   const head = [...data.rowFields.map((field) => fieldHeading(field, insight)), 'Line', ...data.columns.map((column) => columnLabel(page, insight, column, data.currency))]
   const lines = pivotLines(data).map(({ node, group }) => [...data.rowFields.map((_, level) => node.labels[level] ?? ''), group ? 'Subtotal' : '', ...node.values.map(number)])
   const total = [...data.rowFields.map((_, level) => level ? '' : 'Total'), 'Total', ...data.total.map(number)]

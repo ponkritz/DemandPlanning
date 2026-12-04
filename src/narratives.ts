@@ -1,4 +1,4 @@
-import { additive, narrativeAutoKeys, type Insight, type Narrative, type NarrativeAuto, type NarrativeGrain, type NarrativeMetric, type NarrativeOp, type NarrativeRule, type NarrativeTone, type OnDemandPage } from './onDemand.ts'
+import { additive, hiddenFigure, isHiddenFigure, narrativeAutoKeys, type Insight, type Narrative, type NarrativeAuto, type NarrativeGrain, type NarrativeMetric, type NarrativeOp, type NarrativeRule, type NarrativeTone, type OnDemandPage } from './onDemand.ts'
 import { aggregate, bucketsOf, formatValue, kpiData, measureText, noneKey, otherKey, periodOf, type InsightData } from './onDemandInsights.ts'
 
 // CHT-60…CHT-69 Narratives: the sentences of a Narrative insight or Dashboard block, computed from the rows it counts
@@ -35,8 +35,8 @@ export interface NarrativeFacts {
 
 // ---- numbers as the measure shows them (OND-24: a Currency measure with its code) ----
 export const formatAmount = (value: number | null | undefined, currency = '') => value == null ? '—' : `${formatValue(value)}${currency ? ` ${currency}` : ''}`
-export const formatPercent = (value: number | null | undefined) => value == null ? '—' : `${Number(value.toFixed(1)).toLocaleString('en')}%`
-export const formatChange = (value: number | null | undefined) => value == null ? '—' : `${value > 0 ? '+' : value < 0 ? '-' : ''}${formatPercent(Math.abs(value))}`
+export const formatPercent = (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : `${Number(value.toFixed(1)).toLocaleString('en')}%`
+export const formatChange = (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : `${value > 0 ? '+' : value < 0 ? '-' : ''}${formatPercent(Math.abs(value))}`
 
 // The period before a period's key (month YYYY-MM, quarter YYYY-Qn, year YYYY) — the day before its first day.
 export function periodBefore(key: string, grain: NarrativeGrain): { key: string; label: string } {

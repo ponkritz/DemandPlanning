@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from '../format'
-import { cutSummary, type PublishCut } from '../publishData'
+import { cutSummary, hoursChoicesText, hoursMinPeople, type HoursChoices, type PublishCut } from '../publishData'
 import { dayNames, nextOccurrence, offSchedule, scheduleText, type PublishSchedule, type ScheduleMode } from '../publishSchedule'
 import { chooseTarget, currentTarget, targetKind } from '../publishTarget'
-import { runPublish, useSchedules, writeSchedule, type Prepare } from '../publishRun'
+import { rememberHoursChoices, rememberedHoursChoices, runPublish, useSchedules, writeSchedule, type Prepare } from '../publishRun'
 import { publishFileName } from '../standaloneHtml'
 import { Modal, Notice } from './ui'
 
@@ -14,7 +14,12 @@ import { Modal, Notice } from './ui'
 // file the first time (or after Choose another file…), then publishes as a Background job (§8) with the current
 // filters; Save schedule keeps the schedule on this computer only. pageId / name: the table page or dashboard;
 // cut / prepare: the publisher's current filters and the data cut with them.
-export function PublishDialog({ pageId, name, cut, prepare, onClose }: { pageId: string; name: string; cut: PublishCut; prepare: Prepare; onClose: () => void }) {
+// hours (OND-144): a dashboard with blocks over the Time Writing hours — the pop-up offers the publisher's choices for
+// them (Totals only / By team member, Hide figures from fewer than 3 people, and with the sample loaded, Publish the
+// sample hours), the safe ones first (UI-STANDARDS §12) or those last used for this dashboard on this computer; prepare
+// cuts the data with the cut and its choices.
+export interface PublishHours { sample: boolean; prepare: (cut: PublishCut) => Prepare }
+export function PublishDialog({ pageId, name, cut: baseCut, prepare: basePrepare, hours, onClose }: { pageId: string; name: string; cut: PublishCut; prepare: Prepare; hours?: PublishHours; onClose: () => void }) {
   const how = targetKind()
   const [target, setTarget] = useState<string | null | undefined>(undefined)
   const [again, setAgain] = useState(false)
@@ -23,8 +28,14 @@ export function PublishDialog({ pageId, name, cut, prepare, onClose }: { pageId:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const [choice, setChoice] = useState<HoursChoices>(() => rememberedHoursChoices(pageId))
+  const offered = Boolean(hours) && baseCut.kind === 'dashboard'
+  const cut: PublishCut = offered && baseCut.kind === 'dashboard' ? { ...baseCut, hours: choice } : baseCut
+  const prepare = offered && hours ? hours.prepare(cut) : basePrepare
+  const choose = (change: Partial<HoursChoices>) => { setChoice((current) => ({ ...current, ...change })); setNote('') }
   // The data as it would be published now (the counts and the filters it is cut with), or why it cannot be.
-  const [preview] = useState(() => { try { return { data: prepare(new Date(), false), problem: '' } } catch (failure) { return { data: null, problem: failure instanceof Error ? failure.message : String(failure) } } })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- worked out again only when the hours choices change
+  const preview = useMemo(() => { try { return { data: prepare(new Date(), false), problem: '' } } catch (failure) { return { data: null, problem: failure instanceof Error ? failure.message : String(failure) } } }, [choice.names, choice.hideSmall, choice.sample])
   useEffect(() => { let live = true; void currentTarget(pageId).then((value) => { if (live) setTarget(value) }, () => { if (live) setTarget(null) }); return () => { live = false } }, [pageId])
   const data = preview.data
   const rows = data?.meta.rows ?? 0, all = data?.meta.all ?? 0
@@ -35,13 +46,15 @@ export function PublishDialog({ pageId, name, cut, prepare, onClose }: { pageId:
     setBusy(true); setError('')
     try {
       if (how !== 'download' && (!target || again)) { const chosen = await chooseTarget(pageId, name); if (!chosen) { setBusy(false); return } setTarget(chosen) }
+      if (offered) rememberHoursChoices(pageId, choice)
       runPublish({ pageId, name, prepare, interactive: true })
       onClose()
     } catch (failure) { setError(`The file could not be chosen: ${failure instanceof Error ? failure.message : String(failure)}`); setBusy(false) }
   }
   const saveSchedule = () => {
     const now = new Date()
-    writeSchedule(pageId, () => draft.mode === 'off' ? undefined : { mode: draft.mode, day: draft.day, time: draft.time, setAt: now.toISOString(), cut, cutText: filters })
+    if (offered) rememberHoursChoices(pageId, choice)
+    writeSchedule(pageId, () => draft.mode === 'off' ? undefined : { mode: draft.mode, day: draft.day, time: draft.time, setAt: now.toISOString(), cut, cutText: offered ? `${filters}; ${hoursChoicesText(choice)}` : filters })
     const next = nextOccurrence(draft, now)
     setNote(draft.mode === 'off' ? 'No scheduled publish on this computer.' : `Saved on this computer with your current filters: ${scheduleText(draft)}${next ? `, next on ${formatDateTime(next.toISOString())}` : ''}.`)
   }
@@ -50,6 +63,20 @@ export function PublishDialog({ pageId, name, cut, prepare, onClose }: { pageId:
       {data ? <Notice tone="warning" className="publish-warning"><strong>This file contains the {rows} row{rows === 1 ? '' : 's'} of {name} that pass your filters.</strong> Anyone who receives it can read them. (Your filters: {filters}; {rows} of {all} row{all === 1 ? '' : 's'}; hidden rows are never published. An interactive dashboard that works offline — the charts, your filters to narrow further within these rows, the rows table — with who published it and when; no token or password.)</Notice>
         : <Notice tone="error">{preview.problem}</Notice>}
       {data?.meta.notes.map((entry) => <p key={entry} className="muted">{entry}</p>)}
+      {offered && hours && <fieldset className="publish-schedule publish-hours"><legend>Time Writing hours</legend>
+        <div className="publish-modes">
+          <label className="check"><input type="radio" name="publish-hours" checked={!choice.names} onChange={() => choose({ names: false })} />Totals only, without names</label>
+          <label className="check"><input type="radio" name="publish-hours" checked={choice.names} onChange={() => choose({ names: true })} />By team member, with names</label>
+        </div>
+        {choice.names && <Notice tone="warning" className="publish-names-warning"><strong>This file will contain the Time Writing hours of named team members.</strong> Anyone who receives the file can open it and read each person’s hours — also people who may not see Team overview in the app. Its header says so.</Notice>}
+        <label className="check"><input type="checkbox" checked={choice.hideSmall && !choice.names} disabled={choice.names} onChange={(event) => choose({ hideSmall: event.target.checked })} />Hide figures from fewer than {hoursMinPeople} people</label>
+        <small>{choice.names ? 'Not with names: the file holds each person’s hours.' : `A figure from fewer than ${hoursMinPeople} people, and every total that includes one, reads “fewer than ${hoursMinPeople} people”; its hours are not in the file.`}</small>
+        {hours.sample && <>
+          <label className="check"><input type="checkbox" checked={choice.sample} onChange={(event) => choose({ sample: event.target.checked })} />Publish the sample hours, marked as sample data</label>
+          <small>The synthetic sample is loaded: its hours are made up. Unticked, the blocks over the hours are left out; ticked, the file shows a Sample data banner.</small>
+        </>}
+        <small>Remembered for this dashboard on this computer. A scheduled publish uses the choices saved with its schedule, else these safe ones: totals only, small groups hidden, no sample hours.</small>
+      </fieldset>}
       <div className="publish-target">
         <strong>File</strong>
         {how === 'download' ? <p>This browser cannot write to a chosen file (or its policy blocks it): Publish now downloads <code>{publishFileName(name)}</code> to your Downloads folder instead.</p>

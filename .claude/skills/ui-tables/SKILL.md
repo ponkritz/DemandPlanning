@@ -14,8 +14,8 @@ description: How to build any list of records in the Demand Planning app — Dat
 `DataTable` props you will use most: `id` (stable, required — viewer choices are kept under it), `columns`, `rows`,
 `rowKey`, `exportName` (no name → no Export), `toolbar`, `status`, `limit`, `defaultSort`, `empty`, `totals`,
 `onRowOpen` + `rowLabel` (drawer, see `ui-drawers`), `selection` (bulk tick boxes), `groupFilter` (Group by / Filter by
-column), `expand`, `subRows`. Column (`DataColumn<T>`): `id`, `label`, `value`, `render`, `align`, `sortable`, `export`,
-`defaultHidden`, `hint`, `firstSortDesc`, `fixed`, `shown`, `groupable`, `filterOptions`.
+column), `filterByColumn` (false: Group by only), `defaultGroupBy` (a built-in grouping the product owner named), `groupTotals` (group subtotals), `expand`, `subRows`. Column (`DataColumn<T>`): `id`, `label`, `value`, `render`, `align`, `sortable`, `export`,
+`defaultHidden`, `hint`, `firstSortDesc`, `fixed`, `shown`, `groupable`, `filterOptions`, `cellClassName` (a class for a body cell, the row-part highlight).
 
 ## Rules
 
@@ -27,7 +27,12 @@ column), `expand`, `subRows`. Column (`DataColumn<T>`): `id`, `label`, `value`, 
 - **Row actions**: last column, headed **Actions**: **Edit** (`ghost`), **Open →** (`text-button`), **Remove** (`text-button danger-text`). Set `sortable: false, export: false` on it.
 - **Missing permission on row buttons**: one `WriteBlocked` line above the table; each row button disabled with the same reason as `title`.
 - **Sort default**: newest first for dated lists (`firstSortDesc` / `defaultSort: { id, desc: true }`), by number for work items, by name otherwise (see `ui-defaults`).
-- **Group by / Filter by column**: switch on with `groupFilter`; never build your own. Give list columns `filterOptions`, and `groupable: false` on ID columns.
+- **Filters of the table**: the page's filter bar goes in `toolbar` (a `button-row` group, see `ui-tabs-filters`).
+- **Group by / Filter by column**: switch on with `groupFilter`; never build your own. Give list columns `filterOptions`, and `groupable: false` on ID columns (and on numbers, dates and names — one group per row). No grouping by default.
+- **Group by on the filters' line** (UI-37): with `filterByColumn={false}` and the filters as `toolbar`, `DataTable` draws Group by / then by / Expand all / Collapse all on the filters' line after Reset filters (wrapping) — nothing to do on the page; never place Group by yourself. A table with Filter by column or without a filter bar keeps the Group by row.
+- **Default grouping** (UI-37): none, unless the product owner named one — then `defaultGroupBy={['role', 'region']}` (column ids, outermost first); a saved grouping, No grouping included, wins.
+- **Group subtotals** (UI-35): a table of figures passes `groupTotals={(rows) => values}` — values by column id (as `totals.values`); with a `totals` row use the same sum function for both, so the groups add up to it. A page with its own filter bar that its tiles and Total row follow sets `filterByColumn={false}` (Group by only). Group rows are never exported.
+- **Row-part highlight** (UI-36): to tint some cells of a row, give each of those columns `cellClassName={(row) => …}` returning a band-tint class (`band-tint band-tint-warning | over | balanced`, see `ui-kpi-charts`) — never a style, never cells chosen by position. It applies to body rows only and is never exported.
 - **Bulk selection**: `selection={{ selected, onChange, label, blocked }}`; `blocked(row)` returns why a row cannot be ticked.
 - Inside a `TablePanel` the toolbar, first column and read-only line align with the panel title automatically — do not add padding.
 
@@ -67,6 +72,7 @@ const columns: DataColumn<Release>[] = [
 
 - [ ] `DataTable` in `TablePanel` with a stable `id`.
 - [ ] Numbers right-aligned, units in headers.
+- [ ] Cell highlights via `cellClassName` with a band-tint class only.
 - [ ] Count "{shown} of {total} {items}"; empty sentence with full stop.
 - [ ] Actions column last (Edit / Open → / Remove), not sortable, not exported.
-- [ ] Default sort follows `ui-defaults`.
+- [ ] Default sort follows `ui-defaults`; no `defaultGroupBy` unless the product owner named the grouping.
