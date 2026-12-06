@@ -6,13 +6,14 @@ import { ThemeToggle } from '../components/Clock'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { ChartCountInfo, InsightView, KpiCard } from '../components/InsightCharts'
 import { ResultTabs } from '../components/ResultTabs'
-import { EmptyState, Metrics, Notice, Panel } from '../components/ui'
+import { EmptyState, Metric, MetricPair, Metrics, Notice, Panel } from '../components/ui'
 import { missingDataset, narrowRows, pageDataset, type DashboardBlock, type Dataset } from '../dashboardPages'
 import { formatDateTime } from '../format'
 import { chartCurrency, emptyChoice, resolveFilterSetup, type ViewerChoice } from '../insightFilters'
 import { cellSortValue, cellText, displayText, rowId, type Insight, type OnDemandColumn } from '../onDemand'
 import { filterText, insightRules, insightSubject, insightTypeLabel } from '../onDemandInsights'
 import { cutLine, dashboardFilterLabel, dashboardRows, hoursNamesNote, hoursSampleNote, sourcePage, type PublishedDashboard, type PublishedFile, type PublishedRow, type PublishedSource } from '../publishData'
+import { namesWarning, type PublishedReport, type PublishedTable, type ReportCell } from '../publishReport'
 import { DashboardFilterRow, TableFilterRow } from './ViewerFilters'
 import { emptyPeriod, narrowViewerTable, viewerMonths, yearsIn } from './viewerFilterRules'
 
@@ -32,7 +33,7 @@ export function ViewerApp({ data }: { data: PublishedFile | null }) {
   if (!data) return <main className="pv-main"><Notice tone="error">This file’s data could not be read: it may be damaged. Publish it again from the app.</Notice></main>
   return <main className="pv-main">
     <Header data={data} />
-    {data.kind === 'dashboard' && data.dashboard ? <DashboardView data={data} dashboard={data.dashboard} /> : <TableView data={data} source={data.sources[0]} />}
+    {data.kind === 'page' && data.page ? <ReportView report={data.page} /> : data.kind === 'dashboard' && data.dashboard ? <DashboardView data={data} dashboard={data.dashboard} /> : <TableView data={data} source={data.sources[0]} />}
   </main>
 }
 
@@ -41,14 +42,14 @@ function Header({ data }: { data: PublishedFile }) {
   const { meta } = data
   return <header className="pv-header">
     <div className="pv-heading">
-      <div><p className="eyebrow">{data.kind === 'dashboard' ? 'PUBLISHED DASHBOARD' : 'PUBLISHED PAGE'}</p><h1>{data.name}</h1>{data.description && <p className="muted pv-description">{data.description}</p>}</div>
+      <div><p className="eyebrow">{data.kind === 'dashboard' ? 'PUBLISHED DASHBOARD' : data.kind === 'page' && data.page?.group ? `PUBLISHED PAGE · ${data.page.group.toUpperCase()}` : 'PUBLISHED PAGE'}</p><h1>{data.name}</h1>{data.description && <p className="muted pv-description">{data.description}</p>}</div>
       <ThemeToggle />
     </div>
     <p className="pv-published">Published by <strong>{meta.by || 'unknown'}</strong> on {meta.at}{meta.scheduled ? ' (scheduled publish)' : ''}</p>
-    <p className="pv-cut" data-testid="published-cut">{cutLine(data)}</p>
+    <p className="pv-cut" data-testid="published-cut">{data.kind === 'page' ? `Data published: ${data.meta.cut.length ? data.meta.cut.join(' · ') : 'as shown, no filter'}` : cutLine(data)}</p>
     {/* OND-144: sample hours and named people's hours are said in a warning banner, the other notes as lines. */}
-    {meta.notes.map((note) => note === hoursSampleNote || note === hoursNamesNote ? <Notice key={note} tone="warning" className="pv-note pv-banner"><strong>{note === hoursSampleNote ? 'Sample data.' : 'Named team members’ hours.'}</strong> {note}</Notice> : <p key={note} className="muted pv-note">{note}</p>)}
-    <p className="muted pv-note">A snapshot as it was when published: it does not change and reads nothing from anywhere. Hidden rows are never published. The filters below narrow further within these rows only.</p>
+    {meta.notes.map((note) => note === namesWarning ? <Notice key={note} tone="warning" className="pv-note pv-banner">{note}</Notice> : note === hoursSampleNote || note === hoursNamesNote ? <Notice key={note} tone="warning" className="pv-note pv-banner"><strong>{note === hoursSampleNote ? 'Sample data.' : 'Named team members’ hours.'}</strong> {note}</Notice> : <p key={note} className="muted pv-note">{note}</p>)}
+    <p className="muted pv-note">{data.kind === 'page' ? 'A snapshot of the page as it was when published: it does not change and reads nothing from anywhere. Sort, search and Export each table below.' : 'A snapshot as it was when published: it does not change and reads nothing from anywhere. Hidden rows are never published. The filters below narrow further within these rows only.'}</p>
   </header>
 }
 
@@ -165,5 +166,31 @@ function RowsTable({ source, rows, total }: { source: PublishedSource; rows: Pub
     <DataTable id={`published-rows:${source.id}`} columns={columns} rows={found} rowKey={(row) => row.id} exportName={source.name}
       toolbar={<input type="search" className="pv-search" aria-label="Search all columns" placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} />}
       status={`${found.length} of ${total} row${total === 1 ? '' : 's'}`} empty={<EmptyState title="No rows match." detail="Change the search or the filters above." />} />
+  </Panel>
+}
+
+// ---- a report page (PUB-11): its tiles, then each table — sort, Columns, search and Export, the Total row last ----
+function ReportView({ report }: { report: PublishedReport }) {
+  return <>
+    {report.tiles.length > 0 && <Metrics>{report.tiles.map((tile, index) => tile.parts?.length === 2
+      ? <MetricPair key={index} label={tile.label} parts={[{ label: tile.parts[0].label, value: tile.parts[0].value }, { label: tile.parts[1].label, value: tile.parts[1].value }]} />
+      : <Metric key={index} label={tile.label} value={tile.value} />)}</Metrics>}
+    {report.tables.map((table, index) => <ReportTable key={index} index={index} table={table} />)}
+    {!report.tiles.length && !report.tables.length && <EmptyState title="This file holds no tiles or tables." />}
+  </>
+}
+interface ReportRow { key: string; cells: ReportCell[] }
+const cellShown = (cell: ReportCell) => cell === null || cell === '' ? '' : typeof cell === 'number' ? cell.toLocaleString(undefined, { maximumFractionDigits: 2 }) : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(cell) ? formatDateTime(cell) : cell
+function ReportTable({ table, index }: { table: PublishedTable; index: number }) {
+  const [search, setSearch] = useState('')
+  const rows: ReportRow[] = useMemo(() => table.rows.map((cells, row) => ({ key: String(row), cells })), [table])
+  const words = search.trim().toLowerCase()
+  const found = words ? rows.filter((row) => row.cells.map(cellShown).join(' ').toLowerCase().includes(words)) : rows
+  const columns: DataColumn<ReportRow>[] = table.columns.map((column, at) => ({ id: `c${at}`, label: column.label || ' ', align: column.align, value: (row) => row.cells[at] ?? '', render: (row) => cellShown(row.cells[at] ?? '') }))
+  const total = table.total ? { label: '', values: Object.fromEntries(table.total.map((cell, at) => [`c${at}`, cellShown(cell)])) } : undefined
+  return <Panel className="pv-rows" title={table.name}>
+    <DataTable id={`published-report:${index}:${table.name}`} columns={columns} rows={found} rowKey={(row) => row.key} exportName={table.name} totals={total}
+      toolbar={rows.length > 0 ? <input type="search" className="pv-search" aria-label={`Search ${table.name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /> : undefined}
+      status={`${found.length} of ${table.all} row${table.all === 1 ? '' : 's'}`} empty={rows.length ? <EmptyState title="No rows match." detail="Change the search." /> : table.total ? undefined : <EmptyState title="No rows in this table." />} />
   </Panel>
 }

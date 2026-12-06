@@ -129,7 +129,7 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
   teamcapacity: [
     row('deductions', 'The tile and column Standard deductions (h)'), row('hoursPerDay', 'Full capacity (h)'), row('sharedTime', 'Holidays (h)'), row('bucketRules', 'PTO (h): which Tasks are PTO'),
     row('capacityRoles', 'Who is left out of the capacity'), row('absenceEpic', 'Leave under it counts as PTO'),
-    row('bands', 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not updated (the Actual work tile)'),
+    row('bands', 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'),
   ],
   pulse: [row('counts', 'Releases: the counts of CP, DP and IOCC'), row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
   // SET-51: a Release Details page — its stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and the

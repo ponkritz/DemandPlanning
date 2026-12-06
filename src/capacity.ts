@@ -73,12 +73,12 @@ export interface CapacitySettings { teamCapacityDeductions?: TeamCapacityDeducti
   // CAP-51: each person's work email as Azure DevOps gives it (Assigned To), set by the app at run time; never stored.
   azureEmails?: Record<string, string> }
 export interface CapacityRoles { excludedResourceRoles: ResourceRole[]; excludedAccessRoles: string[] }
-// CAP-82: Team Capacity's "Actuals not updated" — a member's actual work below this % of their (pro-rated) planned work;
+// CAP-82: Team Capacity's "Actuals not completed" (CAP-85; the setting keeps its saved name) — a member's actual work below this % of their (pro-rated) planned work;
 // a whole number from 1 to 100, kept in the shared capacity settings only once set (a settings file without it reads 50).
 export const defaultActualsNotUpdatedBelow = 50
 const actualsBelowOf = (value: unknown) => { const number = Number(value); return value != null && value !== '' && Number.isInteger(number) && number >= 1 && number <= 100 ? number : undefined }
 export const actualsNotUpdatedBelowOf = (settings: Pick<CapacitySettings, 'actualsNotUpdatedBelow'>) => actualsBelowOf(settings.actualsNotUpdatedBelow) ?? defaultActualsNotUpdatedBelow
-// CAP-84: Team Capacity's "Planning not completed" — a member's own planned work above 0 but below this % of their available
+// CAP-84: Team Capacity's "Planning not completed" — a member's own planned work (0 h included, CAP-85) below this % of their available
 // hours; a whole number from 1 to 100, kept in the shared capacity settings only once set (a settings file without it reads 50).
 export const defaultPlanningNotCompletedBelow = 50
 export const planningNotCompletedBelowOf = (settings: Pick<CapacitySettings, 'planningNotCompletedBelow'>) => actualsBelowOf(settings.planningNotCompletedBelow) ?? defaultPlanningNotCompletedBelow

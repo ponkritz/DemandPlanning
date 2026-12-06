@@ -321,7 +321,7 @@ test('TC-SET-35: the item ⚙s of My dashboard and Team overview — the tiles, 
   assert.deepEqual(await fieldLabels(deductions), ['Travel (h)', 'Breaks (h)', 'Meetings (h)'])
   await closeSetting(page, deductions, 'Change Standard deductions')
   const bands = await openSetting(page, change(tile(page, 'Utilization'), 'Utilization bands'), 'Utilization bands', 'My dashboard')
-  assert.deepEqual(await fieldLabels(bands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not updated below (% of plan)'], 'the bands only (CAP-82, CAP-84: with Planning not completed and Actuals not updated below)')
+  assert.deepEqual(await fieldLabels(bands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not completed below (% of plan)'], 'the bands only (CAP-82, CAP-84: with Planning not completed and Actuals not completed below)')
   await closeSetting(page, bands, 'Change Utilization bands')
   const openWork = panel(page, /^My open work/)
   const epic = await openSetting(page, change(openWork.locator('.panel-heading h2'), 'Team Holidays and Training Epic'), 'Team Holidays and Training Epic', 'My dashboard')
@@ -336,7 +336,7 @@ test('TC-SET-35: the item ⚙s of My dashboard and Team overview — the tiles, 
   assert.deepEqual(await gearNames(row), ['Change Utilization bands', 'Change Standard deductions'])
   assert.ok(await row.locator('article').count() > 2, 'the row has more tiles than ⚙s')
   const overviewBands = await openSetting(page, change(tile(page, 'Planned utilization'), 'Utilization bands'), 'Utilization bands', 'Team overview')
-  assert.deepEqual(await fieldLabels(overviewBands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not updated below (% of plan)'])
+  assert.deepEqual(await fieldLabels(overviewBands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not completed below (% of plan)'])
   await closeSetting(page, overviewBands, 'Change Utilization bands')
   const overviewDeductions = await openSetting(page, change(tile(page, 'Unplanned capacity'), 'Standard deductions'), 'Standard deductions', 'Team overview')
   assert.deepEqual(await fieldLabels(overviewDeductions), ['Travel (h)', 'Breaks (h)', 'Meetings (h)'])
@@ -385,7 +385,7 @@ test('TC-SET-35: the item ⚙s of My dashboard and Team overview — the tiles, 
 test('TC-SET-36: the item ⚙s of Team Capacity open the setting behind each tile', async () => {
   // The Admin role holds the capacity rights.
   const { page, context, errors } = await open({ role: 'Admin' })
-  // Step 1: Team Capacity — five tiles, five settings (CAP-82: the Actual work tile → Utilization bands with Actuals not updated below).
+  // Step 1: Team Capacity — five tiles, five settings (CAP-82: the Actual work tile → Utilization bands with Actuals not completed below).
   await navigate(page, 'Team Capacity')
   await change(tile(page, 'Standard deductions (h)'), 'Standard deductions').waitFor()
   const deductions = await openSetting(page, change(tile(page, 'Standard deductions (h)'), 'Standard deductions'), 'Standard deductions', 'Team Capacity')
@@ -405,7 +405,7 @@ test('TC-SET-36: the item ⚙s of Team Capacity open the setting behind each til
   assert.equal(await rules.getByRole('button', { name: '＋ Map an Epic or Feature…', exact: true }).count(), 0)
   await closeSetting(page, rules, 'Change Hour classification')
   const actualBands = await openSetting(page, change(tile(page, 'Actual work (h)'), 'Utilization bands'), 'Utilization bands', 'Team Capacity')
-  assert.deepEqual(await fieldLabels(actualBands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not updated below (% of plan)'])
+  assert.deepEqual(await fieldLabels(actualBands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not completed below (% of plan)'])
   await closeSetting(page, actualBands, 'Change Utilization bands')
   assert.deepEqual((await gearNames(page.locator('.content'))).sort(), ['Change Funded hours per day', 'Change Holidays and common activities', 'Change Hour classification', 'Change Standard deductions', 'Change Utilization bands'])
   // Step 2: the page has its page ⚙, last in the page actions.
@@ -477,7 +477,7 @@ async function settingsList(page, name) {
 test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings with the current value and where it counts', async () => {
   // The Admin role: every capacity right.
   const { page, context, errors } = await open({ role: 'Admin' })
-  const deductions = 'Travel 0 h · Breaks 0 h · Meetings 0 h', bands = 'Overloaded above 100% · has capacity below 80% · planning not completed below 50% of available · actuals not updated below 50% of plan'
+  const deductions = 'Travel 0 h · Breaks 0 h · Meetings 0 h', bands = 'Overloaded above 100% · has capacity below 80% · planning not completed below 50% of available · actuals not completed below 50% of plan'
   const expected = {
     'My dashboard': [
       ['Standard deductions', deductions, 'My hours: the capacity under Planned'], ['Funded hours per day', '8 h', 'My hours: the capacity'], ['Utilization bands', bands, 'My hours: when Utilization turns red'],
@@ -487,7 +487,7 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
     'Team Capacity': [
       ['Standard deductions', deductions, 'The tile and column Standard deductions (h)'], ['Funded hours per day', '8 h', 'Full capacity (h)'], ['Holidays and common activities', '0 entries', 'Holidays (h)'],
       ['Hour classification', 'Built-in words and tags', 'PTO (h): which Tasks are PTO'], ['Capacity roles', 'Built-in', 'Who is left out of the capacity'], ['Team Holidays and Training Epic', '#37778', 'Leave under it counts as PTO'],
-      ['Utilization bands', bands, 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not updated (the Actual work tile)'],
+      ['Utilization bands', bands, 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'],
     ],
   }
   for (const [name, rows] of Object.entries(expected)) {
@@ -500,7 +500,7 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
       // One click: the editor in the same pop-up, ← back to the list with the focus on the row that was opened.
       await list.dialog.locator('table.settings-list').getByRole('button', { name: 'Utilization bands', exact: true }).click()
       await list.dialog.getByLabel('Overloaded above (%)').waitFor()
-      assert.deepEqual(await fieldLabels(list.dialog), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not updated below (% of plan)'])
+      assert.deepEqual(await fieldLabels(list.dialog), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not completed below (% of plan)'])
       assert.equal(await list.dialog.getByRole('button', { name: 'Open in Admin →', exact: true }).count(), 1)
       await list.dialog.getByRole('button', { name: '← All settings for My dashboard', exact: true }).click()
       await list.dialog.locator('table.settings-list').waitFor()

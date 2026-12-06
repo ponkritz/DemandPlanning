@@ -14,7 +14,7 @@ export interface TeamCapacityInput {
   month: string
   settings: CapacitySettings
   people?: readonly string[]
-  // CAP-82: the moment the Actuals not updated window is judged at; now when not given.
+  // CAP-82: the moment the Actuals not completed window is judged at; now when not given.
   now?: Date
 }
 
@@ -28,15 +28,16 @@ export interface TeamCapacityFilter {
   actualStatuses?: readonly TeamCapacityActualStatus[]
 }
 
-// CAP-84 (changes CAP-72, CAP-81, CAP-82): two statuses per row. Plan status — "Planning not updated" for a person with
-// available hours in the month and no planned work of their own (all their Original Estimates under counted streams,
-// whatever the Stream filter); "Planning not completed" when that own planned work is above 0 but below the set % of the
-// available hours; else the Utilization band of the plan utilization shown. Actual status — "Actuals not updated" in its
-// window (CAP-82); else the Utilization band of the actual utilization shown (actual work ÷ available, as its colour).
-export const teamCapacityPlanStatuses = ['Planning not updated', 'Planning not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
-export const teamCapacityActualStatuses = ['Actuals not updated', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
+// CAP-84 (changes CAP-72, CAP-81, CAP-82): two statuses per row. CAP-85 (product owner, 4 Dec 2026: "Make it into 1
+// anything less than 50% falls into the not completed bucket in both plan and actual"): one bucket each. Plan status —
+// "Planning not completed" for a person with available hours whose own planned work (all their Original Estimates under
+// counted streams, whatever the Stream filter) is below the set % of the available hours, 0 h included; else the
+// Utilization band of the plan utilization shown. Actual status — "Actuals not completed" in its window (CAP-82: own actual
+// work below the set % of the own planned work); else the Utilization band of the actual utilization shown.
+export const teamCapacityPlanStatuses = ['Planning not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
+export const teamCapacityActualStatuses = ['Actuals not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
 
-// CAP-82 (changed 3 Dec 2026): "Actuals not updated" is checked only in its window — from the first of the last seven
+// CAP-82 (changed 3 Dec 2026; CAP-85: named "Actuals not completed"): it is checked only in its window — from the first of the last seven
 // calendar days of the month (the app has no other "last week") until the month's actuals closure (the actuals lock
 // date of Month locks, MON-07: by default the actuals lock day of the next month; locked early: closed), in UTC (NAV-51).
 // Before it the month is still being worked; after it the actuals can no longer be updated.
@@ -97,14 +98,14 @@ export function countedFromOf(name: string, settings: CapacitySettings): { count
 
 // The sums of members' rows: the Total / team row and the tiles over every row shown, and (CAP-80) the subtotals of a
 // group of Team workload over the group's rows — the same sums, so the groups of one level add up to the Total row.
-type CapacityFigures = { employedDays: number; grossHours: number; holidayHours: number; ptoHours: number; sharedHours: number; capacityHours: number; plannedHours: number; actualHours: number; remainingHours: number; planningNotUpdated: boolean }
+type CapacityFigures = { employedDays: number; grossHours: number; holidayHours: number; ptoHours: number; sharedHours: number; capacityHours: number; plannedHours: number; actualHours: number; remainingHours: number; planningNotCompleted: boolean }
 export function capacitySums(rows: readonly CapacityFigures[]) {
-  const sum = (key: Exclude<keyof CapacityFigures, 'planningNotUpdated'>) => rows.reduce((hours, person) => hours + person[key], 0)
+  const sum = (key: Exclude<keyof CapacityFigures, 'planningNotCompleted'>) => rows.reduce((hours, person) => hours + person[key], 0)
   return {
     people: rows.length, employedDays: sum('employedDays'), grossHours: sum('grossHours'), holidayHours: sum('holidayHours'),
     ptoHours: sum('ptoHours'), sharedHours: sum('sharedHours'), capacityHours: sum('capacityHours'),
     plannedHours: sum('plannedHours'), actualHours: sum('actualHours'), remainingHours: sum('remainingHours'),
-    planningNotUpdated: rows.filter((person) => person.planningNotUpdated).length,
+    planningNotCompleted: rows.filter((person) => person.planningNotCompleted).length,
   }
 }
 export type CapacitySums = ReturnType<typeof capacitySums>
@@ -216,25 +217,24 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const capacityHours = Math.max(0, grossHours - holidayHours - ptoHours - sharedHours)
     // CAP-72: the person's own planned work of the month (every counted stream, not only the filtered ones).
     const ownPlannedHours = own.reduce((hours, stream) => hours + stream.planned, 0)
-    const planningNotUpdated = capacityHours > 0 && ownPlannedHours <= 0
-    // CAP-84: the own planned work above 0 but below the set share of the available hours.
-    const planningNotCompleted = capacityHours > 0 && ownPlannedHours > 0 && ownPlannedHours < capacityHours * planBelow / 100
+    // CAP-84, CAP-85: the own planned work below the set share of the available hours — no planned work at all included.
+    const planningNotCompleted = capacityHours > 0 && ownPlannedHours < capacityHours * planBelow / 100
     // CAP-81: Overloaded, Balanced and Capacity are the Utilization bands of the plan (and, CAP-84, the actual) utilization —
     // the same rule and settings (Overloaded above, Has capacity below) as their colour (Util, bandOf), so status and colour agree.
     const planUtil = capacityHours > 0 ? plannedHours / capacityHours * 100 : 0
     const actualUtil = capacityHours > 0 ? actualHours / capacityHours * 100 : 0
     // CAP-82: in the window, the person's own actual work (every counted stream, as CAP-72) below the set share of their own plan.
-    const actualsNotUpdated = actualsBehind(ownPlannedHours, own.reduce((hours, stream) => hours + stream.work, 0), check.open, actualsBelow)
-    const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotUpdated ? 'Planning not updated' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
-    const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotUpdated ? 'Actuals not updated' : bandStatus(actualUtil, settings)
-    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotUpdated, planStatus, actualStatus, tasks }
+    const actualsNotCompleted = actualsBehind(ownPlannedHours, own.reduce((hours, stream) => hours + stream.work, 0), check.open, actualsBelow)
+    const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
+    const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotCompleted ? 'Actuals not completed' : bandStatus(actualUtil, settings)
+    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks }
   }).filter((row) => matches(filter.planStatuses, row.planStatus) && matches(filter.actualStatuses, row.actualStatus))
   const totals = capacitySums(rows)
   return {
     month, workingDays: base.workingDays, rows, deductions, totals,
     // CAP-82: the window of the check, the threshold, the people flagged, and the team's actual work behind its plan (the Actual work tile).
-    actualsWindow: check, actualsBelow, planBelow, actualsNotUpdated: rows.filter((row) => row.actualStatus === 'Actuals not updated').length,
-    teamActualsNotUpdated: actualsBehind(totals.plannedHours, totals.actualHours, check.open, actualsBelow),
+    actualsWindow: check, actualsBelow, planBelow, actualsNotCompleted: rows.filter((row) => row.actualStatus === 'Actuals not completed').length,
+    teamActualsNotCompleted: actualsBehind(totals.plannedHours, totals.actualHours, check.open, actualsBelow),
     options: {
       regions: regions.filter((region) => roster.some((person) => person.region === region)),
       roles: resourceRoles.filter((role) => roster.some((person) => person.role === role)),

@@ -57,7 +57,7 @@ test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the
   const gh = fakeGitHub({ files: { 'access.json': cachedRoles(), 'history-hours.json': serializeHistory(history) } })
   let historyRead = false
   const { page, context, errors } = await openPage(app, { roles: true, init, initArg: { data } })
-  // CAP-82: a day outside every Actuals not updated window of April (after its closure), whatever the real date.
+  // CAP-82: a day outside every Actuals not completed window of April (after its closure), whatever the real date.
   await page.clock.setFixedTime(new Date(Date.UTC(year, 6, 15, 12)))
   await context.route('https://api.github.com/**', (route) => { if (route.request().url().includes('history-hours.json')) historyRead = true; return gh.route(route) })
   await page.reload()
@@ -75,10 +75,11 @@ test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the
   await checkTile(page, 'Actual work (h)', 35)
   assert.deepEqual((await rowOf(page, lou).getByRole('cell').allTextContents()).slice(0, 3), [lou, 'QE', 'India'], 'a leaver of the history listed in a month employed, with the profile of People')
   // CAP-84: the Plan status is the first pill of a row, the Actual status the second.
-  assert.match(await text(rowOf(page, ada).locator('.pill').first()), /^(Planning not completed|Capacity|Balanced|Overloaded)$/, 'imported planned hours: not Planning not updated')
-  assert.equal(await text(rowOf(page, sam).locator('.pill').first()), 'Planning not updated', 'no imported row: flagged as before')
-  // CAP-83: the Planning half of the Not updated (people) tile.
-  await page.getByRole('group', { name: /^Not updated \(people\): Planning, 1 / }).waitFor()
+  assert.match(await text(rowOf(page, ada).locator('.pill').first()), /^(Planning not completed|Capacity|Balanced|Overloaded)$/, 'imported planned hours: judged by the 50 % rule')
+  assert.equal(await text(rowOf(page, sam).locator('.pill').first()), 'Planning not completed', 'no imported row: flagged as before')
+  // CAP-83, CAP-85: the Planning half of the Not completed (people) tile counts the rows in the bucket.
+  const flagged = await page.locator('.team-capacity-striped').first().locator('tbody tr').evaluateAll((rows) => rows.filter((row) => row.querySelector('.pill')?.textContent === 'Planning not completed').length)
+  await page.getByRole('group', { name: new RegExp(`^Not completed \\(people\\): Planning, ${flagged} `) }).waitFor()
   // Ada's detail: the imported row, marked, no link; the Epic ID of the real Epic, no stand-in Feature ID.
   await toggleFilter(page, 'Team member', ada)
   await page.getByRole('heading', { name: `${ada} · Time Writing` }).waitFor()

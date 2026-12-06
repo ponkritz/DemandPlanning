@@ -224,7 +224,8 @@ test('TC-ACT-28: leave and holidays after a divider, as one block in a contrasti
     const work = rows.find((row) => !row.classList.contains('act-absence') && !row.querySelector('.act-kind')), head = rows.find((row) => row.classList.contains('act-absence-head'))
     const absence = rows.filter((row) => row.classList.contains('act-absence') && !row.classList.contains('act-absence-head'))
     const holiday = absence.find((row) => row.textContent.includes('Public holiday'))
-    const pto = absence.find((row) => row.classList.contains('act-leave-row') && row.textContent.includes('| PTO |')), field = pto.querySelector('input.act-hours')
+    // The current month's plan may already be locked. Check the editable field, which can be either plan or actual.
+    const pto = absence.find((row) => row.classList.contains('act-leave-row') && row.textContent.includes('| PTO |')), field = pto.querySelector('input.act-hours:enabled')
     const pill = holiday.querySelector('.act-kind'), link = holiday.querySelector('a.act-id'), note = holiday.querySelector('td small')
     return {
       cardBg: css(card, 'backgroundColor'), cardText: css(card, 'color'),
