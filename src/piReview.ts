@@ -87,7 +87,7 @@ const listeners = new Set<() => void>()
 let version = 0
 // PIR-33: the start date the Discussions are read with (set from the form setup in use, App); a change forgets those read
 // before, so every page reads them again with the new date.
-// PIR-33: the product owner's date (25 Nov 2026: "Date filter is set to 21-September-2026"), PI 26.4 the first PI shown.
+// PIR-33: the default start date, PI 26.4 the first PI shown.
 export const defaultReviewStart = '2026-09-21'
 let discussionStart = defaultReviewStart
 export const discussionsFrom = () => discussionStart
@@ -133,7 +133,7 @@ export async function readDiscussions<T>(ids: number[], read: (id: number) => Pr
   return { read: done - failed, failed, unread: [...unread, ...queue].sort((a, b) => a - b), stopped }
 }
 
-// PIR-48 (product owner, 26 Nov 2026): every PI review comment the app posts starts with the heading "Feature Review for
+// PIR-48: every PI review comment the app posts starts with the heading "Feature Review for
 // PI 26.4" — the reviewed PI written as the field headings write it ("Learnings of PI 26.4:"). PIR-49: a Discussion
 // comment is a PI review ONLY when it starts with that heading, and it counts for the PI the heading names only. The
 // heading is matched tolerantly: the first non-empty line of the comment (as plain text: Azure DevOps' <div>, <p>, <b>,
@@ -187,8 +187,6 @@ export const reviewComments = <T extends Pick<WorkItemComment, 'text'>>(comments
 export const reviewsFor = <T extends Pick<WorkItemComment, 'text'>>(comments: readonly T[], pi: string) => comments.filter((comment) => isReviewFor(comment, pi))
 // PIR-49: the latest review of a Discussion for the PI — the newest comment headed "Feature Review for <that PI>".
 export const latestReviewFor = (comments: WorkItemComment[], pi: string) => latestComment(reviewsFor(comments, pi))
-// PIR-101: the words of a Story review heading, and the latest Story review of a User Story's Discussion for the PI.
-export const storyReviewHeadingWords = 'Story Review for'
 export const isStoryReviewFor = (comment: Pick<WorkItemComment, 'text'>, pi: string) => { const heading = storyReviewHeadingIn(comment.text); return Boolean(heading && pi && samePiNumber(heading.pi, pi)) }
 export const latestStoryReviewFor = (comments: WorkItemComment[], pi: string) => latestComment(comments.filter((comment) => isStoryReviewFor(comment, pi)))
 
@@ -215,10 +213,9 @@ export function latestComment(comments: WorkItemComment[]): WorkItemComment | un
 // given twice (or two synonyms of one) has its texts joined. No heading: an empty result (see reviewSplit for the
 // keyword fallback, PIR-11).
 export type MoveValue = 'Yes' | 'No' | 'Partly'
-// PIR-15: the advice whether to discuss the Feature during the Review meeting, normalized. PIR-194 (product owner, 30 Nov
-// 2026): the four default values — Review Offline (until then "Offline Review", still read as it), Discuss Learnings in
-// Review Meeting, Discuss Struggles in Review Meeting and Discuss during Meeting (both; kept as it was, since reviews
-// already use it).
+// PIR-15: the advice whether to discuss the Feature during the Review meeting, normalized. PIR-194:
+// the four default values — Review Offline ("Offline Review" is still read as it), Discuss Learnings in
+// Review Meeting, Discuss Struggles in Review Meeting and Discuss during Meeting (both).
 export const reviewModes = ['Review Offline', 'Discuss Learnings in Review Meeting', 'Discuss Struggles in Review Meeting', 'Discuss during Meeting'] as const
 export type ReviewMode = typeof reviewModes[number]
 // PIR-194: what a value of the advice means for the PI Review Meeting — the Feature slide shows the Learnings and the

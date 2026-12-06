@@ -1,8 +1,8 @@
 // GIT-29…GIT-31: the forced "Load everything from Git". Whenever the shared Streams file (azure-views.json: the Stream
 // mapping) in the Git data repository is a version this browser has not loaded with Load everything from Git, the app
 // shows a blocking pop-up whose only action loads everything. What was loaded is recorded per repository by the
-// file's version (its blob sha), so the pop-up shows once per change — and once for everyone after this release, as no
-// browser has a record yet. A write of this computer to the file that replaced the version loaded here counts as
+// file's version (its blob sha), so the pop-up shows once per change — and once in a
+// browser without a record. A write of this computer to the file that replaced the version loaded here counts as
 // loaded (it is this computer's own change); a write over a version not loaded here does not.
 const loadedKey = 'demand-planning-streams-loaded-v1'
 type StorageRW = Pick<Storage, 'getItem' | 'setItem'>

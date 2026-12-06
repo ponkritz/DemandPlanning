@@ -5,6 +5,7 @@ import { monthName } from '../format'
 import type { AzureWorkItem } from '../domain'
 import type { QueryColumn, QueryOrder } from '../queryView'
 import { documentToolOf, notInToolList, parentIdsToRead, parentToolOf, type ParentTitles, type ToolMonthReport } from '../toolQueries'
+import { plural } from '../format'
 
 // TVL-14, TVL-31: the two Azure DevOps tabs of Tool Validations — Tool List [TFS] (the Tools query's rows) and
 // Validation Documents [TFS] (every document of the Signed documents query, with its tool's name; those whose Parent is
@@ -12,7 +13,6 @@ import { documentToolOf, notInToolList, parentIdsToRead, parentToolOf, type Pare
 // query selects, in its SELECT order (none hidden until someone hides one with Columns). There is no Releases table:
 // the month's Completed and Supported tools are the master list's Current Month Status (TVL-35).
 export type QuerySource = { name: string; items: AzureWorkItem[]; columns?: QueryColumn[]; orderBy?: QueryOrder[]; unresolved?: string[] }
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 export function ToolListTable({ tools, single = false }: { tools: QuerySource; single?: boolean }) {
   return <TablePanel title="Tool List [TFS]" detail={tools.name} count={plural(tools.items.length, 'row')}

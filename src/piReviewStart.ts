@@ -1,5 +1,4 @@
-// PIR-33: "PI Review starts from" (product owner, 25 Nov 2026: "Let's do the read discussions from 26.4, older PIs don't
-// show [as an] option. Date filter is set to 21-September-2026. Anything earlier than that, don't show.") — the PIs the
+// PIR-33: "PI Review starts from" — the PIs the
 // PI pickers of PI Review and My PI Review offer, and the next PI never suggested before the date. The date itself is
 // part of the PI Review form setup (pi-review-form.json, `reviewStart`; the default when the file or the key is missing).
 // Pure: the date, the iterations and the PI names are passed in. The comments before the date: piReview.ts (commentsFrom).

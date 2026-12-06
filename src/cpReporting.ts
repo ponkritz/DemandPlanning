@@ -221,7 +221,7 @@ export function cpReleaseName(container: Pick<CpContainer, 'id' | 'title'>, name
 export interface CpReleaseRow { container: CpContainer; name: CpName; supported: boolean; completed: boolean; completionReview?: string; signedDocuments: number; releaseNotesDate?: string; signatures: CpSignature[] }
 // The month's report: one row per container with QA/QE activity in the month (shared containers apart), the issues.
 // The signatures by month, by release within a month, and the months each release's main Release Notes is signed in:
-// built once per tree, so a month report no longer scans every signature per release (KB-27).
+// built once per tree, so a month report does not scan every signature per release (KB-27).
 const treeIndexes = new WeakMap<object, { byMonth: Map<string, Map<number, CpSignature[]>>; notesMonths: Map<number, Set<string>> }>()
 function treeIndex(tree: ReturnType<typeof cpSignatures>) {
   let index = treeIndexes.get(tree)

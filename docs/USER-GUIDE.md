@@ -420,6 +420,20 @@ Your Azure DevOps personal access token (PAT) is entered once per **server** and
 - The Time Writing PAT needs **Work Items (Read & Write)** to save hours and create work, and **Project and Team (Read)** to read the team.
 - The on-premises server is read only: its PAT only needs read access.
 
+### See how fast each connection is
+
+**My settings → Connection speed** lists every Azure DevOps connection fetched at least once on this computer.
+
+- Each row shows when the connection was last fetched, how long the fetch took, how many items and requests it needed, and the longest time the page stopped responding ("Not measured" in a browser that cannot report it).
+- **Class** is **Normal** or **Heavy**, with the reason. A connection is Heavy when the median of its last three fetches is over 5 seconds, the latest fetch brought more than 2,000 items, or it stopped the page for more than 0.5 seconds (the thresholds, unless an admin changed them). It returns to Normal after three fetches in a row under all three.
+- The figures belong to this computer and its network. The same connection can be Heavy here and Normal on another computer.
+- **Override** (Automatic, Always cache, Never cache) is your choice for this computer.
+- For now the class and the override are shown only. They do not change how a connection is fetched.
+
+An admin changes the three thresholds in **Admin → Capacity & time → Thresholds → Connection speed**.
+
+After you save a single item on My Tasks, Sprint check or Time Writing, the app now updates that item on the page and does not fetch everything again. It still fetches everything when a save creates items, changes other items too, or could not be confirmed.
+
 ### Connect Git storage
 
 What the team shares lives in a private GitHub repository: the planning data, the connection setup, roles, On-Demand pages, dashboards and the menu.

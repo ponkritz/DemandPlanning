@@ -22,7 +22,7 @@ import { dpDateLabel, manyMonthTasks } from '../dpBulkDates'
 // DPF-13…DPF-16: each Feature gets its Start date and Target date from the DP query's date columns mapped in Admin →
 // Admin → Streams → Bulk creation (DRPE Date and DDT Date by default), shown per row; a missing date is left
 // empty with a note, a Start date after the Target date skips the row with the reason. The Time Writing Tasks are the
-// current month's only (as before), or — with the optional tick box — every month from the Start date's month to the
+// current month's only, or — with the optional tick box — every month from the Start date's month to the
 // Target date's month (never before the current month, New Feature's rule; the row says when it starts later).
 // The pop-up is full size (UI-30): its list scrolls between the fixed header and actions.
 export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose }: { rows: AzureWorkItem[]; azure: AzureWorkspace; featureSetup?: FeatureSetups | null; featureMatch: (row: AzureWorkItem) => BoardHit | undefined; onClose: () => void }) {
@@ -35,7 +35,7 @@ export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose 
   const [picks, setPicks] = useState<Record<string, string>>({})
   const people = boardPeople(azure.items)
   const [classPicks, setClassPicks] = useState<Record<string, string>>({})
-  // DPF-16: optional, not ticked by default — unticked keeps one Task for the current month, as before.
+  // DPF-16: optional, not ticked by default — unticked keeps one Task for the current month.
   const [fromStart, setFromStart] = useState(false)
   const currentMonth = utcMonthLabel()
   // EPS-10: the iteration tree, for the Sprint of each User Story from its milestone date.

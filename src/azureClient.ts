@@ -2,7 +2,7 @@
 // api-version negotiation, the write guards every request passes (CON-94, OI-10, on-premises read-only) and the
 // constrained request bodies it sends (Feature / child create, effort, state and iteration, edit, comments).
 import { assertNotViewingAs } from './viewAs.ts'
-import { editPatch, editProblem, type WorkItemEdit } from './workItemEdit.ts'
+import { editPatch, editProblem, htmlText, type WorkItemEdit } from './workItemEdit.ts'
 
 // baseUrl is the organization (https://dev.azure.com/<org>) or, on premises, the Azure DevOps Server collection
 // (e.g. https://tfs.example.com/tfs/DefaultCollection). Omitted means Azure DevOps Services for organization.
@@ -95,7 +95,6 @@ export const validHours = (value: number) => Number.isFinite(value) && value >= 
 // Every work item the app creates is assigned to someone: the person chosen, else the person creating it. Never blank.
 export const isAssignee = (value: unknown): value is string => typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
-const htmlText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
 // BKL-20, PIR-14: what a comment is sent as — its text with & < > escaped and line breaks as <br>; no markup is ever
 // taken from the user (the desktop proxy does the same).
 export const commentHtml = htmlText
@@ -175,6 +174,9 @@ async function requestComments(request: AzureRequest) {
 }
 
 export type AzureTransport = (request: AzureRequest) => Promise<unknown>
+// SPD-01: the transport of one measured fetch — its requests are counted on the fetch's own counter, so fetches of
+// different connections that run at the same time are counted apart.
+export const countedTransport = (counter: { count: number }): AzureTransport => (request) => requestAzure(request, counter)
 // DSH-19, SM-200: a saved query is run by its id only (a GUID, sent in the path of the fixed wiql endpoint, GET) with at
 // most 5,001 ids back, so a result over the 5,000-row cap is known; the list of saved queries is two folder levels deep.
 export const savedQueryId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -234,7 +236,9 @@ export const changesAzure = (operation: AzureRequest['operation']) => operation 
 export function assertWritableBase(config: Pick<AzureConfig, 'organization' | 'baseUrl'>, operation: AzureRequest['operation']) {
   if (changesAzure(operation) && !isCloudBase(collectionUrl(config))) throw new Error('Changes are written to Azure DevOps Services (dev.azure.com) only; on-premises servers are read-only. Nothing was changed.')
 }
-export async function requestAzure(request: AzureRequest): Promise<unknown> {
+// SPD-01: counter — the HTTP requests this call sends are added to it: every attempt in the browser (an api-version
+// retry included), one per call handed to the desktop proxy (its own retries are not seen here). Counting sends nothing.
+export async function requestAzure(request: AzureRequest, counter?: { count: number }): Promise<unknown> {
   if (changesAzure(request.operation)) assertNotViewingAs()
   if (changesAzure(request.operation) && sampleLoaded()) throw new Error('Synthetic sample data is loaded: nothing is written to Azure DevOps. Fetch your data first.')
   const review = request.operation === 'add-comment' || request.operation === 'update-comment'
@@ -259,8 +263,8 @@ export async function requestAzure(request: AzureRequest): Promise<unknown> {
   if (tokenProblem) throw new Error(tokenProblem)
   if (review && (typeof request.comment !== 'string' || !request.comment.trim() || request.comment.length > 100_000)) throw new Error('Enter a comment (at most 100,000 characters). Nothing was added.')
   if (request.htmlComment != null && (request.htmlComment !== true || !review || request.reviewOf == null || !safeCommentHtml(request.comment ?? ''))) throw new Error('The review comment holds markup the app does not send. Nothing was posted.')
-  if (window.azureDevOps) return window.azureDevOps.request(request)
-  if (request.operation === 'comments' || review) return requestComments(request)
+  if (window.azureDevOps) { if (counter) counter.count += 1; return window.azureDevOps.request(request) }
+  if (request.operation === 'comments' || review) { if (counter) counter.count += 1; return requestComments(request) }
   const base = projectApiBase(request)
   const updating = request.operation === 'update-time-writing-effort' || request.operation === 'update-work-item' || request.operation === 'edit-work-item'
   const writing = request.operation === 'create-feature' || request.operation === 'create-child' || updating
@@ -273,6 +277,7 @@ export async function requestAzure(request: AzureRequest): Promise<unknown> {
   for (const [attempt, version] of versions.entries()) {
     try {
       const url = request.operation === 'team-members' ? `${collectionUrl(request)}/_apis/projects/${encodeURIComponent(request.project)}/teams/${encodeURIComponent(request.team)}/members?api-version=${version}&$top=1000` : `${base}/${endpoint}?api-version=${version}${request.operation === 'query' ? `&$top=${/\bFROM\s+WorkItemLinks\b/i.test(request.query ?? '') ? 20000 : 1000}` : ''}${request.operation === 'iteration-tree' ? '&$depth=10' : ''}${request.operation === 'updates' ? '&$top=200' : ''}${request.operation === 'saved-query' ? `&$top=${savedQueryTop}` : ''}${request.operation === 'saved-queries' ? '&$depth=2' : ''}${create ? `&validateOnly=${request.validateOnly === true}` : ''}`
+      if (counter) counter.count += 1
       response = await fetch(url, {
         method: readingMetadata ? 'GET' : updating ? 'PATCH' : 'POST', redirect: 'error', credentials: 'omit',
         headers: { Authorization: `Basic ${btoa(`:${request.pat}`)}`, 'Content-Type': writing ? 'application/json-patch+json' : 'application/json', Accept: 'application/json' },

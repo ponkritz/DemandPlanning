@@ -180,7 +180,7 @@ export async function bringStrays(config: GitConfig, token: string, fromStem: st
 // from the folder as it is at that commit. false when the page has nothing in Git (deleted meanwhile).
 class Nothing extends Error {}
 export async function removePage(config: GitConfig, token: string, id: string, message: string, fetchImpl: Fetch = gitFetch, folder: PageFolder = pageFilesFolder): Promise<boolean> {
-  // A page kept in one file and nothing else of its id (the usual case): that file deleted, as before.
+  // A page kept in one file and nothing else of its id (the usual case): that file deleted.
   const own = (await listEntries(at(config, folder), token, fetchImpl)).flatMap((entry) => { const page = pageEntryOf(entry, folder); return page?.id === id ? [page] : [] })
   if (!own.length) return false
   if (own.length === 1 && own[0].kind === 'file') return deleteFile(at(config, own[0].path), token, message, fetchImpl)

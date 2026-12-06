@@ -17,7 +17,7 @@ import type { Writing } from '../piReviewWriter'
 // PIR-19, PIR-20: the fields, their order, labels, help, required and defaults are those of the form setup in use; a
 // paragraph is a text area, a choice a segmented control (one option to pick), Move to next PI keeps its Moves to and
 // Reason.
-// PIR-32 (product owner, 25 Nov 2026: "Minimize the text … Keep the form clean"): the help of the fields, the default
+// PIR-32: the help of the fields, the default
 // (Move pre-selected No — the No itself stays visible, checked, UI-STANDARDS §12) and `about` (what posting does) are in
 // one "ⓘ How to fill in" above the fields; the Preview's explanation in its ⓘ; labels, the Partly hint, errors and the
 // read-back problems stay visible.
@@ -57,7 +57,7 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
     const disabled = isNoneTicked(form, field.id)
     const box = noneBox(field.id)
     if (!box) return paragraph(field.id, labelOf(field), !optional(field) && !disabled, fieldValue(form, field.id), (value) => onChange(withFieldValue(form, field.id, value)), field.id === 'remarks' ? 2 : 3, disabled)
-    // PIR-131 (product owner, 30 Nov 2026: "Move the Check Box next to Learnings"): the "No Learnings" / "No Struggles"
+    // PIR-131: the "No Learnings" / "No Struggles"
     // tick box sits on the field's label line, right of the label; the text area below.
     const textId = `${idPrefix}-${field.id}`
     return <div key={field.id} className="pir-review-paragraph">

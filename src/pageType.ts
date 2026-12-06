@@ -4,7 +4,7 @@ import { maxWiqlText, parseWiqlQuery, wiqlKeys, wiqlOut, type WiqlQuery } from '
 
 // PGB-22…PGB-31 The page type as four tick boxes — Table (Build your own), Table (Query), Insights, Dashboard — and the
 // table's source. Only these combinations are a page type: Dashboard alone; one table source alone (Table); one table
-// source with Insights (Table + Insights: the Insights read the same rows). The menu layout keeps the type as before
+// source with Insights (Table + Insights: the Insights read the same rows). The menu layout keeps the type
 // (PageKind: 'table' | 'table-insights' | 'dashboard', menu-layout.json), so older builds and files keep working; the
 // table's source is kept in the page's own file (on-demand/<page-id>.json, `source`) — absent: the team's own rows (Build
 // your own), so every page from before is unchanged. A Table (Query) page keeps only its query — a saved query's reference
@@ -112,7 +112,6 @@ export function pageSourceOut(source: PageSource | undefined): { source: unknown
   return { source: 'wiql' in source ? { kind: 'query', wiql: wiqlOut(source.wiql) } : { kind: 'query', query: queryRefOut(source.query) } }
 }
 export const tableSourceOf = (source: PageSource | undefined): TableSource => source ? 'query' : 'own'
-export const isQueryPage = (page: { source?: PageSource }) => Boolean(page.source)
 // Why a query page's rows are not read: an invalid source.
 export const sourceProblem = (source: PageSource | undefined) => source?.kind === 'invalid' ? source.problem : ''
 

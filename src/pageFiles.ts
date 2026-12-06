@@ -5,8 +5,7 @@ import { pageIdPattern } from './onDemand.ts'
 //   on-demand/Supplier issues--supplier-issues.json   a page kept in one file (OND-08)
 //   on-demand/Supplier issues--supplier-issues/       a page kept as row files (OND-31)
 //   on-demand/conq.json            the form before (the id alone): every page that existed before keeps it for good,
-//                                  also when renamed (product owner, 25 Nov 2026: "Leave CoNQ, moving forward maintain
-//                                  it", OND-133); only the title inside the file changes
+//                                  also when renamed (OND-133); only the title inside the file changes
 // The id stays the page's identity (menu layout, locks, dashboards, views, Tool Validations tabs): the name part is only
 // for reading. The id is everything after the first "--": the name part never holds "--" and never ends with "-"
 // (pageFileName), and the app never makes an id with "--" (pageIdFor joins with one hyphen).

@@ -1,5 +1,4 @@
-// CAP-73 (product owner, 2 Dec 2026: "I need the regional leaves listed for every user… Users are getting
-// confused if the regional holidays are added or not. They end up duplicating."): the holidays already counted for a
+// CAP-73: the holidays already counted for a
 // person in a month — the month Tasks of every Epic or Feature mapped as holidays (Admin → Capacity & time → Holidays and
 // common activities, or a "Public Holidays - <Region>" Feature under the absence Epic) whose scope is everyone or the
 // person's region (Admin → People & access → People). They are taken off everyone's capacity in scope without anyone
@@ -36,8 +35,7 @@ export function holidaysFor(items: readonly AzureWorkItem[], month: string, sett
   return { ...(region ? { region } : {}), holidays, hours: holidays.reduce((sum, entry) => sum + entry.hours, 0), others }
 }
 
-// CAP-76 (product owner, 2 Dec 2026: "Allow users to edit the Regional Holidays, not just display those"; only the hours,
-// own region only): why the hours of a listed holiday cannot be changed by this person now, or '' when they can. A holiday
+// CAP-76: why the hours of a listed holiday cannot be changed by this person now, or '' when they can. A holiday
 // of the person's own region needs no right; one for everyone (or another region) changes other people's capacity, so it
 // needs the right to edit the holidays (capacity.time). Actuals locked for the month: nothing can change.
 export interface HolidayEditContext { region?: Region; canEditAll: boolean; actualLocked: boolean; label: string; blocked?: string }

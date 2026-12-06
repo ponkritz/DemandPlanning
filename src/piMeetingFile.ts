@@ -17,7 +17,7 @@ export const meetingFileName = (pi: string, at: Date, taken: readonly string[] =
   for (let index = 1; ; index += 1) { const name = `${base}${index > 1 ? `-${index}` : ''}.html`; if (!taken.includes(name)) return name }
 }
 export const meetingPath = (pi: string, at: Date, taken: readonly string[] = []) => `${meetingFolder(pi)}/${meetingFileName(pi, at, taken)}`
-// PM-23 (changed 30 Nov 2026): what the list of saved meetings is read for — the repository and branch as well as the
+// PM-23: what the list of saved meetings is read for — the repository and branch as well as the
 // PI's folder, so connecting another repository or branch (same PI) reads the list again; the round (↻ Refresh, a save)
 // follows the "#".
 export const savedMeetingsKey = (folder: string, repository?: { owner: string; repo: string; branch: string } | null) => `${repository ? `${repository.owner}/${repository.repo}@${repository.branch}` : ''}|${folder}#`

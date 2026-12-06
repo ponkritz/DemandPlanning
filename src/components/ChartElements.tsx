@@ -4,9 +4,9 @@ import { Info, Pill } from './ui'
 
 // CHT-30…CHT-33 The drawn parts of the Excel-style chart elements (src/chartElements.ts): the legend placed below or
 // beside the chart, the data table under it with legend keys, a trendline's legend key. With the default elements none
-// of these is drawn and the chart's markup is as before.
+// of these is drawn.
 
-// CHT-32: the legend below or beside the plot (Top stays in the chart frame's toolbar, as before; None draws none). The
+// CHT-32: the legend below or beside the plot (Top stays in the chart frame's toolbar; None draws none). The
 // legend comes before the plot in the page when it is on the left, after it otherwise — the order it is read in. On a
 // narrow screen a side legend goes above (Left) or under (Right) the plot.
 export function LegendAround({ at, legend, children }: { at: LegendPosition; legend: ReactNode; children: ReactNode }) {

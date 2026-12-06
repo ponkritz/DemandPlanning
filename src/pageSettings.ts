@@ -72,7 +72,7 @@ const def = (id: SettingId, label: string, tab: AdminTab, section: string, right
 }
 const insight = (id: InsightSettingId): SettingDef => def(id, `Insight thresholds: ${insightSettings[id]}`, 'capacity', 'thresholds', ['capacity.rules'], ['insightThresholds'], { groups: [insightSettings[id]] })
 export const releaseClassLabel = 'Release Classification'
-// SET-47: the catalogue. The five capacity settings are the parts of the former one "Edit capacity settings…" form.
+// SET-47: the catalogue.
 export const settingsCatalogue: Record<SettingId, SettingDef> = {
   deductions: def('deductions', 'Standard deductions', 'capacity', 'capacity', ['capacity.settings'], ['teamCapacityDeductions']),
   hoursPerDay: def('hoursPerDay', 'Funded hours per day', 'capacity', 'capacity', ['capacity.settings'], ['hoursPerDay']),

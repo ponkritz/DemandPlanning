@@ -12,7 +12,7 @@ export const statusOptions: [PersonStatus, string][] = [['active', 'Active'], ['
 // The Status filter starts on the people who are or were in the team; the others are one click away.
 export const defaultStatusFilter: PersonStatus[] = ['active', 'left']
 
-// A person with a Left on date still to come (or today, their last day) is Active until then (product owner, 24 Nov 2026).
+// A person with a Left on date still to come (or today, their last day) is Active until then.
 export function personStatus(profile: ResourceProfile | undefined, inAzure: boolean, today = ''): PersonStatus {
   if (profile?.removed) return 'not-team'
   if (!inAzure) return 'not-in-azure'

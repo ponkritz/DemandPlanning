@@ -15,6 +15,7 @@ import { regions, resourceRoles, type Region, type ResourceProfile, type Resourc
 import { roles as accessRoles, type Role } from '../access'
 import { emptyFilters, filterPeople, peopleFiltersKey, readPeopleFilters, filtersChanged, formError, formOf, missingOf, patchText, profilePatch, sameRoles, statusOptions, statusText, type PeopleFilters, type PersonEntry, type PersonForm } from '../people'
 import type { GitStorage } from '../useGitStorage'
+import { plural } from '../format'
 
 // Admin → People & access → People (CAP-58…CAP-61, UI-STANDARDS §4a, §5, §7, §8). A read-only list in the shared
 // DataTable (search, sort, columns, Export) with Region, Role, Access role and Status filters; a click on a row (or
@@ -53,7 +54,6 @@ export interface PeoplePanelProps {
 const regionOptions: [string, string][] = [['', 'Not set'], ...regions.map((region): [string, string] => [region, region])]
 const roleOptions: [string, string][] = [['', 'Not set'], ...resourceRoles.map((role): [string, string] => [role, role])]
 const accessOptions: [string, string][] = accessRoles.map((role) => [role, role])
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 const failureText = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
 
 export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoinedOn, accessReason, accessOnly, source, teamError, readTeam, git, saves, linkTargets = [] }: PeoplePanelProps) {
@@ -277,7 +277,7 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
   </Drawer>
 }
 
-// CAP-59 (formerly CAP-48): Mark as left… (on a date, default today, saved as Left on) or Not part of the team
+// CAP-59: Mark as left… (on a date, default today, saved as Left on) or Not part of the team
 // (removed from every figure, restorable), with "Also remove their app access" (ticked; needs Manage access).
 function RemoveDialog({ kind, entry, accessReason, onClose, onConfirm }: { kind: 'left' | 'not-team'; entry: PersonEntry; accessReason: string; onClose: () => void; onConfirm: (leftOn: string, revoke: boolean) => Promise<void> }) {
   const [leftOn, setLeftOn] = useState(utcToday())

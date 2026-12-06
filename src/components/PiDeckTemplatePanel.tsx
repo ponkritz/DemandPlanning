@@ -11,7 +11,7 @@ import { builtInDeckTemplate, checkDeckTemplate, deckPlaceholders, maxDeckTempla
 // confirmation naming what changes); History in GitHub. Only the holders of "PI Review: set up the review form" with a Git
 // token that can save change it (block: the PI Review form's reason, PIR-31) — the rest read the summary. The results go
 // to Background jobs; a warning about the stored template (unknown placeholders) stays on the panel. The placeholders are
-// listed in a table below (the one list, deckPlaceholders). PIR-110 (changed 30 Nov 2026, KB-220, KB-221, KB-227): Upload / Replace
+// listed in a table below (the one list, deckPlaceholders). PIR-110 (KB-220, KB-221, KB-227): Upload / Replace
 // template… is the panel's action (a real button, FileButton), the reason line under it says why it is disabled (also
 // while saving), and the texts name every use of the template — Download .pptx, Conduct PI Meeting (with its Git copy)
 // and Open PI Meeting (PIR-167…PIR-173).

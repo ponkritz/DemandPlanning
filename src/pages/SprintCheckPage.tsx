@@ -15,12 +15,13 @@ import type { AzureWorkItem } from '../domain'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
 import type { PageProps } from './types'
+import { fetchAfterSave } from '../connectionSpeed'
 
 type Log = { tone: 'success' | 'error' | 'info'; text: string }
 type Pair = { pi: AzureIteration; sprint: AzureIteration }
 const shortPath = (path: string) => path.split('\\').slice(1).join(' › ') || path
 
-// Sprint check (ATM-07…ATM-09, ATM-20; formerly Bulk actions): move my pending User Stories from past Sprints to the current
+// Sprint check (ATM-07…ATM-09, ATM-20): move my pending User Stories from past Sprints to the current
 // one, and the state checks of my Features and User Stories. ATM-33: Time Writing stories and month Tasks (operational)
 // are never moved here and never trigger or satisfy a state check; the State checks tree lists them below a check,
 // marked "Time Writing · not counted"; BKL-61 moves those left at the project root to the current Sprint once. Each asks for confirmation; after it the data is refreshed.
@@ -93,15 +94,19 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
     }
     if (blocked || !config || !window.confirm(`Set ${item.workItemType} #${item.id} “${item.title}” to ${state} in Azure DevOps?`)) return
     setBusy(`check-${item.id}`)
+    // SPD-09: only this item written (read back and merged): nothing is fetched again. SPD-10: the full refresh when a
+    // Feature was set to Active with it, related items were closed or a write failed.
+    const outcome = { failed: 0, others: 0 }
     try {
       const updated = await updateAzureWorkItem(config, pat, item.id, { state }); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.state} → ${updated.state}`); note({ tone: 'success', text: `#${item.id} is now ${updated.state}.` })
       // ATM-28: a User Story set Active makes its New Feature Active too.
-      if (state === 'Active' && updated.workItemType === 'User Story') { const feature = await activateFeatureOf(config, pat, azure.items, updated); if (feature) { azure.applyWorkItems([feature], 'State check', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now ${feature.state} too.` }) } }
+      if (state === 'Active' && updated.workItemType === 'User Story') { outcome.failed = 1; const feature = await activateFeatureOf(config, pat, azure.items, updated); outcome.failed = 0; if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'State check', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now ${feature.state} too.` }) } }
       // Closing the last open User Story offers to close its Feature too (closeChain).
-      if (state === 'Closed') { const result = await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)); if (result.closed.length) { azure.applyWorkItems(result.closed, 'State check', result.closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')); note({ tone: 'success', text: `Also closed ${result.closed.map((entry) => `#${entry.id}`).join(', ')}.` }) } for (const text of [...result.skipped, ...result.failed]) note({ tone: result.failed.includes(text) ? 'error' : 'info', text }) }
-      note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh()
+      if (state === 'Closed') { const result = await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)); outcome.others += result.closed.length; outcome.failed += result.failed.length; if (result.closed.length) { azure.applyWorkItems(result.closed, 'State check', result.closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')); note({ tone: 'success', text: `Also closed ${result.closed.map((entry) => `#${entry.id}`).join(', ')}.` }) } for (const text of [...result.skipped, ...result.failed]) note({ tone: result.failed.includes(text) ? 'error' : 'info', text }) }
+      if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }
     }
-    catch (failure) { note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }) }
+    // SPD-10: a failed or unconfirmed write may still have reached Azure DevOps: fetch again.
+    catch (failure) { outcome.failed += 1; note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }); if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() } }
     finally { setBusy('') }
   }
   // ATM-30: move a Feature to the PI of its Active User Stories (Iteration Path only; the state stays).
@@ -109,10 +114,10 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
     if (blocked || !config || !window.confirm(`Move Feature #${item.id} “${item.title}” to ${pi} in Azure DevOps?`)) return
     setBusy(`check-${item.id}`)
     try {
+      // SPD-09: only the Feature's Iteration Path was written (read back and merged): nothing is fetched again.
       const updated = await updateAzureWorkItem(config, pat, item.id, { iterationPath: pi }); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.iterationPath} → ${updated.iterationPath}`); note({ tone: 'success', text: `#${item.id} is now in ${shortPath(updated.iterationPath)}.` })
-      note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh()
     }
-    catch (failure) { note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }) }
+    catch (failure) { note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }); await azure.refresh() }
     finally { setBusy('') }
   }
   const note = (entry: Log) => setLog((current) => [entry, ...current].slice(0, 8))
@@ -144,7 +149,8 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
       azure.applyWorkItems(updated, 'Move to current sprint', `${updated.length} item(s) moved to ${target}`)
       const text = `${updated.length} moved to ${shortPath(target)}.${failed.length ? ` ${failed.length} failed — ${failed.join(' · ')}` : ''}`
       note({ tone: failed.length ? 'error' : 'success', text })
-      if (updated.length) { progress('Refreshing the backlog…'); await azure.refresh() }
+      // SPD-09: every move confirmed — the items read back are merged above, nothing is fetched again. SPD-10: a failed move keeps the refresh.
+      if (fetchAfterSave({ failed: failed.length })) { progress('Refreshing the backlog…'); await azure.refresh() }
       return { text, failed: failed.length > 0 }
     })
     if (!started) note({ tone: 'info', text: 'A move is already running in the background (see the top bar).' })

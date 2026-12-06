@@ -1,5 +1,4 @@
-// PIR-161…PIR-164 Releases per Epic (product owner, 30 Nov 2026: "one slide per Group -> Epic Level where the list of
-// Releases, Documents, Hours for that Release and an average per epic"). One slide per Epic of the PI's Features, by
+// PIR-161…PIR-164 Releases per Epic. One slide per Epic of the PI's Features, by
 // Group (the meeting's groups, General / Misc last) then Epic, after the Feature slides: the releases and documents of
 // the ticked streams in the PI (Completed, else Supported) that a Feature of the Epic tracks by today's name-matching
 // rule (releaseSource.ts tracksRelease: the Feature's title names the release and its exact version; each Feature counts

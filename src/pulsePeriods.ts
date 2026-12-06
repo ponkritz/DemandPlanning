@@ -1,6 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import type { ReleaseStream } from './releaseOverview.ts'
 import { flowTypes, workFlow, type FlowCount, type FlowStream, type FlowType } from './pulseCheck.ts'
+import { pad2 } from './format.ts'
 
 // Pulse Check over a longer period (QV-50): calendar quarters (Q1 = Jan–Mar), half-years (H1 = Jan–Jun) and years, each
 // compared with the previous period of the same length. A month stays the Pulse Check of one month.
@@ -10,18 +11,17 @@ export interface PulsePeriod { kind: PeriodKind; key: string; label: string; mon
 
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const length: Record<PeriodKind, number> = { month: 1, quarter: 3, half: 6, year: 12 }
-const pad = (value: number) => String(value).padStart(2, '0')
 
 // The period of a kind that holds the month ("2026-08" → Q3 2026, H2 2026, 2026).
 export function periodContaining(kind: PeriodKind, month: string): PulsePeriod {
   const [year, number] = month.split('-').map(Number)
   const size = length[kind], index = Math.floor((number - 1) / size), first = index * size + 1
-  const months = Array.from({ length: size }, (_, offset) => `${year}-${pad(first + offset)}`)
+  const months = Array.from({ length: size }, (_, offset) => `${year}-${pad2(first + offset)}`)
   const label = kind === 'month' ? `${monthNames[number - 1]} ${year}` : kind === 'quarter' ? `Q${index + 1} ${year}` : kind === 'half' ? `H${index + 1} ${year}` : String(year)
   const key = kind === 'month' ? month : kind === 'quarter' ? `${year}-Q${index + 1}` : kind === 'half' ? `${year}-H${index + 1}` : String(year)
   return { kind, key, label, months }
 }
-const monthBefore = (month: string) => { const [year, number] = month.split('-').map(Number); return number === 1 ? `${year - 1}-12` : `${year}-${pad(number - 1)}` }
+const monthBefore = (month: string) => { const [year, number] = month.split('-').map(Number); return number === 1 ? `${year - 1}-12` : `${year}-${pad2(number - 1)}` }
 // The period of the same length just before (Q1 2027 → Q4 2026).
 export const previousPeriod = (period: PulsePeriod) => periodContaining(period.kind, monthBefore(period.months[0]))
 // The latest periods up to the one that holds the month, newest first.

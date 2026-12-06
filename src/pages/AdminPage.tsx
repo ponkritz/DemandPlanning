@@ -51,6 +51,9 @@ import { linkProfile, patchProfiles, personStatus, setRolesFor, type PersonEntry
 import { BucketRulesPanel } from '../components/BucketRulesPanel'
 import { InsightThresholdsPanel } from '../components/InsightThresholdsPanel'
 import type { InsightThresholds } from '../insightThresholds'
+import { ConnectionSpeedPanel } from '../components/ConnectionSpeedPanel'
+import { ConnectionSpeedThresholdsPanel } from '../components/ConnectionSpeedThresholdsPanel'
+import { speedThresholdsOf, type SpeedThresholds } from '../connectionSpeed'
 import type { BucketRules } from '../bucketRules'
 import type { CalculationProfile, ProfileTerms } from '../calculationProfiles'
 import type { FeatureSetup } from '../useFeatureSetup'
@@ -253,6 +256,17 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     })
   }
 
+  // SPD-05: the connection-speed thresholds, shared in Git and audited; undefined = the built-in values. Nothing in
+  // View as (CON-92) or without the right (the panel disables its buttons with the reason; this is the second check).
+  function saveSpeedThresholds(thresholds: SpeedThresholds | undefined, detail: string) {
+    if (only?.blocked || access.viewingAs || !can('capacity.rules')) return
+    store.update((draft) => {
+      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), connectionSpeed: thresholds })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'connection-speed', detail: detail.slice(0, 2000) })
+      return draft
+    })
+  }
+
   // SET-47: one save per capacity setting (Standard deductions, Funded hours per day, Team Holidays and Training Epic,
   // Utilization bands, NPRA maximum) — used by this page's Edit… of each and by the ⚙ pop-ups of the pages. It writes
   // only that setting's fields; everything else (the other four, holidays and activities, default Time tracking
@@ -289,7 +303,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const releaseEpic = (only?.setting !== 'releaseClass' ? 0 : only.stream === 'DP' ? dpBulk : only.stream === 'IOCC' ? ioccBulk : only.stream === 'Content' ? contentBulk : 0) || 0
   const facts = { policy: Boolean(access.policy), toolOwner: toolOwnerExists(access.policy), epicSetups: epicSetup.file?.epics.filter((entry) => entry.fields.length).length ?? 0, sharedFeatureSetups: featureSetup.shared?.epics.length ?? 0, bulkEpicsUnset: ([['DP', dpBulk], ['IOCC', ioccBulk], ['Content', contentBulk]] as const).filter(([, epicId]) => !epicId).map(([stream]) => stream), unsaved: git.dirty, gitConnected: git.connected, gitReadOnly: git.readOnly,
     ...setupGaps(featureSetup.shared, [{ stream: 'DP', epicId: dpBulk }, { stream: 'IOCC', epicId: ioccBulk }]) }
-  // ADM-04: the Changes (formerly the page History), filtered by area and text.
+  // ADM-04: the Changes, filtered by area and text.
   const [auditFilter, setAuditFilter] = useState({ entity: '', text: '' })
   const auditEntities = [...new Set(store.state.audits.map((item) => item.entity))].sort()
   const auditShown = store.state.audits.filter((item) => (!auditFilter.entity || item.entity === auditFilter.entity) && (!auditFilter.text.trim() || `${item.entity} ${item.detail} ${item.action}`.toLowerCase().includes(auditFilter.text.trim().toLowerCase())))
@@ -330,11 +344,11 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     storage: {
       // SET-29, AR-141: Other views, with each read-only view's work items by type in its row (no Read-only sources section).
       views: <>{connection('views', { canRemoveForEveryone: access.canManageStreams, canAssignOtherViews: can('storage.shared'), people: Object.keys(access.policy?.members ?? {}).sort(), viewingAs: Boolean(access.viewingAs) })}<RoleStarterViewsPanel git={git} azure={azure} admin={can('storage.shared')} viewingAs={Boolean(access.viewingAs)} /></>,
-      // Connections in Git (formerly Shared setup in Git).
+      // Connections in Git.
       shared: <><RetiredFilesPanel git={git} viewingAs={Boolean(access.viewingAs)} toolOwner={access.rights.roles.includes('Tool Owner')} staleQeEpics={([['DP', dpBulk], ['IOCC', ioccBulk]] as const).flatMap(([stream, id]) => id && needsQePage(chooseSetup(featureSetup.setups, id, true).setup) ? [`Epic #${id} (${stream})`] : [])} /><AzureViewsGitPanel git={git} azure={azure} /></>,
-      // HIS-01: Historical hours (formerly Capacity & time).
+      // HIS-01: Historical hours.
       history: <HistoryPanel history={history} git={git} items={azure.items} profileNames={Object.keys(capacityContext(store.state).profiles ?? {})} editable={git.connected && !git.readOnly && !git.isSample} importedBy={access.email} />,
-      // ADM-04: the Changes (formerly the page History).
+      // ADM-04: the Changes.
       changes: <Panel eyebrow="CHANGES" title="Changes" info="The changes made to the shared planning data, newest first, with who and what. Filter by area or text.">
         <div className="query-toolbar"><select aria-label="Area" value={auditFilter.entity} onChange={(event) => setAuditFilter({ ...auditFilter, entity: event.target.value })}><option value="">All areas</option>{auditEntities.map((entity) => <option key={entity}>{entity}</option>)}</select><input className="search" aria-label="Search changes" placeholder="Search changes" value={auditFilter.text} onChange={(event) => setAuditFilter({ ...auditFilter, text: event.target.value })} /><small className="muted">{auditShown.length} of {store.state.audits.length}</small></div>
         {auditShown.slice(0, 200).map((item) => <div className="audit-row" key={item.id}><span>{item.action}</span><div><strong>{item.entity}</strong><small>{item.detail}</small></div><time>{formatDateTime(item.timestamp)}</time></div>)}
@@ -344,10 +358,10 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       sample: connection('sample', can('storage.shared') ? { onResetDemo: () => store.reset() } : {}),
     } as Record<string, ReactNode>,
     pages: {
-      // PGB-12: the menu groups, the added pages and the row locks (formerly the page Pages & menu).
+      // PGB-12: the menu groups, the added pages and the row locks.
       menu: pagesMenu,
       pack: <MonthlyPackSetupPanel pack={monthlyPack} git={git} items={azure.items} />,
-      // UI-12: Table & chart defaults (formerly in Look & feel).
+      // UI-12: Table & chart defaults.
       tables: <TableDefaultsPanel store={store} git={git} canEdit={can('layout.defaults')} />,
     } as Record<string, ReactNode>,
     capacity: {
@@ -366,15 +380,15 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
         </Modal>}
         {capacityMessage && <Notice tone="success">{capacityMessage}</Notice>}
       </Panel>}
-        {/* CAP-57: the Capacity roles (formerly People & roles → Capacity roles). */}
+        {/* CAP-57: the Capacity roles. */}
         {(can('capacity.settings') || can('people.capacityRoles')) && gitBar}
         {can('people.capacityRoles') && capacityRolesPanel}</>,
       profiles: <>{gitBar}<CalculationProfilesPanel settings={capacity} canEdit={can('capacity.settings')} onSave={saveProfiles} onSaveTerms={saveProfileTerms} /></>,
       // Hour classification: the Bucket rules (CAP-46) and the Holidays and common activities.
       classification: <>{gitBar}{can('capacity.rules') && bucketRulesPanel}{can('capacity.time') && sharedTimePanel}</>,
       // Thresholds: the Insight thresholds (CAP-47); the Overloaded / Has capacity bands stay with the capacity settings.
-      thresholds: <>{gitBar}<InsightThresholdsPanel settings={capacity} canEdit={can('capacity.rules')} onSave={saveInsightThresholds} /></>,
-      // Month locks (formerly Period control, MON-21…MON-24).
+      thresholds: <>{gitBar}<InsightThresholdsPanel settings={capacity} canEdit={can('capacity.rules')} onSave={saveInsightThresholds} />{/* SPD-05: below the Insight thresholds. */}<ConnectionSpeedThresholdsPanel settings={capacity} onSave={saveSpeedThresholds} viewingAs={Boolean(access.viewingAs)} /></>,
+      // Month locks (MON-21…MON-24).
       locks: <Panel eyebrow="MONTH LOCKS" title={`Locks of ${monthName(month)}`} info={<ul><li>Every month has its own last days to update: the plan of the month and its actuals. The day itself is still open; the month locks from the next day (the day ends at midnight UTC, the same moment for everyone).</li><li>Without a date of its own, a month uses the default days below — e.g. the November plan can be updated until 5 November (locked from 6 November), November actuals until 4 December (locked from 5 December).</li><li>Lock now locks a month before its date; to reopen a locked month, set a later last day. Saved with the planning data in Git, so everyone sees the same locks.</li></ul>}>
         <GitSyncBar git={git} />
         <div className="lock-defaults">
@@ -408,10 +422,10 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       // CON-134 (AR-011): Role rights with "Access for emails not in Azure DevOps".
       rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} />,
     } as Record<string, ReactNode>,
-    // SET-37…SET-40: PO & Team mapping — Epic → Product Owner, Person → Team (the moved sections; Groups is in PI Review setup, SET-42).
+    // SET-37…SET-40: PO & Team mapping — Epic → Product Owner, Person → Team (Groups is in PI Review setup, SET-42).
     mappings: {
       owners: <ProductOwnersPanel epicSetup={epicSetup} git={git} items={azure.items} />,
-      // CAP-62, SET-40: the reporting lines (formerly People & access → Team tree).
+      // CAP-62, SET-40: the reporting lines.
       members: <Panel className="admin-section" title="Team tree" info="Who reports to whom, from Reports to in People & access → People.">
         {resources.some((person) => profiles[person.name]?.reportsTo) ? <TeamTree names={names} profiles={profiles} /> : <EmptyState title="No reporting lines yet." detail="Open a person in People & access → People, choose Edit and set Reports to." />}
       </Panel>,
@@ -428,9 +442,9 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       // BKL-57: the Features that track hours per User Story.
       storyhours: storyHours ? <HoursPerStoryPanel store={storyHours} items={azure.items} me={azure.creatorEmail} /> : null,
     } as Record<string, ReactNode>,
-    // SET-42: PI Review setup — the parts of the former section PI Review form of Feature & PI setup, one tab each (PIR-33
+    // SET-42: PI Review setup — one tab each (PIR-33
     // Review start, PIR-29 Review form, PIR-58…PIR-62 Meeting presentation, PIR-110 PowerPoint template), and the Groups
-    // of the meeting (SET-39, formerly in PO & Team mapping).
+    // of the meeting (SET-39).
     pireview: {
       start: piReview?.('start'),
       form: piReview?.('form'),
@@ -455,14 +469,16 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     if (only.setting === 'capacityRoles') return readOnly(<>{gitBar}{capacityRolesPanel}</>)
     return readOnly(setting.tab === 'home' ? null : nodes[setting.tab as 'capacity'][setting.section])
   }
-  // SET-42: PI Review setup says in one sentence what its tabs hold (formerly the intro of the section PI Review form).
+  // SET-42: PI Review setup says in one sentence what its tabs hold.
   return <Page intro={tab === 'pireview' ? 'When PI Review starts, the fields of the PI review form and the headings each writes in the Feature’s Discussion, the PI Review Meeting presentation, its groups and its PowerPoint template — shared with everyone through Git.' : undefined}>
     {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={(page, section) => page === 'connections' && section === 'bulk' && !can('streams.options') ? onOpenTab('my', 'bulk') : onOpenTab(page, section)} onSearch={onSearch} />}
     {tab === 'my' && <SectionTabs page="my" sections={[
       { key: 'email', label: 'Your work email', scope: 'you', node: <AzureConnections section="email" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} /> },
       { key: 'servers', label: 'Servers and PATs', scope: 'you', node: <><AzureConnections section="servers" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} />{gitStorage}</> },
+      // SPD-08: the measurements of this computer, after Servers and PATs.
+      { key: 'speed', label: 'Connection speed', scope: 'you', node: <ConnectionSpeedPanel profiles={azure.connectionProfiles} thresholds={speedThresholdsOf(store.state.capacitySettings)} viewingAs={Boolean(access.viewingAs)} /> },
       { key: 'myviews', label: 'My views', scope: 'you', node: <MyViewsPanel azure={azure} startersBlocked={startersBlocked({ email: azure.creatorEmail, connected: git.connected, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs) })} /> },
-      // SET-29, AR-114: each person's own bulk creation Epics (formerly the column Mine of Stream options → Bulk creation Epics).
+      // SET-29, AR-114: each person's own bulk creation Epics.
       { key: 'bulk', label: 'My bulk creation Epics', scope: 'you', node: connection('mybulk') },
       { key: 'patterns', label: 'My naming patterns', scope: 'you', node: <NamingPatternsPanel store={store} canManage mode="mine" /> },
       { key: 'usage', label: 'My page usage', scope: 'you', node: <UsagePanel /> },

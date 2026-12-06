@@ -1,7 +1,4 @@
-// PIR-167…PIR-173 The team's PowerPoint template in the HTML deck (product owner, 30 Nov 2026: "The template is applicable
-// for the HTML PI Review slide as well." … "group the slides that are being built in HTML: 1. Front Page 2. Last Page
-// 3. Divider 4. Feature Slide. For these match with the template format. Rest it can use the format that is there at
-// present. Footer to be picked from the template and apply it to all slide in HTML.").
+// PIR-167…PIR-173 The team's PowerPoint template in the HTML deck.
 //
 // When Storage holds the template (pi-meeting-template.pptx, PIR-110), the HTML deck (Conduct PI Meeting, the copy in
 // Git) takes the SAME plan as Download .pptx (deckPlan: the Title, a divider per person, a Feature slide per reviewed
@@ -610,7 +607,7 @@ function footerPlaces(file: TemplateFile, slidePath: string, sheet: Sheet): Foot
   const num = placeOf('sldNum', 'r'), org = placeOf('ftr', 'ctr')
   return { ...(num ? { num } : {}), ...(org ? { org } : {}), centre: corner(padX + 220, slideWidth - 2 * padX - 640, 'center') }
 }
-// PM-28 (changed 30 Nov 2026): the footer text the template has no placeholder for (and the centre text always) in the
+// PM-28: the footer text the template has no placeholder for (and the centre text always) in the
 // deck's grey where it reads (4.5:1) on the slide's background, else the theme's dark or light text (readableOn) — e.g.
 // on a dark divider. A picture background (its colour not known) keeps the grey.
 export const footerGrey = '#6b778a'

@@ -3,8 +3,8 @@ import { listFolder, readRawFile, siblingConfig, writeTextFile, type GitConfig, 
 import { withoutMyViews } from './myViews.ts'
 
 // SNP-04…08: LTE, PI Review and Monthly Pack snapshots are JSON files in the Git data repository (the private
-// repository of Git storage, beside the planning data), in the folder lte-snapshots/ — one commit per snapshot. They
-// replaced the SharePoint library (SharePoint is in the backlog). Nothing is kept in the browser.
+// repository of Git storage, beside the planning data), in the folder lte-snapshots/ — one commit per snapshot.
+// Nothing is kept in the browser.
 export const snapshotFolder = 'lte-snapshots'
 export const maxSnapshotBytes = 50 * 1024 * 1024
 export interface CloudSnapshotFile { id: string; name: string; path: string; webUrl: string; month: string; type: string }

@@ -10,7 +10,7 @@ import type { OnDemandStore } from './useOnDemand'
 
 // PGB-03: the menu layout from Git (menu-layout.json), read when Git is connected; the layout last read is kept in this
 // browser so the menu keeps its groups while Git is not connected. A missing file is the empty layout (every page in
-// On-Demand as before); a file that cannot be read is reported and the last layout kept. Every change is saved at
+// On-Demand); a file that cannot be read is reported and the last layout kept. Every change is saved at
 // once with the queued, merged save of GIT-17.
 const cacheKey = 'demand-planning-menu-layout-v1'
 function cached(): MenuLayout | null { try { const text = localStorage.getItem(cacheKey); return text ? parseMenuLayout(text) : null } catch { return null } }

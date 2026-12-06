@@ -27,6 +27,7 @@ import { useNow } from '../useNow'
 import type { PageProps } from './types'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { useTimeWritingTitleCheck } from '../useTimeWritingTitleCheck'
+import { fetchAfterSave } from '../connectionSpeed'
 
 // Time Writing (ACT-02…ACT-07): one page for a person's month — this month's activities with their planned and actual
 // hours (the ones still to add ticked, like copying last month's), a new activity under a stream and Feature, and the
@@ -68,7 +69,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   const gear = useSettingGear()
   const now = useNow(60000)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
-  // ACT-31, ACT-33: the Leave rows to add, folded (as before) under the divider row in Your activities.
+  // ACT-31, ACT-33: the Leave rows to add, folded under the divider row in Your activities.
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [hours, setHours] = useState<Record<string, Hours>>({})
   const [stream, setStream] = useState('')
@@ -184,7 +185,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
   const holidayBlocked = azure.isSample ? 'Synthetic sample data is loaded: nothing is saved to Azure DevOps.' : !azure.config || !azure.pat.trim() ? 'Connect the Time Writing connection (with its PAT) to save to Azure DevOps.' : !self ? `You are viewing ${my.me.name}'s activities: only your own holidays can be changed.` : write.why('work.hours')
   const holidayWhy = (entry: HolidayEntry) => holidayEditBlock(entry, { region: holidays?.region, canEditAll: write.can('capacity.time'), actualLocked, label, blocked: holidayBlocked })
   const holidayCheck = holidayEdit ? holidayHoursOf(holidayEdit.text) : null
-  // ACT-37 (product owner, 4 Dec 2026: "it is not giving an option to edit Holidays.. it is only shows leaves as of now"):
+  // ACT-37:
   // every holiday of the month listed for the person (CAP-73) is a row of the Leave and holidays block with Edit hours…
   // (CAP-76) — their own holiday Task's row, and a row for each holiday whose month Task is someone else's (one Task for
   // everyone in its scope). Those rows are shown only: their hours are read-only, never saved, closed or counted here.
@@ -206,10 +207,9 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
     const config = azure.config!, pat = azure.pat, hoursText = formatHours(holidayCheck.hours)
     const started = runInBackground('activities:save', `Holiday “${entry.name}” to ${hoursText} h`, async (progress) => {
       progress(`Saving the hours of #${entry.id}…`)
-      try { await updateAzureTimeWritingEffort(config, pat, entry.id, effort.plan, effort.actual) }
-      catch (failure) { const text = `The hours of ${entry.name} (#${entry.id}) were not saved: ${failure instanceof Error ? failure.message : 'update failed'}`; setMessage({ tone: 'error', text }); return { text, failed: true } }
-      progress('Refreshing your work…')
-      await azure.refresh()
+      // SPD-09: only the holiday's Task is written; the Task read back is merged, nothing is fetched again.
+      try { const updated = await updateAzureTimeWritingEffort(config, pat, entry.id, effort.plan, effort.actual); azure.applyWorkItems([updated], 'Update Azure effort', `Holiday hours of #${updated.id} set to ${hoursText} h.`) }
+      catch (failure) { const text = `The hours of ${entry.name} (#${entry.id}) were not saved: ${failure instanceof Error ? failure.message : 'update failed'}`; setMessage({ tone: 'error', text }); progress('Refreshing your work…'); await azure.refresh(); return { text, failed: true } }
       const text = `${entry.name} (#${entry.id}) is now ${hoursText} h for ${entry.scope === 'everyone' ? 'everyone' : entry.scope} in ${label}${effort.plan == null ? ' (Completed Work; planning is locked)' : ''}.`
       setMessage({ tone: 'success', text })
       return { text, failed: false }
@@ -259,7 +259,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
     const edits = hours, chosen = chosenNew, changed = changedExisting
     const started = runInBackground('activities:save', `Save ${chosen.length + changed.length} activit${chosen.length + changed.length === 1 ? 'y' : 'ies'} for ${label}`, async (progress) => {
       const failed: string[] = [], notes: string[] = []
-      let created = 0, saved = 0
+      let created = 0, saved = 0, others = 0, unconfirmed = 0
       for (const [index, row] of chosen.entries()) {
         progress(`Adding ${index + 1} of ${chosen.length}…`)
         try {
@@ -286,12 +286,13 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
         const task = row.task!, edit = edits[row.key] ?? {}
         const plan = edit.planned != null && edit.planned !== hoursText(task.originalEstimate) ? Number(edit.planned) : undefined
         const actual = edit.actual != null && edit.actual !== hoursText(task.completedWork) ? Number(edit.actual) : undefined
-        try { const result = await azure.saveTimeWritingEffort(task.id, plan, actual, planLocked && !adhocTask(task) && task.originalEstimate == null && actual != null); notes.push(...result.notes); saved += 1 }
+        try { const result = await azure.saveTimeWritingEffort(task.id, plan, actual, planLocked && !adhocTask(task) && task.originalEstimate == null && actual != null); notes.push(...result.notes); others += result.others; unconfirmed += result.failed; saved += 1 }
         catch (failure) { failed.push(`#${task.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
       }
       setHours({}); setTicked({})
-      progress('Refreshing your work…')
-      await azure.refresh()
+      // SPD-09: only hours of existing Tasks saved (each read back and merged): nothing is fetched again. SPD-10: the full
+      // refresh when an activity was added, another item was set to Active or renamed with a save, or a write failed.
+      if (fetchAfterSave({ created: chosen.length, others, failed: failed.length + unconfirmed })) { progress('Refreshing your work…'); await azure.refresh() }
       const text = `${created} activit${created === 1 ? 'y' : 'ies'} added, ${saved} updated for ${label}.${notes.map((note) => ` ${note}`).join('')}${failed.length ? ` ${failed.length} failed — ${failed.join(' · ')}` : ''}`
       setMessage({ tone: failed.length ? 'error' : 'success', text })
       return { text, failed: failed.length > 0 }
@@ -446,7 +447,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
 
   const kindPill = (row: Row) => row.kind === 'work' ? null : <span className={`act-kind act-${row.kind}`}>{row.absence?.label ?? (row.kind === 'training' ? 'Training' : 'Leave')}</span>
   const hourInput = (row: Row, field: keyof Hours, disabled: boolean) => <input className="act-hours" aria-label={`${field === 'planned' ? 'Planned' : 'Actual'} hours for ${row.title}`} inputMode="decimal" placeholder="0" disabled={disabled || saving} value={valueOf(row, field)} onChange={(event) => setValue(row, field, event.target.value)} />
-  // ACT-33 (product owner, 3 Dec 2026: "only the leave and holidays grouped together.. not training"): the leave and
+  // ACT-33: the leave and
   // public holiday rows — this month's leave and holiday Tasks and the Leave rows to add — go after the divider, whatever
   // the sort (the sort orders the rows within each part). Training stays with the work rows: its Tasks of the month and
   // its rows to add (shown unticked, never pre-ticked, ACT-03 / ACT-30), sorted with them.
@@ -481,7 +482,7 @@ export function MyActivitiesPage({ azure, store, my, month, assign, featureSetup
     { id: 'actual', label: 'Actual (h)', align: 'right', value: (row) => hoursOf(row, 'actual'), render: (row) => hourInput(row, 'actual', row.task ? actualLocked || closedTask(row) || Boolean(row.holiday) : actualLocked || !isTicked(row)) },
   ]
 
-  // ACT-34 (product owner, 3 Dec 2026): the title of Your activities and its actions share the row of the page ⚙ and
+  // ACT-34: the title of Your activities and its actions share the row of the page ⚙ and
   // stick under the top bar with the tiles. Not a heading: no h2/h3 outside a panel (UI-STANDARDS §1) — the group is
   // named by the title, and the card below keeps its own (screen-reader) heading.
   const activitiesBar = my.known ? <div className="act-bar" ref={barRef} role="group" aria-labelledby="act-bar-title">

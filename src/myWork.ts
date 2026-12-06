@@ -18,7 +18,7 @@ export function isMine(item: Pick<AzureWorkItem, 'assignedTo' | 'assignedToEmail
 export const workTypes = ['Feature', 'User Story', 'Bug', 'Task'] as const
 
 // ATM-31: the buckets (type chips) of My Tasks [Board]. The Time Writing User Story (a story holding month Tasks, or one
-// whose title says "Time Writing", timeWritingStoryIds) has a bucket of its own, "Auto Time Writing US", and is no longer
+// whose title says "Time Writing", timeWritingStoryIds) has a bucket of its own, "Auto Time Writing US", and is not
 // counted or listed under User Story; All holds every bucket and Other every type not named.
 export const timeWritingBucket = 'Auto Time Writing US'
 export const workBuckets = ['Feature', 'User Story', timeWritingBucket, 'Bug', 'Task'] as const
@@ -142,7 +142,7 @@ export function mentions(description: string | undefined, me: Me) {
 export type SharedTimeSettings = Partial<Pick<CapacitySettings, 'sharedTime' | 'absenceEpicId'>>
 // ACT-33: work rows first, then the absence rows, each part keeping the order it had (the sort) — the export of
 // Your activities follows the section split of the screen.
-// ACT-33 (product owner, 3 Dec 2026): the "Leave and holidays" block of Time Writing holds the leave and public holiday
+// ACT-33: the "Leave and holidays" block of Time Writing holds the leave and public holiday
 // rows only (kind 'leave'; a public holiday row is a leave-kind row); work and training rows stay above the divider.
 export const inLeaveBlock = (row: { kind: 'work' | 'leave' | 'training' }) => row.kind === 'leave'
 export const absenceLast = <T>(rows: T[], isAbsence: (row: T) => boolean): T[] => [...rows.filter((row) => !isAbsence(row)), ...rows.filter(isAbsence)]
@@ -197,7 +197,7 @@ export function leaveTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: 
   return rows
 }
 // ACT-31 (KB-242): a Feature mapped as holidays (CAP-10) is never missing a person's month Task, wherever it sits: its
-// Tasks are everyone's holidays in scope, not the person's work. (Common activities are kept as before.)
+// Tasks are everyone's holidays in scope, not the person's work. (Common activities are kept.)
 export function monthTaskCandidates(items: AzureWorkItem[], me: Me, monthLabel: string, absenceEpicId?: number, settings: SharedTimeSettings = {}): MonthTaskCandidate[] {
   const chainOf = ancestry(items)
   // The Team Holidays and Training Epic is left out: its leave and training stories have their own list (ATM-24, ATM-27).

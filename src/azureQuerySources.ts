@@ -11,6 +11,7 @@ import { allStreams, defaultStreams, profilesForStream, toolQueries, toolRoleLab
 import { viewSource } from './viewSources.ts'
 import { serverKeyOf, serverLabel, type AzureQueryRef } from './azureQueryRef.ts'
 import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
+import { pluralGrouped as plural } from './format.ts'
 
 // DSH-17…DSH-23 Azure DevOps queries as data sources of the dashboards' blocks, with all their columns as fields:
 // (a) the queries the app already reads — each Release Details stream's query (Stream mapping), the Tool Validations
@@ -102,7 +103,6 @@ export function fieldIdOf(ref: string) {
 }
 const typeOf: Record<QueryFieldType, OnDemandType> = { text: 'text', category: 'dropdown', multi: 'multi', date: 'date', number: 'number' }
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
-const plural = (count: number, word: string) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`
 
 // The fields of a result: its columns in the query's order (each once), at most 30.
 export function queryFields(result: Pick<QueryResult, 'columns' | 'items' | 'info'>): { fields: QueryField[]; dropped: number } {

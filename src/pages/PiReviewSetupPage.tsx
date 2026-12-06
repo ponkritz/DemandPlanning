@@ -6,8 +6,7 @@ import { defaultMeetingSettings } from '../piMeetingSettings'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
 
-// SET-42: Admin → PI Review setup (formerly the section PI Review form of Feature & PI setup, and before that the page PI
-// Review Setup): each part in a tab of its own, shown inside the page's SectionTabs (with its scope chip) only to the
+// SET-42: Admin → PI Review setup: each part in a tab of its own, shown inside the page's SectionTabs (with its scope chip) only to the
 // holders of "PI Review: set up the review form" (CON-114: Scrum Master and Tool Owner by default; SET-27). The ⚙ in My
 // PI Review and PI Review opens its Review form (PIR-30). part:
 // - start: "PI Review starts from" (PIR-33);
@@ -26,8 +25,7 @@ export function PiReviewSetupSection({ part, store, block, by, items, onOpenGrou
   return <PiDeckTemplatePanel git={template} block={block} accent={(store.setup.meeting ?? defaultMeetingSettings()).accent} fields={store.setup.fields} />
 }
 
-// SET-39, SET-42: Admin → PI Review setup → Groups — the groups of the PI Review Meeting (moved from the Meeting
-// presentation to PO & Team mapping, and from there to PI Review setup).
+// SET-39, SET-42: Admin → PI Review setup → Groups — the groups of the PI Review Meeting.
 export function PiGroupsSection({ store, block, by, items }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[] }) {
   return <><PiGroupsPanel store={store} block={block} by={by} items={items} /><SaveQueueStatus state={store.queue} onRetry={() => void store.retry()} /></>
 }

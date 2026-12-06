@@ -608,7 +608,7 @@ export default function App() {
     ...pageLink('brite'),
   ] : []
   const settingsLinks: HomeLink[] = settingsPagesFor(access.can).map((entry) => ({ key: `settings:${entry.key}`, label: entry.label, icon: pageMeta('admin').icon, open: () => openSettings(entry.key) }))
-  // NAV-55 (product owner, 26 Nov 2026: "Add Resource Mapping as a Tile"): the On-Demand page named Resource Mapping (the
+  // NAV-55: the On-Demand page named Resource Mapping (the
   // QE source of DP) gets a Home tile of its own, shown when the page exists and the viewer may open it.
   const resourceMapping = resourceMappingPage(onDemand.pages)
   // Its menu link (shown only when the viewer may open it, as in the menu) is what the tile opens.
@@ -618,7 +618,7 @@ export default function App() {
     tileOf({ key: 'mywork', title: 'My Work', detail: `Time Writing, your tasks, the Sprint check, your PI reviews and the ${timeWriting.name} backlog.`, tone: 'sky', open: firstAllowed('activities', 'mywork'), links: [...pageLink('activities'), ...pageLink('mywork'), ...pageLink('bulk'), ...pageLink('mypireview'), ...(access.sees('board') ? [{ key: 'board', label: timeWriting.name, icon: pageMeta('board').icon, open: () => openView(timeWriting.id) }] : []), ...addedLinks('my-work')], ...(my.known && azure.items.length ? { badge: `${my.pending.length} open` } : {}) }),
     tileOf({ key: 'mydash', title: 'My dashboard', detail: 'Your hours against your capacity, your open work and your streams.', tone: 'peach', open: firstAllowed('mydash'), links: [] }),
     tileOf({ key: 'insights', title: 'Team Insights', detail: 'Team overview, Pulse Check and PI Review.', tone: 'lilac', links: [...pageLink('teamcapacity'), ...pageLink('overview'), ...pageLink('pulse'), ...pageLink('pireview'), ...pageLink('kpitracker'), ...addedLinks('data-insights')] }),
-    // NAV-53: I&D Board has no page of its own any more: its tile is shown only while it (or Other views) holds added pages.
+    // NAV-53: I&D Board has no page of its own: its tile is shown only while it (or Other views) holds added pages.
     tileOf({ key: 'board', title: 'I&D Board', detail: 'Pages added to I&D Board and Other views.', tone: 'mint', links: [...addedLinks('i-d-board'), ...addedLinks('other-views')] }),
     tileOf({ key: 'release', title: 'Release Details', detail: 'The releases of each stream: DP, CP, IOCC, Content, Tool Validations and the Windchill exports.', tone: 'lemon', links: [...streamLinks, ...addedLinks('release-details')] }),
     tileOf({ key: 'planning', title: 'Planning & Baselines', detail: 'Release baselines against booked hours.', tone: 'teal', links: [...pageLink('baselines')] }),
@@ -691,7 +691,7 @@ export default function App() {
   // PUB-01, PUB-02: Publish interactive HTML… on the report pages — Team Capacity, Team overview, the KPI tracker, each
   // stream's Release page (a read-only stream view, a stream's Windchill export, BRITE), Snapshots and Backlog Health —
   // for a person with "Publish report pages as interactive HTML" who sees the page's area. Not on Pulse Check, PI Review
-  // or Baselines (product owner, 5 Dec 2026).
+  // or Baselines.
   const reportArea: Area | null = releaseStream || page === 'brite' ? 'release' : page === 'teamcapacity' || page === 'overview' || page === 'kpitracker' ? 'insights' : page === 'snapshots' || page === 'health' ? page : null
   const publishReason = !reportArea ? '' : access.readOnly ? 'Read only: the access roles are not loaded yet, so this page cannot be published.' : !access.can('pages.publish') ? writeBlockedReason(false, ['pages.publish']) : !access.sees(reportArea) ? `Your role does not see ${pageName}, so it cannot publish it.` : ''
   const publishButton = reportArea ? <PublishPageButton key={`${page}:${releaseStream ?? ''}`} page={{ key: releaseStream ? `${page}:${releaseStream}` : page, name: releaseStream ?? pageName, group: releaseStream ? 'Release Details' : meta.group, month: meta.usesMonth ? monthName(month) : undefined, publishedBy: publisherName, reason: publishReason, sample: azure.isSample && page !== 'kpitracker' && page !== 'snapshots' && page !== 'windchill', viewingAs: Boolean(access.viewingAs) }} /> : null

@@ -7,8 +7,8 @@ import type { PageProps } from '../pages/types'
 import { Notice, Panel, Pill } from './ui'
 
 // TVL-19, TVL-20: Admin → Streams → Stream mapping → Tool Validations queries. Which Tool Validations connection is
-// the Signed documents query (automatic by its name or columns, a connection chosen here, or none: one query, counted
-// as before) and the Tools query's field whose date makes a tool Completed (default Changed Date). Saved in the shared
+// the Signed documents query (automatic by its name or columns, a connection chosen here, or none: one query)
+// and the Tools query's field whose date makes a tool Completed (default Changed Date). Saved in the shared
 // settings (releaseSourceSettings.toolValidations) and to Git with the planning data, like the other release source
 // settings; changed by the Tool Owner (the Stream mapping right), read by everyone else.
 // TVL-33: the roles are named Tool List (the Tools query) and Validation Documents (the Signed documents query).

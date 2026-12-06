@@ -131,7 +131,7 @@ export function passesField(column: OnDemandColumn, choice: FieldChoice | undefi
 // currencies (OND-58, OND-60): the currency of each Currency filter of the row (its column id → code or anyCurrency).
 // base (CHT-62): the rows that pass the filters without the period — a Narrative's previous period is counted in them.
 export interface InsightNarrowed { page: OnDemandPage; all: number; shown: number; noDate: number; months: string[] | null; active: boolean; currencies: Record<string, string>; base?: OnDemandPage }
-// The rows every chart of the tab counts. Without a setup the page itself (the charts exactly as before, OND-56).
+// The rows every chart of the tab counts. Without a setup the page itself (OND-56).
 export function narrowInsightRows(page: OnDemandPage, setup: ResolvedSetup, choice: ViewerChoice, currentYear: number): InsightNarrowed {
   if (!setup.period && !setup.fields.length) return { page, all: page.rows.length, shown: page.rows.length, noDate: 0, months: null, active: false, currencies: {} }
   const currencies: Record<string, string> = {}

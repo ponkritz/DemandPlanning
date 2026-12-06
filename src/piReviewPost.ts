@@ -14,8 +14,8 @@ import type { ProductOwner } from './epicSetup.ts'
 import type { WorkItemComment } from './azureDevOps.ts'
 import type { AzureIteration } from './azureRead.ts'
 
-// PIR-13: the form. move: Yes or No only (an older comment's Partly is read, never offered), **No** pre-selected (the
-// product owner's choice, UI-STANDARDS §12 exception of 2026-11-25); movePi: the PI it moves to. mode: the Review
+// PIR-13: the form. move: Yes or No only (an older comment's Partly is read, never offered), **No** pre-selected (a
+// UI-STANDARDS §12 exception); movePi: the PI it moves to. mode: the Review
 // meeting advice (one of its options), no default. PIR-20: extra — the fields added in the form setup, by id.
 // PIR-19: the defaults come from the form setup in use (the built-in form without one): Move = its default (No).
 export type ReviewMove = 'Yes' | 'No'
@@ -69,7 +69,7 @@ function nextByNumber(reviewed: string, options: readonly string[], known: reado
   return { pi: `PI ${own.map((part, index) => index === last ? part + 1 : part).join('.')}`, how: 'plus-one' }
 }
 
-// PIR-25 (product owner, 25 Nov 2026: the next PI is always based on today's date, not on the reviewed PI): the PI
+// PIR-25 (the next PI is always based on today's date, not on the reviewed PI): the PI
 // Moves to suggests, from the Azure DevOps iteration tree (every PI in it, future ones too):
 //  1. today's PI — the dated PI whose period holds today (UTC; `today` is a parameter, no clock in here). A PI's period
 //     is that of its PI-level iteration (the path ending at the PI segment, ATM-30; a year node above it, as in
@@ -241,7 +241,6 @@ export function reviewLines(text: string): string[] {
 // PIR-14: the Move question names the PI it moves to ("Whether the feature needs to be shifted to PI 26.5").
 // PIR-19: the heading of the form setup in use, {PI} replaced by the PI.
 export const moveQuestion = (pi: string, heading = `Whether the feature needs to be shifted to ${piPlaceholder}`) => heading.replace(piPlaceholder, piText(pi) || 'the next PI')
-export const reviewQuestion = 'Advise to discuss the Feature during the Review meeting'
 // PIR-13: the decision in words, for the audit, the confirmation and Background jobs — "Move to next PI Yes (to PI 26.5),
 // Review Offline" (the advice left out when the form has none).
 export const reviewSummary = (form: ReviewForm) => `Move to next PI ${form.move}${form.move === 'Yes' ? ` (to ${form.movePi.trim()})` : ''}${form.mode.trim() ? `, ${form.mode.trim()}` : ''}`
@@ -265,7 +264,7 @@ export function withFieldValue(form: ReviewForm, id: string, value: string): Rev
   if (id === 'review') return { ...form, mode: value }
   return { ...form, extra: { ...form.extra, [id]: value } }
 }
-// PIR-14: the comment posted — a nested bullet list (the product owner's layout, 25 Nov 2026: "Post it like this"):
+// PIR-14: the comment posted — a nested bullet list:
 // a paragraph field is a top-level bullet "{heading} :" with each line typed as a nested bullet under it (a leading
 // "- ", "* " or "•" dropped; when a line is numbered — "1." or "2)" — the field's lines are a nested numbered list),
 // left out when empty; a choice is one bullet "{heading} : {answer}" (left out when not answered); Move to next PI is
@@ -511,8 +510,7 @@ export function myReviewOf(comments: WorkItemComment[], name: string | undefined
   return undefined
 }
 
-// PIR-27, PIR-131 (product owner, 29 Nov 2026: "Keep No Learnings / Struggles, but split them into "No Learnings", "No
-// Struggles""): one tick box per built-in Learnings and Struggles field of the form setup in use — "No Learnings", "No
+// PIR-27, PIR-131: one tick box per built-in Learnings and Struggles field of the form setup in use — "No Learnings", "No
 // Struggles" (the labels as set up), not pre-ticked (UI-STANDARDS §12). Ticked, it sets that field to "None" (written
 // "None" under its heading, read back as "None") and disables its text box; unticked, it restores what was typed
 // before. A field removed from the setup has no tick box. noTexts holds, per ticked field, the text typed before.
@@ -542,9 +540,9 @@ export function withNoneFromTexts(form: ReviewForm, setup: PiFormSetup): ReviewF
   return next
 }
 
-// PIR-26 (retired by PIR-49), PIR-49 (product owner, 26 Nov 2026): when a review counts as Reviewed — a comment counts
+// PIR-49: when a review counts as Reviewed — a comment counts
 // only when it is headed "Feature Review for PI 26.4" (reviewHeadingIn), and only for the PI its heading names: the PI
-// chosen in the page's PI filter. Its date, the PI's dates and the Feature's Closed Date no longer decide (a review for
+// chosen in the page's PI filter. Its date, the PI's dates and the Feature's Closed Date do not decide (a review for
 // PI 26.4 does not count for PI 26.5, a comment without the heading counts for no PI). A review for another PI is Not
 // reviewed, named by its PI. "PI Review starts from" (PIR-33) still drops the comments written before it when read.
 export type ReviewPeriod = { pi: string }

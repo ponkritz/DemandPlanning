@@ -1,7 +1,7 @@
 import type { QeMapColumns, QePageSetting } from './featureSetup.ts'
 import { cellText, currentValue, type OnDemandColumn, type OnDemandPage } from './onDemand.ts'
 
-// DPF-02, EPS-09: the QE of a release comes from an On-Demand Table page (QE Mapping was removed, NAV-54) — the page and
+// DPF-02, EPS-09: the QE of a release comes from an On-Demand Table page (NAV-54) — the page and
 // two of its columns chosen in the Feature setup of the DP / IOCC bulk creation Epic, by id so that a rename keeps them:
 // the column with the Platform / Product and the column with the QE. No column is built in. Until a bulk Epic's setup
 // names a page, the page named "Resource Mapping" (if there is one) is offered as the default; its columns are still

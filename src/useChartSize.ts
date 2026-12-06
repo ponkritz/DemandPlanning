@@ -10,7 +10,6 @@ export interface ChartSizeEnv { views?: PersonalViewsStore; viewOnly: boolean; c
 export const ChartSizeEnvContext = createContext<ChartSizeEnv>({ viewOnly: false, canSetDefault: false })
 // The height factor of the chart drawn inside a sized panel (Medium = 1, today's height).
 export const ChartHeightContext = createContext(1)
-export const useChartHeight = (base: number) => Math.round(base * useContext(ChartHeightContext))
 export const useHeightFactor = () => useContext(ChartHeightContext)
 
 const localKey = 'demand-planning-chart-sizes-v1'

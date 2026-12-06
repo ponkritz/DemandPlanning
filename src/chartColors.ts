@@ -52,7 +52,7 @@ export function contrastWarning(hex: string) {
   return `Low contrast against the chart background in the ${low.map((entry) => `${entry.theme} theme (${(Math.floor(entry.ratio * 10) / 10).toFixed(1)}:1)`).join(' and the ')}; at least ${minContrast}:1 keeps bars and slices visible. You can keep it.`
 }
 // The text colour of a label drawn on a bar or slice of this colour: dark text or white, whichever reads better; ''
-// for a palette token (the chart's own label style applies, as before).
+// for a palette token (the chart's own label style applies).
 export function labelOn(color: string): string {
   if (!isHexColor(color)) return ''
   return contrast(color, darkText) >= contrast(color, lightText) ? darkText : lightText

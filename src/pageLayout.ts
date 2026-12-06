@@ -5,7 +5,6 @@ export interface PageLayout { top: number; right: number; bottom: number; left: 
 export const defaultPageLayout: PageLayout = { top: 10, right: 20, bottom: 10, left: 20, border: true }
 export const pageMarginLimits = { min: 0, max: 64 } as const
 export const pageLayoutKey = 'demand-planning-page-layout-v1'
-export const pageLayoutEvent = 'demand-planning-page-layout'
 const sides = ['top', 'right', 'bottom', 'left'] as const
 
 export const clampMargin = (value: unknown, fallback: number) => {

@@ -4,9 +4,9 @@ import { GitConnectionForm } from './GitStorage'
 import { Modal, Notice } from './ui'
 import { isGitOutage } from '../streamsUpdate'
 
-// GIT-29…GIT-31, GIT-36: the forced "Load latest Release Details" (the Stream mapping only; until v12.2 Load everything). A blocking pop-up (Modal blocking: no ×, no Escape, no click
+// GIT-29…GIT-31, GIT-36: the forced "Load latest Release Details" (the Stream mapping only). A blocking pop-up (Modal blocking: no ×, no Escape, no click
 // beside it) whose only action loads the Stream mapping (azure-views.json with the person's Other views, custom-streams.json).
-// It cannot be skipped (product owner, 2026-11-26) — except during a GitHub outage (GIT-32: every failure a server
+// It cannot be skipped — except during a GitHub outage (GIT-32: every failure a server
 // error or no answer), when Continue without loading closes it for this session; it comes back at the next start. After a failed load it names each part that failed and shows the
 // Git storage connection setup inside the pop-up — the same form as My settings → Servers and PATs
 // (GitConnectionForm; the token stays in this browser or desktop app) — with Retry, which loads with the connection

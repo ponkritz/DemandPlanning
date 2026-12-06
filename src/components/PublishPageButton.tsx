@@ -121,7 +121,7 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- worked out again only when the choices or the tabs change
   const preview = useMemo(() => prepare(opened), [opened, choice.names, choice.hideSmall, collected, filters])
   const { tables, rows, tiles } = reportCounts(preview)
-  // PUB-17: the pop-up keeps to the essentials (product owner, 5 Dec 2026); the file's header keeps the full notes.
+  // PUB-17: the pop-up keeps to the essentials; the file's header keeps the full notes.
   const shownFilters = preview.meta.cut.filter((entry) => !entry.startsWith('Tabs: '))
   const leftOut = ['charts', ...collected.tables.map((table) => table.name).filter((name) => !preview.page?.tables.some((entry) => entry.name === name))]
   // PUB-14: nothing to publish, or the synthetic sample.

@@ -37,7 +37,7 @@ export type BulkOutcome = { item: Pick<AzureWorkItem, 'id' | 'key'>; result: 'po
 // (reviewPostBlock: View as, sample data, read-only token or roles file, no PAT, an on-premises server, not the
 // assignee without the lead right, CON-113), a review of it being written already, and — so that "replace mine" is
 // decided on what Azure DevOps holds — its Discussion still being read, or not readable. (PIR-49: which review is mine
-// for the PI goes by its heading, so the PI dates are no longer waited for.)
+// for the PI goes by its heading, so the PI dates are not waited for.)
 export function bulkBlock(postBlock: string, { discussion, busy = '' }: { discussion: Discussion | undefined; busy?: string }): string {
   if (postBlock) return postBlock
   if (busy) return busy
@@ -74,8 +74,7 @@ export function ownReviewIn(discussion: Discussion | undefined, reviewed: string
   return ownReviewOf(discussion.comments, reviewPeriodOf(reviewed), viewer, setup)
 }
 
-// PIR-130 (product owner, 29 Nov 2026: "Add the learnings, Struggles, Additional Remarks also in the table format"; until
-// then asked once for all, PIR-82): every field per Feature — the paragraphs (Learnings, Struggles, Additional Remarks and
+// PIR-130: every field per Feature — the paragraphs (Learnings, Struggles, Additional Remarks and
 // the paragraphs added in the form setup) as text cells, Move to next PI (with Moves to and Reason) and every choice
 // (the Review meeting advice (PIR-194: the values of the form setup, by default Review Offline … Discuss during Meeting) and the choices added in the form setup).
 export const rowTextFieldsOf = (setup: PiFormSetup) => setup.fields.filter((field) => field.type === 'longtext')
@@ -140,14 +139,14 @@ export function composeRow(row: Pick<BulkRow, 'start' | 'values'>, setup: PiForm
 // is left: the product owner's "Per-Feature reason is part of every option").
 export function rowProblems(form: ReviewForm, setup: PiFormSetup): string[] {
   const problems = reviewFormProblems(form, { setup })
-  // PIR-82 (product owner): the Reason is optional with Yes, as in the single form and the Close pop-up (PIR-13, PIR-18).
+  // PIR-82: the Reason is optional with Yes, as in the single form and the Close pop-up (PIR-13, PIR-18).
   return problems
 }
 
 // PIR-84: the comment a row would post equals my review there (as Azure DevOps holds it, read as plain text; spaces and
 // line breaks ignored) — then nothing is written to it.
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim()
-// PIR-194: a review that answered "Offline Review" (the value until 30 Nov 2026) reads as "Review Offline", so a row left
+// PIR-194: a review that answered "Offline Review" (the earlier value) reads as "Review Offline", so a row left
 // as it was is still unchanged (not rewritten only for the new name of the value).
 const legacyAdvice = (text: string) => text.replace(/(\badvise to discuss the feature during the review meeting\s*:\s*)offline review(?![\p{L}\p{N}])/giu, '$1Review Offline')
 export const sameReviewText = (html: string, stored: string) => legacyAdvice(tidy(commentText(html))) === legacyAdvice(tidy(stored))
@@ -246,7 +245,7 @@ export function bulkSummary(outcomes: readonly BulkOutcome[]): { text: string; f
   return { text: [`${parts.join(' · ')}.`, ...reasons, ...notes].join(' '), failed: failed.length > 0 || notes.length > 0 }
 }
 
-// PIR-134 (product owner, 29 Nov 2026: "Both the review action and Update review for n is creating a confusion"): My PI
+// PIR-134: My PI
 // Review's actions by the number of ticked Features — 0 or 1: each row's Review… / Edit review… / Convert…, no Update
 // review for…; 2 or more: no row actions, the one "Update review for {n}…" in the Actions column's heading.
 export const bulkActionsOf = (ticked: number) => ({ rowActions: ticked < 2, update: ticked >= 2 })

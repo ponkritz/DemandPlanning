@@ -109,7 +109,7 @@ function cpStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Part
 
 // TVL-19…TVL-22: Tool Validations from its two queries (toolQueries): Completed = the tools whose completion date
 // (the chosen field, default Changed Date) is in the month; Supported = the tools with a qualifying Quality signature
-// in the month on a document whose Parent is the tool (CP's logic). Undefined with one query (counted as before).
+// in the month on a document whose Parent is the tool (CP's logic). Undefined with one query.
 // The index is read once per fetched data set and settings (KB-27).
 const toolIndexCache = new WeakMap<object, WeakMap<object, Map<string, ReturnType<typeof toolQueryIndex>>>>()
 const noDocuments: AzureWorkItem[] = []

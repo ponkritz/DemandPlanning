@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { freshLoadUrl, isStaleBuildError } from '../appUpdate'
 
-// A render error in one view no longer blanks the whole app: the page shows what failed and a way back. Data stays
+// A render error in one view does not blank the whole app: the page shows what failed and a way back. Data stays
 // where it is (IndexedDB, Git); reloading retries with the same data, so the message names the view to check.
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }

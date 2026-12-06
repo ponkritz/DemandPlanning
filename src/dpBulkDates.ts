@@ -66,7 +66,7 @@ export function dpRowDates(row: Pick<AzureWorkItem, 'fields'>, columns: DpBulkDa
 }
 
 // DPF-16: the Time Writing Tasks of a Feature made in bulk. Without the optional tick box (not ticked by default): one
-// Task for the current month, as before. Ticked: one Task per month from the Start date's month to the Target date's
+// Task for the current month. Ticked: one Task per month from the Start date's month to the Target date's
 // month. A month before the current one cannot get a new Task (New Feature's rule, BKL-31: never before the current
 // month, UTC), so a Start date in an earlier month starts at the current month and the note says so; without a Start
 // date the current month is used, without a Target date (or one already past) the first month only — each said in the

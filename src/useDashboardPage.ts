@@ -48,7 +48,6 @@ export function useDashboardPage(git: GitStorage, pageId: string) {
     retry: () => git.retryQueued(dashboardPath(pageId)),
   }
 }
-export type DashboardPageStore = ReturnType<typeof useDashboardPage>
 
 // DSH-15: a change to another dashboard's file (Copy to…): read from Git, changed, saved with the queued, merged save
 // (GIT-17); the merged result is kept in this browser as that page's last read dashboard.

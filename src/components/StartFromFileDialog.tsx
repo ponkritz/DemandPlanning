@@ -6,8 +6,8 @@ import { maxUploadBytes, maxUploadRows, pickSheet, readSheets, uploadAccept, upl
 import { currencyCodes, type OnDemandPage } from '../onDemand'
 import { fileColumns, fullSizeFrom, planWithColumns, retype, startDrafts, startError, typeDetail, type StartDraft } from '../startFromFile'
 import { columnLetter, type WorkbookSheet } from '../xlsx'
+import { formatInteger as fmt } from '../format'
 
-const fmt = (n: number) => n.toLocaleString('en-US')
 // A file read for Start from a file (in Add page or in this pop-up): its name and its sheets.
 export interface StartFile { name: string; sheets: WorkbookSheet[] }
 

@@ -1,4 +1,4 @@
-// PIR-51…PIR-62 The settings of the PI Review Meeting presentation (product owner, 26 Nov 2026), kept with the PI Review
+// PIR-51…PIR-62 The settings of the PI Review Meeting presentation, kept with the PI Review
 // form setup in Git (pi-review-form.json, `meeting`; schema 2 — a file without them, schema 1, still loads with the
 // defaults below) and edited in Admin → PI Review setup → Meeting presentation by the holders of
 // "PI Review: set up the review form" (others read only):
@@ -12,22 +12,22 @@
 // - the accent colour (#rrggbb, refused when its contrast with white is below WCAG AA 4.5:1) and a light or dark title
 //   slide (dark: the accent fills the title slide with white text — the same contrast check);
 // - the order of the Epics on every per-Epic slide: Epic ID (ascending, the default) or Number of Features (most first);
-// - PIR-86…PIR-90, PIR-96 the groups (meeting.teams — the stored key of the "presenting teams" they were called before:
+// - PIR-86…PIR-90, PIR-96 the groups (meeting.teams, the stored key:
 //   [{ name, short?, epics: [Epic IDs] }], in the order they present) and the Agenda sentence (meeting.agenda, with the
 //   placeholders): a Feature belongs to the group of its Epic, an Epic to at most one group. PIR-97: the built-in General /
 //   Misc group (meeting.general: { name?, epics? }) — its name (default "General / Misc") and the Epics ticked for it; it
 //   also holds every Feature whose Epic is in no group, and is always last. No groups (the default): no Agenda slide, no
-//   Features per group slide and no group sections — the deck as before. Read tolerantly: a malformed group (or General /
+//   Features per group slide and no group sections. Read tolerantly: a malformed group (or General /
 //   Misc, or the Agenda sentence) is left out with a note (teamNotes, never written), never refused; the next save writes
 //   only the good ones. Still schema 2 (an older app ignores the new keys).
 // - PIR-100 the background colours of the discussion points — Learnings (default light green) and Struggles (default light
 //   red) — each #rrggbb with a contrast of at least 4.5:1 for the slide text (deckText); a colour of the file that fails is
 //   left out with a note (colourNotes, never written) and the default used; only the validated, lower-case value ever
 //   reaches the file's styles.
-// - PIR-104 the title page (product owner, 29 Nov 2026): Org name, PI name and number (default "PI {PI}"), QMS, Author,
+// - PIR-104 the title page: Org name, PI name and number (default "PI {PI}"), QMS, Author,
 //   Dept and Date (default "{date}"), each one line with the placeholders, an empty one left out of the slide. While none of
 //   them is in use (usesTitlePage: Org name, QMS, Author and Dept empty, PI name and Date empty or their defaults — every
-//   file written before) the title slide shows the Title and Subtitle as before. PIR-105: the footer text is the optional
+//   file written before) the title slide shows the Title and Subtitle. PIR-105: the footer text is the optional
 //   centre text of the footer (default empty; a footer text saved in the file stays shown).
 // - PIR-106, PIR-107 the order of the slide kinds and the hidden ones (piMeetingSlides.ts; meeting.slideOrder,
 //   meeting.hiddenSlides), read tolerantly.
@@ -76,7 +76,7 @@ export interface MeetingSettings {
   hiddenSlides: SlideKind[]
   // PIR-107: why the file's slide order or hidden slides were not used. Never written.
   slideNotes?: string[]
-  // PIR-58 (changed 30 Nov 2026, PM-59): the other values of the file that could not be used (the default used), and why.
+  // PIR-58 (PM-59): the other values of the file that could not be used (the default used), and why.
   // Never written.
   fieldNotes?: string[]
 }
@@ -92,10 +92,10 @@ export const maxTitle = 120, maxSubtitle = 200, maxFooter = 160, maxTeam = 60, m
 // PIR-104: the length caps of the title-page fields (one constant each) and the defaults of PI name and Date.
 export const maxOrgName = 80, maxPiTitle = 80, maxQms = 120, maxAuthor = 80, maxDept = 80, maxTitleDate = 40
 export const defaultPiTitle = 'PI {PI}', defaultTitleDate = '{date}'
-// PIR-86, PIR-87: the groups' limits and the default Agenda sentence (product owner, 27 Nov 2026).
+// PIR-86, PIR-87: the groups' limits and the default Agenda sentence.
 export const maxGroups = 20, maxGroupName = 60, maxShortName = 12, maxGroupEpics = 50, maxAgenda = 200
 export const defaultAgenda = 'The following teams will present the Features they have been working on during PI {PI}'
-// PIR-97: the default name of the built-in group (product owner, 29 Nov 2026).
+// PIR-97: the default name of the built-in group.
 export const defaultGeneralName = 'General / Misc'
 // PIR-100: the slide text colour the discussion colours are checked against, and their defaults (light green, light red;
 // both about 14:1 with the text).
@@ -121,7 +121,7 @@ export const titlePageFields = [
 export type TitlePageKey = typeof titlePageFields[number]['key']
 // PIR-104: the title page is in use when Org name, QMS, Author or Dept holds a text, or PI name and number or Date holds
 // a text other than its default; otherwise (every file written before, and a new setup until it is edited) the title
-// slide shows the Title and Subtitle as before.
+// slide shows the Title and Subtitle.
 export function usesTitlePage(settings: Partial<Pick<MeetingSettings, TitlePageKey>> | undefined): boolean {
   if (!settings) return false
   const filled = (value: string | undefined) => Boolean(value?.trim())
@@ -287,10 +287,10 @@ export const groupNotesNote = (notes: readonly string[]) => `Not all of the grou
 export const slideNotesNote = (notes: readonly string[]) => `Not all of the slide setup saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the slides shown.`
 // PIR-100: the one line while a colour of the file was left out.
 export const colourNotesNote = (notes: readonly string[]) => `Not all of the discussion colours saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the colours shown.`
-// PIR-58 (changed 30 Nov 2026, PM-59): the one line while other values of the file were left out.
+// PIR-58 (PM-59): the one line while other values of the file were left out.
 export const fieldNotesNote = (notes: readonly string[]) => `Not all of the Meeting presentation settings saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the values shown.`
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-// The reader of the `meeting` part (missing parts take the defaults). PIR-58 (changed 30 Nov 2026, PM-59): every value is
+// The reader of the `meeting` part (missing parts take the defaults). PIR-58 (PM-59): every value is
 // read tolerantly — one that cannot be used takes its default with a note (fieldNotes), so one bad value (a hand-edited
 // accent, a title that is too long) never refuses the whole pi-review-form.json and its review form.
 export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json'): MeetingSettings {
@@ -362,7 +362,7 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
   if (left.length) return { ...base, fieldNotes: [...fieldNotes, `${left.join(' ').replace(/\.$/, '')} — the defaults are used.`] }
   return fieldNotes.length ? { ...settings, fieldNotes } : settings
 }
-// PIR-58 (changed 30 Nov 2026, PM-53): two saves of the meeting settings meanwhile merge key by key (as written in the
+// PIR-58 (PM-53): two saves of the meeting settings meanwhile merge key by key (as written in the
 // file, a default not written): each key of the side that changed it, the later save's where both did — so Edit groups…
 // (groups, General / Misc) and Edit meeting presentation… (the other keys) saved at about the same time both survive.
 export function mergeMeetingSettings(base: MeetingSettings | undefined, mine: MeetingSettings | undefined, theirs: MeetingSettings | undefined, mineLater: boolean): MeetingSettings | undefined {
@@ -376,7 +376,7 @@ export function mergeMeetingSettings(base: MeetingSettings | undefined, mine: Me
   }
   return Object.keys(out).length ? parseMeetingSettings(out) : defaultMeetingSettings()
 }
-// PIR-85 (changed 30 Nov 2026, PM-18): tick or untick one release-based stream — the saved streams are kept as written
+// PIR-85 (PM-18): tick or untick one release-based stream — the saved streams are kept as written
 // (also one no longer in the stream list, or written in another case); a ticked stream is added once (letter case and
 // spaces ignored), an unticked one removed.
 export function tickStream(saved: readonly string[], name: string, ticked: boolean): string[] {

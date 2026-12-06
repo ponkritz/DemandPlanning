@@ -85,7 +85,7 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
         <option value="vertical">Vertical columns{insight.second ? ' (stacked)' : ''}</option>
       </select>
     </label>}
-    {/* CHT-40: with a second field, the series stacked (as before) or grouped side by side (Excel's clustered bars). */}
+    {/* CHT-40: with a second field, the series stacked or grouped side by side (Excel's clustered bars). */}
     {type === 'bar' && insight.second && <label>Series
       <select aria-label="Series" value={options.grouping ?? 'stacked'} onChange={(event) => set({ grouping: event.target.value === 'grouped' ? 'grouped' : undefined })}>
         <option value="stacked">Stacked</option>

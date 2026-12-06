@@ -21,7 +21,7 @@ import { usePiIterations } from '../pages/usePiChoice'
 // PIR-18: when exactly one Feature is ticked, its PI review is asked in the pop-up (Move to next PI pre-selected No, the
 // Review meeting advice required, the texts optional) and posted first; the items close only once it is posted. A
 // failed post closes nothing: the person chooses Close without the review, or Cancel. Without the right to post (or
-// with several Features) the review is not asked and Close works as before.
+// with several Features) the review is not asked.
 // PIR-25: Moves to is the next PI by the Azure DevOps iteration dates (the iterations are read when the review is asked),
 // else by the PI number, and says which.
 export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm, onClose }: { title: string; intro: string; rows: CloseRow[]; asked?: number; blocked?: string; onConfirm: (items: ReturnType<typeof closeSelection>) => void; onClose: () => void }) {

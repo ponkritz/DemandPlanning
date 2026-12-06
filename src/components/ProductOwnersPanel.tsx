@@ -13,8 +13,8 @@ import { SearchSelect } from './SearchSelect'
 import { Modal, Notice, TablePanel, WriteBlocked } from './ui'
 
 // SET-38 (EPS-11): Admin → PO & Team mapping → Product Owners — every Epic with its Product Owner in one table, Edit per
-// row opening a pop-up with the one field, Save to Git (one commit of the Epic setup). Same data, file and right as the
-// Product Owner field Setup per Epic had: epic-setup.json `productOwner`, "Edit the Epic setup" (`setup.epic`); everyone
+// row opening a pop-up with the one field, Save to Git (one commit of the Epic setup). Data, file and right:
+// epic-setup.json `productOwner`, "Edit the Epic setup" (`setup.epic`); everyone
 // else sees the table read only with the reason.
 export function ProductOwnersPanel({ epicSetup, git, items }: { epicSetup: EpicSetupStore; git: GitStorage; items: AzureWorkItem[] }) {
   const can = useCan()

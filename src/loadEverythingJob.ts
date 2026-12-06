@@ -15,7 +15,6 @@ import { beginStreamsLoad, endStreamsLoad, markStreamsLoaded } from './streamsUp
 export type LoadKind = 'mapping' | 'everything'
 export const loadJobKeys: Record<LoadKind, string> = { mapping: 'git:load-release-details', everything: 'git:load-everything' }
 export const loadJobLabels: Record<LoadKind, string> = { mapping: 'Load latest Release Details', everything: 'Load everything from Git' }
-export const loadEverythingJobKey = loadJobKeys.everything
 export const loadJobRunning = () => isRunning(loadJobKeys.mapping) || isRunning(loadJobKeys.everything)
 export interface LoadResult { loaded: string[]; failed: string[] }
 export type Load = (progress: (text: string) => void) => Promise<LoadResult>

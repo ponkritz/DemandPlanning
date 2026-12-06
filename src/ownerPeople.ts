@@ -2,7 +2,7 @@ import { maxOwners, ownersOf } from './menuLayout.ts'
 
 // PGB-18, PGB-21: co-owners are picked from the people the app already knows (Admin → People & access → People, CAP-51: the
 // Azure DevOps team members and everyone Assigned To fetched work) instead of typing their work emails. The name is
-// shown, the work email (lower case) is stored, as before (PGB-08). A co-owner already named who is not in that list
+// shown, the work email (lower case) is stored (PGB-08). A co-owner already named who is not in that list
 // stays chosen, marked "not in Azure DevOps"; a person without a work email is listed but cannot be chosen.
 export interface KnownPerson { name: string; email?: string }
 export interface OwnerOption { key: string; label: string; disabled: string }

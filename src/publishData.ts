@@ -30,7 +30,7 @@ export interface PublishedMeta { by: string; at: string; atIso: string; cut: str
 // PUB-11: kind 'page' — a report page (Team Capacity, a Release page, …): its tiles and tables in page (no sources).
 export interface PublishedFile { schema: 1; kind: 'table' | 'dashboard' | 'page'; name: string; description: string; meta: PublishedMeta; sources: PublishedSource[]; dashboard?: PublishedDashboard; page?: PublishedReport; charts: boolean }
 
-// OND-144 (product owner, 3 Dec 2026: "For interactive publish, let the user decide") The publisher's choices for the
+// OND-144 The publisher's choices for the
 // Time Writing hours of a dashboard: names — By team member (each person's hours with their name) instead of Totals only;
 // hideSmall — Hide figures from fewer than 3 people; sample — publish the synthetic sample's hours, marked as sample data.
 // The safe choices (OND-143's) are the default and what a scheduled publish uses unless its setup says otherwise.
@@ -136,7 +136,7 @@ export function dashboardFilterLabel(filter: ViewerFilter, filters: ViewerFilter
   return filters.some((other) => other.column === filter.column && other.source !== filter.source) ? `${name} (${found?.name ?? '?'})` : name
 }
 
-// OND-143 (product owner, 3 Dec 2026: "2" — publish the Time Writing hours without names) The Time Writing hours
+// OND-143 The Time Writing hours
 // (DSH-16) are published only as totals by Stream, Feature and Month. Each DSH-16 row is one person's hours, so the
 // columns that name a person or narrow to a small group of people — Team member, Region and Role — are never published,
 // and neither is a block that groups, splits or filters by them, averages the hours (an Average is worked out over each
@@ -145,13 +145,13 @@ export function dashboardFilterLabel(filter: ViewerFilter, filters: ViewerFilter
 // the hours to those people: then none is published. The file holds, instead of the per-person rows, one row per
 // combination of the fields the published blocks use (e.g. Stream × Month) with the summed hours — the totals those
 // blocks show, equal to the app's. A Stream or Feature whose title holds a team member's name is replaced by `withheld`.
-// Small groups (product owner, 3 Dec 2026: "Hide under 3 people"): a row of the file — one combination of the published
+// Small groups: a row of the file — one combination of the published
 // fields — whose hours come from fewer than 3 distinct team members (those with planned or booked hours in it, counted
 // with Dataset.samePerson, DSH-16's identity) holds hiddenFigure in its hour cells, not the hours. The viewer measures
 // such a cell as NaN, so every figure that includes it — a block's cell, a row, column or grand total, a sub-total, a
 // KPI tile, a share — shows hiddenFigure too: every number in the file is a sum of whole rows of 3 or more people, and
 // no subtraction of figures in the file gives a withheld one (complementary suppression).
-// Sample (product owner, 3 Dec 2026: "Refuse sample hours"): with the synthetic Azure DevOps sample loaded, no block over
+// Sample: with the synthetic Azure DevOps sample loaded, no block over
 // the hours is published (as OND-75 for a table page in Sample); the pop-up and the file say so.
 export const hoursPersonColumns = ['tw-person', 'tw-region', 'tw-role']
 export const hoursMinPeople = 3

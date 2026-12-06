@@ -19,14 +19,14 @@ import { NestedPivot } from './NestedPivot'
 // colours; "(none)" and "Other" in the neutral colour. Every chart starts its value axis at zero (to scale).
 // CHT-01…CHT-12: the chart options — vertical columns, a Pareto, a KPI, Top N, running total, % of total, a target
 // line, colours pinned per value, a click (or Enter) that lists the rows behind a bar, slice or point — all drawn
-// here, for the Insights tab and the On-Demand Dashboard alike; without options every chart is drawn as before.
+// here, for the Insights tab and the On-Demand Dashboard alike.
 
 type ColorPins = Pins | undefined
 const pinOf = (bucket: Bucket, pins: ColorPins) => bucket.key === otherKey || bucket.key === noneKey ? undefined : pins?.[bucket.key]
 // Colours by position among the coloured buckets, so "(none)" between them does not shift the others; a value pinned
 // to a palette colour (CHT-09) or to any colour "#rrggbb" (CHT-41) takes that colour, the others keep the colour of their place.
 const colors = (buckets: Bucket[], pins?: ColorPins) => {
-  // Without pins: by position, as before. With pins: the values not pinned take the palette colours no shown value is
+  // Without pins: by position. With pins: the values not pinned take the palette colours no shown value is
   // pinned to, in order, so two values never share a colour while there are colours left (a "#rrggbb" pin takes none).
   const pinned = new Set(buckets.map((bucket) => pinOf(bucket, pins)).filter((slot): slot is number => typeof slot === 'number').map((slot) => epicSlots[(slot - 1) % epicSlots.length]))
   const free = epicSlots.filter((color) => !pinned.has(color))
@@ -34,7 +34,7 @@ const colors = (buckets: Bucket[], pins?: ColorPins) => {
   return buckets.map((bucket) => { if (bucket.key === otherKey || bucket.key === noneKey) return otherColor; const pin = pinOf(bucket, pins); if (pin) return pinColor(pin); const list = free.length ? free : epicSlots; const color = list[at % list.length]; at++; return color })
 }
 // CHT-41: a label drawn on a bar or slice of a "#rrggbb" colour takes the readable text colour (no halo on dark text);
-// on a palette colour the chart's label style applies as before.
+// on a palette colour the chart's label style applies.
 const onFill = (color: string | undefined) => { const fill = color ? labelOn(color) : ''; return fill ? { fill, stroke: fill === darkText ? 'none' : undefined } : undefined }
 // OND-143: a withheld figure (NaN) is drawn as missing — no bar, point or slice — and its text is hiddenFigure.
 const gone = (value: number | null | undefined) => value == null || isHiddenFigure(value)
@@ -91,7 +91,7 @@ export function InsightView({ page, insight, colors: pins, drill = true, narrowe
   if (insight.type === 'kpi') return <>{status}<div className="metric-grid compact od-kpi"><Metric label={insight.title || 'Untitled'} value={data.total == null ? '—' : `${formatValue(data.total)}${data.currency ? ` ${data.currency}` : ''}`} hint={measureText(page, insight, data.currency)} /></div></>
   if (!data.categories.length) return <>{status}<div className="empty-state"><strong>No rows to show.</strong><p>{page.rows.length ? 'No row matches the filters, or none has the values this needs.' : narrowed ? 'No row matches the filter row above: change it, or Reset filters.' : 'Add rows on the Data tab.'}</p></div></>
   const onDrill: Drill | undefined = drill ? (category, series) => setDrilled({ category, series }) : undefined
-  // CHT-26…CHT-35: the owners' chart elements; each default draws the chart as before.
+  // CHT-26…CHT-35: the owners' chart elements.
   const el = resolveElements(chartKind(insight.type, insight.options?.orientation) ?? 'bar', insight.options?.elements, { stacked: Boolean(insight.second) && !isGrouped(insight), percent: data.unit === '%' })
   const raw = data.unit === '%' && !el.plain && el.content.includes('value') ? chartData(page, { ...insight, options: { ...insight.options, percent: undefined } }, currency) : undefined
   const props: ChartProps = { page, insight, data, pins, onDrill, el, raw }
@@ -198,7 +198,7 @@ function BarChart(props: ChartProps) {
   const barHeight = grouped || rowHeight <= plain ? Math.round(18 * Math.min(factor, 1.3)) : Math.round(Math.min(rowHeight * 0.6, 28 * Math.min(factor, 1.3)))
   const slots = groupedSlots(rowHeight, data.series.length, barHeight)
   const narrow = width < 520
-  // CHT-28: the owner's data labels (position, contents, number format); the plain labels are drawn as before.
+  // CHT-28: the owner's data labels (position, contents, number format).
   const custom = labels[0] && !el.plain
   const label = labelMaker(props, ticked)
   const texts = custom || grouped ? data.values.map((row, index) => row.map((value, col) => isHiddenFigure(value) ? hiddenFigure : custom ? label(index, col, num(value)) : ticked(num(value)))) : []
@@ -264,7 +264,7 @@ function BarChart(props: ChartProps) {
                 {segment && <text className="viz-slice-label" style={onFill(palette[at])} x={segment.at} y={rowY(index) + barHeight / 2} textAnchor="middle" dominantBaseline="middle">{segment.text}</text>}
               </g>
             })}
-            {/* The value at the bar's end, as before — replaced by the owner's data label on a single bar (CHT-28); grouped bars label each bar. */}
+            {/* The value at the bar's end — replaced by the owner's data label on a single bar (CHT-28); grouped bars label each bar. */}
             {!grouped && !(custom && !stacked && !gone(data.values[index][0])) && <text className="viz-end-label" x={x(Math.max(0, ends[index] > 0 ? stacks[index].reduce((all, part) => Math.max(all, part.end), 0) : 0)) + 6} y={rowY(index) + barHeight / 2} dominantBaseline="middle">{el.plain ? show(stacked ? endText(index) : data.values[index][0]) : valueFormat(el, data)(stacked ? endText(index) : data.values[index][0])}</text>}
             {single && <text className={el.position === 'outsideEnd' ? 'viz-end-label' : 'viz-slice-label'} x={single.at} y={rowY(index) + barHeight / 2} textAnchor="middle" dominantBaseline="middle">{single.text}</text>}
           </g>
@@ -483,7 +483,7 @@ function LineChart(props: ChartProps) {
 
 // A donut: each category's share of the sum of the slices; the centre shows that sum, or the slice pointed at.
 // CHT-28, CHT-32: the owner's labels (Center, Inside End, Outside End, Best Fit — outside ones with leader lines, the
-// drawing grown to hold them) and the legend's place (beside it on the right as before, left, top, bottom or none).
+// drawing grown to hold them) and the legend's place (beside it on the right, left, top, bottom or none).
 function PieChart(props: ChartProps) {
   const { page, insight, data, pins, onDrill, el } = props
   const [table, setTable] = useState(false)
@@ -503,7 +503,7 @@ function PieChart(props: ChartProps) {
   const label = labelMaker(props, formatValue)
   const texts = custom ? arcs.map((arc) => { const text = label(arc.index, 0, arc.value, arc.share); return fitText(text, 150, 2) ?? fitText(text, 150, 3) ?? [text] }) : []
   const layout = custom ? pieLabels(arcs.map((arc, index) => ({ start: arc.start, end: arc.end, width: Math.max(...texts[index].map((line) => textWidth(line))), lines: texts[index].length })), el.position, inner, outer) : null
-  // The drawing: the donut's square as before, grown to hold the outside labels.
+  // The drawing: the donut's square, grown to hold the outside labels.
   const box = layout ? { left: Math.min(-center, layout.bounds.left - 4), right: Math.max(center, layout.bounds.right + 4), top: Math.min(-center, layout.bounds.top - 2), bottom: Math.max(center, layout.bounds.bottom + 2) } : { left: -center, right: center, top: -center, bottom: center }
   const svgWidth = Math.round(box.right - box.left), svgHeight = Math.round(box.bottom - box.top), cx = -box.left, cy = -box.top
   const at = el.legend

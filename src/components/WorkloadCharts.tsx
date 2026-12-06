@@ -13,7 +13,7 @@ export function LegendBar({ color, label }: { color: string; label: string }) { 
 export function LegendLine({ color, label }: { color: string; label: string }) { return <li><i style={{ background: color }} aria-hidden="true" />{label}</li> }
 function LegendTick({ label }: { label: string }) { return <li><i className="viz-key-tick" aria-hidden="true" />{label}</li> }
 
-// legendAt (CHT-32): a legend at the top (as before) sits in the toolbar; elsewhere the chart draws it (LegendAround).
+// legendAt (CHT-32): a legend at the top sits in the toolbar; elsewhere the chart draws it (LegendAround).
 export function ChartFrame({ legend, table, setTable, labels, legendAt = 'top', children }: { legend: ReactNode; table: boolean; setTable: (value: boolean) => void; labels?: [boolean, (on: boolean) => void]; legendAt?: 'none' | 'top' | 'bottom' | 'left' | 'right'; children: ReactNode }) {
   return <div className="viz-root">
     <div className={legendAt === 'top' ? 'viz-toolbar' : 'viz-toolbar viz-toolbar-end'}>{legendAt === 'top' && <ul className="viz-legend" aria-label="Legend">{legend}</ul>}{labels && !table && <DataLabelsToggle on={labels[0]} set={labels[1]} />}<button type="button" className="ghost" aria-pressed={table} onClick={() => setTable(!table)}>{table ? 'Chart' : 'Table'}</button></div>
@@ -39,47 +39,6 @@ function monthKeys(event: KeyboardEvent<SVGSVGElement>, count: number, active: n
 function MonthAxis({ series, selected, x, y, band }: { series: MonthlyHours[]; selected: string; x: (index: number) => number; y: number; band: number }) {
   const step = band < 34 ? 2 : 1
   return <>{series.map((point, index) => (index % step === 0 || point.month === selected) && <text key={point.month} className={`viz-tick ${point.month === selected ? 'viz-tick-selected' : ''}`} x={x(index)} y={y} textAnchor="middle">{monthTick(point.month, index)}</text>)}</>
-}
-
-export function UtilizationChart({ series, selected, onSelect, overloadedAt, availableBelow }: { series: MonthlyHours[]; selected: string; onSelect?: (month: string) => void; overloadedAt: number; availableBelow: number }) {
-  const [wrap, width] = useElementWidth<HTMLDivElement>()
-  const [hover, setHover] = useState<number | null>(null)
-  const [table, setTable] = useState(false)
-  const id = useId()
-  const height = Math.round(280 * useHeightFactor()), pad = { top: 22, right: 122, bottom: 34, left: 46 }
-  const plotWidth = Math.max(10, width - pad.left - pad.right), plotHeight = height - pad.top - pad.bottom
-  const values = series.flatMap((point) => [point.utilization, point.plannedUtilization]).filter((value): value is number => value != null)
-  const ticks = niceTicks(Math.max(overloadedAt * 1.1, ...values))
-  const top = ticks[ticks.length - 1]
-  const band = plotWidth / Math.max(1, series.length)
-  const x = (index: number) => pad.left + band * (index + 0.5)
-  const y = (value: number) => pad.top + plotHeight - Math.min(value, top) / top * plotHeight
-  const barWidth = Math.min(24, band * 0.55)
-  const selectedIndex = series.findIndex((point) => point.month === selected)
-  const active = hover ?? (selectedIndex >= 0 ? selectedIndex : series.length - 1)
-  const current = series[active]
-  const indexAt = (event: PointerEvent<SVGSVGElement>) => { const rect = event.currentTarget.getBoundingClientRect(); return Math.min(series.length - 1, Math.max(0, Math.floor((event.clientX - rect.left - pad.left) / band))) }
-  const line = series.map((point, index) => point.plannedUtilization == null ? null : `${index === 0 || series[index - 1].plannedUtilization == null ? 'M' : 'L'}${x(index).toFixed(1)},${y(point.plannedUtilization).toFixed(1)}`).filter(Boolean).join(' ')
-  const references = [{ value: overloadedAt, label: `Overloaded > ${overloadedAt}%` }, { value: availableBelow, label: `Capacity < ${availableBelow}%` }]
-  const legend = <><LegendBar color="var(--viz-series-1)" label="Actual utilization" /><LegendLine color="var(--viz-series-2)" label="Planned utilization" /></>
-  return <ChartFrame legend={legend} table={table} setTable={setTable}><div ref={wrap}>
-    {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>Month</th><th>Actual utilization</th><th>Planned utilization</th><th>Booked (h)</th><th>Planned (h)</th><th>Available (h)</th></tr></thead><tbody>{series.map((point) => <tr key={point.month} className={point.month === selected ? 'matrix-total' : ''}><td>{longMonth(point.month)}</td><td>{formatPercent(point.utilization)}</td><td>{formatPercent(point.plannedUtilization)}</td><td>{formatHours(point.actual)}</td><td>{formatHours(point.planned)}</td><td>{formatHours(point.available)}</td></tr>)}</tbody></table></div>
-    : <div className="viz-plot">
-      <svg className="viz-fixed" width={width} height={height} style={{ width, height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${id}-title`} tabIndex={0} onPointerMove={(event) => setHover(indexAt(event))} onPointerLeave={() => setHover(null)} onKeyDown={(event) => monthKeys(event, series.length, active, setHover, () => current && onSelect?.(current.month))} onClick={() => current && onSelect?.(current.month)}>
-        <title id={`${id}-title`}>Actual and planned utilization per month, with overloaded and capacity thresholds</title>
-        {ticks.map((tick) => <g key={tick}><line className="viz-grid" x1={pad.left} x2={pad.left + plotWidth} y1={y(tick)} y2={y(tick)} /><text className="viz-tick" x={pad.left - 8} y={y(tick)} textAnchor="end" dominantBaseline="middle">{tick}%</text></g>)}
-        {selectedIndex >= 0 && <rect className="viz-selected-band" x={x(selectedIndex) - band / 2 + 2} y={pad.top} width={Math.max(4, band - 4)} height={plotHeight} rx={4} />}
-        {references.map((reference) => <g key={reference.label}><line className="viz-reference" x1={pad.left} x2={pad.left + plotWidth} y1={y(reference.value)} y2={y(reference.value)} /><text className="viz-reference-label" x={pad.left + plotWidth + 8} y={y(reference.value)} dominantBaseline="middle">{reference.label}</text></g>)}
-        {hover != null && <line className="viz-crosshair" x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + plotHeight} />}
-        {series.map((point, index) => point.utilization == null ? null : <path key={point.month} className={`viz-bar ${index === active ? 'viz-bar-active' : ''}`} d={columnPath(x(index) - barWidth / 2, y(point.utilization), barWidth, pad.top + plotHeight - y(point.utilization))} fill="var(--viz-series-1)" />)}
-        <path d={line} fill="none" stroke="var(--viz-series-2)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        {series.map((point, index) => point.plannedUtilization == null ? null : <circle key={point.month} className="viz-marker" cx={x(index)} cy={y(point.plannedUtilization)} r={index === active ? 5 : 4} fill="var(--viz-series-2)" />)}
-        {current?.utilization != null && <text className="viz-value-label" x={x(active)} y={Math.max(12, Math.min(y(current.utilization), current.plannedUtilization != null ? y(current.plannedUtilization) : Infinity) - 10)} textAnchor="middle">{formatPercent(current.utilization, 0)}</text>}
-        <MonthAxis series={series} selected={selected} x={x} y={height - pad.bottom + 18} band={band} />
-      </svg>
-      {hover != null && current && <Tooltip left={x(hover)} width={width}><strong>{longMonth(current.month)}</strong><TooltipRow color="var(--viz-series-1)" value={formatPercent(current.utilization)} label="Actual" /><TooltipRow color="var(--viz-series-2)" value={formatPercent(current.plannedUtilization)} label="Planned" /><small>{formatHours(current.actual)}h booked · {formatHours(current.available)}h available</small></Tooltip>}
-    </div>}
-  </div></ChartFrame>
 }
 
 export function EpicMixChart({ series, selected, onSelect, colors }: { series: MonthlyHours[]; selected: string; onSelect?: (month: string) => void; colors: EpicColors }) {
@@ -236,29 +195,6 @@ export function ParetoChart({ items, colors, noun, measure, threshold = 80, shor
       {current && hover != null && <Tooltip left={x(hover)} width={width}><strong>{current.title}</strong><TooltipRow color={colorOf(current)} value={`${formatHours(current.work)} h`} label={`${formatPercent(current.share, 0)} of ${measure}`} /><TooltipRow color="var(--viz-capacity)" value={formatPercent(current.cumulative, 0)} label="cumulative" /><small>{current.group && current.group !== current.title ? `${current.group} · ` : ''}{current.vital ? `one of the ${plural(vitalCount)} behind ${threshold}%` : 'long tail'}</small></Tooltip>}
     </div>}
   </div></ChartFrame>
-}
-
-// Diverging heatmap: people × months, each cell = utilization (booked ÷ available). Neutral grey at the midpoint
-// (the overloaded threshold), blue below = spare capacity, red above = overloaded. It is an HTML table, so the
-// numbers are always readable without hovering and it doubles as the table view.
-export function UtilizationHeatmap({ series, selected, onSelect, midpoint }: { series: MonthlyHours[]; selected: string; onSelect?: (month: string) => void; midpoint: number }) {
-  const months = series.filter((point) => point.byPerson.some((person) => person.utilization != null))
-  const cellOf = (point: MonthlyHours, name: string) => point.byPerson.find((person) => person.name === name)
-  const average = (name: string) => { const values = months.map((point) => cellOf(point, name)?.utilization).filter((value): value is number => value != null); return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null }
-  const overloadedMonths = (name: string) => months.filter((point) => (cellOf(point, name)?.utilization ?? -1) >= midpoint).length
-  const names = [...new Set(months.flatMap((point) => point.byPerson.map((person) => person.name)))].sort((a, b) => (average(b) ?? -1) - (average(a) ?? -1) || a.localeCompare(b))
-  const fill = (value: number | null | undefined) => {
-    if (value == null) return undefined
-    const strength = Math.round(Math.min(1, Math.abs(value - midpoint) / 40) * 62)
-    return `color-mix(in srgb, ${value >= midpoint ? 'var(--viz-diverge-hi)' : 'var(--viz-diverge-lo)'} ${strength}%, var(--viz-diverge-mid))`
-  }
-  if (!months.length) return null
-  return <div className="viz-root">
-    <div className="viz-toolbar"><div className="viz-scale" aria-hidden="true"><span>Spare capacity</span><i className="viz-scale-bar" /><span>Overloaded</span><small>grey = {midpoint}%</small></div></div>
-    <div className="azure-table"><table className="viz-heatmap"><thead><tr><th>Person</th>{months.map((point, index) => <th key={point.month} className={point.month === selected ? 'viz-heat-selected' : ''}><button type="button" className="viz-heat-month" aria-pressed={point.month === selected} onClick={() => onSelect?.(point.month)}>{monthTick(point.month, index)}</button></th>)}<th>Average</th><th>Months ≥ {midpoint}%</th></tr></thead>
-      <tbody>{names.map((name) => <tr key={name}><td><strong>{name}</strong></td>{months.map((point) => { const cell = cellOf(point, name); return <td key={point.month} className={`viz-heat ${point.month === selected ? 'viz-heat-selected' : ''}`} style={{ background: fill(cell?.utilization) }} title={cell?.utilization != null ? `${name} · ${longMonth(point.month)}: ${formatPercent(cell.utilization)} (${formatHours(cell.work)}h of ${formatHours(cell.available)}h available) · ${cell.status}` : `${name} · ${longMonth(point.month)}: no bookings`}>{cell?.utilization != null ? formatPercent(cell.utilization, 0) : '·'}</td> })}<td className="viz-heat-avg" style={{ background: fill(average(name)) }}>{formatPercent(average(name), 0)}</td><td className="viz-heat-count">{overloadedMonths(name)} of {months.length}</td></tr>)}</tbody>
-    </table></div>
-  </div>
 }
 
 // Donut for part-to-whole with a few slices (≤ 6). 2px surface gaps between slices; the centre shows the total, or the

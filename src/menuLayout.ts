@@ -97,7 +97,7 @@ export function parseMenuLayout(raw: string): MenuLayout {
   return { schema: 1, kind: 'menu-layout', groups, pages }
 }
 // TVL-25: the owners written from the Tool Validations list — only those still among the page's owners, written only when
-// there are some (a layout without them stays byte for byte as before).
+// there are some.
 function fromList(owners: string[], value: unknown): { ownersFromList?: string[] } {
   const listed = ownersOf(value).filter((email) => owners.includes(email))
   return listed.length ? { ownersFromList: listed } : {}
@@ -264,8 +264,8 @@ export function addPageReason(viewer: Viewer, layout: MenuLayout, groupId: strin
   if (!group.acceptsPages) return `“${group.name}” does not accept added pages. A Tool Owner can turn this on in Admin → Pages & reports → Menu groups & pages.`
   return viewer.manager || isGroupOwner(layout, groupId, viewer.email) || setupInOnDemand(viewer, groupId) ? '' : `Only a Tool Owner or a co-owner of the group “${group.name}”${groupId === onDemandGroup ? ' (or a role allowed “Set up On-Demand pages”)' : ''} can add pages to it.`
 }
-// CON-103 kept: a role allowed "Set up On-Demand pages" adds, renames, reorders and removes the pages of the On-Demand
-// group, as before the page builder (OND-10).
+// CON-103: a role allowed "Set up On-Demand pages" adds, renames, reorders and removes the pages of the On-Demand
+// group (OND-10).
 const setupInOnDemand = (viewer: Viewer, groupId: string) => groupId === onDemandGroup && viewer.can('ondemand.setup')
 // The groups the viewer may add a page to.
 export const groupsForAdding = (viewer: Viewer, layout: MenuLayout) => menuGroups(layout).filter((group) => !addPageReason(viewer, layout, group.id))

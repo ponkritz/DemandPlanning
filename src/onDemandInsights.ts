@@ -1,4 +1,5 @@
 import { additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
+import { pad2 } from './format.ts'
 
 // OND-11…OND-17 Insights of an On-Demand page: what each chart or summary table is made of, the checks of its column
 // references, and the aggregation of the page's rows into categories × series. Kept free of React so that every rule
@@ -45,7 +46,7 @@ export const maxPivotRows = 3, maxPivotColumns = 2
 type PivotFields = Pick<Insight, 'type' | 'category' | 'second' | 'rows2' | 'rows3' | 'second2'>
 export const pivotRowFields = (insight: PivotFields) => insight.type !== 'table' ? [insight.category].filter(Boolean) : [insight.category, insight.category ? insight.rows2 ?? '' : '', insight.category && insight.rows2 ? insight.rows3 ?? '' : ''].filter(Boolean)
 export const pivotColumnFields = (insight: PivotFields) => insight.type !== 'table' ? [insight.second].filter(Boolean) : [insight.second, insight.second ? insight.second2 ?? '' : ''].filter(Boolean)
-// A table with more than one row or column field: drawn as the nested Pivot table (CHT-74); a one-level table as before.
+// A table with more than one row or column field: drawn as the nested Pivot table (CHT-74); a one-level table is the summary table.
 export const isNestedPivot = (insight: PivotFields) => insight.type === 'table' && (pivotRowFields(insight).length > 1 || pivotColumnFields(insight).length > 1)
 // The insight with these row and column fields (outermost first): the stored fields set, the ones not given cleared.
 export function withPivotFields<T extends PivotFields>(insight: T, rows: string[], columns: string[]): T {
@@ -152,9 +153,8 @@ const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep
 export const monthLabel = (month: string) => `${monthNames[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
 const none: Bucket = { key: noneKey, label: noneLabel }
 // CHT-03: the period a date falls in — day (YYYY-MM-DD), ISO week (YYYY-Www: weeks start on Monday, week 1 holds the
-// year's first Thursday), month (YYYY-MM, as before), quarter (YYYY-Qn) or year (YYYY). Keys sort in time order.
+// year's first Thursday), month (YYYY-MM), quarter (YYYY-Qn) or year (YYYY). Keys sort in time order.
 const day = 86_400_000
-const pad2 = (value: number) => String(value).padStart(2, '0')
 const utc = (date: string) => new Date(`${date}T00:00:00Z`)
 function isoWeek(date: string) {
   const at = utc(date)
@@ -343,7 +343,7 @@ export function aggregate(page: OnDemandPage, insight: Insight, limits: { maxCat
 }
 
 // ---- chart options (CHT-01…CHT-12) ----
-// The limits of each type as before (a pie: the 5 largest and "Other"; bars: 20 and 5 stacks; lines: 5 lines; a
+// The limits of each type (a pie: the 5 largest and "Other"; bars: 20 and 5 stacks; lines: 5 lines; a
 // table: all) — or the chosen Top N (CHT-04).
 export function limitsFor(insight: Insight): { maxCategories?: number; maxSeries?: number } {
   const top = insight.options?.top

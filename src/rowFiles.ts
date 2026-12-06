@@ -32,7 +32,6 @@ const rowOut = ({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }: On
 export const serializeRow = (row: OnDemandRow) => `${JSON.stringify(rowOut(row), null, 1)}\n`
 // page.json: the page file of OND-08 without rows, marked storage 'rows' (the parser and the merge of OND-09 read it).
 export const serializeHead = (page: OnDemandPage) => serializeOnDemandPage({ ...page, rows: [], storage: 'rows' }, { fill: false })
-export interface Counter { next: number }
 export const serializeCounter = (next: number) => `${JSON.stringify({ schema: 1, kind: 'on-demand-counter', next })}\n`
 export function parseCounter(text: string | null): number | null {
   if (!text) return null

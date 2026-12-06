@@ -1,4 +1,4 @@
-// PIR-51…PIR-57 The executive figures of the PI Review Meeting (product owner, 26 Nov 2026), worked out at build time
+// PIR-51…PIR-57 The executive figures of the PI Review Meeting, worked out at build time
 // from the data the app already holds: the PI's dates (the iterations), the Features and their reviews (PIR-49: only a
 // comment headed "Feature Review for <PI>" counts), the Time Writing month Tasks (hours and utilization through the
 // Dashboard's own functions, dashboard.ts personMonths / totals — so the meeting always agrees with the Dashboard), the
@@ -161,7 +161,7 @@ export function allocation(hours: readonly number[]): number[] {
   return floors.map((value) => value / 10)
 }
 
-// ---- PIR-150…PIR-155 (product owner, 29 Nov 2026): the months before the cut-off from Historical hours ----
+// ---- PIR-150…PIR-155: the months before the cut-off from Historical hours ----
 // Time Writing in Azure DevOps started after the PI did: the PI's months before the cut-off month of the imported
 // Historical hours (history-hours.json, HIS-04) take their hours from it, the months from the cut-off on from Azure
 // DevOps — through withHistory (history.ts, HIS-05), the very merge the Dashboard and Team overview read, so a month
@@ -188,7 +188,7 @@ export function teamInputs(items: AzureWorkItem[], months: readonly string[], fi
   return { items: withHistory(items, file).items, months: [...months], ...(months.some((month) => month < file.cutoff) ? { from: file.cutoff } : {}) }
 }
 
-// PIR-150: history — the imported Historical hours (none: Azure DevOps only, as before); the months before its cut-off
+// PIR-150: history — the imported Historical hours (none: Azure DevOps only); the months before its cut-off
 // count its rows, the months from the cut-off on Azure DevOps (withHistory, HIS-05). PIR-153: a month before the cut-off
 // without Historical hours shows "—" with the reason and is left out of the team utilization (its capacity is not set
 // against hours that were never recorded).
@@ -285,7 +285,7 @@ export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | u
 // ---- PIR-54: releases of the ticked streams ----
 export interface StreamReleases { stream: string; releases: number | null; classes: [string, number][]; unclassified: number; why: string; classWhy: string }
 // PIR-161: name and documents of each release, and supported — the stream's Supported releases (name and number), for
-// Releases per Epic (piMeetingEpicReleases.ts); Releases in the PI counts only `releases`, as before.
+// Releases per Epic (piMeetingEpicReleases.ts); Releases in the PI counts only `releases`.
 export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; date?: string; month: string }[]; supported?: { key: string; name: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string }
 // The releases of each stream with a date inside the PI (a release without a date: its month is one of the PI's months),
 // each once, and their Release Classification counts.

@@ -243,7 +243,6 @@ export function withHistory(items: AzureWorkItem[], file: HistoryFile | null): H
   byFile.set(file, result)
   return result
 }
-export const isHistoryItem = (item: Pick<AzureWorkItem, 'id' | 'organization'>) => item.id < 0 && item.organization === 'history'
 
 // Rows whose Feature ID points elsewhere than their Epic No, or to a Feature not in the fetched data (HIS-10): listed on
 // import for a check; the Feature ID still wins when its Feature is in the data.

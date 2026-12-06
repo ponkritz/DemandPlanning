@@ -26,7 +26,7 @@ export function timeWritingMonth(title: string): string | undefined {
   return trailNumber ? `${trailNumber[1]}-${trailNumber[2].padStart(2, '0')}` : undefined
 }
 // A User Story that names "Time Writing" anywhere in its title (e.g. "<Feature> - Time Writing", "Time Writing - DP").
-// Training under the Team Holidays and Training Epic (formerly Absence; same ID, CAP-16, CAP-32): a month Task is training,
+// Training under the Team Holidays and Training Epic (CAP-16, CAP-32): a month Task is training,
 // not leave, when it or its User Story says "training" in its title (each person's "<Name> | Training" story) or carries
 // a "Training" or "NPRA" tag. Leave and training share one Feature under the Epic, so the Feature's and the Epic's titles
 // and tags are not read.

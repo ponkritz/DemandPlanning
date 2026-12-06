@@ -96,7 +96,6 @@ export async function writeTarget(pageId: string, html: string, { interactive }:
   catch (failure) { throw new PublishTargetError(`${handle.name} could not be written (${failure instanceof Error ? failure.message : String(failure)}): its folder may be gone; choose the file again.`, 'write') }
   return { where: handle.name, bytes: blob.size }
 }
-export async function forgetTarget(pageId: string) { handles.delete(pageId); await stored(pageId, null) }
 // The fallback: the browser's download (to its Downloads folder).
 export function downloadHtml(html: string, pageName: string) {
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))

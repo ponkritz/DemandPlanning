@@ -44,7 +44,7 @@ export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFi
 export type MeetingStatus = 'reviewed' | 'none' | 'unread' | 'error'
 export interface MeetingReview {
   author: string; date: string; from: SplitFrom; learnings: string; struggles: string; move: string; moveValue?: MoveValue; movePi: string
-  // PIR-197 (changed 1 Dec 2026): moveReason — the optional reason given with Move to next PI = Yes in this review.
+  // PIR-197: moveReason — the optional reason given with Move to next PI = Yes in this review.
   moveReason?: string
   mode: string; reviewMode?: ReviewMode; remarks: string; fields: { label: string; text: string }[]; text: string
   // PIR-195: show — what the advice means for the meeting (showOf reads it from the mode when not set). PIR-197:
@@ -59,7 +59,7 @@ export { discussed, offline, showOf, showsLearnings, showsStruggles } from './pi
 // PIR-152, PIR-157: teamFrom — the cut-off month of the Historical hours when the PI starts before it: before it the Team's
 // hours are the historical rows mapped to the Feature (Feature ID), from it on Azure DevOps.
 // PIR-196: description and dod — the Feature's Description and its Acceptance Criteria (Feature DoD) from Azure DevOps as
-// plain text (featureTexts), for {FeatureDescription} and {DefinitionOfDone}. PIR-197 (changed 1 Dec 2026): onHold — a
+// plain text (featureTexts), for {FeatureDescription} and {DefinitionOfDone}. PIR-197: onHold — a
 // whole tag "On Hold" (any letter case), for {ExpectedStatusAtPIClosure}.
 export interface MeetingFeature { description?: string; dod?: string; onHold?: boolean; id: number; title: string; epic: string; epicId?: number; assignedTo: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: MeetingStatus; error?: string; review?: MeetingReview; movedTo?: string; wasIn?: string[]; team?: TeamMember[]; teamFrom?: string; storyReviews?: StoryReview[] }
 // pi: "PI 26.4"; builtAt: the build's date and time as shown (the builder's clock and time zone); builtBy: a display name;
@@ -127,13 +127,13 @@ export type { SlideKind } from './piMeetingSlides.ts'
 // PIR-182: section and item — the slide's identity for the arrangement (piMeetingArrange.ts; derived from kind and title
 // when not set).
 export interface Slide { kind: SlideKind; eyebrow: string; title: string; body: string; titlePage?: { org: string; name: string }; parts?: { html: string; height: number }[]; section?: string; item?: string }
-// PIR-41: the order of the slides — one list (product owner, 25 Nov 2026: Summary first, then the Features to discuss in
-// the meeting, then all other Features, then the Themes). PIR-51…PIR-57 (product owner, 26 Nov 2026): the executive slides
-// after the Summary and before Discuss during Meeting. PIR-86…PIR-89 (product owner, 27 Nov 2026): with presenting teams,
+// PIR-41: the order of the slides — one list (Summary first, then the Features to discuss in
+// the meeting, then all other Features, then the Themes). PIR-51…PIR-57: the executive slides
+// after the Summary and before Discuss during Meeting. PIR-86…PIR-89: with presenting teams,
 // the Agenda after the Title, and the team sections ('team': each team's divider, then its Discuss during Meeting and
 // reviewed Features; then Other Features) after the executive slides, in place of the PI-wide Discuss and reviewed
-// slides. Without teams both are empty: the deck as before. PIR-96…PIR-98 (product owner, 29 Nov 2026): the teams are
-// Groups; with groups the Features per group slide right after the Agenda ('groups'). PIR-106 (29 Nov 2026): this is the
+// slides. Without teams both are empty. PIR-96…PIR-98: the teams are
+// Groups; with groups the Features per group slide right after the Agenda ('groups'). PIR-106: this is the
 // default order — the Meeting presentation setup may rearrange and hide the kinds (piMeetingSlides.ts).
 export const slideOrder: readonly SlideKind[] = defaultSlideOrder
 // PIR-195: a Feature to discuss in the meeting — its advice shows the Learnings, the Struggles or both.
@@ -281,7 +281,7 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
 const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person)).map((slide) => ({ ...slide, item: `feature:${feature.id}` }))
 // PIR-99: a group's Feature slides by Assigned To — people in name order ("Unassigned" last), within a person today's
 // order (Discuss during Meeting first, then the other reviewed Features by Epic); each person's run starts with a small
-// heading on its first slide ("Rita Gomez · 2 Features"). The eyebrows count as before within the group.
+// heading on its first slide ("Rita Gomez · 2 Features"). The eyebrows count within the group.
 // PIR-195: the line of a person's divider listing their Features reviewed offline, by ID ('' without any).
 export function reviewedOfflineText(features: readonly MeetingFeature[]): string {
   const list = features.filter((feature) => feature.status === 'reviewed' && offline(feature.review)).sort((a, b) => a.id - b.id)
@@ -338,7 +338,7 @@ const agendaSlides = (meeting: Meeting): Slide[] => {
 }
 // PIR-98: the Features per group slide, right after the Agenda (with groups only).
 const groupCountSlides = (meeting: Meeting): Slide[] => featuresPerGroupSlides(meeting, groupSections(meeting))
-// ---- PIR-158…PIR-160 (product owner, 30 Nov 2026: "It has to group per Assigned To not group or Team"): the sections ----
+// ---- PIR-158…PIR-160: the sections ----
 // A section per person: the Assigned To (display name, "Unassigned" for none) and their Features of the PI (every
 // status — the divider counts them all; only the reviewed ones get Feature slides, PIR-112).
 // PM-19: key — the section's identity in the arrangement (personKey of the name, PIR-182): the same rule that groups.
@@ -351,7 +351,7 @@ export function personSectionKey(assignedTo: string | undefined): string {
   return key === personKey(unassigned) ? `${key} (named)` : key
 }
 // PIR-158: one section per person who is the Assigned To of a Feature of the PI — people in name order (letter case
-// ignored), "Unassigned" last (PIR-99). PIR-166 (product owner, 30 Nov 2026): with or without groups.
+// ignored), "Unassigned" last (PIR-99). PIR-166: with or without groups.
 export function personSections(meeting: Meeting): PersonSection[] {
   const byKey = new Map<string, PersonSection>()
   for (const feature of meeting.features) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
@@ -414,7 +414,7 @@ const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meetin
   // PIR-100: each point on the background colour of its kind (Learnings light green, Struggles light red).
   return flowSlides(which, `THEMES · ${plural(items.length, label.slice(0, -1).toUpperCase(), label.toUpperCase())}`, label, [pointList(pointsOf(items.map((item) => ({ text: item.text, prefix: `<span class="fid">#${item.id}</span>`, ...(item.suggested ? { suffix: '<small class="muted">(suggested)</small>', suffixText: '(suggested)' } : {}) })), contentWidth - 88), `themes tone tone-${which}`)])
 }
-// PIR-199 (product owner, 2 Dec 2026): Learnings and Struggles per person — one slide per Assigned To (the sections of
+// PIR-199: Learnings and Struggles per person — one slide per Assigned To (the sections of
 // PIR-158) whose reviewed Features have a Learning or a Struggle: the Learnings and the Struggles side by side, the same
 // point written for several Features once, with all their IDs ("… #101 #204"; letter case, spaces and a final full stop,
 // colon, semicolon or exclamation mark ignored). At most two slides per person: what does not fit is cut from the longer
@@ -454,7 +454,7 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   executive: executiveSlides, completion: completionSlides, 'pi-trend': piTrendSlides, repeat: repeatSlides, topics: topicSlides,
   releases: releaseSlides, hours: hoursSlides, utilization: utilizationSlides, trends: trendSlides, 'long-running': longRunningSlides,
   // PIR-88, PIR-158, PIR-166: Discuss during Meeting and the reviewed Features are shown in the sections per person, with
-  // or without groups; 'discuss' and 'reviewed' are no longer kinds of the list (each Feature slide once).
+  // or without groups; 'discuss' and 'reviewed' are not kinds of the list (each Feature slide once).
   team: teamSlides, discuss: () => [], reviewed: () => [], 'epic-releases': epicReleasesOf,
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
   'person-themes': personThemeSlides,
@@ -662,7 +662,7 @@ section.tone{padding:8px 12px;border-radius:6px}
 // and the styles inline, the Content-Security-Policy of the interactive HTML file (no request of any kind).
 // PIR-167…PIR-173: look — the team's PowerPoint template drawn into the deck (piMeetingHtmlTemplate.ts): its slides (the
 // Title, the person dividers, the Feature slides and the closing slide as template pages, every other slide the deck's
-// own), its style sheet (classes only) and the footer where the template puts it. Without it the deck is as before.
+// own), its style sheet (classes only) and the footer where the template puts it. Without it the deck keeps its own look.
 export interface TemplatePage { template: 'title' | 'divider' | 'feature' | 'closing'; kind: SlideKind | 'closing'; label: string; html: string; footer: boolean }
 export interface MeetingLook { style: string; pages: (Slide | TemplatePage)[]; footer: (slideNo: number) => string }
 const isTemplatePage = (page: Slide | TemplatePage): page is TemplatePage => 'template' in page
@@ -735,7 +735,7 @@ export const meetingStageStyle = (fileStyle: string) => `.stage{all:initial;disp
 // five of the head. The app writes none of them (every text is escaped, pictures are data: URIs in the style sheet).
 const navigatingTags = /^<(?:a|area|base|link|iframe|frame|frameset|object|embed|form|img|image|picture|video|audio|source|track|portal|use|applet)\b/i
 const navigatingAttributes = /\s(?:href|xlink:href|src|srcset|srcdoc|action|formaction|data|ping|poster|background)\s*=/i
-// PIR-47 (changed 30 Nov 2026): the navigation script of earlier released versions, by the exact hash of its inline script, so meetings saved by
+// PIR-47: the navigation script of earlier released versions, by the exact hash of its inline script, so meetings saved by
 // them still open from the app after the script changed. Only known-good scripts of this app are listed (each computed
 // from the meetingScript of its release, never taken from a file); a file with any other hash is still only downloaded.
 export const earlierMeetingScriptHashes: readonly string[] = [

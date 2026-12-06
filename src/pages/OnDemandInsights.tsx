@@ -67,7 +67,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
   const entries = [...cards, ...panels].map((insight) => gridEntry(insight, false))
   // The owners' layout as everyone sees it (the owners' sizes, not a viewer's own).
   const ownerGrid = () => packLayout([...cards, ...panels].map((insight) => gridEntry(insight, true)))
-  // CHT-17, CHT-51, CHT-55: Size… — a chart's size written as before; a card's (it has no preset that fits) and "Same
+  // CHT-17, CHT-51, CHT-55: Size… — a chart's size written to its options; a card's (it has no preset that fits) and "Same
   // height as the other charts in its row" save the layout, as Arrange does.
   const ownerSize = (insight: Insight, size: ChartSize, match = false) => {
     if (!match && !isCard(insight)) { onChange({ ...page, insights: page.insights.map((entry) => entry.id === insight.id ? withInsightSize(entry, size) : entry) }, `${page.name}: size of the chart ${insight.title} (${sizeText(size, kindOf(insight.type))})`); return }

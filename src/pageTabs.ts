@@ -32,7 +32,7 @@ export function parsePageTabs(raw: unknown, self: string): PageTab[] {
 }
 // tabOf: the host page's id, valid and not the page itself; else none.
 export const parseTabOf = (raw: unknown, self: string) => typeof raw === 'string' && pageIdPattern.test(raw) && raw !== self ? raw : ''
-// Written only when set, so a page without tabs stays byte for byte as before.
+// Written only when set.
 export const pageTabsPart = (tabs: PageTab[] | undefined): { tabs?: PageTab[] } => tabs?.length ? { tabs: tabs.map(({ id, name }) => ({ id, name })) } : {}
 export const tabOfPart = (tabOf: string | undefined): { tabOf?: string } => tabOf ? { tabOf } : {}
 

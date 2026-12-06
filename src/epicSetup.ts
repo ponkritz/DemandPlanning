@@ -203,7 +203,7 @@ export function withEpicFields<L extends { title: string; skip?: string }>(plan:
 // DPF-07, DPF-09: the Release Classification values of an Epic — the list of its own "Release Classification" field
 // (a List field); none without one (there are no built-in values). fieldIndex: that field's place in the Epic's
 // fields, -1 without one.
-// DPF-10: rules — the field's detection rules (none: the values are matched by the release type's name, as before).
+// DPF-10: rules — the field's detection rules (none: the values are matched by the release type's name).
 export interface Classification { values: string[]; fieldIndex: number; label: string; rules: ClassRule[] }
 export function classificationOf(file: EpicSetupFile | null | undefined, epicId: number | undefined): Classification {
   const entry = epicFieldsFor(file, epicId)
@@ -228,7 +228,7 @@ export function releasePartOf(version: string): ReleasePart | null {
 const typeNames: Record<ReleasePart, string> = { 'x.0': 'Major', 'x.y': 'Minor', 'x.y.z': 'MLD', 'x.y.z.w': 'Platform Update' }
 const usualNames: Record<ReleasePart, string[]> = { 'x.0': ['major'], 'x.y': ['minor'], 'x.y.z': ['mld'], 'x.y.z.w': ['platform update', 'pu'] }
 /** DPF-11: the value of the Epic's list for a release number — by the rules when the field has any, else (no rules
- * saved) the value named like the release type (Major, Minor, MLD, Platform Update), as before; '' when none. */
+ * saved) the value named like the release type (Major, Minor, MLD, Platform Update); '' when none. */
 export function detectClassification(classes: Pick<Classification, 'values' | 'rules'>, version: string): string {
   const part = releasePartOf(version)
   if (!part) return ''

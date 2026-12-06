@@ -15,7 +15,7 @@ import type { AzureWorkItem } from '../domain'
 // with the reason for everyone without "PI Review: set up the review form" and in View as, with the sample, without Git
 // (the reasons of the PI Review form, PIR-31) — they read it only. PIR-85: the long-running limits are months; a file
 // still holding the PI-based ones of PIR-57 shows a one-line note (they are not used) until saved again.
-// PIR-86…PIR-90, PIR-96, PIR-97, SET-39, SET-42: the groups (formerly "presenting teams") are set in Admin → PI Review
+// PIR-86…PIR-90, PIR-96, PIR-97, SET-39, SET-42: the groups are set in Admin → PI Review
 // setup → Groups (PiGroupsPanel below: a summary and Edit groups…, the same rights and reasons, the same file and save): a pop-up
 // with a small table of the groups (order ↑ ↓, Edit…, Remove), the built-in General / Misc row last (Edit… only: its
 // name and the Epics ticked for it) and ＋ Add group… (a pop-up: name, short name, Epics — an Epic of another group
@@ -94,7 +94,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
 // SET-39 (PIR-86, PIR-89, PIR-90, PIR-96, PIR-97): Admin → PI Review setup → Groups — Epic → Group: the groups in their
 // order with their Epics (General / Misc last), the note of the entries left out, and Edit groups… (pireview.setup;
 // disabled with the reason of the PI Review form otherwise, PIR-31). Saved in pi-review-form.json (meeting.teams,
-// meeting.general), the same save as before.
+// meeting.general).
 export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[] }) {
   const [editing, setEditing] = useState(false)
   const settings = store.setup.meeting ?? defaultMeetingSettings()

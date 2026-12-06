@@ -3,6 +3,7 @@ import { isMonthTask, timeWritingMonth, workingDays } from './azureInsights.ts'
 import { isMine, type Me } from './myWork.ts'
 import { absenceKindBy, defaultBucketRules, isNpraTaskBy, isTrainingTaggedBy, isTrainingWorkBy, normalizeBucketRules, rulesOf, type BucketRules } from './bucketRules.ts'
 import { normalizeInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
+import { storedSpeedThresholds, type SpeedThresholds } from './connectionSpeed.ts'
 // CAP-75: a saved default may be any built-in (v1, v2, v3) or a profile of one's own.
 import { currentProfileId, deductionsProfileId, oldProfileId } from './calculationProfiles.ts'
 import { activeFigureLock, addHours, applyProfile, groupUtilization, type FormulaFigureSet, defaultProfile, emptyCalcInputs, normalizeCalculationProfiles, normalizeFigureLocks, normalizeProfileTerms, profileFormula, type ProfileTerms, type BucketHours, type BucketKey, type CalcInputs, type CalculationProfile, type FigureLock } from './calculationProfiles.ts'
@@ -66,6 +67,8 @@ export interface CapacitySettings { teamCapacityDeductions?: TeamCapacityDeducti
   bucketRules?: BucketRules
   // CAP-47: the insight thresholds of Team overview (built-in values when unset).
   insightThresholds?: InsightThresholds
+  // SPD-05: the Connection speed thresholds (built-in values when unset; a value outside its range is dropped when read).
+  connectionSpeed?: SpeedThresholds
   // CAP-50: the team roles and app access roles left out of capacity (built-in: Lead, Manager; People Manager).
   capacityRoles?: CapacityRoles
   // CAP-50: each person's app access roles by email (from access.json at run time; never stored here).
@@ -187,10 +190,11 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const excluded = (value as { oldCalcExcludedScopes?: unknown } | null)?.oldCalcExcludedScopes
   const oldCalcExcludedScopes = Array.isArray(excluded) ? sharedTimeScopes.filter((scope) => excluded.includes(scope)) : []
   // CAP-41…43: custom profiles, the default profile (a known id only) and the locked figures, each kept only once set.
-  const raw = (value ?? {}) as { calculationProfiles?: unknown; defaultProfileId?: unknown; defaultChosenWithV3?: unknown; figureLocks?: unknown; bucketRules?: unknown; insightThresholds?: unknown; capacityRoles?: unknown; profileTerms?: unknown }
+  const raw = (value ?? {}) as { calculationProfiles?: unknown; defaultProfileId?: unknown; defaultChosenWithV3?: unknown; figureLocks?: unknown; bucketRules?: unknown; insightThresholds?: unknown; connectionSpeed?: unknown; capacityRoles?: unknown; profileTerms?: unknown }
   const profileTerms = normalizeProfileTerms(raw.profileTerms)
   const capacityRoles = normalizeCapacityRoles(raw.capacityRoles)
   const insightThresholds = normalizeInsightThresholds(raw.insightThresholds)
+  const connectionSpeed = storedSpeedThresholds(raw.connectionSpeed)
   const bucketRules = normalizeBucketRules(raw.bucketRules)
   const calculationProfiles = normalizeCalculationProfiles(raw.calculationProfiles)
   // CAP-77, CAP-78: v3 is the default without a stored entry; a v2 default saved before v3 became the default (no
@@ -199,7 +203,7 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const figureLocks = normalizeFigureLocks(raw.figureLocks)
   const actualsNotUpdatedBelow = actualsBelowOf((value as { actualsNotUpdatedBelow?: unknown } | null)?.actualsNotUpdatedBelow)
   const planningNotCompletedBelow = actualsBelowOf((value as { planningNotCompletedBelow?: unknown } | null)?.planningNotCompletedBelow)
-  const withLocks = { ...settings, ...locks, ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId, ...(raw.defaultChosenWithV3 === true ? { defaultChosenWithV3: true } : {}) } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}), ...(actualsNotUpdatedBelow != null ? { actualsNotUpdatedBelow } : {}), ...(planningNotCompletedBelow != null ? { planningNotCompletedBelow } : {}) }
+  const withLocks = { ...settings, ...locks, ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId, ...(raw.defaultChosenWithV3 === true ? { defaultChosenWithV3: true } : {}) } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(connectionSpeed ? { connectionSpeed } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}), ...(actualsNotUpdatedBelow != null ? { actualsNotUpdatedBelow } : {}), ...(planningNotCompletedBelow != null ? { planningNotCompletedBelow } : {}) }
   return withLocks.availableBelow < withLocks.overloadedAt ? withLocks : { ...withLocks, availableBelow: defaultCapacitySettings.availableBelow, overloadedAt: defaultCapacitySettings.overloadedAt }
 }
 const lockDay = (value: unknown) => { const day = Number(value); return Number.isInteger(day) && day >= 1 && day <= 28 ? day : undefined }
@@ -491,7 +495,7 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
   }).sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title))
   // Regional holidays by region (kept for the Resources summary).
   const holidays = regions.map((region) => ({ region, hours: sharedTime.filter((entry) => entry.kind === 'holiday' && entry.scope === region).reduce((sum, entry) => sum + entry.hours, 0), people: [...people.values()].filter(person => profileFor(person.name)?.region === region).length })).filter((entry) => entry.hours > 0)
-  // CAP-38 / CAP-41: the figures come from the default calculation profile. Its built-in "v2 — Current" (formerly "Current (v4)", CAP-75) is the CAP-38
+  // CAP-38 / CAP-41: the figures come from the default calculation profile. Its built-in "v2 — Current" (CAP-75) is the CAP-38
   // formula: Utilization = utilized hours ÷ (Contractual hours − Absence hours); Contractual = working days employed ×
   // hours per day (funded); Absence = PTO + Sick Leave + Unplanned Leave + Public holidays + Other absence; Trainings,
   // other NPRA and common activities count as utilized hours. The NPRA allowance is a check only.
