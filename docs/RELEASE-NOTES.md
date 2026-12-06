@@ -2,6 +2,19 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.5.0 — 2026-12-06
+
+**Added**
+- **Publish report pages as interactive HTML** — Team Capacity, Team overview, KPI tracker, Release pages, Snapshots and Backlog Health offer an offline interactive file with the displayed KPI tiles and filtered tables. A dedicated publishing permission controls access. Reports with member figures default to totals only, and suppress figures from fewer than three people by default (PUB-01–PUB-15, LIM-401–LIM-404).
+
+**Changed**
+- **Team Capacity completion status** — Planning not completed includes members with no planned work. Actuals not completed applies when actual work falls below the configured share of planned work during the actuals update window. The Not completed tile counts both statuses (CAP-85).
+
+**Fixed**
+- **Report file publishing** — Publish now uses a file target identifier accepted by the browser picker and Windows desktop. Older access files keep roles they omit without permissions (PUB-11, OND-73, KB-248, CON-103).
+
+DF-800–DF-803, SM-473, TC-PUB-01–TC-PUB-07.
+
 ## v10.4.0 — 2026-12-04
 
 **Added**
