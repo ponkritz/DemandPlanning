@@ -54,7 +54,7 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
   // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab….
   const tabsUi = usePageTabs({ page, embedded, onOpen })
   if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
-  const gitReason = !git.connected ? 'Connect Git storage (Admin → Data & history) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  const gitReason = !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
   const rights = pageRights(viewer, menu.layout, page.id)
   const menuReason = gitReason || pageMenuReason(viewer, menu.layout, page.id)
   const hidingReason = gitReason || hideReason(viewer, menu.layout, page.id)

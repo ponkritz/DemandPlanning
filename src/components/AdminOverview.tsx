@@ -26,7 +26,7 @@ export function AdminOverview({ steps, facts, git, audits, showChanges, onOpenTa
     </Panel>
     <Panel className="admin-section" eyebrow="PUBLISH" title="Unsaved shared changes">
       {facts.unsaved ? <><Notice tone="warning">Changes to the shared planning data made here are not yet in Git: others see them after Save to Git.</Notice><GitSyncBar git={git} /></>
-        : <p className="muted">{git.connected ? 'Everything shared is saved in Git.' : 'Connect Git storage (Data & history) to share the setup.'}</p>}
+        : <p className="muted">{git.connected ? 'Everything shared is saved in Git.' : 'Connect Git storage (My settings → Servers and PATs) to share the setup.'}</p>}
     </Panel>
     {showChanges && <Panel className="admin-section" eyebrow="CHANGES" title="Latest changes" action={<button type="button" className="ghost" onClick={() => onOpenTab('storage', 'changes')}>All changes →</button>}>
       {audits.length ? <ul className="audit-mini">{audits.slice(0, 5).map((item) => <li key={item.id}><time>{formatDateTime(item.timestamp)}</time> <strong>{item.entity}</strong> {item.detail}</li>)}</ul> : <p className="muted">No changes recorded yet.</p>}

@@ -83,7 +83,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   // PIR-183: a PI's saved slide arrangement (none without Git storage, with sample data or when it cannot be read —
   // the setup order is then used, with the reason; PM-46: on the deck also when none is read at all).
   const readsArrangement = Boolean(git?.readMeetingArrangement && git.connected && !git.isSample && !viewer.isSample)
-  const unreadWhy = viewer.isSample || git?.isSample ? 'Synthetic sample data is loaded: the setup order is used; a saved slide arrangement is not read.' : 'Git storage is not connected (Admin → Data & history): the setup order is used; a saved slide arrangement is not read.'
+  const unreadWhy = viewer.isSample || git?.isSample ? 'Synthetic sample data is loaded: the setup order is used; a saved slide arrangement is not read.' : 'Git storage is not connected (My settings → Servers and PATs): the setup order is used; a saved slide arrangement is not read.'
   const readSaved = (at: string, onDeck = false) => readSavedArrangement(readsArrangement && git?.readMeetingArrangement ? git.readMeetingArrangement : null, at, onDeck ? unreadWhy : '')
   // PIR-112, PIR-118, PIR-172: the team template from Storage when there is one (else the built-in layout / look).
   async function readTemplate(target: MeetingGit | undefined, format: 'html' | 'pptx') {

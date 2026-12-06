@@ -58,7 +58,7 @@ test('Admin and My settings: the pages, and older links opening where they moved
   assert.deepEqual(resolveSettings('look', 'tables'), { tab: 'pages', section: 'tables' })
   assert.deepEqual(resolveSettings('history'), { tab: 'storage', section: 'history' })
   assert.deepEqual(resolveSettings('access'), { tab: 'resources', section: 'rights' })
-  assert.deepEqual(resolveSettings('storage', 'git'), { tab: 'storage', section: 'git' })
+  assert.deepEqual(resolveSettings('storage', 'git'), { tab: 'my', section: 'servers' }, 'SET-55: Git storage is in My settings → Servers and PATs')
   assert.equal(settingsLabel('my'), 'My settings')
   assert.equal(settingsLabel('tables'), 'Pages & reports')
   assert.equal(settingsLabel('look'), 'Look & feel')

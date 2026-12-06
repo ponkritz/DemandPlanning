@@ -5,14 +5,15 @@ import { setupHours, type FeatureSetups } from './featureSetup.ts'
 import { adhocAfterLock } from './planningLock.ts'
 import { featureOf } from './myWork.ts'
 import { isTimeWritingStory, timeWritingMonth } from './azureInsights.ts'
-import { tracksStoryHours, type StoryHoursFile } from './storyHours.ts'
+import { epicAbove, storyHoursOn, type StoryHoursFile } from './storyHours.ts'
 
-// BKL-56: the User Story that holds the month Task of a row — on a Feature that tracks hours per User Story (story-hours.json),
+// BKL-56, BKL-62: the User Story that holds the month Task of a row — on a Feature that tracks hours per User Story (story-hours.json),
 // a User Story row (not the Feature's Time Writing story) under that Feature; else none (the Feature rule of BKL-28).
 export function storyTargetOf(items: AzureWorkItem[], item: AzureWorkItem, storyHours?: StoryHoursFile | null): AzureWorkItem | undefined {
   if (item.workItemType !== 'User Story' || isTimeWritingStory(item)) return undefined
   const feature = featureOf(items, item)
-  return feature && tracksStoryHours(storyHours, feature.id) ? item : undefined
+  // BKL-62: on through its own entry or its Epic's; never on a closed Feature or Epic.
+  return feature && storyHoursOn(storyHours, feature, epicAbove(items, feature)) ? item : undefined
 }
 
 // "＋ Time Writing Task" on a Feature or User Story row (BKL-22): this month's Task for the person, under the Feature

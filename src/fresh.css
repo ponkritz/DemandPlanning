@@ -1469,6 +1469,21 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .metric-pair-part{min-width:0}
 .metric-pair-part+.metric-pair-part{border-left:1px solid var(--line);padding-left:12px}
 .metric-pair-part small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* UI-39 (KB-249): in a pop-up's field row the person picker fills its column and never runs into the next field. */
+.modal label .person-picker{display:block;min-width:0}.modal label .person-picker input{min-width:0;width:100%}
+
+/* TOUR-05…TOUR-07, UI-STANDARDS §4c: the guided tour — a layer that takes every click, the highlighted element (the rest
+   of the screen dimmed by its shadow), and the pop-up next to it (centred when the element is not shown). */
+.tour-layer{position:fixed;inset:0;z-index:1300;background:transparent}
+.tour-layer-dim{background:var(--overlay)}
+.tour-spot{position:fixed;z-index:1301;border-radius:12px;box-shadow:0 0 0 9999px var(--overlay);outline:2px solid var(--accent);outline-offset:2px;pointer-events:none}
+.tour-pop{position:fixed;z-index:1302;top:50%;left:50%;width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px var(--shadow-strong);padding:16px 18px}
+.tour-pop-centred{transform:translate(-50%,-50%)}
+.tour-pop h2{margin:2px 0 6px}
+.tour-pop p{margin:0 0 12px}
+.tour-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.tour-step-buttons{display:flex;gap:8px}
+@media(prefers-reduced-motion:no-preference){.tour-spot{transition:top .2s,left .2s,width .2s,height .2s}}
 
 /* Keep the Team Capacity reset aligned with its adjacent filter fields. */
 .team-capacity-striped [aria-label="Team capacity filters"] > button.ghost { min-height: 38px; }

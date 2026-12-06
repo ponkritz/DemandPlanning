@@ -372,7 +372,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-NAV-36 Background jobs** — Req NAV-36 — L1 `background-jobs.test.mjs` ("background jobs: run, report progress and the result; the same job is not started twice"; "… a failed result or a thrown error marks the job; Clear finished keeps the running ones"); browser check (QMS-0025 with a saved PAT): New Feature → Save closes the form at once and the top bar shows “⟳ 1 running” with its progress, then “✓ Jobs done” with “#id … Hierarchy complete”; the menu and other pages stay usable meanwhile; Bulk actions → Create month tasks and Move run the same way and their buttons wait while the job runs; Monthly Time Writing → Save leaves a failed Task staged; reloading while a job runs asks first.
 
-**TC-NAV-34 Settings editors as pop-ups** — Req NAV-34 — browser check: Data & history shows the Git storage summary; "Connect Git storage…" opens a pop-up, a click beside them keeps them open, Cancel closes them; Settings → Azure DevOps: Edit on the Time Writing row and "＋ Add server" open pop-ups; Settings → Capacity & periods: "Edit…" on a row of the Capacity summary (e.g. "Edit Standard deductions…"; one per setting since SET-47, formerly the one "Edit capacity settings…") opens that setting's editor in a pop-up; "＋ Map an Epic or Feature…" maps #424242 and closes, the mapping's Edit opens "Change the mapping of #424242"; Settings → Feature setup: Go to Epic #13946 → the summary and "View setup…" (no Git) open "Shared Feature setup · Epic #13946", Close closes it; every pop-up form is one column (title, input, explanation per field) with Cancel then the main action at the bottom right; at 390 × 844 the connection pop-up fits without horizontal scrolling; no page errors. **UAT**
+**TC-NAV-34 Settings editors as pop-ups** — Req NAV-34 — browser check: My settings → Servers and PATs shows the Git storage summary; "Connect Git storage…" opens a pop-up, a click beside them keeps them open, Cancel closes them; Settings → Azure DevOps: Edit on the Time Writing row and "＋ Add server" open pop-ups; Settings → Capacity & periods: "Edit…" on a row of the Capacity summary (e.g. "Edit Standard deductions…"; one per setting since SET-47, formerly the one "Edit capacity settings…") opens that setting's editor in a pop-up; "＋ Map an Epic or Feature…" maps #424242 and closes, the mapping's Edit opens "Change the mapping of #424242"; Settings → Feature setup: Go to Epic #13946 → the summary and "View setup…" (no Git) open "Shared Feature setup · Epic #13946", Close closes it; every pop-up form is one column (title, input, explanation per field) with Cancel then the main action at the bottom right; at 390 × 844 the connection pop-up fits without horizontal scrolling; no page errors. **UAT**
 
 **TC-CON-28 Work email required for Time Writing** — Req CON-60, CON-02 — browser check: a saved Time Writing connection without an email shows "Work email missing: Edit to add it" in the Stream mapping; Edit → Save without the email is blocked ("Please fill out this field"); with me@company.com it saves, the pop-up closes, the connection stores the email and the hint disappears; in the form at 1300px the PAT and email titles are one line and the inputs of each row line up. **UAT**
 
@@ -898,6 +898,8 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-BKL-45 The month Task under the User Story** — Req BKL-56, BKL-28 — L1 `story-hours.test.mjs` ("BKL-56: on a Feature switched on, a User Story row holds its own month Tasks; the Time Writing story and other Features keep the Feature rule (TC-BKL-45)"): the story row is the holder; the Feature row, the Time Writing story and a Feature not switched on are not; the warning lists only the story's Tasks; "December 2026 \| Design review" made under the story once and reused, no Time Writing story created. Browser check: switch a Feature on, ＋ Time Writing Task on one of its User Stories — the pop-up names the story and the Task appears under it.
 
 **TC-BKL-46 Hours per User Story in Admin** — Req BKL-57, BKL-55 — L1 `story-hours.test.mjs` ("BKL-57: the Admin table and who may change it (TC-BKL-46)"), `admin-pages.test.mjs` (the section in Feature setup for everyone): switched-on first, removed Features and stories left out, a switched-on Feature not fetched listed; the reasons without the right, without Git, with a read-only token and with the sample. Browser check: as Scrum Master, Switch on → Save to Git, the row shows On and Background jobs the result; as Team Member the buttons are disabled with the reason.
+
+**TC-BKL-51 Hours per User Story for a whole Epic; closed ones never** — Req BKL-62, BKL-56, BKL-57 — L1 `story-hours.test.mjs` ("BKL-62: an Epic switched on covers its open Features, a Feature’s own entry wins, closed Features and Epics never track; the file keeps Epics apart (TC-BKL-51)": a story of a Feature under an Epic switched on holds its month Task; a Feature switched off on its own, a closed Feature and a Feature of a done Epic do not; Admin lists open Epics and open Features only, "On (Epic)"; Epics written apart and sorted, a file without Epics as before; merged by Epic and Feature) ; E2E `hours-per-story.e2e.mjs` ("TC-BKL-51: the Scrum Master switches an Epic on — its open Features follow, one switched off on its own stays off; closed Epics and Features are not offered": the closed Epic and the closed Feature not listed; Switch on for Epic #100 saves `epics` to Git and both open Features read "On (Epic)"; Feature #202 switched off stays off under the Epic).
 **TC-BKL-47 Hours in the Close pop-up** — Req BKL-58, BKL-39 — L1 `close-list.test.mjs` ("BKL-58: the hours typed in the pop-up are saved before the Task closes; a Task whose hours fail stays open with its parents (TC-BKL-47)"): the changed hours of a month Task are written before its close, only the values that differ; a Task whose hours fail is left open with its story and Feature, and the failure names it; E2E `shell.e2e.mjs` ("TC-BKL-47, TC-BKL-48: Close shows the hours of each Time Writing Task being closed and a confirmation that stands out until ticked"): Close on a Feature of My Tasks [Board] shows one Original Estimate and Completed Work pair per ticked month Task (yours; another person's is not ticked). Browser check: a locked month's field is read only with the reason; a letter or a negative number shows the error and disables Close.
 
 **TC-BKL-48 The hours confirmation stands out** — Req BKL-59 — E2E `shell.e2e.mjs` ("TC-BKL-47, TC-BKL-48: Close shows the hours of each Time Writing Task being closed and a confirmation that stands out until ticked"): the confirmation is a highlighted group "Confirm your Time Writing hours", not ticked; "Tick “I have updated my Time Writing hours” to close." is next to Close; ticking it turns the box calm and the reason goes. Browser check: light and dark theme, the box is readable and stands out.
@@ -1431,11 +1433,11 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-GIT-28 Load latest Release Details runs as a background job** — Req GIT-33, GIT-35, GIT-36 — **UAT** — `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: Load latest Release Details runs as a background job reading the Stream mapping only — the pop-up closes at once and stays closed while it runs; Load everything stays on the Git storage tab, one load at a time (TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; browser check: in the forced pop-up press Load latest Release Details — the pop-up closes at once, the top bar shows "1 running" and Background jobs lists "Load latest Release Details · Running" with the part being loaded; the app can be used; the job ends Done with what was loaded and the pop-up does not come back.
 
-**TC-GIT-29 One load at a time; Load everything on the Git storage tab** — Req GIT-33, GIT-34, GIT-37, GIT-38 — `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": the Admin button disabled "Loading in the background…" while the job runs; afterwards it starts the same job, the panel shows its result) ; browser check: while a load job runs Admin → Data & history → Git storage shows Load everything from Git disabled with the line pointing to Background jobs; afterwards Load everything from Git adds a second job and the panel shows Loaded: ….
+**TC-GIT-29 One load at a time; Load everything on the Git storage tab** — Req GIT-33, GIT-34, GIT-37, GIT-38 — `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": the Admin button disabled "Loading in the background…" while the job runs; afterwards it starts the same job, the panel shows its result) ; browser check: while a load job runs My settings → Servers and PATs (Git storage) shows Load everything from Git disabled with the line pointing to Background jobs; afterwards Load everything from Git adds a second job and the panel shows Loaded: ….
 
 **TC-GIT-30 A failed background load brings the pop-up back** — Req GIT-35, GIT-31, GIT-32 — `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-26: …": the job needs a look and the pop-up comes back with what failed, the Git storage setup and Retry; Retry starts a new job) ; browser check: with GitHub refusing the token, Load everything from Git closes the pop-up, the job ends Needs a look naming Connection setup, and the pop-up comes back in its failed state; Retry closes it again and starts a new job.
 
-**TC-GIT-31 The forced load reads the Stream mapping only; Load everything reads everything** — Req GIT-36, GIT-37, GIT-38 — L1 `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": the mocked GitHub's request log during Load latest Release Details holds only azure-views.json, its markers, custom-streams.json and other-views/ files; Load everything from Git on the Git storage tab reads the planning data (setup/ or planning-data.json), access.json, azure-data/ and windchill-data/ too; no Load from Git tab) ; browser check: the pop-up's job lists "Loaded: custom streams; connection setup"; the Release Details pages fetch as before; Admin → Data & history → Git storage has the Load everything from Git panel and there is no Load from Git section.
+**TC-GIT-31 The forced load reads the Stream mapping only; Load everything reads everything** — Req GIT-36, GIT-37, GIT-38 — L1 `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": the mocked GitHub's request log during Load latest Release Details holds only azure-views.json, its markers, custom-streams.json and other-views/ files; Load everything from Git on the Git storage tab reads the planning data (setup/ or planning-data.json), access.json, azure-data/ and windchill-data/ too; no Load from Git tab) ; browser check: the pop-up's job lists "Loaded: custom streams; connection setup"; the Release Details pages fetch as before; My settings → Servers and PATs (Git storage) has the Load everything from Git panel and there is no Load from Git section.
 
 **TC-GIT-02 Connect, create, save, load** — Req GIT-02…04, GIT-06, GIT-08, GIT-12 — **UAT**
 - Pre: TD-03.
@@ -1719,6 +1721,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 6: only the Holidays (h) tile has a ⚙; "Settings for Team Capacity" lists Holidays and common activities only (not Hour classification, not Standard deductions).
 
 **TC-SET-40 The settings icons in orange** — Req SET-54 — L1 `targeted-settings.test.mjs` ("SET-54: every ⚙ that opens settings shares one class, drawn with the settings-icon tokens only", "SET-54: the orange of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme; a disabled one stays muted") ; inspection and browser check below.
+
+**TC-SET-41 Git storage in My settings → Servers and PATs** — Req SET-55, SET-28 — L1 `admin-pages.test.mjs` ("SET-55: Git storage is in My settings → Servers and PATs — every old place, the Get started step and Search settings open it there (TC-SET-41)": Data & history → Git storage and the former Load from Git open My settings → Servers and PATs; Data & history has no Git storage section; the Get started step opens it there; Search settings finds Servers and PATs for "git storage token repository"), L1 `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)": Data & history without Git storage) ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": Data & history has no Git storage tab; Load everything from Git is run from My settings → Servers and PATs), E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …"); browser check: My settings → Servers and PATs shows the Azure DevOps servers and PATs, then Git storage (repository, Git token) and Load everything from Git.
 - Pre: synthetic sample, a Tool Owner; a page with an item ⚙ and a page ⚙ (Time Writing), My PI Review with the ⚙ PI Review Setup; the theme button of the top bar.
 - Steps:
   1. Inspection: read the rules of `.settings-gear` in `src/fresh.css` and the class of the three ⚙ buttons (`PageSettings.tsx`, `PiFormSetupPanel.tsx`).
@@ -1866,7 +1870,9 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-DOC-05 Version history** — Req DOC-15, DOC-01 — L1 `version-history.test.mjs` ("DOC-15: the release notes as rows — date, version, kind, title, text and PR per change, in the file’s order (TC-DOC-05)", "DOC-15: one row per release — its date, kinds, changes and PR, newest first (TC-DOC-05)", "DOC-15: change titles and inline markdown (TC-DOC-05)", "DOC-15: every version of this build’s release notes is in the Version history, the newest first (TC-DOC-05)"); E2E `documents-and-data.e2e.mjs` ("TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search", "TC-DOC-01: the Documentation page has one tab per document in docs/, each rendered without raw Markdown"): the tab right before Release notes; columns Date, Version, Kind, Changes, PR; the first row is the version of package.json; search for a PR present in this build’s release notes and verify the corresponding release date, version, kinds and changes; filter by a matching kind and then a nonmatching kind and verify the results; Reset filters brings all back; the Release notes stay a document.
 
-**TC-DOC-06 Private Tool Validation Package downloads** — Req DOC-16 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
+**TC-DOC-06 Quick start** — Req DOC-16, DOC-01 — L1 `user-guide.test.mjs` ("DOC-16: the Quick start has its three sections, shows only pictures and the clip of the user guide's folders, and every link lands on a heading of the user guide"; "DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip"); inspection: `pnpm build:web && node scripts/user-guide-shots.mjs --videos --only clip-first-steps` remakes the clip from the synthetic sample; browser check: Documentation → Quick start shows the pictures and plays the clip.
+
+**TC-DOC-07 Private Tool Validation Package downloads** — Req DOC-17 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
 - Steps:
   1. Open the profile menu and choose **User guide**.
   2. Scroll through the guide; open a section from "On this page".
@@ -1877,6 +1883,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Every screenshot shows (no broken image); every picture shows only made-up names (example.com emails, the synthetic sample).
   - The clip plays from the build without sound; the steps next to it describe the same task in full.
   - No section is a placeholder: My dashboard editing, Save view for everyone and the chart editor's tabs are described with their steps and screenshots.
+  - The **Quick start** names each button it asks you to click and where it is (the top bar from left to right; ＋ Add a new activity, Planned (h) / Actual (h) and Save n activities on Time Writing; the type filter, Edit and Close <type> on My Tasks [Board]; ＋ Add block… and Customize on My dashboard), each with a close-up that outlines those buttons (`qs-top-bar`, `qs-time-writing`, `qs-my-tasks`, `qs-my-dashboard`); its clip outlines each button in turn.
 
 ### 6.19 User interface
 
@@ -1977,6 +1984,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-UI-33 Group by on the filters' line and a built-in grouping** — Req UI-37, CAP-80, CAP-66 — L1 `table-views.test.mjs` ("UI-37: a table’s built-in grouping applies until a view chooses one; a deliberate No grouping is kept (TC-UI-33)"): the built-in grouping with nothing saved and with views that have no grouping, none for a table without one, the view for everyone's grouping and its No grouping win, the own No grouping wins over both and survives the round trip through the browser; E2E `team-capacity.e2e.mjs` ("TC-CAP-50: …": at 1280 and 1920 px Group by after Reset filters with the vertical middle of a filter field; "TC-CAP-51: …": Role / Region by default, the chosen No grouping kept after a reload; "TC-CAP-37: Team Capacity stripes …": the stripes of the plain list after No grouping); the On-Demand Group by row unchanged (`table-group-filter.e2e.mjs`, TC-UI-20); browser check: Team Capacity at 1280, 1536 and 1920 px and on a phone — one line of filters and Group by where it fits, wrapping otherwise; the member's Time Writing table keeps Group by on its own row (no filter bar); a screen reader names the groups "Team capacity filters" and "Group the table"; Reset layout brings Role / Region back.
 
 **TC-UI-34 A filter list over a short or empty table is not cut off** — Req UI-38, CAP-84 — E2E `team-capacity.e2e.mjs` ("TC-UI-34: a filter list opened over a short or empty table is shown whole, not cut off by the panel"): on Team Capacity at 1440 px, filtered to no rows (Status: Actual: Overloaded and Plan: Planning not updated, "No people match the selected filters."), the Status list opens past the bottom of the short panel, the panel's overflow is visible while it is open, every option (the last included) is on top at its centre and can be ticked; after Escape the panel scrolls its overflow again (auto); no console error. Without the rule the test fails (the panel's overflow stays auto and the list is cut off).
+
+**TC-UI-35 Assigned to stays in its column on the Edit form** — Req UI-39, BKL-20 — E2E `backlog.e2e.mjs` ("TC-UI-35: the Edit form of a User Story keeps every field in its own column — Assigned to does not run into State": a User Story read from a fake dev.azure.com into the Edit form at 1440 px; no input, drop-down or person picker of the first row of fields ends past its column — before the fix Assigned to ran 63 px into State; KB-249); browser check: open Edit on a User Story — Assigned to, State, Sprint, Story Points and Priority each in their own box.
 
 **TC-INS-03 Accessibility markup** — Req UI-03, UI-04
 - Inspect the components.
@@ -3340,13 +3349,112 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PUB-03 Figures shown, or by team member with names** — Req PUB-08, PUB-10 — L1 `publish-report.test.mjs` ("PUB-08, PUB-10: Totals only without hiding small groups; By team member with names — every row, the names warning and the names of the filter (TC-PUB-03)": unticked, small figures keep their values and the header says so; with names every table and row, the names warning and the names of the filter; a page without people's figures has no choice and no warning).
 
-**TC-PUB-04 Filters and choices read strictly; no schedule** — Req PUB-09, PUB-13, PUB-14, OND-78 — L1 `publish-report.test.mjs` ("PUB-09, PUB-13: the page filters and the choices are read strictly; report pages have no schedule (TC-PUB-04)": junk filters and empty values dropped; the team member filter as a count under Totals only; only true turns names on and only false turns hiding off; the no-schedule text) ; browser check: with the synthetic sample loaded, Team overview's pop-up says "Sample data is shown: load your Azure DevOps data to publish Team overview." and Publish now is disabled; BRITE without data says "Nothing to publish on BRITE: it shows no table or tile."; the Schedules list never shows a report page.
+**TC-PUB-04 Filters and choices read strictly; nothing to publish** — Req PUB-09, PUB-13, PUB-14 — L1 `publish-report.test.mjs` ("PUB-09: the page filters and the choices are read strictly (TC-PUB-04)": junk filters and empty values dropped; the team member filter as a count under Totals only; only true turns names on and only false turns hiding off) ; browser check: with the synthetic sample loaded, Team overview's pop-up says "Sample data is shown: load your Azure DevOps data to publish Team overview." and Publish now is disabled; BRITE without data says "Nothing to publish on BRITE: it shows no table or tile."; the On-Demand Schedules list never shows a report page, also after a report page's schedule is saved (TC-PUB-11).
 
 **TC-PUB-05 The page file read back strictly and safe in the viewer** — Req PUB-11, OND-90, OND-94, OND-98 — L1 `publish-report.test.mjs` ("PUB-11: the published page file is read back strictly and its JSON cannot close the viewer script (TC-PUB-05)": the kind page round trip; another kind or a broken page refused; tiles, columns, cells and totals cut to their shape; a table name or cell with markup cannot end the viewer's script or be written as markup).
 
-**TC-PUB-06 Publish Team overview, end to end** — Req PUB-01, PUB-02, PUB-03, PUB-04, PUB-05, PUB-06, PUB-08, PUB-11, PUB-12, PUB-13, PUB-15, OND-73 — **UAT** — E2E `publish-report-page.e2e.mjs` ("TC-PUB-06: Team overview is published as totals without names — the tables of team members left out, a stream of 1 person “fewer than 3 people” — and with names on request; the file works offline; a People Manager may not publish": against a fake dev.azure.com with synthetic month Tasks — DP stream booked by 3 people, CP stream by 1 — Team overview's Capacity and workload tab published with the safe choices: the pop-up lists the tables of team members left out and the no-schedule text, the file holds the five group tables and no synthetic name, CP's row reads "fewer than 3 people"; opened from file:// with every request refused it draws the tiles and tables; By team member, with names, overwrites the same file with the names and the warning banner; a People Manager's button is disabled with the reason; also run at a 4x slower CPU) ; browser check: Team Capacity, the KPI tracker, a stream's Release page, Snapshots and Backlog Health each offer the button and publish their own file.
+**TC-PUB-06 Publish Team overview, end to end** — Req PUB-01, PUB-02, PUB-03, PUB-04, PUB-05, PUB-06, PUB-08, PUB-11, PUB-12, PUB-13, PUB-15, OND-73 — **UAT** — E2E `publish-report-page.e2e.mjs` ("TC-PUB-06: Team overview is published as totals without names — the tables of team members left out, a stream of 1 person “fewer than 3 people” — and with names on request; the file works offline; a People Manager may not publish; TC-PUB-08: all its tabs in one file, the tabs ticked in the pop-up": against a fake dev.azure.com with synthetic month Tasks — DP stream booked by 3 people, CP stream by 1 — Team overview's Capacity and workload tab published with the safe choices: the pop-up lists the tables of team members left out, the file holds the five group tables and no synthetic name, CP's row reads "fewer than 3 people"; opened from file:// with every request refused it draws the tiles and tables; By team member, with names, overwrites the same file with the names and the warning banner; a People Manager's button is disabled with the reason; also run at a 4x slower CPU) ; browser check: Team Capacity, the KPI tracker, a stream's Release page, Snapshots and Backlog Health each offer the button and publish their own file.
 
 **TC-PUB-07 A report page's file target id** — Req PUB-11, OND-73 — L1 `publish-report.test.mjs` ("PUB-11, OND-73: a report page’s file target id is one the browser’s file picker and the desktop app accept, one per page and stream, never an On-Demand page’s (TC-PUB-07)": every report page and stream — e.g. "S&S IT", a long or accented name — gets an id the browser's file picker and the desktop app accept, one per page and stream, starting `report--` so never an On-Demand page's; KB-248) ; E2E `publish-report-page.e2e.mjs` (TC-PUB-06: the picker stub refuses an id the browser refuses, as Chromium does).
+
+**TC-PUB-08 All of Team overview in one file** — Req PUB-16, PUB-04, PUB-15, PUB-12 — L1 `publish-report.test.mjs` ("PUB-16: the tables and tiles of each ticked tab follow the page’s own, in tab order, named “Tab — Table” (TC-PUB-08)": the page’s tiles and tables first, then each part’s in the order given, a part’s tile and table names prefixed with its tab, nothing else changed) ; E2E `publish-report-page.e2e.mjs` ("TC-PUB-06: … a People Manager may not publish; TC-PUB-08: all its tabs in one file, the tabs ticked in the pop-up": every tab listed under Tabs and ticked; the file holds the 9 tables of Capacity and workload, Streams, Plan quality and Old Calculation named “Tab — Table” in tab order and the filter "Tabs: Overview, …, Definitions"; the left-out notes name their tab (e.g. "Utilization — Utilization December 2026 is left out: …"); every tab unticked disables Publish now with "Tick at least one tab of Team overview to publish."; only Capacity and workload ticked writes only its tables and "Tabs: Capacity and workload"); browser check: on Team overview open Streams, choose a filter, Publish interactive HTML… — the file shows every ticked tab's tables with the filter, and the tab you had open as you see it.
+
+**TC-PUB-09 The publish pop-up holds the essentials only** — Req PUB-17, PUB-12, PUB-08, PUB-18 — E2E `publish-report-page.e2e.mjs` ("TC-PUB-06: … all its tabs in one file, the tabs ticked in the pop-up": the warning reads "9 tables (13 rows) and 6 tiles."; one "Filters: Period: …" line; one "Not in the file: charts, …" line naming the tables left out with their tab; no explanation of the viewer, of how a schedule is kept or of other names; "Team overview.html — chosen on Publish now."; with names "Each team member’s figures, with names, will be in the file."); E2E `publish-report-schedule.e2e.mjs` ("TC-PUB-13: …": the Schedule group shows only Off / Daily / Weekly, At, Save schedule and the line "Runs when you open Team overview here after that time, with the filters on screen then."); browser check: open Publish interactive HTML… on Team Capacity and Team overview — only the counts, filters, what is not in the file, People's figures, the file, the Schedule group and the buttons are shown.
+
+**TC-PUB-10 A report page's schedule saved and read back strictly** — Req PUB-18, OND-78 — L1 `publish-report.test.mjs` ("PUB-18: a report page's schedule keeps the tabs and People's figures, read back strictly (TC-PUB-10)")
+- Pre: the schedule store (`demand-planning-publish-schedule-v1`) holds a report page's entry (`report--…` id) beside an On-Demand page's.
+- Steps: read back an entry Weekly on Monday at 07:30 with Tabs ["streams", "quality"] (the tab keys of Team overview) and People's figures { names: false, hideSmall: true }; then entries with a malformed tab (e.g. "Plan quality", a label not a key), a tab that is not text, `tabs` not a list, `people` { names: "yes", hideSmall: 0 }, `people` missing; then Off.
+- Expected: the first entry comes back with mode weekly, day 1, time "07:30", its tabs and choices, and the text "Weekly on Monday at 07:30"; the malformed or non-text tab is dropped and the others kept (a well-formed key no longer on the page is passed over when the schedule runs, PUB-19); `tabs` not a list reads as no tabs saved; any `people` other than true / false reads as the safe choices { names: false, hideSmall: true }; the On-Demand page's entry is unchanged; Off removes the report page's entry; no entry holds a filter, a token or a path.
+
+**TC-PUB-11 Only the open page runs its schedule, once** — Req PUB-13, PUB-19, OND-78, OND-79 — L1 `publish-report.test.mjs` ("PUB-13, PUB-19: the On-Demand scheduler never runs a report page's schedule; a missed schedule is due once (TC-PUB-11)")
+- Pre: a fake clock; a report page's schedule Daily at 07:00 saved on 1 Dec 2026 at 06:00, and an On-Demand page's schedule.
+- Steps: ask `isReportSchedule` for a `report--` id and an On-Demand page id; let the On-Demand scheduler pick its due schedules at 2 Dec 08:00; ask whether the report page's schedule is due at 1 Dec 06:59, at 8 Dec 09:00 (a week of missed runs), and again after a run recorded at 8 Dec 09:00.
+- Expected: `isReportSchedule` is true only for the `report--` id; the On-Demand scheduler picks the On-Demand page only and writes no run, failure or last-run entry for the report page; the report page's schedule is not due before 07:00 on 1 Dec, due at 8 Dec 09:00 (one run however many days were missed) and not due again until 07:00 on 9 Dec.
+
+**TC-PUB-12 A scheduled file says scheduled publish** — Req PUB-20, PUB-11 — L1 `publish-report.test.mjs` ("PUB-20: a scheduled report-page file says scheduled publish (TC-PUB-12)")
+- Pre: a collected report page with one table and one tile, the filters on screen "Period: December 2026", People's figures Totals only.
+- Steps: cut the page with `scheduled` true and build the file; cut it again without `scheduled`.
+- Expected: the scheduled file's header reads "Published by {name} on {date}, {time} {zone} (scheduled publish)" and "Data published: Period: December 2026"; its `meta.scheduled` is true; the file published now has no "(scheduled publish)" and no `scheduled` in its meta; the tables, tiles and People's figures are the same in both.
+
+**TC-PUB-13 Schedule Team overview, published the next time it is opened** — Req PUB-18, PUB-19, PUB-20, PUB-12, PUB-17, OND-78 — **UAT** — E2E `publish-report-schedule.e2e.mjs` ("TC-PUB-13: Schedule Team overview, published the next time it is opened"; also run at a 4x slower CPU) ; browser check as below in Chrome or Edge and in the desktop app.
+- Pre: a Product Owner whose role also sees Team insights, against a fake dev.azure.com with synthetic month Tasks (as TC-PUB-06) and a mocked GitHub holding the roles file, the page's clock installed; Team overview not yet published on this computer.
+- Steps: (1) open Team overview → Publish interactive HTML…; (2) look at the Schedule group before a file is chosen; (3) Publish now (the picker stub returns "Team overview.html"), open the pop-up again, untick the Utilization tab, choose Daily at a time 5 minutes ahead, choose By team member, with names and Save schedule, then Totals only and Save schedule again; Cancel and set the Stream filter to DP; (4) leave Team overview for Home and move the clock 10 minutes on; (5) open Team overview; (6) wait for Background jobs, then move the clock one more minute; (7) open the pop-up again; (8) take away the Product Owner's right "Publish report pages as interactive HTML" in the roles file in Git (loaded quietly by the open-app check while on Home), move the clock to the next day after the time and open Team overview; then Remove schedule in the warning and move the clock another day.
+- Expected: (2) Off is chosen and the group is disabled with "Choose the file first: Publish now asks where to save it."; the group holds only Off / Daily / Weekly, Save schedule and the line "Runs when you open Team overview here after that time, with the filters on screen then."; (3) "Saved: Daily at HH:MM, by team member, with names.", then "Saved: Daily at HH:MM."; (4) nothing is written while Team overview is not open and Background jobs has no "Scheduled publish" entry; (5)–(6) the page publishes as soon as it is drawn: Background jobs shows one "Scheduled publish · Team overview" entry with "Published Team overview (…) to Team overview.html", and the file holds "Published by {name} on … (scheduled publish)", "Data published: … Stream: DP stream …" (the filter on screen then), "Tabs: …" without Utilization and no Utilization table, with Totals only and no synthetic name; a further minute writes no second run; (7) "Last run {date, time}: Published Team overview (…) to Team overview.html (… KB)." (one full stop) with Daily chosen; (8) the page shows under its toolbar "The scheduled publish of Team overview at {time} failed: Your role does not allow “Publish report pages as interactive HTML” … Remove schedule", the button is disabled (so the pop-up's last run cannot be opened), Background jobs shows the failed "Scheduled publish · Team overview" entry, and the file is unchanged; Remove schedule takes the warning away, the schedule is gone from this computer and no further run happens.
+
+### 6.37 Guided tour
+
+**TC-TOUR-01 The tour starts by itself on a first open, before Get started** — Req TOUR-01, TOUR-02, TOUR-08, TOUR-09 — **UAT** — L1 `guided-tour.test.mjs` ("TOUR-01, TOUR-08: the tour starts by itself only when the flag is not “seen”, Get started was not dismissed and no required setup step is done (TC-TOUR-01, TC-TOUR-05)") ; E2E `guided-tour.e2e.mjs` ("TC-TOUR-01: a first open starts the tour before Get started; Get started opens when the tour ends; a reload does not start the tour again") ; browser check in a new browser profile and in the desktop app on a new install.
+- Pre: A new browser profile (no local storage for the app), no data, no Git storage connected.
+- Steps:
+  1. Open the app and wait until it has loaded.
+  2. Press Skip tour.
+  3. Close Get started and reload the page.
+  4. Open the app in a second tab.
+- Expected:
+  - Step 1: a pop-up named "Guided tour, step 1 of 15: Home" shows "Step 1 of 15" and the title "Home"; the Get started pop-up is not shown; local storage holds `demand-planning-tour-v1` = `seen`.
+  - Step 2: the tour pop-up is gone, the start page (Home) is shown and the Get started pop-up opens by itself with "Connect the shared Git storage" as the next step.
+  - Step 3: the tour does not start; Get started behaves as TC-NAV-33.
+  - Step 4: the tour does not start in the second tab.
+
+**TC-TOUR-02 Take the tour replays it and returns where you were** — Req TOUR-03, TOUR-06, TOUR-09, TOUR-02 — **UAT** — E2E `guided-tour.e2e.mjs` ("TC-TOUR-02: Take the tour in the profile menu replays the tour from step 1; Finish returns to the page shown before and the focus to the profile button") ; browser check as a Team Member and as a Tool Owner, and in View as.
+- Pre: The tour seen (`demand-planning-tour-v1` = `seen`), Get started closed, TD-01 loaded; Data Insights → Team overview open.
+- Steps:
+  1. Open the profile menu (your initial, top right) and choose Take the tour.
+  2. Press Next until the last step, then Finish.
+  3. Repeat step 1 and press Escape on step 3.
+- Expected:
+  - Step 1: the profile menu closes and the pop-up "Guided tour, step 1 of 15: Home" opens on Home.
+  - Step 2: the last step reads "Step 15 of 15", title "My dashboard", with Finish instead of Next; after Finish the tour is gone, Team overview is shown again (not My dashboard) and the keyboard focus is on the profile button.
+  - Step 3: the tour ends at once with no question; Team overview is shown and the focus is on the profile button.
+  - My page usage counts no visit to Time Writing, My Tasks [Board] or My dashboard from the tour.
+
+**TC-TOUR-03 The steps, the pop-up and the keyboard** — Req TOUR-04, TOUR-05, TOUR-06, TOUR-07 — L1 `guided-tour.test.mjs` ("TOUR-04, TOUR-10: fifteen steps in the Quick start’s order, each pointing at the exact button or field it names, with a title, a text and an element; only the menu step opens ☰ (TC-TOUR-03, TC-TOUR-06)") ; E2E `guided-tour.e2e.mjs` ("TC-TOUR-03: the steps with Back, Next and Finish; Tab and Shift+Tab stay in the pop-up; Escape ends the tour; a step without its element is centred") ; browser check in light and dark and with the system set to reduce motion.
+- Pre: TD-01 loaded, Get started closed; start the tour with Take the tour.
+- Steps:
+  1. On step 1 read the pop-up; press Tab and Shift+Tab several times.
+  2. Click on the page beside the pop-up.
+  3. Press Next through the steps, Back once on step 5, then Next again.
+  4. On step 5 (Background jobs) with no background job run yet, look at the pop-up.
+  5. On the last step press Finish; start again and press Escape.
+- Expected:
+  - Step 1: the pop-up has `role="dialog"`, `aria-modal="true"`, the name "Guided tour, step 1 of 15: Home" and the step's text as its description; Next has the focus; there is no Back; Tab and Shift+Tab only move between Skip tour and Next.
+  - Step 2: nothing happens on the page behind (no page opens, nothing changes).
+  - Step 3: the titles follow TOUR-04 in order; each step with its element shown draws the outline (`.tour-spot`) round it with the pop-up next to it and inside the window; Back from step 5 shows "Step 4 of 15" and "Setup · n/4" again; steps 7–11 open Time Writing, steps 12–14 My Tasks [Board], step 15 My dashboard.
+  - Step 4: the pop-up is centred (`.tour-pop-centred`) with no outline and still reads "Step 5 of 15"; its text names "⟳ n running".
+  - Step 5: Finish and Escape each end the tour at once, without a question.
+
+**TC-TOUR-04 The tour with no data, the sample and at phone width** — Req TOUR-07, TOUR-04, TOUR-05, TOUR-09 — **UAT** — E2E `guided-tour.e2e.mjs` ("TC-TOUR-04: the tour works with no data and with the sample; at phone width the menu step opens ☰ and closes it when left, and no step scrolls sideways") ; browser check at 390 × 844 and 1440 px, with real data, as a Team Member without Home in the classic view.
+- Pre: Get started closed; run the steps once with no data, once with the synthetic sample loaded and once with real data.
+- Steps:
+  1. Take the tour and go through every step with Next.
+  2. At 390 × 844, take the tour and go to step 2 (The menu), then press Next; then press Skip tour.
+  3. As a person who may not open a step's page (e.g. a role without My dashboard), take the tour to that step.
+- Expected:
+  - Step 1: every step shows "Step n of 15" with its title and text; with no data and with the sample, a step whose element is not on the page shows its text centred with no outline; no error message is shown.
+  - Step 2: on step 2 the menu behind ☰ is open and outlined; on step 3 it is closed again; the pop-up fits the screen width with no horizontal scroll bar on any step; after Skip tour the start page is shown with the menu closed.
+  - Step 3: the step's page is not opened; its text is centred on the page shown and the count still reads "Step 15 of 15".
+
+**TC-TOUR-05 The tour writes nothing but its flag** — Req TOUR-08, TOUR-01 — L1 `guided-tour.test.mjs` ("TOUR-01, TOUR-08: the tour starts by itself only when the flag is not “seen”, Get started was not dismissed and no required setup step is done (TC-TOUR-01, TC-TOUR-05)"; "TOUR-08: the flag `demand-planning-tour-v1` is read strictly — only “seen” counts as seen; markTourSeen stores only that key and a storage that refuses it throws no error (TC-TOUR-05)") ; E2E `guided-tour.e2e.mjs` ("TC-TOUR-05: the tour sends no request to Azure DevOps or Git and changes no local value but its flag; it does not start by itself after Get started was dismissed or a setup step was done") ; browser check: DevTools → Application → Local storage before and after the tour.
+- Pre: TD-01 loaded with Git storage connected; DevTools Network and Application open.
+- Steps:
+  1. Note the local storage values; take the tour through to Finish.
+  2. Set `demand-planning-tour-v1` to `Seen`, `true` or `1` in a new browser profile and open the app.
+  3. In a new browser profile set `demand-planning-setup-guide-v1` = `dismissed` and open the app; in another new profile connect Git storage (a required step done), remove `demand-planning-tour-v1` and reload.
+- Expected:
+  - Step 1: no request goes to dev.azure.com, an on-premises server or GitHub during the tour; no sample is loaded; the theme, the start view, the menu's open headings, the last Settings tab and section, the Documentation tab and the stored app state are unchanged; only `demand-planning-tour-v1` = `seen` is new or kept.
+  - Step 2: any value other than `seen` counts as not seen: the tour starts by itself (when nothing else is set up).
+  - Step 3: the tour does not start by itself; Take the tour still starts it.
+
+**TC-TOUR-06 Each step points at the exact button** — Req TOUR-10, TOUR-04, TOUR-07 — **UAT** — L1 `guided-tour.test.mjs` ("TOUR-04, TOUR-10: fifteen steps in the Quick start’s order, each pointing at the exact button or field it names, with a title, a text and an element; only the menu step opens ☰ (TC-TOUR-03, TC-TOUR-06)"; "TOUR-10: findTourTarget returns the first shown element matching the target whose name or text starts with the label; hidden or unmatched elements give null (TC-TOUR-06)") ; E2E `guided-tour.e2e.mjs` ("TC-TOUR-06: with data, each step points at the exact button or field it names — ↻ Refresh, Setup, your initial, the month, ＋ Add a new activity, the hours table, Save, the type filter, Edit, Close <type>, ＋ Add block…") ; browser check: the outline round each button at 1440 × 900.
+- Pre: TD-01 loaded with your name set (the sample person), a role that may edit (e.g. Admin); Get started closed.
+- Steps:
+  1. Take the tour and press Next through every step.
+  2. Note the element outlined on each step and read its text.
+  3. Take the tour again with no data (a new browser profile).
+- Expected:
+  - Step 1: steps 3–6 outline **↻ Refresh**, **Setup · n/4**, the Background jobs indicator (or the text centred, no job yet) and your initial; steps 8–11 outline the **month** in the top bar, **＋ Add a new activity**, the activities table with **Planned (h)** and **Actual (h)**, and the save button; steps 12–14 outline the **All** type button, the first **Edit** and the first **Close Feature / User Story / Task**; step 15 outlines **＋ Add block…** — never the whole page or the whole top bar.
+  - Step 2: each text names the outlined button and says what clicking it does; nothing is clicked, no pop-up of the page opens and nothing is saved (Save still reads **Nothing to save** at the end).
+  - Step 3: a step whose button is not on the page (e.g. Edit and Close with no work items) shows its text centred with no outline; "Step n of 15" still counts every step.
 
 ## 7. Requirements coverage matrix
 
@@ -3566,12 +3674,13 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | BKL-53 | TC-BKL-42 |
 | BKL-54 | TC-BKL-43 |
 | BKL-55 | TC-BKL-44, TC-BKL-46 |
-| BKL-56 | TC-BKL-45, TC-BKL-49 |
-| BKL-57 | TC-BKL-46 |
+| BKL-56 | TC-BKL-45, TC-BKL-49, TC-BKL-51 |
+| BKL-57 | TC-BKL-46, TC-BKL-51 |
 | BKL-58 | TC-BKL-47 |
 | BKL-59 | TC-BKL-48 |
 | BKL-60 | TC-BKL-49 |
 | BKL-61 | TC-BKL-50 |
+| BKL-62 | TC-BKL-51 |
 | QV-01, QV-02 | TC-QV-01 |
 | QV-03, QV-05 | TC-QV-02 |
 | QV-04 | TC-FET-07 |
@@ -3762,6 +3871,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | DOC-12…14 | TC-DOC-04 |
 | DOC-15 | TC-DOC-05 |
 | DOC-16 | TC-DOC-06 |
+| DOC-17 | TC-DOC-07 |
 | UI-01, UI-02 | TC-UI-01 |
 | UI-03, UI-04 | TC-INS-03 |
 | UI-05 | TC-UI-02 |
@@ -3797,6 +3907,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UI-36 | TC-UI-32, TC-CAP-53 |
 | UI-37 | TC-UI-33, TC-CAP-50, TC-CAP-51 |
 | UI-38 | TC-UI-34 |
+| UI-39 | TC-UI-35 |
 | CI-01…04 | TC-INS-04, TC-CI-01 |
 | CI-05 | TC-UPD-01 |
 | CI-06 | TC-CI-02 |
@@ -4048,8 +4159,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | OND-75 | TC-OND-64 |
 | OND-76 | TC-OND-62, TC-OND-63, TC-OND-94 |
 | OND-77 | TC-OND-60, TC-OND-63 |
-| OND-78 | TC-OND-61, TC-OND-65, TC-OND-96, TC-PUB-04 |
-| OND-79 | TC-OND-61, TC-OND-65 |
+| OND-78 | TC-OND-61, TC-OND-65, TC-OND-96, TC-PUB-10, TC-PUB-11, TC-PUB-13 |
+| OND-79 | TC-OND-61, TC-OND-65, TC-PUB-11 |
 | OND-80 | TC-OND-63 |
 | OND-90 | TC-OND-94, TC-PUB-05 |
 | OND-91 | TC-OND-90, TC-OND-94 |
@@ -4521,6 +4632,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | SET-52 | TC-SET-31, TC-SET-38 |
 | SET-53 | TC-SET-31, TC-SET-39 |
 | SET-54 | TC-SET-40 |
+| SET-55 | TC-SET-41 |
 | LST-01 | TC-LST-01, TC-LST-03 |
 | LST-02 | TC-LST-01, TC-LST-08 |
 | LST-03 | TC-LST-01, TC-LST-09 |
@@ -4548,18 +4660,33 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | PUB-01 | TC-PUB-06 |
 | PUB-02 | TC-PUB-01, TC-PUB-06 |
 | PUB-03 | TC-PUB-01, TC-PUB-06 |
-| PUB-04 | TC-PUB-06 |
+| PUB-04 | TC-PUB-06, TC-PUB-08 |
 | PUB-05 | TC-PUB-06 |
 | PUB-06 | TC-PUB-06 |
 | PUB-07 | TC-PUB-02 |
-| PUB-08 | TC-PUB-02, TC-PUB-03, TC-PUB-06 |
+| PUB-08 | TC-PUB-02, TC-PUB-03, TC-PUB-06, TC-PUB-09 |
 | PUB-09 | TC-PUB-02, TC-PUB-04 |
 | PUB-10 | TC-PUB-02, TC-PUB-03 |
-| PUB-11 | TC-PUB-05, TC-PUB-06, TC-PUB-07 |
-| PUB-12 | TC-PUB-06 |
-| PUB-13 | TC-PUB-04, TC-PUB-06 |
+| PUB-11 | TC-PUB-05, TC-PUB-06, TC-PUB-07, TC-PUB-12 |
+| PUB-12 | TC-PUB-06, TC-PUB-08, TC-PUB-09, TC-PUB-13 |
+| PUB-13 | TC-PUB-04, TC-PUB-06, TC-PUB-11 |
 | PUB-14 | TC-PUB-04 |
-| PUB-15 | TC-PUB-02, TC-PUB-06 |
+| PUB-15 | TC-PUB-02, TC-PUB-06, TC-PUB-08 |
+| PUB-16 | TC-PUB-08 |
+| PUB-17 | TC-PUB-09, TC-PUB-13 |
+| PUB-18 | TC-PUB-09, TC-PUB-10, TC-PUB-13 |
+| PUB-19 | TC-PUB-11, TC-PUB-13 |
+| PUB-20 | TC-PUB-12, TC-PUB-13 |
+| TOUR-01 | TC-TOUR-01, TC-TOUR-05 |
+| TOUR-02 | TC-TOUR-01, TC-TOUR-02 |
+| TOUR-03 | TC-TOUR-02 |
+| TOUR-04 | TC-TOUR-03, TC-TOUR-04, TC-TOUR-06 |
+| TOUR-05 | TC-TOUR-03, TC-TOUR-04 |
+| TOUR-06 | TC-TOUR-02, TC-TOUR-03 |
+| TOUR-07 | TC-TOUR-03, TC-TOUR-04, TC-TOUR-06 |
+| TOUR-08 | TC-TOUR-01, TC-TOUR-05 |
+| TOUR-09 | TC-TOUR-01, TC-TOUR-02, TC-TOUR-04 |
+| TOUR-10 | TC-TOUR-06, TC-TOUR-03 |
 
 ### Use-case coverage
 
@@ -4571,20 +4698,20 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51 |
 | UC-05 | TC-MON-07, TC-FET-11 |
 | UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32 |
-| UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-SET-37 |
+| UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-BKL-51, TC-UI-35, TC-SET-37 |
 | UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19 |, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55 |
 | UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48, TC-CAP-49, TC-CAP-50, TC-CAP-51, TC-UI-31, TC-CAP-52, TC-CAP-53, TC-UI-32, TC-UI-33, TC-CAP-54, TC-CAP-55, TC-UI-34, TC-CAP-56 |
 | UC-10 | TC-OV-11 (Months, Streams), TC-OV-13 |
 | UC-11 | TC-BAS-01…04 |
 | UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44, TC-GIT-45 |
 | UC-13 | TC-SNP-01…03 |
-| UC-14 | TC-SET-01…07, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17 |, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40 |
+| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17 |, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40 |
 | UC-15 | TC-STO-01…04, TC-SNP-04 |
 | UC-16 | TC-UPD-01, TC-UPD-02, TC-UPD-03 |
 | UC-17 | TC-DSK-01…03, TC-INS-02 |
 | UC-18 | TC-SMP-01, TC-ATM-06, TC-GIT-04, TC-SMP-02 |
 | UC-19 | TC-INS-04, TC-CI-01, TC-CI-02, TC-CI-03, TC-CI-07, TC-CI-08, TC-DOC-03 |
-| UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06 |
+| UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06, TC-DOC-07 |
 | UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-CON-105, TC-CON-112 |
 | UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95, TC-CON-110 |
 | UC-23 | *(Retired — QE Mapping removed, see TC-NAV-54)* TC-QEM-01…10 |
@@ -4606,7 +4733,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-39 | TC-TVL-01…33 |
 | UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-EPS-10, TC-UI-27, TC-UI-29, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-CON-110, TC-CON-111, TC-PIR-260…269 |
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
-| UC-42 | TC-PUB-01…07 |
+| UC-42 | TC-PUB-01…13 |
+| UC-43 | TC-TOUR-01…06 |
 
 ## 8. Result record
 

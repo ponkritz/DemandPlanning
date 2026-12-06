@@ -106,6 +106,9 @@ export function runPublish({ pageId, name, prepare, interactive, scheduled = fal
   })
 }
 
+// PUB-13, PUB-19: a report page's schedule (id from reportTargetId) is run by the page itself while it is drawn
+// (useReportSchedule), never by this scheduler.
+export const isReportSchedule = (id: string) => id.startsWith('report--')
 // OND-78, OND-79, OND-96: the scheduler — at the start and every minute while the app is open, each due page of this
 // computer is published with the filters saved with its schedule (a run missed while the app was closed runs now,
 // once). allowed(id): the person may still publish it; dashboardOf(id): the dashboard as in Git (else as last read here).
@@ -119,7 +122,7 @@ export function usePublishScheduler({ store, views, publishedBy, kindOf, allowed
       const { store: current, views: personal, publishedBy: name, kindOf: kind, allowed: reason, dashboardOf: readDashboard, hours: hoursOf } = latest.current
       const now = new Date()
       for (const [id, schedule] of Object.entries(readSchedules())) {
-        if (!isDue(schedule, now)) continue
+        if (isReportSchedule(id) || !isDue(schedule, now)) continue
         const page = current.full(id), type = kind(id)
         writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString() })
         const why = !page ? 'The page is no longer there.' : !hasTable(type) && type !== 'dashboard' ? 'The page is no longer a table page or a dashboard.' : page.sample && type !== 'dashboard' ? sampleRefusal(page.name) : reason(id)

@@ -312,6 +312,13 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const capacityRolesPanel = <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} onSave={saveCapacityRoles} />
   const releaseClass = only?.setting === 'releaseClass' ? only.stream : undefined
   // The panels of each Admin page by section — shown here; a page's ⚙ pop-up shows one setting's editor of them (`only`).
+  // SET-55: Git storage (with GIT-37's Load everything from Git) is shown in My settings → Servers and PATs.
+  const gitStorage = <><GitStoragePanel git={git} />{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads everything shared through Git at once: planning data, the connection setup, on-prem view data, Windchill exports, access roles and the Feature setup. Data here is replaced only by newer data from Git; connections you changed here are kept."
+        action={<button type="button" className="primary" disabled={loadJobRunning || git.isSample} onClick={() => { const done = loadEverything(); if (!done) return; setEverything({ busy: true }); void done.then((result) => setEverything({ busy: false, ...result })) }}>{loadJobRunning ? 'Loading in the background…' : 'Load everything from Git'}</button>}>
+        {git.isSample && <Notice tone="warning">Synthetic sample data is loaded: loading from Git is disabled.</Notice>}
+        {loadJobRunning && <Notice tone="info" className="load-job-running">A load from Git is running in the background — follow it in Background jobs (top bar); you can go on working.</Notice>}
+        {everything.loaded && <Notice tone={everything.failed?.length ? 'warning' : 'success'}>Loaded: {everything.loaded.join('; ') || 'nothing'}.{everything.failed?.length ? ` Not loaded — ${everything.failed.join(' · ')}` : ''}</Notice>}
+      </Panel>}</>
   const nodes = {
     connections: {
       // SET-29: Stream mapping, with the Epics to match Features in on each stream's row.
@@ -321,13 +328,6 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       bulk: connection('bulk'),
     } as Record<string, ReactNode>,
     storage: {
-      // GIT-37: Load everything from Git is part of the Git storage section (the separate Load from Git section is gone).
-      git: <><GitStoragePanel git={git} />{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads everything shared through Git at once: planning data, the connection setup, on-prem view data, Windchill exports, access roles and the Feature setup. Data here is replaced only by newer data from Git; connections you changed here are kept."
-        action={<button type="button" className="primary" disabled={loadJobRunning || git.isSample} onClick={() => { const done = loadEverything(); if (!done) return; setEverything({ busy: true }); void done.then((result) => setEverything({ busy: false, ...result })) }}>{loadJobRunning ? 'Loading in the background…' : 'Load everything from Git'}</button>}>
-        {git.isSample && <Notice tone="warning">Synthetic sample data is loaded: loading from Git is disabled.</Notice>}
-        {loadJobRunning && <Notice tone="info" className="load-job-running">A load from Git is running in the background — follow it in Background jobs (top bar); you can go on working.</Notice>}
-        {everything.loaded && <Notice tone={everything.failed?.length ? 'warning' : 'success'}>Loaded: {everything.loaded.join('; ') || 'nothing'}.{everything.failed?.length ? ` Not loaded — ${everything.failed.join(' · ')}` : ''}</Notice>}
-      </Panel>}</>,
       // SET-29, AR-141: Other views, with each read-only view's work items by type in its row (no Read-only sources section).
       views: <>{connection('views', { canRemoveForEveryone: access.canManageStreams, canAssignOtherViews: can('storage.shared'), people: Object.keys(access.policy?.members ?? {}).sort(), viewingAs: Boolean(access.viewingAs) })}<RoleStarterViewsPanel git={git} azure={azure} admin={can('storage.shared')} viewingAs={Boolean(access.viewingAs)} /></>,
       // Connections in Git (formerly Shared setup in Git).
@@ -460,7 +460,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={(page, section) => page === 'connections' && section === 'bulk' && !can('streams.options') ? onOpenTab('my', 'bulk') : onOpenTab(page, section)} onSearch={onSearch} />}
     {tab === 'my' && <SectionTabs page="my" sections={[
       { key: 'email', label: 'Your work email', scope: 'you', node: <AzureConnections section="email" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} /> },
-      { key: 'servers', label: 'Servers and PATs', scope: 'you', node: <AzureConnections section="servers" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} /> },
+      { key: 'servers', label: 'Servers and PATs', scope: 'you', node: <><AzureConnections section="servers" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} />{gitStorage}</> },
       { key: 'myviews', label: 'My views', scope: 'you', node: <MyViewsPanel azure={azure} startersBlocked={startersBlocked({ email: azure.creatorEmail, connected: git.connected, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs) })} /> },
       // SET-29, AR-114: each person's own bulk creation Epics (formerly the column Mine of Stream options → Bulk creation Epics).
       { key: 'bulk', label: 'My bulk creation Epics', scope: 'you', node: connection('mybulk') },

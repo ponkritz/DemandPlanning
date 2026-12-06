@@ -559,3 +559,28 @@ test('TC-BKL-36: QMS-0025 starts on the column order saved for everyone; Apply k
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+test('TC-UI-35: the Edit form of a User Story keeps every field in its own column — Assigned to does not run into State', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 900 })
+  await loadSample(page)
+  await navigate(page, 'QMS-0025')
+  await page.getByRole('button', { name: 'Expand all backlog items' }).click()
+  const row = page.locator('.backlog-table tbody tr').filter({ has: page.locator('td', { hasText: /^User Story$/ }) }).filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) }).first()
+  const id = Number(/#?(\d{2,})/.exec(await text(row))?.[1])
+  // A fake dev.azure.com: the story read fresh for the form (synthetic fields).
+  await context.route('https://dev.azure.com/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const body = path.endsWith('/_apis/wit/workitemsbatch') ? { value: [{ id, rev: 3, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': 'User Story', 'System.Title': 'Tool capabilities', 'System.State': 'Active', 'System.AreaPath': 'Project', 'System.IterationPath': 'Project', 'Microsoft.VSTS.Common.Priority': 2 } }] } : { value: [], comments: [] }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+  await row.getByRole('button', { name: 'Edit', exact: true }).click()
+  const form = page.locator('form.edit-form')
+  await form.getByLabel(/PAT — Work Items/).fill('x'.repeat(52))
+  await form.getByRole('button', { name: 'Load' }).click()
+  const fields = form.locator('.story-row').first()
+  await fields.locator('.person-picker').waitFor()
+  const spill = await fields.evaluate((line) => [...line.children].flatMap((cell) => [...cell.querySelectorAll('input, select, .person-picker')].filter((field) => field.getBoundingClientRect().right > cell.getBoundingClientRect().right + 1).map((field) => `${cell.textContent?.trim().slice(0, 12)}: ${Math.round(field.getBoundingClientRect().right - cell.getBoundingClientRect().right)} px`)))
+  assert.deepEqual(spill, [], 'no field runs out of its column')
+  assert.deepEqual(errors, [])
+  await context.close()
+})

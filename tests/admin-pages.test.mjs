@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { adminSections, pickSection, readSettingsSections, readSettingsTab, rememberedSection, resolveSettings, saveSettingsSection, sectionAllowed, sectionsFor, settingsLabel, settingsPages, settingsPagesFor, settingsSectionKey, settingsTabKey, shownSettingsTab, subSectionsFor, subSectionsKey } from '../src/settingsTabs.ts'
 import { searchSettings, settingsIndex } from '../src/adminOverview.ts'
+import { setupSteps } from '../src/setupGuide.ts'
 import { defaultPolicy, rightsFor } from '../src/access.ts'
 import { pagesOfFile } from '../src/gitWatch.ts'
 
@@ -22,7 +23,7 @@ test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-
   assert.deepEqual(labels('resources'), ['People', 'Role rights'], 'the Team tree is Team members of PO & Team mapping (SET-40)')
   assert.deepEqual(labels('capacity'), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
   assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults'])
-  assert.deepEqual(labels('storage'), ['Git storage', 'Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
+  assert.deepEqual(labels('storage'), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'], 'SET-55: Git storage is in My settings')
   assert.ok(!Object.values(adminSections).flat().some((section) => /Read-only sources|Period control|Capacity roles|History$/.test(section.label)), 'no section of the old names (Read-only sources removed)')
 })
 
@@ -82,8 +83,8 @@ test('SET-27: a page for the holders of a right of one of its sections; sections
   assert.deepEqual(sectionsFor('capacity', can('capacity.time')).map((section) => section.key), ['classification'])
   assert.equal(shownSettingsTab('capacity', can()), 'home', 'a page the viewer may not see opens the Overview (no longer Streams)')
   // Changes, Connections in Git and Historical hours need their rights; Demo data and Git storage are everyone's.
-  assert.deepEqual(sectionsFor('storage', can()).map((section) => section.key), ['git', 'views', 'sample'])
-  assert.deepEqual(sectionsFor('storage', can('storage.shared')).map((section) => section.key), ['git', 'views', 'shared', 'changes', 'sample'])
+  assert.deepEqual(sectionsFor('storage', can()).map((section) => section.key), ['views', 'sample'])
+  assert.deepEqual(sectionsFor('storage', can('storage.shared')).map((section) => section.key), ['views', 'shared', 'changes', 'sample'])
   assert.equal(sectionAllowed('my', 'bulk', can()), true, 'My settings is everyone’s')
   // The starting matrix: a Team Member sees Setup per Epic (their own version of the Feature setup) and, read only, Lists and User Story templates (SET-31).
   const policy = defaultPolicy(); policy.members = { 'tm@example.com': ['Team Member'], 'sm@example.com': ['Scrum Master'] }
@@ -199,4 +200,15 @@ test('SET-43: three levels of Admin navigation — a section can have sub-sectio
   assert.match(admin, /section\.children\?\.length\s*\? <SectionTabs page=\{subSectionsKey\(page, section\.key\)\} label=\{`\$\{section\.label\} sections`\}/)
   assert.match(admin, /nodes\[`\$\{section\.key\}:\$\{child\.key\}`\]/)
   assert.match(readFileSync(new URL('../src/components/SectionTabs.tsx', import.meta.url), 'utf8'), /page: SettingsTab \| SubSectionsKey/)
+})
+
+test('SET-55: Git storage is in My settings → Servers and PATs — every old place, the Get started step and Search settings open it there (TC-SET-41)', () => {
+  for (const [tab, section] of [['storage', 'git'], ['storage', 'load']]) assert.deepEqual(resolveSettings(tab, section), { tab: 'my', section: 'servers' }, `${tab}:${section}`)
+  assert.equal(adminSections.storage.some((section) => section.key === 'git'), false, 'not a section of Data & history')
+  const step = setupSteps({ gitConnected: false, gitReadOnly: false, timeWriting: false, email: '', pat: false, fetched: false, sample: false, canManage: false, streams: [] }).find((entry) => entry.id === 'git')
+  assert.deepEqual([step.tab, step.section], ['my', 'servers'])
+  assert.match(step.how[0], /^My settings → Servers and PATs/)
+  const found = searchSettings('git storage token repository')
+  assert.ok(found.length && found.every((entry) => !(entry.tab === 'storage' && entry.section === 'git')), 'no Search settings entry for the old place')
+  assert.ok(found.some((entry) => entry.tab === 'my' && entry.section === 'servers'), 'Search settings finds Servers and PATs')
 })

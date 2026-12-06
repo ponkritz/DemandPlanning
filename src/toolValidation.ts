@@ -1,6 +1,6 @@
 import { api, encodePath, headers, type GitConfig } from './gitStorage.ts'
 
-// DOC-16: read on request from the private data repository, never bundled or cached in app data.
+// DOC-17: read on request from the private data repository, never bundled or cached in app data.
 export const validationRoot = 'tool-validation/demandplanning'
 export const validationFolders = ['', 'process-references', 'blank-templates', 'records', 'supporting', 'planning']
 export interface ValidationDocument { name: string; path: string; sha: string; size: number; category: string; format: string }
@@ -15,7 +15,7 @@ export function validationPath(path: string) {
 }
 
 async function request(config: GitConfig, token: string, path: string, raw: boolean, fetchImpl: Fetch) {
-  if (!token.trim()) throw new Error('Configure a GitHub PAT in Admin → Data & history → Git storage first.')
+  if (!token.trim()) throw new Error('Configure a GitHub PAT under My settings → Servers and PATs → Git storage first.')
   const repository = `${api}/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`
   const url = path ? `${repository}/contents/${encodePath(path)}?ref=${encodeURIComponent(config.branch)}` : repository
   let response: Response

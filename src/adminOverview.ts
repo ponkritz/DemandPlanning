@@ -23,7 +23,7 @@ export function adminHealth(steps: SetupStep[], facts: AdminFacts): HealthItem[]
   const fromSteps: HealthItem[] = steps.filter((step) => step.state !== 'done').map((step) => ({ id: `step:${step.id}`, title: step.title, detail: step.why, tone: step.required ? 'todo' : 'info', ...(step.tab ? { fix: { tab: step.tab, ...(step.section ? { section: step.section } : {}), label: 'Open' } } : {}) }))
   const checks: HealthItem[] = []
   if (facts.unsaved) checks.push({ id: 'unsaved', title: 'Shared changes not yet in Git', detail: 'The planning data has changes made here that others do not see until they are saved to Git (Save to Git, below or on any shared page).', tone: 'warn' })
-  if (facts.gitConnected && facts.gitReadOnly) checks.push({ id: 'readonly', title: 'Git token can read but not save', detail: 'Shared setup can be viewed but not changed from this computer.', tone: 'info', fix: { tab: 'storage', section: 'git', label: 'Git storage' } })
+  if (facts.gitConnected && facts.gitReadOnly) checks.push({ id: 'readonly', title: 'Git token can read but not save', detail: 'Shared setup can be viewed but not changed from this computer.', tone: 'info', fix: { tab: 'my', section: 'servers', label: 'Git storage' } })
   if (!facts.policy) checks.push({ id: 'access', title: 'No access roles yet', detail: 'Without access.json the app is read-only: everyone sees every page, nobody can make changes (CON-101).', tone: 'warn', fix: { tab: 'resources', section: 'rights', label: 'Role rights' } })
   else if (!facts.toolOwner) checks.push({ id: 'toolowner', title: 'No Tool Owner', detail: 'Nobody holds the Tool Owner role: those who manage access change the stream mapping until one is named (CON-93).', tone: 'warn', fix: { tab: 'resources', section: 'rights', label: 'Role rights' } })
   for (const gap of facts.bulkWithoutSetup ?? []) checks.push({ id: `bulk-setup:${gap.stream}`, title: `${gap.stream} bulk creation Epic #${gap.epicId} has no Feature setup`, detail: `${gap.stream} Create Features skips every row until Epic #${gap.epicId} has a shared Feature setup (or All Epics sets one).`, tone: 'warn', fix: { tab: 'epics', section: 'setup', label: 'Setup per Epic' } })
@@ -43,7 +43,7 @@ export interface SettingsEntry { tab: SettingsTab; section?: string; label: stri
 export const settingsIndex: SettingsEntry[] = [
   { tab: 'home', page: 'Overview', label: 'Overview', words: 'health to-do setup problems unsaved publish latest changes' },
   { tab: 'my', section: 'email', page: 'My settings', label: 'Your work email', words: 'me identity assigned' },
-  { tab: 'my', section: 'servers', page: 'My settings', label: 'Servers and PATs', words: 'token pat azure devops server password' },
+  { tab: 'my', section: 'servers', page: 'My settings', label: 'Servers and PATs', words: 'token pat azure devops server password git storage github repository load everything from git' },
   { tab: 'my', section: 'myviews', page: 'My settings', label: 'My views', words: 'personal query wiql other views starter views' },
   { tab: 'my', section: 'bulk', page: 'My settings', label: 'My bulk creation Epics', words: 'mine my own create features bulk epic dp iocc content' },
   { tab: 'my', section: 'patterns', page: 'My settings', label: 'My naming patterns', words: 'release names iocc content tool validations personal' },
@@ -76,7 +76,6 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'look', section: 'layout', page: 'Look & feel', label: 'Page layout', words: 'margins border width padding' },
   { tab: 'look', section: 'theme', page: 'Look & feel', label: 'Theme and zoom', words: 'dark light zoom' },
   { tab: 'look', section: 'start', page: 'Look & feel', label: 'Start view and menu', words: 'tiles classic home customize menu' },
-  { tab: 'storage', section: 'git', page: 'Data & history', label: 'Git storage', words: 'github token repository load everything from git data & sharing' },
   { tab: 'storage', section: 'views', page: 'Data & history', label: 'Other views', words: 'connections queries backlog read-only sources by type starter views per role' },
   { tab: 'storage', section: 'shared', page: 'Data & history', label: 'Connections in Git', words: 'shared setup in git backup clean up connections' },
   { tab: 'storage', section: 'history', page: 'Data & history', label: 'Historical hours', words: 'import excel history workbook' },

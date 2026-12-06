@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyStoryHours, mergeStoryHoursText, parseStoryHours, serializeStoryHours, setStoryHours, storyHoursBlock, storyHoursFeatureIds, storyHoursRows, tracksStoryHours } from '../src/storyHours.ts'
+import { emptyStoryHours, mergeStoryHoursText, parseStoryHours, serializeStoryHours, setStoryHours, storyHoursBlock, storyHoursFeatureIds, storyHoursOn, storyHoursRows, tracksStoryHours } from '../src/storyHours.ts'
 import { existingMonthTasks, storyTargetOf } from '../src/monthTaskAction.ts'
 import { addMonthTasks, guardAzureWrites } from '../src/azureDevOps.ts'
 // CON-101: the write guard starts closed; these tests check the requests, so allow them.
@@ -76,4 +76,30 @@ test('BKL-56: on a Feature switched on, a User Story row holds its own month Tas
   const again = await addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'December 2026' }], undefined, transport, undefined, 3)
   assert.equal(again[0].id, made[0].id, 'reused, never a second Task')
   assert.equal(calls.filter((call) => call.operation === 'create-child' && !call.validateOnly).length, 1, 'no Time Writing story is created')
+})
+
+test('BKL-62: an Epic switched on covers its open Features, a Feature’s own entry wins, closed Features and Epics never track; the file keeps Epics apart (TC-BKL-51)', () => {
+  const items = [item(1, 'Epic', 'E'), item(2, 'Feature', 'F', { parentId: 1 }), item(3, 'User Story', 'Design review', { parentId: 2 }), item(4, 'Feature', 'G', { parentId: 1 }), item(5, 'User Story', 'Audit', { parentId: 4 }),
+    item(6, 'Feature', 'Old', { parentId: 1, state: 'Closed' }), item(7, 'User Story', 'Late', { parentId: 6 }), item(8, 'Epic', 'Done epic', { state: 'Done' }), item(9, 'Feature', 'H', { parentId: 8 }), item(10, 'User Story', 'Wrap-up', { parentId: 9 })]
+  let file = setStoryHours(emptyStoryHours(), [1, 8], true, 'Ana Costa', at, 'epics')
+  file = setStoryHours(file, [4], false, 'Ana Costa', at)
+  assert.equal(storyTargetOf(items, items[2], file)?.id, 3, 'on through its Epic')
+  assert.equal(storyTargetOf(items, items[4], file), undefined, 'a Feature switched off on its own stays off')
+  assert.equal(storyTargetOf(items, items[6], file), undefined, 'a closed Feature never')
+  assert.equal(storyTargetOf(items, items[9], file), undefined, 'a Feature of a closed Epic never')
+  assert.equal(storyHoursOn(setStoryHours(emptyStoryHours(), [6], true, 'Ana', at), items[5], items[0]), false, 'a closed Feature switched on still does not track')
+  // Admin: open Epics and open Features only; "On (Epic)" is the Epic's.
+  assert.deepEqual(storyHoursRows(items, file, 'epics').map((row) => `${row.id} ${row.on ? 'on' : 'off'}`), ['1 on'], 'the done Epic is not listed')
+  assert.deepEqual(storyHoursRows(items, file).map((row) => `${row.id} ${row.on ? 'on' : 'off'} ${row.from}`), ['2 on epic', '4 off ', '9 off '], 'the closed Feature is not listed; a Feature of a done Epic is off')
+  // The file: Epics apart, sorted, read back; a file without Epics is written as before.
+  const text = serializeStoryHours(file)
+  assert.deepEqual(Object.keys(JSON.parse(text).epics), ['1', '8'])
+  assert.deepEqual(parseStoryHours(text), file)
+  assert.equal('epics' in JSON.parse(serializeStoryHours(setStoryHours(emptyStoryHours(), [2], true, 'Ana', at))), false)
+  // GIT-17: an Epic one person switched and a Feature another switched meanwhile — both kept.
+  const start = serializeStoryHours(emptyStoryHours())
+  const mine = serializeStoryHours(setStoryHours(emptyStoryHours(), [1], true, 'Ana', at, 'epics'))
+  const theirs = serializeStoryHours(setStoryHours(emptyStoryHours(), [2], true, 'Ben', at))
+  const merged = parseStoryHours(mergeStoryHoursText(start, mine, theirs, true))
+  assert.deepEqual([Object.keys(merged.epics ?? {}), Object.keys(merged.features)], [['1'], ['2']])
 })

@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionRow, cachedRoles, loadSample, navigate, openPage, openPerson, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, cachedRoles, loadSample, navigate, openGitStorage, openPage, openPerson, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 
 // Shell, navigation and first-run scenarios of the UAT (TC-NAV-01, TC-NAV-03, TC-NAV-37, TC-NAV-52, TC-NAV-53, TC-HIS-01, TC-ACC-04, TC-NAV-31, TC-NAV-33, TC-UI-01, TC-SMP-01,
@@ -30,7 +30,7 @@ test('TC-NAV-48: the profile at the top right holds My settings, the view switch
   // NAV-48: the profile menu.
   await page.locator('header.topbar').getByRole('button', { name: /^Profile/ }).click()
   const menu = page.getByRole('menu', { name: 'Profile' })
-  assert.deepEqual((await menu.getByRole('menuitem').allInnerTexts()).map((entry) => entry.replace(/^\S+\s*/, '').trim()), ['My settings', 'Look & feel', 'Classic view', 'Search settings', 'Customize menu', 'User guide'])
+  assert.deepEqual((await menu.getByRole('menuitem').allInnerTexts()).map((entry) => entry.replace(/^\S+\s*/, '').trim()), ['My settings', 'Look & feel', 'Classic view', 'Search settings', 'Customize menu', 'Take the tour', 'User guide'])
   await page.keyboard.press('Escape')
   assert.equal(await menu.count(), 0, 'Escape closes it')
   // NAV-49: the footer — version and build — at the end of the page; the page content ends where the footer starts.
@@ -317,7 +317,7 @@ test('TC-GIT-06: Connect Git storage starts with the team repository prefilled; 
   await guide.waitFor()
   assert.match(await guide.getByLabel('GitHub token').getAttribute('placeholder') ?? '', /philips-internal\/InD_DemandPlanningStorage/, 'the Git step names the prefilled repository')
   await guide.getByRole('button', { name: /Don.t show again automatically/ }).click()
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   await page.getByRole('button', { name: 'Connect Git storage…' }).click()
   const form = page.getByRole('dialog').filter({ hasText: 'Connect Git storage' })
   await form.waitFor()
@@ -347,7 +347,7 @@ test('TC-GIT-16, TC-GIT-17: a connection still saved to the old data repository 
   assert.match(await text(notice), /The team data has moved to philips-internal\/InD_DemandPlanningStorage\. This app is still connected to ponkritz\/DemandPlanningStorage, which is no longer updated\./)
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('demand-planning-git-storage-v1') ?? 'null')), old, 'nothing changes by itself')
   // KB-90: the Git storage panel is shown with the old connection before the switch.
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   await page.getByRole('button', { name: 'Change connection…' }).waitFor()
   asked.length = 0
   const read = page.waitForRequest((request) => new URL(request.url()).pathname.startsWith('/repos/philips-internal/InD_DemandPlanningStorage/'))
@@ -415,7 +415,7 @@ test('TC-GIT-20: a data repository the token cannot read (404 for everything) �
   // The custom stream is still in the menu, the custom streams, the connection and its PAT are still in this browser.
   await page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' }).getByRole('button', { name: /Lab Systems/ }).first().waitFor()
   // Admin → Data & history: the Git storage panel says why, also for the connection setup; People & roles offers no Set up roles.
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   await page.locator('.notice', { hasText: 'Repository example-org/new-storage or branch main was not found, or the token cannot access it.' }).first().waitFor()
   await page.locator('.notice.git-views-alert', { hasText: 'The connections were not synced from Git: Repository example-org/new-storage or branch main was not found, or the token cannot access it. The connections and PATs here are kept.' }).waitFor()
   // The start-up sync of the connection setup has read from Git (and failed): what this browser had is all still there.
@@ -878,7 +878,7 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   await navigate(page, 'Data & history')
   assert.equal(await text(page.locator('header.topbar h1')), 'Data & history')
   const sections = page.getByRole('tablist', { name: 'Sections' })
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Git storage', 'Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
   await sections.getByRole('tab', { name: 'Other views' }).click()
   assert.match(await text(page.locator('.scope-line')), /Yours or everyone’s/)
   // Another page and back: the section shown last is remembered.
@@ -1403,7 +1403,7 @@ test('TC-GIT-08: while the app is open, newer planning data in Git loads by itse
   await page.clock.install()
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await page.locator('.sidebar nav button', { hasText: /^.Data & history$/ }).first().click()
+  await openGitStorage(page)
   await page.getByText('Loaded from example/storage · planning-data.json').waitFor()
   assert.equal(listings.length, 0, 'no check right at start')
   // Someone else saves new planning data, creates the Monthly pack setup and the access roles (read at start: not there).
@@ -1829,7 +1829,7 @@ test('TC-CON-63: without a roles file the app is read-only — a notice says why
   assert.match(await text(page.locator('.content')), /Until they are loaded, the app is read-only: everyone sees every page, nobody can make changes\./)
   assert.equal(await page.getByRole('button', { name: /Set up roles/ }).count(), 0, 'nobody sets up roles without Git storage')
   await notice.getByRole('button', { name: 'Connect Git storage →' }).click()
-  assert.equal(await text(page.locator('header.topbar h1')), 'Data & history')
+  assert.equal(await text(page.locator('header.topbar h1')), 'My settings')
   assert.deepEqual(errors, [])
   await context.close()
 
@@ -2010,7 +2010,7 @@ test('TC-NAV-45: My page usage is off by default; turned on, it counts the pages
 
 test('TC-UI-11: a pop-up takes the focus, keeps Tab inside, closes on Escape and gives the focus back to its button', async () => {
   const { page, context, errors } = await openPage(app)
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   const opener = page.getByRole('button', { name: 'Connect Git storage…' })
   await opener.click()
   const dialog = page.getByRole('dialog').filter({ hasText: 'Connect Git storage' })
@@ -2032,7 +2032,7 @@ test('TC-UI-12: a click beside a pop-up with input keeps it open with what was t
   await guide.waitFor()
   await page.mouse.click(4, 4)
   await guide.waitFor({ state: 'detached' })
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   await page.getByRole('button', { name: 'Connect Git storage…' }).click()
   const form = page.getByRole('dialog').filter({ hasText: 'Connect Git storage' })
   await form.waitFor()

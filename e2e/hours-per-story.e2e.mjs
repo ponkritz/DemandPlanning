@@ -13,13 +13,14 @@ before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
 
 const rita = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }
-const raw = (id, type, title, parent) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': 'Project', ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': rita } })
-const world = [raw(100, 'Epic', 'DP releases'), raw(201, 'Feature', 'Lab rig upgrade', 100), raw(202, 'Feature', 'Gauge study', 100), raw(301, 'User Story', 'Design review', 201)]
+const raw = (id, type, title, parent, state = 'Active') => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': type, 'System.Title': title, 'System.State': state, 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': 'Project', ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': rita } })
+const world = [raw(100, 'Epic', 'DP releases'), raw(201, 'Feature', 'Lab rig upgrade', 100), raw(202, 'Feature', 'Gauge study', 100), raw(301, 'User Story', 'Design review', 201),
+  raw(203, 'Feature', 'Old audit', 100, 'Closed'), raw(110, 'Epic', 'Retired programme', undefined, 'Closed'), raw(211, 'Feature', 'Archive clean-up', 110)]
 function fakeAzure(route) {
   const request = route.request(), path = decodeURIComponent(new URL(request.url()).pathname)
   const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   if (path.endsWith('/_apis/work/teamsettings/teamfieldvalues')) return json({ field: { referenceName: 'System.AreaPath' }, values: [{ value: 'Project\\Quality', includeChildren: true }] })
-  if (path.endsWith('/_apis/work/backlogs/Microsoft.EpicCategory/workItems')) return json({ workItems: [{ target: { id: 100 } }] })
+  if (path.endsWith('/_apis/work/backlogs/Microsoft.EpicCategory/workItems')) return json({ workItems: [{ target: { id: 100 } }, { target: { id: 110 } }] })
   if (path.endsWith('/_apis/wit/workitemsbatch')) { const ids = JSON.parse(request.postData() ?? '{}').ids ?? []; return json({ value: world.filter((item) => ids.includes(item.id)) }) }
   if (path.endsWith('/_apis/wit/wiql')) {
     const query = JSON.parse(request.postData() ?? '{}').query ?? ''
@@ -46,7 +47,7 @@ async function open(gh, email) {
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, 'Feature setup')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Hours per User Story' }).click()
-  return { page, context, errors, panel: page.locator('.hours-per-story') }
+  return { page, context, errors, panel: page.locator('.hours-per-story'), epics: page.locator('.hours-per-story-epics') }
 }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 
@@ -71,7 +72,35 @@ test('TC-BKL-46: the Scrum Master switches a Feature to hours per User Story in 
   const member = await open(gh, 'tm@example.com')
   await member.panel.locator('tbody tr', { hasText: 'Lab rig upgrade' }).filter({ hasText: 'On' }).waitFor()
   assert.ok(await member.panel.getByRole('button', { name: 'Switch off hours per User Story for Feature #201' }).isDisabled())
-  await member.panel.getByText(/Edit the shared Feature setup/).first().waitFor()
+  await member.page.getByText(/Edit the shared Feature setup/).first().waitFor()
   assert.deepEqual(member.errors, [])
   await member.context.close()
+})
+
+test('TC-BKL-51: the Scrum Master switches an Epic on — its open Features follow, one switched off on its own stays off; closed Epics and Features are not offered', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy() } })
+  const sm = await open(gh, 'sm@example.com')
+  await sm.epics.locator('tbody tr', { hasText: 'DP releases' }).waitFor()
+  await sm.panel.locator('tbody tr', { hasText: 'Gauge study' }).waitFor()
+  assert.equal(await sm.epics.locator('tbody tr', { hasText: 'Retired programme' }).count(), 0, 'a closed Epic is not listed')
+  assert.equal(await sm.panel.locator('tbody tr', { hasText: 'Old audit' }).count(), 0, 'a closed Feature is not listed')
+  // The Epic on: its open Features read "On (Epic)".
+  await sm.epics.getByRole('button', { name: 'Switch on hours per User Story for Epic #100' }).click()
+  const dialog = sm.page.getByRole('dialog', { name: 'Switch on hours per User Story' })
+  await dialog.getByText('All open Features of this Epic, also new ones, put month Tasks under the User Story. A Feature switched off on its own stays off.').waitFor()
+  await dialog.getByRole('button', { name: 'Save to Git' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await until(() => /"epics"/.test(gh.read('story-hours.json') ?? ''), 'the Epic saved to Git')
+  assert.equal(JSON.parse(gh.read('story-hours.json')).epics['100'].on, true)
+  for (const title of ['Lab rig upgrade', 'Gauge study']) await sm.panel.locator('tbody tr', { hasText: title }).filter({ hasText: 'On (Epic)' }).waitFor()
+  // One Feature switched off on its own stays off under the Epic.
+  await sm.panel.getByRole('button', { name: 'Switch off hours per User Story for Feature #202' }).click()
+  const off = sm.page.getByRole('dialog', { name: 'Switch off hours per User Story' })
+  await off.getByRole('button', { name: 'Save to Git' }).click()
+  await off.waitFor({ state: 'detached' })
+  await until(() => JSON.parse(gh.read('story-hours.json') ?? '{}').features?.['202']?.on === false, 'the Feature switched off')
+  await sm.panel.getByRole('button', { name: 'Switch on hours per User Story for Feature #202' }).waitFor()
+  await sm.panel.locator('tbody tr', { hasText: 'Lab rig upgrade' }).filter({ hasText: 'On (Epic)' }).waitFor()
+  assert.deepEqual(sm.errors, [])
+  await sm.context.close()
 })

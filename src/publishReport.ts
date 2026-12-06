@@ -59,7 +59,6 @@ export const namesWarning = 'Named team members’ figures. This file contains t
 export const otherNamesNote = 'Names in the other tables (e.g. Assigned to) are published as shown.'
 export const smallHiddenNote = `A figure from fewer than ${minPeople} people shows “${hiddenText}” instead of its value: those figures are not in this file.`
 export const smallShownNote = `Figures from fewer than ${minPeople} people are not hidden in this file.`
-export const noScheduleNote = 'Report pages are published now only: publish again to update the file.'
 export const leftOutNote = (table: string) => `${table} is left out: it shows figures per team member and has no Total row (Totals only).`
 export const leftOutRowsNote = (table: string) => `${table} is left out: it shows figures per team member (Totals only).`
 export const peopleText = (choices: PeopleChoices) => choices.names ? 'People’s figures: by team member, with names.' : `People’s figures: totals only; figures from fewer than ${minPeople} people ${choices.hideSmall ? 'hidden' : 'not hidden'}.`
@@ -94,6 +93,14 @@ function cutTile(tile: CollectedTile, choices: PeopleChoices): PublishedTile {
   return { label: tile.label, value: hide ? hiddenText : tile.value, ...(tile.parts ? { parts: tile.parts.map((part) => ({ label: part.label, value: hide ? hiddenText : part.value })) } : {}) }
 }
 
+// PUB-16: the page's own tiles, then each chosen tab's tiles and tables, named "{tab} — {name}" (in the order of the tabs).
+export function mergeParts(page: CollectedPage, parts: { label: string; page: CollectedPage }[]): CollectedPage {
+  return {
+    tiles: [...page.tiles, ...parts.flatMap((part) => part.page.tiles.map((tile) => ({ ...tile, label: `${part.label} — ${tile.label}` })))],
+    tables: [...page.tables, ...parts.flatMap((part) => part.page.tables.map((table) => ({ ...table, name: `${part.label} — ${table.name}` })))],
+  }
+}
+
 // PUB-11: the id of a report page's file target (the chosen file remembered per page: the browser's file picker takes an
 // id of letters, digits, _ and -, the desktop app [a-z0-9-] up to 40 characters). "report--" keeps it apart from the
 // On-Demand page ids (made from a name, never with two hyphens in a row); the hash of the key keeps two keys apart whose
@@ -106,7 +113,7 @@ export function reportTargetId(key: string): string {
 }
 
 // PUB-11: the published file of a report page.
-export function cutReportPage(page: CollectedPage, { name, group, month, filters, publishedBy, now, at, choices = safePeopleChoices }: { name: string; group: string; month?: string; filters: PageFilter[]; publishedBy: string; now: Date; at: string; choices?: PeopleChoices }): PublishedFile {
+export function cutReportPage(page: CollectedPage, { name, group, month, filters, publishedBy, now, at, choices = safePeopleChoices, scheduled = false }: { name: string; group: string; month?: string; filters: PageFilter[]; publishedBy: string; now: Date; at: string; choices?: PeopleChoices; scheduled?: boolean }): PublishedFile {
   const people = hasPeople(page)
   const chosen = people ? readPeopleChoices(choices) : safePeopleChoices
   const notes: string[] = []
@@ -117,7 +124,7 @@ export function cutReportPage(page: CollectedPage, { name, group, month, filters
   const rows = tables.reduce((sum, table) => sum + table.rows.length, 0), all = page.tables.reduce((sum, table) => sum + table.all, 0)
   const lines = [...notes, chartsNote(name), ...(people ? [peopleText(chosen), chosen.names ? namesWarning : chosen.hideSmall ? smallHiddenNote : smallShownNote] : []), otherNamesNote]
   const report: PublishedReport = { group, ...(month ? { month } : {}), tiles, tables, ...(people ? { people: chosen } : {}) }
-  return { schema: 1, kind: 'page', name, description: '', meta: { by: publishedBy, at, atIso: now.toISOString(), cut, rows, all, notes: lines }, sources: [], charts: false, page: report }
+  return { schema: 1, kind: 'page', name, description: '', meta: { by: publishedBy, at, atIso: now.toISOString(), cut, rows, all, notes: lines, ...(scheduled ? { scheduled } : {}) }, sources: [], charts: false, page: report }
 }
 
 // PUB-12: the counts of the pop-up's warning and the Background job's result.

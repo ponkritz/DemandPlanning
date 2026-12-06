@@ -17,7 +17,7 @@ export const builtinDashboardId = (page: BuiltinPage) => `builtin-${page}`
 // Who builds them: the Tool Owner (“Manage pages and menu groups”) and the roles allowed “Build On-Demand Dashboards”
 // (CON-107) — the right that builds every dashboard; fail closed without the roles file (CON-101).
 export function builtinInsightsReason(viewer: Viewer, git: { connected: boolean; readOnly: boolean; isSample: boolean }, page: BuiltinPage): string {
-  if (!git.connected) return `Connect Git storage (Admin → Data & history) to add charts to ${builtinPages[page]}; they are shared through Git.`
+  if (!git.connected) return `Connect Git storage (My settings → Servers and PATs) to add charts to ${builtinPages[page]}; they are shared through Git.`
   if (git.readOnly) return 'View only: your Git token can read but not save.'
   if (git.isSample) return 'Synthetic sample data is loaded. Saving to Git is disabled.'
   if (viewer.readOnly) return 'Read only: the access roles are not loaded yet.'

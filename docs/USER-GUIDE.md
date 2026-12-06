@@ -8,7 +8,7 @@ The clips have no sound. Every clip repeats steps that are written out in full n
 
 ## Contents
 
-1. [What's new — 24 November 2026 (v10.18.1–v10.25.0)](#whats-new--24-november-2026-v10181v10250)
+1. [What's new — v10.25.1 to v15.29.0](#whats-new--v10251-to-v15290)
 2. [Before you start](#before-you-start)
 3. [Getting started](#getting-started)
 4. [Finding your way around](#finding-your-way-around)
@@ -24,284 +24,328 @@ The clips have no sound. Every clip repeats steps that are written out in full n
 14. [Troubleshooting and FAQ](#troubleshooting-and-faq)
 15. [About this guide](#about-this-guide)
 
-## What's new — 24 November 2026 (v10.18.1–v10.25.0)
+## What's new — v10.25.1 to v15.29.0
 
-This chapter lists what changed in the app on 24 November 2026, from version 10.18.1 to 10.25.0, grouped by area. For each change it says what it does for you, where to find it, how to use it and any one-time setup. The examples use made-up tools and numbers. The full description of each area is in its own chapter.
+This chapter lists what changed for you from version 10.25.1 to 15.29.0, grouped by area. For each change it says what it does for you, where to find it and how to use it. The version that brought it is in brackets. The full description of each area is in its own chapter.
 
-**Before you start: everyone updates first.** Several changes below store new values in the team's shared files in Git. An older app version does not know them and can drop them when it saves. Ask everyone to update to v10.25.0 before the Tool Owner sets up the second Tool Validations query, adds categories or adds tabs. In the desktop app choose **Update now** when **Update available** appears (or **↻ Check for updates** in the footer); in the browser use **Force Update** in the footer.
+### New in getting started and settings
 
-### New in Tool Validations
+**Git storage is in My settings** [v15.29.0]
 
-**Tool List [TFS] and Validation Documents [TFS] tabs** (v10.24.0)
+Your data repository, your Git token and **Load everything from Git** are now with your Azure DevOps servers and PATs. All of them are set on this computer only.
 
-The **Azure** tab is gone. In its place, after **Master list**, there are two tabs, each with one table of its query's rows and every column the query selects, in the query's order. The **Releases** table and the **Selected month / All months** toggle are no longer on this page: the month's tools are shown on the master list instead.
+1. Click your initial at the top right and choose **My settings**.
+2. Open **Servers and PATs**. Git storage is under the servers.
 
-1. Open **Release Details → Tool Validations**.
-2. Choose **Tool List [TFS]** to see the rows of the Tools query.
-3. Choose **Validation Documents [TFS]** to see every signed document. This tab shows only when Tool Validations reads two queries (see *Count from two queries* below).
-4. Use **Columns** to hide columns you do not need.
+Old links, the Get started step and **Search settings** open the new place.
 
-If your browser remembered the old Azure tab, the page now opens **Tool List [TFS]**.
+**The shared planning data is one file per part** [v15.0.0]
 
-*v10.24.0 · TVL-14, TVL-31*
+People, capacity settings and the other shared parts each have their own file in Git. Two people who save different parts no longer get in each other's way. Update the app on every computer: an older version still shows the data as it was before the move.
 
-**New master list columns: ID, Used by, Validated and Type** (v10.24.0)
+**Settings right where they count** [v15.11.0, v15.12.0]
 
-The **Master list** shows, next to Tool and Version, the tool's Azure DevOps work item **ID** and three columns of the Tools query: **Used by** (its Source column), **Validated** (its State column) and **Type** (its Type column). Sort and filter them like any column.
+A tile or figure that depends on a shared setting has a small orange **⚙** after its name, if your role may change that setting.
 
-One-time setup (Tool Owner or a co-owner of the list):
+1. Click the **⚙** next to the tile, for example **Capacity** on Time Writing.
+2. Change the one setting in the pop-up and save it.
 
-1. Open **Setup** and, under **Sources**, choose **Edit mapping…** on the Tool Validations query.
-2. Check the four new fields. The app guesses the work item ID and the columns named Source, State and Type. Choose **None** to leave one out.
-3. Choose **Save to Git**.
+The **⚙** at the top right of a page, **Settings for <page>**, lists every setting the page uses. See [Admin](#admin).
 
-The values come back at the next fetch (**↻**) of the Tools query.
+**One Edit… per capacity setting** [v15.11.0]
 
-*v10.24.0 · TVL-34*
+In **Admin → Capacity & time → Capacity**, Standard deductions, Funded hours per day, Team Holidays and Training Epic, Utilization bands and NPRA maximum each have their own **Edit…**. A save changes only that setting.
 
-**Current Month Status, and counts from the master list** (v10.24.0)
+**Admin pages rearranged** [v13.0.0, v14.17.0, v15.4.0]
 
-Each tool on the **Master list** and the **Expiry list** has a **Current Month Status** for the month in the header:
+Admin has nine pages: **Overview**, **Streams**, **Feature setup**, **PO & Team mapping**, **PI Review setup**, **People & access**, **Capacity & time**, **Pages & reports** and **Data & history**. Old links and Search settings open the new place.
 
-- **Completed** — the tool's completion date is in the month.
-- **Supported** — one of its documents has a Quality signature in the month.
-- **Completed, Supported** — both, shown as two pills.
-- Empty — neither.
+**Version history on the Documentation page** [v15.9.0]
 
-The month's cards, Pulse Check, the Monthly pack and the cumulative chart now count the master list's tools by this status. Pulse Check's Tool Validations quadrant lists the counted tools with name, version, ID and status. For example, in November 2026 a tool "Example Analyzer 2.1" that was completed on 12 November shows **Completed** and counts once under Completed.
+1. Open **Data & governance → Documentation**.
+2. Choose the **Version history** tab. It lists every version with its date and changes, newest first. Filter it by **Kind**, or search it.
 
-*v10.24.0 · TVL-22, TVL-35, TVL-36*
+### New on Home and in the menu
 
-**The count cards are on the Master list tab** (v10.20.0)
+**QMS-0025 and Backlog Health moved** [v10.38.0]
 
-The month's cards no longer sit above every tab. Open the **Master list** tab to see **Validations in {Month}**, **Completed validations** and **Supported validations**, with **What was counted**. The other Release pages are unchanged.
+The QMS-0025 backlog is the last entry of **My Work**. **Backlog Health** is in **Data & governance**, before Documentation. The **I&D Board** heading is gone.
 
-*v10.20.0 · TVL-23*
+**A Resource Mapping tile on Home** [v12.3.0]
 
-**Count from two queries: Tool List and Validation Documents** (v10.20.0, v10.22.0)
+When the On-Demand page Resource Mapping exists and you may open it, Home has a tile that opens it.
 
-Tool Validations can read two Azure DevOps queries: the **Tool List** query (one row per tool; it feeds the master list and **Completed**) and the **Validation Documents** query (one row per signed document, its Parent the tool; it gives **Supported**). Every document the Validation Documents query returns counts, whatever its work item type. With one query only, the counts stay as before.
+**Results of a fetch in Background jobs** [v15.21.1]
 
-One-time setup (Tool Owner):
+The results of **⟳ Time Writing**, **↻ Refresh** / **Fetch all** and **Save preview** / **Discard** are now entries in **Background jobs** in the top bar, not a notice above every page. A failed fetch is an entry that needs a look.
 
-1. Make sure everyone has updated the app. An older version reads one query only and may count differently.
-2. Open **Admin → Streams → Stream mapping**.
-3. On the row **Tool Validations · Validation Documents**, choose **Add query**. Enter the server, the project and the documents query.
-4. **Add query** asks the **Category**: **Tool List** or **Validation Documents**. It is pre-selected from the query's name or columns. Check it, then choose **Save and refresh data**.
-5. Under **Tool Validations queries**, check that one connection shows **Tool List** and the other **Validation Documents**. If the app took the wrong one, choose the **Validation Documents query** yourself. **None — one query** counts as before.
-6. Choose the **Completion date (Completed)**. **Changed Date** is the default, but it moves whenever someone edits the tool. Pick a date column of the Tools query that is set once, if there is one.
-7. Save the change to Git with the bar above.
+### New in Time Writing
 
-Then open **Release Details → Tool Validations → Master list** to see the counts.
+**Leave and holidays in a block of their own** [v15.21.2, v15.23.1, v15.24.0, v15.24.1]
 
-*v10.20.0, v10.22.0 · TVL-19, TVL-20, TVL-21, TVL-33*
+In **Your activities**, your leave and the public holidays of the month sit below the work rows, in the **Leave and holidays** block. Your training rows stay with your work rows.
 
-**Validation Documents: every document, with its tool's name** (v10.22.0)
+1. Open **My Work → Time Writing**.
+2. Scroll to **Leave and holidays**. Each public holiday of your region is a row there, already taken off your capacity. Do not add it as leave.
+3. To plan leave, open **▸ Leave to add (n)**, tick only the leave you take this month and enter its hours.
 
-The **Validation Documents [TFS]** table lists one row per document, also documents whose Parent is not in the Tools query (for example a retired tool). It starts with:
+The card "Holidays already added for you" is gone: the holidays are rows of the block.
 
-- **Tool** — the name of the Parent: the tool's name and version from the Tools query, or else the Parent's title read from Azure DevOps by its ID.
-- **Parent ID**.
-- **Tool List (Azure)** — **Listed**, or **Not in Tool List (Azure)**.
+**Change a holiday's hours** [v15.6.0, v15.24.0]
 
-A document marked **Not in Tool List (Azure)** is listed, but not counted and not added to the master list. **↻** fetches both queries and then reads the missing Parent names (read only, with the same connection and PAT). A name that cannot be read shows as **#ID**, for example **#1234**: point at it, or open ⓘ on the table, for the reason.
+1. In the **Leave and holidays** block, choose **Edit hours…** on the holiday's row.
+2. Enter the hours, for example 4 for a half day, and save.
 
-*v10.22.0 · TVL-31*
+A holiday of your own region needs no extra right. One for everyone or for another region needs the right *Holidays and common activities*.
 
-**Tools from Azure DevOps are dated by their completion date** (v10.22.0)
+**The actions are on the top row** [v15.21.2]
 
-A tool from an Azure DevOps query now takes its **completion date** as its validation date (the field chosen under **Tool Validations queries → Completion date**, Changed Date by default). Its due date is that date **+ 24 months**, unless the query gives a validity period or a due date. The Master list and the Expiry list show **(completion date)** and "completion date + 24 months (default)".
+**Your activities for <month>**, **＋ Add a new activity**, **Close Features**, **Close Tasks** and the save button share the page's top row. The row stays in view while you scroll.
 
-One-time setup, only if your source's mapping was saved before with Author Approval Date (Tool Owner or a co-owner of the list):
+**User Story ID and Task ID columns** [v14.26.0]
 
-1. Open **Setup**, and under **Sources** choose **Edit mapping…** on the source.
-2. For **Validation date**, pick **Completion date** (or **None — the completion date**).
-3. Choose **Save to Git**.
+Your activities shows the **User Story ID** and the **Task ID** of each row. Click one to open the item in Azure DevOps. Hide them with **Columns**.
 
-A mapping that names another Validation date field keeps it.
+**Leave pills name the type** [v15.11.1]
 
-*v10.22.0 · TVL-29*
+A leave or training row shows **PTO**, **Sick Leave**, **Unplanned Leave** or **Training**, read from the User Story title or the Task title.
 
-**Tools from Azure DevOps are changed in Azure DevOps** (v10.22.0)
+**Planned leave lowers your capacity at once** [v14.2.0]
 
-On the **Master list**, **Edit** and **Remove** are greyed out for a tool that comes from Azure DevOps; hover them for the reason. To add a note:
+Leave and holidays count as *actual if recorded, else planned*. Leave you plan ahead lowers your Capacity straight away. The **Planned hours** and **Actual hours** tiles leave out leave and holidays.
 
-1. Choose **Edit notes…** on the tool's row.
-2. Type the note and save it to Git.
+**New Time Writing items go in the current PI + Sprint** [v15.10.0]
 
-Once Azure DevOps no longer returns the tool, it is marked **Not in source now** and you can **Remove** it. Dates you entered by hand on such a tool are replaced by Azure DevOps' at the next fetch. Adding by hand a tool with the same name and version as one from Azure DevOps is refused, with the reason. Tools added by hand, or from a Windchill export or a table page, work as before.
+A new Time Writing story or month Task is created in the PI and Sprint of the day it is created. Without a current Sprint it goes to the project root, and the result says so.
 
-*v10.22.0 · TVL-30*
+**Month Task states kept for you** [v12.8.0]
 
-**A category for every source** (v10.22.0)
+After each fetch, the background job **Month Task states** closes your own month Tasks of a locked month and sets a New Task with hours to Active.
 
-Each source is either a **Tool List** (one row per tool; its tools go into the master list) or **Validation Documents** (documents of the validations; listed on its own tab, never added to the master list).
+### New in My Work
 
-1. Open **Setup** and, under **Sources**, choose **＋ Add source…**.
-2. Choose the source as before, and answer **Category**: **Tool List** or **Validation Documents**. Nothing is chosen until you pick.
-3. For a Tool List, check **Edit mapping…** and then **Merge into master list…**. A Validation Documents source needs no mapping and has no Merge.
+**Edit hours when you close a Task** [v15.3.0]
 
-To change the category of a source later, open its **Edit mapping…**. Changed to Validation Documents, the source stops feeding the master list; the tools it brought stay, marked **Not in source now**. Sources added before this change are Tool Lists, so they behave as before.
+1. Choose **Close** on a Feature or User Story.
+2. Under each Time Writing Task being closed, check **Original Estimate (h)** and **Completed Work (h)**, and change them if needed.
+3. Tick **I have updated my Time Writing hours**, then close.
 
-*v10.22.0 · TVL-32*
+**Training on My Tasks [Board]** [v15.13.0]
 
-**24 months by default** (v10.21.0)
+Your training under the Team Holidays and Training Epic is listed like your other work. PTO, Sick Leave and Unplanned Leave are not on the board: plan them on **Time Writing → Leave and holidays**.
 
-A tool with a validation date but no validity period and no due date is now valid for **24 months**. Its period shows as **24 (default)** and its due date as "validation date + 24 months (default)". Such a tool is now **Overdue**, due soon or later, instead of having no due date. For example, a tool validated on 1 December 2024 is due on 1 December 2026.
+**Your Time Writing stories have a chip of their own** [v12.6.0]
 
-To use another period, enter it (or a due date) with **Edit** or in the source. The Add / Edit tool pop-up says "Leave empty for 24 months (default)" and shows the due date it will use. A source's own tab now shows the same due date as the master list.
+On **My Tasks [Board]**, the **Auto Time Writing US** chip lists your Time Writing User Stories. **+** on such a row opens its month Tasks.
 
-*v10.21.0 · TVL-06, TVL-08, TVL-10*
+**Move Time Writing items out of the project root** [v15.10.0]
 
-**Rows highlighted by due date** (v10.21.0)
+1. Open **My Work → Sprint check**.
+2. The panel **Time Writing items at the project root** counts your open Time Writing stories and month Tasks that have no Sprint.
+3. Choose **Move Time Writing items to the current Sprint…** and confirm.
 
-The **Master list** and the **Expiry list** tint each tool's row by how soon it is due, and name the band in the **Due date** cell (for example **≤ 30 days** or **Overdue / today**). A legend above the table lists the bands. Until the team saves its own bands, the defaults apply: overdue or due today red, within 30 days amber, within 90 days yellow.
+**Track hours per User Story** [v15.2.0, v15.28.0]
 
-To set the team's bands (Tool Owner or a co-owner of the list):
+A Feature can have its month Tasks under each User Story instead of one Time Writing story. Tick **Track hours per User Story** in **New Feature**, or switch a Feature or a whole Epic on in **Admin → Feature setup → Hours per User Story**. See [Track hours per User Story](#track-hours-per-user-story).
 
-1. Open **Setup**. **Due date highlights** shows the bands and how many tools fall in each.
-2. Choose **Edit…**. Each band has **Due within (days)** (0 = overdue or due today) and a **Colour**. **＋ Add band** adds one (up to 10); **Remove** takes one away.
-3. Choose **Save to Git**. Everyone sees the same bands. Removing every band turns the highlighting off.
+**Person leaves out people not in the team** [v15.17.0]
 
-*v10.21.0 · TVL-27, TVL-28*
+The **Person** picker in the top bar and on My PI Review no longer lists people marked **Not part of the team** in People & access.
 
-**Bring back a hidden page as a tab** (v10.21.0)
+**New Feature: one acceptance field, and Priority** [v12.7.0, v13.1.0]
 
-A tab page that was hidden — kept when its tab was removed, or left behind when an older app version dropped the tabs — can be made a tab again, with its data.
+**Acceptance Criteria (Feature DoD)** is the one required acceptance field. **Description (optional)** is below it. Section 1 has **Priority** (1–4, default 2).
 
-1. Open **Setup** and, under **Tabs**, choose **＋ Add existing page as tab…**.
-2. Pick the page, keep or change its name, and choose **Add tab**.
+**Your own User Story templates** [v13.2.0]
 
-The rights are the same as for **＋ Add tab…**.
+Everyone can keep templates of their own under **Admin → Feature setup → User Story templates → My templates**. See [Your own User Story templates](#your-own-user-story-templates).
 
-*v10.21.0 · TVL-24*
+### New in PI Review
 
-**The list's co-owners edit the tab pages** (v10.21.0)
+**PI Review and My PI Review** [v10.26.0, v10.33.0]
 
-The co-owners of the list (**Setup → Team settings**) are now written as co-owners of each tab's page. They can set up and edit the page also when it is opened from **Admin → Pages & reports → Menu groups & pages**. Co-owners added to a page by hand stay. Nothing to do: it happens when a tab is added and whenever the list's co-owners are saved. If a page is out of line, **Setup → Tabs** says so with **Write the co-owners to the tab pages**; choose it to fix it.
+**Data Insights → PI Review** lists the Features of a PI and their Discussions. **My Work → My PI Review** lists your own Features of the PI.
 
-*v10.21.0 · TVL-25*
+1. Choose the **PI**.
+2. Choose **Review…** on a Feature, fill in the form and press **Post to Azure DevOps**.
 
-**Hide the expiry status on a dashboard block** (v10.21.0)
+**Only reviews headed "Feature Review for PI …" count** [v14.0.0]
 
-A dashboard block over the **Tool Validations master list** or **Tool Validations expiry list** (On-Demand Dashboards and My dashboard) can leave out Status and Days left.
+The app writes this first line for you. A review without it shows **Not reviewed**. An old-format review of yours shows **Old format — convert**: press **Convert…** on My PI Review to rewrite it.
 
-1. Open the block's pop-up.
-2. Under the data source, untick **Show expiry status**.
-3. Save the block as usual. It counts the same tools, without Status and Days left.
+**Edit and update reviews** [v10.44.0, v12.2.0, v14.19.0]
 
-The switch is on by default.
+- **Edit review…** changes your own review in place.
+- Tick several Features on My PI Review and choose **Update review for N…** to fill in all their reviews in one table.
 
-*v10.21.0 · TVL-26*
+**Product Owners review their Epics** [v14.5.0]
 
-### New on the Release pages
+On My PI Review, **My Epics (as Product Owner)** lists the Features of the Epics you own.
 
-**A slimmer source bar** (v10.19.0)
+**Conduct the PI Review meeting** [v12.9.0, v14.20.0, v14.25.0, v14.29.0]
 
-On every Release page the bar above the counts now shows only the period toggle, **↻** and **⋯**, on the right. Warnings about the data stay below it.
+1. On **PI Review**, choose **Conduct PI Meeting** to build the meeting as one HTML file, or **Download .pptx** for a PowerPoint deck.
+2. **Open PI Meeting** shows it in the app. In **Conduct**, use **Arrange slides** to move and hide slides, then **Save arrangement to Git**.
+3. **Download HTML** saves a copy in Git while **Also save a copy to Git** is ticked.
 
-1. Open **⋯**. Its first line says where the data comes from and when it was fetched or imported.
-2. Choose **⋯ → About this source…** for the details that used to be behind ⓘ Info: the month filter, the items fetched, DP's milestone names and the Git copy.
+See [Present the meeting: Open PI Meeting, slides and the PowerPoint template](#present-the-meeting-open-pi-meeting-slides-and-the-powerpoint-template).
 
-*v10.19.0 · QV-62, QV-70*
+**The team's PowerPoint template** [v14.20.0, v14.31.0]
 
-**Selected month / All months** (v10.23.0)
+The Scrum Master or the Tool Owner uploads the template in **Admin → PI Review setup → PowerPoint template** with **Upload template…**. The **Template check** lists, per template slide, the placeholders found.
 
-DP, IOCC, Content, S&S IT, ECP, the Windchill pages and custom streams show the period as a toggle **Selected month | All months**, instead of a drop-down that repeated the month already shown in the top bar.
+**Learnings and Struggles per person** [v15.1.0]
 
-1. Choose the month in the top bar, as before.
-2. Choose **Selected month** for that month's releases, or **All months** for every release.
+The meeting has one slide per person with their Learnings and Struggles side by side.
 
-Point at **Selected month** to see which month it is. Tool Validations no longer has the toggle (see above); CP has it since v10.25.0 (see below).
+**Scrum Masters see the team insights** [v14.29.0]
 
-*v10.23.0 · QV-71*
+The Scrum Master sees Team overview, Pulse Check, PI Review and the KPI tracker by default, so they can conduct the meeting.
 
-### New in Bulk creation Epics and Admin
+### New in the reports
 
-**A shared bulk creation Epic is saved straight to Git** (v10.18.1)
+**Team Capacity** [v14.33.0, v14.34.0]
 
-**Save to Git** on a shared Epic now commits it to Git at once; there is no separate save step.
+**Data Insights → Team Capacity** shows each member's capacity, planned and actual work for the month. It lists everyone in the team, also someone who has not written any time yet.
 
-1. Open **Admin → Streams → Bulk creation**.
-2. In the **Shared** column of the stream (DP, IOCC or Content), enter the Epic ID, for example 1234.
-3. Choose **Save to Git**. A message below the table says it is saved, or why it failed.
+**Team workload grouped by Role, then Region** [v15.20.0, v15.22.0]
 
-Without a writable Git connection (not connected, a read-only token, or the synthetic sample loaded) the **Shared** field is greyed out and says why. Your own Epic under **Mine** works as before, with **Save**.
+The table opens grouped by Role and, inside each role, by Region, with subtotals. **Group by** is on the filters' line, after **Reset filters**. The Product owner filter is gone: use **Stream**.
 
-*v10.18.1 · QV-59*
+**Plan status, Actual status and "Not completed"** [v15.23.0, v15.25.0]
 
-**A missing bulk creation Epic needs attention** (v10.18.1)
+- **Plan status** reads **Planning not completed** when a member's planned work is below 50 % of their available hours.
+- **Actual status** reads **Actuals not completed** in the last week of the month when their actual work is below 50 % of their plan.
+- The tile **Not completed (people)** counts both.
+- The **Status** filter shows one status, for example **Plan: Planning not completed**.
 
-**Admin → Overview** now lists *{stream} bulk creation Epic is not set* (for example *DP bulk creation Epic is not set*) under **Attention** instead of Optional, because that stream's **Create Features** stays greyed out until an Epic is mapped. Its link opens **Bulk creation Epics**.
+Set the shares with **Planning not completed below (% of available)** and **Actuals not completed below (% of plan)** in the Utilization bands.
 
-*v10.18.1 · ADM-05*
+**Actual hours highlighted** [v15.20.0]
 
-**Start and Target dates for DP bulk Features; Time Writing months to choose**
+The Actual work, Actual utilization and Actual free cells are tinted by their band, and amber when actuals are not completed.
 
-DP **Create Features** now sets each Feature's **Start date** and **Target date** from the DP query: the **DRPE Date** (RPE, the Release Planning Event) and the **DDT Date** (DT, Design Transfer) unless the Tool Owner maps other date columns.
+**Historical hours on Team Capacity** [v15.15.0]
 
-To change the columns (roles with *Streams: Epics to match Features in, shared bulk creation Epics*, Git connected):
+A month before the Historical hours cut-off shows the imported hours instead of Azure DevOps.
 
-1. Open **Admin → Streams → Bulk creation**. Under **DP bulk creation dates** you see the two columns in use, with *— default* when they are the defaults.
-2. Choose **Edit dates…**, pick **Start date from** and **Target date from** — any column of the DP query whose name ends in "Date" (a prefix such as Custom.DRPEDate is fine).
-3. Choose **Save to Git**. It is saved for everyone at once.
+**v3 is the default calculation** [v15.5.0, v15.7.0]
 
-In the DP **Create Features** pop-up:
+The built-in calculation profiles are **v1 — Old Calculation**, **v2 — Current** and **v3 — Current with standard deductions**. v3 is the default: the monthly Travel, Breaks and Meetings hours come off every capacity figure.
 
-1. Check the **Start date** and **Target date** columns. A release without a date is still created, without that date; its Result says so, for example *"no DDT Date — Target date left empty"*. A release whose Start date is after its Target date is **skipped**, with the reason.
-2. Leave **Create Time Writing month Tasks from the Start date to the Target date** unticked (the default) for one Task per Feature, for the current month, as before — or tick it for one Task per month from the **Start date's month** to the **Target date's month**. A month before the current one cannot get a new Task, so a release whose Start date is in an earlier month starts at the current month, and its **Time Writing Tasks** column says so, for example *"from Nov 2026 (Start Sep 2026 is before this month)"*; a release without a Start date also starts at the current month (*"no Start date"*). The total of Tasks is shown under the box; a release with more than 12 months is marked *"check the Target date"*.
-3. Choose **Create n Features**.
+**My dashboard is shorter** [v15.8.0]
 
-The DP and IOCC **Create Features** pop-ups now fill the window, with a small margin and the page dimmed behind; only the list scrolls, so the title, **Cancel** and **Create** stay in view. On a phone they take the whole screen.
+Release counts and Signed by me are no longer on My dashboard. The release counts stay on the CP, DP and IOCC pages and in Pulse Check.
 
-*DPF-13…DPF-16 · UI-30*
+**Fix Time Writing titles on Backlog Health** [v14.27.0]
 
-**Create Feature on one DP release, the same as Create Features**
+1. Open **Data & governance → Backlog Health**.
+2. Choose **Fix Time Writing titles…**, check the list and choose **Rename n items**.
 
-**Create Feature** on a row of Release Details → DP (the *QMS-0025 match* column) now opens New Feature filled in by the same rules as DP **Create Features**, so the same release gives the same Feature either way:
+Time Writing stories and month Tasks are listed on Backlog Health but no longer counted [v15.10.0].
 
-- **Parent Epic** — the DP bulk creation Epic (*"The DP bulk creation Epic, as Create Features uses it."*); blank with the reason when none is set or it is not on the loaded board.
-- **Title** and **Release Classification** — Program | Service | Release (or the Epic setup's title pattern) and the value detected from the release number, with its DoD and User Stories.
-- **Assigned to** — the QE from the QE page when that person is on the loaded board; otherwise you, with the reason under the field.
-- **Start date** and **Target date** — from the DRPE Date and DDT Date (or the columns set in DP bulk creation dates). A missing date stays empty with a note, for example *"No DDT Date on this release"*.
-- **Time Writing** — the same optional tick box, **Create Time Writing month Tasks from the Start date to the Target date**, not ticked: one Task for the current month; ticked: one per month from the Start date's month to the Target date's month, with the same notes.
+### New on the Release pages and in bulk creation
 
-You can change every value. If the Start date is after the Target date, the form says *"The Target date is before the Start Date."* and Save waits until you fix it. Create Feature on IOCC, CP, Content and Windchill releases is unchanged.
+**Start and Target dates for DP bulk Features** [v11.1.0]
 
-**Sprint from: a User Story in the Sprint of a DP milestone**
+DP **Create Features** sets each Feature's Start date and Target date from the DRPE Date and the DDT Date. A tick box creates a Time Writing Task for every month between them.
 
-In **Admin → Feature setup → Setup per Epic → User Stories**, each story has **Sprint from**: **None — the Sprint chosen** (the default), **DRPE Date (RPE)**, **DRPC Date (PRD)**, **DRfH Date (SFV)**, **DDT Date (DT)** or another date column of the DP query. Save to Git as usual.
+1. To use other date columns, open **Admin → Streams → Bulk creation**.
+2. Under **DP bulk creation dates**, choose **Edit dates…**, pick the columns and choose **Save to Git**.
 
-When a DP release's Feature is made (Create Features or Create Feature), a story with Sprint from goes in the **current or future Sprint whose dates hold that date** of the release. Create Features shows it on each row (*"SFV → Sprint 3 · PRD → default Sprint"*), New Feature next to each story. A story whose date is missing, in a past Sprint or in no Sprint keeps the default Sprint, and the note says why, for example *"PRD 12 Mar 2026 is in a past Sprint — default Sprint"*. The Feature stays in its PI; the Time Writing story and Tasks do not change. Other streams ignore Sprint from.
+**Create Feature on a DP release works like Create Features** [v11.3.0]
 
-*DPF-17, DPF-18 · EPS-10*
+New Feature opens with the DP bulk creation Epic, the title, the Release Classification, the QE and the dates filled in.
 
-### New for Windchill export pages
+**Sprint from** [v11.3.0]
 
-**⋯ → Upload latest export…** (v10.25.0)
+In **Admin → Feature setup → Setup per Epic → User Stories**, each story has **Sprint from**. A story with, for example, **DDT Date (DT)** goes in the Sprint that holds that date of the DP release.
 
-An existing Windchill export page (S&S IT, ECP and the other Windchill pages) takes a newer CSV export from its **⋯** menu. The page, its name and its setup stay.
+**The QE comes from an On-Demand page** [v11.0.0]
 
-1. Open the Windchill export page under **Release Details**.
-2. Choose **⋯ → Upload latest export…**.
-3. Pick the newer CSV file. The import is listed in **Background jobs**.
+The QE Mapping page is gone. DP and IOCC take the QE from the **Resource Mapping** page or another On-Demand page, set under **QE from page** in Setup per Epic.
 
-**↻** still does the same.
+### New in On-Demand pages and dashboards
 
-*v10.25.0 · CON-108*
+**Choose the page type with tick boxes** [v14.11.0]
 
-### New on the CP Release page
+**＋ Add page…** and **＋ Add tab…** offer **Table (Build your own)**, **Table (Query)**, **Insights** and **Dashboard**.
 
-**Selected month / All months on CP** (v10.25.0)
+**Table (Query) pages** [v14.11.0, v14.14.0]
 
-The **CP** Release page now has the same toggle as the other Release pages.
+A Table (Query) page shows the rows of an Azure DevOps query, read with each viewer's own PAT. Use a saved query or paste a **Custom query (WIQL)**. **⋯ → Change query…** changes it. See [Table (Query) pages](#table-query-pages).
 
-1. Open **Release Details → CP**.
-2. Choose **All months** to list every release container with a QA/QE signature in any month, or **Selected month** for the month in the top bar.
+**Start a table from a file** [v14.13.0]
 
-The counts, Pulse Check and the Monthly pack still use the header month.
+Make the columns and rows of a new Table (Build your own) page from an Excel or CSV file. **Upload Excel…** also offers to add the file's new columns. See [Start a table from a file](#start-a-table-from-a-file).
 
-*v10.25.0 · QV-72*
+**Excel template and bulk upload** [v10.32.0]
+
+**⋯ → Download Excel template…** and **⋯ → Upload Excel…** add and update many rows at once. See [Add and update many rows from Excel (bulk upload)](#add-and-update-many-rows-from-excel-bulk-upload).
+
+**Replace a value in a column** [v10.27.0]
+
+**⋯ → Replace…** changes one value in every row, for example when a QE hands over their work.
+
+**Group by and Filter by column** [v10.41.0]
+
+On-Demand tables group by up to four columns and filter under each heading. See [Group by and Filter by column](#group-by-and-filter-by-column).
+
+**Pivot table with nested rows and columns** [v10.42.0]
+
+The chart type **Pivot table** groups rows by up to three fields and columns by up to two, with subtotals.
+
+**Built-in lists from Azure DevOps** [v10.45.0]
+
+A column can pick from a team list, such as the QE list. See [Built-in lists: the QE list from Azure DevOps](#built-in-lists-the-qe-list-from-azure-devops).
+
+**Azure DevOps queries as data sources** [v10.48.0]
+
+A dashboard block can read a stream's query, the Tool Validations queries, your own views or a saved query added with **⋯ → ＋ Add Azure query…**.
+
+**Tabs and insights on a page** [v15.21.0]
+
+**⋯ → ＋ Add tab…** adds a tab to a page. **⋯ → ＋ Add insights…** adds a chart to a page you choose.
+
+**Publish report pages as interactive HTML** [v15.26.0, v15.27.0]
+
+Team Capacity, Team overview, the KPI tracker, each Release page, Snapshots and Backlog Health have **Publish interactive HTML…**.
+
+1. Set the page's filters.
+2. Choose **Publish interactive HTML…**. On Team overview, untick the **Tabs** you want to leave out.
+3. Choose **Totals only** or **By team member, with names** under **People’s figures**, and press **Publish now**.
+
+The new right *Publish report pages as interactive HTML* decides who may do this.
+
+**Time Writing hours in a published dashboard** [v15.16.0, v15.18.0]
+
+Blocks over the Time Writing hours are published as totals without names by default. Figures from fewer than 3 people are hidden.
+
+### New in Other views, Git and access
+
+**Other views are yours** [v12.0.0, v11.2.0]
+
+Your own views are saved in a file of your own in Git and nobody else sees them. Delete one from its page with **⋯ → Delete this view…**.
+
+**Starter views for your role** [v12.5.0]
+
+Your admin can give everyone with your role a starting set of views. They appear under **Other views** in your menu.
+
+**Load latest Release Details** [v12.4.0]
+
+When the shared Stream mapping changed, a pop-up asks you to **Load latest Release Details**. The load runs in Background jobs.
+
+**Remove a view for everyone** [v10.29.0]
+
+The Tool Owner removes a shared view from every computer in **Admin → Data & history → Other views → ⋯ → Remove for everyone…**.
+
+**Access for emails not in Azure DevOps** [v12.3.1]
+
+Role rights lists the app access of emails that nobody in Azure DevOps has. You need the right to edit roles.
+
+1. Open **Admin → People & access → Role rights**.
+2. Under **Access for emails not in Azure DevOps**, choose **Give access by email…** to add an email and its roles.
+3. Choose **Remove…** on a row to take that access away. It asks first.
 
 ## Before you start
 
@@ -317,6 +361,12 @@ I&D Quality Demand Planning brings the team's demand, capacity and releases into
 
 ## Getting started
 
+New to the app? The [Quick start](QUICK-START.md) shows the first steps on two pages.
+
+<video controls muted preload="none" src="user-guide/media/clip-first-steps.webm" poster="user-guide/media/clip-first-steps.png" title="First steps in the app"></video>
+
+*Clip: Home, the menu, My settings, Time Writing, My Tasks [Board] and My dashboard. The steps are written out in this chapter, [Finding your way around](#finding-your-way-around) and [Daily work](#daily-work).*
+
 ### Open the app
 
 **In a browser.** Open the address your team uses for the app. The first time, each page loads for a moment ("Loading the page…"); after that it opens at once.
@@ -329,16 +379,30 @@ I&D Quality Demand Planning brings the team's demand, capacity and releases into
 
 The desktop app keeps your data and tokens in your user profile. It checks for a newer version when it starts and every four hours — see [Updates of the desktop app](#updates-of-the-desktop-app).
 
+### The guided tour
+
+The very first time the app is opened in a browser or the desktop app, before anything is set up, a short **guided tour** starts by itself, before Get started. Its fifteen steps are those of the [Quick start](QUICK-START.md), each pointing at the exact button or field it names: Home, the menu, **↻ Refresh**, **Setup · n/4**, Background jobs, your initial (profile and My settings), the reason line of a greyed-out button, then on Time Writing the **month** in the top bar, **＋ Add a new activity**, the **Planned (h)** and **Actual (h)** columns and the save button, on My Tasks [Board] the type filter, **Edit** and **Close <type>**, and on My dashboard **＋ Add block…**.
+
+1. Each step opens its page and outlines the button or field it explains, with a small pop-up next to it. The tour only points: nothing is clicked or saved.
+2. Press **Next** (**Finish** on the last step) or **Back**. **Skip tour** or **Escape** ends it at once.
+3. When it ends you are back on the page you started from, and Get started opens if setup steps are open.
+
+- A step your role or data does not show is explained in the middle of the screen.
+- The tour changes nothing: it only remembers, in this browser or desktop app, that it has been shown.
+- **Take the tour** in your profile (your initial at the top right) shows it again at any time.
+
 ### The Get started pop-up
 
 A new user sees **Get started**, a short list of what to set up, in order. Each step shows whether it is done, and you can fill in what it needs right there.
 
 ![The Get started pop-up with its four steps](user-guide/images/get-started.png)
 
-1. **Connect the shared Git storage.** Paste your GitHub token and press **Connect & load**. This brings in the team's connections, Feature setup, holidays and roles.
-2. **Check the Time Writing connection** and **your work email**. **Detect from my token** reads your email from a work item assigned to, created or changed by you; confirm it with **Save email**.
-3. **Enter your Azure DevOps PAT.**
-4. **Fetch your data** with **Fetch now**.
+1. **Connect Git storage.** Paste your GitHub token and press **Connect**. This brings in the team's connections, Feature setup, holidays and roles.
+2. **Azure DevOps token (PAT)** of the Time Writing connection: paste it and press **Save PAT**.
+3. **Your work email.** **Detect from my token** reads your email from a work item assigned to, created or changed by you; confirm it with **Save email**.
+4. **Fetch data** with **Fetch now**.
+
+Each step has **ⓘ Info**; a step waits until the one above it is done (*After the step above*). The optional steps under them (such as **Region and role**) can be done later.
 
 The pop-up opens by itself while a required step is open, until you tick *Don't show again automatically*. The **Setup · n/4** button in the top bar opens it again at any time.
 
@@ -360,17 +424,16 @@ Your Azure DevOps personal access token (PAT) is entered once per **server** and
 
 What the team shares lives in a private GitHub repository: the planning data, the connection setup, roles, On-Demand pages, dashboards and the menu.
 
-1. Open **Admin → Data & history → Git storage** (or use step 1 of Get started).
+1. Open **My settings → Servers and PATs**. **Git storage** is under the Azure DevOps servers (or use step 1 of Get started).
 2. The form starts with the team's repository and branch. Add your **GitHub token** and connect.
 
-![Admin → Data & history → Git storage](user-guide/images/git-storage.png)
+![My settings → Servers and PATs (Git storage)](user-guide/images/git-storage.png)
 
 - Use a **fine-grained GitHub token** for that one repository: **Contents: Read-only** if you only read, **Read and write** if you save (for example rows, charts, baselines or people).
 - With a read-only token the app shows the shared data, but saving buttons are greyed out with the reason.
 - **The planning data is one file per part.** People, capacity settings, baseline rules, release scopes, setup links, Table defaults and the release-source settings each have their own file in the folder `setup/` next to the data file. The first **Save to Git** after the update moves them there in one commit (Background jobs: *Planning data moved to one file per part*) and leaves `planning-data.json` as it was, so older apps still open; update every computer, because an older app shows the data as it was at the move. After that, a save writes only the files you changed — a People change saves only `setup/people.json`. If a file is missing in Git, the Git storage notice names it and the next save writes it again.
 - The token stays in your browser, like the PAT.
-- **The team's data moved** to `philips-internal/InD_DemandPlanningStorage`. If you connected before the move, a notice at the top of every page says so: press **Switch to philips-internal/InD_DemandPlanningStorage**. Your token must be allowed on the new repository; if it is not, ask for a new fine-grained token for it.
-- **"… was not found, or the token cannot access it."** means your token cannot read the repository (or the branch is wrong). The app then keeps everything you had — your streams, connections and PATs — and changes nothing until the token works; ask for access to the repository. After you change the repository, your connections are kept: the first start only adds the new repository's connections and Admin → Data & history (Git storage, and Shared setup in Git) tells you what differs.
+- **"… was not found, or the token cannot access it."** means your token cannot read the repository (or the branch is wrong). The app then keeps everything you had — your streams, connections and PATs — and changes nothing until the token works; ask for access to the repository. After you change the repository, your connections are kept: the first start only adds the new repository's connections. **My settings → Servers and PATs** and **Admin → Data & history → Connections in Git** tell you what differs.
 
 ### Your work email
 
@@ -400,7 +463,7 @@ The app opens on **Home**: one tile per area. Click a tile to open the area, or 
 
 ![Home with the synthetic sample loaded](user-guide/images/home.png)
 
-The menu on the left groups the pages: **Data Insights**, **My Work** (ending with the QMS-0025 backlog), **Release Details**, **On-Demand**, **Data & governance** (with **Backlog Health** before Documentation) and **Admin**. QMS-0025 and Backlog Health were under **I&D Board** in earlier versions; that heading is gone, and who may open them has not changed.
+The menu on the left groups the pages: **Data Insights**, **My Work** (ending with the QMS-0025 backlog), **Release Details**, **Other views** (your own read-only views and the other Windchill exports, when you have any), **On-Demand**, **Data & governance** (with **Backlog Health** before Documentation) and **Admin**. QMS-0025 and Backlog Health were under **I&D Board** in earlier versions; that heading is gone, and who may open them has not changed.
 
 ![The menu](user-guide/images/menu.png)
 
@@ -416,13 +479,15 @@ On a phone the menu is behind **☰** at the top left; it closes when you choose
 
 ### The top bar
 
+![The top bar: Setup · n/4, ↻ Refresh, the month and your initial outlined](user-guide/images/qs-top-bar.png)
+
 - The **page title** (hover it for what the page is for).
 - **Setup · n/4** while Get started has open steps.
 - **⟳ n running** while background jobs run (see below).
 - The **data status** chip with **↻ Refresh**, which fetches every connection again.
 - The **month** for pages that show one month.
 - The **theme** button: **Auto → Light → Dark**.
-- Your **profile** (your initial): My settings, Look & feel, Classic / Tile view, View as… (Admins), Search settings (**Ctrl K**, **⌘ K** on a Mac), Customize menu and **User guide**.
+- Your **profile** (your initial): My settings, Look & feel, Classic / Tile view, View as… (Admins), Search settings (**Ctrl K**, **⌘ K** on a Mac), Customize menu, **Take the tour** and **User guide**.
 
 ### Theme and zoom
 
@@ -436,6 +501,7 @@ On a phone the menu is behind **☰** at the top left; it closes when you choose
 Long actions run in the background so you can keep working: saving a New Feature, Sprint check moves, saving Time Writing, every save to Git, and the Refresh and Import of the Release pages.
 
 - The top bar shows **⟳ n running** while they run. Click it to see each job's progress and its result: ✓ done, or ⚠ what failed and what was still created.
+- **Fetch results are here too.** The result of **⟳ Time Writing**, of **↻ Refresh** and **Fetch all**, and of **Save preview** / **Discard** is an entry named after what was fetched, for example "Time Writing fetched from Azure DevOps and saved." A failed fetch is an entry that needs a look. Warnings about the data shown stay above the page.
 - Pressing the same button again while its job runs does nothing. Closing or reloading the page while a job runs asks first.
 - Jobs belong to this page load; they are not stored.
 
@@ -461,10 +527,12 @@ Your app roles are set in **Admin → People & access**. Someone with several ro
 |---|---|---|
 | Tool Owner | everything | everything, including the stream mapping, the menu groups (Pages & reports) and building On-Demand Dashboards |
 | Admin | everything | everything except the stream mapping, the menu groups and building dashboards |
-| Product Owner | Dashboard, I&D Board, Backlog Health, Release Details, Baselines, Documentation, On-Demand | work items (also bulk create and for others), baselines, export, Monthly pack text |
-| People Manager | Dashboard, team insights, My Work, I&D Board, Release Details, Baselines, Snapshots, Documentation, On-Demand | the same as Product Owner |
-| Scrum Master | Dashboard, My Work, I&D Board, Backlog Health, Release Details, Documentation, On-Demand | work items (also for others), export, the shared Feature setup |
-| Team Member | Dashboard, My Work, I&D Board, Release Details, Documentation, On-Demand | their own work items, export |
+| Product Owner | My dashboard, the QMS-0025 backlog, Backlog Health, Release Details, Baselines, Documentation, On-Demand | work items (also bulk create and for others), baselines, export, Monthly pack text, publish report pages as interactive HTML |
+| People Manager | My dashboard, team insights, My Work, the QMS-0025 backlog, Release Details, Baselines, Snapshots, Documentation, On-Demand | the same as Product Owner except publishing report pages, plus posting PI reviews and conducting the PI Review meeting |
+| Scrum Master | My dashboard, team insights, My Work, the QMS-0025 backlog, Backlog Health, Release Details, Documentation, On-Demand | work items (also for others), export, the shared Feature setup, the PI Review setup, conducting the PI Review meeting, publish report pages as interactive HTML |
+| Team Member | My dashboard, My Work, the QMS-0025 backlog, Release Details, Documentation, On-Demand | their own work items, export |
+
+*Team insights* are Team overview, Team Capacity, Pulse Check, PI Review and the KPI tracker. The right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) publishes Team Capacity, Team overview, the KPI tracker, the Release pages, Snapshots and Backlog Health as a file (see [Publish interactive HTML](#publish-interactive-html)).
 
 These are the starting rights. Your team may have changed them in **Role rights** (see [People & access](#people--access)).
 
@@ -512,18 +580,36 @@ View as is read only: nothing is saved to Azure DevOps or Git while it is on. Re
 
 ![Time Writing for Chen Wei, with the synthetic sample](user-guide/images/time-writing.png)
 
-1. Check the month in the top bar.
-2. In **Your activities**, enter **Planned** (Original Estimate) and **Actual** (Completed Work) hours for each activity.
-3. Features without a Task this month are offered as **suggestions** on the right. Press **Add** (or **Add all**) to put them in your list; nothing is added unless you choose it.
-4. Press **Save**. The save runs in the background; the top bar shows its result.
+![The top row of Time Writing: ＋ Add a new activity and the save button outlined](user-guide/images/qs-time-writing.png)
 
+1. Check the month in the top bar.
+2. In **Your activities**, enter **Planned (h)** (Original Estimate) and **Actual (h)** (Completed Work) for each activity.
+3. Features without a Task this month are offered under **Suggested missing items**. Press **Add** (or **Add all**) to put them in your list; nothing is added unless you choose it.
+4. Press **Save n activities** at the top. The save runs in the background; the top bar shows its result.
+
+- **The top row** holds **Your activities for <month>**, **＋ Add a new activity**, **Close Features**, **Close Tasks** and the save button, with the page's ⚙ last. It stays in view while you scroll.
+- **User Story ID** and **Task ID** follow the Activity column. Click one to open the item in Azure DevOps. **Columns** hides or shows them; Export writes them.
 - **＋ Add a new activity** adds your month Task under a Feature (choose an Active Epic, then one of its Features), a **User Story**, a work **Task**, or opens **New Feature**.
 - The cards at the top show your Capacity, Planned and Actual hours with their share of capacity, **Features Working on** (the Features you have a Task under this month), and the **last day** to update the month. When you are not counted for capacity, the Capacity card says why.
 - **How your Capacity is worked out** (CAP-63, ACT-28): your working days in the month × the hours per day (contractual), less your **leave** (PTO, sick, unplanned and other leave) and the **public holidays** of your region. Each leave or holiday Task counts its **actual if recorded, else planned**: the Completed Work once you book it, the Original Estimate until then — so leave you plan ahead lowers your capacity straight away. The Capacity card spells it out, e.g. "168h contractual − 88h leave − 16h holiday". **Planned hours** and **Actual hours** do **not** include leave and holidays (they are already taken off the capacity); trainings, other NPRA and common activities such as PI Planning do count. Leave you no longer take: set its Original Estimate to 0. Example (November 2026, 21 working days): 88 h of leave planned, a 16 h regional holiday and 40 h of work planned → Capacity 64 h, Planned 40 h = 63 % of capacity.
 - **Leave and training rows say what they are.** Under your Feature of the Team Holidays and Training Epic every row has the same Feature title, so the pill next to it names the type: **PTO**, **Sick Leave**, **Unplanned Leave** or **Training** — read from the row's User Story title, else from the month Task's title. It says only "Leave" when neither title names the type; rename the User Story in Azure DevOps (e.g. "<Your name> | Sick Leave | Time Writing") to have it named. A User Story with a title of its own, such as a named training, shows that title in the small line under the row.
 - **Close Features** and **Close Tasks** (next to Save) let you tick items and close your own open work after one confirmation.
 - Each month has a last day for the plan and one for the actuals (by default the 5th of the month and the 4th of the next month). After the plan's last day the Planned hours are greyed out and only Actual can be changed; after the actuals' last day the month is locked.
+- **New Time Writing items go in the current PI + Sprint.** A new Time Writing story or month Task is created in the PI and Sprint of the day it is created, and is not moved later. Without a current Sprint it goes to the project root, and the result says so (see [Sprint check](#sprint-check)).
 - **Month Task states are kept for you.** Saving hours on a New Task sets it, its Time Writing story and a New Feature to Active (a Closed item is never reopened). After each fetch, the background job **Month Task states** (Jobs done) closes your own Tasks of a month whose actuals are locked, or whose Feature is finished, and your Time Writing story once all its Tasks are Closed. Other people's Tasks are never changed.
+
+#### Leave and holidays
+
+Your work rows come first in **Your activities**, and your training rows sit with them. Below them, the **Leave and holidays** block holds your leave and the public holidays of the month.
+
+1. Find the public holidays. Each holiday of your region is a row of the block, and the block's heading names your region and the total holiday hours. They are already taken off your capacity, so do not add them as leave.
+2. Plan your leave. Open **▸ Leave to add (n)**, tick only the leave you take this month, enter its hours and save.
+3. Change a holiday's hours, for example for a half day. Choose **Edit hours…** on its row, enter the hours and save. A holiday of your own region needs no extra right; one for everyone or for another region needs *Holidays and common activities*.
+
+- A holiday's hours follow the month locks and are written for everyone the holiday is for.
+- A holiday row whose Task is assigned to someone else, or to nobody, is shown only: it is never saved, closed or counted as your work.
+- If your region is not set, only the holidays for everyone are counted, and a warning says so.
+- Export lists the work and training rows first, then leave and holidays.
 
 ### My Tasks [Board]
 
@@ -532,9 +618,9 @@ View as is read only: nothing is saved to Azure DevOps or Git while it is on. Re
 ![The My Tasks board](user-guide/images/my-tasks.png)
 
 - Filter by type with the buttons above the table.
-- **Training is listed, leave is not.** Your training under the Team Holidays and Training Epic shows like your other work: your training User Story ("<Your name> | Training | Time Writing", under **Auto Time Writing US**), your Tasks under it, and your Feature there while it holds open training of yours — **▸** on that Feature opens its training stories only. That Feature's row has no **Close Feature**, **Complete children** or **＋ Time Writing Task** (its other stories are your leave; add the month Tasks on **Time Writing**), and closing a training User Story closes that story alone. PTO, Sick Leave and Unplanned Leave are not on the board; plan them on **Time Writing → Leave and training**. Leave and training are never counted in *tasks missing*, and **My open work** on My dashboard leaves both out.
+- **Training is listed, leave is not.** Your training under the Team Holidays and Training Epic shows like your other work: your training User Story ("<Your name> | Training | Time Writing", under **Auto Time Writing US**), your Tasks under it, and your Feature there while it holds open training of yours — **▸** on that Feature opens its training stories only. That Feature's row has no **Close Feature**, **Complete children** or **＋ Time Writing Task** (its other stories are your leave; add the month Tasks on **Time Writing**), and closing a training User Story closes that story alone. PTO, Sick Leave and Unplanned Leave are not on the board; plan them on **Time Writing → Leave and holidays**. Leave and training are never counted in *tasks missing*, and **My open work** on My dashboard leaves both out.
 - **Edit** opens the item in place; **Close Feature** / **Close** finishes it (see below); **＋ User Story** adds a story under a Feature.
-- **Person** in the top bar shows someone else's board (if your role allows).
+- **Person** in the top bar shows someone else's board (if your role allows). It leaves out people marked **Not part of the team** in People & access; **Me** is always offered. The same holds for Person on Time Writing, Sprint check and My PI Review.
 
 ### The QMS-0025 backlog
 
@@ -573,11 +659,32 @@ Every page creates a Feature with the same **New Feature** form: QMS-0025, My Ta
 - A Target date in a later month creates one Time Writing Task per month up to that date, and asks the hours of each.
 - A new Feature stays **New** until one of its User Stories is Active.
 - New work is always assigned — to the person chosen, else to you.
+- The Time Writing story and the month Tasks of a new Feature are created in the PI + Sprint current on the day they are created.
+
+### Track hours per User Story
+
+Normally a Feature's month Time Writing Tasks sit under one Time Writing story. A Feature can instead track hours **per User Story**: each person's month Task ("{Month} | {Story}") goes under the User Story they work on. The Feature's totals, capacity and utilization stay the same.
+
+**For a new Feature**
+
+1. In **New Feature**, tick **Track hours per User Story** (not ticked by default).
+2. Save the Feature as usual.
+
+**For an existing Feature or a whole Epic** (roles with *Edit the shared Feature setup*: Tool Owner, Admin and Scrum Master to start with)
+
+1. Open **Admin → Feature setup → Hours per User Story**.
+2. In **Hours per User Story · Epics**, choose **Switch on** on an Epic to cover all its open Features, also new ones; they show **On (Epic)**. Or, in **Hours per User Story**, choose **Switch on** on one Feature.
+3. Confirm with **Save to Git**.
+
+A Feature switched off on its own stays off when its Epic is switched on. Closed, done and removed Features and Epics are not listed. On a Feature that tracks per story, **＋ Time Writing Task** on a User Story row adds your month Task under that story; it is reused, never added twice. Everyone else sees the tables read only, with the reason.
 
 ### Edit and close work
 
+![A Feature row of My Tasks: Close Feature and Edit outlined](user-guide/images/qs-my-tasks.png)
+
 - **Edit** on a row opens the item's fields; save to write them to Azure DevOps.
-- **Close** (on a Feature or User Story) lists what would close, each with a tick box: your items start ticked, others' do not, and a parent closes only with everything below it. Closing a Time Writing Task first asks you to confirm its hours are up to date.
+- **Close** (on a Feature or User Story) lists what would close, each with a tick box: your items start ticked, others' do not, and a parent closes only with everything below it. Under each Time Writing Task being closed you can change its **Original Estimate (h)** and **Completed Work (h)**; they are saved just before it closes. A locked month's hours are read only, with the reason.
+- Before you close Time Writing Tasks, tick **I have updated my Time Writing hours**. Close stays greyed out until you do, and the reason is shown next to it. A Task whose hours could not be saved stays open.
 - Closing a Feature before its last Time Writing month also sets the later months' Tasks to 0 h and Removed.
 
 ### Sprint check
@@ -588,13 +695,18 @@ Every page creates a Feature with the same **New Feature** form: QMS-0025, My Ta
 
 1. **Find current Sprint** works out today's PI and Sprint from the team's iteration dates.
 2. **Move to current PI + Sprint** lists your User Stories still in a past Sprint, in the states you choose (**New**, **Active** or **Both**). Confirm to move them.
-3. **State checks** list your Features and User Stories whose state does not match their children. Open a row (**›**) to set a New User Story **Active** right there; an Active Feature in an older PI than its stories offers **Move Feature to <PI>**.
+3. **Time Writing items at the project root** counts your open Time Writing stories and month Tasks of this month and later that are still at the project root, without a Sprint. Choose **Move Time Writing items to the current Sprint…**: a pop-up names the items and the Sprint, and the move runs in Background jobs (only the Iteration Path changes; you need the right to move items to another Sprint).
+4. **State checks** list your Features and User Stories whose state does not match their children. Open a row (**›**) to set a New User Story **Active** right there; an Active Feature in an older PI than its stories offers **Move Feature to <PI>**.
+
+- Time Writing stories and month Tasks are never counted as work: Move to current PI + Sprint leaves them out, and State checks list them below a check, marked "Time Writing · not counted".
 
 ### My dashboard
 
-**Data Insights → My dashboard** is your own month: your hours against your capacity, your open work, your streams and releases, the release counts and what you signed.
+**Data Insights → My dashboard** is your own month: your hours against your capacity, your open work, and your streams and releases.
 
 ![My dashboard](user-guide/images/my-dashboard.png)
+
+![＋ Add block… and Customize outlined](user-guide/images/qs-my-dashboard.png)
 
 - Each section links to the page where you act on it (Time Writing, My Tasks [Board]).
 - My dashboard is **yours**: nobody else sees your blocks or your layout. An Admin's **View as** shows the default My dashboard of the viewed role, not yours.
@@ -650,10 +762,10 @@ A block's **⋯** also has Move up, Move down, Edit… and Remove…; drag its b
 ![Team overview](user-guide/images/team-overview.png)
 
 1. Choose the period with **Year**, **Quarter** and **Month** (nothing ticked: the current year and all its quarters and months).
-2. Narrow by **Region**, **Role**, **Team member** and **Stream**. **Reset filters** goes back to the start.
+2. Narrow by **Region**, **Role**, **Team member**, **Stream** and **Product Owner**. **Reset filters** goes back to the start.
 3. Read the six tiles — Utilization, Overload and headroom, Plan accuracy, Plan health, Delivery and Forecast — and click one to open the tab that explains it.
 
-The tabs: **Capacity and workload**, **Streams**, **Plan quality**, **Utilization**, **Old Calculation** and **Definitions** (every formula and threshold). Utilization is red at or above the overloaded threshold, blue below the available one, green in between.
+The tabs: **Overview** (the first: the headline tiles and the demand against capacity), **Capacity and workload**, **Streams**, **Plan quality**, **Utilization**, **Old Calculation** and **Definitions** (every formula and threshold). Utilization is red at or above the overloaded threshold, blue below the available one, green in between.
 
 ### Pulse Check
 
@@ -696,7 +808,7 @@ What feeds each line and KPI row is set in **Admin → Pages & reports → Month
 
 ### PI Review
 
-**Data Insights → PI Review** shows the Features of a PI and what was discussed on them in Azure DevOps — the starting point for the PI Review meeting. It writes nothing to Git; the only thing it writes to Azure DevOps is a review you post with **Review…** (below), as a new comment.
+**Data Insights → PI Review** shows the Features of a PI and what was discussed on them in Azure DevOps — the starting point for the PI Review meeting. It writes to Azure DevOps only a review you post with **Review…** (below), as a new comment. It writes to Git only the meeting copies and slide arrangements saved when you conduct the meeting (see [Conduct the PI Review meeting](#conduct-the-pi-review-meeting-pi-review-leads-scrum-master-tool-owner)).
 
 1. **Choose the PI.** The **PI** list in the table's filter bar holds the PIs of your Time Writing connection and of the fetched data, newest first. The **current PI** (its Sprint's dates cover today, in UTC) is chosen for you and marked **Current PI**. If two PIs are current at the same time nothing is chosen: pick one. If the iterations cannot be read, the latest PI with Features is shown and a warning says why. Your choice is remembered in this browser.
 2. **Look at the Features.** The table lists the Features whose Iteration is in the PI (not Removed ones, not those under the absence Epic), by ID. Tick **Also Features with User Stories in this PI** to add Features that stayed in an older PI while their stories moved on. Filter by **Epic**, **State** and **Assigned to**, search (the search looks in every column shown and the whole latest review), **Reset filters**, and **Export** (with the Export data right).
@@ -810,6 +922,29 @@ The slides, in this order: the **title** (the PI, when it was built and by whom)
 
 The file is a **snapshot**: reviews written after you built it are not in it — build it again just before the meeting. Only comments headed “Feature Review for” the PI and written from the PI Review start date on count. The **PI Review Meetings** panel lists the saved meetings of the PI, newest first: **Download** saves one to your computer; **Open** shows it in a new tab with every slide one after another (to read or print — to present, Download it).
 
+#### Present the meeting: Open PI Meeting, slides and the PowerPoint template
+
+**Open PI Meeting** on PI Review (and My PI Review) shows the meeting in the app. **Review** is for everyone and is look only: a Team Member or Product Owner sees only the sections of their own Features. **Conduct** needs the right **PI Review Meeting: conduct**.
+
+1. On **PI Review**, choose the PI and press **Open PI Meeting**.
+2. Choose **Conduct**. **Arrange slides** lists the sections and their slides: **↑** and **↓** move one, the **Show** tick box hides or shows it, and **Reset to setup order** goes back to the setup's order.
+3. Press **Save arrangement to Git**. Everyone who presents or downloads this PI's meeting gets the same order.
+4. Choose **Download .pptx** for a PowerPoint deck, or **Download HTML** for the HTML file. With **Also save a copy to Git** ticked, the HTML copy is saved in Git too.
+
+- **Previous** and **Next** (or ← →) move between slides. **Fit to window** is the default; **Actual size** lets browser zoom enlarge the slide.
+- Closing with changes not saved asks **Keep editing** or **Discard changes**. If someone else saved a newer arrangement meanwhile, theirs is kept and **Reload their arrangement** shows it.
+- **Download .pptx** is also on PI Review, next to **Conduct PI Meeting**: the whole meeting as one PowerPoint deck.
+- **Learnings and Struggles per person** follow the Struggles: one slide per Assigned To with their Learnings and Struggles side by side. A point written for several Features shows once, with all their Feature IDs. Each person gets at most two such slides. Hide them in the meeting presentation setup if you do not want them.
+- **Saved meetings**: the **PI Review Meetings** panel on PI Review lists the meetings saved in Git for the PI, newest first, with **Download** and **Open**.
+
+**The team's PowerPoint template** (Scrum Master, Tool Owner)
+
+1. Open **Admin → PI Review setup → PowerPoint template**.
+2. Choose **Upload template…** and pick the .pptx. Its first three slides are the Title, the person divider and the Feature slide; with more than three slides, its last slide is the closing slide. **Download built-in template** gives the built-in layout as a start.
+3. Read the **Template check**. For each template slide it lists the text boxes, table cells, paragraphs with text, the **Placeholders recognised** and the **Unknown placeholders**. A slide without text is named in a warning.
+
+The template is kept in the Git data repository, never in the app. **Replace template…** uploads a newer one; **Remove template** goes back to the built-in look (saved meetings keep theirs). Pictures, objects, video and audio linked to a web address or a file path are removed from every deck, so opening it fetches nothing.
+
 #### Change the review form (Scrum Master, Tool Owner)
 
 The fields of the review form are a shared setup: when the review changes, the Scrum Master or the Tool Owner changes the form in the app, and everyone's next review uses it.
@@ -825,15 +960,33 @@ PI Review reads your headings and still the built-in ones and the earlier format
 
 ### Team Capacity
 
-Open **Data Insights → Team Capacity** and choose the month in the top bar. Narrow the team with **Region**, **Role** or **Team member**, and the work with **Stream** or **Product owner** (the capacity stays each member's own); **Reset filters** clears them. Choose one member to see their Time Writing Tasks of the month. Example: in a month of 20 weekdays at 8 h, 160 h less 8 h regional holiday and 16 h standard deductions leaves 136 h; an 8 h PTO plan lowers it to 128 h until the actual is booked, and a booked 0 brings it back to 136 h. In **Admin → Capacity & time → Capacity → Edit capacity settings…** the people with *Manage shared settings* set the monthly hours for travel, breaks and meetings (each 0 by default), then Save to Git. The rows of both tables are shaded alternately, so a long row is easy to follow.
+**Data Insights → Team Capacity** shows each member's capacity, planned work and actual work for one month.
+
+1. Choose the month in the top bar.
+2. Narrow the team with **Region**, **Role** or **Team member**, the work with **Stream** (the capacity stays each member's own), and the rows with **Status**. **Reset filters** clears them.
+3. Read **Team workload**. It opens grouped by **Role**, then by **Region**, each group with its subtotals. Change the grouping with **Group by** on the filters' line, after Reset filters; your choice (also no grouping) is kept, and **Reset layout** goes back to Role and Region.
+4. Choose one member to see their Time Writing Tasks of the month.
+
+The Product owner filter is gone (v15.22.0): use **Stream**.
+
+**Plan status and Actual status.** Each member has two status columns:
+
+- **Plan status** — **Planning not completed**, **Overloaded**, **Balanced**, **Capacity** or **No capacity**, from the planned work against the available hours.
+- **Actual status** — **Actuals not completed**, **Overloaded**, **Balanced**, **Capacity** or **No capacity**, from the actual work against the available hours.
+
+The **Status** filter offers both, for example **Plan: Planning not completed** or **Actual: Overloaded**; Group by and Export offer both too.
+
+**Actual hours highlighted.** The **Actual work (h)**, **Actual utilization (%)** and **Actual free (h)** cells are tinted by their band (red or green), and amber when actuals are not completed. The **Actual work (h)** tile is tinted the same way for the team.
+
+Example: in a month of 20 weekdays at 8 h, 160 h less 8 h regional holiday and 16 h standard deductions leaves 136 h; an 8 h PTO plan lowers it to 128 h until the actual is booked, and a booked 0 brings it back to 136 h. In **Admin → Capacity & time → Capacity**, **Edit…** on **Standard deductions** sets the monthly hours for travel, breaks and meetings (each 0 by default; you need *Capacity and absence, calculation profiles*), then Save to Git. The rows of both tables are shaded alternately, so a long row is easy to follow.
 
 **Counted from** shows the day each member's capacity starts: their own Time tracking started "(own)" — "(saved as Example, Joy)" when it was found under another spelling — or the default Time tracking started "(default)". A joiner who shows up in months before their start with "(default)" has their date saved in People under a name Azure DevOps does not use. Team Capacity then warns "Dates saved for names with no work in Azure DevOps: …". Choose **Same person as…** next to the saved name, choose the person's Azure DevOps name (only people counted from the default are offered) and **Link to {name}**: the profile moves to that name with its dates, region, role and reporting line (fields the person already has are kept), and the months before the start are no longer counted. You need *Edit people*; then **Save to Git** to share the change. The same button is in the drawer of a person with Status **Not in Azure DevOps** in **Admin → People & access → People**.
 
 **Who is listed.** Team workload lists everyone in the team for the month: the members of the Time Writing connection's team (read from Azure DevOps once per session), the people with Tasks in the month and the people added in People — also a member who has not written any time yet, with the full month of capacity. People marked **Not part of the team**, in a team role not counted, or not employed in the month (before their Time tracking started, after their Left on) are left out. A person the team list spells differently from Assigned To ("Example , Joy" and "Example, Joy", or the same work e-mail) is one row.
 
-**Planning not completed and Actuals not completed.** A member who has available hours in the month but whose own planned work is below 50 % of them — no planned work at all included — is highlighted: the row is tinted, the Plan status reads **Planning not completed**, and the Planning half of the tile **Not completed (people)** counts them. In the last week of the month until the actuals closure, a member whose actual work is below 50 % of their planned work reads **Actuals not completed**, counted in the Actuals half. Both shares are set in Utilization bands. The Stream and Product owner filters do not change the flag (it is about the person's own planning). Choose **Status → Plan: Planning not completed** to see only them and ask them to plan their month. Someone with no available hours (a whole month of leave) is not flagged, and neither is someone who has planned but not yet booked their hours. Export includes the Status.
+**Planning not completed and Actuals not completed.** A member who has available hours in the month but whose own planned work is below 50 % of them — no planned work at all included — is highlighted: the row is tinted, the Plan status reads **Planning not completed**, and the Planning half of the tile **Not completed (people)** counts them. In the last week of the month until the actuals closure, a member whose actual work is below 50 % of their planned work reads **Actuals not completed**, counted in the Actuals half. Both shares are set in the Utilization bands: **Planning not completed below (% of available)** and **Actuals not completed below (% of plan)**, 50 by default. The Stream filter does not change the flag (it is about the person's own planning). Choose **Status → Plan: Planning not completed** to see only them and ask them to plan their month. Someone with no available hours (a whole month of leave) is not flagged, and neither is someone who has planned but not yet booked their hours. Export includes both statuses.
 
-**Months before the Historical hours cut-off.** When Historical hours are imported (Admin → Data & history → Historical hours), a month before the cut-off shows the imported hours instead of Azure DevOps, the same way the Team overview and Pulse Check do: Expected counts as planned work, Actual as actual work, imported leave as PTO and imported holidays (also the All, All-BLR, All-NL and All-US rows) as holidays. The Azure DevOps Time Writing Tasks of that month are left out, so nothing is counted twice; from the cut-off month on only Azure DevOps counts. People in the history are listed for those months — also someone who has left, with their region and role from People — and someone with imported Expected hours is not flagged as Planning not updated. The intro then ends "— from Historical hours, as every month before {cut-off}". Example: with the cut-off October 2026, choose August 2026 and one member: their Time Writing table lists "2026-08 | Alpha 1.0 (Historical hours)" with its Expected and Actual hours, without a link (it is not in Azure DevOps).
+**Months before the Historical hours cut-off.** When Historical hours are imported (Admin → Data & history → Historical hours), a month before the cut-off shows the imported hours instead of Azure DevOps, the same way the Team overview and Pulse Check do: Expected counts as planned work, Actual as actual work, imported leave as PTO and imported holidays (also the rows for everyone and for each region, such as "All" and "All-Region A") as holidays. The Azure DevOps Time Writing Tasks of that month are left out, so nothing is counted twice; from the cut-off month on only Azure DevOps counts. People in the history are listed for those months — also someone who has left, with their region and role from People — and someone with imported Expected hours is not flagged as Planning not completed. The intro then ends "— from Historical hours, as every month before {cut-off}". Example: with the cut-off October 2026, choose August 2026 and one member: their Time Writing table lists "2026-08 | Alpha 1.0 (Historical hours)" with its Expected and Actual hours, without a link (it is not in Azure DevOps).
 
 **Charts on Team Capacity.** Under the table, **Insights** shows charts over the table's rows, with its filters. The Tool Owner (or a role allowed to build dashboards) adds one with **＋ Add chart…** — e.g. a bar chart of *Planned work (h)* by *Team member* — and **Arrange on the page** moves (drag ⠿) and sizes (the corner) them for everyone; **Done arranging** ends it. Each chart's **⋯** edits, moves or removes it.
 
@@ -945,7 +1098,7 @@ The **Master list** and the **Expiry list** tint each tool's row by how soon it 
 **Add a tab of your own (Tool Owner and the list's co-owners)**
 
 1. Open **Setup** and, under **Tabs**, choose **＋ Add tab…**.
-2. Choose the **Page type** — **Table** (a table you set up yourself), **Table + Insights** (the table and an Insights tab of charts) or **On-Demand Dashboard** (tiles and charts over table pages, the master list and the expiry list) — give it a name and choose **Add tab**. The tab appears before Setup.
+2. Tick the **Page type** — **Table (Build your own)** (a table you set up yourself), **Table (Query)** (the rows of an Azure DevOps query), either of them with **Insights** (an Insights tab of charts), or **Dashboard** alone (tiles and charts over table pages, the master list and the expiry list) — give it a name and choose **Add tab**. The tab appears before Setup.
 3. Open the tab: set up the table (**Set up columns…**, **＋ Add row**) or the dashboard (**＋ Add block…**) as on any other On-Demand page. For a chart of the tools, choose the data source **Tool Validations master list** or **Tool Validations expiry list** — for example a bar chart of the tools by **Status** (Overdue, Due soon, No due date, OK; due soon is within the team default window).
 4. Under **Setup → Tabs**, **←** and **→** move a tab, **Rename…** renames it, and **Remove…** asks first: the page is **kept in Git, hidden** — or, for a Tool Owner, **deleted with its data**.
 5. To bring back a page that is hidden — one kept when its tab was removed, or one left behind when an older app version dropped the tabs — choose **＋ Add existing page as tab…** under **Setup → Tabs**, pick the page, keep or change its name and choose **Add tab**. Its rows or blocks are there again.
@@ -1014,6 +1167,16 @@ People who may set up the page use **Set up columns…** to add, rename, reorder
 
 Nothing is lost silently: values that no longer fit are kept and marked (for example *not in the list*) until someone changes them.
 
+### Start a table from a file
+
+A new Table (Build your own) page can take its columns and rows from an Excel or CSV file.
+
+1. In **＋ Add page…**, tick **Table (Build your own)** and choose the file under **Start from a file (optional)**. On an empty page, choose **Start from a file…** next to Set up columns… instead.
+2. The **Start from a file** pop-up lists each column of the file's header with its **Column name**, a suggested type, **Required** and a **Sample value**. Change what you need.
+3. Check the preview of the rows and choose **Save to Git**. The columns are added and the valid rows are saved in one change.
+
+You need the right to set up the page's columns; otherwise Save to Git is greyed out with the reason.
+
 ### Built-in lists: the QE list from Azure DevOps
 
 A column can pick from a list the team shares instead of options of its own — for example the **QE list**, the members of your Azure DevOps team.
@@ -1075,13 +1238,24 @@ It also holds **＋ Add insights…** and **＋ Add tab…** (and **Tabs…** on
 
 ### Add a tab to a page
 
-**⋯ → ＋ Add tab…**: type a **Tab name** (e.g. "Actions") and choose what the tab holds — a table of its own, a Table (Query) or an On-Demand Dashboard — then **Add tab**. The page now shows a row of tabs: the page itself first, then your tab. The tab is a page of its own, hidden from the menu and owned by the page's co-owners. **⋯ → Tabs…** renames, reorders (↑ ↓) and removes tabs; **Save to Git** keeps the change for everyone. Removing a tab does not delete its rows: its page stays in Git, hidden, and the Tool Owner can show it again in Admin → Pages & reports.
+**⋯ → ＋ Add tab…**: type a **Tab name** (e.g. "Actions"), tick the **Page type** as in ＋ Add page… — **Table (Build your own)**, **Table (Query)**, **Insights** or **Dashboard** — then **Add tab**. The page now shows a row of tabs: the page itself first, then your tab. The tab is a page of its own, hidden from the menu and owned by the page's co-owners. **⋯ → Tabs…** renames, reorders (↑ ↓) and removes tabs; **Save to Git** keeps the change for everyone. Removing a tab does not delete its rows: its page stays in Git, hidden, and the Tool Owner can show it again in Admin → Pages & reports.
 
 If the page warns that some tabs are "no longer on" it, an older version of the app saved the page without its tabs: press **Put the tabs back**.
 
 ### Add insights to a page
 
 **⋯ → ＋ Add insights…** asks first **which page the insights go to** (Add to page: the pages you may change, this one chosen). Press **Add insights…**, then build the block as on a dashboard — the chosen page's rows are the data source at first. A dashboard gets the block; a table page gets an **Insights** tab with it. The page opens on the new insights.
+
+### Table (Query) pages
+
+A **Table (Query)** page shows the rows and columns of an Azure DevOps query. Only the query is saved in Git, never a PAT or rows. Each viewer reads the rows with their own PAT when the page opens; **↻ Refresh** reads them again. The rows are read only; search, sort, **Columns**, **Export** and Group by / Filter by column work as on any table.
+
+1. In **＋ Add page…** (or **＋ Add tab…**), tick **Table (Query)**, and **Insights** too if you want charts over the same rows.
+2. Under **Query**, choose **Saved query** and pick a query of a connection, or **Custom query (WIQL)**: choose the connection, give a **Query name** and paste the WIQL from Azure DevOps.
+3. For a custom query, press **Test query** to run it read only with your PAT.
+4. Add the page.
+
+To change the query later, the page's owners choose **⋯ → Change query…**, change it and choose **Save to Git**. The table's source stays a query. Without a PAT for the server, the page says why.
 
 ### Replace a value in a column
 
@@ -1092,7 +1266,7 @@ When one person hands their work over to another — a QE leaves and their relea
 3. Type the new value in **Replace with** (the column's values are suggested). In a Dropdown or Multi-select column it must be one of the column's options.
 4. Check the preview — **"N rows will change"** and the first rows with the old and new value — and choose **Replace**.
 
-The change is saved to Git at once. On an On-Demand page each changed row gets an entry in its **History** ("Replaced “Alex Example” with “Sam Example” in QE") and the result is in **Background jobs**; hidden rows are not changed, and rows someone else is editing are skipped (the preview says how many). Without the right to edit the page or QE Mapping, without Git storage that can save, with sample data, or while viewing as someone else, **Replace…** is greyed out with the reason.
+The change is saved to Git at once. On an On-Demand page each changed row gets an entry in its **History** ("Replaced “Alex Example” with “Sam Example” in QE") and the result is in **Background jobs**; hidden rows are not changed, and rows someone else is editing are skipped (the preview says how many). Without the right to edit the page, without Git storage that can save, with sample data, or while viewing as someone else, **Replace…** is greyed out with the reason.
 
 ### Add and update many rows from Excel (bulk upload)
 
@@ -1108,6 +1282,8 @@ To add or change many rows at once, fill the page's Excel template and upload it
 4. Save the file as .xlsx (or CSV) and choose **⋯ → Upload Excel…**, then the file.
 5. Check the preview: **"N added · N updated · N unchanged · N with errors"**, the columns that were ignored or are missing, and the first rows with what happens to each (rows with errors first, with the reason). **Download error report (CSV)** lists every row with an error.
 6. Choose **Save to Git**. Only the valid rows are saved; rows with errors are left out — fix them in the file and upload it again (rows already saved then count as unchanged).
+
+**New columns from the file.** A column of the file that the page does not have is listed with a suggested type and the tick box **Add “<column>” as a new column** (not ticked). Tick it to add the column with its values in the same save. This needs the right of Set up columns; otherwise the tick boxes are greyed out with the reason.
 
 The result is in **Background jobs**, and each added or changed row's **History** says "Bulk upload from {file}". Rows someone else is editing are skipped and counted; a hidden row can be updated by its Row ID; a Row ID that is not on the page gives **Row not found**. An upload reads at most 10 MB and 5,000 rows and adds or updates up to 2,000 rows. Text starting with = + - or @ is saved with an apostrophe first, so it never runs as a formula. Without the right to edit the page's rows, without Git storage that can save, with sample data or while viewing as someone else, **Upload Excel…** is greyed out with the reason; in Sample the template is too.
 
@@ -1360,13 +1536,25 @@ Every column of the query is a field: people by display name (never an email), *
     - **Publish the sample hours, marked as sample data** (only while the sample is loaded; unticked by default): the file shows the banner **Sample data.**
     - Your choices are remembered **for this dashboard on this computer**. **Save schedule** keeps them with the schedule; a schedule saved without them uses the safe defaults. The file's header states the choices used in one line, e.g. "Time Writing hours: totals only, without names; figures from fewer than 3 people hidden; sample hours refused."
 
+#### Publish a report page
+
+**Team Capacity**, **Team overview**, the **KPI tracker**, each stream's **Release page**, **Snapshots** and **Backlog Health** have **Publish interactive HTML…** in their page actions. You need the right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) and the page itself.
+
+1. Set the page's filters. The file holds the KPI tiles and the tables as you see them, with their Total rows; charts are not redrawn.
+2. Choose **Publish interactive HTML…**.
+3. On Team overview, every tab is published into one file: under **Tabs**, untick a tab to leave it out. The tab you have open is published as you see it.
+4. On a page with figures per team member, choose under **People’s figures**: **Totals only** (the default: only a table's Total row) or **By team member, with names**. **Hide figures from fewer than 3 people** is ticked by default.
+5. Press **Publish now** and choose where the file goes.
+
+A report page is published now only: it has no schedule. The pop-up shows the essentials; the full notes are in the file's header.
+
 ## Admin
 
 The **Admin** group holds the shared setup in nine pages, in this order: **Overview**, **Streams**, **Feature setup**, **PO & Team mapping**, **PI Review setup**, **People & access**, **Capacity & time**, **Pages & reports** and **Data & history**. You see a page when your roles hold a right for at least one of its sections, and only those sections; each section has a chip saying whom a change affects: *Only you · This computer*, *Everyone · Shared in Git*, *Everyone · Tool Owner only* and so on. Admin opens on the Overview.
 
 **Where the former pages went.** Stream options is part of **Streams** (Epics to match is a column of the Stream mapping; your own bulk creation Epics are in **My settings → My bulk creation Epics**); Epic & Feature setup is **Feature setup**; PI Review Setup — formerly Feature & PI setup → PI Review form — and the Groups of PO & Team mapping are **PI Review setup**, one tab each: **Review start**, **Review form**, **Meeting presentation**, **Groups** and **PowerPoint template**; People & roles is **People & access** (its Capacity roles are under **Capacity & time → Capacity**); Reports and Pages & menu are **Pages & reports** (with **Table & chart defaults**, formerly in Look & feel); Data & sharing and History are **Data & history**. Search settings finds a setting by its former name too, and a page or section you had open before opens in its new place. *SET-26…SET-29*
 
-**Settings on the page.** Where a number on a page depends on a shared setting, a small orange **⚙** sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
+**Settings on the page.** Where a number on a page depends on a shared setting, a small orange **⚙** sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks and the **Leave and holidays** block the Holidays and common activities; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions, and the Actual work tile the Utilization bands; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
 
 The pages with settings also have a **⚙** at the top right, named *Settings for <page>*. It **lists the settings used on that page** with their current values; choose one to change it in the same pop-up, and **← All settings for <page>** to go back to the list.
 
@@ -1376,7 +1564,7 @@ The pages with settings also have a **⚙** at the top right, named *Settings fo
 | My Tasks [Board] | Team Holidays and Training Epic, Setup per Epic, User Story templates |
 | My dashboard | Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic |
 | Team overview | Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the thresholds of each of the eight insights, Release counts |
-| Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic |
+| Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic, Utilization bands |
 | Pulse Check | Release counts, Monthly pack setup, Calculation profiles, NPRA maximum |
 | A Release Details page (DP, CP, IOCC, Content, …) | That stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and its Release Classification — Setup per Epic of the stream's bulk creation Epic (DP, IOCC, Content), where the Release Classification field and its rules are under Fields & title |
 
@@ -1394,7 +1582,7 @@ You see only the settings you may change; a Team Member sees no ⚙. In View as 
 
 ![Admin → Pages & reports → Menu groups & pages](user-guide/images/pages-menu.png)
 
-- **＋ Add page…** — choose the type (**Table**, **Table + Insights** or **On-Demand Dashboard**), a name, an optional description, an icon, the **menu group** (or **＋ New group…**) and optional **co-owners**. The page is created in Git at once and opens.
+- **＋ Add page…** — tick the **Page type**: **Table (Build your own)**, **Table (Query)**, **Insights** or **Dashboard**. Only Dashboard alone, one table source alone, or one table source with Insights can be ticked; a tick box that does not fit is greyed out with the reason. With Table (Query), choose the query (see [Table (Query) pages](#table-query-pages)); with Table (Build your own), you can **Start from a file (optional)** (see [Start a table from a file](#start-a-table-from-a-file)). Then give a name, an optional description, an icon, the **menu group** (or **＋ New group…**) and optional **co-owners**. The page is created in Git at once and opens.
 - **Menu groups** — the built-in groups keep their place; set whether a group **accepts added pages** and its **co-owners**. Your own groups can be renamed, reordered and removed once empty.
 - **Pages** — **Edit**, **↑ ↓**, **Hide** / **Show** (a hidden page leaves everyone's menu; dashboards keep reading it) and **Delete** (Tool Owner; it asks first). The **Storage** column shows one file or row files, with **Convert…**.
 - **Co-owners** are picked from a searchable list of the people the app knows. A group co-owner looks after the group's pages; a page co-owner sets up that page and edits its rows.
@@ -1439,6 +1627,7 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 - **Members** lists who has each role (choose people by name).
 - A **Deny** wins over any Allow from another role. *Not set* means not allowed unless another role allows it.
 - **Check access** picks a person and a permission and says whether it is allowed and why.
+- **Access for emails not in Azure DevOps** lists the app access of emails that nobody in Azure DevOps has. **Give access by email…** adds an email with its roles; **Remove…** on a row takes that access away after a confirmation. Both are saved to Git at once.
 - The roles are kept in Git as `access.json`, so changing them needs a GitHub token that can write. You cannot remove *Manage access* from yourself.
 
 ### Streams and custom streams
@@ -1463,10 +1652,20 @@ Your own read-only views are in **My settings → My views**: they appear under 
 
 **Admin → Capacity & time** holds how capacity is worked out:
 
-- **Capacity** — Capacity and absence (who counts in the month's capacity, and why not) and the **Capacity roles** (which team roles count).
+- **Capacity** — Capacity and absence (who counts in the month's capacity, and why not), one row per shared setting, and the **Capacity roles** (which team roles count).
 - **Calculation profiles** — what counts as utilized and what comes off the capacity, as a sentence you change by ticking terms.
 - **Hour classification** — the **Bucket rules** (the words and tags that make an hour Absence, Training or Other NPRA) and the **Holidays and common activities**.
 - **Thresholds** (the Insight thresholds) and **Month locks** (formerly Period control: the last day to update each month, and locking a month early).
+
+**Change one capacity setting.** Each setting on **Capacity** has its own **Edit…**: **Standard deductions** (Travel, Breaks and Meetings per person per month), **Funded hours per day**, **Team Holidays and Training Epic**, **Utilization bands** and **NPRA maximum**.
+
+1. Choose **Edit…** on the setting's row.
+2. Change the values and save. A value that cannot be saved, such as an empty field, is refused with the reason.
+3. Save to Git. The save writes only that setting, with one entry in Changes.
+
+The same editor opens from the ⚙ next to a tile on the pages. **Utilization bands** holds **Overloaded above (%)**, **Has capacity below (%)**, **Planning not completed below (% of available)** and **Actuals not completed below (% of plan)**; the last two (50 by default) drive Team Capacity's Plan status and Actual status.
+
+**Calculation profiles.** The built-in profiles are **v1 — Old Calculation**, **v2 — Current** and **v3 — Current with standard deductions**. v3 is the default: the standard deductions come off every capacity figure (Time Writing's Capacity tile, the dashboards, Team Capacity, the Monthly pack and the PI Review Meeting), pro-rated for a person employed part of the month. For example, 184 h − 40 h holidays − 10 h deductions = 134 h. An Admin makes another profile the default with **Make default**.
 
 The **Historical hours** (hours from before Time Writing, from Excel) are in **Admin → Data & history**.
 
@@ -1474,7 +1673,7 @@ The **Historical hours** (hours from before Time Writing, from Excel) are in **A
 
 ### Data & history
 
-**Admin → Data & history** has **Git storage** (connect, change or disconnect; **Load latest**; and **Load everything from Git** below it), **Other views** (each read-only view's work items *By type* in its row), **Connections in Git** (formerly Shared setup in Git), **Historical hours**, **Changes** (formerly History) and **Demo data** (Load synthetic sample dataset, and Reset synthetic MVP data for those allowed *Shared setup in Git*).
+**Git storage** (connect, change or disconnect; **Load latest**; and **Load everything from Git** below it) is in **My settings → Servers and PATs**, under the Azure DevOps servers and PATs — both are set on this computer only. **Admin → Data & history** has **Other views** (each read-only view's work items *By type* in its row), **Connections in Git** (formerly Shared setup in Git), **Historical hours**, **Changes** (formerly History) and **Demo data** (Load synthetic sample dataset, and Reset synthetic MVP data for those allowed *Shared setup in Git*).
 
 **Starter views for your role.** Your admin can set up views that everyone with your access role starts with. At your next start they are copied into **My settings → My views**, marked *Starter view for your role*, and listed under **Other views** in the menu; Background jobs names them once. They are yours: delete one with **Delete…** and it does not come back; add your own with **Add my view** as before. A change your admin makes later does not change your copy. You need your work email set (My settings → Your work email); the panel says so otherwise.
 
@@ -1489,9 +1688,9 @@ The **Historical hours** (hours from before Time Writing, from Excel) are in **A
 
 From their next start only that person sees the view under **Other views**.
 
-**When the Stream mapping changed: Load latest Release Details.** When the shared Stream mapping in Git has changed since this computer last loaded it, a pop-up asks you to **Load latest Release Details**. It loads only the Stream mapping (the streams, their queries, the custom streams and your own Other views); the Release Details pages then fetch their data as usual. It cannot be closed with × or Escape: choose **Load latest Release Details**. It cannot be skipped. If something cannot be loaded, the pop-up names what failed (for example *Connection setup: GitHub could not read azure-views-reset.json (HTTP 500)*) and shows your **Git storage connection** right there — owner, repository, branch, data file and GitHub token, as in Admin → Data & history → Git storage. Correct it if needed and choose **Update & load** (the token stays in this browser or desktop app), then **Retry**. If GitHub itself is not answering (a server error or no network), the pop-up says so and also offers **Continue without loading**: you work with what this computer loaded last, and the pop-up comes back at the next start. A wrong token or repository has no skip: correct it and Retry. It never shows while viewing as someone else, with the synthetic sample, without Git storage or after your own save.
+**When the Stream mapping changed: Load latest Release Details.** When the shared Stream mapping in Git has changed since this computer last loaded it, a pop-up asks you to **Load latest Release Details**. It loads only the Stream mapping (the streams, their queries, the custom streams and your own Other views); the Release Details pages then fetch their data as usual. It cannot be closed with × or Escape: choose **Load latest Release Details**. It cannot be skipped. If something cannot be loaded, the pop-up names what failed (for example *Connection setup: GitHub could not read azure-views-reset.json (HTTP 500)*) and shows your **Git storage connection** right there — owner, repository, branch, data file and GitHub token, as in **Git storage** under My settings → Servers and PATs. Correct it if needed and choose **Update & load** (the token stays in this browser or desktop app), then **Retry**. If GitHub itself is not answering (a server error or no network), the pop-up says so and also offers **Continue without loading**: you work with what this computer loaded last, and the pop-up comes back at the next start. A wrong token or repository has no skip: correct it and Retry. It never shows while viewing as someone else, with the synthetic sample, without Git storage or after your own save.
 
-**The load runs in the background.** When you press **Load latest Release Details** (or **Retry**) the pop-up closes at once and the load runs as a background job: the top bar shows **1 running**, and **Background jobs** lists **Load latest Release Details** with the part being loaded. You can go on working. When it ends the job says **Done** with what was loaded; if a part failed it says **Needs a look**, names the part, and the pop-up comes back with the Git storage setup and **Retry**. Only one load runs at a time: while it runs, **Load everything from Git** on **Admin → Data & history → Git storage** shows *Loading in the background…*. That button loads everything shared in Git (planning data, connections, on-prem view data, Windchill exports, roles, Feature setup) as its own background job and shows the result in the panel. *GIT-33…GIT-38*
+**The load runs in the background.** When you press **Load latest Release Details** (or **Retry**) the pop-up closes at once and the load runs as a background job: the top bar shows **1 running**, and **Background jobs** lists **Load latest Release Details** with the part being loaded. You can go on working. When it ends the job says **Done** with what was loaded; if a part failed it says **Needs a look**, names the part, and the pop-up comes back with the Git storage setup and **Retry**. Only one load runs at a time: while it runs, **Load everything from Git** under **My settings → Servers and PATs → Git storage** shows *Loading in the background…*. That button loads everything shared in Git (planning data, connections, on-prem view data, Windchill exports, roles, Feature setup) as its own background job and shows the result in the panel. *GIT-33…GIT-38*
 
 *CON-119…CON-124, GIT-29…GIT-32, SET-20*
 
@@ -1541,7 +1740,7 @@ Tool Owners and Admins set how tables and page filters look the first time for e
 
 **"Could not fetch from Azure DevOps" or a 401 / 403 error.** Your PAT is missing, wrong, expired or lacks a scope. Get started opens by itself with the reason: paste a new PAT for that server in **My settings → Servers and PATs** and press **Fetch now**. The Time Writing PAT needs Work Items (Read & Write) and Project and Team (Read).
 
-**Every button is greyed out and a notice says the app is read only.** The roles have not been loaded. Connect Git storage (**Admin → Data & history**) with your GitHub token. If the repository has no roles yet, **Set up roles**.
+**Every button is greyed out and a notice says the app is read only.** The roles have not been loaded. Connect Git storage (**My settings → Servers and PATs**) with your GitHub token. If the repository has no roles yet, **Set up roles**.
 
 **A button is greyed out.** Read the line next to it: it names the missing right, the missing Git storage, a read-only token or the sample data. Ask an Admin to change your role if needed.
 
@@ -1571,7 +1770,7 @@ The desktop app checks for a newer build when it starts and every four hours. Wh
 
 ## About this guide
 
-This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
+This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
 
 ### Download a private Tool Validation Package document
 

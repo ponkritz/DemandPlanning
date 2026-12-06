@@ -85,3 +85,39 @@ test('DOC-12, DOC-14: the user guide is the first document of the Documentation 
   assert.equal(pkg.scripts['docs:shots'], 'node scripts/user-guide-shots.mjs')
   assert.equal(pkg.scripts['docs:videos'], 'node scripts/user-guide-shots.mjs --videos')
 })
+
+// The Quick start (DOC-16, TC-DOC-06): a first-time user's first steps, with the user guide's pictures and one clip.
+const quick = readFileSync(new URL('QUICK-START.md', docs), 'utf8').replace(/\r\n/g, '\n')
+const quickBlocks = parseMarkdown(quick)
+const quickParts = quickBlocks.flatMap(inlineOf).flatMap((text) => parseInline(text))
+
+test('DOC-16: the Quick start has its three sections, shows only pictures and the clip of the user guide\'s folders, and every link lands on a heading of the user guide', () => {
+  const sections = quickBlocks.filter((block) => block.kind === 'heading' && block.level === 2).map((block) => block.text)
+  assert.deepEqual(sections.slice(0, 3), ['1. Connect and set up', '2. Find your way around', '3. Daily work'])
+  for (const words of ['Get started', 'Your work email', 'Servers and PATs', 'Load synthetic sample', 'dev.azure.com', 'Background jobs', 'Time Writing', 'My Tasks [Board]', 'My dashboard']) assert.ok(quick.includes(words), `names ${words}`)
+  const pictures = quickParts.filter((part) => part.kind === 'image')
+  assert.ok(pictures.length >= 5, `has its screenshots (${pictures.length})`)
+  for (const picture of pictures) {
+    assert.ok(images.includes(picture.href), `${picture.href} is a screenshot of the user guide (made by DOC-14)`)
+    assert.ok(picture.text.trim().length > 5, `${picture.href} has a text alternative`)
+  }
+  const clips = quickBlocks.filter((block) => block.kind === 'video')
+  assert.deepEqual(clips.map((video) => [video.src, video.poster]), [['user-guide/media/clip-first-steps.webm', 'user-guide/media/clip-first-steps.png']])
+  const lines = quick.split('\n'), at = lines.findIndex((line) => line.includes('src="user-guide/media/clip-first-steps.webm"'))
+  assert.match(lines[at], /<video controls muted preload="none" /)
+  assert.match(lines[at + 2] ?? '', /^\*Clip: .+\*$/, 'the clip is followed by its caption')
+  const ids = new Set(blocks.filter((block) => block.kind === 'heading').map((block) => block.id))
+  const links = quickParts.filter((part) => part.kind === 'link')
+  assert.ok(links.filter((link) => link.href.startsWith('USER-GUIDE.md#')).length >= 3, 'each section links to its chapter')
+  for (const link of links) {
+    assert.match(link.href, /^USER-GUIDE\.md(#|$)/, `${link.href} goes to the user guide`)
+    if (link.href.includes('#')) assert.ok(ids.has(link.href.split('#')[1]), `${link.href} is a heading of the user guide`)
+  }
+})
+
+test('DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip', () => {
+  const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(bundled, /export const projectDocs: ProjectDoc\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide', source: userGuide \},\n {2}\{ file: 'QUICK-START.md', label: 'Quick start', source: quickStart \},\n/)
+  assert.ok(videos.some((video) => video.src === 'user-guide/media/clip-first-steps.webm'), 'Getting started shows the clip')
+  assert.ok(parts.some((part) => part.kind === 'link' && part.href === 'QUICK-START.md'), 'the user guide links to the Quick start')
+})
