@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
-import { cutReportPage, hasPeople, hiddenText, leftOutNote, leftOutRowsNote, namesWarning, noScheduleNote, pageFilterText, readPageFilters, readPeopleChoices, readReport, reportCounts, reportSummary, reportTargetId, safePeopleChoices, smallHiddenNote, smallShownNote } from '../src/publishReport.ts'
+import { cutReportPage, hasPeople, hiddenText, leftOutNote, leftOutRowsNote, mergeParts, namesWarning, pageFilterText, readPageFilters, readPeopleChoices, readReport, reportCounts, reportSummary, reportTargetId, safePeopleChoices, smallHiddenNote, smallShownNote } from '../src/publishReport.ts'
 import { readPublished } from '../src/publishData.ts'
 import { buildStandaloneHtml } from '../src/standaloneHtml.ts'
 import { pageIdPattern } from '../src/onDemand.ts'
+import { readFileSync } from 'node:fs'
+import { isDue, parseSchedules, scheduleKey, scheduleText } from '../src/publishSchedule.ts'
 
 // Synthetic people only.
 const page = () => ({
@@ -91,7 +93,7 @@ test('PUB-08, PUB-10: Totals only without hiding small groups; By team member wi
   assert.ok(!file.meta.notes.includes(namesWarning))
 })
 
-test('PUB-09, PUB-13: the page filters and the choices are read strictly; report pages have no schedule (TC-PUB-04)', () => {
+test('PUB-09: the page filters and the choices are read strictly (TC-PUB-04)', () => {
   assert.deepEqual(readPageFilters([{ label: 'Stream', values: ['A', 3, 'B'] }, { label: 'Empty', values: [] }, { values: ['x'] }, 'nope', null]), [{ label: 'Stream', values: ['A', 'B'] }])
   assert.deepEqual(readPageFilters('not a list'), [])
   assert.equal(pageFilterText({ label: 'Team member', values: ['Alex Example'], person: true }, false), 'Team member: 1 person chosen')
@@ -100,7 +102,6 @@ test('PUB-09, PUB-13: the page filters and the choices are read strictly; report
   assert.deepEqual(readPeopleChoices(null), { names: false, hideSmall: true })
   assert.deepEqual(readPeopleChoices({ names: 'yes', hideSmall: 0 }), { names: false, hideSmall: true }, 'only true turns names on; only false turns hiding off')
   assert.deepEqual(readPeopleChoices({ names: true, hideSmall: false }), { names: true, hideSmall: false })
-  assert.match(noScheduleNote, /published now only/)
 })
 
 test('PUB-11: the published page file is read back strictly and its JSON cannot close the viewer script (TC-PUB-05)', async () => {
@@ -130,4 +131,116 @@ test('PUB-11, OND-73: a report page’s file target id is one the browser’s fi
   }
   assert.equal(new Set(ids).size, ids.length, 'one target per page and stream ("S&S IT" and "S S IT" apart)')
   assert.equal(reportTargetId('teamcapacity'), reportTargetId('teamcapacity'), 'the same page keeps its file')
+})
+
+test('PUB-16: the tables and tiles of each ticked tab follow the page’s own, in tab order, named “Tab — Table” (TC-PUB-08)', () => {
+  const table = (name) => ({ name, columns: [{ label: 'Stream' }], rows: [{ cells: ['Stream A'] }], all: 1, filters: [] })
+  const own = { tiles: [{ label: 'Planned utilization', value: '82%', people: 4 }], tables: [] }
+  const merged = mergeParts(own, [
+    { label: 'Capacity and workload', page: { tiles: [], tables: [table('Change by role'), table('Change by stream')] } },
+    { label: 'Streams', page: { tiles: [{ label: 'Streams', value: '3' }], tables: [table('Where planned demand sits')] } },
+    { label: 'Definitions', page: { tiles: [], tables: [] } },
+  ])
+  assert.deepEqual(merged.tiles.map((tile) => tile.label), ['Planned utilization', 'Streams — Streams'])
+  assert.equal(merged.tiles[0].people, 4, 'the page’s own tiles as they are')
+  assert.deepEqual(merged.tables.map((entry) => entry.name), ['Capacity and workload — Change by role', 'Capacity and workload — Change by stream', 'Streams — Where planned demand sits'])
+  assert.deepEqual(merged.tables[2].rows, [{ cells: ['Stream A'] }], 'nothing but the name changed')
+  assert.deepEqual(mergeParts(own, []), own, 'no tab ticked: the page’s own')
+})
+
+// PUB-18…PUB-20 (TC-PUB-10…TC-PUB-12): a report page's schedule on this computer. src/publishRun.ts and
+// src/components/PublishPageButton.tsx hold React and the app's modules (not loadable here): their parts that decide are
+// read from the source and checked as text, the rules they use (src/publishSchedule.ts, src/publishReport.ts) run here.
+const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const local = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute)
+
+test('PUB-18: a report page\'s schedule keeps the tabs and People\'s figures, read back strictly (TC-PUB-10)', () => {
+  assert.equal(scheduleKey, 'demand-planning-publish-schedule-v1', 'the store of OND-78')
+  const report = reportTargetId('overview'), onDemand = 'conq'
+  const setAt = local(1, 6).toISOString()
+  const onDemandEntry = { mode: 'daily', day: 1, time: '06:00', setAt, cut: { kind: 'table', choice: { filters: {} } } }
+  const store = (entry) => parseSchedules(JSON.stringify({ [report]: entry, [onDemand]: onDemandEntry }))
+  const weekly = { mode: 'weekly', day: 1, time: '07:30', setAt, tabs: ['streams', 'quality'], people: { names: false, hideSmall: true } }
+  const read = store(weekly)
+  assert.deepEqual(read[report], weekly)
+  assert.equal(scheduleText(read[report]), 'Weekly on Monday at 07:30')
+  const otherPage = store({ ...weekly, tabs: undefined })[onDemand]
+  assert.deepEqual(read[onDemand], otherPage, 'the On-Demand page’s entry is read the same beside it')
+  assert.equal(read[onDemand].mode, 'daily')
+  // An unknown or malformed tab and a tab that is not text are dropped, the others kept; tabs not a list: none saved.
+  assert.deepEqual(store({ ...weekly, tabs: ['streams', 7, null, '</script>', 'Plan quality', 'quality'] })[report].tabs, ['streams', 'quality'])
+  assert.equal(store({ ...weekly, tabs: 'streams' })[report].tabs, undefined)
+  assert.ok(!('tabs' in store({ ...weekly, tabs: { streams: true } })[report]))
+  // People's figures: only true turns names on, only false turns hiding off; anything else the safe choices.
+  assert.deepEqual(store({ ...weekly, people: { names: 'yes', hideSmall: 0 } })[report].people, safePeopleChoices)
+  assert.deepEqual(store({ ...weekly, people: { names: true, hideSmall: false } })[report].people, { names: true, hideSmall: false })
+  assert.equal(store({ ...weekly, people: undefined })[report].people, undefined, 'missing: the run uses the safe choices')
+  assert.equal(store({ ...weekly, people: ['names'] })[report].people, undefined)
+  assert.equal(store({ ...weekly, time: '7:30' })[report], undefined, 'a time not HH:MM: the entry is dropped')
+  // The pop-up's Save schedule (PublishPageButton): the mode, day, time, when it was saved, the ticked tabs and the
+  // People's figures — never a filter, a token or a path; Off removes the entry; the run uses the saved choices or the safe ones.
+  const dialog = source('components/PublishPageButton.tsx')
+  assert.match(dialog, /writeSchedule\(id, \(\) => draft\.mode === 'off' \? undefined : \{ mode: draft\.mode, day: draft\.day, time: draft\.time, setAt: new Date\(\)\.toISOString\(\), \.\.\.\(parts \? \{ tabs: ticked \} : \{\}\), \.\.\.\(people \? \{ people: choice \} : \{\}\) \}\)/)
+  assert.match(dialog, /const choices = schedule\.people \?\? safePeopleChoices/)
+  const saved = store({ mode: 'daily', day: 1, time: '07:00', setAt, tabs: ['capacity'], people: safePeopleChoices })[report]
+  assert.deepEqual(Object.keys(saved).sort(), ['day', 'mode', 'people', 'setAt', 'tabs', 'time'])
+  assert.doesNotMatch(JSON.stringify(saved), /token|PAT|cut|filter|\.html|[/\\]/i)
+})
+
+test('PUB-13, PUB-19: the On-Demand scheduler never runs a report page\'s schedule; a missed schedule is due once (TC-PUB-11)', () => {
+  // isReportSchedule as src/publishRun.ts defines it, and the scheduler's loop: a report page's id is passed over before
+  // anything is read or written (no run, no failure, no last-run entry).
+  const run = source('publishRun.ts')
+  const definition = /export const isReportSchedule = \((\w+): string\) => ([^\n]+)\n/.exec(run)
+  assert.ok(definition, 'isReportSchedule is defined in src/publishRun.ts')
+  const isReportSchedule = new Function(definition[1], `return ${definition[2]}`)
+  const loop = run.slice(run.indexOf('for (const [id, schedule] of Object.entries(readSchedules()))'))
+  assert.match(loop, /^for \(const \[id, schedule\] of Object\.entries\(readSchedules\(\)\)\) \{\n\s+if \(isReportSchedule\(id\) \|\| !isDue\(schedule, now\)\) continue\n/)
+  const report = reportTargetId('overview'), onDemand = 'conq'
+  assert.equal(isReportSchedule(report), true)
+  for (const key of ['board:DP', 'board:S&S IT', 'teamcapacity']) assert.equal(isReportSchedule(reportTargetId(key)), true)
+  for (const id of [onDemand, 'report-overview', 'supplier-issues', 'my-report--x']) assert.equal(isReportSchedule(id), false, `${id} is an On-Demand page`)
+  const setAt = local(1, 6).toISOString()
+  const schedules = parseSchedules(JSON.stringify({ [report]: { mode: 'daily', day: 1, time: '07:00', setAt }, [onDemand]: { mode: 'daily', day: 1, time: '07:00', setAt } }))
+  const picked = Object.entries(schedules).filter(([id, schedule]) => !(isReportSchedule(id) || !isDue(schedule, local(2, 8)))).map(([id]) => id)
+  assert.deepEqual(picked, [onDemand], 'the On-Demand page only, though both are due')
+  // OND-79's rule as the open page uses it (useReportSchedule): not before the first moment, once for a week missed.
+  const schedule = schedules[report]
+  assert.equal(isDue(schedule, local(1, 6, 59)), false, 'not due before 07:00 on the day it was saved')
+  assert.equal(isDue(schedule, local(1, 7)), true)
+  assert.equal(isDue(schedule, local(8, 9)), true, 'a week without opening the page: due')
+  const ran = { ...schedule, lastRun: local(8, 9).toISOString(), lastOk: true }
+  assert.equal(isDue(ran, local(8, 9, 1)), false, 'one run however many were missed')
+  assert.equal(isDue(ran, local(9, 6, 59)), false)
+  assert.equal(isDue(ran, local(9, 7)), true, 'due again at 07:00 the next day')
+  // The page records the run before it publishes and records a failure with its time (no second run within the minute).
+  const dialog = source('components/PublishPageButton.tsx')
+  assert.match(dialog, /if \(!live \|\| busy\.current \|\| !schedule \|\| !isDue\(schedule, now\)/)
+  assert.match(dialog, /writeSchedule\(id, \(entry\) => entry && \{ \.\.\.entry, lastRun: now\.toISOString\(\) \}\)\n\s+const choices/)
+  assert.match(dialog, /if \(!collected\.tiles\.length && !collected\.tables\.length\) return false\n/, 'nothing drawn yet: the run waits and is not counted')
+})
+
+test('PUB-20: a scheduled report-page file says scheduled publish (TC-PUB-12)', async () => {
+  const collected = { tiles: [{ label: 'Planned utilization', value: '82%', people: 4 }], tables: [page().tables[4]] }
+  const common = { name: 'Team overview', group: 'Team insights', filters: [{ label: 'Period', values: ['December 2026'] }], publishedBy: 'Pat Publisher', now: new Date('2026-12-08T09:00:00Z'), at: '8 Dec 2026, 09:00 UTC', choices: safePeopleChoices }
+  const scheduled = cutReportPage(collected, { ...common, scheduled: true })
+  const now = cutReportPage(collected, common)
+  assert.equal(scheduled.meta.scheduled, true)
+  assert.ok(!('scheduled' in now.meta), 'published now: no scheduled in its meta')
+  assert.deepEqual(scheduled.meta.cut, ['Period: December 2026'])
+  assert.deepEqual({ ...scheduled, meta: { ...scheduled.meta, scheduled: undefined } }, { ...now, meta: { ...now.meta, scheduled: undefined } }, 'the tables, tiles and People’s figures are the same')
+  // The file: its data read back as the viewer reads it, and the header the viewer writes from it.
+  const html = await buildStandaloneHtml(scheduled, { js: 'void 0', css: 'body{}' })
+  const start = html.indexOf('id="dp-published">') + 'id="dp-published">'.length
+  const data = readPublished(html.slice(start, html.indexOf('</script>', start)))
+  assert.equal(data.meta.scheduled, true)
+  assert.equal(data.meta.by, 'Pat Publisher')
+  const viewer = source('standalone/ViewerApp.tsx')
+  assert.match(viewer, /Published by <strong>\{meta\.by \|\| 'unknown'\}<\/strong> on \{meta\.at\}\{meta\.scheduled \? ' \(scheduled publish\)' : ''\}/)
+  assert.match(viewer, /data\.kind === 'page' \? `Data published: \$\{data\.meta\.cut\.length \? data\.meta\.cut\.join\(' · '\)/)
+  assert.equal(`Data published: ${data.meta.cut.join(' · ')}`, 'Data published: Period: December 2026')
+  // The scheduled run (useReportSchedule) cuts the page with scheduled: true; Publish now does not.
+  const dialog = source('components/PublishPageButton.tsx')
+  assert.match(dialog, /runPublish\(\{ pageId: id, name: current\.name, interactive: false, scheduled: true, prepare: \(at\) => cutReportPage\(collected, \{[^}]*choices, scheduled: true \}\) \}\)/)
+  assert.match(dialog, /const prepare = \(now: Date\) => cutReportPage\(collected, \{[^}]*choices: choice \}\)/)
 })

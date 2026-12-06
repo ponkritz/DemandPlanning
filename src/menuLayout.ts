@@ -238,7 +238,7 @@ export function removePlacement(layout: MenuLayout, pageId: string): MenuLayout 
 
 // Where a Git change of the menu cannot be made (the same reasons as on the pages, OND-07), PGB-12.
 export function gitReasonOf(git: { connected: boolean; readOnly: boolean; isSample: boolean }) {
-  return !git.connected ? 'Connect Git storage (Admin → Data & history) to change the pages and the menu; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  return !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to change the pages and the menu; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
 }
 
 // ---- rights (PGB-08…PGB-11) ----

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { PublishButtonContext } from '../usePublishButton'
+import { PublishButtonContext, PublishNoticeContext } from '../usePublishButton'
 import type { PageFilter } from '../publishReport'
 
 export type Tone = 'neutral' | 'open' | 'locked' | 'warning' | 'danger' | 'info'
@@ -17,13 +17,14 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
 // PUB-01: the report page's Publish interactive HTML… (from App) comes first in the page actions; publishFilters (PUB-11)
 // names the page's filters as set, for the published file's "Data published:" line.
 export function Page({ children, className = '', intro, bar, actions, embedded = false, publishFilters }: { children: ReactNode; className?: string; intro?: ReactNode; bar?: ReactNode; actions?: ReactNode; embedded?: boolean; publishFilters?: PageFilter[] }) {
-  const publish = useContext(PublishButtonContext)
+  const publish = useContext(PublishButtonContext), publishNotice = useContext(PublishNoticeContext)
   const ownActions = !embedded && publish ? <>{publish}{actions}</> : actions
   const toolbar = (intro || bar || ownActions) && <div className={`page-toolbar${bar ? ' page-toolbar-bar' : ''}`}>{intro ? <p className="muted">{intro}</p> : !bar && <span />}{bar && <div className="page-bar">{bar}</div>}{ownActions && <div className="button-row page-actions">{ownActions}</div>}</div>
-  const inner = <PublishButtonContext.Provider value={null}>{children}</PublishButtonContext.Provider>
+  const inner = <PublishButtonContext.Provider value={null}><PublishNoticeContext.Provider value={null}>{children}</PublishNoticeContext.Provider></PublishButtonContext.Provider>
   if (embedded) return <div className={`embedded-page ${className}`}>{toolbar}{inner}</div>
   return <section className={`content ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>
     {toolbar}
+    {publishNotice}
     {inner}
   </section>
 }

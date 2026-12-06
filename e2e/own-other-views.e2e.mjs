@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -250,11 +250,13 @@ test('TC-GIT-28: Load latest Release Details runs as a background job reading th
   await shot(person.page, 'release-details-job-done', loadJob(person.page))
   await closeJobs(person.page)
   assert.equal(await prompt(person.page).count(), 0, 'loaded: the pop-up does not come back')
-  // GIT-37: Load everything from Git is on the Git storage tab (no Load from Git tab any more), as the same kind of job.
+  // GIT-37, SET-55: Load everything from Git is with Git storage in My settings → Servers and PATs (not in Data & history).
   await navigate(person.page, 'Data & history')
   const tabs = person.page.getByRole('tablist', { name: 'Sections' })
   assert.equal(await tabs.getByRole('tab', { name: 'Load from Git' }).count(), 0)
-  await tabs.getByRole('tab', { name: 'Git storage' }).click()
+  assert.equal(await tabs.getByRole('tab', { name: 'Git storage' }).count(), 0, 'Git storage is not in Data & history')
+  await profileItem(person.page, 'My settings')
+  await person.page.getByRole('tab', { name: 'Servers and PATs' }).click()
   const full = person.page.locator('.load-everything-panel')
   await full.waitFor()
   await shot(person.page, 'git-storage-load-everything', full)

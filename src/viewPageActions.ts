@@ -24,7 +24,7 @@ export function viewPageActions(viewer: { other: boolean; mine: boolean; viewing
 export function exportDeleteBlocked({ viewingAs, isSample, git }: { viewingAs: boolean; isSample: boolean; git?: GitState }) {
   if (viewingAs) return viewAsBlocked
   if (isSample || git?.isSample) return 'Not while the synthetic sample data is loaded.'
-  if (!git?.connected) return 'Connect Git storage (Admin → Data & history) first: the export is saved in Git.'
+  if (!git?.connected) return 'Connect Git storage (My settings → Servers and PATs) first: the export is saved in Git.'
   if (git.readOnly) return 'Your Git token is read-only, so the export cannot be deleted from Git.'
   return ''
 }

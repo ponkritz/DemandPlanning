@@ -29,6 +29,7 @@ request and fix the skill in the same change.
 | Fields, Save / Cancel, shared settings, missing permissions | `ui-forms` | §3 |
 | A pop-up, a confirmation, a bulk pop-up | `ui-popups` | §4 |
 | One record of a table beside the page | `ui-drawers` | §4a |
+| A guided tour of the app, its steps | `ui-guided-tour` | §4c |
 | A slide viewer (a deck shown in the app) | `ui-popups` | §4b |
 | A list of records | `ui-tables` | §5 |
 | Any button, icon button, ⚙ | `ui-buttons` | §6 |
@@ -67,6 +68,7 @@ does not.
 - `MultiSelect` — `src/components/MultiSelect.tsx`
 - `PersonPicker` — `src/components/PersonPicker.tsx`
 - `ChartFrame` — `src/components/WorkloadCharts.tsx`
+- `GuidedTour` — `src/components/GuidedTour.tsx`
 - `Util` — `src/components/Util.tsx`
 - `PageSettingsButton` — `src/components/PageSettings.tsx`
 - `SettingGear` — `src/components/PageSettings.tsx`

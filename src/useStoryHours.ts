@@ -30,8 +30,9 @@ export function useStoryHours(git: GitStorage) {
   const fresh = state.scope === scope
 
   // BKL-57: switch Features on or off and save (queued, merged with what others saved meanwhile).
-  async function change(ids: readonly number[], on: boolean, by: string, message: string) {
-    const next = setStoryHours(state.file, ids, on, by, new Date().toISOString())
+  // BKL-62: `kind` 'epics' switches Epics (every open Feature of an open Epic).
+  async function change(ids: readonly number[], on: boolean, by: string, message: string, kind: 'features' | 'epics' = 'features') {
+    const next = setStoryHours(state.file, ids, on, by, new Date().toISOString(), kind)
     const result = await git.writeStoryHours(serializeStoryHours(next), message)
     const merged = parseStoryHours(result.text)
     remember(merged)

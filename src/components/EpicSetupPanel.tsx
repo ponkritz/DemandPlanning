@@ -50,7 +50,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
     <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save to Git'}</button>
   </form>
   const notices = <>
-    {!git.connected && <Notice tone="info">Connect Git storage (Admin → Data & history) to load and save the Epic setup{setup.file ? '; the one last loaded here still applies' : ''}.</Notice>}
+    {!git.connected && <Notice tone="info">Connect Git storage (My settings → Servers and PATs) to load and save the Epic setup{setup.file ? '; the one last loaded here still applies' : ''}.</Notice>}
     {git.connected && git.readOnly && <Notice tone="info">View only: your Git token can read but not save.</Notice>}
     {setup.error && <Notice tone="error">{setup.error}</Notice>}
   </>

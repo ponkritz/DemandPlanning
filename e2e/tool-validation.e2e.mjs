@@ -70,10 +70,11 @@ async function exercise(page, nativeDownload) {
   await page.getByRole('alert').filter({ hasText: 'verified private GitHub repository' }).waitFor()
   assert.equal(calls.filter((path) => path.includes(root)).length, beforePublic)
   await page.getByRole('button', { name: 'Connection settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Servers and PATs', exact: true, selected: true }).waitFor()
   await page.getByRole('button', { name: 'Change connection…', exact: true }).waitFor()
 }
 
-test('TC-DOC-06: Web shows configuration guidance then downloads private originals with a read-only PAT', async () => {
+test('TC-DOC-07: Web shows configuration guidance then downloads private originals with a read-only PAT', async () => {
   const { page, context, errors } = await openPage(app)
   try {
     await navigate(page, 'Documentation')
@@ -85,7 +86,7 @@ test('TC-DOC-06: Web shows configuration guidance then downloads private origina
   } finally { await context.close() }
 })
 
-test('TC-DOC-06: Windows Desktop downloads the same private original through the shared UI', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
+test('TC-DOC-07: Windows Desktop downloads the same private original through the shared UI', { skip: process.platform !== 'win32', timeout: 90_000 }, async () => {
   const profile = mkdtempSync(join(tmpdir(), 'demand-validation-e2e-'))
   const require = createRequire(import.meta.url)
   let desktop

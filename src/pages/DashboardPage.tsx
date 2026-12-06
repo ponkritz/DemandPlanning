@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { collectPage, registerPublishParts, type CollectedPart, type PublishParts } from '../publishCollect'
 import { EmptyState, Info, Metric, Metrics, Notice, Page, Panel, Pill, TablePanel } from '../components/ui'
 import { EpicMixChart, ParetoChart } from '../components/WorkloadCharts'
 import { BuiltInChart, BuiltInGrid } from '../components/ChartSize'
@@ -178,6 +179,35 @@ export function DashboardPage({ month, azure, store, my, views, navigate, canSet
   const chartItems = filtered ? azure.items.filter((item) => item.workItemType !== 'Task' || !item.assignedTo || chartPeople.has(item.assignedTo)) : azure.items
   const filterNote = filtered ? `Filters: ${[saved.filter.regions.length && 'region', saved.filter.roles.length && 'role', saved.filter.people.length && 'team member', saved.filter.streams.length && 'stream', owners.active && 'Product Owner'].filter(Boolean).join(', ')}` : 'No filters'
 
+  // PUB-16: a tab's content, also drawn out of view for Publish (offscreen: nothing to change there).
+  const tabBody = (key: Tab, offscreen = false): ReactNode => {
+    switch (key) {
+      case 'overview': return <CustomizableSections page="team" views={views ?? noViews} canSetDefault={canSetDefault} sections={[
+        { id: 'tiles', label: 'Headline tiles', node: <OverviewTiles rows={rows} months={months} today={today} bands={bands} all={all} overload={overload} forecast={forecast} delivery={streamCounts(store.state, azure.connectionProfiles, months)} open={(tab) => update({ tab })} openPulse={() => navigate('pulse')} /> },
+        { id: 'demand', label: 'Demand against capacity and findings', node: <SummaryTab rows={rows} months={months} bands={bands} parts={['demand']} /> },
+      ]} />
+      case 'capacity': return <><SummaryTab rows={rows} months={months} bands={bands} parts={['rebalancing', 'monitor']} /><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['forecast', 'unusual']} /><MonthsTab rows={rows} months={months} bands={bands} /><PeopleTab rows={rows} months={months} bands={bands} terms={termsOf(settings, defaultProfile(settings).id)} /></>
+      case 'streams': return <><StreamsTab rows={rows} months={months} items={chartItems} settings={settings} streamFiltered={effective.streams.length > 0} /><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['momentum', 'resilience']} /></>
+      case 'quality': return <><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['health', 'accuracy']} /><SummaryTab rows={rows} months={months} bands={bands} parts={['horizon']} /></>
+      case 'utilization': return <UtilizationTab items={azure.items} months={months} headerMonth={month} settings={settings} filter={effective} profiles={settings.profiles ?? {}} bands={bands} canLock={!offscreen && canLock} onLock={lockFigures} onUnlock={unlockFigures} />
+      case 'old': return <OldCalculationTab items={azure.items} months={months} headerMonth={month} settings={settings} filter={effective} profiles={settings.profiles ?? {}} bands={bands} canEdit={!offscreen && canSetDefault} onSaveStandard={saveStandardHours} onSaveExcluded={saveExcludedScopes} />
+      case 'definitions': return <DefinitionsTab terms={termsOf(settings, defaultProfile(settings).id)} hoursPerDay={settings.hoursPerDay} absenceEpicId={settings.absenceEpicId} bands={bands} formula={profileFormula(defaultProfile(settings), settings)} />
+    }
+  }
+  // PUB-16: Publish reads every chosen tab: they are drawn out of view once, read, and removed.
+  const offBox = useRef<HTMLDivElement>(null), tabBox = useRef<Element | null>(null)
+  // The open tab is read as it is shown (its month, its switches); the others as they open.
+  const [drawing, setDrawing] = useState<{ keys: Tab[]; open: Tab; done: (parts: CollectedPart[]) => void } | null>(null)
+  useEffect(() => {
+    if (!drawing) return
+    const frame = requestAnimationFrame(() => {
+      const box = offBox.current
+      drawing.done(drawing.keys.map((key) => ({ key, label: tabs.find(([entry]) => entry === key)![1], page: collectPage(key === drawing.open ? tabBox.current : box?.querySelector(`[data-publish-part="${key}"]`) ?? null) })))
+      setDrawing(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [drawing])
+  const publishParts: PublishParts = { parts: tabs.map(([key, label]) => ({ key, label })), collect: (keys) => new Promise((resolve) => setDrawing({ keys: tabs.map(([key]) => key).filter((key) => keys.includes(key)), open: saved.tab, done: resolve })) }
   // PUB-09: the period and the filters, written in the published file (the team member names only with names).
   const streamTitle = new Map(streamOptions.map((stream) => [stream.key, stream.title]))
   const publishFilters = [{ label: 'Period', values: [periodLabel] }, { label: 'Region', values: [...saved.filter.regions] }, { label: 'Role', values: [...saved.filter.roles] }, { label: 'Team member', values: [...saved.filter.people], person: true }, { label: 'Stream', values: saved.filter.streams.map((key) => streamTitle.get(key) ?? key) }, { label: 'Product Owner', values: owners.active ? ['filtered'] : [] }]
@@ -207,16 +237,8 @@ export function DashboardPage({ month, azure, store, my, views, navigate, canSet
       </Metrics>
       <div className="overview-tabs dash-tabs" role="tablist" aria-label="Dashboard sections">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={saved.tab === key} className={`backlog-tab ${saved.tab === key ? 'backlog-tab-active' : ''}`} onClick={() => update({ tab: key })}>{label}</button>)}</div>
       {saved.tab !== 'overview' && <nav className="dash-trail" aria-label="Where you are"><button type="button" className="text-button" onClick={() => update({ tab: 'overview' })}>Team overview</button> › <span>{tabs.find(([key]) => key === saved.tab)?.[1]}</span></nav>}
-      {saved.tab === 'overview' && <CustomizableSections page="team" views={views ?? noViews} canSetDefault={canSetDefault} sections={[
-        { id: 'tiles', label: 'Headline tiles', node: <OverviewTiles rows={rows} months={months} today={today} bands={bands} all={all} overload={overload} forecast={forecast} delivery={streamCounts(store.state, azure.connectionProfiles, months)} open={(tab) => update({ tab })} openPulse={() => navigate('pulse')} /> },
-        { id: 'demand', label: 'Demand against capacity and findings', node: <SummaryTab rows={rows} months={months} bands={bands} parts={['demand']} /> },
-      ]} />}
-      {saved.tab === 'capacity' && <><SummaryTab rows={rows} months={months} bands={bands} parts={['rebalancing', 'monitor']} /><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['forecast', 'unusual']} /><MonthsTab rows={rows} months={months} bands={bands} /><PeopleTab rows={rows} months={months} bands={bands} terms={termsOf(settings, defaultProfile(settings).id)} /></>}
-      {saved.tab === 'streams' && <><StreamsTab rows={rows} months={months} items={chartItems} settings={settings} streamFiltered={effective.streams.length > 0} /><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['momentum', 'resilience']} /></>}
-      {saved.tab === 'quality' && <><InsightsTab rows={rows} months={months} today={today} bands={bands} delivery={[]} parts={['health', 'accuracy']} /><SummaryTab rows={rows} months={months} bands={bands} parts={['horizon']} /></>}
-      {saved.tab === 'utilization' && <UtilizationTab items={azure.items} months={months} headerMonth={month} settings={settings} filter={effective} profiles={settings.profiles ?? {}} bands={bands} canLock={canLock} onLock={lockFigures} onUnlock={unlockFigures} />}
-      {saved.tab === 'old' && <OldCalculationTab items={azure.items} months={months} headerMonth={month} settings={settings} filter={effective} profiles={settings.profiles ?? {}} bands={bands} canEdit={canSetDefault} onSaveStandard={saveStandardHours} onSaveExcluded={saveExcludedScopes} />}
-      {saved.tab === 'definitions' && <DefinitionsTab terms={termsOf(settings, defaultProfile(settings).id)} hoursPerDay={settings.hoursPerDay} absenceEpicId={settings.absenceEpicId} bands={bands} formula={profileFormula(defaultProfile(settings), settings)} />}
+      <div className="publish-tab-body" data-publish-tab-body ref={(element) => { tabBox.current = element; registerPublishParts(element, publishParts); return () => registerPublishParts(element, null) }}>{tabBody(saved.tab)}</div>
+      {drawing && <div className="publish-offscreen" ref={offBox} inert>{drawing.keys.filter((key) => key !== drawing.open).map((key) => <div key={key} data-publish-part={key}>{tabBody(key, true)}</div>)}</div>}
     </>}
   </Page>
 }

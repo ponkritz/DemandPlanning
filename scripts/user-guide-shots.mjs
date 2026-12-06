@@ -153,6 +153,7 @@ async function open(app, { kind = 'sample', width = 1440, height = 900, theme = 
   await context.addInitScript(scrubber, scrubs)
   await context.addInitScript(({ guide, theme, kind, name, email, roles }) => {
     if (!guide) localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed')
+    localStorage.setItem('demand-planning-tour-v1', 'seen')
     localStorage.setItem('demand-planning-theme', theme)
     if (name) localStorage.setItem('demand-planning-my-name-v1', name)
     if (kind === 'sample' && roles) localStorage.setItem('demand-planning-access-v1', roles)
@@ -263,8 +264,9 @@ const shots = {
   async 'git-storage'(app) {
     const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() })
     const { page, context } = await open(app, { kind: 'git', gh })
-    await navigate(page, 'Data & sharing')
-    await page.getByRole('tab', { name: 'Git storage' }).click()
+    await profileItem(page, 'My settings')
+    await page.getByRole('tab', { name: 'Servers and PATs' }).click()
+    await page.locator('.load-everything-panel').scrollIntoViewIfNeeded()
     await shot(page, 'git-storage')
     await context.close()
   },
@@ -334,7 +336,7 @@ const shots = {
   async 'role-rights'(app) {
     const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() })
     const { page, context } = await open(app, { kind: 'git', gh })
-    await navigate(page, 'People & roles')
+    await navigate(page, 'People & access')
     await page.getByRole('tab', { name: 'Role rights' }).click()
     await page.locator('table').first().waitFor()
     await shot(page, 'role-rights')
@@ -344,6 +346,46 @@ const shots = {
     const { page, context } = await open(app)
     await navigate(page, 'Time Writing')
     await shot(page, 'time-writing')
+    await context.close()
+  },
+  // DOC-16: the Quick start's close-ups, each with the buttons it names outlined (as the tour points at them, TOUR-10).
+  async 'qs-top-bar'(app) {
+    const { page, context } = await open(app)
+    await navigate(page, 'Time Writing')
+    const top = page.locator('header.topbar')
+    await outline(page, [top.locator('.icon-refresh'), top.locator('.setup-button'), top.locator('.month-picker'), top.locator('.profile-button')])
+    await shot(page, 'qs-top-bar', { target: top.locator('.topbar-actions'), margin: 8 })
+    await context.close()
+  },
+  async 'qs-time-writing'(app) {
+    const { page, context } = await open(app)
+    await navigate(page, 'Time Writing')
+    const main = page.locator('main')
+    const add = main.locator('.act-add-open'), save = main.locator('.act-save-top'), table = main.locator('.act-card thead')
+    await outline(page, [add, save])
+    // The two buttons and the column headers Planned (h) / Actual (h) below them, in one picture.
+    await add.scrollIntoViewIfNeeded()
+    const boxes = await Promise.all([add, save, table].map((locator) => locator.first().boundingBox()))
+    const area = await main.boundingBox()
+    const y = Math.max(0, Math.min(...boxes.map((box) => box.y)) - 12), bottom = Math.max(...boxes.map((box) => box.y + box.height)) + 8
+    await shot(page, 'qs-time-writing', { clip: { x: area.x, y, width: Math.min(area.width, page.viewportSize().width - area.x), height: bottom - y } })
+    await context.close()
+  },
+  async 'qs-my-tasks'(app) {
+    const { page, context } = await open(app)
+    await navigate(page, 'My Tasks [Board]')
+    const main = page.locator('main')
+    const row = main.locator('tbody tr').filter({ has: page.getByRole('button', { name: /^Close (Feature|User Story|Task)$/ }) }).first()
+    await outline(page, [row.getByRole('button', { name: 'Edit', exact: true }), row.getByRole('button', { name: /^Close (Feature|User Story|Task)$/ })])
+    await shot(page, 'qs-my-tasks', { target: row, margin: 8 })
+    await context.close()
+  },
+  async 'qs-my-dashboard'(app) {
+    const { page, context } = await open(app)
+    await navigate(page, 'My dashboard')
+    const add = page.locator('main').getByRole('button', { name: '＋ Add block…' })
+    await outline(page, [add, page.locator('main').getByRole('button', { name: 'Customize', exact: true })])
+    await shot(page, 'qs-my-dashboard', { target: add.locator('xpath=..'), margin: 8 })
     await context.close()
   },
   async 'my-tasks'(app) {
@@ -424,6 +466,9 @@ const shots = {
     await panel.waitFor()
     await panel.getByRole('checkbox', { name: 'Description', exact: true }).uncheck()
     await panel.getByRole('button', { name: 'Save view for everyone' }).click()
+    const save = page.getByRole('dialog', { name: 'Save view for everyone' })
+    await save.locator('.modal-actions .primary').click()
+    await save.waitFor({ state: 'detached' })
     await panel.getByText(/The view for everyone, saved by/).waitFor()
     await shot(page, 'save-view', { target: panel })
     await context.close()
@@ -484,8 +529,8 @@ const shots = {
     await setup.locator('li.od-column').last().scrollIntoViewIfNeeded()
     await shot(page, 'builtin-list-column-editor', { target: setup.locator('li.od-column').last() })
     await setup.getByRole('button', { name: 'Cancel' }).click()
-    await navigate(page, 'Epic & Feature setup')
-    await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Value lists' }).click()
+    await navigate(page, 'Feature setup')
+    await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Lists' }).click()
     await page.getByRole('button', { name: 'Refresh QE team' }).click()
     const dialog = page.getByRole('dialog', { name: 'Refresh QE team' })
     await dialog.getByText('1 added · 1 removed · 1 renamed · 1 unchanged').waitFor()
@@ -631,7 +676,7 @@ const shots = {
   async 'pages-menu'(app) {
     const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() })
     const { page, context } = await open(app, { kind: 'git', gh })
-    await navigate(page, 'Pages & menu')
+    await navigate(page, 'Pages & reports')
     await page.getByText('Supplier issues').first().waitFor()
     await shot(page, 'pages-menu')
     await page.getByRole('button', { name: '＋ Add page…' }).first().click()
@@ -642,7 +687,7 @@ const shots = {
   },
   async people(app) {
     const { page, context } = await open(app)
-    await navigate(page, 'People & roles')
+    await navigate(page, 'People & access')
     await page.locator('.people-table').waitFor()
     await shot(page, 'people')
     await page.locator('.people-table tr[data-row-key="Chen Wei"] td').nth(1).click()
@@ -665,7 +710,7 @@ const shots = {
     await admin('Overview', 'admin-overview')
     await admin('Streams', 'streams')
     await admin('Capacity & time', 'capacity-time')
-    await admin('History', 'history')
+    await admin('Data & history', 'history', 'Changes')
     await profileItem(page, 'Look & feel')
     await page.locator('header.topbar h1').waitFor()
     await shot(page, 'look-and-feel')
@@ -693,12 +738,46 @@ async function point(page, locator, pause = 450) {
   await page.waitForTimeout(pause)
   await locator.evaluate((element) => { element.style.outline = ''; element.style.outlineOffset = '' }).catch(() => {})
 }
+// A still picture's pointer: the same outline as point(), left on for the screenshot.
+async function outline(page, locators) {
+  for (const locator of locators) { await locator.first().waitFor(); await locator.first().evaluate((element) => { element.style.outline = '3px solid #f59e0b'; element.style.outlineOffset = '2px' }) }
+}
 const clickShown = async (page, locator) => { await point(page, locator); await locator.click() }
 const showTab = async (page, dialog, name) => { await point(page, dialog.getByRole('tablist').getByRole('tab', { name: new RegExp(`^${name}\\b`) })); await editorTab(dialog, name) }
 const look = (page, ms = 1200) => page.waitForTimeout(ms)
 async function typeShown(page, locator, text) { await point(page, locator, 250); await locator.fill(''); await locator.pressSequentially(text, { delay: 35 }) }
 
 const clips = {
+  // The Quick start's clip (DOC-16): the first steps of a new user, on the synthetic sample.
+  async 'clip-first-steps'(page) {
+    await navigate(page, 'Home')
+    return async () => {
+      const top = page.locator('header.topbar'), main = page.locator('main')
+      await look(page, 1500)
+      await point(page, page.locator('.sidebar nav'), 1200)
+      // DOC-16, TOUR-10: each button the Quick start names is outlined before the next one.
+      await point(page, top.locator('.icon-refresh'), 1400)
+      await point(page, top.locator('.setup-button'), 1400)
+      await clickShown(page, top.getByRole('button', { name: /^Profile/ }))
+      const profile = page.getByRole('menu', { name: 'Profile' })
+      await profile.waitFor(); await look(page, 700)
+      await point(page, profile.getByRole('menuitem', { name: 'Take the tour' }), 1100)
+      await clickShown(page, profile.getByRole('menuitem', { name: 'My settings' }))
+      await page.locator('header.topbar h1').waitFor(); await look(page, 1600)
+      await navigate(page, 'Time Writing'); await look(page, 900)
+      await point(page, top.locator('.month-picker'), 1400)
+      await point(page, main.locator('.act-add-open'), 1400)
+      await point(page, main.locator('.act-card table').first(), 1400)
+      await point(page, main.locator('.act-save-top'), 1400)
+      await navigate(page, 'My Tasks [Board]'); await look(page, 900)
+      await point(page, main.locator('.chip').filter({ hasText: /^All$/ }), 1200)
+      await point(page, main.getByRole('button', { name: 'Edit', exact: true }).first(), 1400)
+      await point(page, main.getByRole('button', { name: /^Close (Feature|User Story|Task)$/ }).first(), 1400)
+      await navigate(page, 'My dashboard'); await look(page, 900)
+      await point(page, main.getByRole('button', { name: '＋ Add block…' }), 1400)
+      await navigate(page, 'Home'); await look(page, 1000)
+    }
+  },
   async 'clip-conq-row'(page) {
     await navigate(page, 'CoNQ')
     const row = page.locator('.od-panel table tbody tr').filter({ hasText: 'CONQ-0021' })
@@ -837,7 +916,7 @@ const clips = {
     }
   },
   async 'clip-people'(page) {
-    await navigate(page, 'People & roles')
+    await navigate(page, 'People & access')
     await page.locator('.people-table').waitFor()
     return async () => {
       await look(page, 600)
@@ -860,7 +939,7 @@ const clips = {
 
 async function recordClip(app, name) {
   const dir = mkdtempSync(join(tmpdir(), 'guide-video-'))
-  const git = name !== 'clip-people'
+  const git = !['clip-people', 'clip-first-steps'].includes(name)
   const gh = git ? fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() }) : undefined
   const publishStub = () => {
     window.__written = []

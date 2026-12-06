@@ -174,7 +174,7 @@ export function arrangementSaveBlock(state: ArrangementSaveState): string {
   if (!state.canConduct) return 'Only people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager) can arrange the slides. An Admin can change this in Admin → People & access → Role rights.'
   if (state.viewingAs) return `Viewing as ${state.viewingAs}: the slide arrangement is not saved to Git.`
   if (state.isSample) return 'Synthetic sample data is loaded: the slide arrangement is not saved to Git.'
-  if (!state.connected) return 'Git storage is not connected (Admin → Data & history): the slide arrangement is shown here only.'
+  if (!state.connected) return 'Git storage is not connected (My settings → Servers and PATs): the slide arrangement is shown here only.'
   if (state.readOnly) return 'Your Git token can read but not save: the slide arrangement is shown here only.'
   return ''
 }
@@ -185,7 +185,7 @@ export function arrangementSaveBlock(state: ArrangementSaveState): string {
 // Git afterwards (text: the next save's base; keptNewer: theirs was kept and mine not saved).
 export interface ArrangementTarget { writeMeetingArrangement: (pi: string, text: string, commitMessage: string, base?: string | null) => Promise<{ text: string }> }
 export async function saveArrangement(target: ArrangementTarget | undefined, state: ArrangementSaveState, pi: string, value: MeetingArrangement, savedBy: string, from?: { base: string | null; blocked: string }): Promise<{ arrangement: MeetingArrangement; keptNewer: boolean; savedBy: string; text: string }> {
-  const why = arrangementSaveBlock(state) || from?.blocked || (target ? '' : 'Git storage is not connected (Admin → Data & history): the slide arrangement is shown here only.')
+  const why = arrangementSaveBlock(state) || from?.blocked || (target ? '' : 'Git storage is not connected (My settings → Servers and PATs): the slide arrangement is shown here only.')
   if (why || !target) throw new Error(why)
   const text = serializeArrangement(pi, value, savedBy)
   const result = await target.writeMeetingArrangement(pi, text, `PI Review Meeting slide arrangement — ${pi}`, from?.base)

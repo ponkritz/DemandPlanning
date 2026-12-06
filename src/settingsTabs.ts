@@ -82,7 +82,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'tables', label: 'Table & chart defaults', scope: 'everyone', needs: ['layout.defaults'] },
   ],
   storage: [
-    { key: 'git', label: 'Git storage', scope: 'computer' },
+    // SET-55: Git storage (repository and Git token, this computer) is in My settings → Servers and PATs.
     { key: 'views', label: 'Other views', scope: 'both' },
     // Formerly Shared setup in Git.
     { key: 'shared', label: 'Connections in Git', scope: 'tool-owner', needs: ['storage.shared'] },
@@ -140,7 +140,9 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   access: { tab: 'resources', section: 'rights' },
   'connections:email': { tab: 'my', section: 'email' }, 'connections:servers': { tab: 'my', section: 'servers' },
   // GIT-37: the Load from Git section is part of Git storage.
-  'storage:load': { tab: 'storage', section: 'git' },
+  'storage:load': { tab: 'my', section: 'servers' },
+  // SET-55: Git storage moved to My settings → Servers and PATs, next to the Azure DevOps PATs.
+  'storage:git': { tab: 'my', section: 'servers' },
   'connections:views': { tab: 'storage', section: 'views' }, 'connections:sources': { tab: 'storage', section: 'views' }, 'connections:sample': { tab: 'storage', section: 'sample' },
   // SET-28 (11 pages → 7): Stream options is part of Streams.
   options: { tab: 'connections', section: 'mapping' }, 'options:epics': { tab: 'connections', section: 'mapping' },

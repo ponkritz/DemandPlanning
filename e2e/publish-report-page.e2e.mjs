@@ -111,16 +111,23 @@ async function viewerOf(html, name) {
 }
 const panelRows = (file, title) => file.locator('.pv-rows', { has: file.locator('h2', { hasText: title }) }).locator('tbody tr').evaluateAll((list) => list.map((row) => [...row.cells].map((cell) => cell.innerText.replace(/\s+/g, ' ').trim())))
 
-test('TC-PUB-06: Team overview is published as totals without names — the tables of team members left out, a stream of 1 person “fewer than 3 people” — and with names on request; the file works offline; a People Manager may not publish', async () => {
+test('TC-PUB-06: Team overview is published as totals without names — the tables of team members left out, a stream of 1 person “fewer than 3 people” — and with names on request; the file works offline; a People Manager may not publish; TC-PUB-08: all its tabs in one file, the tabs ticked in the pop-up', async () => {
   const { page, errors } = await open({ azure: true })
   await teamOverview(page)
   // PUB-01, PUB-12: the button in the page actions; the pop-up says what the file holds and what is left out.
   await page.getByRole('button', { name: 'Publish interactive HTML…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Publish interactive HTML' })
-  await dialog.getByText('Forecast by team member is left out: it shows figures per team member (Totals only).').waitFor()
-  await dialog.getByText('Workload by person is left out: it shows figures per team member (Totals only).').waitFor()
-  await dialog.getByText(/^This file contains 5 tables \(6 rows\) and 6 tiles of Team overview as shown, with your filters\./).waitFor()
-  await dialog.getByText('Report pages are published now only: publish again to update the file.').waitFor()
+  // PUB-16: every tab listed and ticked; the tables of each tab read, named “Tab — Table”.
+  const tabs = dialog.getByRole('group', { name: 'Tabs' })
+  const tabNames = ['Overview', 'Capacity and workload', 'Streams', 'Plan quality', 'Utilization', 'Old Calculation', 'Definitions']
+  for (const name of tabNames) assert.equal(await tabs.getByRole('checkbox', { name, exact: true }).isChecked(), true, `${name} is ticked`)
+  // PUB-17: the essentials only — the counts, the filters, what is not in the file, the file.
+  await dialog.getByText('9 tables (13 rows) and 6 tiles.', { exact: true }).waitFor()
+  await dialog.getByText(/^Filters: Period: /).waitFor()
+  const notIn = await dialog.getByText(/^Not in the file: charts, /).innerText()
+  for (const name of ['Capacity and workload — Forecast by team member', 'Capacity and workload — Workload by person', 'Utilization — Utilization December 2026']) assert.ok(notIn.includes(name), `${name} is named as not in the file`)
+  assert.equal(await dialog.getByText(/published now only|Names in the other tables|offline file in the viewer/).count(), 0, 'no explanations in the pop-up')
+  await dialog.getByText(/^Team overview\.html — chosen on Publish now\.$/).waitFor()
   // PUB-08: the safe choices first.
   const people = dialog.getByRole('group', { name: 'People’s figures' })
   assert.equal(await people.getByRole('radio', { name: 'Totals only' }).isChecked(), true)
@@ -133,17 +140,18 @@ test('TC-PUB-06: Team overview is published as totals without names — the tabl
   assert.ok(!html.includes('37.83'), 'the hours of the stream of 1 person are not in the file')
   const data = dataOf(html)
   assert.equal(data.kind, 'page')
-  assert.deepEqual(data.page.tables.map((table) => table.name), ['Recorded utilization % · team & people', 'Recorded utilization % · by role', 'Change by role', 'Change by stream', 'Where pressure is concentrated'])
+  const capacity = ['Recorded utilization % · team & people', 'Recorded utilization % · by role', 'Change by role', 'Change by stream', 'Where pressure is concentrated'].map((name) => `Capacity and workload — ${name}`)
+  assert.deepEqual(data.page.tables.map((table) => table.name), [...capacity, 'Streams — Where planned demand sits', 'Plan quality — Health by month', 'Plan quality — Planning horizon & recording coverage', 'Old Calculation — Old Calculation December 2026'])
   assert.deepEqual(data.page.tables[3].rows.find((row) => row[0] === 'CP stream'), ['CP stream', hidden, hidden, hidden, hidden])
   assert.deepEqual(data.page.tables[0].rows.map((row) => row[0]), ['Selected team'], 'the person lines of the heat map are dropped')
-  assert.deepEqual(data.meta.cut.filter((entry) => !entry.startsWith('Period: ')), [], 'nothing filtered: only the period is written')
+  assert.deepEqual(data.meta.cut.filter((entry) => !entry.startsWith('Period: ')), [`Tabs: ${tabNames.join(', ')}`], 'nothing filtered: the period and the tabs are written')
   assert.equal(data.meta.cut.filter((entry) => entry.startsWith('Period: ')).length, 1)
 
   // PUB-11: the file on its own, from file://, every other request refused.
   const viewer = await viewerOf(html, 'Team overview.html')
   await viewer.file.locator('.pv-header .eyebrow', { hasText: 'PUBLISHED PAGE · ' }).waitFor()
   await viewer.file.locator('.metric-grid article', { hasText: 'Planned utilization' }).waitFor()
-  const stream = await panelRows(viewer.file, 'Change by stream')
+  const stream = await panelRows(viewer.file, 'Capacity and workload — Change by stream')
   assert.deepEqual(stream.find((row) => row[0] === 'CP stream'), ['CP stream', hidden, hidden, hidden, hidden])
   assert.equal(await viewer.file.locator('.pv-banner').count(), 0, 'no names banner')
   assert.deepEqual(viewer.requests, [])
@@ -152,19 +160,26 @@ test('TC-PUB-06: Team overview is published as totals without names — the tabl
 
   // PUB-08, PUB-10: By team member, with names — the warning in the pop-up and in the file; the same file overwritten.
   await page.getByRole('button', { name: 'Publish interactive HTML…' }).click()
+  // PUB-16: a tab unticked is left out; none ticked cannot be published.
+  for (const name of tabNames) await tabs.getByRole('checkbox', { name, exact: true }).uncheck()
+  await dialog.getByText('Tick at least one tab of Team overview to publish.').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Publish now' }).isDisabled(), true)
+  await tabs.getByRole('checkbox', { name: 'Capacity and workload', exact: true }).check()
   await dialog.getByRole('radio', { name: 'By team member, with names' }).check()
-  await dialog.getByText(/This file will contain the figures of named team members/).waitFor()
+  await dialog.getByText('Each team member’s figures, with names, will be in the file.').waitFor()
   assert.equal(await dialog.getByRole('checkbox', { name: 'Hide figures from fewer than 3 people' }).isDisabled(), true)
   await dialog.getByRole('button', { name: 'Publish now' }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.waitForFunction(() => window.__written.length === 2)
   const named = await page.evaluate(() => window.__written[1])
   const names = dataOf(named)
-  assert.ok(names.page.tables.some((table) => table.name === 'Workload by person'))
+  assert.ok(names.page.tables.some((table) => table.name === 'Capacity and workload — Workload by person'))
+  assert.ok(names.page.tables.every((table) => table.name.startsWith('Capacity and workload — ')), 'only the ticked tab')
+  assert.ok(names.meta.cut.includes('Tabs: Capacity and workload'))
   assert.ok(named.includes('Diya Sharma') && named.includes('37.83'))
   const second = await viewerOf(named, 'Team overview.html')
   await second.file.locator('.pv-banner', { hasText: 'Named team members’ figures.' }).waitFor()
-  assert.ok((await panelRows(second.file, 'Workload by person')).some((row) => row[0].startsWith('Diya Sharma')))
+  assert.ok((await panelRows(second.file, 'Capacity and workload — Workload by person')).some((row) => row[0].startsWith('Diya Sharma')))
   assert.deepEqual(second.requests, [])
   await second.close()
   assert.deepEqual(errors, [])

@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { navigate, openPage, openPerson, startApp, text } from './helpers.mjs'
+import { navigate, openGitStorage, openPage, openPerson, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { planningData, serializePlanning } from '../src/gitStorage.ts'
@@ -51,7 +51,7 @@ test('TC-GIT-42: the first Save to Git moves planning-data.json to one file per 
   await page.reload()
 
   // (1) No part file yet: the single file is read as before.
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   const storage = page.locator('.connection-panel', { hasText: 'Git storage' }).first()
   await storage.locator('.notice', { hasText: 'Loaded from example/storage · planning-data.json' }).waitFor()
   await navigate(page, 'People & access')
@@ -85,7 +85,7 @@ test('TC-GIT-42: the first Save to Git moves planning-data.json to one file per 
   // (4) After a reload the part files are read (and the stale single file is not).
   const reads = gh.calls.length
   await page.reload()
-  await navigate(page, 'Data & history')
+  await openGitStorage(page)
   await page.locator('.connection-panel', { hasText: 'Git storage' }).first().locator('.notice', { hasText: 'Loaded from example/storage · setup/' }).waitFor()
   assert.equal(gh.calls.slice(reads).some((call) => call === 'GET /repos/example/storage/contents/planning-data.json'), false, 'planning-data.json is not read once the parts exist')
   await navigate(page, 'People & access')

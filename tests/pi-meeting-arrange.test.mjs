@@ -353,8 +353,8 @@ test('PIR-183, PIR-187: no Save after the arrangement could not be read or used 
   }
   assert.equal(gh.read(arrangementPath('PI 26.4')), stored)
   // No Git storage or sample data: no read, the reason on the deck (PM-46); Save is blocked by its own reason.
-  const none = await readSavedArrangement(null, 'PI 26.4', 'Git storage is not connected (Admin → Data & history): the setup order is used; a saved slide arrangement is not read.')
-  assert.deepEqual(none, { arrangement: emptyArrangement(), savedBy: '', note: 'Git storage is not connected (Admin → Data & history): the setup order is used; a saved slide arrangement is not read.', base: null, blocked: '' })
+  const none = await readSavedArrangement(null, 'PI 26.4', 'Git storage is not connected (My settings → Servers and PATs): the setup order is used; a saved slide arrangement is not read.')
+  assert.deepEqual(none, { arrangement: emptyArrangement(), savedBy: '', note: 'Git storage is not connected (My settings → Servers and PATs): the setup order is used; a saved slide arrangement is not read.', base: null, blocked: '' })
 })
 
 test('PIR-183: a PI name cut at 40 characters never ends in "-" or "." — its arrangement and meetings are saved (TC-PIR-195)', () => {

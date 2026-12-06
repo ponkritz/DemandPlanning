@@ -55,11 +55,30 @@ function handBuilt(table: Element): CollectedTable {
   return { name: table.getAttribute('data-publish-name') ?? 'Table', columns, rows, ...(totalRow ? { total: cells(totalRow), ...(totalPeople !== undefined ? { totalPeople } : {}) } : {}), all: rows.length, filters: [] }
 }
 
-// Everything the page under root shows, in page order (the tiles; then the tables).
-export function collectPage(root: Element | null): CollectedPage {
+// PUB-16: a page whose tabs are published together (Team overview) registers them on the element that holds its open
+// tab (data-publish-tab-body); collect draws the chosen tabs out of view and reads each (in the order of the tabs).
+export interface PublishPart { key: string; label: string }
+export interface CollectedPart extends PublishPart { page: CollectedPage }
+export interface PublishParts { parts: PublishPart[]; collect: (keys: string[]) => Promise<CollectedPart[]> }
+const partsOf = new WeakMap<Element, PublishParts>()
+export function registerPublishParts(element: Element | null, parts: PublishParts | null) {
+  if (!element) return
+  if (parts) partsOf.set(element, parts); else partsOf.delete(element)
+}
+export function findPublishParts(root: Element | null): PublishParts | null {
+  for (const element of root?.querySelectorAll('[data-publish-tab-body]') ?? []) { const parts = partsOf.get(element); if (parts) return parts }
+  return null
+}
+// What a page with tabs shows outside them (its tiles above the tabs): the open tab and the tabs drawn out of view are
+// read as parts instead.
+export const outsideTabs = '[data-publish-tab-body], .publish-offscreen'
+
+// Everything the page under root shows, in page order (the tiles; then the tables); exclude: the parts read apart.
+export function collectPage(root: Element | null, exclude?: string): CollectedPage {
   if (!root) return { tiles: [], tables: [] }
-  const tiles = [...root.querySelectorAll('.metric-grid > article')].filter((article) => !inPopUp(article)).map(tileOf).filter((tile): tile is CollectedTile => Boolean(tile))
-  const found = [...root.querySelectorAll('[data-publish-table], table[data-publish-name]')].filter((element) => !inPopUp(element))
+  const kept = (element: Element) => !inPopUp(element) && !(exclude && element.closest(exclude))
+  const tiles = [...root.querySelectorAll('.metric-grid > article')].filter(kept).map(tileOf).filter((tile): tile is CollectedTile => Boolean(tile))
+  const found = [...root.querySelectorAll('[data-publish-table], table[data-publish-name]')].filter(kept)
   const read = found.map((element) => { const reader = tables.get(element); return reader ? reader() : element.tagName === 'TABLE' ? handBuilt(element) : null }).filter((table): table is CollectedTable => Boolean(table))
   return { tiles, tables: read }
 }

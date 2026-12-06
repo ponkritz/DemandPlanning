@@ -86,7 +86,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const schedule = useSchedules()[pageId]
   const block = useWriteBlock()
   // OND-07: what may be changed — the rights of the viewer's roles, a Git token that can save, no synthetic sample.
-  const gitReason = !git.connected ? 'Connect Git storage (Admin → Data & history) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  const gitReason = !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
   // OND-66: in Sample nothing of the page is saved — rows, columns, charts, its name, converting or deleting it.
   const sample = isSamplePage(page)
   const sampleBlock = sample && page ? sampleReason(page.name) : ''

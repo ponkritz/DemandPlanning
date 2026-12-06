@@ -8,10 +8,15 @@ import { readCut, type PublishCut } from './publishData.ts'
 export type ScheduleMode = 'off' | 'daily' | 'weekly'
 // OND-96: cut — the filters a scheduled run publishes with (the publisher's, saved with the schedule), cutText — their
 // words as the pop-up shows them; a schedule saved before has none (its runs use the filters remembered for the page).
-export interface PublishSchedule { mode: ScheduleMode; day: number; time: string; setAt: string; lastRun?: string; lastOk?: boolean; lastText?: string; cut?: PublishCut; cutText?: string }
+// PUB-18: a report page's schedule also keeps the ticked tabs (Team overview, PUB-16) and the People's figures choices;
+// never its filters (a run uses those on screen then, PUB-20).
+export interface PublishSchedule { mode: ScheduleMode; day: number; time: string; setAt: string; lastRun?: string; lastOk?: boolean; lastText?: string; cut?: PublishCut; cutText?: string; tabs?: string[]; people?: { names: boolean; hideSmall: boolean } }
 export const scheduleKey = 'demand-planning-publish-schedule-v1'
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const timePattern = /^([01]\d|2[0-3]):([0-5]\d)$/
+const tabPattern = /^[A-Za-z0-9][\w-]{0,39}$/
+const readTabs = (value: unknown) => Array.isArray(value) ? [...new Set(value.filter((tab): tab is string => typeof tab === 'string' && tabPattern.test(tab)))].slice(0, 12) : undefined
+const readPeople = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? { names: (value as Record<string, unknown>).names === true, hideSmall: (value as Record<string, unknown>).hideSmall !== false } : undefined
 const iso = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined
 export const offSchedule = (now: Date): PublishSchedule => ({ mode: 'off', day: 1, time: '07:00', setAt: now.toISOString() })
 
@@ -28,9 +33,9 @@ export function parseSchedules(text: string | null): Record<string, PublishSched
     const setAt = iso(entry.setAt)
     if (!setAt || typeof entry.time !== 'string' || !timePattern.test(entry.time)) continue
     const day = Number.isInteger(entry.day) && (entry.day as number) >= 0 && (entry.day as number) <= 6 ? entry.day as number : 1
-    const cut = readCut(entry.cut)
+    const cut = readCut(entry.cut), tabs = readTabs(entry.tabs), people = readPeople(entry.people)
     out[id] = { mode, day, time: entry.time, setAt, ...(iso(entry.lastRun) ? { lastRun: iso(entry.lastRun) } : {}), ...(typeof entry.lastOk === 'boolean' ? { lastOk: entry.lastOk } : {}), ...(typeof entry.lastText === 'string' ? { lastText: entry.lastText.slice(0, 500) } : {}),
-      ...(cut ? { cut } : {}), ...(cut && typeof entry.cutText === 'string' ? { cutText: entry.cutText.slice(0, 500) } : {}) }
+      ...(cut ? { cut } : {}), ...(cut && typeof entry.cutText === 'string' ? { cutText: entry.cutText.slice(0, 500) } : {}), ...(tabs ? { tabs } : {}), ...(people ? { people } : {}) }
   }
   return out
 }

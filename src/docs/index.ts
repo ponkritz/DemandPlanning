@@ -1,6 +1,7 @@
 // The project documents shown on the Documentation page. They are bundled from docs/ at build time, so the page always
-// shows the documents of the running build. The user guide comes first (DOC-12).
+// shows the documents of the running build. The user guide comes first (DOC-12), the Quick start second (DOC-16).
 import userGuide from '../../docs/USER-GUIDE.md?raw'
+import quickStart from '../../docs/QUICK-START.md?raw'
 import requirements from '../../docs/REQUIREMENTS-SPECIFICATION.md?raw'
 import testPlan from '../../docs/TEST-PLAN.md?raw'
 import verification from '../../docs/VERIFICATION-PLAN.md?raw'
@@ -24,6 +25,7 @@ import configuration from '../../docs/CONFIGURATION-MANAGEMENT.md?raw'
 export interface ProjectDoc { file: string; label: string; source: string }
 export const projectDocs: ProjectDoc[] = [
   { file: 'USER-GUIDE.md', label: 'User guide', source: userGuide },
+  { file: 'QUICK-START.md', label: 'Quick start', source: quickStart },
   { file: 'VALIDATION-PACKAGE.md', label: 'Validation package', source: validationPackage },
   { file: 'RELEASE-NOTES.md', label: 'Release notes', source: releaseNotes },
   { file: 'REQUIREMENTS-SPECIFICATION.md', label: 'Requirements', source: requirements },
