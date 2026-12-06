@@ -1,5 +1,4 @@
-// PIR-64…PIR-67 Every slide of the PI Review Meeting is a fixed 16:9 page (product owner, 26 Nov 2026: "these
-// presentations should be 16:9 ratio pages. All the charts and views should lie within that."). A slide is a canvas of
+// PIR-64…PIR-67 Every slide of the PI Review Meeting is a fixed 16:9 page. A slide is a canvas of
 // 1280 × 720 CSS px (13.333 in × 7.5 in when printed); the file's script only scales it to the window, nothing reflows.
 //
 // The layout is worked out HERE, when the file is built, without measuring in a browser: every text has a fixed line

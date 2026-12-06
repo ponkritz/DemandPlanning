@@ -58,7 +58,7 @@ export const actions = [
   { key: 'setup.values', group: 'Setup', label: 'Edit Epic setup value lists and User Story templates', legacy: 'settings.manage', since: 3 },
   // CON-114 (permissions 8, PIR-19…PIR-24): set up the PI Review form — its fields, the headings written in the comment,
   // types, options, required, defaults and help (pi-review-form.json in Git). A file older than permissions 8 gives it
-  // as the starting matrix does (Scrum Master and Tool Owner) to the roles it lists; nobody had it before.
+  // as the starting matrix does (Scrum Master and Tool Owner) to the roles it lists.
   { key: 'pireview.setup', group: 'Setup', label: 'PI Review: set up the review form (fields, headings, choices)', legacy: 'pireview.setup', since: 8 },
   // PIR-180 (permissions 10): conduct the PI Review Meeting — Conduct PI Meeting, Download .pptx and the Conduct mode of the
   // meeting on screen (arrange and hide its sections and slides, saved with the PI's meeting in Git). The starting matrix:
@@ -69,11 +69,11 @@ export const actions = [
   // PUB-03 (permissions 12): publish a report page (Team Capacity, Team overview, the KPI tracker, a stream's Release page,
   // Snapshots, Backlog Health) as an interactive HTML file — on the pages whose menu area the person sees (PUB-02). The
   // starting matrix: Tool Owner, Admin, Product Owner and Scrum Master. A file older than permissions 12 gives it as the
-  // starting matrix does to the roles it lists; nobody had it before.
+  // starting matrix does to the roles it lists.
   { key: 'pages.publish', group: 'Reports and sharing', label: 'Publish report pages as interactive HTML', legacy: 'pages.publish', since: 12 },
   // CON-115 (permissions 9, LST-12): create, refresh from Azure DevOps, edit and remove the built-in lists (shared-lists.json
   // in Git) that On-Demand columns use. A file older than permissions 9 gives it as the starting matrix does (Tool Owner,
-  // Admin and Scrum Master) to the roles it lists; nobody had it before. Page co-owners create and refresh lists too
+  // Admin and Scrum Master) to the roles it lists. Page co-owners create and refresh lists too
   // (src/sharedLists.ts, listsBlock) — ownership is per page in menu-layout.json, not a role.
   { key: 'lists.manage', group: 'Setup', label: 'Manage built-in lists (create, refresh from Azure DevOps, edit, remove)', legacy: 'lists.manage', since: 9 },
   { key: 'capacity.settings', group: 'Capacity and time', label: 'Capacity and absence, calculation profiles', legacy: 'settings.manage' },
@@ -99,7 +99,7 @@ export const actions = [
   // does: to a listed Tool Owner only (a file without the Tool Owner role gives that role every right, CON-93).
   { key: 'pages.manage', group: 'On-Demand', label: 'Manage pages and menu groups (Tool Owner)', legacy: 'pages.manage', since: 5 },
   // CON-107 (permissions 6): building the On-Demand Dashboards (DSH-09) — add, edit, arrange and copy blocks, tabs and
-  // filters — on every dashboard; "Set up On-Demand pages" no longer gives it (it keeps the table pages). A file older
+  // filters — on every dashboard; "Set up On-Demand pages" does not give it (it covers the table pages). A file older
   // than permissions 6 gives it as the starting matrix does: to a listed Tool Owner only (a file without the Tool Owner
   // role gives that role every right, CON-93). The page's and its group's co-owners keep building their dashboard.
   { key: 'dashboards.build', group: 'On-Demand', label: 'Build On-Demand Dashboards (blocks, tabs, filters — every dashboard)', legacy: 'dashboards.build', since: 6 },

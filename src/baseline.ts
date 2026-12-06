@@ -11,7 +11,7 @@ export interface ScopeEntry { at: string; drivers: Record<string, number>; reaso
 export interface ReleaseScope { release: string; stream: string; history: ScopeEntry[] }
 
 // Illustrative values from the planning conversation; replaced by the exact baseline when it is shared. DP's values
-// are placeholders: its old rule used release types (Major/MLD/PU), which the uniform formula does not have.
+// are placeholders: the uniform formula has no release types (Major/MLD/PU).
 export const exampleBaselineRules: BaselineRule[] = [
   { stream: 'DP', hoursPerUnit: 2, baseUnits: 10, driver: 'documents', unitsPerDriver: 1 },
   { stream: 'Serviceability', hoursPerUnit: 2, baseUnits: 0, driver: 'documents', unitsPerDriver: 1, cap: 60 },

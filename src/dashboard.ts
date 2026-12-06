@@ -3,6 +3,7 @@ import { rulesOf } from './bucketRules.ts'
 import { defaultInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
 import { capacityModel, defaultCapacitySettings, isNpraTask, profileOf, sharedTimeOf, type CapacitySettings, type Region, type ResourceRole } from './capacity.ts'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
+import { pad2 } from './format.ts'
 
 // Overview dashboard: one record per person and month from the Time Writing data — planned hours (Original Estimate),
 // actual hours (Completed Work) and capacity (working days × hours per day, less absence, holidays and common
@@ -34,11 +35,9 @@ export function monthStatus(month: string, today: string): MonthStatus {
 // of the chosen quarters. Nothing ticked: Year = the current year; Quarter = every quarter of the chosen years; Month =
 // every month of the chosen quarters. A choice outside the level above it is ignored (and dropped when that changes).
 export interface Period { years: number[]; quarters: string[]; months: string[] }
-const pad = (value: number) => String(value).padStart(2, '0')
 const yearsIn = (values: unknown) => Array.isArray(values) ? [...new Set(values.filter((entry): entry is number => Number.isInteger(entry) && entry > 2000 && entry < 2100))].sort((a, b) => a - b) : []
 const keysIn = (values: unknown, pattern: RegExp) => Array.isArray(values) ? [...new Set(values.filter((entry): entry is string => typeof entry === 'string' && pattern.test(entry)))].sort() : []
 const quarterKey = /^\d{4}-Q[1-4]$/, monthKey = /^\d{4}-(0[1-9]|1[0-2])$/
-export const quarterOfMonthKey = (month: string) => `${month.slice(0, 4)}-Q${Math.ceil(Number(month.slice(5, 7)) / 3)}`
 // The years that count: those chosen, else the current year.
 export const periodYears = (period: Pick<Period, 'years'>, currentYear: number) => period.years.length ? yearsIn(period.years) : [currentYear]
 // The quarters the Quarter list offers, and those that count (chosen within the years, else all of them).
@@ -49,7 +48,7 @@ export function periodQuarters(period: Pick<Period, 'years' | 'quarters'>, curre
   return chosen.length ? chosen : offered
 }
 // The months the Month list offers (those of the counting quarters), and the months of the period.
-export const offeredMonths = (quarters: string[]) => quarters.flatMap((quarter) => { const year = quarter.slice(0, 4), first = (Number(quarter.slice(6)) - 1) * 3 + 1; return [0, 1, 2].map((step) => `${year}-${pad(first + step)}`) }).sort()
+export const offeredMonths = (quarters: string[]) => quarters.flatMap((quarter) => { const year = quarter.slice(0, 4), first = (Number(quarter.slice(6)) - 1) * 3 + 1; return [0, 1, 2].map((step) => `${year}-${pad2(first + step)}`) }).sort()
 export function periodMonths(period: Period, currentYear: number) {
   const offered = offeredMonths(periodQuarters(period, currentYear))
   const chosen = period.months.filter((month) => offered.includes(month))
@@ -80,7 +79,7 @@ export function periodOf(value: unknown, fallback: Period): Period {
   return {
     years,
     quarters: old ? [] : years.flatMap((year) => quarters.map((quarter) => `${year}-Q${quarter}`)),
-    months: years.flatMap((year) => chosen.map((month) => `${year}-${pad(month)}`)),
+    months: years.flatMap((year) => chosen.map((month) => `${year}-${pad2(month)}`)),
   }
 }
 export const quarterOf = (month: string) => Math.ceil(Number(month.slice(5)) / 3)
@@ -249,7 +248,6 @@ export function streamTotals(rows: PersonMonth[]) {
 // Month-on-month change of actual hours by a dimension (role, stream, person, …); undefined = nothing that month.
 export type Dimension = (row: PersonMonth) => { name: string; actual: number }[]
 export const byRole: Dimension = (row) => [{ name: row.role ?? 'No role', actual: row.actual }]
-export const byRegion: Dimension = (row) => [{ name: row.region ?? 'No region', actual: row.actual }]
 export const byPerson: Dimension = (row) => [{ name: row.person, actual: row.actual }]
 export const byStream: Dimension = (row) => row.streams.map((stream) => ({ name: stream.title, actual: stream.actual }))
 export function change(rows: PersonMonth[], previous: string, current: string, dimension: Dimension) {

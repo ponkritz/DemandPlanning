@@ -21,7 +21,7 @@ export const defaultStreams: StreamDef[] = [
   { name: 'Content', source: 'azure', rule: 'title', fuzzy: false },
   { name: 'Tool Validations', source: 'azure', rule: 'tool', fuzzy: false },
   { name: 'S&S IT', source: 'windchill', rule: 'path', fuzzy: false },
-  // ECP (formerly QRE): projects "<number> <name>" from the Location's second folder (CON-83).
+  // ECP: projects "<number> <name>" from the Location's second folder (CON-83).
   { name: 'ECP', source: 'windchill', rule: 'path', fuzzy: false, project: true, aliases: ['QRE'] },
 ]
 export const defaultMatchThreshold = 80
@@ -96,16 +96,15 @@ const sharedFirst = <P extends Pick<AzureConnectionProfileSummary, 'shared'>>(fo
 // the master list and Completed) and the **Signed documents** query (one row per document, its Parent the tool's work
 // item ID, with approver slots: Supported). Which connection is the Signed documents query:
 // 1. the one the Tool Owner chose in Stream mapping → Tool Validations queries (releaseSourceSettings.toolValidations.
-//    documentsQuery: the connection's view name or name; "@none" = no Signed documents query, one query as before);
+//    documentsQuery: the connection's view name or name; "@none" = no Signed documents query, one query);
 // 2. else, automatically, a connection whose view name (or name) carries "documents", "docs", "signed" or "signatures"
 //    after the stream's name — "Tool Validations Signed documents", as Stream mapping's Add query names it;
 // 3. else a connection whose query selects [System.Parent] and an ApproverName<n> column.
-// The Tools query is the first other connection. With one connection (or none found) the stream counts as before
-// (QV-64, single query). The choice is set by the app (setToolDocumentsQuery, from the shared settings) for the plain
+// The Tools query is the first other connection. With one connection (or none found) the stream counts from one query
+// (QV-64). The choice is set by the app (setToolDocumentsQuery, from the shared settings) for the plain
 // functions that look streams up; tests pass it.
 export const noToolDocumentsQuery = '@none'
 let toolDocumentsSetting: string | undefined
-export const toolDocumentsQuery = () => toolDocumentsSetting
 // Changes the version (caches) but tells no listener: it is called while the app renders, before its pages read it.
 export function setToolDocumentsQuery(name: string | undefined) {
   const next = name?.trim() || undefined

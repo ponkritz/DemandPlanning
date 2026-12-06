@@ -86,7 +86,7 @@ export interface ChartOptions {
   height?: 'small' | 'large' // the chart's height (medium, today's, when absent; CHT-16) — not for a KPI or a summary table
   xTitle?: string // the owner's title of the X axis (the automatic one when absent; CHT-24) — bar, line, Pareto
   yTitle?: string // the owner's title of the Y axis (the automatic one when absent; CHT-24) — bar, line, Pareto
-  elements?: ChartElements // Excel-style chart elements set by the owners (as before when absent; CHT-26…CHT-35)
+  elements?: ChartElements // Excel-style chart elements set by the owners (CHT-26…CHT-35; the defaults when absent)
   view?: 'panel' // a KPI shown as a chart panel instead of a card in the Insights tab's card row (CHT-36)
   grid?: GridBox // CHT-47: the owners' place and size on the 12-column chart grid (x, y, w, h); `size` / `height` then hold the nearest presets for older apps
   valueName?: string // CHT-83: the owners' name of the measured value ("Services"), used wherever the chart names its value (the generated "Count of rows" when absent)
@@ -95,7 +95,7 @@ export interface ChartOptions {
 // Group by, '' for none.
 // CHT-74, CHT-79: a Pivot table (type 'table') nests its rows and columns — `category` is the outermost row field,
 // `rows2` / `rows3` the next ones, `second` the outer column field and `second2` the inner one. All optional and written
-// only when set, so a one-level table is stored as before; an older app reads such a file as the one-level table of
+// only when set; an older app reads such a file as the one-level table of
 // `category` × `second` and drops the three fields when it saves the insight (LIM-104).
 export interface Insight { id: string; title: string; type: InsightType; category: string; second: string; measure: InsightMeasure; value: string; filters: InsightFilter[]; sort: 'value' | 'label'; options?: ChartOptions; narrative?: Narrative; rows2?: string; rows3?: string; second2?: string }
 // CHT-79: the nested fields of a Pivot table as read from a file — only for type 'table', each a column id; a level is
@@ -760,10 +760,10 @@ export function parseInsights(list: unknown): Insight[] {
     return [{ id: item.id, title: cleanName(text(item.title, 120)) || 'Untitled', type, category: type === 'kpi' ? '' : ref(item.category), second: type === 'pie' || type === 'pareto' || type === 'kpi' || type === 'narrative' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters, sort: type === 'line' ? 'label' : type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', ...(options ? { options } : {}), ...narrative, ...pivotLevels(type, item as Record<string, unknown>, ref) }]
   }).slice(0, maxInsights)
 }
-// CHT: the options are written only when an insight has any, so a file without them stays byte for byte as before.
+// CHT: the options are written only when an insight has any.
 const insightOut = ({ id, title, type, category, second, measure, value, filters, sort, options, narrative, rows2, rows3, second2 }: Insight) => ({ id, title, type, category, ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}) })
-// Schema 1 still: the new fields (a column's description and currency, a row's seq, addedBy, addedAt and log) are
-// optional, so an older file reads as before; an older app version drops them when it saves (LIM-19).
+// Schema 1: the fields (a column's description and currency, a row's seq, addedBy, addedAt and log) are
+// optional, so an older file still reads; an older app version drops them when it saves (LIM-19).
 const logOut = ({ id, at, by, added, action, comment, changes }: LogEntry) => ({ id, at, by, ...(added ? { added } : {}), ...(action ? { action } : {}), ...(comment ? { comment } : {}), changes })
 // fill: false (the copy kept in this browser) writes the page as it is, without giving keys and numbers.
 export function serializeOnDemandPage(input: OnDemandPage, { fill = true }: { fill?: boolean } = {}) {
@@ -864,8 +864,8 @@ export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLat
 
 // ---- the Insights filter row (OND-50…OND-56) ----
 // OND-52: the page owner's setup of the Insights tab's filter row — the Date column of the period (optional) and up to 6
-// filter columns, in order — as one optional field `insightFilters` of the page file, written only when set (a page
-// without it is written byte for byte as before; an older app version ignores it, and drops it when it saves, LIM-35).
+// filter columns, in order — as one optional field `insightFilters` of the page file, written only when set (an older app
+// version ignores it, and drops it when it saves, LIM-35).
 // Read back, only the shape is checked here (ids, no repeats, the period column not again as a field, at most 6); a
 // column that is not on the page or no longer of a type that can filter is left out of the row when it is drawn, with a
 // note (insightFilters.ts, resolveFilterSetup) — so a merge with a save that added the column loses nothing.

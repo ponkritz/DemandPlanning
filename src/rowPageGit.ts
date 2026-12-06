@@ -2,8 +2,8 @@ import { GitConflictError, deleteFileAt, listEntries, readTextFile, siblingConfi
 import { stampMessage } from './gitSaveQueue.ts'
 import { commitFiles, readBlobs, readTree, type CommitFile } from './gitTrees.ts'
 import { stemFilePath } from './pageFiles.ts'
-import { newRowKey, onDemandPath, parseOnDemandPage, rowKeyPattern, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
-import { assembleRowPage, convertedFiles, counterPath, diffPages, isMovedMarker, keyOfRowFile, pageFolder, pageJsonPath, parseCounter, rowFilePath, rowsFolder, serializeCounter, serializeHead, serializeRow } from './rowFiles.ts'
+import { newRowKey, parseOnDemandPage, rowKeyPattern, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { assembleRowPage, convertedFiles, counterPath, diffPages, isMovedMarker, keyOfRowFile, pageFolder, pageJsonPath, parseCounter, rowFilePath, serializeCounter, serializeHead, serializeRow } from './rowFiles.ts'
 import { lockDecision, lockFolderOf, lockPath, newLock, parseLock, renewLock, serializeLock, type RowLock } from './rowLocks.ts'
 
 // OND-31…OND-35: reading and writing a row-file page and its locks in the GitHub data repository. Paths are relative to
@@ -120,19 +120,6 @@ export async function commitPageChange(config: GitConfig, token: string, ref: Pa
       }
       files[counterPath(id)] = serializeCounter(seq)
     }
-    return { files: rebase(config, files), message }
-  }, fetchImpl)
-}
-// OND-10: removing a row-file page removes every file of its folder and the marker, as one commit.
-export async function removeRowPage(config: GitConfig, token: string, ref: PageRef, message: string, fetchImpl: Fetch = gitFetch) {
-  const { id, stem } = refOf(ref)
-  return commitFiles(at(config, ''), token, async (commit) => {
-    const entries = await listEntries(at(config, pageFolder(stem), commit), token, fetchImpl)
-    const files: Record<string, string | null> = {}
-    for (const entry of entries) if (entry.type === 'file') files[`${pageFolder(stem)}/${entry.name}`] = null
-    const rows = entries.find((entry) => entry.name === 'rows' && entry.type === 'dir')
-    if (rows) for (const entry of await readTree(config, token, rows.sha, fetchImpl)) if (entry.type === 'blob') files[`${rowsFolder(stem)}/${entry.name}`] = null
-    if ((await readTextFile(at(config, onDemandPath(id), commit), token, fetchImpl)).text != null) files[onDemandPath(id)] = null
     return { files: rebase(config, files), message }
   }, fetchImpl)
 }

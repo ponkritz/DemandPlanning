@@ -1,4 +1,4 @@
-// PIR-51…PIR-57, PIR-62 The executive slides of the PI Review Meeting (product owner, 26 Nov 2026) — each one small slide
+// PIR-51…PIR-57, PIR-62 The executive slides of the PI Review Meeting — each one small slide
 // maker in the one slideOrder list of piMeeting.ts: Executive summary, Review completion, PI-over-PI trend, Repeat
 // carry-overs, Topics for discussion, Releases in the PI, Hours per Epic, Utilization, Trends / peaks / spikes and
 // Long-running Features. The figures come from piMeetingData.ts (worked out when the meeting is built); a figure that
@@ -6,10 +6,10 @@
 // print-friendly colours, each with a table of the same numbers; every value goes through text().
 // PIR-64…PIR-66: every slide is a 16:9 canvas — each maker gives blocks (piMeetingLayout.ts) that run on to "(n of N)"
 // slides; the charts are drawn at the canvas width in CSS px (a viewBox of the same size, so 1 unit = 1 px).
-// PIR-108, PIR-109 (product owner, 29 Nov 2026: "Analytics — minimalistic"): every analytics slide starts with a row of
+// PIR-108, PIR-109: every analytics slide starts with a row of
 // KPI cards (the slide's 2–4 key numbers, the tiles of the group dividers), then its chart (left) and its table (right)
 // side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
-// values and legend only. The figures are the ones of before: only the layout changed.
+// values and legend only.
 import { movedLabel } from './piMeetingMoved.ts'
 import { carriedForward, carriedTo, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings } from './piMeetingSettings.ts'

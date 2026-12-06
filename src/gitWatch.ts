@@ -64,13 +64,9 @@ export function fileLabel(path: string, planningPath: string) {
 }
 
 // ---- GIT-18: which versions are this window's own, and which page shows a newer file ----------------------------
-// KB-82: the check used to compare a folder listing with the one version last remembered per file. A read that came
-// back with the version before this window's own save (a read still on its way while the save ran, or GitHub answering
-// for a moment with the version before the commit), a listing made while a save of this window was still on its way
-// (its commit in Git, its answer not back yet — the notice set after the save had cleared it while planning data was
-// being reloaded), or a listing that still showed the version before the save, made the window's own commit count as
-// "saved by someone else". Now every version this window wrote — and the version each save replaced — is its own, a
-// file with a save of this window on its way is left to the next check, and only a version that is none of these is newer.
+// KB-82: every version this window wrote — and the version each save replaced — is its own, a file with a save of this
+// window on its way is left to the next check, and only a version that is none of these is newer. So a late read, or a
+// listing that still shows the version before this window's save, never counts as "saved by someone else".
 export interface WatchState { seen: SeenVersions; own: Record<string, (string | null)[]>; busy: Record<string, number> }
 export const emptyWatch = (): WatchState => ({ seen: {}, own: {}, busy: {} })
 const ownKept = 20
@@ -100,7 +96,7 @@ export interface RemoteChange { path: string; sha: string | null; by?: string; a
 // page 'admin:<tab>', or an added page 'ondemand:<page id>' (Table, Table + Insights and On-Demand Dashboard alike).
 // '*' is every page; 'admin:*' every Admin page. quiet: loaded without a notice when nothing of it is unsaved here — the
 // menu layout (the menu is refreshed), the default and own views, the access roles away from People & roles (GIT-23)
-// and the planning data as before (GIT-15).
+// and the planning data (GIT-15).
 // loader: how the newer file is loaded without reloading the app ('reload': only a full reload can).
 export interface FilePages { pages: string[]; quiet?: 'menu' | 'views' | 'planning' | 'access' | 'piForm' | 'lists'; loader: string }
 const reportPages = ['mydash', 'overview', 'pulse']
@@ -127,7 +123,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // GIT-23: the roles are loaded quietly on every page (rights update in place); only Admin → People & access, where
   // someone may be editing them, shows the notice.
   if (name === 'access.json') return { pages: ['admin:resources'], quiet: 'access', loader: 'access' }
-  // GIT-28: qe-mapping.json is no longer read by the app (QE Mapping removed): a change to it never raises a notice.
+  // GIT-28: qe-mapping.json is not read by the app (QE Mapping removed): a change to it never raises a notice.
   if (name === 'qe-mapping.json') return { pages: [], loader: 'none' }
   if (name === 'feature-setup.json' || /^feature-setup\/[^/]+\.json$/.test(name)) return { pages: featurePages, loader: 'featureSetup' }
   if (name === 'epic-setup.json') return { pages: epicSetupPages, loader: 'epicSetup' }

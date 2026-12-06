@@ -256,7 +256,6 @@ export function historyRows(file: HistoryFile): SourceRow[] {
 // the entry's own, else 24 when the default gives the due date (TVL-06), else empty — as the page's column shows it.
 export const toolMasterSource = 'tools:master', toolExpirySource = 'tools:expiry'
 export const toolMasterName = 'Tool Validations master list', toolExpiryName = 'Tool Validations expiry list'
-export const toolStatusLabels = ['Overdue', 'Due soon', 'No due date', 'OK'] as const
 export const toolFields: SourceField[] = [
   { id: 'tv-tool', name: 'Tool', type: 'category' }, { id: 'tv-version', name: 'Version', type: 'category' },
   { id: 'tv-validated', name: 'Validation date', type: 'date' }, { id: 'tv-months', name: 'Validity (months)', type: 'number' },

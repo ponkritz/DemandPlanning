@@ -3,10 +3,9 @@ import { checkFormula, evaluateFormula, formulaFigures, maxFormulaLength, type F
 
 // CAP-41…43: calculation profiles. A profile says, for each bucket of hours, whether it counts as utilized, comes off
 // the capacity or is ignored; which hours the plan uses; and how the capacity is built. The default profile drives every
-// utilization figure in the app. Built-in profiles reproduce today's formula ("v2 — Current", formerly "Current (v4)"), the Old Calculation ("v1") and v2 with standard deductions ("v3", CAP-74, CAP-75).
+// utilization figure in the app. Built-in profiles reproduce today's formula ("v2 — Current"), the Old Calculation ("v1") and v2 with standard deductions ("v3", CAP-74, CAP-75).
 
-// CAP-74 (product owner, 2 Dec 2026: "The standard deductions are not coming in time writing screen and it is not getting
-// calculated for Capacity… This would go in as v3 version of calculation"): the standard deductions per person per month
+// CAP-74: the standard deductions per person per month
 // (Admin → Capacity & time → Capacity: Travel, Breaks, Meetings; CAP-67), pro-rated by the working days employed in the
 // month (a joiner on day 11 of 22 working days: half). A profile takes them off when it says so (minusStandardDeductions;
 // the built-in "v3"). 0 when none is set or the person is employed on no working day.
@@ -53,7 +52,6 @@ export function termHints(profile: CalculationProfile, settings: CapacitySetting
 }
 export type Treatment = 'count' | 'deduct' | 'ignore'
 export const treatments: Treatment[] = ['count', 'deduct', 'ignore']
-export const treatmentLabel: Record<Treatment, string> = { count: 'Count as utilized', deduct: 'Deduct from capacity', ignore: 'Ignore' }
 export type PlannedSource = 'estimate' | 'estimateElseCompleted' | 'completed'
 export const plannedSources: PlannedSource[] = ['estimate', 'estimateElseCompleted', 'completed']
 export const plannedSourceLabel: Record<PlannedSource, string> = { estimate: 'Original Estimate', estimateElseCompleted: 'Original Estimate, else Completed Work', completed: 'Completed Work' }

@@ -1,5 +1,6 @@
 import { csvCell } from './csv.ts'
 import type { XlsxCell } from './xlsx.ts'
+import { pad2 } from './format.ts'
 
 // The design default of every table (UI-07…12): what a table offers and how it starts. One shared setting
 // (My settings → Admin → Pages & reports → Table & chart defaults, saved with the shared app data); every table built on DataTable reads it, so a change
@@ -51,9 +52,8 @@ export function asDate(value: CellValue): { date: Date; time: boolean } | undefi
   if (Number.isNaN(date.getTime()) || date.getFullYear() < 1900 || date.getFullYear() > 9999) return undefined
   return { date, time: hh != null }
 }
-const pad = (value: number) => String(value).padStart(2, '0')
 // A date as Excel reads it from a CSV file as a date-time: "2026-10-03 09:15:00" (date only: "2026-10-03").
-export const csvDate = ({ date, time }: { date: Date; time: boolean }) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}${time ? ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` : ''}`
+export const csvDate = ({ date, time }: { date: Date; time: boolean }) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}${time ? ` ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}` : ''}`
 
 export const exportText = (value: CellValue) => { const date = asDate(value); return date ? csvDate(date) : value == null ? '' : String(value) }
 export function exportCell(value: CellValue): XlsxCell {

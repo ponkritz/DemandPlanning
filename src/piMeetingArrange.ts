@@ -1,5 +1,4 @@
-// PIR-180…PIR-189 The PI Review Meeting output in two modes (product owner, 30 Nov 2026: "I want to be able to re-arrange in
-// the output, not as part of setup … Re-arrange, Hide"): Review — look only, the slides the person may see — and Conduct
+// PIR-180…PIR-189 The PI Review Meeting output in two modes: Review — look only, the slides the person may see — and Conduct
 // — the whole deck, its sections and single slides moved and hidden for this PI's meeting. Here, pure (no DOM, Git or
 // network): the stable identity of each slide (its section and its item), the arrangement and how it is applied to the
 // deck (HTML on screen, the HTML file and the .pptx alike), its tolerant reader and writer, who may conduct and save it,
@@ -139,11 +138,10 @@ export function readArrangement(text: string | null | undefined, pi: string): { 
   const items = Object.fromEntries(Object.entries(rawItems).slice(0, maxEntries).filter(([key]) => key.length <= maxId).map(([key, list]) => [key, ids(list)] as const).filter(([, list]) => list.length))
   return { arrangement: { sections: ids(input.sections), items, hidden: ids(input.hidden), shown: ids(input.shown) }, savedBy: typeof input.savedBy === 'string' ? input.savedBy.slice(0, 120) : '', note: '' }
 }
-// PIR-187 (changed 30 Nov 2026, product-owner decision D1 "Keep theirs, tell me"; PM-02, KB-180): the queued Git write
+// PIR-187 (decision D1 "Keep theirs, tell me"; PM-02, KB-180): the queued Git write
 // (GIT-17) calls this only when the file in Git is no longer the one the deck was opened with (its base) — someone else
 // saved an arrangement of the PI since. Theirs is kept as a whole, whatever the click times (an arrangement is one
-// decision, not merged entry by entry); the caller says so and offers to reload it. Before, the later click won, so a
-// save from an older copy always replaced the newer arrangement.
+// decision, not merged entry by entry); the caller says so and offers to reload it.
 export const mergeArrangementText = (_base: string | null, _mine: string, theirs: string) => theirs
 
 // PIR-183, PIR-187 (PM-05, PM-46; KB-181): the arrangement as read when the deck is built — base: the text read (null:
@@ -195,7 +193,7 @@ export async function saveArrangement(target: ArrangementTarget | undefined, sta
   return { arrangement: kept.arrangement, keptNewer, savedBy: kept.savedBy, text: result.text }
 }
 
-// PIR-187, PIR-188 (changed 30 Nov 2026; PM-01, KB-179): a deck belongs to the PI it was built for. It is shown only
+// PIR-187, PIR-188 (PM-01, KB-179): a deck belongs to the PI it was built for. It is shown only
 // while that PI is chosen on the page (a build that ends after the PI was changed is not opened), and its Save and
 // Download use its own PI.
 export const deckFor = <T extends { pi: string }>(deck: T | null, chosen: string): T | null => deck && deck.pi === chosen ? deck : null
@@ -223,7 +221,7 @@ export async function saveDeckArrangementTo(target: ArrangementTarget | undefine
 // full — the whole deck (the holders of pireview.conduct or pireview.post: Scrum Master, Admin, Tool Owner, People Manager and the PI
 // Review leads, who already read and post every Feature's review); otherwise own — the Features assigned to the person
 // (work email, else display name — the rule of My PI Review) and those under the Epics they are the Product Owner of.
-// CON-151 (product owner, 30 Nov 2026, decision D5): "Download HTML" in Conduct asks before the Git copy — the tick box
+// CON-151 (decision D5): "Download HTML" in Conduct asks before the Git copy — the tick box
 // "Also save a copy to Git", on by default for Conduct; off and disabled, with the reason (meetingSaveBlock), where the
 // copy cannot be saved. The copy is written only when the box is ticked and available.
 export const gitCopyLabel = 'Also save a copy to Git'

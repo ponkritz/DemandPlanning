@@ -15,7 +15,7 @@ import { useToolValidationsEnv } from '../useToolValidations'
 import { ConvertDialog, RemovePageDialog } from './OnDemandPage'
 import { OlderCopies } from '../components/OlderCopies'
 
-// PGB-12, SET-26: Admin → Pages & reports → Menu groups & pages (formerly the page Pages & menu; shown inside the page's
+// PGB-12, SET-26: Admin → Pages & reports → Menu groups & pages (shown inside the page's
 // SectionTabs, embedded) — the menu groups (built-in and custom) and the added pages, each a list in the shared
 // table (UI-STANDARDS §5) with its row actions; add and edit in pop-ups (§3/§4). Who may change what is shown: every
 // button the viewer may not use is disabled with the reason (CON-102), one line above each table and as the tooltip.

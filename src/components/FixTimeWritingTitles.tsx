@@ -8,8 +8,8 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 
 // CON-144: Backlog health → Fix Time Writing titles… — the Time Writing stories and month Tasks of the loaded Time
 // Writing backlog whose titles no longer follow their Feature's title (BKL-36 rules), in a preview pop-up: Feature,
-// item, type, from → to. The renames the rules prove start ticked (a deliberate exception to UI-STANDARDS §12 decided by
-// the product owner, 30 Nov 2026); a story whose old name is not proven starts unticked. The ticked ones are renamed as
+// item, type, from → to. The renames the rules prove start ticked (a deliberate exception to UI-STANDARDS §12);
+// a story whose old name is not proven starts unticked. The ticked ones are renamed as
 // a background job, each at the revision just read. Needs "Edit the fields of a work item" (work.edit), like Edit.
 export function FixTimeWritingTitlesButton({ azure, absenceEpicId }: { azure: AzureWorkspace; absenceEpicId?: number }) {
   const { why } = useWriteBlock()

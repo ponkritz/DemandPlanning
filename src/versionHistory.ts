@@ -1,4 +1,4 @@
-// DOC-15 (product owner, 2 Dec 2026: "Add a version history in UI, date, version and change"): the release notes of
+// DOC-15: the release notes of
 // this build (docs/RELEASE-NOTES.md, written by CI's release commit, CI-11) as rows — one per change of a version (versionReleases groups them by release), newest
 // first — for the Version history on the Documentation page. Pure: no DOM, Git or network.
 
@@ -73,7 +73,7 @@ export function versionHistory(markdown: string): VersionChange[] {
   return rows
 }
 
-// DOC-15 (product owner, 2 Dec 2026: "One row per release"): the changes grouped by version — one row per release with
+// DOC-15: the changes grouped by version — one row per release with
 // its date, the kinds of its changes, the changes themselves and its pull request — in the file's order (0 = newest).
 export interface VersionRelease { version: string; date: string; kinds: string[]; changes: VersionChange[]; pr?: number; order: number }
 export function versionReleases(changes: VersionChange[]): VersionRelease[] {

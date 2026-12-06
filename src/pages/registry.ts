@@ -19,7 +19,7 @@ export const pages: PageMeta[] = [
   { id: 'bulk', label: 'Sprint check', icon: '⇉', group: 'My Work', detail: 'Move your User Stories from past Sprints to the current one, and check the states of your Features and User Stories.', usesMonth: false },
   // PIR-17: the Features assigned to me in a PI and my review of each (Write review…).
   { id: 'mypireview', label: 'My PI Review', icon: '◈', group: 'My Work', detail: 'The Features assigned to you in a PI and whether you have written their PI review; write it here.', usesMonth: false },
-  // NAV-53: the Time Writing backlog (QMS-0025) is the last entry of My Work (product owner, 25 Nov 2026; before: I&D Board).
+  // NAV-53: the Time Writing backlog (QMS-0025) is the last entry of My Work.
   { id: 'board', label: 'Backlogs', icon: '▤', group: 'My Work', detail: 'Plan and track the team’s work in an expandable Epic → Feature → User Story → Task backlog.', usesMonth: false },
   { id: 'baselines', label: 'Baselines', icon: '⌁', group: 'Data & governance', detail: 'Release baselines from estimation rules and scope, against booked hours; plus the monthly task plan check.', usesMonth: true },
   { id: 'windchill', label: 'Import Windchill export', icon: '◇', group: 'Release Details', detail: 'A Windchill search exported to CSV and imported here: its results with the file’s columns, and its releases for the chosen month.', usesMonth: true },
@@ -27,7 +27,7 @@ export const pages: PageMeta[] = [
   // OND-01: one entry for every On-Demand page (CoNQ first); the menu lists each page by its name under On-Demand.
   { id: 'ondemand', label: 'On-Demand', icon: '▦', group: 'On-Demand', detail: 'Blank tables the team sets up itself — CoNQ (Cost of Non-Quality) and the pages added there: columns of text, numbers, dates, drop-downs and multi-selects, rows added and edited here, shared through Git.', usesMonth: false },
   { id: 'snapshots', label: 'Snapshots', icon: '▣', group: 'Data & governance', detail: 'Save point-in-time app data to Git for LTE and PI Review; manage browser backups.', usesMonth: true },
-  // NAV-53: Backlog Health is in Data & governance, before Documentation (product owner, 25 Nov 2026; before: I&D Board).
+  // NAV-53: Backlog Health is in Data & governance, before Documentation.
   { id: 'health', label: 'Backlog Health', icon: '◎', group: 'Data & governance', detail: 'What the Scrum Master needs from the backlog, for everyone in Time Writing: open work in Sprints that have ended, Features without DoD, unassigned work; each list as CSV.', usesMonth: false },
   { id: 'admin', label: 'Settings', icon: '⚙', group: 'Settings', detail: 'Azure DevOps connections, Git storage, capacity, periods, resources, master data and audit.', usesMonth: true },
   { id: 'docs', label: 'Documentation', icon: '☰', group: 'Data & governance', detail: 'Requirements, test plan and the other project documents of this build.', usesMonth: false },
@@ -35,7 +35,7 @@ export const pages: PageMeta[] = [
 
 // The Time Writing backlog is under My Work; the default streams' views (cloud or on-prem) under Release Details with the
 // Windchill exports; every other view under Other views (NAV-32).
-// I&D Board (NAV-53) has no page of its own since its two pages moved: it stays a built-in group of the page builder, so
+// I&D Board (NAV-53) has no page of its own: it stays a built-in group of the page builder, so
 // the pages added to it and its settings and co-owners (PGB-02, PGB-08) are kept, and its heading and Home tile are shown
 // only while it holds an added page the viewer may open.
 // Settings is a group of its own: one menu entry per Settings page (SET-14).

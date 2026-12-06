@@ -7,7 +7,7 @@ import type { TableQuery } from './pageType'
 import { Notice } from './components/ui'
 
 // PGB-23, PGB-28: the query of a Table (Query) page, in ＋ Add page, Tool Validations ＋ Add tab… and Change query… —
-// Query: Saved query | Custom query (WIQL). Saved query (first, as before) is the dashboards' picker (DSH-18). Custom
+// Query: Saved query | Custom query (WIQL). Saved query (first) is the dashboards' picker (DSH-18). Custom
 // query: a connection the app knows (its server and project), the WIQL pasted from Azure DevOps (Edit query → WIQL, as a
 // stream connection's query, CON-78, the same rules and messages) and a name; Test query runs it read only with the
 // viewer's own PAT and shows the result in the form (a form check, not a Background job). result: the query, or why

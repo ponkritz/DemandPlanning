@@ -82,7 +82,7 @@ export interface PlanningBase { mode: 'split' | 'single' | 'none'; versions: Rec
 export interface PlanningRead extends PlanningBase { data: PlanningData | null; missing: PlanningPart[] }
 export const emptyBase = (): PlanningBase => ({ mode: 'none', versions: {}, texts: {}, singleSha: null })
 
-// GIT-42: the part files when there is at least one (one folder listing, then each part file); else the single file as before.
+// GIT-42: the part files when there is at least one (one folder listing, then each part file); else the single file.
 export async function readPlanning(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<PlanningRead> {
   const folder = setupFolderOf(config.path)
   const listing = (await listEntries({ ...config, path: folder }, token, fetchImpl)).filter((entry) => entry.type === 'file')

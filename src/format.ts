@@ -39,3 +39,9 @@ export function relativeTime(value: string | undefined, now: Date = new Date(), 
   if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`
   return new Date(value).toLocaleDateString()
 }
+// Small shared helpers. pad2: "07". plural: "1 row" / "3 rows" (a different plural form as the third argument).
+// formatInteger and pluralGrouped group thousands the en-US way ("1,234 rows") for import and upload messages.
+export const pad2 = (value: number) => String(value).padStart(2, '0')
+export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+export const formatInteger = (value: number) => value.toLocaleString('en-US')
+export const pluralGrouped = (count: number, one: string, many = `${one}s`) => `${formatInteger(count)} ${count === 1 ? one : many}`

@@ -28,8 +28,7 @@ export interface TeamCapacityFilter {
   actualStatuses?: readonly TeamCapacityActualStatus[]
 }
 
-// CAP-84 (changes CAP-72, CAP-81, CAP-82): two statuses per row. CAP-85 (product owner, 4 Dec 2026: "Make it into 1
-// anything less than 50% falls into the not completed bucket in both plan and actual"): one bucket each. Plan status —
+// CAP-84 (changes CAP-72, CAP-81, CAP-82): two statuses per row. CAP-85: one bucket each. Plan status —
 // "Planning not completed" for a person with available hours whose own planned work (all their Original Estimates under
 // counted streams, whatever the Stream filter) is below the set % of the available hours, 0 h included; else the
 // Utilization band of the plan utilization shown. Actual status — "Actuals not completed" in its window (CAP-82: own actual
@@ -37,7 +36,7 @@ export interface TeamCapacityFilter {
 export const teamCapacityPlanStatuses = ['Planning not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
 export const teamCapacityActualStatuses = ['Actuals not completed', 'Overloaded', 'Balanced', 'Capacity', 'No capacity'] as const
 
-// CAP-82 (changed 3 Dec 2026; CAP-85: named "Actuals not completed"): it is checked only in its window — from the first of the last seven
+// CAP-82 (CAP-85: named "Actuals not completed"): it is checked only in its window — from the first of the last seven
 // calendar days of the month (the app has no other "last week") until the month's actuals closure (the actuals lock
 // date of Month locks, MON-07: by default the actuals lock day of the next month; locked early: closed), in UTC (NAV-51).
 // Before it the month is still being worked; after it the actuals can no longer be updated.
@@ -123,7 +122,7 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
   const profiles = settings.profiles ?? {}
   const rules = rulesOf(settings)
   const deductions = settings.teamCapacityDeductions ?? defaultTeamCapacityDeductions
-  // CAP-74: Team Capacity follows the default calculation profile (the product owner, 2 Dec 2026).
+  // CAP-74: Team Capacity follows the default calculation profile.
   const takesDeductions = defaultProfile(settings).minusStandardDeductions === true
   const holidays = base.sharedTime.filter((entry) => entry.kind === 'holiday')
   const live = new Map(base.people.map((person) => [person.name, person]))
@@ -166,7 +165,7 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
   const unmatchedProfiles = Object.entries(profiles).filter(([name, profile]) => !profile.removed && (profile.joinedOn || profile.leftOn) && !found.has(name))
     .map(([name, profile]) => ({ name, joinedOn: profile.joinedOn, leftOn: profile.leftOn })).sort((a, b) => a.name.localeCompare(b.name))
 
-  // CAP-66 (changed 3 Dec 2026): Stream is the one filter of the work hours — no Product owner filter (an old caller's
+  // CAP-66: Stream is the one filter of the work hours — no Product owner filter (an old caller's
   // `owners` is not read).
   const keepsStream = (key: string) => matches(filter.streams, key)
   const taskGroups = new Map(roster.map((person) => [person.name, [] as TeamCapacityTask[]]))

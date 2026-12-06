@@ -1,8 +1,5 @@
-import type { AppState, AzureWorkItem } from './domain'
-import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
+import type { AzureWorkItem } from './domain'
 import { approvalDateFrom, approvalMonthOf, attachFeatures, normalizeVersion, type RegisterOptions, type ReleaseEntry } from './releaseSource.ts'
-import { profileForDataSet } from './streams.ts'
-import { viewSource } from './viewSources.ts'
 
 // DP releases combine two data sets: the Release work items of the DHP release register (Pedestal) are the releases;
 // the DHFI documents give each its date. A Pedestal Release's Title names the release and its version ("RSGMS
@@ -15,7 +12,6 @@ import { viewSource } from './viewSources.ts'
 // The Pedestal fields shown, by their name in the query; the reference name may carry any prefix (Custom., Philips., …).
 export const pedestalFields = ['SourceProgram', 'PsName', 'Release', 'ReleaseIntent', 'Year', 'PI', 'VerificationDeviation', 'IsDesignReview', 'DRPEDate', 'DRPEStatus', 'DRPCDate', 'DRPCStatus', 'DRfHDate', 'DRfHStatus', 'DDTDate', 'DDTStatus'] as const
 export type PedestalField = typeof pedestalFields[number]
-export const designReviews = [['DRPE', 'DRPEDate', 'DRPEStatus'], ['DRPC', 'DRPCDate', 'DRPCStatus'], ['DRfH', 'DRfHDate', 'DRfHStatus'], ['DDT', 'DDTDate', 'DDTStatus']] as const
 
 // Per fields object, each field name in lower case and each part after a dot, to the first key it belongs to: the
 // same field as scanning the names in order, without lower-casing every name on every read (KB-27).
@@ -129,22 +125,4 @@ function computeDpReleases(pedestal: AzureWorkItem[], dhfi: AzureWorkItem[], bac
     return { key: `pedestal:${item.id}`, name, release, documents: items.length, items, tracked: false, trackedBy: [], features: [], planned: 0, booked: 0, hourTasks: 0, pedestal: pedestalRelease(item), ...(approvalDate ? { approvalDate, approvalMonth: month } : {}), ...(month ? { month } : {}) }
   })
   return attachFeatures(entries, backlog, { ...options, fuzzy: true }) as DpRelease[]
-}
-
-// Pedestal items are derived once per fetched source, so the same array comes back while the data is unchanged.
-const pedestalBySource = new WeakMap<object, AzureWorkItem[]>()
-function pedestalOf(source: Parameters<typeof pedestalItems>[0] extends (infer T)[] | undefined ? T : never) {
-  const cached = pedestalBySource.get(source)
-  if (cached) return cached
-  const items = pedestalItems([source]); pedestalBySource.set(source, items); return items
-}
-const none: AzureWorkItem[] = []
-
-// The DP data sets among the fetched views: the Pedestal register and the DHFI documents (Admin → Streams).
-export function dpDataSets(state: Pick<AppState, 'azureSources' | 'releaseSource'>, profiles: AzureConnectionProfileSummary[]) {
-  const releaseConnections = profiles.filter((profile) => profile.role === 'release-source').length
-  const dhfiProfile = profileForDataSet('DHFI', profiles), pedestalProfile = profileForDataSet('Pedestal', profiles)
-  const sourceOf = (profile: AzureConnectionProfileSummary | undefined) => profile ? viewSource(state, profile.id, profile.role, profile.query, releaseConnections) : undefined
-  const dhfiSource = sourceOf(dhfiProfile), pedestalSource = sourceOf(pedestalProfile)
-  return { dhfiProfile, pedestalProfile, dhfiSource, pedestalSource, dhfi: dhfiSource?.items ?? none, pedestal: pedestalSource ? pedestalOf(pedestalSource) : none }
 }

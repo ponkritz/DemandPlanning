@@ -78,7 +78,7 @@ function BlockBody({ dataset, block, narrowed, problems, colors, drill = true, q
 function BlockContent({ block, narrowed, colors, drill, quiet }: { dataset: Dataset; block: DashboardBlock; narrowed: Narrowed; colors?: ColorPins; drill: boolean; quiet: boolean }) {
   const probe = blockData(narrowed.page, block)
   if (!narrowed.page.rows.length || !probe.categories.length) return <EmptyState {...noData} />
-  // CHT-74: a Pivot table with nested rows or columns; a one-level one is the summary table as before.
+  // CHT-74: a Pivot table with nested rows or columns; a one-level one is the summary table.
   return block.type === 'table' && isNestedPivot(asInsight(block)) ? <PivotBlock block={block} narrowed={narrowed} drill={drill} /> : block.type === 'table' ? <SummaryTable block={block} narrowed={narrowed} /> : <InsightView quiet={quiet} page={narrowed.page} insight={asInsight(block)} colors={colors} drill={drill} compare={narrowed.base} />
 }
 

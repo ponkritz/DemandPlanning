@@ -1,5 +1,4 @@
-// SET-19, CON-118: the delete item in the ⋯ of a page listed under Other views in the menu (product owner,
-// 2026-11-25: "No option to delete a shared view; only Other Views can be deleted").
+// SET-19, CON-118: the delete item in the ⋯ of a page listed under Other views in the menu.
 // - A view of the person's own (My views, SET-17): "Delete this view…", the same deletion as My settings → My views;
 //   disabled with the reason while viewing as someone else (View as is read-only).
 // - A Windchill export listed under Other views (CON-118): "Delete this export…" for whoever may import Windchill

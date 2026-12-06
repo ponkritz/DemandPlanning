@@ -275,10 +275,10 @@ export async function detectWorkEmail(config: AzureConfig, pat: string, transpor
   return null
 }
 
-// BKL-60 (Scrum Master, 2 Dec 2026: the Time Writing story and Task carry the PI and Sprint, as operational details): where
+// BKL-60: where
 // a new Time Writing story or month Task goes — the Sprint whose dates hold today (UTC, NAV-51) under its PI, the first of
 // currentIterationPairs as Sprint check's Move finds it; it is not moved later. Without a current Sprint (iterations
-// unreadable, none around today) the project root as before, with a note saying so; the creation never fails for it.
+// unreadable, none around today) the project root, with a note saying so; the creation never fails for it.
 export type TimeWritingPlace = { path: string; note?: string }
 export function timeWritingPlaceOf(iterations: AzureIteration[], project: string, date = new Date()): TimeWritingPlace {
   const pair = currentIterationPairs(iterations, date)[0]
@@ -340,7 +340,7 @@ export async function ensureMonthTask(config: AzureConfig, pat: string, featureI
   return { status: 'created', task, story, storyCreated, storyAssigned, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
-// BKL-36 (changed 30 Nov 2026): a Feature renamed after its Time Writing story and month Tasks were made leaves them with
+// BKL-36: a Feature renamed after its Time Writing story and month Tasks were made leaves them with
 // the old name. A Time Writing story "<Old><separator>Time Writing" — any separator a person types (" - ", " | ", " _ ",
 // "-", " – ", …), any casing of "Time Writing" (the glossary: space, _ or - between the words) — becomes
 // "<New><the same separator><the same Time Writing>", and its month Tasks "<Month YYYY> | <Old>" become
@@ -770,7 +770,7 @@ export async function readWorkItemForEdit(config: AzureConfig, pat: string, work
 // comment's createdDate (an edit in Azure DevOps keeps it), edited — the comment was changed after it was written;
 // updated (PIR-38) — its modifiedDate when it was edited.
 export interface WorkItemComment { id: number; text: string; author: string; date: string; authorEmail?: string; edited?: boolean; updated?: string }
-// PIR-38 (product owner, 26 Nov 2026: "Updated date"): the date a review shows — when it was last updated (its
+// PIR-38: the date a review shows — when it was last updated (its
 // modifiedDate after an edit, Edit review… or a bulk replace), else when it was written. Which review counts for a PI
 // still goes by the date it was written.
 export const shownDateOf = (comment: Pick<WorkItemComment, 'date' | 'updated'>) => comment.updated || comment.date

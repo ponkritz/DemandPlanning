@@ -45,7 +45,7 @@ test('TC-NAV-48: the profile at the top right holds My settings, the view switch
   await profileItem(page, 'My settings')
   await page.locator('.settings-sections').waitFor()
   const widths = []
-  for (const name of ['Your work email', 'Servers and PATs', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage']) {
+  for (const name of ['Your work email', 'Servers and PATs', 'Connection speed', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage']) {
     await page.getByRole('tab', { name }).click()
     widths.push(await page.evaluate(() => { const tabs = document.querySelector('.settings-sections').getBoundingClientRect(), block = document.querySelector('.settings-sections').parentElement.lastElementChild.getBoundingClientRect(), content = document.querySelector('main > .content').getBoundingClientRect(); return [Math.round(tabs.width), Math.round(block.width), Math.round(content.top)] }))
   }
@@ -888,7 +888,7 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   // My settings: from the profile at the top right (NAV-48), everything that is only yours.
   await profileItem(page, 'My settings')
   assert.equal(await text(page.locator('header.topbar h1')), 'My settings')
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Your work email', 'Servers and PATs', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage'])
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Your work email', 'Servers and PATs', 'Connection speed', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage'])
   assert.match(await text(page.locator('.scope-line')), /Only you · This computer/)
   // EPS-08: Epic setup and Feature setup are one page, starting from the list of all Epic setups; SET-26: with the Lists;
   // SET-42: the PI Review form is a tab of PI Review setup.

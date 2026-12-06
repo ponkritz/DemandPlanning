@@ -1,6 +1,6 @@
 import { deleteFile, fileCommits, fileSha, GitConflictError, GitServerError, isNetworkFailure, isGitTimeout, gitRequestMs, readTextFile, writeBinaryFile, writeTextFile, type GitConfig, gitFetch } from './gitStorage.ts'
 
-// GIT-17 (design defaults review, decision 8): saves to the shared Git files that used to be last-writer-wins — the
+// GIT-17 (design defaults review, decision 8): saves to these shared Git files — the
 // historical hours, the default views, the KPI tracker copy, the connection backups and the Monthly pack template — are
 // queued with their time (to the second) and written one after another, in that order, each as its own commit. Before
 // each write the file is read again from Git; when someone else changed it since it was read here, the change is merged

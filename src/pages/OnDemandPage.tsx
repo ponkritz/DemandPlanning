@@ -42,7 +42,7 @@ import { startCommit, withNewColumns, type StartDraft } from '../startFromFile'
 // description, and its History; Edit there (and ＋ Add row, an empty drawer) turns the values into fields. OND-28: every
 // change is saved to Git at once — the drawer's Save to Git, Remove row (after a pop-up), Set up columns…, Rename page…
 // and each Insights change — through the queued, merged save of GIT-17, its progress and result in Background jobs (§8);
-// no unsaved-changes bar any more. Add, rename and remove a page with the setup right. OND-11: two tabs, Data (the table)
+// no unsaved-changes bar. Add, rename and remove a page with the setup right. OND-11: two tabs, Data (the table)
 // and Insights (charts and tables from its rows, src/pages/OnDemandInsights.tsx), the choice remembered per page.
 // OND-19…25: each row's readable ID (given when the row is saved), who added it and when, its update log (History in
 // the drawer, Last updated by / on as columns hidden at first); Long text and Currency columns; a description per column.

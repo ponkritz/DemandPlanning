@@ -5,7 +5,7 @@ import { settingsCatalogue, type CapacityPart } from '../pageSettings'
 import type { CapacitySettings } from '../capacity'
 
 // SET-47: the editor of ONE capacity setting — Standard deductions, Funded hours per day, Team Holidays and Training
-// Epic, Utilization bands or NPRA maximum (the parts of the former one "Edit capacity settings…" form). The same editor
+// Epic, Utilization bands or NPRA maximum. The same editor
 // is shown by Admin → Capacity & time → Capacity (its Edit… of that row, in a pop-up) and by the item ⚙ / page ⚙ of a
 // page (SET-46, SET-52). onSave gets the field values by name; the caller writes only this setting (applyCapacityPart).
 // stay: the editor stays open after a save and says so (a ⚙ pop-up, where the Save to Git bar is above it); otherwise

@@ -13,6 +13,7 @@ import { assignablePeople, hasActiveStory } from '../myWork'
 import { activateAfterHours, activateFeatureOf } from '../closeChain'
 import { runInBackground } from '../backgroundJobs'
 import { formatDateTime } from '../format'
+import type { SaveOutcome } from '../connectionSpeed'
 
 // Edit a Feature, User Story or Task (Backlogs, My Tasks [Board]): the title; Assigned to, State and Iteration (Feature:
 // a PI; story / Task: a Sprint, current or future); the type's own fields (Feature: DoD, Target date; story: Story
@@ -23,7 +24,7 @@ import { formatDateTime } from '../format'
 // When a Feature moves to another PI, its open User Stories can be moved to a Sprint of that PI in the same job.
 type Loaded = Awaited<ReturnType<typeof readWorkItemForEdit>>
 const closedStates: string[] = [...finishedStates, 'removed'] // owner decision 10
-export function WorkItemEditor({ item: opened, items, config, savedPat = '', me, canChoose, onSavePat, onUpdated, onDone, onFailed, onClose }: { item: AzureWorkItem; items: AzureWorkItem[]; config: AzureConfig; savedPat?: string; me: string; canChoose: boolean; onSavePat?: (pat: string) => void; onUpdated?: (items: AzureWorkItem[]) => void; onDone?: (text: string, item: AzureWorkItem) => void; onFailed?: (text: string) => void; onClose: () => void }) {
+export function WorkItemEditor({ item: opened, items, config, savedPat = '', me, canChoose, onSavePat, onUpdated, onDone, onFailed, onClose }: { item: AzureWorkItem; items: AzureWorkItem[]; config: AzureConfig; savedPat?: string; me: string; canChoose: boolean; onSavePat?: (pat: string) => void; onUpdated?: (items: AzureWorkItem[]) => void; onDone?: (text: string, item: AzureWorkItem, outcome: SaveOutcome) => void; onFailed?: (text: string) => void; onClose: () => void }) {
   const people = useMemo(() => assignablePeople(items), [items])
   const [pat, setPat] = useState(savedPat)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -166,7 +167,8 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
         const titles = await syncTitlesAfterSave(config, token, items, current)
         onUpdated?.([current, ...hours.activated.filter((entry) => entry.id !== updated.id), ...moved, ...(activated ? [activated] : []), ...titles.renamed])
         const text = `#${opened.id} saved and verified${moved.length ? `; ${moved.length} User Stor${moved.length === 1 ? 'y' : 'ies'} moved to ${storySprint.split('\\').pop()}` : ''}${activated ? `; Feature #${activated.id} is now Active` : ''}.${hours.notes.map((note) => ` ${note}`).join('')}${titles.note}${failed.length ? ` ${failed.length} not done — ${failed.join(' · ')}` : ''}`
-        onDone?.(text, current)
+        // SPD-09, SPD-10: what the save did besides the edited item — the page fetches again only when it did more or a write failed.
+        onDone?.(text, current, { failed: failed.length + (titles.failed ? 1 : 0), others: moved.length + (activated ? 1 : 0) + hours.activated.filter((entry) => entry.id !== updated.id).length + titles.renamed.length })
         return { text, failed: failed.length > 0 }
       } catch (failure) {
         const text = failure instanceof Error ? failure.message : 'The work item could not be saved.'

@@ -13,11 +13,11 @@ export const maxPatterns = 10, maxPatternLength = 200
 
 // AR-007 (KB-130, CON-140): a pattern is matched by a wildcard matcher whose time grows with the Title times the pattern,
 // never by a regular expression (one `.*` per * backtracked catastrophically on a Title that does not fit). It gives the
-// results of the former regex `^P(I)S$` (case ignored; spaces in the pattern match the one space between words of the
+// results of the regex `^P(I)S$` (case ignored; spaces in the pattern match the one space between words of the
 // Title): the release name starts as early as possible and, from there, ends as early as possible.
 export const maxStars = 20
 export interface CompiledPattern { prefix: string[]; inside: string[]; suffix: string[] }
-// One UTF-16 unit as the former case-insensitive regex compared it (its upper case when that is one unit, not ASCII
+// One UTF-16 unit as a case-insensitive regex compares it (its upper case when that is one unit, not ASCII
 // made from a non-ASCII letter).
 const fold = (char: string) => { const upper = char.toUpperCase(); return upper.length === 1 && !(char.charCodeAt(0) >= 128 && upper.charCodeAt(0) < 128) ? upper : char }
 const foldText = (text: string) => { let out = ''; for (let at = 0; at < text.length; at++) out += fold(text[at]); return out }
@@ -77,7 +77,7 @@ export function matchPatterns(title: string, patterns: NamingPattern[]): Pattern
     const release = found ? text.slice(found.start, found.end) : ''
     const name = release.replace(/^[\s|:–-]+|[\s|:–-]+$/g, '').trim()
     if (!found || !/[\p{L}\p{N}]/u.test(name)) continue
-    // As before: the document is the Title without the name's text where it first occurs.
+    // The document is the Title without the name's text where it first occurs.
     const at = text.indexOf(release)
     const document = `${text.slice(0, at)}${text.slice(at + release.length)}`.replace(/^[\s|:_–-]+|[\s|:_–-]+$/g, '').trim()
     return { group: entry.label.trim(), name, document }

@@ -5,8 +5,8 @@ import { errorReportCsv, maxUploadBytes, maxUploadChanges, maxUploadRows, multiS
 import { writeXlsx, type WorkbookSheet } from '../xlsx'
 import { onDemandTypes, type OnDemandPage, type OnDemandRow, type OnDemandType } from '../onDemand'
 import { headerRow, planWithColumns, retype, startDrafts, startError, typeDetail, unknownColumns, type StartDraft } from '../startFromFile'
+import { formatInteger as fmt } from '../format'
 
-const fmt = (n: number) => n.toLocaleString('en-US')
 
 // OND-103 Download Excel template… (UI-STANDARDS §4): a small pop-up with the two choices — the template with the rows
 // the table shows now (their Row IDs, to update them) or an empty one (to add rows) — then Cancel and Download template.

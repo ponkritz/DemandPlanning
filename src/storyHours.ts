@@ -1,4 +1,4 @@
-// BKL-55…BKL-57 Hours per User Story (product owner, 1–2 Dec 2026): on a Feature switched to it, a person's month Time
+// BKL-55…BKL-57 Hours per User Story: on a Feature switched to it, a person's month Time
 // Writing Task is made under the User Story they work on ("<Month YYYY> | <Story title>") instead of under the Feature's
 // Time Writing story, so the hours are tracked per story. Which Features are switched on is one shared file in the Git
 // data repository, story-hours.json next to the planning data: chosen when the Feature is created (the New Feature form)
@@ -48,7 +48,7 @@ function entries(input: Record<string, unknown>): Record<string, StoryHoursEntry
 const sorted = (input: Record<string, StoryHoursEntry>) => Object.fromEntries(Object.keys(input).filter((id) => featureKey.test(id)).sort((a, b) => Number(a) - Number(b)).map((id) => { const { on, by, at } = input[id]; return [id, { at, by: who(by), on }] }))
 export function serializeStoryHours(file: StoryHoursFile): string {
   const epics = sorted(file.epics ?? {})
-  // A file without Epics is written as before (BKL-55), so an older version reads and keeps it.
+  // A file without Epics is written without the key (BKL-55), so an older version reads and keeps it.
   const out = `${JSON.stringify({ schema: 1, kind: storyHoursKind, features: sorted(file.features), ...(Object.keys(epics).length ? { epics } : {}) }, null, 2)}\n`
   parseStoryHours(out)
   return out
@@ -66,7 +66,7 @@ export const mergeStoryHoursText: Merge = (baseText, mineText, theirsText, mineL
 
 // BKL-55: whether a Feature tracks hours per User Story (a Feature not in the file does not).
 export const tracksStoryHours = (file: StoryHoursFile | null | undefined, featureId: number | undefined) => featureId != null && file?.features[String(featureId)]?.on === true
-// BKL-62: closed, done or removed Features and Epics never track hours per User Story (product owner, 5 Dec 2026).
+// BKL-62: closed, done or removed Features and Epics never track hours per User Story.
 export const isClosedForStoryHours = (state: string | undefined) => ['closed', 'done', 'removed'].includes((state ?? '').trim().toLowerCase())
 // BKL-62: whether a Feature tracks hours per User Story — not when it or its Epic is closed; its own entry (on or off)
 // when it has one; else its Epic's.

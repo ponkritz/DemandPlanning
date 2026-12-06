@@ -1,5 +1,4 @@
-// PIR-110, PIR-168, PIR-190 (product owner, 30 Nov 2026: with the team's template "every template slide … is completely
-// empty of text … the upload also warned that the slides have no placeholder"; KB-232): the XML of an uploaded PowerPoint
+// PIR-110, PIR-168, PIR-190 (KB-232): the XML of an uploaded PowerPoint
 // template in ONE spelling before anything reads it, whatever program saved it (PowerPoint for Windows, Mac or the web,
 // Google Slides, LibreOffice, a "Strict Open XML" file, a tool that writes its own prefixes).
 //

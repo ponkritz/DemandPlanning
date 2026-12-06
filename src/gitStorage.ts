@@ -60,7 +60,7 @@ export function loadGitToken(storage: Pick<Storage, 'getItem'> = localStorage) {
 export function saveGitToken(token: string, storage: Pick<Storage, 'setItem'> = localStorage) { storage.setItem(tokenKey, token) }
 export function forgetGitStorage(storage: Pick<Storage, 'removeItem'> = localStorage) { storage.removeItem(tokenKey); storage.removeItem(configKey) }
 
-// Capacity settings are written once they exist (an older file without them loads as before and keeps this browser's).
+// Capacity settings are written once they exist (an older file without them loads and keeps this browser's).
 // GIT-14: Table defaults (UI-12) and the release-source settings (fuzzy match threshold, approval date field) are shared
 // in the same file, each written once set (an older file without them leaves this browser's alone).
 export function planningData(state: Pick<AppState, 'baselineRules' | 'releaseScopes' | 'resourceProfiles' | 'capacitySettings'> & { setupLinks?: unknown; tableDefaults?: unknown; releaseSourceSettings?: unknown }): PlanningData {

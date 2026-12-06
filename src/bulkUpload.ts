@@ -1,6 +1,7 @@
 import { csvCell, csvSafe } from './csv.ts'
 import { capLog, cellText, hasOptions, isEmpty, maxLongValue, maxRows, maxValue, moneyOf, newId, rowError, rowId, upsertRow, valuesOf, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandValue } from './onDemand.ts'
 import { columnLetter, inlineList, readCsv, readXlsx, sheetName, sheetRef, type WorkbookSheet, type XlsxCell, type XlsxSheet, type XlsxValidation } from './xlsx.ts'
+import { formatInteger as fmt, pluralGrouped as plural } from './format.ts'
 
 // OND-103…OND-108 Bulk upload on the On-Demand table pages (CoNQ, every Table and Table + Insights page): an Excel
 // template of the page with data validation for its columns, filled in Excel and uploaded in one go — rows with a Row ID
@@ -19,8 +20,6 @@ export const previewRowCount = 50
 export const rowIdHeader = 'Row ID'
 // OND-104: several values of a Multi-select in one cell, separated by a semicolon (Excel's list validation takes one).
 export const multiSeparator = ';'
-const fmt = (n: number) => n.toLocaleString('en-US')
-const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`
 
 // ---- the template (OND-103, OND-104) ----
 const isDateText = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value

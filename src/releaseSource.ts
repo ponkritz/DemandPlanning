@@ -238,7 +238,7 @@ export function viewMonthOf(item: Pick<AzureWorkItem, 'approvalDate' | 'changedD
 }
 
 // Month (YYYY-MM) of a date in the business time zone, UTC (NAV-51); a plain date (YYYY-MM-DD) keeps its own month.
-// timeZone is for tests only. One formatter per time zone: creating one per date was the main cost of Pulse Check on large views (KB-27).
+// timeZone is for tests only. One formatter per time zone: creating one per date is costly on large views (KB-27).
 const monthFormats = new Map<string, Intl.DateTimeFormat>()
 const monthFormat = (timeZone?: string) => { let format = monthFormats.get(timeZone ?? ''); if (!format) { format = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', ...(timeZone ? { timeZone } : {}) }); monthFormats.set(timeZone ?? '', format) } return format }
 const monthsOf = new Map<string, string | undefined>()

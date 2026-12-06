@@ -1,6 +1,6 @@
 // SET-38: Admin → PO & Team mapping → Product Owners — one row per Epic with its Product Owner (EPS-11: the shared Epic
 // setup in Git, epic-setup.json, `productOwner`), and why the Edit of a row is blocked. Pure; the panel is
-// components/ProductOwnersPanel.tsx. The data, the file and the right are those of EPS-11 (only where it is set moved).
+// components/ProductOwnersPanel.tsx. The data, the file and the right are those of EPS-11.
 import { emptyEpicSetup, productOwnerOf, serializeEpicSetup, type EpicSetupFile, type ProductOwner } from './epicSetup.ts'
 import type { AzureWorkItem } from './domain'
 

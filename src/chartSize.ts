@@ -1,6 +1,6 @@
 // CHT-15…CHT-22, CHT-43…CHT-50 The size of a chart panel on the chart grid: a width in columns of a 12-column grid
-// (2…12) and a height in rows of about 40 px. The presets of before map onto it — ⅓ / ½ / ⅔ / Full = 4 / 6 / 8 / 12
-// columns, Small / Medium / Large = the row counts of today's heights — so a chart nobody resized looks as before.
+// (2…12) and a height in rows of about 40 px. The presets map onto it — ⅓ / ½ / ⅔ / Full = 4 / 6 / 8 / 12
+// columns, Small / Medium / Large = their row counts.
 // Three places set it, the first one found wins: the viewer's own size (personal views, else this browser), the owner's
 // (the Insights chart or Dashboard block in Git; for a built-in chart the shared views defaults saved by a Tool Owner)
 // and the chart's factory size. Pure functions only: the React side is src/components/ChartSize.tsx, the placement on
@@ -66,7 +66,7 @@ export function nearestHeight(h: number, kind: GridKind = 'chart'): ChartHeight 
   for (const height of chartHeights) { const off = Math.abs(heightRows[kind][height] - h); if (off <= distance) { distance = off; best = height } }
   return best
 }
-// The preset a size is exactly (or none): to name it and to write it as before.
+// The preset a size is exactly (or none): to name it and to write it as a preset.
 export const exactWidth = (w: number) => chartWidths.find((width) => widthCols[width] === w)
 export const exactHeight = (h: number, kind: GridKind = 'chart') => chartHeights.find((height) => heightRows[kind][height] === h)
 
@@ -111,7 +111,7 @@ export function parseGridBox(raw: unknown, kind: GridKind = 'chart'): GridBox | 
 }
 
 // The owner's size of an Insights chart or a Dashboard block from its display options: the grid (CHT-47) when set,
-// else the presets (`size`, `height`; the v10 values 'half' and 'full' read as before).
+// else the presets (`size`, `height`; the v10 values 'half' and 'full' are still read).
 export function sizeFromOptions(options: { size?: unknown; height?: unknown; grid?: unknown } | undefined, kind: GridKind = 'chart'): Partial<GridSize> | undefined {
   const box = parseGridBox(options?.grid, kind)
   if (box) return { w: box.w, h: box.h }
@@ -121,8 +121,8 @@ export function sizeFromOptions(options: { size?: unknown; height?: unknown; gri
   return out.w != null || out.h != null ? out : undefined
 }
 type SizeOptions = { size?: ChartWidth; height?: 'small' | 'large'; grid?: GridBox }
-// The options with a size written back. Without a place on the grid a preset size is written as before (a factory
-// value left out, so a chart nobody resized is written as before; keepWidth: a width chosen in the pop-up is written
+// The options with a size written back. Without a place on the grid a preset size is written as a preset (a factory
+// value left out; keepWidth: a width chosen in the pop-up is written
 // even when it is the factory one, as in v10). With a place (or a size between the presets) `grid` holds it and
 // `size` / `height` the nearest presets for older apps (CHT-50).
 export function withSizeOptions<T extends SizeOptions>(options: T | undefined, size: Partial<GridSize>, factory: GridSize = pairFactory, keepWidth = false, kind: GridKind = 'chart'): T | undefined {
@@ -180,8 +180,6 @@ export function stepSize(size: GridSize, key: string, kind: GridKind = 'chart', 
 
 // The width of `span` columns of a grid `gridWidth` wide with `gap` between its `cols` columns.
 export const spanWidth = (span: number, gridWidth: number, gap: number, cols = gridColumns) => span * ((gridWidth - (cols - 1) * gap) / cols) + (span - 1) * gap
-// The height of `rows` rows.
-export const spanHeight = (rows: number, unit = rowUnit, gap = gridGap) => rows * unit + (rows - 1) * gap
 // CHT-49: a dragged width snapped to whole columns (in 12ths; on a 6-column grid to 2 at a time).
 export function snapWidth(px: number, gridWidth: number, gap: number, cols = gridColumns): number {
   const column = (gridWidth - (cols - 1) * gap) / cols

@@ -1,6 +1,7 @@
 import type { MonthLock } from './capacity.ts'
 import { timeWritingMonth } from './azureInsights.ts'
 import { endOfUtcDay } from './businessTime.ts'
+import { pad2 } from './format.ts'
 
 // Month locks (MON-06, MON-07, MON-21…MON-24): every month M has its own plan lock date and actuals lock date — by
 // default the plan lock day of M (5th) and the actuals lock day of M+1 (4th), both set in Admin → Capacity & time &
@@ -12,10 +13,9 @@ import { endOfUtcDay } from './businessTime.ts'
 export interface LockSettings { planLockDay?: number; actualsLockDay?: number; monthLocks?: Record<string, MonthLock> }
 export const defaultPlanLockDay = 5
 export const defaultActualsLockDay = 4
-const pad = (value: number) => String(value).padStart(2, '0')
 export const nextMonth = (month: string) => { const date = new Date(`${month}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth() + 1); return date.toISOString().slice(0, 7) }
-export const planLockDate = (settings: LockSettings, month: string) => settings.monthLocks?.[month]?.planOn ?? `${month}-${pad(settings.planLockDay ?? defaultPlanLockDay)}`
-export const actualsLockDate = (settings: LockSettings, month: string) => settings.monthLocks?.[month]?.actualsOn ?? `${nextMonth(month)}-${pad(settings.actualsLockDay ?? defaultActualsLockDay)}`
+export const planLockDate = (settings: LockSettings, month: string) => settings.monthLocks?.[month]?.planOn ?? `${month}-${pad2(settings.planLockDay ?? defaultPlanLockDay)}`
+export const actualsLockDate = (settings: LockSettings, month: string) => settings.monthLocks?.[month]?.actualsOn ?? `${nextMonth(month)}-${pad2(settings.actualsLockDay ?? defaultActualsLockDay)}`
 // The lock starts when the lock day ends (UTC, NAV-51).
 const endOfDay = endOfUtcDay
 export function planningLocked(settings: LockSettings, month: string, now = new Date()) {

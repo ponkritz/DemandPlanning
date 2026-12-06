@@ -5,6 +5,7 @@ import { readTeamIdentities } from '../azureRead'
 import type { ListItem } from '../onDemand'
 import { cleanItems, cleanSource, createList, diffEmpty, diffItems, editList, emptySharedLists, listNameProblem, maxListName, refreshList, sharedListsFile, sourceConfig, sourceLabel, teamRef, upsertSharedList, type ListDiff, type SharedList, type TeamSource } from '../sharedLists'
 import type { SharedListsStore } from '../useSharedLists'
+import { plural } from '../format'
 
 // LST-03…LST-07, LST-12, LST-13: Admin → Feature setup → Lists → "Team lists from Azure DevOps": the built-in
 // lists of people that On-Demand columns use. Everyone sees them (name, source, people, last refreshed, used by, the log);
@@ -21,7 +22,6 @@ export interface SharedListsEnv {
   usage: (ref: string) => string[] // the columns that use a list ("Page: Column")
   rowsWith: (ref: string, names: string[]) => number // how many rows hold one of these names in a column of the list
 }
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function SharedListsPanel({ env }: { env: SharedListsEnv }) {
   const { store, block } = env

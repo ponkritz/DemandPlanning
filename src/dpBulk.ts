@@ -21,7 +21,6 @@ export function dpReleaseType(version: string): { type: DpReleaseType; kind: 're
   const type: DpReleaseType = a ? 'Platform Update' : z ? 'MLD' : y ? 'Minor' : 'Major'
   return { type, kind: type === 'Major' || type === 'Minor' ? 'release' : 'pu' }
 }
-export const dpTypeLabel = (type: DpReleaseType) => type === 'Platform Update' ? 'PU' : type
 export const dpRowVersion = (row: AzureWorkItem) => fieldOf(row, 'Release')?.trim() || dpVersionOf(row)
 // DPF-12: the release name of a DP row — its PsName, else the Title without its version.
 export const dpRowName = (row: AzureWorkItem) => fieldOf(row, 'PsName')?.trim() || dpServiceOf(row)

@@ -6,10 +6,10 @@ import { clampSize, gridColumns, minSize, type GridBox, type GridKind, type Grid
 //
 // Compaction: the panels are taken in reading order (by y, then x — a moved panel by where it was dropped) and each is
 // put at its own columns, below the panels placed before it that it would overlap, then as high as it goes. A panel without a place (a chart added
-// later, or every chart of a page nobody arranged) follows the others in the order of the page, left to right, like
-// the flow of before; so a page nobody arranged is laid out exactly as before (two half-width charts per row).
+// later, or every chart of a page nobody arranged) follows the others in the order of the page, left to right, in
+// a simple flow; so a page nobody arranged has two half-width charts per row.
 
-// top (CHT-51): a KPI card — without a place it goes in the row(s) of cards above every other panel, as before.
+// top (CHT-51): a KPI card — without a place it goes in the row(s) of cards above every other panel.
 export interface GridEntry { id: string; kind: GridKind; size: GridSize; box?: GridBox; top?: boolean }
 // card (CHT-51): the box of a KPI card — the rows its cards take at the top (the "card band") are kept for cards: a chart
 // below them never moves up beside them by compaction, only when the owners drop it there.
@@ -60,7 +60,7 @@ export function compact(items: Item[], order: string[] = [], floor = 0): Layout 
   }
   return out
 }
-// The flow of before: each panel after the previous one, on the same row when it fits, else on the next free row.
+// The flow: each panel after the previous one, on the same row when it fits, else on the next free row.
 function flow(entries: { id: string; w: number; h: number }[], placed: GridBox[], cols: number): Layout {
   const out: Layout = {}
   let row = bottomOf(placed), col = 0

@@ -5,7 +5,6 @@
 // sends the results back to the app. The app accepts them only from the Windchill origin, from the tab it opened, with
 // the request's one-time code.
 export const bridgeKey = 'dph-windchill'
-export interface BridgeRequest { app: typeof bridgeKey; type: 'request'; nonce: string; service: string; views: { id: string; path: string }[] }
 export type BridgeResult = { id: string; rows: Record<string, unknown>[] } | { id: string; error: string }
 
 // The bookmark's code for this app's origin. Kept on one line; only the app origin is filled in.

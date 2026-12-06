@@ -21,7 +21,7 @@ export const mySections = [
   { id: 'streams', label: 'My streams and releases' },
 ] as const
 // MYD-31: Release counts (`releasecounts`) and Signed by me (`signed`) were removed for everyone. A saved layout or size
-// that still names them is read as before: arrangeSections drops ids that are no longer offered, and sizes are kept for
+// that still names them is still read: arrangeSections drops ids that are no longer offered, and sizes are kept for
 // the sections above only — silently, without a warning.
 export type MySectionId = typeof mySections[number]['id']
 export const isSection = (id: string): id is MySectionId => mySections.some((section) => section.id === id)

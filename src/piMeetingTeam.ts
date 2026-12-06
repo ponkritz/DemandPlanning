@@ -1,4 +1,4 @@
-// PIR-101…PIR-103 (product owner, 29 Nov 2026): the Team of a Feature and the members' Story reviews in the PI Review
+// PIR-101…PIR-103: the Team of a Feature and the members' Story reviews in the PI Review
 // Meeting. The Feature's Assigned To stays accountable and writes the review (PIR-49); its Team is everyone Assigned To
 // a User Story or a Task under the Feature in the fetched data (not Removed), the owner first, each with the hours booked
 // in the PI — the Completed Work of the Time Writing month Tasks of the PI's months (the month rule of the Hours per Epic

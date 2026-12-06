@@ -10,7 +10,7 @@ import { fieldOf, type PiFormSetup } from './piReviewSetup.ts'
 import { commentText } from './workItemEdit.ts'
 import type { WorkItemComment } from './azureDevOps.ts'
 
-// PIR-78 (product owner, 26 Nov 2026: "for the time being"): the temporary mechanism is on while this is true.
+// PIR-78: the temporary mechanism is on while this is true.
 export const oldFormatSearch = true
 export const oldFormatLabel = 'Old format — convert'
 export const oldFormatNote = 'Old format: written as “Struggles / Learnings / Moving to next PI” without the heading “Feature Review for PI …”, so it does not count as a PI review. Its author can Convert… it: the review form opens prefilled from it, and saving replaces that comment in the review format (headed “Feature Review for” the PI chosen), so it then counts. Temporary, until every old-format review is converted.'

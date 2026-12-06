@@ -6,12 +6,12 @@ import type { PiMeeting } from '../usePiMeeting'
 import { arrangedPlan } from '../piMeetingPptx'
 import { meetingLook } from '../piMeetingHtmlTemplate'
 
-// PIR-180…PIR-189 The PI Review Meeting on screen, in two modes (product owner, 30 Nov 2026): Review — everyone, look only,
+// PIR-180…PIR-189 The PI Review Meeting on screen, in two modes: Review — everyone, look only,
 // the slides in the person's scope — and Conduct — the holders of "PI Review Meeting: conduct": the whole deck with the
 // Arrange slides list (move and hide sections and single slides, Reset to setup order), Save arrangement to Git for this
 // PI's meeting, and Download HTML / .pptx in the arrangement shown. The logic: src/usePiMeeting.ts, src/piMeetingArrange.ts.
 type Mode = 'review' | 'conduct'
-// PIR-186 (changed 30 Nov 2026, KB-222): Fit to window (the slide as large as the window allows — browser zoom does not
+// PIR-186 (KB-222): Fit to window (the slide as large as the window allows — browser zoom does not
 // enlarge it) or Actual size (1280 × 720 at 100 %, the stage scrolls, so browser zoom enlarges the slide's text).
 type Size = 'fit' | 'actual'
 // PIR-189: the slides on screen are the slides of the HTML file itself (buildMeetingHtml), each shown alone in a shadow
@@ -109,13 +109,13 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
   const conductWhy = reviewOnly ? '' : !meeting.shown ? 'Conduct is for people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager).' : !deck.full ? 'This deck holds your slides only: open the PI Review Meeting on PI Review to conduct it.' : ''
   const toggle = (section: string) => setOpen((list) => list.includes(section) ? list.filter((entry) => entry !== section) : [...list, section])
   const save = async () => { setSaving(true); await meeting.saveDeckArrangement(draft); setSaving(false) }
-  // PIR-187 (changed 30 Nov 2026, decision D1): no Save after a failed or unusable read (deck.blocked), nor over a newer
+  // PIR-187 (decision D1): no Save after a failed or unusable read (deck.blocked), nor over a newer
   // arrangement someone else saved since the meeting was opened until it is reloaded (KB-180, KB-181).
   const newerBy = deck.newer ? deck.newer.savedBy || 'Someone else' : ''
   const saveWhy = meeting.arrangeWhy || deck.blocked || (deck.newer ? `${newerBy} saved a newer slide arrangement of ${deck.pi}: reload it before you save.` : '') || (saving ? 'Saving the slide arrangement — see Background jobs.' : !dirty ? 'No change to save.' : '')
   const close = () => { if (dirty) setAsking(true); else meeting.closeDeck() }
   const copy = gitCopyChoice(meeting.saveWhy, copyTicked)
-  // PIR-186 (changed 30 Nov 2026, KB-223): ↑ / ↓ (named "Move {name} up / down") and a Show tick box — the way of the Slides list of the setup (PIR-106),
+  // PIR-186 (KB-223): ↑ / ↓ (named "Move {name} up / down") and a Show tick box — the way of the Slides list of the setup (PIR-106),
   // one fixed name per control and its state in the tick.
   const rowControls = (row: ArrangeRow, index: number) => row.fixed ? <small className="muted">always first and shown</small> : <span className="button-row">
     <button type="button" className="text-button" aria-label={`Move ${row.label} up`} disabled={index <= 1} onClick={() => { setDraft(moveSection(model, draft, row.section, -1)); setRefocus([`Move ${row.label} up`, `Move ${row.label} down`]) }}>↑</button>

@@ -21,6 +21,7 @@ import { StoryEditor } from '../components/StoryEditor'
 import { WorkItemEditor } from '../components/WorkItemEditor'
 import { completeChildrenOn, type FeatureSetups } from '../featureSetup'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
+import { fetchAfterSave } from '../connectionSpeed'
 
 type Log = { tone: 'success' | 'error' | 'info'; text: string }
 const stateTone = (state: string): Tone => /new|proposed|to do/i.test(state) ? 'info' : /active|in progress|committed|doing/i.test(state) ? 'open' : 'neutral'
@@ -78,7 +79,7 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
   }
 
   // BKL-39: closing a Feature or a User Story opens the pop-up of what it closes (the last User Story brings its Feature,
-  // Time Writing story and Tasks); a Task or Bug is closed after one confirmation as before.
+  // Time Writing story and Tasks); a Task or Bug is closed after one confirmation.
   const [closeAsk, setCloseAsk] = useState<{ item: AzureWorkItem; rows: CloseRow[] } | null>(null)
   // With sample data Close on a Feature or User Story still opens the pop-up, to see what would close (nothing is written).
   const previewClose = (entry: AzureWorkItem, state: string) => azure.isSample && state === 'Closed' && (entry.workItemType === 'Feature' || entry.workItemType === 'User Story' || (entry.workItemType === 'Task' && timeWritingMonth(entry.title) != null))
@@ -106,16 +107,19 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
     if (blocked || !config) return
     if (!window.confirm(`${state === 'Active' ? 'Set' : 'Close'} ${item.workItemType} #${item.id} “${item.title}”${state === 'Active' ? ' to Active' : ''}? Its State is set to ${state} in Azure DevOps.`)) return
     setBusy(`state-${item.id}`)
-    // After every save the whole backlog is refreshed from Azure (and saved locally), so all pages show current data.
+    // SPD-09: when only this item was written (read back and merged above) nothing is fetched again. SPD-10: the whole
+    // backlog is refreshed from Azure when a Feature was set to Active with it, related items were closed or a write failed.
+    const outcome = { failed: 0, others: 0 }
     try {
       const updated = await updateAzureWorkItem(config, pat, item.id, { state }); azure.applyWorkItems([updated], 'Close item', `#${item.id} ${item.state} → ${updated.state}`); note({ tone: 'success', text: `#${item.id} is now ${updated.state}.` })
       // Closing a Feature offers to close its open User Stories; closing the last open User Story offers to close the Feature.
       // ATM-28: a User Story set to Active makes its New Feature Active.
-      if (state === 'Active') { try { const feature = await activateFeatureOf(config, pat, azure.items, updated); if (feature) { azure.applyWorkItems([feature], 'Set Active', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now Active (one of its User Stories is Active).` }) } } catch (failure) { note({ tone: 'error', text: `The Feature could not be set to Active: ${failure instanceof Error ? failure.message : 'update failed'}` }) } }
-      if (state === 'Closed') noteFollowUp(await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)), (closed) => azure.applyWorkItems(closed, 'Close item', closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')))
-      note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh()
+      if (state === 'Active') { try { const feature = await activateFeatureOf(config, pat, azure.items, updated); if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'Set Active', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now Active (one of its User Stories is Active).` }) } } catch (failure) { outcome.failed += 1; note({ tone: 'error', text: `The Feature could not be set to Active: ${failure instanceof Error ? failure.message : 'update failed'}` }) } }
+      if (state === 'Closed') { const related = await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)); outcome.others += related.closed.length; outcome.failed += related.failed.length; noteFollowUp(related, (closed) => azure.applyWorkItems(closed, 'Close item', closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', '))) }
+      if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }
     }
-    catch (failure) { note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }) }
+    // SPD-10: a write that failed or could not be confirmed may still have reached Azure DevOps: fetch again.
+    catch (failure) { outcome.failed += 1; note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }); if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() } }
     finally { setBusy('') }
   }
 
@@ -186,7 +190,7 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
         {closeAsk && <CloseItemsDialog title={`Close ${closeAsk.item.workItemType} #${closeAsk.item.id}`} intro={closeAsk.rows.length > 1 ? (closeAsk.item.workItemType === 'Feature' ? 'Everything still open under the Feature is listed.' : 'This is the last open User Story of its Feature: the Feature, its Time Writing story and Tasks are listed too.') + ' Tick what to close; children close first.' : 'Close this item in Azure DevOps?'} rows={closeAsk.rows} asked={closeAsk.item.id} blocked={blocked || undefined} onConfirm={(selection) => void closeSelected(closeAsk.item, selection)} onClose={() => setCloseAsk(null)} />}
         {monthFor && config && <MonthTasksDialog item={monthFor} items={azure.items} config={config} pat={pat} me={meEmail} canChoose={Boolean(assign?.canChoose)} month={headerMonth} featureSetup={featureSetup} onClose={() => setMonthFor(null)} onFailed={(text, changed) => { if (changed.length) azure.applyWorkItems(changed, 'Add Time Writing Task', text); setLog((current) => [{ tone: 'error', text }, ...current]) }} onDone={(text, changed) => { setMonthFor(null); azure.applyWorkItems(changed, 'Add Time Writing Task', text); setLog((current) => [{ tone: 'success', text }, ...current]) }} />}
         {editing && config && <WorkItemEditor item={editing} items={azure.items} config={config} savedPat={pat} me={meEmail} canChoose={Boolean(assign?.canChoose)} onSavePat={azure.rememberPat} onUpdated={azure.featureCreated} onClose={() => setEditing(null)}
-          onDone={(text) => { note({ tone: 'success', text }); void azure.refresh() }} onFailed={(text) => note({ tone: 'error', text })} />}
+          onDone={(text, _item, outcome) => { note({ tone: 'success', text }); if (fetchAfterSave(outcome)) void azure.refresh() }} onFailed={(text) => note({ tone: 'error', text })} />}
         {storyOf && config && <StoryEditor feature={storyOf} items={azure.items} config={config} savedPat={pat} me={meEmail} canChoose={Boolean(assign?.canChoose)} onSavePat={azure.rememberPat} onCreated={azure.featureCreated} onClose={() => setStoryOf(null)}
           onDone={(done) => { note({ tone: 'success', text: `User Story #${done.story.id} “${done.story.title}” ${done.text}` }); void azure.refresh() }} onFailed={(text) => note({ tone: 'error', text })} />}
         {editor && config && <FeatureEditor mode={editor} items={azure.items} config={config} savedPat={pat} me={meEmail} canChoose={Boolean(assign?.canChoose)} featureSetup={featureSetup} onSavePat={azure.rememberPat} onCreated={azure.featureCreated} onClose={() => setEditor(null)}

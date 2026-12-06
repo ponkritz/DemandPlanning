@@ -713,7 +713,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-ATM-19 Missing leave and training stories** — Req ATM-27 — L1 `my-work.test.mjs` ("a leave Feature with one story per leave type lists one row per story of mine, never \"Choose story\" (TC-ATM-18)", "ensureAbsenceStoryMonthTask creates \"<Name> \| <Type> \| Time Writing\" and its month Task once, or uses my story of that type (TC-ATM-19)"); browser check: with your Feature "#<id> <your name>" under the Absence and Training Epic holding only a PTO story, Bulk actions → Leave and training shows "Story + task missing" rows for Training, Sick Leave and Unplanned Leave; ticking Training and creating adds "<your name> \| Training \| Time Writing" with "<Month> \| <your name> \| Training \| Time Writing" under it, assigned to you; running again creates nothing.
 
-**TC-ATM-20 Sprint check** — Req ATM-07, ATM-08, ATM-09, ATM-20 — E2E `shell.e2e.mjs` ("TC-ATM-20: Sprint check offers the move to the current PI + Sprint and the state checks, without month tasks"); browser check with the Time Writing connection: Find current Sprint, move a User Story from an ended Sprint, close a Feature from the state checks — as on Bulk actions before.
+**TC-ATM-20 Sprint check** — Req ATM-07, ATM-08, ATM-09, ATM-20 — E2E `shell.e2e.mjs` ("TC-ATM-20: Sprint check offers the move to the current PI + Sprint and the state checks, without month tasks"); browser check with the Time Writing connection: Find current Sprint, move a User Story from an ended Sprint, close a Feature from the state checks — as on Bulk actions before; after a move in which every item was confirmed, and after one state check applied to one item, the saved items are merged and the Time Writing connection is not fetched again (SPD-09, TC-SPD-07), after a failed move or a close of several items it is (SPD-10, TC-SPD-08).
 
 **TC-ATM-21 A Feature becomes Active only through an Active User Story** — Req ATM-28 — L1 `my-work.test.mjs` ("ATM-28: a Feature becomes Active only when one of its User Stories is Active"); browser check with the Time Writing connection: create a Feature — it stays New, also after its month Task is added on Time Writing; on My Tasks [Board] the New Feature shows "Set a User Story to Active first"; set one of its User Stories to Active — the Feature becomes Active and the result says so; in Edit, choosing Active for a Feature without an Active User Story is refused with the reason; a New Feature whose User Story was set Active in Azure DevOps is listed under Sprint check → State checks with Set Feature to Active.
 
@@ -754,7 +754,7 @@ Cases marked **UAT** are also run in acceptance testing.
   3. Repeat and confirm.
 - Expected:
   - Cancel writes nothing.
-  - Confirm writes only State, after which the item leaves the list on refresh.
+  - Confirm writes only State and reads the item back; when only that one item was written it is merged into the loaded data and leaves the list at once, without "Refreshing data…" and without a new fetch of the Time Writing connection (SPD-09, TC-SPD-07); the full refresh follows when the pop-up of BKL-39 closed several items, a Feature was set to Active with it, related items were closed with it or a write failed (SPD-10, TC-SPD-08).
   - A state the process rejects shows Azure's error.
 
 **TC-ATM-04 Current Sprint and move** — Req ATM-07…09, OI-08 — **UAT**
@@ -765,7 +765,7 @@ Cases marked **UAT** are also run in acceptance testing.
   3. Untick nothing and press Move.
 - Expected:
   - Only S3 is offered. S4, S5, Features and Tasks are not.
-  - After confirmation only S3's Iteration Path changes, and the result shows "1 moved".
+  - After confirmation only S3's Iteration Path changes, and the result shows "1 moved"; S3 leaves the list at once without "Refreshing data…" and without a new fetch of the Time Writing connection (every move confirmed, SPD-09, TC-SPD-07); when a move failed the failed count is shown and the Time Writing connection is fetched again (SPD-10, TC-SPD-08).
   - With no dated current Sprint, the ATM-07 message shows.
 
 **TC-ATM-05 Month tasks** — *(Retired — see TC-ACT-11)* Req ATM-10…12, TWN-09 — **UAT**
@@ -1545,7 +1545,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-SET-05 Manager not on the board** — Req SET-13 — E2E `shell.e2e.mjs` ("TC-SET-05": synthetic sample, People & roles → People, Chen Wei's drawer → Edit → Reports to → Other (type a name)… → "Maria Lopez" → Save; the drawer and the list show Maria Lopez (not on the board), the Team tree tab shows Maria Lopez at the top marked "not on the board" with Chen Wei under her, and Diya Sharma's Reports to offers Maria Lopez under "Not on the board").
 
-**TC-SET-06 Admin pages, My settings and sections** — Req SET-15, SET-16, NAV-17 — L1 `my-views.test.mjs` ("Admin and My settings: the pages, and older links opening where they moved (SET-15, TC-SET-06)"); E2E `shell.e2e.mjs` ("TC-SET-06: Admin lists the shared setup pages, My settings opens from your name; sections show one at a time with their scope, and the last one is remembered" — also opens the connection editor from Streams, KB-24; also "TC-NAV-01 / TC-NAV-17" for the Admin group and entries); browser check: the menu has an ADMIN group with Overview, Streams, People & access, Pages & reports and Data & history (and, with their permissions, Feature setup, PI Review setup and Capacity & time, SET-26, SET-42); each opens its page with its name in the header; your name in the sidebar opens My settings with Your work email · Servers and PATs · My views; every section shows its scope chip; after another page and back, the section last shown is open; a page with only one section the person may see has no section row; Get started → Open for the token step lands on My settings → Servers and PATs, for Git on Data & history → Git storage; a stream not set up in the menu (＋) opens Streams; no page errors.
+**TC-SET-06 Admin pages, My settings and sections** — Req SET-15, SET-16, NAV-17 — L1 `my-views.test.mjs` ("Admin and My settings: the pages, and older links opening where they moved (SET-15, TC-SET-06)"); E2E `shell.e2e.mjs` ("TC-SET-06: Admin lists the shared setup pages, My settings opens from your name; sections show one at a time with their scope, and the last one is remembered" — also opens the connection editor from Streams, KB-24; also "TC-NAV-01 / TC-NAV-17" for the Admin group and entries); browser check: the menu has an ADMIN group with Overview, Streams, People & access, Pages & reports and Data & history (and, with their permissions, Feature setup, PI Review setup and Capacity & time, SET-26, SET-42); each opens its page with its name in the header; your name in the sidebar opens My settings with Your work email · Servers and PATs · Connection speed · My views; every section shows its scope chip; after another page and back, the section last shown is open; a page with only one section the person may see has no section row; Get started → Open for the token step lands on My settings → Servers and PATs, for Git on Data & history → Git storage; a stream not set up in the menu (＋) opens Streams; no page errors.
 
 **TC-SET-07 My views** — Req SET-17, CON-42 — L1 `my-views.test.mjs` ("My views: on a server with a PAT, never named after a stream, never a stream connection, never in Git, kept when the shared setup is reset (SET-17, TC-SET-07)"); E2E `shell.e2e.mjs` ("TC-SET-07: My views — a view of your own on a server you have a PAT for, under Other views in the menu, never a stream and never in the shared setup"); browser check: My settings → My views offers only servers with a PAT; a view named DP is refused; a view with a name, project and WIQL query is added, fetched and listed under Other views in the menu; it is not in Data & history → Other views, not in Shared setup in Git (Save stream mapping to Git leaves it out), not in a JSON backup; Back up and remove all keeps it.
 
@@ -3456,6 +3456,133 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 2: each text names the outlined button and says what clicking it does; nothing is clicked, no pop-up of the page opens and nothing is saved (Save still reads **Nothing to save** at the end).
   - Step 3: a step whose button is not on the page (e.g. Edit and Close with no work items) shows its text centred with no outline; "Step n of 15" still counts every step.
 
+### 6.38 Connection speed
+
+**TC-SPD-01 Every successful fetch is measured, with its longest freeze** — Req SPD-01, SPD-02 — L1 `connection-speed-measure.test.mjs` ("SPD-01: a successful fetch records one measurement — start time, duration, items and HTTP requests (TC-SPD-01)"; "SPD-01: a failed fetch and the synthetic sample record nothing (TC-SPD-01)"; "SPD-02: the longest freeze is the longest long task between the start of the fetch and the end of saving; 0 with none, not measured without the Long Tasks API (TC-SPD-01)") ; browser check with the Time Writing connection, one backlog-view connection and the release source saved (TD-02), DevTools Network and Application open.
+- Pre: A new browser profile with the three connections saved and their PATs entered; `demand-planning-connection-speed-v1` absent from local storage.
+- Steps:
+  1. Press ⟳ Time Writing and wait until the data is shown; note the number of requests to dev.azure.com in the Network tab.
+  2. Press ↻ Refresh (Fetch all), then the Fetch of the backlog-view connection alone.
+  3. Enter a wrong PAT for the backlog-view connection and press its Fetch.
+  4. In a second new profile press Load synthetic sample.
+  5. Repeat step 1 in a browser without the Long Tasks API (Firefox or Safari).
+- Expected:
+  - Step 1: `demand-planning-connection-speed-v1` holds one measurement under the Time Writing connection's ID with the fetch start time, a duration in milliseconds, the number of items shown as fetched, a request count equal to the number of requests noted and a longest freeze in milliseconds (0 when the page never stopped responding).
+  - Step 2: every connection fetched gains one measurement per fetch, each under its own connection ID; the Network tab shows no request beyond those of the fetches and no write (POST / PATCH of a work item) to Azure DevOps.
+  - Step 3: the fetch shows its error (FET-15) and the backlog-view connection has no new measurement.
+  - Step 4: the sample is loaded and `demand-planning-connection-speed-v1` is absent or holds no measurement.
+  - Step 5: the measurement is recorded with the freeze not measured; My settings → Connection speed shows **"Not measured"** under Longest freeze and the class comes from the duration and the items only.
+
+**TC-SPD-02 The measurements stay on this computer, numbers only** — Req SPD-03 — L1 `connection-speed.test.mjs` ("SPD-03: the last 5 measurements of each connection are kept, the oldest dropped (TC-SPD-02)"; "SPD-03: malformed or unknown stored data is dropped when read (TC-SPD-02)"; "SPD-03: the stored record holds numbers only — no item content, title, query text, server address, email or token (TC-SPD-02)"; "SPD-03: removing a connection from this computer deletes its measurements (TC-SPD-02)") ; browser check with Git storage connected (TD-03) and two connections measured.
+- Pre: TD-02 and TD-03 connected; the Time Writing connection and one backlog-view connection each fetched once.
+- Steps:
+  1. Fetch the Time Writing connection six more times; open `demand-planning-connection-speed-v1` in DevTools → Application.
+  2. Download a JSON backup, press Save to Git and save a snapshot to Git; search each file for `connection-speed`, a duration of step 1 and the connection's class.
+  3. Search the stored value for a work-item title, the query text, `dev.azure.com`, your work email and the PAT.
+  4. Replace the stored value with `not json`, reload and open My settings → Connection speed; then fetch the Time Writing connection.
+  5. Remove the backlog-view connection from this computer.
+- Expected:
+  - Step 1: the Time Writing connection holds exactly 5 measurements, the five latest fetches; the first two are gone.
+  - Step 2: no measurement, class or override is in the backup, in any file of the Git commit (`setup/*.json`, `planning-data.json`) or in the snapshot; the commit holds only the thresholds, and only when they were changed (TC-SPD-04).
+  - Step 3: none is found: each record holds the connection ID, the fetch time, four numbers, the class and the override.
+  - Step 4: no error is shown; the table shows the empty state of SPD-08; after the fetch the stored value is valid again with one measurement.
+  - Step 5: the stored value no longer holds the removed connection's ID and its row is gone from the Connection speed table.
+
+**TC-SPD-03 Normal or Heavy from the last measurements** — Req SPD-04 — L1 `connection-speed.test.mjs` ("SPD-04: a value exactly at its threshold is not over it — duration, items and longest freeze each at and just over the threshold (TC-SPD-03)"; "SPD-04: the median duration of the last three measurements decides, not the latest one (TC-SPD-03)"; "SPD-04: fewer than three measurements use what exists — one value, the mean of two; none gives no class (TC-SPD-03)"; "SPD-04: a Heavy connection goes back to Normal only after three measurements in a row at or under every threshold; a freeze not measured counts as under (TC-SPD-03)") ; browser check with the default thresholds (5 s, 2,000 items, 0.5 s) and DevTools network throttling.
+- Pre: A new browser profile; a Time Writing connection returning fewer than 2,000 items that is fetched in under 5 s without throttling.
+- Steps:
+  1. Fetch the connection once without throttling and open My settings → Connection speed.
+  2. Fetch it once with the network throttled so that the fetch takes more than 5 s.
+  3. Fetch it again with throttling (two of the last three over 5 s).
+  4. Remove the throttling and fetch it once, then twice more.
+  5. Open the same connection in a second browser profile and fetch it once without throttling.
+- Expected:
+  - Step 1: Class reads **Normal** (one measurement, its own duration at or under 5 s).
+  - Step 2: Class still reads Normal when the mean of the two durations is at or under 5 s, Heavy when it is over.
+  - Step 3: Class reads **Heavy** with the reason "Median of the last 3 fetches n s, over 5 s", n being the middle of the three durations shown.
+  - Step 4: after the first and the second fast fetch Class still reads Heavy with "Heavy until 3 fetches in a row stay under the thresholds"; after the third it reads Normal.
+  - Step 5: the second profile shows the connection as Normal while the first keeps its own class: the class is not shared.
+  - L1: a duration of exactly 5,000 ms, exactly 2,000 items and a freeze of exactly 500 ms give Normal; 5,001 ms, 2,001 items or 501 ms give Heavy; the items and the freeze are taken from the latest measurement only.
+
+**TC-SPD-04 Shared default thresholds in Admin** — Req SPD-05 — L1 `connection-speed.test.mjs` ("SPD-05: the thresholds normaliser keeps a number in its range and drops the rest — 1–120 s, 100–100,000 whole items, 0.1–10 s; defaults 5 s, 2,000 items, 0.5 s (TC-SPD-04)") ; E2E `connection-speed.e2e.mjs` ("TC-SPD-06: an admin changes a threshold in Admin → Capacity & time → Thresholds and the class shown follows") ; browser check as an Admin and as a Team Member, with Git storage connected (TD-03).
+- Pre: TD-03 connected; a role with the right "Bucket rules and insight thresholds" (Admin) and a role without it (Team Member).
+- Steps:
+  1. As the Admin open Admin → Capacity & time → Thresholds and find the panel Connection speed.
+  2. Open Edit…; enter 0.5, then 121 for the duration; 99, 100,001 and 150.5 for the items; 0.05 and 11 for the longest freeze; press Save in the pop-up after each.
+  3. Enter 1, 120, 100, 100,000, 0.1 and 10 in turn and press Save in the pop-up for each.
+  4. Set the duration to 8 s, save, press Save to Git and open `setup/capacity.json` in the repository; load from Git in a second browser.
+  5. Press Reset to defaults, then Save to Git.
+  6. In the repository set the duration threshold in `setup/capacity.json` to `"fast"` and the items threshold to 5; load from Git.
+  7. As the Team Member open Admin → Capacity & time → Thresholds.
+- Expected:
+  - Step 1: the panel Connection speed is below the Insight thresholds with the scope chip "Everyone · Shared in Git", the values 5 s, 2,000 items and 0.5 s, and the line "For information only: in this version the class and the override do not change how a connection is fetched."
+  - Step 2: each value is refused with a message naming its range (1 to 120 s; 100 to 100,000, a whole number; 0.1 to 10 s); the value shown after the refusal is the one saved before and nothing is marked to save.
+  - Step 3: each boundary value is accepted and shown after the save.
+  - Step 4: `setup/capacity.json` holds the changed duration threshold with the capacity settings and no measurement, class or override; the second browser shows 8 s after the load.
+  - Step 5: the panel shows 5 s, 2,000 items and 0.5 s again.
+  - Step 6: no error is shown; the panel shows the built-in 5 s and 2,000 items (both values dropped), the longest freeze as in the file.
+  - Step 7: the Team Member cannot change the thresholds (read only, or the section not offered, as for the Insight thresholds).
+
+**TC-SPD-05 The override is per computer and changes no fetch** — Req SPD-06, SPD-07 — L1 `connection-speed.test.mjs` ("SPD-06, SPD-07: the override is kept with the measurements and does not change the class (TC-SPD-05)") ; browser check with a measured connection, DevTools Network open, and in View as.
+- Pre: One connection measured and Normal; Git storage connected (TD-03).
+- Steps:
+  1. In My settings → Connection speed note the number and order of the requests of one fetch of the connection in the Network tab.
+  2. Set its Override to Always cache, reload, and fetch it again; then set Never cache and fetch again.
+  3. Press Save to Git and download a JSON backup; open the app in a second browser profile.
+  4. As an Admin start View as a person and open My settings → Connection speed.
+- Expected:
+  - Step 1: Override reads **Automatic**.
+  - Step 2: the chosen override is still shown after the reload; Class still reads Normal with the same reason; each fetch sends the same requests as in step 1 and returns the same number of items; no other local storage key of the app and nothing in the stored app state changes with the override.
+  - Step 3: "Always cache" / "Never cache" is in neither the Git commit nor the backup; the second profile shows Automatic.
+  - Step 4: the Override control is disabled with the View as reason (CON-92) and cannot be changed.
+  - The section shows "For information only: in this version the class and the override do not change how a connection is fetched."
+
+**TC-SPD-06 The Connection speed table in My settings** — Req SPD-08, SPD-05, SPD-06, SPD-07 — **UAT** — E2E `connection-speed.e2e.mjs` ("TC-SPD-06: My settings → Connection speed shows the empty state, then the table with one row per measured connection"; "TC-SPD-06: an admin changes a threshold in Admin → Capacity & time → Thresholds and the class shown follows") ; browser check at 390 × 844 and 1440 px, with real connections (TD-02).
+- Pre: A new browser profile; an Admin with the Time Writing connection and at least one more connection saved, the PATs not yet entered; nothing fetched on this computer.
+- Steps:
+  1. Open the profile menu → My settings and find the section Connection speed after Servers and PATs.
+  2. Press Load synthetic sample and open the section again.
+  3. Enter the PAT, press ↻ Refresh and wait until the fetch has ended; open the section again.
+  4. Open Admin → Capacity & time → Thresholds, set the Connection speed items threshold to a value below the Items shown for the Time Writing connection (not below 100) and save; fetch the Time Writing connection again and open the section.
+  5. Press Reset to defaults in the Connection speed panel and fetch the Time Writing connection three times.
+- Expected:
+  - Step 1: the section has the scope chip "Only you · This computer", the lines "Measured on this computer and its network. The same connection can be Heavy here and Normal on another computer." and "For information only: in this version the class and the override do not change how a connection is fetched.", and the empty state "Nothing measured on this computer yet. Fetch a connection (↻ Refresh) to see its speed here."
+  - Step 2: with the sample loaded the empty state is still shown.
+  - Step 3: the table has one row for each connection fetched and none for a saved connection never fetched on this computer, with the columns Connection, Last fetched, Duration, Items, Requests, Longest freeze, Class and Override; Connection shows the connection's name, Items the number of items fetched, Duration and Longest freeze a value in seconds (or "Not measured"), Class Normal or Heavy, Override Automatic.
+  - Step 4: the Time Writing row reads **Heavy** with the reason "n items, over t" (n the items fetched, t the new threshold); the other rows keep their class until their next fetch.
+  - Step 5: the panel shows 5 s, 2,000 items and 0.5 s again; the row reads Normal after the next fetch when its last three measurements are all at or under the default thresholds, at the latest after the third fetch, and while it still reads Heavy the reason is "Heavy until 3 fetches in a row stay under the thresholds".
+  - The data shown on Time Writing and the other pages is the same whatever the class; at 390 px the table scrolls inside its panel and the page has no horizontal scroll bar.
+
+**TC-SPD-07 A saved item is merged, not fetched again** — Req SPD-09, ATM-06, ATM-09 — L1 `merge-after-write.test.mjs` ("SPD-09: each merge-only save merges the items read back by ID and does not fetch the Time Writing connection again (TC-SPD-07)") ; browser check with the Time Writing connection (TD-02), DevTools Network open.
+- Pre: TD-02a fetched; a New User Story and an Active User Story of yours whose Feature is already Active, a User Story in an ended Sprint, an Active Feature left in an older PI, a public holiday in the month, an existing activity with planned hours; the Last fetched time of the Time Writing connection noted in My settings → Connection speed.
+- Steps:
+  1. My Tasks [Board]: press Set User Story to Active on the New story and confirm; press Close User Story on a story with no related item to close and confirm.
+  2. My Tasks [Board]: open Edit on one item, change only its title and save.
+  3. Sprint check: apply one state check to one item; press Move Feature to <PI> on the Feature left behind.
+  4. Sprint check: Move to the current Sprint for the story in the ended Sprint; Move Time Writing items to the current Sprint.
+  5. Time Writing: change the hours of the public holiday and save; change the planned hours of the existing activity and press Save.
+  6. After each step look at the Network tab, the page and My settings → Connection speed; then press ⟳ Time Writing.
+- Expected:
+  - After each save: the Network tab shows the write (PATCH) and the read-back (GET) of the saved items only, and no WIQL query or batch read of the Time Writing connection; the page never shows "Refreshing data…".
+  - The page shows the saved value at once: the story as Active, the closed story gone from the open items, the new title, the Feature in its new PI, the moved items gone from the Sprint check with the result "n moved", the new hours.
+  - Azure DevOps shows the same values, and only the written field changed on each item (State; Iteration Path; the hours).
+  - Audit history has one entry per save, as before.
+  - The Last fetched time and the number of measurements of the Time Writing connection are unchanged until step 6's ⟳ Time Writing, which adds one measurement and shows the same values as the page did.
+
+**TC-SPD-08 The full refresh stays where more than the item changed** — Req SPD-10, ATM-06, ATM-09 — L1 `merge-after-write.test.mjs` ("SPD-10: each save that changes more than its item still fetches the Time Writing connection again (TC-SPD-08)"; "SPD-10: a write that failed or could not be confirmed fetches again (TC-SPD-08)") ; browser check with the Time Writing connection (TD-02), DevTools Network open.
+- Pre: TD-02a fetched; a Feature whose last open User Story can be closed through the pop-up of BKL-39, a New Feature with a New User Story, a Feature with open children.
+- Steps:
+  1. My Tasks [Board]: close a User Story through the pop-up that also closes its Feature or removes the later months' Tasks.
+  2. Set a User Story to Active whose Feature is New (the Feature is set to Active with it, ATM-28).
+  3. Edit form: save a change that also moves User Stories, sets another item to Active or renames Time Writing titles.
+  4. Press ＋ User Story, ＋ New Feature and Complete children, each once.
+  5. Time Writing: Save with an activity added, with a new Task, with a new User Story, with a Feature added for the month and with New Feature.
+  6. Sprint check: move two items to the current Sprint with the network set to Offline in DevTools after the first write (or one item the PAT may not write); close one item whose state the process rejects.
+- Expected:
+  - Steps 1–5: after the writes the page shows "Refreshing data…", the Network tab shows the query of the Time Writing connection again, and the connection gains one measurement (a new Last fetched time in My settings → Connection speed).
+  - Step 6: the result names the moved and the failed counts (or Azure's error); the Time Writing connection is fetched again, also though one move was confirmed.
+  - After each refresh the page shows what Azure DevOps holds: the items created, closed, removed or renamed with the save.
+
 ## 7. Requirements coverage matrix
 
 | Requirement | Test cases |
@@ -3605,8 +3732,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | MON-24 | TC-MON-10 |
 | ATM-01…03 | TC-ATM-01 |
 | ATM-04, ATM-05 | TC-ATM-02, TC-ATM-24, TC-ATM-27 |
-| ATM-06 | TC-ATM-03, TC-ATM-08 |
-| ATM-07…09 | TC-ATM-04, TC-ATM-20, TC-ATM-26 |
+| ATM-06 | TC-ATM-03, TC-ATM-08, TC-SPD-07, TC-SPD-08 |
+| ATM-07…09 | TC-ATM-04, TC-ATM-20, TC-ATM-26, TC-SPD-07 (ATM-09), TC-SPD-08 (ATM-09) |
 | ATM-10…12 | TC-ATM-05 |
 | ATM-13, ATM-14 | TC-ATM-06 |
 | ATM-15, ATM-16 | TC-ATM-07 |
@@ -4687,6 +4814,16 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | TOUR-08 | TC-TOUR-01, TC-TOUR-05 |
 | TOUR-09 | TC-TOUR-01, TC-TOUR-02, TC-TOUR-04 |
 | TOUR-10 | TC-TOUR-06, TC-TOUR-03 |
+| SPD-01 | TC-SPD-01 |
+| SPD-02 | TC-SPD-01 |
+| SPD-03 | TC-SPD-02 |
+| SPD-04 | TC-SPD-03 |
+| SPD-05 | TC-SPD-04, TC-SPD-06 |
+| SPD-06 | TC-SPD-05, TC-SPD-06 |
+| SPD-07 | TC-SPD-05, TC-SPD-06 |
+| SPD-08 | TC-SPD-06 |
+| SPD-09 | TC-SPD-07 |
+| SPD-10 | TC-SPD-08 |
 
 ### Use-case coverage
 
@@ -4695,9 +4832,9 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54, TC-NAV-56, TC-NAV-57 |
 | UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103 |
 | UC-03 | TC-CON-03, TC-FET-01…06, TC-FET-09, TC-FET-12 |
-| UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51 |
+| UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51, TC-SPD-07, TC-SPD-08 |
 | UC-05 | TC-MON-07, TC-FET-11 |
-| UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32 |
+| UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32, TC-SPD-07, TC-SPD-08 |
 | UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-BKL-51, TC-UI-35, TC-SET-37 |
 | UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19 |, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55 |
 | UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48, TC-CAP-49, TC-CAP-50, TC-CAP-51, TC-UI-31, TC-CAP-52, TC-CAP-53, TC-UI-32, TC-UI-33, TC-CAP-54, TC-CAP-55, TC-UI-34, TC-CAP-56 |
@@ -4705,7 +4842,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-11 | TC-BAS-01…04 |
 | UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44, TC-GIT-45 |
 | UC-13 | TC-SNP-01…03 |
-| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17 |, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40 |
+| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17 |, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SPD-04 |
 | UC-15 | TC-STO-01…04, TC-SNP-04 |
 | UC-16 | TC-UPD-01, TC-UPD-02, TC-UPD-03 |
 | UC-17 | TC-DSK-01…03, TC-INS-02 |
@@ -4735,6 +4872,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
 | UC-42 | TC-PUB-01…13 |
 | UC-43 | TC-TOUR-01…06 |
+| UC-44 | TC-SPD-01…08 |
 
 ## 8. Result record
 

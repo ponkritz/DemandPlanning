@@ -212,7 +212,7 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
   const later = mineLater ? mine : theirs
   // PIR-33: the start date of the side that changed it (the later save when both did).
   const reviewStart = mine.reviewStart === theirs.reviewStart ? mine.reviewStart : mine.reviewStart === base?.reviewStart ? theirs.reviewStart : theirs.reviewStart === base?.reviewStart ? mine.reviewStart : later.reviewStart
-  // PIR-58 (changed 30 Nov 2026, PM-53): the meeting settings key by key — each key of the side that changed it (the later
+  // PIR-58 (PM-53): the meeting settings key by key — each key of the side that changed it (the later
   // save's when both did), so Edit groups… and Edit meeting presentation… saved meanwhile both survive.
   const meeting = sameMeetingSettings(mine.meeting, theirs.meeting) ? mine.meeting : mergeMeetingSettings(base?.meeting, mine.meeting, theirs.meeting, mineLater)
   const merged: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields: ordered.map((id) => fields[id]), ...(reviewStart ? { reviewStart } : {}), ...(meeting ? { meeting } : {}), ...(later.changedAt ? { changedAt: later.changedAt } : {}), ...(later.changedBy ? { changedBy: later.changedBy } : {}) }

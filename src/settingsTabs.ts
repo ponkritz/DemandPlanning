@@ -1,18 +1,12 @@
 import type { Action } from './access.ts'
 import type { Scope } from './components/ScopeChip'
-// Settings is a menu group of its own: one page per area (formerly the tabs of one Settings page), each split into
+// Settings is a menu group of its own: one page per area, each split into
 // sections shown one at a time (SET-14). The last page and the last section of each page are remembered here.
 // SET-15: the group is headed Admin and holds the shared setup; My settings (what each person sets for themselves)
 // opens from the person's name in the sidebar.
-// SET-26, SET-37: Admin has eight pages — Overview, Streams, Feature & PI setup, PO & Team mapping, People & access, Capacity & time, Pages &
-// reports, Data & history. Every older page key ('options', 'pireview', 'pack', 'audit', 'access', 'tables', 'history'…)
-// and every moved section is still accepted (SET-28: `moved` below).
-// SET-37: an eighth page, PO & Team mapping ('mappings'), right after Feature & PI setup — Product Owners (from Setup per
-// Epic), Groups (from PI Review form → Meeting presentation) and Team members (the Team tree of People & access).
-// SET-42 (product owner, 2 Dec 2026): a ninth page, PI Review setup ('pireview' — the key of the former page PI Review
-// Setup, so its old links open it), right after PO & Team mapping: everything of PI Review in a tab of its own — Review
-// start, Review form, Meeting presentation, Groups (from PO & Team mapping) and PowerPoint template. Feature & PI setup
-// keeps no PI section and is named Feature setup.
+// SET-26, SET-37, SET-42: Admin has nine pages — Overview, Streams, Feature setup, PO & Team mapping, PI Review setup,
+// People & access, Capacity & time, Pages & reports, Data & history. Every older page key ('options', 'pack', 'audit',
+// 'access', 'masters', 'features', 'tables', 'history') and every moved section is still accepted (SET-28: `moved` below).
 export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'pages' | 'storage'
 export type LegacyTab = 'options' | 'pack' | 'audit' | 'access' | 'masters' | 'features' | 'tables' | 'history'
 export type SettingsTab = AdminTab | 'my' | 'look' | LegacyTab
@@ -28,7 +22,7 @@ export interface AdminSection { key: string; label: string; scope: Scope; needs?
 export const adminSections: Record<AdminTab, AdminSection[]> = {
   home: [],
   connections: [
-    // AR-051: one row per stream, with its Epics to match Features in (formerly Stream options).
+    // AR-051: one row per stream, with its Epics to match Features in.
     { key: 'mapping', label: 'Stream mapping', scope: 'tool-owner' },
     { key: 'counts', label: 'Release counts', scope: 'everyone' },
     // AR-114: the shared Epics only; each person's own ("Mine") is in My settings → My bulk creation Epics.
@@ -37,21 +31,21 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
   epics: [
     // Everyone who creates Features keeps their own version of the Feature setup here ("Use my own version").
     { key: 'setup', label: 'Setup per Epic', scope: 'both', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
-    // LST-03…LST-07: the Value lists and the Team lists from Azure DevOps in one tab (two files in Git, as before).
+    // LST-03…LST-07: the Value lists and the Team lists from Azure DevOps in one tab (two files in Git).
     // SET-31: Lists and User Story templates are shown to everyone, read only without the right (each with the reason).
     { key: 'lists', label: 'Lists', scope: 'everyone' },
     { key: 'templates', label: 'User Story templates', scope: 'everyone' },
     // BKL-57: which Features track hours per User Story (story-hours.json); shown to everyone, changed with setup.feature.
     { key: 'storyhours', label: 'Hours per User Story', scope: 'everyone' },
   ],
-  // SET-37…SET-41: the mappings, each with the rights it had where it was before (SET-27). Product Owners: shown as Setup
-  // per Epic was (read only without "Edit the Epic setup"); Team members: "Edit people". SET-42: Groups moved to PI Review setup.
+  // SET-37…SET-41: the mappings and their rights (SET-27). Product Owners: read only without "Edit the Epic setup";
+  // Team members: "Edit people". SET-42: Groups is in PI Review setup.
   mappings: [
     { key: 'owners', label: 'Product Owners', scope: 'everyone', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
     { key: 'members', label: 'Team members', scope: 'everyone', needs: ['people.edit'] },
   ],
-  // SET-42 (PIR-29, PIR-33, PIR-58…PIR-62, PIR-110, SET-39): PI Review setup — each part of the former section PI Review
-  // form in a tab of its own, and Groups from PO & Team mapping; all with "PI Review: set up the review form", as before.
+  // SET-42 (PIR-29, PIR-33, PIR-58…PIR-62, PIR-110, SET-39): PI Review setup — each part in a tab of its
+  // own, Groups included; all with "PI Review: set up the review form".
   pireview: [
     { key: 'start', label: 'Review start', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'form', label: 'Review form', scope: 'everyone', needs: ['pireview.setup'] },
@@ -65,31 +59,28 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'rights', label: 'Role rights', scope: 'everyone' },
   ],
   capacity: [
-    // Capacity and absence, with the Capacity roles (formerly People & roles → Capacity roles).
+    // Capacity and absence, with the Capacity roles.
     { key: 'capacity', label: 'Capacity', scope: 'everyone', needs: ['capacity.settings', 'people.capacityRoles'] },
     { key: 'profiles', label: 'Calculation profiles', scope: 'everyone', needs: ['capacity.settings'] },
     // Bucket rules and Holidays and common activities.
     { key: 'classification', label: 'Hour classification', scope: 'everyone', needs: ['capacity.rules', 'capacity.time'] },
     { key: 'thresholds', label: 'Thresholds', scope: 'everyone', needs: ['capacity.rules'] },
-    // Formerly Period control.
     { key: 'locks', label: 'Month locks', scope: 'everyone', needs: ['capacity.periods'] },
   ],
   pages: [
     // PGB-12: shown to everyone; who may change what is shown there, disabled with the reason.
     { key: 'menu', label: 'Menu groups & pages', scope: 'everyone' },
     { key: 'pack', label: 'Monthly pack', scope: 'everyone', needs: ['pack.setup'] },
-    // UI-12: formerly in Look & feel.
+    // UI-12
     { key: 'tables', label: 'Table & chart defaults', scope: 'everyone', needs: ['layout.defaults'] },
   ],
   storage: [
     // SET-55: Git storage (repository and Git token, this computer) is in My settings → Servers and PATs.
     { key: 'views', label: 'Other views', scope: 'both' },
-    // Formerly Shared setup in Git.
     { key: 'shared', label: 'Connections in Git', scope: 'tool-owner', needs: ['storage.shared'] },
     { key: 'history', label: 'Historical hours', scope: 'everyone', needs: ['capacity.history'] },
-    // Formerly the page History.
     { key: 'changes', label: 'Changes', scope: 'everyone', needs: ['storage.shared'] },
-    // Synthetic sample, with Reset synthetic MVP data (for the holders of storage.shared, as on History before).
+    // Synthetic sample, with Reset synthetic MVP data (for the holders of storage.shared).
     { key: 'sample', label: 'Demo data', scope: 'computer' },
   ],
 }
@@ -141,21 +132,21 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   'connections:email': { tab: 'my', section: 'email' }, 'connections:servers': { tab: 'my', section: 'servers' },
   // GIT-37: the Load from Git section is part of Git storage.
   'storage:load': { tab: 'my', section: 'servers' },
-  // SET-55: Git storage moved to My settings → Servers and PATs, next to the Azure DevOps PATs.
+  // SET-55: Git storage is in My settings → Servers and PATs, next to the Azure DevOps PATs.
   'storage:git': { tab: 'my', section: 'servers' },
   'connections:views': { tab: 'storage', section: 'views' }, 'connections:sources': { tab: 'storage', section: 'views' }, 'connections:sample': { tab: 'storage', section: 'sample' },
   // SET-28 (11 pages → 7): Stream options is part of Streams.
   options: { tab: 'connections', section: 'mapping' }, 'options:epics': { tab: 'connections', section: 'mapping' },
   'options:counts': { tab: 'connections', section: 'counts' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
-  // SET-42: the section PI Review form of Feature & PI setup (formerly the page PI Review Setup, whose key 'pireview' is
-  // the page PI Review setup again) opens its Review form tab; Groups of PO & Team mapping is the tab Groups there.
+  // SET-42: the old section PI Review form of Feature setup opens the Review form tab of PI Review setup; the old
+  // Groups of PO & Team mapping opens its Groups tab.
   'epics:pireview': { tab: 'pireview', section: 'form', follow: true },
   'mappings:groups': { tab: 'pireview', section: 'groups', follow: true },
   // SET-41: the Team tree of People & access is Team members of PO & Team mapping.
   'resources:tree': { tab: 'mappings', section: 'members' },
-  // Capacity roles moved from People & roles to Capacity & time → Capacity.
+  // Capacity roles are in Capacity & time → Capacity.
   'resources:capacity-roles': { tab: 'capacity', section: 'capacity' },
-  // Capacity & time: five sections instead of seven; Historical hours moved to Data & history.
+  // Capacity & time has five sections; Historical hours is in Data & history.
   'capacity:rules': { tab: 'capacity', section: 'classification' }, 'capacity:time': { tab: 'capacity', section: 'classification' },
   'capacity:insights': { tab: 'capacity', section: 'thresholds' }, 'capacity:period': { tab: 'capacity', section: 'locks' },
   'capacity:history': { tab: 'storage', section: 'history' }, history: { tab: 'storage', section: 'history' },
@@ -175,7 +166,7 @@ export const settingsLabel = (key: SettingsTab) => { const tab = resolveSettings
 
 // SET-28, SET-42: a remembered page whose remembered section moved to PI Review setup (Feature & PI setup with PI Review
 // form, PO & Team mapping with Groups: `follow`) opens that page on that tab; the choice is remembered there from then
-// on. Other moved sections open the first section of the remembered page, as before (SET-41).
+// on. Other moved sections open the first section of the remembered page (SET-41).
 export function readSettingsTab(): SettingsTab {
   try {
     const stored = localStorage.getItem(settingsTabKey) as SettingsTab | null, saved = stored ? resolveSettings(stored).tab : null

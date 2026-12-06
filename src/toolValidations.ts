@@ -79,7 +79,7 @@ export const isAzureKind = (sourceKind: ToolSourceKind) => sourceKind === 'strea
 // mapping…: a **Tool List** (one row per tool: it feeds the master list — Merge into master list…, and for the Tool
 // Validations query the automatic append) or **Validation Documents** (documents of the validations: listed on the
 // source's own tab with every column, never added to or changing the master list). Stored as `category` on the source in
-// tool-validations.json; a source without it reads as a Tool List (sources from before TVL-32 behave as before). The
+// tool-validations.json; a source without it reads as a Tool List. The
 // Tool Validations query (source "stream") is always a Tool List: its Validation Documents query is set in Stream mapping
 // (TVL-33).
 export type SourceCategory = 'tools' | 'documents'
@@ -702,7 +702,7 @@ export function removeSource(file: ToolValidationsFile, id: string): ToolValidat
 // (the Tools query's rows) and Validation Documents [TFS] (the Signed documents query's rows — only when Tool
 // Validations reads two queries), then one tab per other source in the order added — a removed source's tab goes with
 // it — and Setup last (the sources and the team settings). Tabs of a later kind (e.g. custom pages of the owners) go in
-// `between`: after the source tabs, before Setup. There is no Releases table any more (TVL-14, v10.23).
+// `between`: after the source tabs, before Setup. There is no Releases table (TVL-14).
 export const toolTabExpiry = 'tool-expiry', toolTabMaster = 'tool-master', toolTabTools = 'tool-tfs-tools', toolTabDocuments = 'tool-tfs-documents', toolTabSetup = 'tool-setup'
 export const toolListTabLabel = 'Tool List [TFS]', documentsTabLabel = 'Validation Documents [TFS]'
 export const toolSourceTab = (id: string) => `tool-source:${id}`

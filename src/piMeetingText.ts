@@ -17,7 +17,7 @@ export const plural = (count: number, word: string, many = `${word}s`) => `${cou
 // PIR-99: a Feature's person as the meeting groups by it — the Assigned To's display name, "Unassigned" when empty; people
 // in name order (letter case ignored), "Unassigned" last.
 export const unassigned = 'Unassigned'
-// PM-19 (product owner, 30 Nov 2026): an Assigned To that is only an e-mail address (or an identity id) is "Unknown" —
+// PM-19: an Assigned To that is only an e-mail address (or an identity id) is "Unknown" —
 // nothing derived from an e-mail address reaches the file (PIR-43); such people share one "Unknown" section (LIM-351).
 export const assigneeOf = (value: string | undefined) => value?.trim() ? displayName(value) : unassigned
 export const comparePeople = (a: string, b: string) => Number(a === unassigned) - Number(b === unassigned) || a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b)

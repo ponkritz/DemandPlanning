@@ -16,7 +16,7 @@ import { useMyStoryTemplates } from '../useMyStoryTemplates'
 // left; on the right a preview of a new Feature and four sections in the order it is built — Fields & title, Definition
 // of Done, User Stories, Month Task — each with one "Customize for this Epic" switch (off: All Epics applies). "Use my
 // own version" edits the person's own copy; one Save writes the Epic setup and the Feature setup together.
-// SET-38: the Epic's Product Owner (EPS-11) is set in Admin → PO & Team mapping → Product Owners, no longer here.
+// SET-38: the Epic's Product Owner (EPS-11) is set in Admin → PO & Team mapping → Product Owners, not here.
 type Section = 'fields' | 'dod' | 'stories' | 'task'
 const emptyFile = (): FeatureSetupFile => ({ schema: 1, kind: 'feature-setup', epics: [] })
 const sectionField: Record<Exclude<Section, 'fields'>, InheritField> = { dod: 'featureDoD', stories: 'stories', task: 'estimate' }
@@ -334,7 +334,7 @@ function fieldRank(field: EpicField) {
 
 // DPF-10: per value of the Release Classification list, the parts of the release number that give it (the deepest
 // non-zero part decides). A part may be given to one value only: a part given twice is named and the setup is not saved.
-// Without rules the value named like the release type (Major, Minor, MLD, Platform Update) is pre-filled, as before;
+// Without rules the value named like the release type (Major, Minor, MLD, Platform Update) is pre-filled;
 // "Fill with the usual rules" proposes those for the values named so.
 function ClassRulesEditor({ field, values, disabled, onChange }: { field: EpicField; values: string[]; disabled: boolean; onChange: (rules: ClassRule[]) => void }) {
   const rules = field.classRules ?? []

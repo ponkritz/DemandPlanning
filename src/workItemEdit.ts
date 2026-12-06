@@ -20,7 +20,6 @@ export interface WorkItemEdit {
   completedWork?: number
   tags?: string
 }
-export const editableTypes = ['Feature', 'User Story', 'Task'] as const
 // The states offered (Agile process); the current state is always offered too.
 export const statesFor = (type: string) => type === 'Task' ? ['New', 'Active', 'Closed'] : ['New', 'Active', 'Resolved', 'Closed']
 const risks = ['1 - High', '2 - Medium', '3 - Low'], valueAreas = ['Business', 'Architectural']
@@ -48,7 +47,7 @@ export function editProblem(edit: WorkItemEdit) {
   return ''
 }
 
-const htmlText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
+export const htmlText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')
 // The JSON patch of an edit: first a test of the revision (Azure DevOps refuses the patch when the item changed since),
 // then only the fields in the edit. Text fields are sent as HTML text (no markup from the user); a blank Target date or
 // Risk removes the value.
