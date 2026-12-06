@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { PublishButtonContext } from '../usePublishButton'
+import type { PageFilter } from '../publishReport'
 
 export type Tone = 'neutral' | 'open' | 'locked' | 'warning' | 'danger' | 'info'
 
@@ -12,12 +14,17 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
 // content inside the tab panel, without a page frame of its own.
 // UI-33: bar — the page's own controls row (a Release page's source bar, a period or filter bar, whose work this is): it
 // shares the row of the page actions (⚙ last, at the right) instead of a row of its own under a near-empty one.
-export function Page({ children, className = '', intro, bar, actions, embedded = false }: { children: ReactNode; className?: string; intro?: ReactNode; bar?: ReactNode; actions?: ReactNode; embedded?: boolean }) {
-  const toolbar = (intro || bar || actions) && <div className={`page-toolbar${bar ? ' page-toolbar-bar' : ''}`}>{intro ? <p className="muted">{intro}</p> : !bar && <span />}{bar && <div className="page-bar">{bar}</div>}{actions && <div className="button-row page-actions">{actions}</div>}</div>
-  if (embedded) return <div className={`embedded-page ${className}`}>{toolbar}{children}</div>
-  return <section className={`content ${className}`}>
+// PUB-01: the report page's Publish interactive HTML… (from App) comes first in the page actions; publishFilters (PUB-11)
+// names the page's filters as set, for the published file's "Data published:" line.
+export function Page({ children, className = '', intro, bar, actions, embedded = false, publishFilters }: { children: ReactNode; className?: string; intro?: ReactNode; bar?: ReactNode; actions?: ReactNode; embedded?: boolean; publishFilters?: PageFilter[] }) {
+  const publish = useContext(PublishButtonContext)
+  const ownActions = !embedded && publish ? <>{publish}{actions}</> : actions
+  const toolbar = (intro || bar || ownActions) && <div className={`page-toolbar${bar ? ' page-toolbar-bar' : ''}`}>{intro ? <p className="muted">{intro}</p> : !bar && <span />}{bar && <div className="page-bar">{bar}</div>}{ownActions && <div className="button-row page-actions">{ownActions}</div>}</div>
+  const inner = <PublishButtonContext.Provider value={null}>{children}</PublishButtonContext.Provider>
+  if (embedded) return <div className={`embedded-page ${className}`}>{toolbar}{inner}</div>
+  return <section className={`content ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>
     {toolbar}
-    {children}
+    {inner}
   </section>
 }
 
@@ -63,8 +70,9 @@ export function TablePanel({ children, className = '', eyebrow, title, detail, i
   </Panel>
 }
 
-export function Metrics({ children, compact = true }: { children: ReactNode; compact?: boolean }) {
-  return <div className={`metric-grid ${compact ? 'compact' : ''}`}>{children}</div>
+// PUB-07: people — the tiles are per-person figures from this many distinct people (Team Capacity, Team overview).
+export function Metrics({ children, compact = true, people }: { children: ReactNode; compact?: boolean; people?: number }) {
+  return <div className={`metric-grid ${compact ? 'compact' : ''}`} data-people={people}>{children}</div>
 }
 
 // setting (SET-46): the item ⚙ "Change <setting>" of a tile whose number depends on a shared setting, after its label.
@@ -75,7 +83,7 @@ export type BandTint = 'warning' | 'over' | 'balanced' | 'spare'
 export function Metric({ label, value, hint, tone, setting, band }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode; band?: BandTint }) {
   return <article className={band ? `band-tint band-tint-${band}` : undefined} data-band={band}><span>{label}{setting}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
 }
-// UI-36 (UI-STANDARDS §9): one tile holding two counts side by side (e.g. Not updated: Planning | Actuals) — the same
+// UI-36 (UI-STANDARDS §9): one tile holding two counts side by side (e.g. Not completed: Planning | Actuals) — the same
 // width and height as the other tiles of its row: the shared title, then each half its number and a short label, a
 // thin divider between them. Each half is a group named "{title}: {label}" with its value and its note (title), so a
 // screen reader and a tooltip give the full sentence the short label leaves out.

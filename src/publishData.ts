@@ -3,6 +3,7 @@ import { hoursSource, hoursSourceName, isToolSource, narrowRows, pageDataset, pa
 import { fieldText, narrowInsightRows, periodText, readChoice, resolveFilterSetup, type ViewerChoice } from './insightFilters.ts'
 import { hiddenFigure, lastUpdate, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
 import { noneLabel } from './onDemandInsights.ts'
+import { readReport, type PublishedReport } from './publishReport.ts'
 
 // OND-90…OND-99 Publish an interactive HTML dashboard: the data a published file holds — only the rows that pass the
 // publisher's filters at publish time (a table page: the Insights filter row, OND-50…OND-60; an On-Demand Dashboard:
@@ -26,7 +27,8 @@ export interface PublishedDashboard { tabs: Dashboard['tabs']; filters: ViewerFi
 // hours (OND-144): the publisher's choices for the Time Writing hours the file was cut with (a dashboard with blocks
 // over them); sample: the file holds the synthetic sample's hours (the viewer shows a Sample data banner).
 export interface PublishedMeta { by: string; at: string; atIso: string; cut: string[]; rows: number; all: number; notes: string[]; scheduled?: boolean; hours?: HoursChoices; sample?: boolean }
-export interface PublishedFile { schema: 1; kind: 'table' | 'dashboard'; name: string; description: string; meta: PublishedMeta; sources: PublishedSource[]; dashboard?: PublishedDashboard; charts: boolean }
+// PUB-11: kind 'page' — a report page (Team Capacity, a Release page, …): its tiles and tables in page (no sources).
+export interface PublishedFile { schema: 1; kind: 'table' | 'dashboard' | 'page'; name: string; description: string; meta: PublishedMeta; sources: PublishedSource[]; dashboard?: PublishedDashboard; page?: PublishedReport; charts: boolean }
 
 // OND-144 (product owner, 3 Dec 2026: "For interactive publish, let the user decide") The publisher's choices for the
 // Time Writing hours of a dashboard: names — By team member (each person's hours with their name) instead of Totals only;
@@ -301,7 +303,9 @@ export const cutSummary = (file: Pick<PublishedFile, 'meta'>) => file.meta.cut.l
 export function readPublished(text: string | null | undefined): PublishedFile | null {
   try {
     const value = JSON.parse(text ?? 'null') as Partial<PublishedFile> | null
-    if (!value || value.schema !== publishedSchema || (value.kind !== 'table' && value.kind !== 'dashboard') || !Array.isArray(value.sources) || !value.meta || typeof value.name !== 'string') return null
+    if (!value || value.schema !== publishedSchema || (value.kind !== 'table' && value.kind !== 'dashboard' && value.kind !== 'page') || !Array.isArray(value.sources) || !value.meta || typeof value.name !== 'string') return null
+    // PUB-11: a report page's tiles and tables, read strictly.
+    if (value.kind === 'page') { const page = readReport(value.page); return page ? { ...value, page } as PublishedFile : null }
     if (value.kind === 'dashboard' && (!value.dashboard || !Array.isArray(value.dashboard.blocks))) return null
     return value as PublishedFile
   } catch { return null }

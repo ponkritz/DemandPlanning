@@ -151,7 +151,7 @@ Approved by the product owner on 2026-11-23.
   their status) a column gives the cell a class (`cellClassName` of `DataColumn`) — never a style, never cells picked
   by position. The class is one of the band tints (`band-tint band-tint-warning | over | balanced`, §9); it is drawn
   over the row stripes, only on body rows (not on group or Total rows), follows the column when it is moved or hidden
-  and is never exported. A whole-row highlight stays the row's own class (e.g. the warning row of Planning not updated).
+  and is never exported. A whole-row highlight stays the row's own class (e.g. the warning row of Planning not completed).
 - Inside a `TablePanel` the table's toolbar (filters, search, Columns, Export), its first column and the read-only
   reason line up with the panel's title; the table's lines run the full width (one shared rule, KB-93).
 
@@ -267,9 +267,9 @@ preview, Discard; FET-25); the other pages still show their results in the page.
   `warning` (amber), `over` (red), `balanced` (green), `spare` (blue) — which tints its background and border from the
   highlight tokens (`--hl-amber-*`, `--hl-red-*`, `--hl-green-*`, `--hl-blue-*`) and sets the label and hint in
   `--text-2` and a `Util` on it in its text token (`--danger-text`, `--success-text`, `--link`), at least 4.5:1 in both
-  themes; the hint names a warning state in words ("Actuals not updated · …"), never by colour alone. No page tints a
+  themes; the hint names a warning state in words ("Actuals not completed · …"), never by colour alone. No page tints a
   tile with its own class or style.
-- **Two counts in one tile** (2026-12-03, CAP-83, UI-36): two counts of one subject (e.g. *Not updated (people)*:
+- **Two counts in one tile** (2026-12-03, CAP-83, UI-36): two counts of one subject (e.g. *Not completed (people)*:
   Planning and Actuals) are **one** tile, `MetricPair` — one label, two halves of value and short label split by a
   1 px `--line` divider — in the space of one tile (same width and height as its row; the labels cut with … rather
   than grow it), each half a group named "{label}: {half}, {value} ({note})" with the note as its tooltip. Not more

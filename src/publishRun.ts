@@ -10,6 +10,7 @@ export { rememberHoursChoices, rememberedHoursChoices } from './publishData'
 import { isDue, parseSchedules, scheduleKey, type PublishSchedule } from './publishSchedule'
 import { downloadHtml, targetKind, writeTarget } from './publishTarget'
 import { buildStandaloneHtml } from './standaloneHtml'
+import { reportSummary } from './publishReport'
 import type { OnDemandStore } from './useOnDemand'
 import type { PersonalViewsStore } from './usePersonalViews'
 
@@ -84,7 +85,8 @@ export function runPublish({ pageId, name, prepare, interactive, scheduled = fal
       progress('Cutting the data and building the file…')
       const data = prepare(new Date(), scheduled)
       const html = await buildPageHtml(data)
-      const rows = `${data.meta.rows} row${data.meta.rows === 1 ? '' : 's'}`, cut = cutSummary(data)
+      // PUB-12: a report page's result names its tables, rows and tiles.
+      const rows = data.kind === 'page' ? reportSummary(data) : `${data.meta.rows} row${data.meta.rows === 1 ? '' : 's'}`, cut = cutSummary(data)
       if (targetKind() === 'download') {
         if (scheduled) throw new Error('This browser cannot write to a chosen file, so a scheduled publish cannot run here. Use the desktop app, or Chrome or Edge.')
         const file = downloadHtml(html, name)
@@ -93,7 +95,8 @@ export function runPublish({ pageId, name, prepare, interactive, scheduled = fal
       }
       progress('Writing the file…')
       const done = await writeTarget(pageId, html, { interactive })
-      const text = `Published ${rows} of ${name} (${cut}) to ${done.where} (${Math.max(1, Math.round(done.bytes / 1024))} KB).`
+      const size = `${Math.max(1, Math.round(done.bytes / 1024))} KB`
+      const text = data.kind === 'page' ? `Published ${name} (${rows}) to ${done.where} (${size}).` : `Published ${rows} of ${name} (${cut}) to ${done.where} (${size}).`
       finish(true, text); return { text }
     } catch (failure) {
       const text = failure instanceof Error ? failure.message : String(failure)

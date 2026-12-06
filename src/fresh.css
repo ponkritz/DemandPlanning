@@ -1444,12 +1444,12 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(odd) td { background: var(--surface); }
 .team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(even) td { background: var(--surface-2); }
 .team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):hover td { background: var(--accent-soft); }
-/* CAP-72: a row "Planning not updated" keeps the app's row highlight (Tool Validations' amber band: tint and left line,
+/* CAP-72, CAP-85: a row "Planning not completed" keeps the app's row highlight (Tool Validations' amber band: tint and left line,
    tokens only) over the stripes. */
 .team-capacity-striped tbody tr.tvl-hl-amber:not(.matrix-total):nth-child(n) td { background: var(--hl-amber-bg); }
 
 /* UI-36 (UI-STANDARDS §9, §11): a band tint — a whole KPI tile (Metric band) or a block of table cells (cellClassName)
-   tinted by the state of its figure with the row-highlight tokens: warning amber (not updated), over red, balanced
+   tinted by the state of its figure with the row-highlight tokens: warning amber (not completed), over red, balanced
    green, spare blue. On a tint the label and hint use --text-2 and a utilization keeps its arrow in its band's text
    colour (--danger-text, --success-text, --link): at least 4.5:1 on every tint in both themes. */
 .band-tint-warning{--band-bg:var(--hl-amber-bg);--band-line:var(--hl-amber-line)}

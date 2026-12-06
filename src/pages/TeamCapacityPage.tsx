@@ -31,9 +31,9 @@ const utilOf = (hours: number, capacity: number) => capacity > 0 ? hours / capac
 // A table cell: the unit is in the header (UI-STANDARDS §5) — the share with one decimal, '—' without capacity.
 const share = (hours: number, capacity: number) => capacity > 0 ? Math.round(hours / capacity * 1000) / 10 : '—'
 // KB-241: the statuses in the Pill tones of the same statuses on Team overview (MonthOverview): Overloaded red, Balanced green,
-// Capacity blue, No capacity grey; Planning not updated amber (CAP-72, the row is highlighted too); CAP-84: Planning not
-// completed amber too (the row is not highlighted: some work is planned).
-const statusTone: Record<TeamCapacityStatus, Tone> = { 'Planning not updated': 'warning', 'Planning not completed': 'warning', 'Actuals not updated': 'warning', 'Overloaded': 'danger', 'Balanced': 'open', 'Capacity': 'info', 'No capacity': 'neutral' }
+// Capacity blue, No capacity grey; CAP-85: Planning not completed and Actuals not completed amber (the row of Planning not
+// completed is highlighted too, as CAP-72's was).
+const statusTone: Record<TeamCapacityStatus, Tone> = { 'Planning not completed': 'warning', 'Actuals not completed': 'warning', 'Overloaded': 'danger', 'Balanced': 'open', 'Capacity': 'info', 'No capacity': 'neutral' }
 const hours = (value: number | undefined) => value == null ? '—' : formatHours(value)
 const kindLabel: Record<TeamCapacityTask['kind'], string> = { work: 'Work', pto: 'PTO', holiday: 'Holiday', shared: 'Common activity', other: 'Other (NPRA, training)' }
 type Row = ReturnType<typeof teamCapacity>['rows'][number]
@@ -63,14 +63,14 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const people = useMemo(() => team?.map(member => member.name), [team])
   const bands: Bands = { overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow }
   const utilCell = (hours: number, capacity: number) => <Util value={utilOf(hours, capacity)} bands={bands} unit={false} />
-  // CAP-83: the tint of the actual-hours figures — amber while the actuals are not updated (CAP-82), else the band of the
+  // CAP-83: the tint of the actual-hours figures — amber while the actuals are not completed (CAP-82, CAP-85), else the band of the
   // actual utilization (over red, balanced green; spare: blue on the tile, none in a row, so the table stays calm).
-  const actualTint = (notUpdated: boolean, actual: number, capacity: number, spare: boolean): BandTint | undefined => {
-    if (notUpdated) return 'warning'
+  const actualTint = (notCompleted: boolean, actual: number, capacity: number, spare: boolean): BandTint | undefined => {
+    if (notCompleted) return 'warning'
     const band = bandOf(utilOf(actual, capacity), bands)
     return band === 'over' ? 'over' : band === 'balanced' ? 'balanced' : band === 'spare' && spare ? 'spare' : undefined
   }
-  const actualBlock = (row: Row) => { const tint = actualTint(row.actualStatus === 'Actuals not updated', row.actualHours, row.capacityHours, false); return tint ? `band-tint band-tint-${tint}` : undefined }
+  const actualBlock = (row: Row) => { const tint = actualTint(row.actualStatus === 'Actuals not completed', row.actualHours, row.capacityHours, false); return tint ? `band-tint band-tint-${tint}` : undefined }
   // The figures of the Total / team row and (CAP-80) of a group row: the hour sums, the utilizations recomputed from them
   // (sum of planned or actual ÷ sum of available, in the cells' colours); Status and the text columns stay empty.
   const figures = (sums: CapacitySums) => ({
@@ -84,8 +84,8 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const check = model.actualsWindow
   // CAP-84: the ⓘ of the Plan status and Actual status columns, with this month's window and thresholds.
   const bandsText = `the Utilization bands (Admin → Capacity & time): Overloaded above ${settings.overloadedAt}%, Capacity below ${settings.availableBelow}%, Balanced between`
-  const planStatusHint = `Planning not updated: available hours, no planned work. Planning not completed: planned work above 0 h but below ${model.planBelow}% of the available hours (set in Utilization bands). Otherwise the plan utilization against ${bandsText}; No capacity without available hours.`
-  const actualStatusHint = `Actuals not updated: actual work below ${model.actualsBelow}% of the month's planned work — checked only from ${formatDate(check.from)} (the last seven days of the month) until the actuals closure on ${formatDate(check.until)} (Month locks); set in Utilization bands. Otherwise the actual utilization against ${bandsText}; No capacity without available hours.`
+  const planStatusHint = `Planning not completed: planned work below ${model.planBelow}% of the available hours, no planned work included (set in Utilization bands). Otherwise the plan utilization against ${bandsText}; No capacity without available hours.`
+  const actualStatusHint = `Actuals not completed: actual work below ${model.actualsBelow}% of the month's planned work — checked only from ${formatDate(check.from)} (the last seven days of the month) until the actuals closure on ${formatDate(check.until)} (Month locks); set in Utilization bands. Otherwise the actual utilization against ${bandsText}; No capacity without available hours.`
   const columns: DataColumn<Row>[] = [
     // CAP-80: Group by Role, Region, Plan status or Actual status (CAP-84) (no role / region: "(blank)", last); not by a person, a date or a figure.
     { id: 'person', label: 'Team member', value: row => row.name, groupable: false },
@@ -101,7 +101,7 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     { id: 'planUtil', label: 'Plan utilization (%)', value: row => share(row.plannedHours, row.capacityHours), render: row => utilCell(row.plannedHours, row.capacityHours), align: 'right', groupable: false },
     { id: 'gap', label: 'Free / gap (h)', value: row => row.remainingHours, align: 'right', groupable: false },
     // CAP-84: Plan status after the plan figures (the id 'status' kept, so a saved view grouped by Status keeps working);
-    // CAP-72: "Planning not updated" in the warning pill (the row is highlighted too).
+    // CAP-72, CAP-85: "Planning not completed" in the warning pill (the row is highlighted too).
     { id: 'status', label: 'Plan status', hint: planStatusHint, value: row => row.planStatus, render: row => <Pill tone={statusTone[row.planStatus]}>{row.planStatus}</Pill> },
     { id: 'actual', label: 'Actual work (h)', value: row => row.actualHours, align: 'right', groupable: false, cellClassName: actualBlock },
     { id: 'actualUtil', label: 'Actual utilization (%)', value: row => share(row.actualHours, row.capacityHours), render: row => utilCell(row.actualHours, row.capacityHours), align: 'right', groupable: false, cellClassName: actualBlock },
@@ -147,8 +147,10 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     }
     setLinking(null)
   }
-  return <Page intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work${historicalUntil ? ` — from Historical hours, as every month before ${historicalUntil}` : ''}.`} actions={settingsGear ?? undefined}>
-    <Metrics>
+  // PUB-11: the filters as set, for a published file (Team member: names — PUB-09).
+  const publishFilters = [{ label: 'Region', values: [...(filter.regions ?? [])] }, { label: 'Role', values: [...(filter.roles ?? [])] }, { label: 'Team member', values: [...(filter.people ?? [])], person: true }, { label: 'Stream', values: [...(filter.streams ?? [])] }, { label: 'Status', values: [...statusValue] }]
+  return <Page publishFilters={publishFilters} intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work${historicalUntil ? ` — from Historical hours, as every month before ${historicalUntil}` : ''}.`} actions={settingsGear ?? undefined}>
+    <Metrics people={model.rows.length}>
       <Metric label="Full capacity (h)" setting={gear('fullCapacity')} value={hours(totals.grossHours)} />
       <Metric label="PTO (h)" setting={gear('pto')} value={hours(totals.ptoHours)} hint="Actual when recorded, otherwise planned" />
       <Metric label="Holidays (h)" setting={gear('holidays')} value={hours(totals.holidayHours)} />
@@ -156,15 +158,15 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
       <Metric label="Available (h)" value={hours(totals.capacityHours)} />
       <Metric label="Planned work (h)" value={hours(totals.plannedHours)} hint={<Util value={utilOf(totals.plannedHours, totals.capacityHours)} bands={bands} />} />
       {/* CAP-83: the tile tinted by the team's actual side; CAP-82's threshold is behind its ⚙ (with the bands). */}
-      <Metric label="Actual work (h)" setting={gear('actual')} value={hours(totals.actualHours)} band={actualTint(model.teamActualsNotUpdated, totals.actualHours, totals.capacityHours, true)}
-        hint={<>{model.teamActualsNotUpdated ? 'Actuals not updated · ' : ''}<Util value={utilOf(totals.actualHours, totals.capacityHours)} bands={bands} /></>} />
-      {/* CAP-83: one tile, two counts — Planning not updated (CAP-72) | Actuals not updated (CAP-82, only in its window). */}
-      <MetricPair label="Not updated (people)" parts={[
-        { label: 'Planning', value: String(totals.planningNotUpdated), note: `Planning not updated: ${totals.planningNotUpdated} of ${totals.people} people — available hours, no planned work` },
-        { label: 'Actuals', value: check.open ? String(model.actualsNotUpdated) : '—', note: check.open ? `Actuals not updated: ${model.actualsNotUpdated} of ${totals.people} people — actual work below ${model.actualsBelow}% of planned work (checked until ${formatDate(check.until)})` : `Actuals not updated is checked from ${formatDate(check.from)} until ${formatDate(check.until)}` },
+      <Metric label="Actual work (h)" setting={gear('actual')} value={hours(totals.actualHours)} band={actualTint(model.teamActualsNotCompleted, totals.actualHours, totals.capacityHours, true)}
+        hint={<>{model.teamActualsNotCompleted ? 'Actuals not completed · ' : ''}<Util value={utilOf(totals.actualHours, totals.capacityHours)} bands={bands} /></>} />
+      {/* CAP-83, CAP-85: one tile, two counts — Planning not completed | Actuals not completed (CAP-82, only in its window). */}
+      <MetricPair label="Not completed (people)" parts={[
+        { label: 'Planning', value: String(totals.planningNotCompleted), note: `Planning not completed: ${totals.planningNotCompleted} of ${totals.people} people — planned work below ${model.planBelow}% of the available hours, none planned included` },
+        { label: 'Actuals', value: check.open ? String(model.actualsNotCompleted) : '—', note: check.open ? `Actuals not completed: ${model.actualsNotCompleted} of ${totals.people} people — actual work below ${model.actualsBelow}% of planned work (checked until ${formatDate(check.until)})` : `Actuals not completed is checked from ${formatDate(check.from)} until ${formatDate(check.until)}` },
       ]} />
     </Metrics>
-    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info={`Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. The Stream filter narrows work hours; capacity remains the person's own. Planning not updated (highlighted): the person has available hours in the month but no planned work — no Original Estimate on a month Task of any stream, whatever the Stream filter; someone with no available hours (e.g. a month of leave) is not flagged.${historyInfo}`}>
+    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info={`Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. The Stream filter narrows work hours; capacity remains the person's own. Planning not completed (highlighted): the person has available hours in the month but their own planned work (Original Estimates on month Tasks of any stream, whatever the Stream filter) is below the set share of them, none planned included; someone with no available hours (e.g. a month of leave) is not flagged.${historyInfo}`}>
       {model.unmatchedProfiles.length > 0 && <Notice tone="warning" className="team-capacity-unmatched">
         <p>Dates saved for names with no work in Azure DevOps: {model.unmatchedProfiles.map(entry => `${entry.name} (${datesText(entry)})`).join(', ')}. They count for no one: a person Azure DevOps lists under another name is counted from the default (see Counted from). Link the saved name to that person with Same person as… (also in Admin → People & access → People, Status Not in Azure DevOps).</p>
         <WriteBlocked reason={blocked} />
@@ -172,8 +174,8 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
           <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Same person as… ${entry.name}`} onClick={() => setLinking(entry.name)}>Same person as…</button></li>)}</ul>
       </Notice>}
       {linked && git?.connected && git.dirty && <GitSyncBar git={git} />}
-      <DataTable className="team-capacity-striped" id="team-capacity" columns={columns} rows={model.rows} rowKey={row => row.name} exportName="Team capacity"
-        rowClassName={row => row.planningNotUpdated ? 'tvl-hl tvl-hl-amber' : undefined}
+      <DataTable className="team-capacity-striped" id="team-capacity" columns={columns} rows={model.rows} rowKey={row => row.name} exportName="Team capacity" publishPeople={{ kind: 'rows' }}
+        rowClassName={row => row.planningNotCompleted ? 'tvl-hl tvl-hl-amber' : undefined}
         // CAP-66, CAP-80, UI-37: the page's one filter (the tiles and the Total / team row follow it) as the table's
         // toolbar, Group by on its line; grouped by Role, then Region until a view says otherwise; group subtotals.
         toolbar={<div className="button-row" role="group" aria-label="Team capacity filters">
@@ -195,7 +197,7 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     {/* PGB-39: the Insights over the rows above (with the table's filters). */}
     <BuiltinInsights page="teamcapacity" dataset={teamCapacityDataset(model.rows, monthName(month))} />
     {selected && <TablePanel title={`${selected.name} · Time Writing`} detail={`Counted from ${countedFromText(selected)}`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info={`Original Estimate and Completed Work from the selected month's Tasks.${historicalUntil ? ` Before ${historicalUntil} these are the rows of the imported Historical hours, marked (Historical hours): no link (they are not in Azure DevOps), and an Epic or Feature ID only where the row names one in the fetched data.` : ''}`}>
-      <DataTable className="team-capacity-striped" id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing"
+      <DataTable className="team-capacity-striped" id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing" publishPeople={{ kind: 'one' }}
         groupFilter filterByColumn={false} groupTotals={tasks => { const sums = taskSums(tasks); return { plan: sums.originalEstimate ?? '', actual: sums.completedWork ?? '' } }} empty={`No Tasks in ${monthName(month)}.`} />
     </TablePanel>}
     {linking && source && <SamePersonDialog eyebrow="TEAM CAPACITY · SAME PERSON" from={linking} profile={source} blocked={blocked}

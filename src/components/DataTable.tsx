@@ -13,6 +13,8 @@ import { downloadCsv, downloadXlsx } from '../download'
 import { writeXlsx } from '../xlsx'
 import { Info, Modal } from './ui'
 import { StickyScrollbar } from './StickyScrollbar'
+import { registerPublishTable } from '../publishCollect'
+import type { CollectedTable, ReportCell } from '../publishReport'
 import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupedOrder, groupKeys, groupLines, groupRowLayout, groupTree, isGroupOpen, maxGroupLevels, toggleGroup, visibleRows, type GroupState, type ShownValue } from '../tableGroups'
 
 // The one table of the app (UI-07…12). Every table is built on it and follows the design default (Settings → Table
@@ -122,9 +124,12 @@ export interface DataTableProps<T> {
   // UI-29: kept up to date with the rows actually visible (in the order shown, closed groups left out), for an action
   // outside the row click (e.g. a row's Edit button) that needs Previous / Next in that order.
   shownRef?: { current: T[] }
+  // PUB-07: a table of people's figures — 'rows': each row is one team member (Team workload; column: the person column,
+  // whose filter is written without names under Totals only); 'one': the rows are one team member's (Team member Time Writing).
+  publishPeople?: { kind: 'rows' | 'one'; column?: string }
 }
 
-export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, filterByColumn = true, defaultGroupBy, groupTotals, shownRef, exportOrder }: DataTableProps<T>) {
+export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, filterByColumn = true, defaultGroupBy, groupTotals, shownRef, exportOrder, publishPeople }: DataTableProps<T>) {
   const defaults = useTableDefaults()
   // UI-20…UI-23: the viewer's own view (this browser), else the view for everyone (shared views defaults in Git), else
   // the table's built-in one.
@@ -272,6 +277,23 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   // UI-25: a grouped-by column is exported even while hidden, so that the file shows the grouping; no extra columns.
   const exported = [...fixed, ...ordered].filter((column) => column.value && (column.export === 'always' || (column.export !== false && (shownColumns.includes(column) || levels.includes(column.id)))))
   const exportRows = () => [...(exportOrder ? exportOrder(visible) : visible).map((row) => exported.map((column) => column.exportValue ? column.exportValue(row) : valueOf(column, row))), ...(totals?.exportValues ? [totalsRow(exported.map((column) => column.id), totals.exportValues, totals.label ?? 'Total')] : [])]
+  // PUB-04: what Export writes, for Publish interactive HTML of a report page — read when Publish now is pressed.
+  const publishCell = (value: CellValue): ReportCell => value instanceof Date ? (Number.isNaN(value.getTime()) ? '' : value.toISOString()) : typeof value === 'number' ? (Number.isFinite(value) ? value : null) : value == null ? '' : String(value)
+  const publishRead = (): CollectedTable => ({
+    name: exportName ?? id,
+    columns: exported.map((column) => ({ label: column.label, ...(column.align ? { align: column.align } : {}) })),
+    rows: (exportOrder ? exportOrder(visible) : visible).map((row) => ({ cells: exported.map((column) => publishCell(column.exportValue ? column.exportValue(row) : valueOf(column, row))) })),
+    ...(totals?.exportValues ? { total: totalsRow(exported.map((column) => column.id), totals.exportValues, totals.label ?? 'Total').map(publishCell), totalPeople: publishPeople?.kind === 'rows' ? rows.length : undefined } : {}),
+    all: rows.length,
+    ...(publishPeople ? { people: publishPeople.kind } : {}),
+    filters: Object.entries(filters).map(([column, text]) => `${byId.get(column)?.label ?? column}: “${text}”`),
+    personFilter: Boolean(publishPeople?.column && publishPeople.column in filters),
+  })
+  const publishLatest = useRef(publishRead)
+  useEffect(() => { publishLatest.current = publishRead })
+  const publishBox = useRef<HTMLDivElement>(null)
+  const publishable = Boolean(exportName)
+  useEffect(() => { const element = publishBox.current; registerPublishTable(element, publishable ? () => publishLatest.current() : null); return () => registerPublishTable(element, null) }, [publishable])
   const note = useContext(ExportNoteContext)
   const runExport = (format: ExportFormat) => {
     setExporting(false)
@@ -301,7 +323,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       {filterNames.length > 0 && <span className="muted data-table-filter-note">{shownRows.length} of {rows.length} row{rows.length === 1 ? '' : 's'} match the column filter{filterNames.length === 1 ? '' : 's'} on {filterNames.join(', ')} · <button type="button" className="text-button" onClick={() => setLayout({ filters: {} })}>Clear column filters</button></span>}
     </div> : null
 
-  return <div className={`data-table data-table-${density} ${className}`}>
+  return <div ref={publishBox} className={`data-table data-table-${density} ${className}`} data-publish-table={publishable ? '' : undefined}>
     <div className="data-table-toolbar">
       {/* UI-37: Group by only (no Filter by column) beside the table's own filter bar: on the filters' line, after them. */}
       {groupInToolbar ? <div className="data-table-filter-line">{toolbar}{groupBar}</div> : toolbar}

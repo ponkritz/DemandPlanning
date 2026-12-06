@@ -45,12 +45,12 @@ const initial = { init: ({ data, epics }) => {
     sessionStorage.setItem('team-capacity-fixture', 'loaded')
   }
 }, initArg: { data, epics } }
-// CAP-82: a day after April's Actuals not updated window (closed on 4 May), so April's statuses and colours do not
+// CAP-82: a day after April's Actuals not completed window (closed on 4 May), so April's statuses and colours do not
 // depend on the real date; the CAP-82 test sets its own days.
 const outsideWindow = (page) => page.clock.setFixedTime(new Date(Date.UTC(year, 6, 15, 12)))
 const tile = (page, label) => page.locator('.metric-grid article').filter({ has: page.getByText(label, { exact: true }) })
-// CAP-83: a half of the Not updated (people) tile with its count.
-const notUpdated = (page, half, count) => page.getByRole('group', { name: new RegExp(`^Not updated \\(people\\): ${half}, ${count === '—' ? '—' : count} `) }).waitFor()
+// CAP-83: a half of the Not completed (people) tile with its count.
+const notUpdated = (page, half, count) => page.getByRole('group', { name: new RegExp(`^Not completed \\(people\\): ${half}, ${count === '—' ? '—' : count} `) }).waitFor()
 const checkTile = (page, label, expected) => tile(page, label).getByText(String(expected), { exact: true }).waitFor()
 const chooseMonth = (page, key) => page.locator('header.topbar input[aria-label="Month"]').fill(key)
 // KB-241: a utilization cell in the default bands (overloaded above 100 %, spare below 80 %): ↑ / ↓ and one decimal, the unit in the header.
@@ -148,7 +148,8 @@ test('TC-CAP-37: a viewer without the capacity settings permission cannot edit s
 test('TC-CAP-37: Team Capacity stripes follow displayed rows in both themes and preserve totals', async () => {
   // A second Task for Ada makes both tables exercise the alternate row.
   const extra = item(106, 'Task', `April ${year} | Verification`, 102, ada, 3, 1)
-  const fixtureData = { ...data, azureWorkItems: [...items, extra],
+  // CAP-85: Ada and Sam plan below 50 % (highlighted as Planning not completed); at 1 % neither is, so the plain stripes show.
+  const fixtureData = { ...data, azureWorkItems: [...items, extra], capacitySettings: { ...data.capacitySettings, planningNotCompletedBelow: 1 },
     azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, extra.key] } }
   const { page, context, errors } = await openPage(app, { roles: true, ...initial, initArg: { data: fixtureData, epics } })
   await outsideWindow(page)
@@ -300,19 +301,19 @@ test('TC-CAP-37: Same person as… in Admin → People links a name not in Azure
 })
 
 // CAP-71, CAP-72 (TC-CAP-37 UAT): everyone in the team. Against a mocked dev.azure.com (read only): the Time Writing team
-// lists Ada (a month Task with an Original Estimate), Ben (no Time Writing at all) and Nia (Time tracking started on the
-// first of next month, no Tasks). Ben is listed with the full month, highlighted as "Planning not updated" and counted in
+// lists Ada (a month Task with an Original Estimate of 120 h, above 50 % of her available hours, CAP-85), Ben (no Time Writing at all) and Nia (Time tracking started on the
+// first of next month, no Tasks). Ben is listed with the full month, highlighted as "Planning not completed" and counted in
 // the tile; the Status filter shows only him; Nia is not listed before her start and is from it. Synthetic data only;
 // every step waits for what it needs.
-test('TC-CAP-37: every team member is listed and a member without planned work is highlighted as Planning not updated', async () => {
-  // The 10th of this month: before its Actuals not updated window (CAP-82), whatever the real day.
+test('TC-CAP-37: every team member is listed and a member without planned work is highlighted as Planning not completed', async () => {
+  // The 10th of this month: before its Actuals not completed window (CAP-82), whatever the real day.
   const real = new Date(), now = new Date(Date.UTC(real.getUTCFullYear(), real.getUTCMonth(), 10, 12))
   const monthKey = (offset) => { const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)); return date.toISOString().slice(0, 7) }
   const label = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const person = (name) => ({ displayName: name, uniqueName: `${name.split(' ')[0].toLowerCase()}@example.com` })
   const raw = (id, type, title, parent, fields = {}) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Quality', 'System.IterationPath': 'Quality\\PI 1', ...(parent ? { 'System.Parent': parent } : {}), ...fields } })
   const world = [raw(100, 'Epic', 'Quality stream'), raw(200, 'Feature', 'Core platform', 100), raw(201, 'User Story', 'Core platform - Time Writing', 200),
-    raw(202, 'Task', `${label} | Core platform`, 201, { 'System.AssignedTo': person(ada), 'Microsoft.VSTS.Scheduling.OriginalEstimate': 40 })]
+    raw(202, 'Task', `${label} | Core platform`, 201, { 'System.AssignedTo': person(ada), 'Microsoft.VSTS.Scheduling.OriginalEstimate': 120 })]
   const members = [ada, 'Ben Example', 'Nia Example'].map((name) => ({ identity: person(name) }))
   const route = (route) => {
     const request = route.request(), path = decodeURIComponent(new URL(request.url()).pathname)
@@ -349,9 +350,9 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
   const rowOf = (name) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
   const ben = rowOf('Ben Example'), adaRow = rowOf(ada), nia = rowOf('Nia Example')
   // Ben comes with the team list (read after the start fetch): the full month, no planned work — highlighted.
-  await ben.getByRole('cell', { name: 'Planning not updated', exact: true }).waitFor()
-  await adaRow.getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
-  assert.equal(await ben.locator('.pill.pill-warning').innerText(), 'Planning not updated')
+  await ben.getByRole('cell', { name: 'Planning not completed', exact: true }).waitFor()
+  await adaRow.locator('.pill').first().filter({ hasText: /^Capacity$/ }).waitFor()
+  assert.equal(await ben.locator('.pill.pill-warning').innerText(), 'Planning not completed')
   const highlight = await ben.evaluate((row) => {
     const swatch = document.createElement('span'); document.body.appendChild(swatch)
     swatch.style.backgroundColor = 'var(--hl-amber-bg)'; const amber = getComputedStyle(swatch).backgroundColor; swatch.remove()
@@ -363,14 +364,14 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
   await notUpdated(page, 'Planning', 1)
   assert.equal(await nia.count(), 0, 'not listed before her Time tracking started')
   // The Status filter (CAP-84: its Plan options) shows the people whose planning is not updated first and only.
-  await toggleFilter(page, 'Status', 'Plan: Planning not updated')
+  await toggleFilter(page, 'Status', 'Plan: Planning not completed')
   await adaRow.waitFor({ state: 'detached' })
   assert.equal(await ben.count(), 1)
   await page.getByRole('group', { name: 'Team capacity filters' }).getByRole('button', { name: 'Reset filters' }).click()
   await adaRow.waitFor()
   // Next month: Nia is listed from her start; nobody has planned work yet, so all three are flagged.
   await chooseMonth(page, monthKey(1))
-  await nia.getByRole('cell', { name: 'Planning not updated', exact: true }).waitFor()
+  await nia.getByRole('cell', { name: 'Planning not completed', exact: true }).waitFor()
   await notUpdated(page, 'Planning', 3)
   assert.deepEqual(errors, [])
   await context.close()
@@ -548,35 +549,35 @@ test('TC-CAP-51: Team workload groups by Region with subtotals that add up to th
   await context.close()
 })
 
-// CAP-82, CAP-83, UI-36 (TC-CAP-53): Actuals not updated — Sam (12 of 30 h planned, 40 %) is below the default 50 %
+// CAP-82, CAP-83, UI-36 (TC-CAP-53): Actuals not completed — Sam (12 of 30 h planned, 40 %) is below the default 50 %
 // in April's window (from 24 April until the actuals closure on 4 May): his Actual status pill (CAP-84), his actual-hours block in
-// amber, the Actuals half of the Not updated tile counts him; before the window nothing of it shows ("—" with the
+// amber, the Actuals half of the Not completed tile counts him; before the window nothing of it shows ("—" with the
 // window). The threshold is changed from the ⚙ of the Actual work tile: at 60 % the team (27 of 50 h, 54 %) is behind
 // too and the tile turns amber; at 30 % nobody is. The pair tile is as wide and as tall as its row neighbours.
 // Synthetic data; the days are fixed with the page clock; every step waits on what it needs.
-test('TC-CAP-53: Actuals not updated in its window — the pill, the amber actual-hours block and tile, the split tile, and the threshold from the Actual work tile', async () => {
+test('TC-CAP-53: Actuals not completed in its window — the pill, the amber actual-hours block and tile, the split tile, and the threshold from the Actual work tile', async () => {
   const { page, context, errors } = await openPage(app, { width: 1280, roles: true, ...initial })
   const table = page.locator('.team-capacity-striped').first()
   const rowOf = (name) => table.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
   const actualTile = tile(page, 'Actual work (h)')
   const blockOf = (name) => rowOf(name).locator('td.band-tint').evaluateAll((cells) => cells.map((cell) => cell.className.replace(/align-right ?/, '').trim()))
-  // Before the window (20 April): no Actuals not updated anywhere; the Actuals half says when it is checked.
+  // Before the window (20 April): no Actuals not completed anywhere; the Actuals half says when it is checked.
   await page.clock.setFixedTime(new Date(Date.UTC(year, 3, 20, 12)))
   await navigate(page, 'Team Capacity')
   await chooseMonth(page, `${year}-04`)
   await rowOf(sam).getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
-  await page.getByRole('group', { name: new RegExp(`^Not updated \\(people\\): Actuals, — \\(Actuals not updated is checked from April 24, ${year} until May 4, ${year}\\)$`) }).waitFor()
-  assert.equal(await table.getByText('Actuals not updated', { exact: true }).count(), 0)
+  await page.getByRole('group', { name: new RegExp(`^Not completed \\(people\\): Actuals, — \\(Actuals not completed is checked from April 24, ${year} until May 4, ${year}\\)$`) }).waitFor()
+  assert.equal(await table.getByText('Actuals not completed', { exact: true }).count(), 0)
   // In the window (28 April): Sam is flagged — pill, amber block of his three actual-hours cells and his Actual status; Ada (75 %) is not.
   await page.clock.setFixedTime(new Date(Date.UTC(year, 3, 28, 12)))
   await chooseMonth(page, `${year}-05`)
   await chooseMonth(page, `${year}-04`)
-  await rowOf(sam).getByRole('cell', { name: 'Actuals not updated', exact: true }).waitFor()
+  await rowOf(sam).getByRole('cell', { name: 'Actuals not completed', exact: true }).waitFor()
   assert.equal(await rowOf(sam).locator('.pill').last().getAttribute('class'), 'pill pill-warning', 'the Actual status pill')
   assert.deepEqual(await blockOf(sam), ['band-tint band-tint-warning', 'band-tint band-tint-warning', 'band-tint band-tint-warning', 'band-tint band-tint-warning'], 'Actual work, Actual utilization, Actual free and Actual status (CAP-84) in amber')
   assert.deepEqual(await blockOf(ada), [], 'spare and updated: no tint')
   await notUpdated(page, 'Actuals', 1)
-  await notUpdated(page, 'Planning', 0)
+  await notUpdated(page, 'Planning', 2) // CAP-85: Ada and Sam plan below 50 % of their available hours
   assert.equal(await actualTile.getAttribute('data-band'), 'spare', 'the team at 54 % of its plan: not behind; its actual utilization is spare')
   // Colours: the tint is the amber token, the utilization on it keeps the readable band text colour.
   const colours = await rowOf(sam).evaluate((row) => {
@@ -590,7 +591,7 @@ test('TC-CAP-53: Actuals not updated in its window — the pill, the amber actua
   const setThreshold = async (value) => {
     await actualTile.getByRole('button', { name: 'Change Utilization bands', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Utilization bands', exact: true })
-    await dialog.getByLabel('Actuals not updated below (% of plan)').fill(String(value))
+    await dialog.getByLabel('Actuals not completed below (% of plan)').fill(String(value))
     await dialog.getByRole('button', { name: 'Save Utilization bands', exact: true }).click()
     await dialog.getByText('Utilization bands saved here.', { exact: false }).waitFor()
     await page.keyboard.press('Escape')
@@ -598,7 +599,7 @@ test('TC-CAP-53: Actuals not updated in its window — the pill, the amber actua
   }
   await setThreshold(60)
   await page.waitForFunction(() => document.querySelector('.metric-grid article[data-band="warning"]')?.textContent.includes('Actual work (h)'))
-  assert.match(await text(actualTile.locator('small')), /^Actuals not updated · /)
+  assert.match(await text(actualTile.locator('small')), /^Actuals not completed · /)
   const tint = await actualTile.evaluate((tile) => { const swatch = document.createElement('span'); document.body.append(swatch); swatch.style.backgroundColor = 'var(--hl-amber-bg)'; const amber = getComputedStyle(swatch).backgroundColor; swatch.remove(); return { amber, own: getComputedStyle(tile).backgroundColor } })
   assert.equal(tint.own, tint.amber, 'the Actual work tile in the amber tint')
   // 30 %: nobody is behind any more.
@@ -679,7 +680,7 @@ test('TC-UI-34: a filter list opened over a short or empty table is shown whole,
   await chooseMonth(page, `${year}-04`)
   await page.locator('.team-capacity-striped').first().waitFor()
   await toggleFilter(page, 'Status', 'Actual: Overloaded')
-  await toggleFilter(page, 'Status', 'Plan: Planning not updated')
+  await toggleFilter(page, 'Status', 'Plan: Planning not completed')
   await page.getByText('No people match the selected filters.').first().waitFor()
   await page.getByRole('button', { name: /^Status: / }).click()
   const list = page.getByRole('listbox', { name: 'Status', exact: true })
