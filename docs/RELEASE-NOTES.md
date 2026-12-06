@@ -2,6 +2,20 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.6.0 — 2026-12-06
+
+**Added**
+- **Quick start and guided tour** — the second Documentation tab offers a short guide and clip. The fifteen-step tour highlights the buttons and fields new users need, starts once before Get started, and can be replayed from the profile menu (DOC-16, TOUR-01–TOUR-10).
+- **Schedule report publishing** — publish interactive HTML daily or weekly when the report page is open. Team overview can include all selected tabs in one file (PUB-16–PUB-20).
+- **Hours per User Story for an Epic** — turn on tracking for the Epic’s open Features, including future ones, while allowing individual Features to opt out (BKL-62).
+
+**Changed**
+- **Git storage and the User guide** — storage configuration is in My settings → Servers and PATs. The User guide, screenshots and clips reflect the updated app (SET-55, DOC-12–DOC-14).
+
+**Fixed**
+- **Work item edit layouts** — the Assigned to picker fits beside State in the edit form (UI-39, KB-249).
+- **Dependencies and test coverage** — updated compatible dependencies and made the Time Writing contrast check independent of the monthly plan lock (ACT-33).
+
 ## v10.5.0 — 2026-12-06
 
 **Added**
