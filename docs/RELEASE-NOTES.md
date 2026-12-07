@@ -2,6 +2,16 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.8.0 — 2026-12-07
+
+**Changed**
+- **Time Writing drafts and saves** — edited or newly selected rows are marked Unsaved. A save locks only the rows it is writing, so other rows stay editable and their changes are kept for the next save. Save and conflicting actions are disabled while the current save runs (ACT-39–ACT-42, ACT-44).
+- **Leaving Time Writing** — navigation, changes to Month or Person, View as, and the guided tour ask before discarding edits. The web app also uses the browser warning for closing or reloading the tab. A save already in progress continues in the background (ACT-45–ACT-47, ACT-49–ACT-51, LIM-420).
+
+**Fixed**
+- **Failed saves and context changes** — failed rows keep their draft values for retry. Changing the month or person starts with an empty draft, so selected rows and hours cannot carry over (ACT-43, ACT-48, KB-250, KB-251).
+- **Build and test dependencies** — updated compatible packages and configured browser tests to run multiple preview servers on the updated Vite version.
+
 ## v10.7.0 — 2026-12-06
 
 **Added**
