@@ -2,6 +2,16 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.9.0 — 2026-12-07
+
+**Added**
+- **DP milestone Sprints preview** — the app can move milestone User Stories to the appropriate Sprint and close eligible PRD, SFV and DT stories. IQOQ stays open for verification. Automatic updates are off by default, require the appropriate permissions, and skip ambiguous matches (DMS-01–DMS-19, EPS-10).
+- **Connection speed** — measurements now include Git copies, Git storage at startup and page rendering. My settings lists every configured connection and shows when a measurement is unavailable. The measurements stay on the current device (SPD-29–SPD-36).
+- **Desktop leave confirmation** — closing, reloading or updating the desktop app asks for confirmation while Time Writing has unsaved hours or a save or background job is running (ACT-49, ACT-52).
+
+**Fixed**
+- **Time Writing fetch performance** — the DP milestone plan is calculated only when automatic updates are enabled or a page needs it. Close-date history lookups are cached by work-item version so a later fetch can reuse the result (DMS-20, KB-253, FET-24, KB-252).
+
 ## v10.8.0 — 2026-12-07
 
 **Changed**
