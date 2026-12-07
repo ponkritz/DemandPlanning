@@ -121,7 +121,10 @@ export class HierarchyCreationError extends Error {
   constructor(message: string, createdItems: AzureWorkItem[]) { super(message); this.name = 'HierarchyCreationError'; this.createdItems = createdItems }
 }
 
+// DMS-09, DMS-11: the direct children of one work item as they are now (a query on [System.Parent], then a batch read).
+export const readChildItems = (config: AzureConfig, pat: string, parentId: number, transport: AzureTransport = requestAzure) => directChildren(config, pat, parentId, transport)
 async function directChildren(config: AzureConfig, pat: string, parentId: number, transport: AzureTransport) {
+  if (!Number.isSafeInteger(parentId) || parentId < 1) throw new Error('Invalid work item.')
   const page = await transport({ ...config, pat, operation: 'query', query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = ${literal(config.project)} AND [System.Parent] = ${parentId} ORDER BY [System.Id] ASC` }) as { workItems?: { id: number }[] }
   if (!Array.isArray(page.workItems)) throw new Error('Could not check existing children. No child creation was attempted.')
   if (page.workItems.length >= 1000) throw new Error('This parent has too many children to verify safely. Review it in Azure DevOps.')

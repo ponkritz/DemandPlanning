@@ -28,12 +28,12 @@ import { HomePage } from './pages/HomePage'
 import { resourceMappingPage } from './qePage'
 import { loadStartView, saveStartView, startPageOf, visibleTiles, type HomeLink, type HomeTile, type StartView } from './homeTiles'
 import { lookLabel, mySettingsLabel, readSettingsTab, sectionAllowed, settingsPages, resolveSettings, saveSettingsSection, saveSettingsTab, settingsLabel, settingsPagesFor, shownSettingsTab, type SettingsTab } from './settingsTabs'
-import { normalizeReleaseSourceSettings, streamPatterns } from './releaseSource'
+import { normalizeReleaseSourceSettings, streamEpics, streamPatterns } from './releaseSource'
 import { viewSource } from './viewSources'
 import { cleanDays, ownersReason as toolOwnersReason } from './toolValidations'
 import { setToolMasterList } from './toolQueries'
 import { ToolValidationsContext, useToolValidations, type SourceData, type ToolValidationsEnv } from './useToolValidations'
-import { allStreams, dataSets, defaultMatchThreshold, defaultStreams, profileForDataSet, profileForStream, releaseMenuEntries, setToolDocumentsQuery, windchillStreamExports } from './streams'
+import { allStreams, dataSets, defaultMatchThreshold, defaultStreams, profileForDataSet, profileForStream, releaseMenuEntries, setToolDocumentsQuery, streamNamedBy, windchillStreamExports } from './streams'
 import { CustomStreamsContext, useCustomStreams, useStreamsVersion } from './useCustomStreams'
 import { connectionPresets } from './connectionPresets'
 import { gitSyncedIds, markViewsSynced, removeDuplicateConnections } from './viewDefinitions'
@@ -107,13 +107,17 @@ import { confirmReplace, defaultGitRepository, isRepositoryUnreadable, movedRepo
 import { guideKey, requiredOpen, setupSteps } from './setupGuide'
 import { markTourSeen, readTourFlag, tourStartsByItself, tourSteps } from './guidedTour'
 import { GuidedTour } from './components/GuidedTour'
+import { PageDrawMark } from './components/PageDrawMark'
+import { pageDraws } from './pageSpeed'
 import { capacityContext, setAccessRoles, setAzureEmails } from './capacity'
 import { hasServerPat, loadServerPat, serverKey } from './azureCredentials'
 import { ListCatalogContext, useSharedLists } from './useSharedLists'
 import { StoryHoursContext, useStoryHours } from './useStoryHours'
 import { listCatalog, listsBlock, listUsage, ownsAPage, removeListBlock, serverPatKey } from './sharedLists'
-import { collectionUrl, guardEpicOwners } from './azureClient'
+import { collectionUrl, guardEpicOwners, isCloudBase } from './azureClient'
 import { useMonthTaskStates } from './useMonthTaskStates'
+import { DpMilestoneContext, useDpMilestoneSprints } from './useDpMilestoneSprints'
+import { dpMilestoneSprintsOf } from './dpMilestoneSprintSettings'
 import { valuesOf } from './onDemand'
 import type { SharedListsEnv } from './components/SharedListsPanel'
 
@@ -168,7 +172,8 @@ export default function App() {
       if (!result) return null
       // Git's data was fetched with another query than this connection has (an older shared setup): not loaded.
       if (result.otherQuery) throw new Error(`the data in Git (fetched ${formatDateTime(result.fetchedAt)}) was fetched with another query than this connection has now, so it was not loaded. Fetch with the desktop app, and save the connection setup to Git so everyone fetches with the new query`)
-      return result.applied ? `loaded the data saved to Git (fetched ${formatDateTime(result.fetchedAt)})` : `the data here is already the latest in Git (fetched ${formatDateTime(result.fetchedAt)})`
+      // SPD-30: the work items in the file go with the result, for the measurement of this load.
+      return { text: result.applied ? `loaded the data saved to Git (fetched ${formatDateTime(result.fetchedAt)})` : `the data here is already the latest in Git (fetched ${formatDateTime(result.fetchedAt)})`, items: result.items }
     },
   }
   const windchill = useWindchill(store, git)
@@ -184,10 +189,12 @@ export default function App() {
     pulled.current = true
     const web = !window.azureDevOps
     // The start-up fetch waits only for the connection setup (KB-38): the on-prem views' data is read from Git after it.
-    void git.syncViews(azure.creatorEmail).catch(() => null)
+    const setup = git.syncViews(azure.creatorEmail).catch(() => null)
       .finally(() => { azure.reloadConnectionProfiles(); setSetupSynced(true) })
       .then(() => web ? git.pullSnapshots() : undefined).catch(() => { /* shown when loading from Settings */ })
-    void git.pullWindchill().then(() => windchill.reload()).catch(() => { /* shown when loading from Git on the import page */ })
+    const exports = git.pullWindchill().then(() => windchill.reload()).catch(() => { /* shown when loading from Git on the import page */ })
+    // SPD-33: the read of Git storage at start ends when both chains have ended — loaded or failed.
+    void Promise.allSettled([setup, exports]).then(() => git.startReadEnded())
   }, [store.ready, git, azure, windchill])
   // Duplicate connections (same server, project, role and query — e.g. one from the shared setup and one set up again)
   // are removed once the setup is in place: the copy with the shared ID stays, the other goes with its data here and,
@@ -430,6 +437,30 @@ export default function App() {
   // are brought to their State — Active with hours, Closed once the month's Actuals are locked or the Feature is
   // finished — as a background job in Jobs done. Never in View as, with the sample, without the right or on-premises.
   useMonthTaskStates({ config: azure.config, pat: azure.pat, items: azure.items, email: azure.creatorEmail, locks: dashboardHoursSettings, fetched: azure.lastRefreshed, busy: azure.busy, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs), canWrite: !access.readOnly && access.can('work.state'), locksLoaded: !git.connected || ['synced', 'saving', 'empty'].includes(git.status), onChanged: (changed) => azure.applyWorkItems(changed, 'Month Task states', `Month Task states checked: ${changed.map((item) => `#${item.id} ${item.state}`).join(', ')}.`.slice(0, 300)) })
+  // DMS-10…DMS-19: DP milestone Sprints — the milestone User Stories of the DP releases (PRD, SFV, DT, IQOQ) are moved
+  // to the Sprint of the milestone's done date and PRD, SFV, DT closed, as a background job. The DP rows are plain data
+  // already loaded (their server is only read); the job gets the Time Writing connection's config and PAT only.
+  const dpStream = useMemo(() => streamNamedBy(['DP']), [])
+  const dpProfile = dpStream && !dpStream.custom ? profileForStream(dpStream, azure.connectionProfiles) : undefined
+  const dpData = dpProfile ? viewSource(store.state, dpProfile.id, dpProfile.role, dpProfile.query, releaseSources) : undefined
+  const sharedReleaseSettings = useMemo(() => normalizeReleaseSourceSettings(store.state.releaseSourceSettings), [store.state.releaseSourceSettings])
+  const dpEpics = useMemo(() => streamEpics(store.state.releaseSourceSettings, dpStream?.name ?? 'DP'), [store.state.releaseSourceSettings, dpStream])
+  const timeWritingOnCloud = useMemo(() => { try { return Boolean(azure.config) && isCloudBase(collectionUrl(azure.config!)) } catch { return false } }, [azure.config])
+  const dpMilestoneView = useDpMilestoneSprints({
+    config: azure.config, pat: azure.pat, rows: dpData?.items, dpFetchedAt: dpData?.fetchedAt ?? '', board: azure.items, epicIds: dpEpics, threshold: sharedReleaseSettings.matchThreshold ?? defaultMatchThreshold,
+    settings: dpMilestoneSprintsOf(sharedReleaseSettings.dpMilestoneSprints), timeWritingFetched: azure.lastRefreshed, busy: azure.busy, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs), readOnly: access.readOnly,
+    canState: access.can('work.state'), canMove: access.can('work.move'), canRun: access.can('work.milestoneSprints'), cloud: timeWritingOnCloud,
+    // Fail closed: the switch counts only once the shared settings were read from Git (DMS-13); without Git storage it stays Off.
+    // Nor while this browser's planning data differs from Git (a restored backup, a switch not yet committed).
+    settingsLoaded: git.connected && ['synced', 'saving'].includes(git.status) && !git.dirty,
+    // DMS-17: one audit entry per User Story as soon as it is changed (or may have been, unconfirmed).
+    onStep: (audit) => store.addAudit({ actor: 'u-owner', action: 'DP milestone Sprints', entity: 'AzureDevOps work item', entityId: `#${audit.item.id}`, detail: audit.detail }),
+    onDone: ({ changed, allConfirmed }) => {
+      // DMS-19: the stories written are merged when every write was confirmed, else the connection is fetched once.
+      if (changed.length) azure.applyWorkItems(changed, 'DP milestone Sprints', `DP milestone Sprints: ${changed.length} User Stor${changed.length === 1 ? 'y' : 'ies'} changed (${changed.map((item) => `#${item.id}`).join(', ')}).`.slice(0, 300))
+      if (!allConfirmed) void azure.fetchTimeWriting()
+    },
+  })
   // NAV-42, NAV-46: the start page — Home (the tiles) in the tile view, My dashboard in the classic view.
   const [startView, setStartView] = useState<StartView>(() => loadStartView())
   // NAV-50: the page margins and border of My settings → Look & feel, applied once at start (and at once when changed there).
@@ -695,6 +726,21 @@ export default function App() {
   // when they are opened); the menu layout and the views are loaded quietly. A page key: the page's id, 'admin:<tab>',
   // or 'ondemand:<page id>' for an added page.
   const pageKey = page === 'ondemand' && onDemandPage ? `ondemand:${onDemandPage.id}` : page === 'admin' ? `admin:${settingsTab}` : page
+  // SPD-34: the key a page's draw time is kept under — the page's ID, with the view's ID for a view and the export's ID
+  // for a Windchill export (the On-Demand page's ID and the Settings tab are in pageKey already). The render in which
+  // it changes starts the draw; PageDrawMark, inside the pages' Suspense, ends it. Not while the guided tour runs
+  // (TOUR-09). IDs only, never the name as shown — but an On-Demand page's ID is made from its name (SPD-35).
+  const drawKey = page === 'board' ? `board:${view.id}` : page === 'windchill' && windchillView ? `windchill:${windchillView.id}` : pageKey
+  if (store.ready) pageDraws().begin(drawKey, Boolean(tour))
+  // SPD-36: the name a measured page has now, or null when it does not exist any more (its row is not shown).
+  const pageNameOf = (key: string): string | null => {
+    const at = key.indexOf(':'), id = at < 0 ? key : key.slice(0, at), part = at < 0 ? '' : key.slice(at + 1)
+    if (id === 'board') return (part ? [...views, timeWriting].find((entry) => entry.id === part)?.name : undefined) ?? null
+    if (id === 'windchill' && part) return windchillViews.find((entry) => entry.id === part)?.name ?? null
+    if (id === 'ondemand' && part) return onDemand.pages.find((entry) => entry.id === part)?.name ?? null
+    if (id === 'admin') return part === 'my' || part === 'look' || settingsPages.some((entry) => entry.key === part) ? settingsLabel(part as SettingsTab) : null
+    return part ? null : pages.find((entry) => entry.id === id)?.label ?? null
+  }
   const pageName = page === 'board' ? view.name : page === 'windchill' && windchillView ? windchillView.name : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label
   // SET-32…SET-35: the page's ⚙ settings — the sections of this page the person may change (in View as: the viewed
   // rights, as the menu); a Release Details page is a stream's read-only view or its Windchill export.
@@ -818,7 +864,7 @@ export default function App() {
   // UI-12: every table follows the shared design default.
   // DPF-02, EPS-09: the On-Demand Table pages a bulk Epic's QE page can be, and a page with its built-in lists.
   const qePages = { pages: onDemand.pages.filter((entry) => !isDashboard(menu.layout, entry.id)).map(({ id, name, columns }) => ({ id, name, columns })), page: onDemand.stored }
-  return <QePagesContext.Provider value={qePages}><StoryHoursContext.Provider value={storyHours}><ListCatalogContext.Provider value={listCatalogEntries}><PageNamesContext.Provider value={menuNames}><OwnerPeopleContext.Provider value={ownerPeople}><TableDefaultsContext.Provider value={tableDesign}><CustomStreamsContext.Provider value={customStreams}><ReleaseSettingsContext.Provider value={store.state.releaseSourceSettings}><ReviewEnvContext.Provider value={reviewEnv}><CanContext.Provider value={access.can}><ReadOnlyContext.Provider value={access.readOnly}><EpicSetupContext.Provider value={epicSetup.file}><OnPremContext.Provider value={onPremSources}><ToolValidationsContext.Provider value={toolEnv}><HeaderSlot.Provider value={headerSlot}><ChartSizeEnvContext.Provider value={chartSizeEnv}><div className={`app-shell${navOpen ? ' nav-open' : ''}${menuMini ? ' nav-mini' : ''}`}>
+  return <QePagesContext.Provider value={qePages}><StoryHoursContext.Provider value={storyHours}><ListCatalogContext.Provider value={listCatalogEntries}><PageNamesContext.Provider value={menuNames}><OwnerPeopleContext.Provider value={ownerPeople}><TableDefaultsContext.Provider value={tableDesign}><CustomStreamsContext.Provider value={customStreams}><ReleaseSettingsContext.Provider value={store.state.releaseSourceSettings}><DpMilestoneContext.Provider value={dpMilestoneView}><ReviewEnvContext.Provider value={reviewEnv}><CanContext.Provider value={access.can}><ReadOnlyContext.Provider value={access.readOnly}><EpicSetupContext.Provider value={epicSetup.file}><OnPremContext.Provider value={onPremSources}><ToolValidationsContext.Provider value={toolEnv}><HeaderSlot.Provider value={headerSlot}><ChartSizeEnvContext.Provider value={chartSizeEnv}><div className={`app-shell${navOpen ? ' nav-open' : ''}${menuMini ? ' nav-mini' : ''}`}>
     {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
     <aside className="sidebar" id="primary-navigation">
       <div className="brand" title="I&amp;D Quality Demand Planning"><div className="brand-mark"><BrandMark /></div><div><strong>I&amp;D Quality</strong><span>Demand Planning</span></div><button type="button" className="nav-mini-toggle" aria-pressed={menuMini} aria-label={menuMini ? 'Expand the menu' : 'Collapse the menu'} title={menuMini ? 'Show the menu with names' : 'Fold the menu to icons'} onClick={toggleMenuMini}>{menuMini ? '»' : '«'}</button></div>
@@ -910,8 +956,9 @@ export default function App() {
       {page === 'board' && <BoardPage otherView={otherView} views={personalViews} canSetDefault={access.can('layout.defaults') && git.connected && !git.readOnly && !git.isSample} azure={azure} store={store} current={view} month={month} git={git} onOpenConnection={openConnection} onOpenSettings={openSettings} assign={assign} featureSetup={featureSetup.setups} />}
       {page === 'snapshots' && <SnapshotsPage {...pageProps} git={git} who={my.me.email || my.me.name || 'unknown'} />}
       {/* SET-26: Pages & reports → Menu groups & pages (PGB-12) and (SET-42) the tabs of PI Review setup (PIR-29) are sections of the Admin pages. */}
-      {page === 'admin' && <AdminPage listsOwner={ownsAPage(menu.layout, viewedEmail)} pagesMenu={<PagesMenuPage duplicates={duplicateNames} git={git} store={onDemand} menu={menu} viewer={viewer} onOpen={openOnDemand} onAddPage={(group) => setAddPageFor(group ?? '')} />} piReview={(part) => <PiReviewSetupSection part={part} store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} onOpenGroups={() => openSettings('pireview', 'groups')} template={git} />} piGroups={<PiGroupsSection store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} />} look={{ startView, onStartView: switchView, onCustomizeMenu: () => setMenuEditor(true) }} key={`${settingsTab}:${settingsVisit}`} tab={settingsTab} onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} setupSteps={steps} onSearch={() => setSearchOpen(true)} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')} />}
+      {page === 'admin' && <AdminPage pageNameOf={pageNameOf} listsOwner={ownsAPage(menu.layout, viewedEmail)} pagesMenu={<PagesMenuPage duplicates={duplicateNames} git={git} store={onDemand} menu={menu} viewer={viewer} onOpen={openOnDemand} onAddPage={(group) => setAddPageFor(group ?? '')} />} piReview={(part) => <PiReviewSetupSection part={part} store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} onOpenGroups={() => openSettings('pireview', 'groups')} template={git} />} piGroups={<PiGroupsSection store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} />} look={{ startView, onStartView: switchView, onCustomizeMenu: () => setMenuEditor(true) }} key={`${settingsTab}:${settingsVisit}`} tab={settingsTab} onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} setupSteps={steps} onSearch={() => setSearchOpen(true)} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')} />}
       {page === 'docs' && <DocsPage key={docsVisit} git={git} onConfigure={() => openSettings('my', 'servers')} />}
+      <PageDrawMark key={drawKey} pageKey={drawKey} />
       </Fragment></Suspense>
       </PublishNoticeContext.Provider></PublishButtonContext.Provider></SettingsGearContext.Provider>
       {/* SET-46, SET-52: a ⚙ pop-up — the list of the page's settings (page ⚙) or one setting (item ⚙); its editor is the
@@ -939,5 +986,5 @@ export default function App() {
       </Modal>}
       <footer className="app-footer" aria-label="Version" ref={footerRef}><ZoomControl /><DesktopDownload />{buildStatus}</footer>
     </main>
-  </div></ChartSizeEnvContext.Provider></HeaderSlot.Provider></ToolValidationsContext.Provider></OnPremContext.Provider></EpicSetupContext.Provider></ReadOnlyContext.Provider></CanContext.Provider></ReviewEnvContext.Provider></ReleaseSettingsContext.Provider></CustomStreamsContext.Provider></TableDefaultsContext.Provider></OwnerPeopleContext.Provider></PageNamesContext.Provider></ListCatalogContext.Provider></StoryHoursContext.Provider></QePagesContext.Provider>
+  </div></ChartSizeEnvContext.Provider></HeaderSlot.Provider></ToolValidationsContext.Provider></OnPremContext.Provider></EpicSetupContext.Provider></ReadOnlyContext.Provider></CanContext.Provider></ReviewEnvContext.Provider></DpMilestoneContext.Provider></ReleaseSettingsContext.Provider></CustomStreamsContext.Provider></TableDefaultsContext.Provider></OwnerPeopleContext.Provider></PageNamesContext.Provider></ListCatalogContext.Provider></StoryHoursContext.Provider></QePagesContext.Provider>
 }

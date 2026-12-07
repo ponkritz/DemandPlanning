@@ -42,6 +42,10 @@ export const actions = [
   { key: 'work.hours', group: 'Work items in Azure DevOps', label: 'Enter planned and actual hours (Time Writing)', legacy: 'azure.write' },
   { key: 'work.comment', group: 'Work items in Azure DevOps', label: 'Add a comment', legacy: 'azure.write' },
   { key: 'work.bulk', group: 'Work items in Azure DevOps', label: 'Bulk create Features (DP, IOCC, Content)', legacy: 'azure.write' },
+  // DMS-13 (permissions 13): let this person's app move and close the milestone User Stories of DP releases by itself
+  // (with Change the state and Move to another Sprint or PI). A file older than permissions 13 gives it as the starting
+  // matrix does (Tool Owner, Admin) to the roles it lists.
+  { key: 'work.milestoneSprints', group: 'Work items in Azure DevOps', label: 'DP milestone Sprints: move and close the milestone User Stories of DP releases automatically', legacy: 'work.milestoneSprints', since: 13 },
   // CON-113 (permissions 7, PIR-13): post the PI Review of any Feature as a new comment (the leads). A Feature's own
   // assignee posts its review with "Add a comment". A file older than permissions 7 gives it as the starting matrix does
   // (Tool Owner, Admin, People Manager) to the roles it lists.
@@ -207,7 +211,7 @@ export function parseAccess(text: string): AccessPolicy {
 
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
-  return `${JSON.stringify({ schema: 1, permissions: 12, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
+  return `${JSON.stringify({ schema: 1, permissions: 13, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
 }
 
 // A person's rights: the union of their roles, or the default role when their email is not listed (or not known yet).

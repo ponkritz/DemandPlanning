@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { releaseQueryWhere, pagedReleaseQuery, fetchReleaseSource, releaseRegister, normalizeReleaseSourceSettings } from '../src/releaseSource.ts'
+import { releaseQueryWhere, pagedReleaseQuery, fetchReleaseSource, releaseRegister, normalizeReleaseSourceSettings, similarity } from '../src/releaseSource.ts'
 import { releaseFromPath, releaseOf } from '../src/releasePath.ts'
 
 const config = { organization: 'org', project: 'DHFI', team: '' }
@@ -249,4 +249,13 @@ test('QV-64: Content and Tool Validations count the releases of the month as the
   ]
   assert.equal(monthReleaseCount(tools, '2026-10', 'tool'), 1, 'one tool with two documents in the month')
   assert.equal(monthReleaseCount(tools, '2026-10', 'tool'), releaseRegister(tools.filter((item) => viewMonthOf(item) === '2026-10'), [], { rule: 'tool' }).length, 'the same list as the Releases table and Pulse Check')
+})
+
+test('PERF: similarity with counted bigrams gives the same scores', () => {
+  // The Dice coefficient worked out pair by pair, as before (KB-253).
+  const pairs = (text) => { const clean = text.toLowerCase().replace(/[^a-z0-9]+/g, ''); return [...clean].slice(0, -1).map((_, index) => clean.slice(index, index + 2)) }
+  const dice = (a, b) => { const x = pairs(a), y = pairs(b), left = new Map(); for (const pair of y) left.set(pair, (left.get(pair) ?? 0) + 1); let both = 0; for (const pair of x) if (left.get(pair)) { both++; left.set(pair, left.get(pair) - 1) } return 2 * both / (x.length + y.length) }
+  for (const [a, b] of [['Dose Planning', 'Dose Planning Lite'], ['aaaa', 'aa'], ['RS GMS Viewer', 'RSGMS'], ['abab', 'baba'], ['Sample Service', 'Art-X | Sample Service | 3.1']]) assert.equal(similarity(a, b), dice(a, b), `${a} / ${b}`)
+  assert.equal(similarity('', ''), 0)
+  assert.equal(similarity('A', 'a'), 1)
 })

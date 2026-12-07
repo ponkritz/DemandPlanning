@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingStory } from './azureInsights.ts'
 import { fieldOf } from './dpReleases.ts'
-import { matchScore, prepareName, prepareTitle, releaseEntryTitle, releaseFeatureTitle, type PreparedName, type PreparedTitle } from './releaseSource.ts'
+import { matchScore, nameScore, prepareName, versionedScore, prepareTitle, releaseEntryTitle, releaseFeatureTitle, type PreparedName, type PreparedTitle } from './releaseSource.ts'
 
 // DP row (and Windchill release, below) → QMS-0025 board: the Feature and the User Story whose title matches the row's SourceProgram and Title.
 // Not everyone writes the SourceProgram into the board title, so the score is the better of Title alone and
@@ -14,7 +14,8 @@ import { matchScore, prepareName, prepareTitle, releaseEntryTitle, releaseFeatur
 // versions are the Title's and the Release field's. A board title equal to the one Create Feature gives the row
 // (dpFeatureTitle, ignoring spaces, case and punctuation) is a 100% match, so a Feature made from the row is always found.
 export interface BoardHit { item: AzureWorkItem; score: number }
-export interface BoardMatch { feature?: BoardHit; story?: BoardHit; closest?: BoardHit }
+// featureTies (DMS-03): other Features scoring exactly as high as `feature` — present only when there are any.
+export interface BoardMatch { feature?: BoardHit; story?: BoardHit; closest?: BoardHit; featureTies?: BoardHit[] }
 
 export const dpProgramOf = (item: AzureWorkItem) => fieldOf(item, 'SourceProgram')?.trim() ?? ''
 const versions = /\bv?\d+(\.\d+)+\b/gi
@@ -52,7 +53,8 @@ export function boardMatch(query: BoardQuery, candidates: DpBoardCandidates, thr
   const wanted = query.names.map((name) => name.trim()).filter((name) => name && !seen.has(squashed(name)) && seen.add(squashed(name))).flatMap((name) => names(name, program))
   const versionsTried = [...new Set(query.versions.map((version) => version.trim().replace(/^v/i, '')).filter(Boolean))]
   const created = new Set([query.created, ...(query.alsoCreated ?? [])].map(squashed).filter(Boolean))
-  const score = (ready: PreparedTitle) => created.has(ready.flat) ? 100 : Math.max(0, ...wanted.flatMap((name) => (versionsTried.length ? versionsTried : ['']).map((version) => matchScore(ready, name, version))))
+  // The name is scored once and then weighed with each version tried (as matchScore).
+  const score = (ready: PreparedTitle) => created.has(ready.flat) ? 100 : Math.max(0, ...wanted.flatMap((name) => { const named = nameScore(ready, name); return (versionsTried.length ? versionsTried : ['']).map((version) => versionedScore(ready, named, version)) }))
   // Only items sharing a telling word (or the squashed name) with the query are scored.
   const keys = [...new Set(wanted.flatMap((name) => name.words.length ? name.words : name.wanted.length >= 2 ? [name.wanted] : []))]
   if (!keys.length) return {}
@@ -62,7 +64,8 @@ export function boardMatch(query: BoardQuery, candidates: DpBoardCandidates, thr
     .sort((a, b) => b.score - a.score || a.item.id - b.item.id)
   const best = (type: string) => hits.find((hit) => hit.item.workItemType === type && hit.score >= threshold)
   const feature = best('Feature'), story = best('User Story')
-  return { ...(feature ? { feature } : {}), ...(story ? { story } : {}), ...(!feature && !story && hits[0] ? { closest: hits[0] } : {}) }
+  const featureTies = feature ? hits.filter((hit) => hit.item.workItemType === 'Feature' && hit.item.id !== feature.item.id && hit.score === feature.score) : []
+  return { ...(feature ? { feature } : {}), ...(story ? { story } : {}), ...(!feature && !story && hits[0] ? { closest: hits[0] } : {}), ...(featureTies.length ? { featureTies } : {}) }
 }
 
 export const dpBoardMatch = (row: AzureWorkItem, candidates: DpBoardCandidates, threshold = 80): BoardMatch =>

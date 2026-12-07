@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classify, connectionSpeedKey, defaultSpeedThresholds, fetchAfterSave, forgetSpeedOf, heavySignals, keepConnections, medianDurationMs, normaliseSpeedThresholds, parseSpeedStore, readSpeedStore, reasonOf, recordMeasurement, recordOf, removeConnections, saveMeasurement, saveOverride, setOverride, storedSpeedThresholds, subscribeSpeed } from '../src/connectionSpeed.ts'
+import { classify, connectionSpeedKey, defaultSpeedThresholds, fetchAfterSave, forgetSpeedOf, heavySignals, keepConnections, latestOf, medianDurationMs, normaliseSpeedThresholds, parseSpeedStore, readSpeedStore, reasonOf, recordMeasurement, recordOf, removeConnections, saveFailure, saveMeasurement, saveOverride, setFailure, setOverride, sourceOf, validMeasurement, storedSpeedThresholds, subscribeSpeed } from '../src/connectionSpeed.ts'
 import { normalizeCapacitySettings } from '../src/capacity.ts'
 
 const t = defaultSpeedThresholds
@@ -167,4 +167,103 @@ test('SPD-06, SPD-07: the override is kept with the measurements and does not ch
   // SPD-09, SPD-10: the decision after a save — merge only, or fetch again.
   assert.equal(fetchAfterSave({}), false); assert.equal(fetchAfterSave({ failed: 0, others: 0, created: 0 }), false)
   assert.equal(fetchAfterSave({ failed: 1 }), true); assert.equal(fetchAfterSave({ others: 1 }), true); assert.equal(fetchAfterSave({ created: 1 }), true)
+})
+
+// SPD-29, SPD-31, SPD-32 (TC-SPD-02, TC-SPD-09…TC-SPD-11): a measurement per source — a fetch from Azure DevOps or a
+// load of the connection's copy from Git — and the time of a failed fetch.
+const g = (durationMs, items = 10, longestFreezeMs = 0, at = '2026-12-06T09:00:00.000Z') => ({ at, durationMs, items, requests: 2, longestFreezeMs, source: 'git' })
+
+test('SPD-03: a record stored before the sources is still read, its measurements as Azure DevOps (TC-SPD-02)', () => {
+  // As written by the version before SPD-31: no source on a measurement, no git part, no failedAt.
+  const old = JSON.stringify({ c1: { measurements: [m(100), m(200)], class: 'heavy', override: 'never' }, c2: { measurements: [], class: null, override: 'always' } })
+  const parsed = parseSpeedStore(old)
+  assert.deepEqual(parsed, { c1: { measurements: [m(100), m(200)], class: 'heavy', override: 'never' }, c2: { measurements: [], class: null, override: 'always' } })
+  assert.deepEqual(parsed.c1.measurements.map(sourceOf), ['azure', 'azure'])
+  assert.equal(latestOf(parsed.c1).source, 'azure')
+  assert.equal('git' in parsed.c1, false); assert.equal('failedAt' in parsed.c1, false)
+  // The next measurement is added to it, and the record written back still reads the same.
+  const storage = memory(old)
+  assert.equal(saveMeasurement('c1', m(300), t, storage), true)
+  assert.deepEqual(readSpeedStore(storage).c1.measurements.map((entry) => entry.durationMs), [100, 200, 300])
+  assert.equal(readSpeedStore(storage).c1.override, 'never')
+})
+
+test('SPD-29: each measurement names its source — Azure DevOps or Git copy (TC-SPD-09)', () => {
+  assert.equal(sourceOf(m(1)), 'azure'); assert.equal(sourceOf(m(1, 1, 0, { source: 'azure' })), 'azure'); assert.equal(sourceOf(g(1)), 'git')
+  // Stored: a Git copy carries its source, a fetch from Azure DevOps none; any other source is no measurement.
+  assert.deepEqual(validMeasurement(g(5)), g(5))
+  assert.equal('source' in validMeasurement(m(5, 1, 0, { source: 'azure' })), false)
+  for (const source of ['sharepoint', '', null, 1, 'GIT']) assert.equal(validMeasurement({ ...m(5), source }), null, String(source))
+  const store = recordMeasurement(recordMeasurement({}, 'c1', m(100), t), 'c1', g(40), t)
+  assert.deepEqual(store.c1.measurements, [m(100)]); assert.deepEqual(store.c1.git.measurements, [g(40)])
+  // A measurement filed under the other source in the stored text is dropped when read.
+  const parsed = parseSpeedStore(JSON.stringify({ c1: { measurements: [m(100), g(1)], class: 'normal', override: 'auto', git: { measurements: [g(40), m(2)], class: 'normal' } } }))
+  assert.deepEqual(parsed.c1.measurements, [m(100)]); assert.deepEqual(parsed.c1.git.measurements, [g(40)])
+})
+
+test('SPD-31: the last 5 measurements and the class are kept per source, each class set from the measurements of its own source only (TC-SPD-10)', () => {
+  let store = {}
+  // Azure DevOps: seven slow fetches (over 5 s) — Heavy. Git copy: seven fast loads — Normal.
+  for (let n = 1; n <= 7; n += 1) { store = recordMeasurement(store, 'c1', m(6000 + n), t); store = recordMeasurement(store, 'c1', g(100 + n), t) }
+  assert.deepEqual(store.c1.measurements.map((entry) => entry.durationMs), [6003, 6004, 6005, 6006, 6007])
+  assert.deepEqual(store.c1.git.measurements.map((entry) => entry.durationMs), [103, 104, 105, 106, 107])
+  assert.deepEqual([store.c1.class, store.c1.git.class], ['heavy', 'normal'])
+  // Three fast loads from Git do not bring the Azure DevOps class back to Normal; three fast fetches do.
+  for (let n = 0; n < 3; n += 1) store = recordMeasurement(store, 'c1', g(50), t)
+  assert.equal(store.c1.class, 'heavy')
+  for (let n = 0; n < 3; n += 1) store = recordMeasurement(store, 'c1', m(50), t)
+  assert.equal(store.c1.class, 'normal')
+  // A heavy copy in Git does not make the Azure DevOps class Heavy.
+  store = recordMeasurement(store, 'c1', g(100, 5000), t)
+  assert.deepEqual([store.c1.class, store.c1.git.class], ['normal', 'heavy'])
+  // Stored and read back as it is; a connection with a Git copy only has no Azure DevOps class.
+  const storage = memory()
+  assert.equal(saveMeasurement('c2', g(100, 5000), t, storage), true)
+  assert.deepEqual(readSpeedStore(storage).c2, { measurements: [], class: null, override: 'auto', git: { measurements: [g(100, 5000)], class: 'heavy' } })
+  assert.deepEqual(parseSpeedStore(JSON.stringify(store)), store)
+})
+
+test('SPD-31: the table row takes the measurement and the class of the source measured last and names it; the override is one per connection (TC-SPD-10)', () => {
+  assert.equal(latestOf(undefined), null); assert.equal(latestOf({ measurements: [], class: null, override: 'always' }), null)
+  const early = '2026-12-06T08:00:00.000Z', late = '2026-12-06T09:00:00.000Z'
+  let store = recordMeasurement({}, 'c1', m(6000, 10, 0, { at: early }), t)
+  assert.deepEqual([latestOf(store.c1).source, latestOf(store.c1).class, latestOf(store.c1).latest.durationMs], ['azure', 'heavy', 6000])
+  store = recordMeasurement(store, 'c1', g(40, 10, 0, late), t)
+  const row = latestOf(store.c1)
+  assert.deepEqual([row.source, row.class, row.latest.durationMs, row.measurements.length], ['git', 'normal', 40, 1])
+  // A fetch from Azure DevOps after it takes the row back; at the same time, Azure DevOps is named.
+  store = recordMeasurement(store, 'c1', m(70, 10, 0, { at: '2026-12-06T10:00:00.000Z' }), t)
+  assert.deepEqual([latestOf(store.c1).source, latestOf(store.c1).latest.durationMs], ['azure', 70])
+  const same = recordMeasurement(recordMeasurement({}, 'c2', m(1, 1, 0, { at: late }), t), 'c2', g(2, 1, 0, late), t)
+  assert.equal(latestOf(same.c2).source, 'azure')
+  // One override per connection: kept whichever source is measured, and not part of a source.
+  store = setOverride(store, 'c1', 'always')
+  store = recordMeasurement(recordMeasurement(store, 'c1', g(10, 10, 0, '2026-12-06T11:00:00.000Z'), t), 'c1', m(10, 10, 0, { at: '2026-12-06T12:00:00.000Z' }), t)
+  assert.equal(store.c1.override, 'always'); assert.equal('override' in store.c1.git, false)
+})
+
+test('SPD-32: a failed fetch records its time only (failedAt) and no measurement; the next fetch that succeeds deletes it (TC-SPD-11)', () => {
+  const failed = '2026-12-06T09:30:00.000Z'
+  let store = setFailure({}, 'c1', failed)
+  assert.deepEqual(store.c1, { measurements: [], class: null, override: 'auto', failedAt: failed })
+  assert.equal(latestOf(store.c1), null)
+  // After measurements: they, the class and the override stay; only the time is added.
+  const before = setOverride(recordMeasurement({}, 'c2', m(100), t), 'c2', 'never')
+  store = setFailure(before, 'c2', failed)
+  assert.deepEqual(store.c2, { ...before.c2, failedAt: failed })
+  // A load of the copy from Git keeps the time; a fetch from Azure DevOps that succeeded deletes it.
+  store = recordMeasurement(store, 'c2', g(40), t)
+  assert.equal(store.c2.failedAt, failed)
+  store = recordMeasurement(store, 'c2', m(120), t)
+  assert.equal('failedAt' in store.c2, false); assert.equal(store.c2.override, 'never'); assert.equal(store.c2.git.measurements.length, 1)
+  // Anything that is not an ISO time, or a wrong ID, changes nothing; a malformed stored time is dropped when read.
+  for (const bad of ['yesterday', '', 'HTTP 401 Unauthorized', 5, null]) assert.equal(setFailure(before, 'c2', bad), before, String(bad))
+  assert.equal(setFailure(before, 'bad id!', failed), before)
+  assert.equal('failedAt' in parseSpeedStore(JSON.stringify({ c1: { measurements: [m(1)], class: 'normal', override: 'auto', failedAt: 'HTTP 401 for user@example.com' } })).c1, false)
+  // On this computer's storage: the time only — no error text.
+  const storage = memory()
+  assert.equal(saveFailure('c1', failed, storage), true)
+  assert.equal(storage.text(), JSON.stringify({ c1: { measurements: [], class: null, override: 'auto', failedAt: failed } }))
+  assert.equal(saveFailure('c1', undefined, storage), true)
+  assert.match(readSpeedStore(storage).c1.failedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
 })

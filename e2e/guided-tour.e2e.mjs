@@ -303,6 +303,9 @@ test('TC-TOUR-05: the tour sends no request to Azure DevOps or Git and changes n
   await guide.waitFor({ state: 'detached' })
   await loadSample(page)
   await navigate(page, 'Team overview')
+  // SPD-34: the draw of Team overview is stored a moment after it is painted; wait for it, so it is not taken for a
+  // change made by the tour (the tour itself records nothing).
+  await page.waitForFunction(() => { try { return (JSON.parse(localStorage.getItem('demand-planning-page-speed-v1') ?? '{}').pages?.overview ?? []).length > 0 } catch { return false } })
 
   const before = await storage(page)
   const requests = []

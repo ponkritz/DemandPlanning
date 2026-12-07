@@ -121,7 +121,11 @@ export const isGitTimeout = (error: unknown) => Boolean(error && typeof error ==
 export function withTimeLimit(fetchImpl: Fetch, ms: number): Fetch {
   return (input, init = {}) => init.signal ? fetchImpl(input, init) : fetchImpl(input, { ...init, signal: AbortSignal.timeout(ms) })
 }
-export const gitFetch: Fetch = (input, init) => withTimeLimit(fetch, gitRequestMs)(input, init)
+// SPD-30, SPD-33: how many requests this window has sent to Git storage since it was opened — a tally only, kept in
+// memory; a measurement takes the difference between its start and its end.
+let gitRequests = 0
+export const gitRequestCount = () => gitRequests
+export const gitFetch: Fetch = (input, init) => { gitRequests += 1; return withTimeLimit(fetch, gitRequestMs)(input, init) }
 export async function failure(response: Response, config: GitConfig, action: string): Promise<Error> {
   if (response.status === 401) return new Error('GitHub rejected the token. Create a fine-grained token with Contents: Read and write on this repository.')
   if (response.status === 403) return new Error(`GitHub refused to ${action}: the token needs Contents: Read and write on ${config.owner}/${config.repo}, or the rate limit was reached.`)

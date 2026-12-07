@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { connectionSpeedKey, defaultSpeedThresholds, readSpeedStore, saveMeasurement, startMeasurement, watchFreezes } from '../src/connectionSpeed.ts'
+import { connectionSpeedKey, defaultSpeedThresholds, readSpeedStore, saveMeasurement, startGitMeasurement, startMeasurement, watchFreezes } from '../src/connectionSpeed.ts'
+import { gitFetch, gitRequestCount } from '../src/gitStorage.ts'
+import { pageSpeedKey, readPageSpeed, saveGitRead } from '../src/pageSpeed.ts'
 import { countedTransport, requestAzure } from '../src/azureClient.ts'
 import { runWorkItemQuery } from '../src/releaseSource.ts'
 
 // SPD-01, SPD-02 (TC-SPD-01): one fetch measured from its start until its result is saved. The fetch is a real query
 // fetch (runWorkItemQuery) through the real web transport (requestAzure) on a fake fetch(); the clock, the Long Tasks
 // API and the storage are fakes handed in, so nothing waits on real time.
-const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const config = { organization: 'org', project: 'Quality', team: 'T' }
 const wiql = "SELECT [System.Id] FROM WorkItems WHERE [System.State] <> 'Closed'"
 const raw = (id) => ({ id, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': 'Task', 'System.Title': `Item ${id}`, 'System.State': 'Active', 'System.AreaPath': 'Quality\\A', 'System.IterationPath': 'Quality' } })
@@ -188,15 +190,16 @@ test('SPD-01: a failed fetch and the synthetic sample record nothing (TC-SPD-01)
 
   // The synthetic sample: loading it measures nothing — the only measurement of the hook is the one of a real fetch,
   // a measurement is saved only from there, and neither the sample loader nor the sample data touch the speed records.
+  // (The one other measurement is the load of the copy from Git, SPD-29 — TC-SPD-09.)
   assert.equal(hook.split('startMeasurement(').length - 1, 1)
-  assert.equal(hook.split('saveMeasurement(').length - 1, 1)
+  assert.equal(hook.split('saveMeasurement(').length - 1, 2)
   assert.ok(fetchNow.includes('startMeasurement(') && fetchNow.includes('saveMeasurement('))
   const loadSample = hook.slice(hook.indexOf('function loadSampleData('), hook.indexOf('setMessage(`Synthetic sample dataset loaded'))
   assert.ok(loadSample.length > 200)
   assert.doesNotMatch(loadSample, /startMeasurement|saveMeasurement|measured\(|countedTransport|fetchConnection/)
   assert.doesNotMatch(source('src/sampleData.ts'), /connectionSpeed|saveMeasurement|recordMeasurement/)
-  // Load from Git and Save preview are no fetch: they save data without a measurement.
-  for (const [name, from, to] of [['loadFromGit', 'async function loadFromGit(', '// Writes a fetched Time Writing result'], ['storeFetched … savePreview', 'function storeFetched(', 'function discardPreview(']]) {
+  // Save preview is no fetch: it saves data without a measurement.
+  for (const [name, from, to] of [['storeFetched … savePreview', 'function storeFetched(', 'function discardPreview(']]) {
     const body = hook.slice(hook.indexOf(from), hook.indexOf(to))
     assert.ok(body.length > 200, name); assert.doesNotMatch(body, /measured\(|saveMeasurement\(|startMeasurement\(/, name)
   }
@@ -280,4 +283,151 @@ test('SPD-02: the longest freeze is the longest long task between the start of t
   assert.equal(cancelled.cancel(), undefined)
   await turn()
   assert.equal(failed.state.observers[0].active, false)
+})
+
+// SPD-29, SPD-30, SPD-33 (TC-SPD-09, TC-SPD-12): a read from Git measured — a load of a connection's copy, and the
+// read of Git storage at start. The tally of requests, the clock and the Long Tasks API are fakes handed in.
+const tally = (start = 0) => { let sent = start; return { count: () => sent, send: (n = 1) => { sent += n } } }
+const pageMemory = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => { data.set(key, String(value)) }, text: () => data.get(pageSpeedKey) ?? null } }
+// The load as useAzureWorkspace.loadFromGit runs it: load() answers with the file's items (null: Git has no file) or
+// throws; the measurement is stored under the connection's ID only while the connection is on this computer.
+async function measuredLoad({ id, load, requests, clock, api, storage, onComputer = () => true }) {
+  const speed = startGitMeasurement(requests.count, clock.now, api)
+  try {
+    const done = await load()
+    if (!done) { speed.cancel(); return { missing: true } }
+    const measurement = await speed.read(done.items)
+    if (onComputer()) saveMeasurement(id, measurement, defaultSpeedThresholds, storage)
+    return { measurement }
+  } catch (failure) { speed.cancel(); return { failure } }
+}
+
+test('SPD-29, SPD-30: a load of the connection\'s copy from Git records one Git copy measurement — duration, the work items in the file and the requests sent to Git (TC-SPD-09)', async () => {
+  const clock = fakeClock('2026-12-06T10:00:00.000Z'), storage = memory(), requests = tally(40), tasks = longTasks()
+  tasks.state.time = 1000
+  const { measurement } = await measuredLoad({ id: 'view-1', requests, clock, api: tasks.api, storage, load: async () => { requests.send(2); clock.pass(750); tasks.state.time += 750; tasks.report(task(1200, 180)); return { items: 131 } } })
+  assert.deepEqual(measurement, { at: '2026-12-06T10:00:00.000Z', durationMs: 750, items: 131, requests: 2, longestFreezeMs: 180, source: 'git' })
+  assert.deepEqual(readSpeedStore(storage)['view-1'], { measurements: [], class: null, override: 'auto', git: { measurements: [measurement], class: 'normal' } })
+  assert.equal(JSON.parse(storage.text())['view-1'].git.measurements.length, 1, 'one measurement per load')
+  await turn()
+  assert.deepEqual(tasks.state.observers.map((observer) => observer.active), [false])
+  // The second load is measured from its own start: the requests sent before it are not counted again.
+  const second = await measuredLoad({ id: 'view-1', requests, clock, api: longTasks({ supported: [] }).api, storage, load: async () => { requests.send(1); clock.pass(90); return { items: 0 } } })
+  assert.deepEqual(second.measurement, { at: '2026-12-06T10:00:00.750Z', durationMs: 90, items: 0, requests: 1, longestFreezeMs: null, source: 'git' })
+  assert.equal(readSpeedStore(storage)['view-1'].git.measurements.length, 2)
+  // In useAzureWorkspace: loadFromGit starts the measurement with the tally of Git requests, reads it with the items
+  // of the file and stores it for a connection that is on this computer.
+  const hook = source('src/useAzureWorkspace.ts')
+  const loadFromGit = hook.slice(hook.indexOf('async function loadFromGit('), hook.indexOf('const fallBackToGit ='))
+  assert.match(loadFromGit, /const speed = startGitMeasurement\(gitRequestCount\)/)
+  assert.match(loadFromGit, /speed\.read\(done\.items\)\.then\(\(measurement\) => \{ if \(loadAzureConnectionProfile\(id\)\) saveMeasurement\(id, measurement,/)
+  // Git pull (every file of azure-data/): each file's read is measured the same way, with the items in the file.
+  const pull = source('src/useGitStorage.ts'); const pullSnapshots = pull.slice(pull.indexOf('async function pullSnapshots('))
+  assert.match(pullSnapshots, /const speed = startGitMeasurement\(gitRequestCount\)/); assert.match(pullSnapshots, /speed\.read\(file\.source\.items\.length\)/)
+})
+
+test('SPD-29: nothing is recorded when Git has no file, the file was fetched with another query, the read failed or the connection is not on this computer (TC-SPD-09)', async () => {
+  const clock = fakeClock('2026-12-06T10:00:00.000Z'), storage = memory(), requests = tally()
+  const run = (load, extra = {}) => { const tasks = longTasks(); return measuredLoad({ id: 'view-1', requests, clock, api: tasks.api, storage, load, ...extra }).then(async (result) => { await turn(); return { ...result, observers: tasks.state.observers.map((observer) => observer.active) } }) }
+  const missing = await run(async () => { requests.send(1); return null })
+  assert.equal(missing.missing, true); assert.deepEqual(missing.observers, [false], 'observing stops')
+  const otherQuery = await run(async () => { requests.send(1); throw new Error('This data was fetched with another query.') })
+  assert.ok(otherQuery.failure instanceof Error); assert.deepEqual(otherQuery.observers, [false])
+  const failed = await run(async () => { requests.send(1); throw new TypeError('Failed to fetch') })
+  assert.ok(failed.failure instanceof TypeError)
+  const removed = await run(async () => { requests.send(1); return { items: 5 } }, { onComputer: () => false })
+  assert.equal(removed.measurement.source, 'git')
+  assert.equal(storage.text(), null, 'nothing is stored in any of the four cases')
+  // In useAzureWorkspace: no file and a failure cancel the measurement; no source at all returns before it starts.
+  const hook = source('src/useAzureWorkspace.ts')
+  const loadFromGit = hook.slice(hook.indexOf('async function loadFromGit('), hook.indexOf('const fallBackToGit ='))
+  assert.ok(loadFromGit.indexOf('if (!source?.available(id))') < loadFromGit.indexOf('startGitMeasurement('))
+  assert.match(loadFromGit, /if \(!done\) \{ speed\.cancel\(\);/)
+  assert.match(loadFromGit, /\} catch \(failure\) \{\s*speed\.cancel\(\)/)
+  assert.equal(loadFromGit.split('saveMeasurement(').length - 1, 1)
+  // Git pull: an empty file and a file that cannot be read or checked cancel the measurement.
+  const pull = source('src/useGitStorage.ts'); const pullSnapshots = pull.slice(pull.indexOf('async function pullSnapshots('))
+  assert.match(pullSnapshots, /if \(!text\) \{ speed\.cancel\(\); continue \}/); assert.match(pullSnapshots, /\} catch \{ speed\.cancel\(\); failed\.push\(entry\.name\) \}/)
+})
+
+test('SPD-30: the Git request tally counts the requests sent to Git between the start and the end of a load, and none outside it (TC-SPD-09)', async () => {
+  const sent = []
+  await withFetch(async (url) => { sent.push(String(url)); return json({}) }, async () => {
+    const clock = fakeClock('2026-12-06T10:00:00.000Z'), api = longTasks().api
+    await gitFetch('https://api.github.com/before')
+    const start = gitRequestCount()
+    const speed = startGitMeasurement(gitRequestCount, clock.now, api)
+    for (const name of ['a', 'b', 'c']) await gitFetch(`https://api.github.com/${name}`)
+    const reading = speed.read(7)
+    // Sent after the load ended: not part of it, even before its measurement is handed out.
+    await gitFetch('https://api.github.com/after')
+    assert.equal((await reading).requests, 3)
+    assert.equal(gitRequestCount() - start, 4, 'the tally itself goes on counting')
+    // A request that fails was still sent, so it counts.
+    const next = startGitMeasurement(gitRequestCount, clock.now, api)
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+    await assert.rejects(gitFetch('https://api.github.com/down'))
+    assert.equal((await next.read(0)).requests, 1)
+    // Overlapping reads each count every request sent in their own time.
+    globalThis.fetch = async () => json({})
+    const outer = startGitMeasurement(gitRequestCount, clock.now, api)
+    await gitFetch('https://api.github.com/1')
+    const inner = startGitMeasurement(gitRequestCount, clock.now, api)
+    await gitFetch('https://api.github.com/2')
+    assert.equal((await inner.read(0)).requests, 1); assert.equal((await outer.read(0)).requests, 2)
+  })
+  assert.deepEqual(sent, ['before', 'a', 'b', 'c', 'after'].map((name) => `https://api.github.com/${name}`))
+  // Every request to Git goes through the one function that counts; the tally is a number in memory only.
+  const git = source('src/gitStorage.ts')
+  assert.match(git, /let gitRequests = 0\nexport const gitRequestCount = \(\) => gitRequests\nexport const gitFetch: Fetch = \(input, init\) => \{ gitRequests \+= 1;/)
+  assert.doesNotMatch(git.replace(/^\/\/.*$/gm, ''), /(?<![\w.])fetch\((?!Impl)/, 'no request to Git beside gitFetch')
+})
+
+// The read at start as useGitStorage runs it: the measurement starts with the load of the planning data; ended() is
+// called by the app when the reads that follow it at start have ended, loaded or failed.
+function startRead({ requests, clock, api, storage, load }) {
+  const speed = startGitMeasurement(requests.count, clock.now, api), loaded = load().then((ok) => ok === true, () => false)
+  return { ended: async () => { const [ok, { at, durationMs, requests: sent, longestFreezeMs }] = await Promise.all([loaded, speed.read(0)]); if (ok) saveGitRead({ at, durationMs, requests: sent, longestFreezeMs }, storage); return ok } }
+}
+
+test('SPD-33: the read of Git storage at start records one measurement — start time, duration, requests to Git and longest freeze — when the reads that follow the planning data have ended, loaded or failed (TC-SPD-12)', async () => {
+  const clock = fakeClock('2026-12-06T07:00:00.000Z'), storage = pageMemory(), requests = tally(3), tasks = longTasks()
+  const start = startRead({ requests, clock, api: tasks.api, storage, load: async () => { requests.send(2); clock.pass(400); tasks.state.time += 400; return true } })
+  // The reads that follow: setup files loaded, one export read failed — both count, and so does their time.
+  await Promise.allSettled([(async () => { requests.send(5); clock.pass(300); tasks.state.time += 300 })(), (async () => { requests.send(1); clock.pass(50); tasks.state.time += 50; tasks.report(task(420, 95)); throw new Error('404') })()])
+  assert.equal(storage.text(), null, 'nothing is stored before the reads have ended')
+  assert.equal(await start.ended(), true)
+  assert.deepEqual(JSON.parse(storage.text()), { pages: {}, git: [{ at: '2026-12-06T07:00:00.000Z', durationMs: 750, requests: 8, longestFreezeMs: 95 }] })
+  assert.equal('items' in readPageSpeed(storage).git[0], false); assert.equal('source' in readPageSpeed(storage).git[0], false)
+  // In the app: the measurement starts where the planning data is loaded at start and ends after the reads that follow.
+  const hook = source('src/useGitStorage.ts')
+  const atStart = hook.slice(hook.indexOf('const startRead = useRef'), hook.indexOf('// GIT-15: every 5 minutes'))
+  assert.match(atStart, /const speed = isSample \? null : startGitMeasurement\(gitRequestCount\)\n\s*const loaded = load\(\)\.then\(\(ok\) => ok === true, \(\) => false\)/)
+  assert.match(atStart, /const read = mark\.speed\.read\(0\)/)
+  assert.match(source('src/App.tsx'), /void Promise\.allSettled\(\[setup, exports\]\)\.then\(\(\) => git\.startReadEnded\(\)\)/)
+})
+
+test('SPD-33: nothing is recorded when the planning data could not be loaded, and a read made after the start is not part of it (TC-SPD-12)', async () => {
+  const clock = fakeClock('2026-12-06T07:00:00.000Z'), storage = pageMemory(), requests = tally()
+  for (const load of [async () => false, async () => undefined, async () => { throw new Error('GitHub rejected the token.') }]) {
+    const tasks = longTasks(), start = startRead({ requests, clock, api: tasks.api, storage, load: async () => { requests.send(1); clock.pass(200); return load() } })
+    assert.equal(await start.ended(), false)
+    await turn()
+    assert.deepEqual(tasks.state.observers.map((observer) => observer.active), [false], 'observing stops all the same')
+  }
+  assert.equal(storage.text(), null)
+  // Loaded: the requests and the time after the reads at start have ended are not part of the measurement.
+  const start = startRead({ requests, clock, api: longTasks().api, storage, load: async () => { requests.send(2); clock.pass(100); return true } })
+  const ended = start.ended()
+  requests.send(9); clock.pass(60_000)
+  assert.equal(await ended, true)
+  assert.deepEqual(readPageSpeed(storage).git.map(({ durationMs, requests: sent }) => [durationMs, sent]), [[100, 2]])
+  // In useGitStorage: saved only when the planning data was loaded; the mark is used once, so a later read (Load
+  // latest, the check every 5 minutes) records nothing; the sample data starts no measurement.
+  const hook = source('src/useGitStorage.ts')
+  const atStart = hook.slice(hook.indexOf('const startRead = useRef'), hook.indexOf('// GIT-15: every 5 minutes'))
+  assert.match(atStart, /if \(!mark\) return\n\s*startRead\.current = null/)
+  assert.match(atStart, /\.then\(\(\[loaded, \{ at, durationMs, requests, longestFreezeMs \}\]\) => \{ if \(loaded\) saveGitRead\(/)
+  assert.match(atStart, /if \(started\.current \|\| /); assert.match(atStart, /isSample \? null : startGitMeasurement/)
+  assert.equal(hook.split('saveGitRead(').length - 1, 1)
 })

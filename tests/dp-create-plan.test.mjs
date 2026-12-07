@@ -76,7 +76,9 @@ test('EPS-10: each story’s Sprint from its “Sprint from” date of the DP re
   const sprints = dpStorySprints(stories, row, tree, now)
   assert.deepEqual(sprints.map((entry) => entry.path), ['Quality\\PI 2026.4\\Sprint 3', '', '', '', '', ''])
   assert.deepEqual(sprints.map((entry) => entry.note), ['', 'PRD 12 Oct 2026 is in a past Sprint — default Sprint', '', 'DT: no DDT Date — default Sprint', 'RPE: DRPE Date “TBD” is not a date — default Sprint', 'DT: no DDT Date — default Sprint'])
-  assert.equal(dpStorySprints(stories.slice(0, 1), release(506, { DRfHDate: '2026-12-28' }), tree, now)[0].note, 'SFV 28 Dec 2026: no Sprint holds it — default Sprint')
+  // A date between two Sprints: the story stays in the last Sprint before it (the gap rule), with the reason.
+  const gap = dpStorySprints(stories.slice(0, 1), release(506, { DRfHDate: '2026-12-28' }), tree, now)[0]
+  assert.deepEqual([gap.path, gap.note], ['Quality\\PI 2026.4\\Sprint 3', 'SFV 28 Dec 2026: no Sprint holds it — the last Sprint before it (Sprint 3)'])
   assert.equal(dpStorySprints(stories.slice(0, 1), row, [], now)[0].note, 'SFV 30 Nov 2026: the Sprint schedule is not loaded — default Sprint')
   assert.equal(storySprintText(sprints), 'SFV → Sprint 3 · PRD → default Sprint · DT → default Sprint · RPE → default Sprint · DT → default Sprint')
   assert.deepEqual(withStorySprints(stories, sprints).map((story) => story.iterationPath), ['Quality\\PI 2026.4\\Sprint 3', undefined, undefined, undefined, undefined, undefined], 'only a found Sprint is set')

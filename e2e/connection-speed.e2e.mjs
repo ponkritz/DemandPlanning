@@ -2,10 +2,10 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadSample, navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
 
-// Connection speed (SPD-05…SPD-08; TC-SPD-06 UAT, TC-SPD-04). Against a mocked dev.azure.com (131 synthetic work items):
+// Connection speed (SPD-05…SPD-08, SPD-29…SPD-36; TC-SPD-06 and TC-SPD-16 UAT, TC-SPD-04). Against a mocked dev.azure.com (131 synthetic work items):
 // the measurements come from real fetches of saved connections — the fetch at start, ⟳ Time Writing — never from seeded
-// storage; the synthetic sample records nothing. My settings → Connection speed shows the empty state, then one row per
-// connection fetched on this computer; an admin changes the shared thresholds in Admin → Capacity & time → Thresholds
+// storage; the synthetic sample records nothing. My settings → Connection speed shows one row per
+// connection saved on this computer, with its latest measurement or why it has none, and the tables Git storage and Pages; an admin changes the shared thresholds in Admin → Capacity & time → Thresholds
 // and the class of a connection follows from its next fetch. Every step waits for what it needs.
 let app
 before(async () => { app = await startApp() })
@@ -16,8 +16,10 @@ const raw = (id, type, title, parent) => ({ id, rev: 1, fields: { 'System.TeamPr
 // One Epic with 130 Features: 131 items, over the lowest items threshold an admin can set (100).
 const world = [raw(100, 'Epic', 'Quality stream'), ...Array.from({ length: 130 }, (_, index) => raw(200 + index, 'Feature', `Feature ${index + 1}`, 100))]
 function fakeAzure() {
-  const writes = []
+  const writes = [], state = { refuse: false }
   const route = (route) => {
+    // The PAT is refused (TC-SPD-16): every request is answered 401.
+    if (state.refuse) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ message: 'Access denied' }) })
     const request = route.request(), path = decodeURIComponent(new URL(request.url()).pathname)
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (path.endsWith('/_apis/work/teamsettings/teamfieldvalues')) return json({ field: { referenceName: 'System.AreaPath' }, values: [{ value: 'Quality', includeChildren: true }] })
@@ -31,7 +33,7 @@ function fakeAzure() {
     if (request.method() !== 'GET') writes.push(`${request.method()} ${path}`)
     return json({ value: [] })
   }
-  return { route, writes }
+  return { route, writes, state }
 }
 const token = 'x'.repeat(52)
 const profilesOf = (withPat) => [
@@ -40,8 +42,9 @@ const profilesOf = (withPat) => [
   // Saved here with its PAT, never fetched on this computer (on-premises: not fetched at start): it gets no row.
   { id: 'view-c', url: 'https://azure.example.com/tfs/Collection/Quality/_backlogs/backlog/Team%20C/Epics', baseUrl: 'https://azure.example.com/tfs/Collection', token: withPat ? token : '', reason: 'Team C backlog', role: 'backlog-view', showInMenu: true, creatorEmail: me },
 ]
-async function openApp(withPat) {
+async function openApp(withPat, refuse = false) {
   const azure = fakeAzure()
+  azure.state.refuse = refuse
   // The connections are put in place once (not on every load), so the PATs entered later stay.
   const opened = await openPage(app, { width: 1440, height: 900, roles: true, init: ({ list, email, key }) => {
     localStorage.setItem('demand-planning-work-email-v1', email)
@@ -76,28 +79,31 @@ async function openSpeed(page) {
 }
 const rowOf = (panel, name) => panel.locator('tbody tr', { has: panel.page().getByRole('cell', { name, exact: true }) })
 const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), storeKey)
-const emptyText = 'Nothing measured on this computer yet. Fetch a connection (↻ Refresh) to see its speed here.'
+const pagesKey = 'demand-planning-page-speed-v1'
+const cellsOf = async (row) => (await row.getByRole('cell').allInnerTexts()).map((entry) => entry.replace(/\s+/g, ' ').trim())
+const headersOf = (panel) => panel.locator('thead th').allTextContents().then((list) => list.map((entry) => entry.replace(/[▴▾↑↓]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean))
 
-test('TC-SPD-06: My settings → Connection speed shows the empty state, then the table with one row per measured connection', async () => {
+test('TC-SPD-06: My settings → Connection speed lists every connection with its reason, then the measurement of each one fetched', async () => {
   const { page, context, errors, azure } = await openApp(false)
-  // Nothing fetched on this computer (no PAT entered): the section, its lines and the empty state.
+  // Nothing fetched on this computer (no PAT entered): the section, its lines and one row per connection with the reason.
   const tabs = page.getByRole('tablist', { name: 'Sections' })
   let panel = await openSpeed(page)
   const names = await tabs.getByRole('tab').allInnerTexts()
   assert.equal(names.indexOf('Connection speed'), names.indexOf('Servers and PATs') + 1, 'Connection speed comes after Servers and PATs')
-  await panel.getByText(emptyText).waitFor()
+  await rowOf(panel, 'Team C backlog').waitFor()
   const section = await text(page.locator('.content'))
   assert.match(section, /Only you · This computer/)
   assert.ok(section.includes('Measured on this computer and its network. The same connection can be Heavy here and Normal on another computer.'))
   assert.ok(section.includes('For information only: in this version the class and the override do not change how a connection is fetched.'))
-  assert.equal(await panel.locator('tbody tr').count(), 0)
+  assert.equal(await panel.locator('tbody tr').count(), 3)
+  for (const name of ['Time Writing', 'Team B backlog', 'Team C backlog']) assert.deepEqual((await cellsOf(rowOf(panel, name))).slice(0, 8), [name, '', 'No PAT on this computer', '', '', '', '', 'Not measured'])
   assert.equal(await stored(page), null, 'nothing is stored before a fetch')
 
-  // The synthetic sample records nothing: still the empty state.
+  // The synthetic sample records nothing: the rows stay as they were.
   await navigate(page, 'Home')
   await loadSample(page)
   panel = await openSpeed(page)
-  await panel.getByText(emptyText).waitFor()
+  await rowOf(panel, 'Time Writing').getByText('No PAT on this computer').waitFor()
   assert.equal(await stored(page), null, 'the sample is no fetch')
 
   assert.deepEqual(errors, [])
@@ -108,26 +114,25 @@ test('TC-SPD-06: My settings → Connection speed shows the empty state, then th
   const fetched = await openApp(true), page2 = fetched.page
   await startFetched(page2)
   panel = await openSpeed(page2)
-  await rowOf(panel, 'Time Writing').waitFor()
-  await rowOf(panel, 'Team B backlog').waitFor()
-  assert.deepEqual(await panel.locator('thead th').allTextContents().then((list) => list.map((entry) => entry.replace(/[▴▾↑↓]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean)), ['Connection', 'Last fetched', 'Duration (s)', 'Items', 'Requests', 'Longest freeze (s)', 'Class', 'Override'])
-  assert.equal(await panel.locator('tbody tr').count(), 2, 'one row per connection fetched, none for Team C backlog (never fetched here)')
-  assert.match(await text(panel), /2 of 3 connections/)
-  assert.equal(await panel.getByText(emptyText).count(), 0)
+  await rowOf(panel, 'Time Writing').getByText('Azure DevOps', { exact: true }).waitFor()
+  await rowOf(panel, 'Team B backlog').getByText('Azure DevOps', { exact: true }).waitFor()
+  assert.deepEqual(await headersOf(panel), ['Connection', 'Source', 'Last fetched', 'Duration (s)', 'Items', 'Requests', 'Longest freeze (s)', 'Class', 'Override'])
+  assert.equal(await panel.locator('tbody tr').count(), 3, 'one row per connection saved here')
+  assert.match(await text(panel), /3 of 3 connections/)
   const record = await stored(page2)
   assert.deepEqual(Object.keys(record).sort(), ['tw', 'view-b'])
   for (const [id, name] of [['tw', 'Time Writing'], ['view-b', 'Team B backlog']]) {
-    const row = rowOf(panel, name), cells = (await row.getByRole('cell').allInnerTexts()).map((entry) => entry.replace(/\s+/g, ' ').trim())
+    const row = rowOf(panel, name), cells = await cellsOf(row)
     const latest = record[id].measurements.at(-1)
     assert.equal(record[id].measurements.length, 1, `${name}: one measurement for its one fetch`)
     assert.deepEqual([latest.items, record[id].override], [131, 'auto'])
     assert.ok(latest.requests >= 4 && Number.isInteger(latest.durationMs) && latest.durationMs > 0, JSON.stringify(latest))
     assert.deepEqual(Object.keys(latest).sort(), ['at', 'durationMs', 'items', 'longestFreezeMs', 'requests'], 'numbers and the fetch time only')
-    assert.equal(cells[0], name)
-    assert.match(cells[2], /^\d+(\.\d{1,3})?$/, 'Duration in seconds'); assert.equal(Number(cells[2]), latest.durationMs / 1000)
-    assert.equal(cells[3], '131'); assert.equal(cells[4], String(latest.requests))
-    assert.match(cells[5], /^(\d+(\.\d{1,3})?|Not measured)$/)
-    assert.match(cells[6], /^(Normal|Heavy)/)
+    assert.deepEqual(cells.slice(0, 2), [name, 'Azure DevOps'])
+    assert.match(cells[3], /^\d+(\.\d{1,3})?$/, 'Duration in seconds'); assert.equal(Number(cells[3]), latest.durationMs / 1000)
+    assert.equal(cells[4], '131'); assert.equal(cells[5], String(latest.requests))
+    assert.match(cells[6], /^(\d+(\.\d{1,3})?|Not measured)$/)
+    assert.match(cells[7], /^(Normal|Heavy)/)
     assert.equal(await row.getByRole('combobox', { name: `Override for ${name}`, exact: true }).inputValue(), 'auto')
   }
   assert.deepEqual(await rowOf(panel, 'Time Writing').getByRole('combobox').locator('option').allInnerTexts(), ['Automatic', 'Always cache', 'Never cache'])
@@ -179,7 +184,7 @@ test('TC-SPD-06: an admin changes a threshold in Admin → Capacity & time → T
     await jobs.locator('li.job.job-done', { hasText: 'Fetch Time Writing · Time Writing' }).filter({ hasText: 'Time Writing fetched from Azure DevOps and saved.' }).nth(fetches - 1).waitFor()
     await jobs.getByRole('button', { name: 'Close', exact: true }).click()
   }
-  const classOf = async (name) => { const panel = await openSpeed(page); const row = rowOf(panel, name); await row.waitFor(); return { row, cell: row.getByRole('cell').nth(6) } }
+  const classOf = async (name) => { const panel = await openSpeed(page); const row = rowOf(panel, name); await row.waitFor(); return { row, cell: row.getByRole('cell').nth(7) } }
 
   // The built-in values, below the Insight thresholds, shared in Git, with the line of SPD-07.
   let panel = await thresholds()
@@ -234,8 +239,120 @@ test('TC-SPD-06: an admin changes a threshold in Admin → Capacity & time → T
   await panel.getByText('5 s', { exact: true }).waitFor()
   assert.match(await text(panel), /Duration over 5 s.*Items over 2,000 items.*Longest freeze over 0\.5 s/i)
   // The thresholds are the only shared part: the app state holds no measurement, class or override.
-  const state = await page.evaluate((key) => Object.entries(localStorage).filter(([name]) => name !== key).map(([, value]) => value).join('\n'), storeKey)
+  // (The page measurements have their own record on this computer, SPD-35 — like the connection ones, not app state.)
+  const state = await page.evaluate((keys) => Object.entries(localStorage).filter(([name]) => !keys.includes(name)).map(([, value]) => value).join('\n'), [storeKey, 'demand-planning-page-speed-v1'])
   assert.doesNotMatch(state, /longestFreezeMs|durationMs/)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-SPD-16: a connection never fetched on this computer is listed with its reason', async () => {
+  const { page, context, errors } = await openApp(true)
+  await startFetched(page)
+  const panel = await openSpeed(page)
+  // Team C backlog is on premises: saved here with its PAT, not fetched at start, so it has no measurement.
+  const row = rowOf(panel, 'Team C backlog')
+  await row.getByText('Not fetched on this computer yet').waitFor()
+  await rowOf(panel, 'Time Writing').getByText('Azure DevOps', { exact: true }).waitFor()
+  assert.deepEqual((await cellsOf(row)).slice(0, 8), ['Team C backlog', '', 'Not fetched on this computer yet', '', '', '', '', 'Not measured'])
+  assert.equal(await row.getByRole('combobox', { name: 'Override for Team C backlog', exact: true }).inputValue(), 'auto')
+  assert.match(await text(panel), /3 of 3 connections/)
+  assert.equal(Object.hasOwn(await stored(page), 'view-c'), false, 'nothing is stored for it')
+  // Its override can be set all the same, and is the only thing kept for it.
+  await row.getByRole('combobox').selectOption({ label: 'Never cache' })
+  assert.deepEqual((await stored(page))['view-c'], { measurements: [], class: null, override: 'never' })
+  assert.deepEqual((await cellsOf(row)).slice(2, 8), ['Not fetched on this computer yet', '', '', '', '', 'Not measured'])
+  // Git storage is not connected here: its table says so.
+  const git = page.locator('.git-storage-speed')
+  await git.getByText('Not read on this computer yet.').waitFor()
+  assert.equal(await git.locator('tbody tr').count(), 0)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-SPD-16: a failed fetch is shown as Last fetch failed, with its reason, and records no measurement', async () => {
+  // The PAT is refused from the start: the fetch at start fails for both connections on dev.azure.com.
+  const { page, context, azure } = await openApp(true, true)
+  let panel = await openSpeed(page)
+  const failedText = /^Last fetch failed [A-Z][a-z]{2} \d{2}, \d{4}, \d{2}:\d{2} [AP]M UTC: \S.+/
+  for (const name of ['Time Writing', 'Team B backlog']) {
+    const row = rowOf(panel, name)
+    await row.getByText(/Last fetch failed/).waitFor()
+    const cells = await cellsOf(row)
+    assert.match(cells[2], failedText, 'the time, then why')
+    assert.deepEqual([cells[1], ...cells.slice(3, 8)], ['', '', '', '', '', 'Not measured'])
+  }
+  await rowOf(panel, 'Team C backlog').getByText('Not fetched on this computer yet').waitFor()
+  const failed = await stored(page)
+  for (const id of ['tw', 'view-b']) {
+    assert.deepEqual(Object.keys(failed[id]).sort(), ['class', 'failedAt', 'measurements', 'override'])
+    assert.deepEqual([failed[id].measurements, failed[id].class], [[], null], 'no measurement for a failed fetch')
+    assert.match(failed[id].failedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  }
+  assert.doesNotMatch(JSON.stringify(failed), /denied|401|PAT|dev\.azure/i, 'the time only — the reason is not stored')
+
+  // The PAT works again: ⟳ Time Writing succeeds, its measurement is shown and the failure is gone; the connection
+  // not fetched again still says its last fetch failed.
+  azure.state.refuse = false
+  await page.locator('.fetch-time-writing:not([disabled])').click()
+  panel = await openSpeed(page)
+  await rowOf(panel, 'Time Writing').getByText('Azure DevOps', { exact: true }).waitFor()
+  const cells = await cellsOf(rowOf(panel, 'Time Writing'))
+  assert.doesNotMatch(cells[2], /failed/); assert.equal(cells[4], '131'); assert.match(cells[7], /^(Normal|Heavy)/)
+  const fetchedNow = await stored(page)
+  assert.equal(Object.hasOwn(fetchedNow.tw, 'failedAt'), false); assert.equal(fetchedNow.tw.measurements.length, 1)
+  assert.equal(fetchedNow['view-b'].failedAt, failed['view-b'].failedAt); assert.equal(fetchedNow['view-b'].measurements.length, 0)
+
+  // A fetch that fails after a measurement: the measurement stays, with the time of the failure under it.
+  azure.state.refuse = true
+  await page.locator('.fetch-time-writing:not([disabled])').click()
+  await rowOf(panel, 'Time Writing').getByText(/Last fetch failed/).waitFor()
+  const after = await cellsOf(rowOf(panel, 'Time Writing'))
+  assert.match(after[2], /UTC ?Last fetch failed [A-Z][a-z]{2} \d{2}, \d{4}, \d{2}:\d{2} [AP]M UTC$/); assert.equal(after[1], 'Azure DevOps'); assert.equal(after[4], '131')
+  const kept = await stored(page)
+  assert.deepEqual(kept.tw.measurements, fetchedNow.tw.measurements); assert.match(kept.tw.failedAt, /Z$/)
+  assert.deepEqual(azure.writes, [], 'nothing was written to Azure DevOps')
+  await context.close()
+})
+
+test('TC-SPD-16: a page opened is measured and its row appears in Pages', async () => {
+  const { page, context, errors } = await openApp(true)
+  await startFetched(page)
+  // Each page is left only once its draw is recorded (a page left before it is on screen is not measured).
+  const draws = () => page.evaluate((key) => Object.values(JSON.parse(localStorage.getItem(key) ?? '{}').pages ?? {}).reduce((sum, list) => sum + list.length, 0), pagesKey)
+  const opened = async (name) => { const before = await draws(); await navigate(page, name); await page.waitForFunction(([key, count]) => Object.values(JSON.parse(localStorage.getItem(key) ?? '{}').pages ?? {}).reduce((sum, list) => sum + list.length, 0) > count, [pagesKey, before]) }
+  await opened('Team overview')
+  await opened('Home')
+  await opened('Team overview')
+  await opened('Home')
+  await openSpeed(page)
+  const pages = page.locator('.page-speed')
+  await rowOf(pages, 'Home').waitFor()
+  await rowOf(pages, 'Team overview').waitFor()
+  await rowOf(pages, 'My settings').waitFor()
+  assert.deepEqual(await headersOf(pages), ['Page', 'Last opened', 'Last draw (s)', 'Median (s)', 'Measurements', 'Longest freeze (s)'])
+  assert.ok((await text(page.locator('.content'))).includes('How long each page takes to draw on this computer, from opening it until it is on screen. Data a page reads after that is not included.'))
+  // The row shows what is kept on this computer for the page: its last draw, the median and how many measurements.
+  const record = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), pagesKey)
+  assert.deepEqual(Object.keys(record).sort(), ['git', 'pages'])
+  assert.deepEqual(record.git, [], 'Git storage is not connected: no read measured')
+  const median = (values) => { const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1; return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2 }
+  const drawsByCount = Object.entries(record.pages)
+  for (const [key, draws] of drawsByCount) {
+    assert.match(key, /^[a-z]{1,20}(:[A-Za-z0-9_-]{1,80})?$/, key)
+    assert.ok(draws.length >= 1 && draws.length <= 5, key)
+    for (const draw of draws) { assert.deepEqual(Object.keys(draw).sort(), ['at', 'durationMs', 'longestFreezeMs']); assert.ok(Number.isInteger(draw.durationMs) && draw.durationMs >= 0) }
+  }
+  assert.match(await text(pages), new RegExp(`${drawsByCount.length} of ${drawsByCount.length} pages`))
+  const home = await cellsOf(rowOf(pages, 'Home'))
+  const homeDraws = drawsByCount.find(([, draws]) => draws.length === Number(home[4]) && draws.at(-1).durationMs / 1000 === Number(home[2]))?.[1]
+  assert.ok(homeDraws, `Home's row is one of the stored pages: ${home.join(' | ')}`)
+  assert.ok(Number(home[4]) >= 2, 'Home was opened more than once')
+  assert.equal(Number(home[3]), Number((median(homeDraws.map((draw) => draw.durationMs)) / 1000).toFixed(3)))
+  assert.match(home[5], /^(\d+(\.\d{1,3})?|Not measured)$/)
+  // No class and no override for a page.
+  assert.equal(await pages.getByRole('combobox', { name: /^Override/ }).count(), 0)
+  assert.doesNotMatch(JSON.stringify(record), /Home|Team overview|My settings|example\.com|Lea/, 'page keys, times and numbers only')
   assert.deepEqual(errors, [])
   await context.close()
 })

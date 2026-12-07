@@ -266,6 +266,14 @@ function createWindow() {
     if (input.type === 'keyDown' && (input.control || input.meta) && !input.alt && direction !== undefined) { event.preventDefault(); window.webContents.send('zoom:key', direction) }
   })
   window.webContents.on('zoom-changed', (_event, direction) => window.webContents.send('zoom:key', direction === 'in' ? 1 : -1))
+  // ACT-52: the page objects to being left (its own beforeunload: unsaved Time Writing hours, a save to the local
+  // database still pending, a background job or a snapshot still running). A desktop window shows no question of its
+  // own for that and would simply stay open, so the person is asked here: Stay (the default, also Escape) keeps the
+  // window as it is; Leave lets the close, reload or update go on. Fixed text only: nothing of the page is shown.
+  window.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, { type: 'question', buttons: ['Stay', 'Leave'], defaultId: 0, cancelId: 0, noLink: true, title: 'Demand Planning Hub', message: 'Leave Demand Planning Hub?', detail: 'Something is not saved yet or is still being saved — unsaved Time Writing hours, a save or a background job. If you leave now it is lost.' })
+    if (choice === 1) event.preventDefault()
+  })
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url)
     return { action: 'deny' }

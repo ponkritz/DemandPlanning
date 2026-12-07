@@ -70,7 +70,7 @@ test('ACT-45: MyActivitiesPage gives the leave guard the count the Unsaved chang
   assert.match(page, /useEffect\(\(\) => \(\) => setLeaveGuard\(null\), \[\]\)/)
   assert.equal(count(page, 'setLeaveGuard('), 2, 'set in one place, cleared in one place')
   // The browser's leave warning (ACT-49) follows the same count.
-  assert.match(page, /if \(!leaveCount \|\| window\.azureDevOps\) return\s+const warn = \(event: BeforeUnloadEvent\) => \{ event\.preventDefault\(\); event\.returnValue = '' \}\s+window\.addEventListener\('beforeunload', warn\)\s+return \(\) => window\.removeEventListener\('beforeunload', warn\)\s+\}, \[leaveCount\]\)/)
+  assert.match(page, /if \(!leaveCount\) return\s+const warn = \(event: BeforeUnloadEvent\) => \{ event\.preventDefault\(\); event\.returnValue = '' \}\s+window\.addEventListener\('beforeunload', warn\)\s+return \(\) => window\.removeEventListener\('beforeunload', warn\)\s+\}, \[leaveCount\]\)/)
   // Not counted (ACT-45): the Close ticks and the texts of the pop-ups do not enter the number.
   const unsavedLine = lineWith(page, 'const unsaved = ')
   assert.doesNotMatch(unsavedLine, /closing|story|holidayEdit|workTask/)
@@ -245,27 +245,36 @@ test('ACT-48: MyActivitiesPage is keyed by the month and the person, so each cha
   for (const call of page.match(/beginRowSave\([^\n]*/g)) assert.match(call, /^beginRowSave\([^\n]*?, scope\)/, call)
 })
 
-test('ACT-49: the leave warning of Time Writing is registered in the browser only; the desktop app\'s close and reload are unchanged (TC-ACT-43)', () => {
-  // The page's listener: only with unsaved changes (ACT-45's count) and only without the desktop bridge on window.
+test('ACT-49: the leave warning of Time Writing is registered only while something is unsaved, in the browser and in the desktop app (TC-ACT-43)', () => {
+  // The page's listener: only with unsaved changes (ACT-45's count), with or without the desktop bridge on window.
   const start = page.indexOf('// ACT-49:'), end = page.indexOf('}, [leaveCount])', start)
   assert.ok(start >= 0 && end > start, 'the page has the ACT-49 effect')
   const effect = page.slice(start, end)
-  assert.match(effect, /useEffect\(\(\) => \{\s+if \(!leaveCount \|\| window\.azureDevOps\) return\s+const warn = /)
-  assert.ok(effect.indexOf('window.azureDevOps) return') < effect.indexOf("window.addEventListener('beforeunload', warn)"), 'the check comes before the listener is added')
+  assert.match(effect, /useEffect\(\(\) => \{\s+if \(!leaveCount\) return\s+const warn = /)
+  assert.doesNotMatch(effect, /azureDevOps/, 'the desktop app is not left out any more (ACT-52)')
   assert.match(effect, /return \(\) => window\.removeEventListener\('beforeunload', warn\)/, 'removed when the count is 0 again or the page goes')
   assert.equal(count(page, "addEventListener('beforeunload'"), 1, 'one listener on the page')
-  // window.azureDevOps is the desktop app's bridge: the preload script exposes it, a browser has none.
+})
+
+test('ACT-52: the desktop app answers a prevented unload of its main window with the Stay / Leave box — Stay is the default and the cancel button, only Leave lets the unload go on, fixed text (TC-ACT-46)', () => {
   const electron = new URL('../electron/', import.meta.url)
   const files = readdirSync(electron, { recursive: true }).map(String).filter((name) => /\.(c|m)?js$/.test(name))
-  assert.ok(files.includes('preload.cjs') && files.includes('main.cjs'))
-  assert.match(readFileSync(new URL('preload.cjs', electron), 'utf8').replace(/\r\n/g, '\n'), /contextBridge\.exposeInMainWorld\('azureDevOps', \{/)
-  // The desktop part of ACT-49 (the system message box) is not built: nothing under electron/ handles a prevented
-  // unload or asks on close, so the window closes and reloads as before. When it is built this check is to change with it.
-  for (const name of files) {
-    const source = readFileSync(new URL(name, electron), 'utf8').replace(/\r\n/g, '\n')
-    assert.doesNotMatch(source, /will-prevent-unload/, `${name} does not register will-prevent-unload`)
-    assert.doesNotMatch(source, /Leave Demand Planning Hub\?/, `${name} has no leave message box`)
-  }
+  const sources = Object.fromEntries(files.map((name) => [name, readFileSync(new URL(name, electron), 'utf8').replace(/\r\n/g, '\n')]))
+  // One handler, in the main process, on the main window (createWindow) — not on the sign-in or export windows.
+  assert.deepEqual(files.filter((name) => sources[name].includes('will-prevent-unload')), ['main.cjs'])
+  const main = sources['main.cjs']
+  assert.equal(count(main, "'will-prevent-unload'"), 1)
+  const from = main.indexOf('function createWindow()'), handler = main.indexOf("window.webContents.on('will-prevent-unload'"), load = main.indexOf('window.loadFile(', from)
+  assert.ok(from >= 0 && handler > from && load > handler, 'registered in createWindow before the app is loaded')
+  const body = main.slice(handler, main.indexOf('\n  })', handler))
+  assert.match(body, /dialog\.showMessageBoxSync\(window, \{[^}]*buttons: \['Stay', 'Leave'\][^}]*\}\)/)
+  assert.match(body, /defaultId: 0, cancelId: 0/, 'Stay is the default and what Escape or closing the box gives')
+  assert.match(body, /message: 'Leave Demand Planning Hub\?'/)
+  assert.match(body, /if \(choice === 1\) event\.preventDefault\(\)/, 'only Leave ignores the page\'s objection')
+  assert.equal(count(body, 'event.preventDefault()'), 1)
+  // Fixed text: nothing from the page, no template text, no new channel between page and main process.
+  assert.doesNotMatch(body, /\$\{|ipcMain|webContents\.send|executeJavaScript/)
+  assert.doesNotMatch(sources['preload.cjs'], /unload/i)
 })
 
 test('ACT-50: while rows of a running save still count the question adds the sentence about the save going on in the background; not when none counts (TC-ACT-44)', () => {
