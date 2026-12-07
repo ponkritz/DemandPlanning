@@ -2,6 +2,13 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v10.10.0 — 2026-12-07
+
+**Changed**
+- **DP milestone closure** — eligible PRD, SFV and DT User Stories can close when the milestone status is Done. A story stays in its current Sprint when no eligible Sprint can be resolved from the milestone date, and the report and background job show why (DMS-02, DMS-05, DMS-06).
+- **DP milestone job frequency** — Feature matches are reused for the day on the current device, and the automatic job runs at most once a day per person (DMS-10, DMS-21, LIM-437).
+- **Web startup** — on-premises view copies from Git load one file at a time after shared setup and the startup Time Writing fetch. Each view becomes available as its file is read (GIT-47, FET-21, SPD-33, LIM-438).
+
 ## v10.9.0 — 2026-12-07
 
 **Added**
