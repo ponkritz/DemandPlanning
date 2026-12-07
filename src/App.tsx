@@ -12,7 +12,8 @@ import './App.css'
 import './fresh.css'
 import './exports.css'
 import { useAppStore } from './store'
-import { Notice } from './components/ui'
+import { Modal, Notice } from './components/ui'
+import { leaveAsks, leaveDiscard, leaveEyebrow, leaveGuardSnapshot, leaveKeep, leaveQuestion, leaveSavingNote, leaveTitle, subscribeLeaveGuard, type LeaveCause } from './leaveGuard'
 import { StreamsUpdatePrompt } from './components/StreamsUpdatePrompt'
 import { streamsUpdateDue } from './streamsUpdate'
 import { loadJobRunning, startLoadJob, type LoadKind } from './loadEverythingJob'
@@ -433,11 +434,24 @@ export default function App() {
   const [startView, setStartView] = useState<StartView>(() => loadStartView())
   // NAV-50: the page margins and border of My settings → Look & feel, applied once at start (and at once when changed there).
   useEffect(() => { applyPageLayout(loadPageLayout()) }, [])
-  const [requested, setPage] = useState<Page>(() => startPageOf(loadStartView()))
-  const switchView = (next: StartView) => { setStartView(saveStartView(next)); setPage(startPageOf(next)) }
+  const [requested, setPageNow] = useState<Page>(() => startPageOf(loadStartView()))
+  // ACT-46, ACT-47, ACT-51: with unsaved Time Writing changes (the page's own count, ACT-45) what the person asked for
+  // waits for the answer to one question; without them it runs at once. go: what was asked for; why: the reason named.
+  const [leaveAsk, setLeaveAsk] = useState<{ go: () => void; why: LeaveCause; count: number; saving: boolean; monthLabel: string } | null>(null)
+  const leaveGuard = useSyncExternalStore(subscribeLeaveGuard, leaveGuardSnapshot)
+  const guarded = (go: () => void, why: LeaveCause) => {
+    const guard = leaveGuardSnapshot()
+    if (guard && leaveAsks(guard)) setLeaveAsk({ go, why, count: guard.count, saving: guard.saving, monthLabel: guard.monthLabel }); else go()
+  }
+  // Every page change asked for by the person passes here (the page already shown: nothing to ask); the app's own
+  // page changes use setPageNow (ACT-51).
+  const setPage = (next: Page) => { if (next === requested) setPageNow(next); else guarded(() => setPageNow(next), 'page') }
+  const switchView = (next: StartView) => guarded(() => { setStartView(saveStartView(next)); setPageNow(startPageOf(next)) }, 'page')
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
   // The selected month starts on the current month in UTC (NAV-11, NAV-51), the same for every viewer.
-  const [month, setMonth] = useState(() => utcMonthKey()!)
+  const [month, setMonthNow] = useState(() => utcMonthKey()!)
+  // ACT-47: the header's Month asks first; the control shows the month in use until Discard changes.
+  const setMonth = (value: string | ((current: string) => string)) => { const next = typeof value === 'function' ? value(month) : value; if (next !== month) guarded(() => setMonthNow(next), 'month') }
   // The Monthly pack is for the month before the header month (the month presented in the following month's call).
   const monthlyPack = useMonthlyPack(git, previousMonth(month))
 
@@ -453,11 +467,11 @@ export default function App() {
   const timeWriting = timeWritingView(azure.connectionProfiles, azure.activeConnectionProfileId)
   const [viewId, setViewId] = useState(loadBacklogTab)
   const view = views.find((entry) => entry.id === viewId) ?? views[0] ?? timeWriting
-  const openView = (id: string) => { setViewId(id); saveBacklogTab(id); setPage('board') }
+  const openView = (id: string) => guarded(() => { setViewId(id); saveBacklogTab(id); setPageNow('board') }, 'page')
   // DOC-12: the profile menu's User guide opens the Documentation page on the user guide (a new mount picks the tab).
   const [docsVisit, setDocsVisit] = useState(0)
-  const openUserGuide = () => { try { localStorage.setItem('demand-planning-docs-tab-v1', 'USER-GUIDE.md') } catch { /* the guide is the first tab anyway */ } setDocsVisit((visit) => visit + 1); setPage('docs') }
-  const openOnDemand = (id: string) => { setOnDemandId(id); try { localStorage.setItem('demand-planning-on-demand-page-v1', id) } catch { /* this visit only */ } setPage('ondemand') }
+  const openUserGuide = () => guarded(() => { try { localStorage.setItem('demand-planning-docs-tab-v1', 'USER-GUIDE.md') } catch { /* the guide is the first tab anyway */ } setDocsVisit((visit) => visit + 1); setPageNow('docs') }, 'page')
+  const openOnDemand = (id: string) => guarded(() => { setOnDemandId(id); try { localStorage.setItem('demand-planning-on-demand-page-v1', id) } catch { /* this visit only */ } setPageNow('ondemand') }, 'page')
   // Access roles: each menu entry belongs to an area; Settings is always there (each person's own connections and tokens).
   // A page the viewer's roles do not include falls back to the first one they do.
   const areaOf = (id: Page): Area | null => id === 'admin' || id === 'home' ? null : id === 'board' ? (view.onPrem ? 'release' : 'board') : id === 'windchill' || id === 'brite' ? 'release' : id === 'teamcapacity' || id === 'overview' || id === 'pulse' || id === 'pireview' || id === 'kpitracker' ? 'insights' : id === 'mydash' ? 'overview' : id === 'activities' ? 'monthly' : id === 'mypireview' ? 'mywork' : id
@@ -475,7 +489,7 @@ export default function App() {
   // "＋ ECP" / "＋ S&S IT" (not imported yet) open the import named after that stream, so the export lands on it (CON-85).
   const [windchillFor, setWindchillFor] = useState('')
   const tableDesign = useMemo(() => normalizeTableDefaults(store.state.tableDefaults), [store.state.tableDefaults])
-  const openWindchill = (id: string, stream = '') => { setWindchillId(id); setWindchillFor(id ? '' : stream); setPage('windchill') }
+  const openWindchill = (id: string, stream = '') => guarded(() => { setWindchillId(id); setWindchillFor(id ? '' : stream); setPageNow('windchill') }, 'page')
   // Views shown in the menu that are not the Time Writing backlog nor a default stream: listed under "Other views".
   const others = otherMenuViews(views, azure.connectionProfiles, windchillViews)
   const isOther = page === 'board' ? others.azure.some((entry) => entry.id === view.id) : page === 'windchill' && Boolean(windchillView) && others.windchill.some((entry) => entry.id === windchillView?.id)
@@ -527,7 +541,7 @@ export default function App() {
   const settingsTab = shownSettingsTab(settingsAsked, access.can)
   const [settingsVisit, setSettingsVisit] = useState(0)
   // SET-15: an older page or section opens where it lives now.
-  const openSettings = (asked: SettingsTab, askedSection?: string) => { const { tab, section } = resolveSettings(asked, askedSection); if (section) saveSettingsSection(tab, section); saveSettingsTab(tab); setSettingsTab(tab); setSettingsVisit((visit) => visit + 1); setPage('admin') }
+  const openSettings = (asked: SettingsTab, askedSection?: string) => guarded(() => { const { tab, section } = resolveSettings(asked, askedSection); if (section) saveSettingsSection(tab, section); saveSettingsTab(tab); setSettingsTab(tab); setSettingsVisit((visit) => visit + 1); setPageNow('admin') }, 'page')
   // Azure DevOps connections: the Stream mapping section of Admin → Streams.
   const openConnection = () => openSettings('connections', 'mapping')
   // Get started: the setup steps with their live status; the pop-up opens by itself while a required step is open,
@@ -554,17 +568,21 @@ export default function App() {
   const [tour, setTour] = useState<{ from: Page } | null>(null)
   const [tourPending, setTourPending] = useState(() => { try { return tourStartsByItself({ flag: readTourFlag(), guide: localStorage.getItem(guideKey), requiredDone: 0 }) } catch { return false } })
   const requiredDone = steps.filter((step) => step.required && step.state === 'done').length
-  const startTour = () => { markTourSeen(); touring.current = true; setGuideOpen(false); setTour({ from: requested }) }
+  // ACT-51: Take the tour opens other pages, so it asks first; the pages it then opens (openTourPage) and the page it
+  // returns to (endTour) do not ask again.
+  const startTour = () => guarded(() => { markTourSeen(); touring.current = true; setGuideOpen(false); setTour({ from: requested }) }, 'tour')
   const tourReady = tourPending && store.ready && git.status !== 'loading'
   useEffect(() => {
     if (!tourReady) return
     setTourPending(false)
+    // ACT-51: never over unsaved Time Writing changes — it stays unseen and starts with the next start of the app.
+    if (leaveAsks()) return
     if (tourStartsByItself({ flag: readTourFlag(), guide: guideAuto ? null : 'dismissed', requiredDone })) { markTourSeen(); touring.current = true; setTour({ from: requested }) }
   }, [tourReady, guideAuto, requiredDone, requested])
   // The page shown again at the end is not counted as a visit either: the flag is cleared after that render (TOUR-08, TOUR-09).
-  const endTour = () => { if (tour) setPage(tour.from); setTour(null); setNavOpen(false) }
+  const endTour = () => { if (tour) setPageNow(tour.from); setTour(null); setNavOpen(false) }
   useEffect(() => { if (!tour) touring.current = false }, [tour])
-  const openTourPage = useCallback((next: Page) => setPage(next), [])
+  const openTourPage = useCallback((next: Page) => setPageNow(next), [])
   const tourMenu = useCallback((open: boolean) => setNavOpen(open), [])
   useEffect(() => { if (store.ready && guideAuto && !tourPending && !tour && openSteps > 0 && git.status !== 'loading') { setGuideOpen(true); setGuideAuto(false) } }, [store.ready, guideAuto, tourPending, tour, openSteps, git.status])
   // NAV-41: when the Time Writing data cannot be fetched (token missing, wrong or expired, no connection), Get started
@@ -655,6 +673,12 @@ export default function App() {
     return () => observer.disconnect()
   }, [store.ready])
   // NAV-47: the person picker in the top bar, on the person-based pages only (My dashboard always shows you).
+  // ACT-48: Time Writing starts empty for every month and person — the month, the name chosen in the Person picker
+  // and the person viewed as (what the person chose, never a value derived from loaded data, so nothing typed is
+  // dropped by a fetch). The page is mounted anew for each, and a running save holds its rows only in its own.
+  const timeWritingScope = `${month}|${my.chosenName}|${viewAs?.kind === 'person' ? viewAs.email || viewAs.name : ''}`
+  // The question shows the count as it is now (a running save may write a row meanwhile), else as it was when asked.
+  const leaveNow = leaveGuard && leaveAsks(leaveGuard) ? leaveGuard : leaveAsk ?? { count: 0, saving: false, monthLabel: '' }
   const personPage = page === 'activities' || page === 'mywork' || page === 'bulk'
   // NAV-48: the profile menu (top right).
   const profileActions: ProfileAction[] = [
@@ -848,9 +872,9 @@ export default function App() {
     {searchOpen && <SettingsSearch allowed={(entry) => (entry.tab === 'my' || entry.tab === 'look' || settingsPagesFor(access.can).some((item) => item.key === entry.tab)) && sectionAllowed(entry.tab, entry.section, (action) => access.can(action) || (action === 'lists.manage' && ownsAPage(menu.layout, viewedEmail)))} onOpen={openSettings} onClose={() => setSearchOpen(false)} />}
     {menuEditor && <MenuCustomizer pages={[...pages.filter((item) => !item.hidden && item.id !== 'admin' && allowed(item.id)).map(({ id, label, group }) => ({ id, label, group: group as string })), ...(allowed('ondemand') ? onDemand.pages.filter((entry) => !isHidden(menu.layout, entry.id)).map((entry) => ({ id: `ondemand:${entry.id}`, label: entry.name, group: groupNameOf(placementOf(menu.layout, entry.id).group) })) : [])]} menu={personalViews.menu} onChange={personalViews.setMenu} onClose={() => setMenuEditor(false)} />}
     <main>
-      <header className="topbar" ref={topbarRef}><button type="button" className="menu-button" aria-label={navOpen ? 'Close menu' : 'Open menu'} aria-expanded={navOpen} aria-controls="primary-navigation" onClick={() => setNavOpen((open) => !open)}>{navOpen ? '✕' : '☰'}</button><h1 title={page === 'ondemand' && onDemandPage ? onDemandPage.description || `${onDemandPage.name}, in ${groupNameOf(placementOf(menu.layout, onDemandPage.id).group)}` : meta.detail}>{page === 'board' ? view.name : page === 'windchill' && windchillView ? windchillView.name : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label}</h1><div className="topbar-slot" ref={setHeaderSlot} /><div className="topbar-actions">{openSteps > 0 && <button type="button" className="ghost setup-button" title="What to configure and how" onClick={() => setGuideOpen(true)}>Setup · {steps.filter((step) => step.required && step.state === 'done').length}/{steps.filter((step) => step.required).length}</button>}<JobsIndicator /><DataStatus azure={azure} />{(meta.usesMonth || (page === 'board' && view.readOnly)) && <label className="month-picker"><span className="sr-only">Month</span><input type="month" aria-label="Month" value={month} onChange={(event) => /^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value) && setMonth(event.target.value)} /></label>}{personPage && <label className="topbar-person">Person<PersonPicker label="Person" value={my.chosenName} people={my.people} onChange={my.setName} meLabel={azure.creatorEmail.trim() ? 'Me' : 'Choose a person…'} /></label>}<ThemeToggle /><ProfileMenu name={my.self.me.name ?? ''} email={azure.creatorEmail.trim()} actions={profileActions} /></div></header>
-      {access.viewingAs && <div className="view-as-banner" role="status"><span>👁 Viewing as <strong>{viewAsLabel(access.viewingAs)}</strong>{access.viewingAs.kind === 'role' ? '' : access.rights.roles.length ? ` (${access.rights.roles.join(', ')})` : ' (default role)'} — read only: nothing is saved to Azure DevOps or Git.</span><button type="button" className="ghost" onClick={() => setViewAsOpen(true)}>Change</button><button type="button" className="primary" onClick={() => setViewAs(null)}>Exit View as</button></div>}
-      {viewAsOpen && <ViewAsDialog current={access.viewingAs} people={viewAsPeople(azure.items, access.policy)} onStart={(next) => { setViewAs(next); setViewAsOpen(false); setPage(startPageOf(startView)) }} onClose={() => setViewAsOpen(false)} />}
+      <header className="topbar" ref={topbarRef}><button type="button" className="menu-button" aria-label={navOpen ? 'Close menu' : 'Open menu'} aria-expanded={navOpen} aria-controls="primary-navigation" onClick={() => setNavOpen((open) => !open)}>{navOpen ? '✕' : '☰'}</button><h1 title={page === 'ondemand' && onDemandPage ? onDemandPage.description || `${onDemandPage.name}, in ${groupNameOf(placementOf(menu.layout, onDemandPage.id).group)}` : meta.detail}>{page === 'board' ? view.name : page === 'windchill' && windchillView ? windchillView.name : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label}</h1><div className="topbar-slot" ref={setHeaderSlot} /><div className="topbar-actions">{openSteps > 0 && <button type="button" className="ghost setup-button" title="What to configure and how" onClick={() => setGuideOpen(true)}>Setup · {steps.filter((step) => step.required && step.state === 'done').length}/{steps.filter((step) => step.required).length}</button>}<JobsIndicator /><DataStatus azure={azure} />{(meta.usesMonth || (page === 'board' && view.readOnly)) && <label className="month-picker"><span className="sr-only">Month</span><input type="month" aria-label="Month" value={month} onChange={(event) => /^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value) && setMonth(event.target.value)} /></label>}{personPage && <label className="topbar-person">Person<PersonPicker label="Person" value={my.chosenName} people={my.people} onChange={(name) => { if (name !== my.chosenName) guarded(() => my.setName(name), 'person') }} meLabel={azure.creatorEmail.trim() ? 'Me' : 'Choose a person…'} /></label>}<ThemeToggle /><ProfileMenu name={my.self.me.name ?? ''} email={azure.creatorEmail.trim()} actions={profileActions} /></div></header>
+      {access.viewingAs && <div className="view-as-banner" role="status"><span>👁 Viewing as <strong>{viewAsLabel(access.viewingAs)}</strong>{access.viewingAs.kind === 'role' ? '' : access.rights.roles.length ? ` (${access.rights.roles.join(', ')})` : ' (default role)'} — read only: nothing is saved to Azure DevOps or Git.</span><button type="button" className="ghost" onClick={() => setViewAsOpen(true)}>Change</button><button type="button" className="primary" onClick={() => viewAs?.kind === 'person' ? guarded(() => setViewAs(null), 'person') : setViewAs(null)}>Exit View as</button></div>}
+      {viewAsOpen && <ViewAsDialog current={access.viewingAs} people={viewAsPeople(azure.items, access.policy)} onStart={(next) => guarded(() => { setViewAs(next); setViewAsOpen(false); setPageNow(startPageOf(startView)) }, 'page')} onClose={() => setViewAsOpen(false)} />}
       {!streamsSkipped && !loadRunning && (streamsDue || streamsRun.failed) && <StreamsUpdatePrompt git={git} failed={streamsRun.failed} onRun={() => { void startJob('mapping') }} onContinue={() => { setStreamsSkipped(true); setStreamsRun({}) }} />}
       <DataNotices azure={azure} onOpenConnection={openConnection} />
       {/* CON-101 (fail closed): until the roles file is loaded the app is read-only; say why and what to do. */}
@@ -879,7 +903,7 @@ export default function App() {
       {page === 'bulk' && <SprintCheckPage azure={azure} store={store} my={my} />}
       {page === 'mypireview' && <MyPiReviewPage azure={azure} my={my} store={store} git={git} history={history.file} />}
       {page === 'teamcapacity' && <TeamCapacityPage azure={reportAzure} store={store} month={month} git={git} team={azure.isSample ? undefined : teamPeople} historyCutoff={history.file?.cutoff} />}
-      {page === 'activities' && <MyActivitiesPage azure={azure} store={store} my={my} month={month} assign={assign} featureSetup={featureSetup.setups} onOpen={setPage} />}
+      {page === 'activities' && <MyActivitiesPage key={timeWritingScope} scope={timeWritingScope} azure={azure} store={store} my={my} month={month} assign={assign} featureSetup={featureSetup.setups} onOpen={setPage} />}
       {page === 'baselines' && <BaselinesPage azure={azure} month={month} store={store} git={git} onOpenSettings={() => openSettings('my', 'servers')} canEdit={access.can('baselines.edit')} />}
       {page === 'windchill' && (windchillView ? <WindchillPage otherView={otherView} view={windchillView} windchill={windchill} git={git} gitNote={git.snapshotNotes[`wc:${windchillView.id}`]} month={month} board={{ azure, stream: windchillStreamExports(windchillViews).find((entry) => entry.view?.id === windchillView.id)?.stream.name ?? windchillView.name, threshold: normalizeReleaseSourceSettings(store.state.releaseSourceSettings).matchThreshold ?? defaultMatchThreshold, assign, featureSetup: featureSetup.setups }} /> : access.can('windchill.import') ? <WindchillExportImport key={windchillFor} stream={windchillFor} windchill={windchill} git={git} onImported={(id) => openWindchill(id)} /> : <Notice tone="info">Your role does not include importing Windchill exports. Open an export from the menu; an Admin can change this in Admin → People & access → Role rights.</Notice>)}
       {page === 'health' && <BacklogHealthPage azure={azure} store={store} />}
@@ -903,6 +927,16 @@ export default function App() {
           only={{ setting: settingShown.id, stream: settingsStream, countsMonth: settingsStream ? settingsMonth : undefined, blocked: access.viewingAs ? 'Viewing as someone else: read only, nothing is saved.' : '', onCancel: () => setSettingsAt(settingsOpen.list ? { ...settingsOpen, setting: null } : null) }} />}
       </SettingsDialog>}
       {addPageFor != null && <AddPageDialog viewer={viewer} layout={menu.layout} group={addPageFor || undefined} azure={{ connections: dashboardAzure.queryConnections, servers: dashboardAzure.servers, profiles: dashboardAzure.profiles, viewingAs: dashboardAzure.viewingAs }} onCancel={() => setAddPageFor(null)} onCreate={(input) => createPage(onDemand, menu, input)} onCreated={(id, start) => { if (start) setStartFile({ pageId: id, file: start }); setAddPageFor(null); openOnDemand(id) }} />}
+      {/* ACT-46: the one question before unsaved Time Writing changes are left. Keep editing, ×, Escape and a click beside
+          the pop-up change nothing; Discard changes clears what was typed and then does what was asked for. */}
+      {leaveAsk && <Modal eyebrow={leaveEyebrow(leaveNow.monthLabel)} title={leaveTitle} form={false} onClose={() => setLeaveAsk(null)}>
+        <p>{leaveQuestion(leaveNow.count, leaveNow.monthLabel, leaveAsk.why)}</p>
+        {leaveNow.saving && <p>{leaveSavingNote}</p>}
+        <div className="modal-actions">
+          <button type="button" className="ghost" autoFocus onClick={() => setLeaveAsk(null)}>{leaveKeep}</button>
+          <button type="button" className="danger-button" onClick={() => { const { go } = leaveAsk; setLeaveAsk(null); leaveGuardSnapshot()?.discard(); go() }}>{leaveDiscard}</button>
+        </div>
+      </Modal>}
       <footer className="app-footer" aria-label="Version" ref={footerRef}><ZoomControl /><DesktopDownload />{buildStatus}</footer>
     </main>
   </div></ChartSizeEnvContext.Provider></HeaderSlot.Provider></ToolValidationsContext.Provider></OnPremContext.Provider></EpicSetupContext.Provider></ReadOnlyContext.Provider></CanContext.Provider></ReviewEnvContext.Provider></ReleaseSettingsContext.Provider></CustomStreamsContext.Provider></TableDefaultsContext.Provider></OwnerPeopleContext.Provider></PageNamesContext.Provider></ListCatalogContext.Provider></StoryHoursContext.Provider></QePagesContext.Provider>

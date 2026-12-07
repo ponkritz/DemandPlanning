@@ -23,7 +23,9 @@ export async function startApp() {
   const port = await freePort()
   // vite is started directly with this Node (no npx wrapper), so that killing the process ends the server.
   const vite = fileURLToPath(new URL('node_modules/vite/bin/vite.js', root))
-  const server = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+  // --bypass-lock: every test file serves dist/ on its own port at the same time; vite 8.4 otherwise refuses a second
+  // preview process for the same project.
+  const server = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
   const url = `http://127.0.0.1:${port}/`
   const started = Date.now()
   for (;;) {

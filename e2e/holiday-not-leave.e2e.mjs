@@ -230,7 +230,11 @@ test('TC-ACT-28: leave and holidays after a divider, as one block in a contrasti
       cardBg: css(card, 'backgroundColor'), cardText: css(card, 'color'),
       workOwnBg: css(work.querySelector('td'), 'backgroundColor'), workBg: seen(work.querySelector('td')), workText: css(work, 'color'), workEdge: css(work.querySelector('td'), 'boxShadow'),
       dividerBg: seen(head.querySelector('td')),
-      absenceBgs: absence.flatMap((row) => [...row.querySelectorAll('td')].map((cell) => seen(cell))),
+      // ACT-39: a row of the block with an unsaved change (the PTO row ticked above) has the amber tint instead; the
+      // rows without one share the block's background.
+      absenceBgs: absence.filter((row) => !row.classList.contains('act-changed')).flatMap((row) => [...row.querySelectorAll('td')].map((cell) => seen(cell))),
+      changedRows: absence.filter((row) => row.classList.contains('act-changed')).length,
+      changedBgs: absence.filter((row) => row.classList.contains('act-changed')).flatMap((row) => [...row.querySelectorAll('td')].map((cell) => seen(cell))),
       // ACT-35: the outline of the block — the line colour, the divider's shadows and corners, each absence row's first and
       // last cell, and the corners of the last row.
       line: (() => { const swatch = document.createElement('span'); swatch.style.color = 'var(--act-leave-line)'; document.body.append(swatch); const value = css(swatch, 'color'); swatch.remove(); return value })(),
@@ -260,6 +264,10 @@ test('TC-ACT-28: leave and holidays after a divider, as one block in a contrasti
     // One block: the divider and every cell of every absence row share one background, unlike the work rows and the card.
     assert.ok(set.absenceBgs.length > 0)
     for (const bg of set.absenceBgs) assert.equal(bg, set.dividerBg, `${name}: one background for the divider and the absence rows`)
+    // ACT-39 (TC-ACT-33): the ticked PTO row is the one unsaved row — amber in every cell, inside the same outline (below).
+    assert.equal(set.changedRows, 1, `${name}: only the ticked row is marked`)
+    assert.ok(set.changedBgs.length > 0)
+    for (const bg of set.changedBgs) assert.equal(bg, name === 'light' ? 'rgb(253, 243, 220)' : 'rgb(53, 42, 18)', `${name}: the unsaved row of the block has the amber tint`)
     assert.notEqual(set.dividerBg, set.workBg, `${name}: the block differs from the work rows`)
     assert.notEqual(set.dividerBg, set.cardBg, `${name}: the block differs from the card`)
     // Grouped (ACT-35): one 2 px outline in the line colour on all four sides of the block, with rounded corners — the top,

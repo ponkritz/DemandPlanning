@@ -483,6 +483,13 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .act-table tr.act-absence td small{color:var(--text-2)}.act-table tr.act-absence.act-off td{opacity:1}.act-table tr.act-absence.act-off td strong{color:var(--text-2)}
 /* ACT-33: a Training row to add sits with the work rows, unticked: readable (not faded), its title in the secondary colour. */
 .act-table tr.act-training-row.act-off td{opacity:1}.act-table tr.act-training-row.act-off td strong{color:var(--text-2)}
+/* ACT-39: a row with an unsaved change — every cell of the row on the amber highlight tint (the token switches for the
+   dark theme), also a leave or holiday row, whose teal gives way while its outline (the inset lines of ACT-35, a
+   box-shadow) stays. Stronger than the block's rule and the row hover; on the screen only (print keeps the plain row,
+   Export never carries a colour). The mark is also in words in the row's small line (Unsaved / Saving…, ACT-41), which
+   takes the secondary text colour for contrast on the tint. A deliberate exception to one look per table. */
+@media screen{.data-table.act-table tr.act-changed td{background:var(--hl-amber-bg)}.data-table.act-table tr.act-changed td small{color:var(--text-2)}}
+.act-table td small .act-row-state{font-weight:700;color:var(--text)}
 .act-primary{width:100%;border:0;border-radius:9px;padding:12px 16px;background:var(--accent);color:#fff;font-weight:700;font-size:14px;cursor:pointer}.act-primary:hover:not(:disabled){background:var(--accent-hover)}.act-primary:disabled{opacity:.5;cursor:default}
 .act-ghost{border:1px solid var(--accent-line);background:var(--surface);color:var(--accent-text);border-radius:8px;padding:6px 12px;font-weight:650;font-size:12px;cursor:pointer}
 .act-link{border:0;background:none;padding:0;color:var(--link);font-weight:650;cursor:pointer;font-size:inherit}
