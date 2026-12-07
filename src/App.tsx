@@ -148,6 +148,8 @@ const WindchillPage = lazy(() => import('./components/WindchillViews').then((mod
 const WindchillExportImport = lazy(() => import('./components/WindchillViews').then((module) => ({ default: module.WindchillExportImport })))
 const SprintCheckPage = lazy(() => import('./pages/SprintCheckPage').then((module) => ({ default: module.SprintCheckPage })))
 const menuMiniKey = 'demand-planning-menu-mini-v1'
+// GIT-55: resolves when the browser is idle (at most 5 seconds later; at once where idle callbacks are missing).
+const whenIdle = () => new Promise<void>((resolve) => { if ('requestIdleCallback' in window) window.requestIdleCallback(() => resolve(), { timeout: 5000 }); else setTimeout(resolve, 0) })
 
 
 export default function App() {
@@ -187,11 +189,10 @@ export default function App() {
   useEffect(() => {
     if (pulled.current || !store.ready || !git.connected || azure.isSample || git.status === 'loading') return
     pulled.current = true
-    const web = !window.azureDevOps
-    // The start-up fetch waits only for the connection setup (KB-38): the on-prem views' data is read from Git after it.
+    // The start-up fetch waits only for the connection setup (KB-38); the on-prem views' data is read from Git after
+    // the start-up fetch (GIT-55, below).
     const setup = git.syncViews(azure.creatorEmail).catch(() => null)
       .finally(() => { azure.reloadConnectionProfiles(); setSetupSynced(true) })
-      .then(() => web ? git.pullSnapshots() : undefined).catch(() => { /* shown when loading from Settings */ })
     const exports = git.pullWindchill().then(() => windchill.reload()).catch(() => { /* shown when loading from Git on the import page */ })
     // SPD-33: the read of Git storage at start ends when both chains have ended — loaded or failed.
     void Promise.allSettled([setup, exports]).then(() => git.startReadEnded())
@@ -221,6 +222,8 @@ export default function App() {
   const [gitWaitOver, setGitWaitOver] = useState(false)
   useEffect(() => { const timer = window.setTimeout(() => setGitWaitOver(true), 10000); return () => window.clearTimeout(timer) }, [])
   const autoFetched = useRef(false)
+  // GIT-55: the start-up fetch has ended (fetched, failed or nothing to fetch) — the on-prem views' data from Git waits for it.
+  const [startFetchOver, setStartFetchOver] = useState(false)
   // PGB-21: the members of the Time Writing connection's team (CAP-30), read once after the start fetch and kept for the
   // session; offered as page and group co-owners with everyone Assigned To fetched work. Refused: nobody, silently.
   const [teamPeople, setTeamPeople] = useState<KnownPerson[]>([])
@@ -236,14 +239,27 @@ export default function App() {
     // Nothing is shown when no connection is set up here (first start, sample data only).
     if (!azure.connectionProfiles.length) return
     runInBackground('startup:fetch', 'Fetch Azure DevOps at start', async (progress) => {
-      progress('Fetching the Time Writing connection…')
-      const result = await azure.fetchCloud()
-      // PGB-21: then the Time Writing team's members, once per session, for the co-owner list (quietly; no job text).
-      readTeam.current()
-      const text = result.skipped || (result.targets ? fetchAllResult(result.ok, result.targets).text : 'Nothing to fetch.')
-      return { text, failed: Boolean(result.skipped) || result.ok < result.targets }
+      try {
+        progress('Fetching the Time Writing connection…')
+        const result = await azure.fetchCloud()
+        // PGB-21: then the Time Writing team's members, once per session, for the co-owner list (quietly; no job text).
+        readTeam.current()
+        const text = result.skipped || (result.targets ? fetchAllResult(result.ok, result.targets).text : 'Nothing to fetch.')
+        return { text, failed: Boolean(result.skipped) || result.ok < result.targets }
+      } finally { setStartFetchOver(true) }
     })
   }, [store.ready, azure, git.connected, setupSynced, gitWaitOver])
+  // GIT-55: in the web app the on-prem views' data saved to Git is read after start — once the shared connection setup
+  // is in place and the start-up fetch has ended (or 60 seconds after the setup, if that fetch takes longer), when the
+  // browser is idle; then file by file, each applied as soon as it is read, so the app stays usable meanwhile.
+  const [snapshotWaitOver, setSnapshotWaitOver] = useState(false)
+  useEffect(() => { if (!setupSynced) return; const timer = window.setTimeout(() => setSnapshotWaitOver(true), 60000); return () => window.clearTimeout(timer) }, [setupSynced])
+  const snapshotsPulled = useRef(false)
+  useEffect(() => {
+    if (snapshotsPulled.current || window.azureDevOps || !git.connected || azure.isSample || !setupSynced || !(startFetchOver || snapshotWaitOver || (autoFetched.current && !azure.connectionProfiles.length))) return
+    snapshotsPulled.current = true
+    void whenIdle().then(() => git.pullSnapshots()).catch(() => { /* shown when loading from Settings */ })
+  }, [git, azure.isSample, azure.connectionProfiles.length, setupSynced, startFetchOver, snapshotWaitOver])
   // View as (CON-89…CON-92): an Admin sees the app as a person or a role, read-only, for this page load only.
   const [viewAs, setViewAs] = useState<ViewAs | null>(null)
   // SET-46, SET-52: the ⚙ pop-up that is open — the page it belongs to (its page key and name), whether it is the page ⚙'s

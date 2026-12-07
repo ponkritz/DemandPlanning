@@ -1524,6 +1524,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-GIT-45 A GitHub request that never answers is given up and said in plain words** — Req GIT-46, GIT-27 — L1 `page-tabs.test.mjs` ("GIT-46: a GitHub request without an answer is given up after the time limit and reported in plain words (TC-GIT-45)"); browser check: block api.github.com so the request hangs (a proxy that drops answers), press Save to Git — after 2 minutes the save is tried once more, then the message "GitHub did not answer within 2 minutes (network, VPN or proxy): … is not saved. Your change is kept here …" with Retry; nothing is stuck "Saving…".
 
+**TC-GIT-46 The on-prem views' data from Git is loaded after start, file by file** — Req GIT-47, FET-21, SPD-33 — L1 `git-snapshots.test.mjs` ("GIT-47: at start the on-prem views' data is read only after the setup and the start-up fetch (or 60 seconds), once the browser is idle (TC-GIT-46)"; "GIT-47: the files are read one after another and each is applied as soon as it is read, with a turn for the browser between files (TC-GIT-46)"; "GIT-47: applying the files one by one gives the same data as applying them together; an older file never replaces newer data (TC-GIT-46)"); browser check (web app, Git storage with several on-prem view files): reload — the Time Writing fetch runs first; the on-prem views' data arrives view after view after it, and the pages answer clicks meanwhile; Settings → Connection speed shows one Git measurement per file; the Git storage read at start (SPD-33) no longer includes these files.
+
 ### 6.12 Snapshots (requires TD-04)
 
 **TC-SNP-01 SharePoint central storage** — Req SNP-01…03 — *(Retired with SNP-01…03: SharePoint is in the backlog; nothing to run.)*
@@ -4034,7 +4036,7 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
   - Step 5: the PRD story is Closed in Sprint 2; the DT story is Closed in Sprint 1 (its History shows New → Active → Closed); both IQOQ stories are in Sprint 2 with their State unchanged; the SFV story, the Feature and the Task are unchanged; on each changed story only Iteration Path and State changed, by the Tool Owner; nothing was written to the DP server.
   - Step 6: the row reads "PRD #… Closed · Sprint 2 · SFV #… Active · {its Sprint} — SFV: Planned · DT #… Closed · Sprint 1 · IQOQ #… Active · Sprint 2 — verify and close · IQOQ #… Active · Sprint 2 — verify and close" without a new fetch; after the reload the row reads the same, no new job DP milestone Sprints is listed and the stories' History in Azure DevOps has no further entry.
 
-**TC-DMS-02 Which milestones are looked after and when one is done** — Req DMS-01, DMS-02 — L1 `dp-milestone-sprints.test.mjs` ("DMS-01: PRD, SFV and DT come from DRPC, DRfH and DDT of the DP query; IQOQ has no date; a release is planned once, whatever its rows", "DMS-02: a milestone is done when its Status is Done and its Date is a date, read as its UTC day; otherwise nothing is due and the reason is shown"); browser check with TD-DMS, the switch Off.
+**TC-DMS-02 Which milestones are looked after and when one is done** — Req DMS-01, DMS-02 — L1 `dp-milestone-sprints.test.mjs` ("DMS-01: PRD, SFV and DT come from DRPC, DRfH and DDT of the DP query; IQOQ has no date; a release is planned once, whatever its rows", "DMS-02: a milestone is done when its Status is Done; its Date, read as its UTC day, gives the Sprint — without a usable date the story is closed where it is; not Done, nothing is due and the reason is shown"); browser check with TD-DMS, the switch Off.
 - Pre: Release Details → DP open, Show: All months; the DP query's data can be changed on a test server (or rows with these values exist).
 - Steps:
   1. Read the column Milestone User Stories of Viewer 4.2 and of a release that appears on two rows of the DP query.
@@ -4044,7 +4046,7 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
 - Expected:
   - Step 1: each release has entries for PRD, SFV, DT and IQOQ only, in that order; the two rows of one release (same PsName and Release) show the same text.
   - Step 2: no entry for RPE is shown and no story is due because of it.
-  - Step 3: the PRD entry ends "— PRD: Planned", "— PRD: Done without a date", "— PRD: Done on {day}, a day in the future" and nothing is due for it; the last one is done on its UTC day (4 Dec 2026) and reads "PRD #… to move to {Sprint} and close". A milestone done today counts as done.
+  - Step 3: with "Planned" the PRD entry ends "— PRD: Planned" and nothing is due for it; with Status Done and no date, or a day in the future, it reads "PRD #… to close (not moved — PRD: Done without a date)" or "… PRD: Done on {day}, a day in the future)" and is due (closed where it is); the last one is done on its UTC day (4 Dec 2026) and reads "PRD #… to move to {Sprint} and close". A milestone done today counts as done.
   - Step 4: the PRD entry reads "PRD: its rows give different done days ({earlier day} and {later day})" and nothing is due for it.
 
 **TC-DMS-03 The Feature of the release and the User Story of each milestone** — Req DMS-03, DMS-04 — L1 `dp-milestone-sprints.test.mjs` ("DMS-03: the stories are looked for under the release’s matched Feature; no Feature, or two that match equally, is skipped", "DMS-04: the story of a milestone is the direct child User Story whose title starts with its name as a whole word; none or two are skipped; every IQOQ story counts"); browser check with TD-DMS, the switch Off.
@@ -4068,7 +4070,7 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
 - Expected:
   - Step 1: each names the Sprint whose start day ≤ the done day ≤ finish day, also when that Sprint has finished ("… to move to {Sprint} and close").
   - Step 2: both name the last Sprint that finished before the day and say so: "DT #… to move to {Sprint} (no Sprint on {day}: the last one before it) and close".
-  - Step 3: "{milestone} {day}: no Sprint on or before it" and "{milestone} {day}: 2 Sprints fit it ({Sprint}, {Sprint})"; neither story is due.
+  - Step 3: "{milestone} #… to close (not moved — {milestone} {day}: no Sprint on or before it)" and "… 2 Sprints fit it ({Sprint}, {Sprint}))"; both stories are due to close where they are, neither is moved.
   - Step 4: the column shows "Sprints not read" with the tooltip "The Sprints of the Time Writing connection could not be read: …"; no story changes in Azure DevOps.
 
 **TC-DMS-05 PRD, SFV and DT are moved, then closed; every IQOQ story is only moved, forward only** — Req DMS-06, DMS-07 — L1 `dp-milestone-sprints.test.mjs` ("DMS-06: the open story of a done PRD, SFV or DT is moved to the Sprint of the done day and closed; already there, it is only closed", "DMS-07: every open IQOQ story follows the latest Sprint of the done PRD, SFV and DT, forward only, and is never closed"), `dp-milestone-sprints-job.test.mjs` ("DMS-06, DMS-07: the job moves, then closes by the staged states, the stories of done PRD and DT; an IQOQ story is only moved; only Iteration Path and State are written"); E2E `dp-milestone-sprints.e2e.mjs` ("TC-DMS-01: …"); browser check with TD-DMS, the switch On.
@@ -4189,6 +4191,27 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
   - Step 2: the PRD story is unchanged (no close was tried after the failed move); the DT story is in its Sprint and not Closed; the IQOQ story is moved.
   - Step 3: the Time Writing connection is fetched again once after the job; the Refresh sends no further PATCH for the two stories in this page load. (In TC-DMS-01, where every write was confirmed, the DP table shows the result with no new fetch of the Time Writing connection.)
   - Step 4: the two stories are due again and are moved and closed by the next job; the audit trail has an entry for every story that was changed, also the DT story whose close had failed.
+
+
+**TC-DMS-14 The plan is worked out only where it is used; the app stays responsive with a large board** — Req DMS-20 — L1 `dp-milestone-sprints-job.test.mjs` ("DMS-20: the plan is worked out only while the switch is On or a page that shows it is open; the job uses the plan it is given and plans again only the releases it planned"); `release-source.test.mjs` ("PERF: similarity with counted bigrams gives the same scores"); browser check with real-size data (KB-253).
+- Pre: the Time Writing connection on dev.azure.com with a large board (thousands of items) and the DP view loaded; DP milestone Sprints **Off**.
+- Steps:
+  1. Reload the app, wait for the Time Writing fetch, then click through Home, Time Writing and My Tasks.
+  2. Open Release Details → DP, then Admin → Streams → Bulk creation.
+- Expected:
+  1. Every button answers at once after the fetch; Settings → Connection speed shows no long freeze for these pages.
+  2. The column Milestone User Stories and the panel show the plan (worked out now, which may take a moment on a large board).
+
+**TC-DMS-15 The Feature of each release is matched once a day; the job runs once a day** — Req DMS-21, DMS-10 — L1 `dp-milestone-matches.test.mjs` ("DMS-21: a release’s Feature is matched once a day and kept; later plans that day use it, with the same result"; "DMS-21: the matches are made again on a new day, with another threshold or Epics, for a new release, or when the kept Feature is gone"; "DMS-21: \"no Feature matched\" is kept while the board has as many Features; a Feature added makes it match again"; "DMS-21: a malformed kept record is ignored; only release keys, IDs and numbers are kept"; "DMS-21: the job runs once a day per person — the day is kept after its check, whether something was due or not"); browser check with real-size data.
+- Pre: the Time Writing connection on dev.azure.com with a large board, the DP view loaded, DP milestone Sprints On, DevTools open.
+- Steps:
+  1. Reload the app; wait for the job DP milestone Sprints (or for nothing due). Note Settings → Connection speed.
+  2. Press ⟳ Time Writing and the DP view's ↻; open Release Details → DP.
+  3. In DevTools → Application → Local Storage, set `demand-planning-dp-milestone-job-day-v1` to yesterday's day and reload.
+- Expected:
+  1. One check: the job's result (or nothing) in Background jobs; local storage holds `demand-planning-dp-milestone-matches-v1` (release keys and IDs only).
+  2. No job DP milestone Sprints is started again today; the column appears without a long freeze (the kept matches are used).
+  3. The job runs again (a new day for this computer).
 
 ## 7. Requirements coverage matrix
 
@@ -5347,6 +5370,7 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
 | GIT-37 | TC-GIT-29, TC-GIT-31 |
 | GIT-38 | TC-GIT-29, TC-GIT-31 |
 | GIT-46 | TC-GIT-45, TC-PGB-24 |
+| GIT-47 | TC-GIT-46 |
 | SET-20 | TC-SET-10, TC-CON-79 |
 | SET-21 | TC-SET-11 |
 | SET-22 | TC-SET-11 |
@@ -5473,6 +5497,7 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
 | DMS-18 | TC-DMS-12, TC-DMS-01 |
 | DMS-19 | TC-DMS-13 |
 | DMS-20 | TC-DMS-14 |
+| DMS-21 | TC-DMS-15 |
 
 ### Use-case coverage
 
@@ -5531,13 +5556,3 @@ Copy this table for each test run. Status is one of Pass, Fail, Blocked or Not r
 | Test case | Build | Env | Tester | Date | Status | Defect / note |
 |---|---|---|---|---|---|---|
 | TC-… | | | | | | |
-
-
-**TC-DMS-14 The plan is worked out only where it is used; the app stays responsive with a large board** — Req DMS-20 — L1 `dp-milestone-sprints-job.test.mjs` ("DMS-20: the plan is worked out only while the switch is On or a page that shows it is open; the job uses the plan it is given and plans again only the releases it planned"); `release-source.test.mjs` ("PERF: similarity with counted bigrams gives the same scores"); browser check with real-size data (KB-253).
-- Pre: the Time Writing connection on dev.azure.com with a large board (thousands of items) and the DP view loaded; DP milestone Sprints **Off**.
-- Steps:
-  1. Reload the app, wait for the Time Writing fetch, then click through Home, Time Writing and My Tasks.
-  2. Open Release Details → DP, then Admin → Streams → Bulk creation.
-- Expected:
-  1. Every button answers at once after the fetch; Settings → Connection speed shows no long freeze for these pages.
-  2. The column Milestone User Stories and the panel show the plan (worked out now, which may take a moment on a large board).

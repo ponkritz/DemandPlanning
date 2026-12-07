@@ -38,7 +38,7 @@ import { mergeOnDemandText, onDemandPath, pageIdPattern, type OnDemandPage } fro
 import { copySets, dashboardFilePath, dashboardsFolder, gitBlobSha, markerVersion, olderThan, pageStem, parseStem, stemFilePath, stemFolderPath, updateMarker, updateMarkerPath, type CopySet, type PageLocation } from './pageFiles'
 import { bringStrays, dashboardTarget, ensureUpdateMarker, listDashboards, listPages, locate, removeOlderCopies, removePage, saveRowHead, writePageFile } from './pageFilesGit'
 import { gitFetch, gitRequestCount, listEntries } from './gitStorage'
-import { saveMeasurement, speedThresholdsOf, startGitMeasurement, type Measurement } from './connectionSpeed'
+import { saveMeasurement, speedThresholdsOf, startGitMeasurement } from './connectionSpeed'
 import { saveGitRead } from './pageSpeed'
 import { branchExists, ensureBranch } from './gitTrees'
 import { commitPageChange, convertPage, createRowFile, dropLock, keepLock, loadRowPage, readLocks, takeLock, takeRowNumber, type HeldLock, type RowPageRead } from './rowPageGit'
@@ -1174,38 +1174,40 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     // CON-110: the data of a view removed for everyone is not loaded, and does not add the view back.
     const removedIds = new Set((await readViewRemovals()).removals.map((entry) => entry.id))
     const entries = (await listFolder(folder, token)).filter((entry) => entry.name.endsWith('.json') && !removedIds.has(entry.name.replace(/\.json$/, '')))
-    const files: SnapshotFile[] = []
-    const failed: string[] = []
-    // SPD-29, SPD-30: each file's read is measured — from the start of reading it until it is read and checked, the
-    // requests sent to Git in that time and the longest freeze; its work items are those in the file.
-    const reads = new Map<SnapshotFile, Promise<Measurement>>()
-    for (const entry of entries) {
+    const failed: string[] = [], applied: string[] = [], otherQuery: string[] = []
+    let files = 0, added = 0
+    const queryOf = (id: string) => loadAzureConnectionProfile(id)?.query
+    const thresholds = speedThresholdsOf(store.state.capacitySettings)
+    // GIT-55: file by file — each is applied as soon as it is read, and the browser gets a turn between files, so
+    // the app stays usable while the data comes in. `sources` follows what was applied, to name the views replaced.
+    let sources = store.state.azureSources
+    for (const [index, entry] of entries.entries()) {
+      if (index) await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+      // SPD-29, SPD-30: each file's read is measured — from the start of reading it until it is read and checked, the
+      // requests sent to Git in that time and the longest freeze; its work items are those in the file.
       const speed = startGitMeasurement(gitRequestCount)
+      let file: SnapshotFile
       try {
         const text = await readRawFile({ ...config, path: entry.path }, token)
         if (!text) { speed.cancel(); continue }
-        const file = parseSnapshot(text)
-        files.push(file); reads.set(file, speed.read(file.source.items.length))
-      } catch { speed.cancel(); failed.push(entry.name) }
-    }
-    // Connections not set up in this browser are added without a PAT, to show the data (fetching needs a PAT).
-    let added = 0
-    // A file whose connection duplicates one already here (same server, project, role and query) is skipped.
-    // CON-120: an Other view's data never adds that view here: each person's Other views come from their own file.
-    for (const file of files) if (!isOtherView(file.connection) && !loadAzureConnectionProfile(file.connection.id) && !listAzureConnectionProfiles().some((profile) => connectionKey(profile) === connectionKey(file.connection))) { try { saveAzureConnectionProfile({ ...file.connection, token: '' }); added += 1 } catch { failed.push(snapshotFileName(file.connection.id)) } }
-    const usable = files.filter((file) => loadAzureConnectionProfile(file.connection.id))
-    const queryOf = (id: string) => loadAzureConnectionProfile(id)?.query
-    const { applied, otherQuery } = applySnapshots(store.state.azureSources, usable, queryOf)
-    store.update((draft) => { draft.azureSources = applySnapshots(draft.azureSources, usable, queryOf).sources; return draft })
-    // SPD-29: recorded for the files whose connection is on this computer and that hold its data with the query it
-    // has here — whether they replaced the data here or not; nothing for a file fetched with another query.
-    const thresholds = speedThresholdsOf(store.state.capacitySettings)
-    for (const file of usable) {
+        file = parseSnapshot(text)
+      } catch { speed.cancel(); failed.push(entry.name); continue }
+      files++
+      const read = speed.read(file.source.items.length)
+      // Connections not set up in this browser are added without a PAT, to show the data (fetching needs a PAT).
+      // A file whose connection duplicates one already here (same server, project, role and query) is skipped.
+      // CON-120: an Other view's data never adds that view here: each person's Other views come from their own file.
+      if (!isOtherView(file.connection) && !loadAzureConnectionProfile(file.connection.id) && !listAzureConnectionProfiles().some((profile) => connectionKey(profile) === connectionKey(file.connection))) { try { saveAzureConnectionProfile({ ...file.connection, token: '' }); added += 1 } catch { failed.push(snapshotFileName(file.connection.id)) } }
       const id = file.connection.id
-      if (file.source.connectionId !== id || applySnapshots(undefined, [file], queryOf).otherQuery.length) continue
-      void reads.get(file)?.then((measurement) => { if (loadAzureConnectionProfile(id)) saveMeasurement(id, measurement, thresholds) })
+      if (!loadAzureConnectionProfile(id)) continue
+      const result = applySnapshots(sources, [file], queryOf)
+      sources = result.sources; applied.push(...result.applied); otherQuery.push(...result.otherQuery)
+      if (result.applied.length) store.setState((state) => ({ ...state, azureSources: applySnapshots(state.azureSources, [file], queryOf).sources }))
+      // SPD-29: recorded for the files whose connection is on this computer and that hold its data with the query it
+      // has here — whether they replaced the data here or not; nothing for a file fetched with another query.
+      if (file.source.connectionId === id && !result.otherQuery.length) void read.then((measurement) => { if (loadAzureConnectionProfile(id)) saveMeasurement(id, measurement, thresholds) })
     }
-    return { files: files.length, applied, added, failed, otherQuery }
+    return { files, applied, added, failed, otherQuery }
   }
 
   // One on-prem view's data from Git (Load from Git, or the fallback when a fetch cannot run): null when Git has

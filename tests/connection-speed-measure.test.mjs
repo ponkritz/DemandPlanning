@@ -347,7 +347,7 @@ test('SPD-29: nothing is recorded when Git has no file, the file was fetched wit
   assert.equal(loadFromGit.split('saveMeasurement(').length - 1, 1)
   // Git pull: an empty file and a file that cannot be read or checked cancel the measurement.
   const pull = source('src/useGitStorage.ts'); const pullSnapshots = pull.slice(pull.indexOf('async function pullSnapshots('))
-  assert.match(pullSnapshots, /if \(!text\) \{ speed\.cancel\(\); continue \}/); assert.match(pullSnapshots, /\} catch \{ speed\.cancel\(\); failed\.push\(entry\.name\) \}/)
+  assert.match(pullSnapshots, /if \(!text\) \{ speed\.cancel\(\); continue \}/); assert.match(pullSnapshots, /\} catch \{ speed\.cancel\(\); failed\.push\(entry\.name\); continue \}/)
 })
 
 test('SPD-30: the Git request tally counts the requests sent to Git between the start and the end of a load, and none outside it (TC-SPD-09)', async () => {
