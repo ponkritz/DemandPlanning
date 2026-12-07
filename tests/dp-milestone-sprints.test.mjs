@@ -31,20 +31,34 @@ test('DMS-01: PRD, SFV and DT come from DRPC, DRfH and DDT of the DP query; IQOQ
   assert.deepEqual(plan({ rows: [release(1, { ...done, 'Custom.DRPEDate': '2026-12-01', 'Custom.DRPEStatus': 'Done' })] })[0].entries.map((entry) => entry.milestone), ['PRD', 'SFV', 'DT', 'IQOQ'])
 })
 
-test('DMS-02: a milestone is done when its Status is Done and its Date is a date, read as its UTC day; otherwise nothing is due and the reason is shown', () => {
+test('DMS-02: a milestone is done when its Status is Done; its Date, read as its UTC day, gives the Sprint — without a usable date the story is closed where it is; not Done, nothing is due and the reason is shown', () => {
   const prd = (fields, day = today) => entryOf(plan({ rows: [release(1, { ...done, ...fields })], day }), 'PRD')[0]
   assert.deepEqual([prd({}).day, prd({}).close], ['2026-12-04', true])
   assert.equal(prd({ 'Custom.DRPCStatus': ' d o n e ' }).day, '2026-12-04', 'case and spaces ignored')
   assert.equal(prd({ 'Custom.DRPCDate': '2026-12-04T23:30:00Z' }).day, '2026-12-04', 'the UTC day of a date and time')
-  for (const [fields, why] of [
-    [{ 'Custom.DRPCStatus': 'Planned' }, 'PRD: Planned'], [{ 'Custom.DRPCStatus': '' }, 'PRD: no status'],
-    [{ 'Custom.DRPCDate': '' }, 'PRD: Done without a date'], [{ 'Custom.DRPCDate': 'TBD' }, 'PRD: Done without a date'],
-    [{ 'Custom.DRPCDate': '2026-12-08' }, 'PRD: Done on 8 Dec 2026, a day in the future'],
-  ]) {
+  for (const [fields, why] of [[{ 'Custom.DRPCStatus': 'Planned' }, 'PRD: Planned'], [{ 'Custom.DRPCStatus': '' }, 'PRD: no status']]) {
     const entry = prd(fields)
     assert.deepEqual([entry.skipped, entry.close, entry.moveTo, isDue(entry)], [why, false, undefined, false], why)
     assert.equal(entry.text, `PRD #101 Active · p — ${why}`)
   }
+  // Status Done is enough to close: with no date, an unreadable one or a day in the future the story is closed where it
+  // is — not moved (nothing goes into a future Sprint) — and the text says why.
+  for (const [fields, why] of [
+    [{ 'Custom.DRPCDate': '' }, 'PRD: Done without a date'], [{ 'Custom.DRPCDate': 'TBD' }, 'PRD: Done without a date'],
+    [{ 'Custom.DRPCDate': '2026-12-08' }, 'PRD: Done on 8 Dec 2026, a day in the future'],
+  ]) {
+    const entry = prd(fields)
+    assert.deepEqual([entry.skipped, entry.close, entry.moveTo, entry.day, isDue(entry)], [undefined, true, undefined, undefined, true], why)
+    assert.equal(entry.text, `PRD #101 to close (not moved — ${why})`)
+  }
+  // Done without a date but with an open Task: still not closed (DMS-09).
+  const busy = entryOf(plan({ rows: [release(1, { ...done, 'Custom.DRPCDate': '' })], board: [feature, ...stories(), item(105, 'Task', 'task', 'Active', { parentId: 101 })] }), 'PRD')[0]
+  assert.deepEqual([busy.close, busy.moveTo, busy.text], [false, undefined, 'PRD #101 Active · p — not closed: 1 open Task'])
+  // A Done row without a date and one with a date: the dated one gives the Sprint.
+  assert.equal(entryOf(plan({ rows: [release(1), release(2, { ...done, 'Custom.DRPCDate': '' })] }), 'PRD')[0].moveTo, 'p\\2026\\S24')
+  // The from-day (DMS-16) still leaves a dated milestone done before it alone; an undated one cannot be compared and is closed.
+  assert.equal(entryOf(plan({ settings: { from: '2026-12-05' } }), 'PRD')[0].skipped, 'PRD: done before 5 Dec 2026 — not handled')
+  assert.equal(entryOf(plan({ rows: [release(1, { ...done, 'Custom.DRPCDate': '' })], settings: { from: '2026-12-05' } }), 'PRD')[0].close, true)
   assert.equal(prd({ 'Custom.DRPCDate': '2026-12-08' }, '2026-12-08').close, true, 'done today counts')
   // Two rows of one release that give different done days: nothing on a guess.
   const two = entryOf(plan({ rows: [release(1), release(2, { ...done, 'Custom.DRPCDate': '2026-12-01' })] }), 'PRD')[0]
@@ -92,8 +106,10 @@ test('DMS-05: the Sprint of a done day holds it (both ends); a finished Sprint c
   const gap = entryOf(plan({ rows: [release(1, { ...done, 'Custom.DDTDate': '2026-11-20' })] }), 'DT')[0]
   assert.deepEqual([gap.moveTo, gap.close, gap.text], ['p\\2026\\S23', true, 'DT #103 to move to S23 (no Sprint on 20 Nov 2026: the last one before it) and close'])
   const many = entryOf(plan({ sprints: [...iterations, sprint('S23b', '2026-11-09', '2026-11-22')] }), 'DT')[0]
-  assert.deepEqual([many.skipped, isDue(many)], ['DT 10 Nov 2026: 2 Sprints fit it (S23, S23b)', false])
-  assert.equal(entryOf(plan({ sprints: [] }), 'DT')[0].skipped, 'DT 10 Nov 2026: no Sprint on or before it')
+  // Several Sprints or none: no Sprint is guessed — the story is closed where it is (DMS-06), not moved.
+  assert.deepEqual([many.skipped, many.moveTo, many.close, many.text], [undefined, undefined, true, 'DT #103 to close (not moved — DT 10 Nov 2026: 2 Sprints fit it (S23, S23b))'])
+  const noSprint = entryOf(plan({ sprints: [] }), 'DT')[0]
+  assert.deepEqual([noSprint.moveTo, noSprint.close, noSprint.text], [undefined, true, 'DT #103 to close (not moved — DT 10 Nov 2026: no Sprint on or before it)'])
 })
 
 test('DMS-06: the open story of a done PRD, SFV or DT is moved to the Sprint of the done day and closed; already there, it is only closed', () => {

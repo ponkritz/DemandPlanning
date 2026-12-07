@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingStory } from './azureInsights.ts'
 import type { AzureIteration } from './azureRead.ts'
-import { dpBoardMatch, type DpBoardCandidates } from './dpBoardMatch.ts'
+import { dpBoardCandidates, dpBoardMatch, type BoardMatch, type DpBoardCandidates } from './dpBoardMatch.ts'
 import { utcDay } from './dpBulkDates.ts'
 import { dpReleaseKey, dpReleaseName } from './dpMilestones.ts'
 import type { DpMilestoneSprintSettings } from './dpMilestoneSprintSettings.ts'
@@ -65,7 +65,10 @@ export interface ReleasePlan { key: string; name: string; rowIds: number[]; feat
 export interface MilestonePlanInput {
   rows: AzureWorkItem[]
   board: AzureWorkItem[]
-  candidates: DpBoardCandidates
+  candidates?: DpBoardCandidates
+  // DMS-21: the matched Feature of a release as worked out earlier today (dpMilestoneMatches.ts); without it each release
+  // is matched now, which is slow on a large board.
+  featureOf?: (key: string, rows: AzureWorkItem[]) => BoardMatch
   iterations: AzureIteration[]
   settings: Pick<DpMilestoneSprintSettings, 'from'>
   today: string
@@ -73,24 +76,29 @@ export interface MilestonePlanInput {
 }
 export const isDue = (entry: MilestoneEntry) => Boolean(entry.story && (entry.moveTo || entry.close))
 
-// DMS-02: the done day of one dated milestone across the rows of a release, or why it is not done.
-function doneDay(rows: AzureWorkItem[], name: MilestoneKind, dateField: string, statusField: string, today: string, from?: string): { day?: string; why?: string } {
-  const days = new Set<string>(); let why: string | undefined
+// DMS-02: whether one dated milestone is done across the rows of a release — its Status is Done — and its done day
+// for the Sprint (DMS-05). done without a day: closed without a move, and noDay says why (no date, a day in the future).
+// why: not done, or not handled (rows giving different days, a day before the from-day).
+function doneDay(rows: AzureWorkItem[], name: MilestoneKind, dateField: string, statusField: string, today: string, from?: string): { done: boolean; day?: string; noDay?: string; why?: string } {
+  const days = new Set<string>(); let why: string | undefined, done = false
   for (const row of rows) {
     const status = fieldOf(row, statusField)?.trim(), day = utcDay(fieldOf(row, dateField))
     if (!isDone(status)) { why ??= `${name}: ${status || 'no status'}`; continue }
-    if (!day) { why ??= `${name}: Done without a date`; continue }
-    days.add(day)
+    done = true
+    if (day) days.add(day)
   }
-  if (days.size > 1) return { why: `${name}: its rows give different done days (${[...days].sort().map(dayText).join(' and ')})` }
+  if (!done) return { done, why }
+  if (days.size > 1) return { done: false, why: `${name}: its rows give different done days (${[...days].sort().map(dayText).join(' and ')})` }
   const day = [...days][0]
-  if (!day) return { why }
-  if (day > today) return { why: `${name}: Done on ${dayText(day)}, a day in the future` }
-  if (from && day < from) return { why: `${name}: done before ${dayText(from)} — not handled` }
-  return { day }
+  if (!day) return { done, noDay: `${name}: Done without a date` }
+  if (from && day < from) return { done: false, why: `${name}: done before ${dayText(from)} — not handled` }
+  if (day > today) return { done, noDay: `${name}: Done on ${dayText(day)}, a day in the future` }
+  return { done, day }
 }
 
-export function dpMilestonePlan({ rows, board, candidates, iterations, settings, today, threshold = 80 }: MilestonePlanInput): ReleasePlan[] {
+export function dpMilestonePlan({ rows, board, candidates, featureOf, iterations, settings, today, threshold = 80 }: MilestonePlanInput): ReleasePlan[] {
+  let all = candidates
+  const matchOf = featureOf ?? ((_key: string, releaseRows: AzureWorkItem[]) => dpBoardMatch(releaseRows[0], all ??= dpBoardCandidates(board), threshold))
   const byRelease = new Map<string, AzureWorkItem[]>()
   for (const row of rows) { const key = dpReleaseKey(row); byRelease.set(key, [...(byRelease.get(key) ?? []), row]) }
   const children = new Map<number, AzureWorkItem[]>()
@@ -101,7 +109,7 @@ export function dpMilestonePlan({ rows, board, candidates, iterations, settings,
   return [...byRelease].map(([key, releaseRows]): ReleasePlan => {
     const { name, release } = dpReleaseName(releaseRows[0]), title = [name, release].filter(Boolean).join(' ')
     const base = { key, name: title, rowIds: releaseRows.map((row) => row.id) }
-    const match = dpBoardMatch(releaseRows[0], candidates, threshold)
+    const match = matchOf(key, releaseRows)
     // DMS-03: no Feature, or a second one scoring as high as the best: nothing is written on a guess.
     if (!match.feature) return { ...base, entries: [], skipped: 'no Feature matched' }
     if (match.featureTies?.length) return { ...base, entries: [], skipped: `${match.featureTies.length + 1} Features match: ${numbers([match.feature.item, ...match.featureTies.map((hit) => hit.item)])}` }
@@ -115,7 +123,7 @@ export function dpMilestonePlan({ rows, board, candidates, iterations, settings,
     const state = (story: AzureWorkItem) => `${story.state} · ${sprintName(story.iterationPath)}`
     const targets: { day: string; sprint: AzureIteration }[] = []
     const entries: MilestoneEntry[] = datedMilestones.map(([kind, dateField, statusField]): MilestoneEntry => {
-      const { day, why } = doneDay(releaseRows, kind, dateField, statusField, today, settings.from)
+      const { done, day, noDay, why } = doneDay(releaseRows, kind, dateField, statusField, today, settings.from)
       const { story, why: noStory } = storyOf(kind)
       const held = day ? sprintHoldingDay(iterations, day) : {}
       if (day && held.sprint) targets.push({ day, sprint: held.sprint })
@@ -123,12 +131,13 @@ export function dpMilestonePlan({ rows, board, candidates, iterations, settings,
       if (!story) return { ...entry, text: noStory!, skipped: noStory }
       // DMS-08: a story that is not New or Active is never changed.
       if (!isOpen(story)) return { ...entry, text: `${kind} #${story.id} ${state(story)}` }
-      if (!day) return { ...entry, text: `${kind} #${story.id} ${state(story)} — ${why ?? `${kind}: not done`}`, skipped: why }
-      // DMS-05: no Sprint, or more than one, holds the day: neither moved nor closed.
-      if (!held.sprint) { const reason = held.many ? `${kind} ${dayText(day)}: ${held.many.length} Sprints fit it (${held.many.map((item) => item.name).join(', ')})` : `${kind} ${dayText(day)}: no Sprint on or before it`; return { ...entry, text: `${kind} #${story.id} ${state(story)} — ${reason}`, skipped: reason } }
-      const moveTo = samePath(story.iterationPath, held.sprint.path) ? undefined : held.sprint.path
+      if (!done) return { ...entry, text: `${kind} #${story.id} ${state(story)} — ${why ?? `${kind}: not done`}`, skipped: why }
+      // DMS-05, DMS-06: Done without a usable day — no date, a day in the future, no Sprint or more than one holding it:
+      // closed where it is, not moved.
+      const stay = !day ? noDay! : !held.sprint ? held.many ? `${kind} ${dayText(day)}: ${held.many.length} Sprints fit it (${held.many.map((item) => item.name).join(', ')})` : `${kind} ${dayText(day)}: no Sprint on or before it` : undefined
+      const moveTo = held.sprint && !samePath(story.iterationPath, held.sprint.path) ? held.sprint.path : undefined
       // In a gap between Sprints the last Sprint before the day is used, and the text says so.
-      const where = held.gap ? `${held.sprint.name} (no Sprint on ${dayText(day)}: the last one before it)` : held.sprint.name
+      const where = stay ? `not moved — ${stay}` : held.gap ? `${held.sprint!.name} (no Sprint on ${dayText(day!)}: the last one before it)` : held.sprint!.name
       // DMS-09: an unfinished child Task keeps the story open; the Tasks themselves are never touched.
       const openTasks = (children.get(story.id) ?? []).filter((item) => item.workItemType === 'Task' && !isFinishedState(item.state) && item.state.trim().toLowerCase() !== 'removed').length
       if (openTasks) {

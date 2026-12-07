@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { snapshotFile, serializeSnapshot, parseSnapshot, snapshotDigest, applySnapshots, sharedThroughGit } from '../src/gitSnapshots.ts'
+import { readFileSync } from 'node:fs'
 import { listFolder, readRawFile, fileSha } from '../src/gitStorage.ts'
 
 const connection = { id: 'dp', url: 'https://ads.corp.example/tfs/Coll/DHFI', baseUrl: 'https://ads.corp.example/tfs', reason: 'DP', viewName: 'Digital Platform', role: 'release-source', query: 'SELECT [System.Id] FROM WorkItems WHERE x = 1' }
@@ -64,4 +65,42 @@ test('a snapshot fetched with another query than the connection has here is not 
   const same = applySnapshots([source('2026-10-20T10:00:00Z', 1)], [parseSnapshot(serializeSnapshot(snapshotFile(connection, source('2026-10-22T10:00:00Z', 3))))], () => `  ${connection.query.toUpperCase()} `)
   assert.equal(same.sources[0].items.length, 3, 'the same query (spaces and letter case aside) is applied')
   assert.equal(applySnapshots(undefined, [file], () => undefined).sources.length, 1, 'a connection without a query takes the data')
+})
+
+// GIT-47 (TC-GIT-46): the on-prem views' data from Git is read after start, file by file.
+const code = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('GIT-47: at start the on-prem views\' data is read only after the setup and the start-up fetch (or 60 seconds), once the browser is idle (TC-GIT-46)', () => {
+  const app = code('src/App.tsx')
+  const setupChain = app.slice(app.indexOf('const setup = git.syncViews('), app.indexOf('const exports = git.pullWindchill()'))
+  assert.doesNotMatch(setupChain, /pullSnapshots/, 'the setup chain no longer reads the data')
+  const startJob = app.slice(app.indexOf("runInBackground('startup:fetch'"), app.indexOf('const [snapshotWaitOver'))
+  assert.match(startJob, /try \{[\s\S]*await azure\.fetchCloud\(\)[\s\S]*\} finally \{ setStartFetchOver\(true\) \}/, 'the fetch ends the wait, fetched or failed')
+  assert.match(app, /window\.setTimeout\(\(\) => setSnapshotWaitOver\(true\), 60000\)/)
+  const pull = app.slice(app.indexOf('const snapshotsPulled = useRef(false)'))
+  assert.match(pull, /window\.azureDevOps \|\| !git\.connected \|\| azure\.isSample \|\| !setupSynced \|\| !\(startFetchOver \|\| snapshotWaitOver \|\| \(autoFetched\.current && !azure\.connectionProfiles\.length\)\)\) return/)
+  assert.match(pull, /void whenIdle\(\)\.then\(\(\) => git\.pullSnapshots\(\)\)/)
+  assert.match(app, /requestIdleCallback\(\(\) => resolve\(\), \{ timeout: 5000 \}\)/)
+})
+
+test('GIT-47: the files are read one after another and each is applied as soon as it is read, with a turn for the browser between files (TC-GIT-46)', () => {
+  const hook = code('src/useGitStorage.ts')
+  const pull = hook.slice(hook.indexOf('async function pullSnapshots('), hook.indexOf('async function pullSnapshot('))
+  const loop = pull.slice(pull.indexOf('for (const [index, entry] of entries.entries())'))
+  assert.ok(loop.indexOf('window.setTimeout(resolve, 0)') < loop.indexOf('readRawFile('), 'a turn before each file but the first')
+  assert.ok(loop.indexOf('readRawFile(') < loop.indexOf('store.setState('), 'applied in the loop, right after the read')
+  assert.match(loop, /store\.setState\(\(state\) => \(\{ \.\.\.state, azureSources: applySnapshots\(state\.azureSources, \[file\], queryOf\)\.sources \}\)\)/)
+  assert.doesNotMatch(pull, /store\.update\(/, 'no single update of all files at the end')
+})
+
+test('GIT-47: applying the files one by one gives the same data as applying them together; an older file never replaces newer data (TC-GIT-46)', () => {
+  const other = { ...connection, id: 'cp' }
+  const a = snapshotFile(connection, source('2026-10-21T10:00:00Z', 3))
+  const b = snapshotFile(other, { ...source('2026-10-21T10:00:00Z', 2), connectionId: 'cp' })
+  const stale = snapshotFile(connection, source('2026-10-20T10:00:00Z', 1))
+  const together = applySnapshots([], [a, b, stale]).sources
+  let oneByOne = []
+  for (const file of [a, b, stale]) oneByOne = applySnapshots(oneByOne, [file]).sources
+  assert.deepEqual(oneByOne, together)
+  assert.equal(oneByOne.find((entry) => entry.connectionId === 'dp').items.length, 3, 'the older file did not replace the newer data')
 })

@@ -453,7 +453,7 @@ Your Azure DevOps personal access token (PAT) is entered once per **server** and
 - Azure DevOps and the Git copy are measured apart. Each keeps its own last five measurements and its own class; the row shows the one measured last.
 - For now the class and the override are shown only. They do not change how a connection is fetched or loaded.
 
-**Git storage** shows the read of the shared files when the app starts with Git storage connected: the planning data, the connection setup, the on-prem view data (web app) and the Windchill exports.
+**Git storage** shows the read of the shared files when the app starts with Git storage connected: the planning data, the connection setup and the Windchill exports. The on-prem view data (web app) is read after the fetch at start, file by file, and each file is measured in the Connection speed table instead.
 
 | Column | What it shows |
 |---|---|
@@ -1128,7 +1128,7 @@ Each DP release has milestone User Stories under its Feature on the QMS-0025 boa
 
 **What it does when it is On**
 
-- **PRD, SFV, DT.** When the milestone is **Done** in the DP query — PRD is the DRPC Date and Status, SFV the DRfH ones, DT the DDT ones — its User Story is moved to the Sprint whose dates hold the done day, and then closed. A finished Sprint counts: the story goes where the work was done.
+- **PRD, SFV, DT.** When the milestone is **Done** in the DP query — PRD is the DRPC Date and Status, SFV the DRfH ones, DT the DDT ones — its User Story is moved to the Sprint whose dates hold the done day, and then closed. A finished Sprint counts: the story goes where the work was done. **Status Done is enough to close it**: without a date, with a date in the future, or with no Sprint for the date, the story is closed where it is and not moved.
 - **IQOQ.** Every IQOQ story of the release is moved to the latest of those Sprints, forward only. It is **never closed** by the app: verify it and close it yourself.
 - **A done day between two Sprints** (for example the days in December without a Sprint): the story goes in the **last Sprint that finished before that day**, and the text says so.
 - **Only open stories.** A story that is not New or Active is never changed or reopened. A story with an unfinished Task is moved but stays open until its Tasks are finished.
@@ -1143,6 +1143,8 @@ Each DP release has milestone User Stories under its Feature on the QMS-0025 boa
 - "DT #125 New · Sprint 24.2 — DT: Planned" or "no SFV User Story under Feature #300" — why nothing is done.
 
 Point at the column's heading to see whether automatic updates are On or Off. The column is searched and exported with the table. The numbers are text, not links. It shows "—" on a computer without the Time Writing PAT, with the Time Writing connection on an on-premises server and with the synthetic sample, because the Sprints are read from Azure DevOps.
+
+**Once a day.** Each person's app checks the milestones once a day: the first time the data is loaded that day it matches each DP release to its Feature (this can take a few seconds on a large board) and keeps the result in the browser, and the job runs then — not again that day. A milestone set to Done during the day is handled the next day.
 
 **Who it runs for.** Once switched On, it runs by itself, without a button, when a person opens the app whose roles allow **Change the state**, **Move to another Sprint or PI** and **DP milestone Sprints: move and close the milestone User Stories of DP releases automatically** (by default Tool Owner and Admin; Admin → People & access → Role rights) — after the fetch at start and after every later fetch of Time Writing or DP. It changes the stories of every assignee with that person's PAT, so Azure DevOps names that person as the one who changed them. It does not run in View as, with the sample, for a read-only role, without a PAT or without Git storage connected. The result is in **Background jobs** ("DP milestone Sprints") and each changed story gets an entry in the audit trail.
 

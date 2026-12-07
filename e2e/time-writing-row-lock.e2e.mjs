@@ -328,9 +328,11 @@ test('TC-ACT-36: a row whose write failed keeps its typed hours and its Unsaved 
   // The Task is added but its hours are not written (ACT-43): the typed hours go to the row of the new Task.
   azure.state.fail = (entry) => entry.method === 'PATCH' && ![202, 302, 502, 602].includes(entry.id) && entry.body.some((change) => change.path === `/fields/${done}`) ? 400 : 0
   await saveNamed('Save 1 activity').click()
-  // (The result reads as the one before, so the step waits for the row to add to go: after the refresh it is a Task's row.)
+  // The row to add goes (after the refresh it is a Task's row), and the result is this save's own: the Task is added
+  // (1 activity added) but its hours failed. (Waiting for the text of the save before would pass only while that
+  // message is still shown — a race on a slower machine.)
   await box.waitFor({ state: 'detached' })
-  await message.filter({ hasText: /0 activities added, 0 updated .* 1 failed — Audit trail: / }).waitFor()
+  await message.filter({ hasText: /^1 activity added, 0 updated .* 1 failed — Audit trail: .*added, its hours not saved/ }).waitFor()
   const created = azure.world.find((item) => item.fields['System.WorkItemType'] === 'Task' && item.fields['System.Title'] === `${label} | Audit trail`)
   assert.ok(created, 'the month Task exists in Azure DevOps')
   assert.deepEqual([created.fields['System.Title'], created.fields['System.Parent'], created.fields[done]], [`${label} | Audit trail`, 401, undefined])

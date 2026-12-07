@@ -1,0 +1,68 @@
+// DMS-21: the Feature of each DP release, matched once a day per person and kept in this browser. Matching every DP
+// release to the Time Writing data's Features by title is the slow step of DP milestone Sprints (seconds on a large
+// board, KB-253), so it is done once a day; every fetch after that works out the plan from the kept matches and the
+// current States, Sprints and Tasks, which is fast. Kept: the day, the match threshold, the Epics searched, the number
+// of Features on the board, and per release key the ID of its Feature (or of the Features tied, or none) — release
+// names and work-item IDs only, in local storage of this browser or desktop app; never in Git or a backup.
+import type { AzureWorkItem } from './domain'
+import { dpBoardCandidates, dpBoardMatch, type BoardMatch, type DpBoardCandidates } from './dpBoardMatch.ts'
+
+export const dpMilestoneMatchesKey = 'demand-planning-dp-milestone-matches-v1'
+// f: the matched Feature's ID; t: the other Features tied with it (DMS-03); neither: no Feature matched.
+interface Kept { f?: number; t?: number[] }
+interface Stored { day: string; threshold: number; epics: string; features: number; matches: Record<string, Kept> }
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+const localStore = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
+const ids = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0)
+function read(storage: Store | null): Stored | null {
+  try {
+    const raw = JSON.parse(storage?.getItem(dpMilestoneMatchesKey) ?? 'null') as Partial<Stored> | null
+    if (!raw || typeof raw !== 'object' || typeof raw.day !== 'string' || typeof raw.threshold !== 'number' || typeof raw.epics !== 'string' || typeof raw.features !== 'number' || !raw.matches || typeof raw.matches !== 'object' || Array.isArray(raw.matches)) return null
+    const matches: Record<string, Kept> = Object.create(null)
+    for (const [key, value] of Object.entries(raw.matches)) {
+      if (!value || typeof value !== 'object') continue
+      const { f, t } = value as Kept
+      matches[key] = { ...(Number.isSafeInteger(f) && f! > 0 ? { f } : {}), ...(ids(t) && t.length ? { t } : {}) }
+    }
+    return { day: raw.day, threshold: raw.threshold, epics: raw.epics, features: raw.features, matches }
+  } catch { return null }
+}
+
+// The matcher for one plan: kept matches of today are used while the Feature they name is still a Feature on the board
+// (not Removed); a release without one — new today, its Feature gone, or no Feature matched while Features were added
+// to the board since — is matched now. save() keeps the result; it writes only when something was matched now.
+export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage = localStore() }: { board: AzureWorkItem[]; epicIds: readonly number[]; threshold: number; today: string; storage?: Store | null }) {
+  const epics = [...epicIds].sort((a, b) => a - b).join(',')
+  const byId = new Map(board.map((item) => [item.id, item]))
+  const isFeature = (id: number | undefined) => { const item = id == null ? undefined : byId.get(id); return item?.workItemType === 'Feature' && item.state.trim().toLowerCase() !== 'removed' ? item : undefined }
+  const features = board.filter((item) => item.workItemType === 'Feature').length
+  const stored = read(storage)
+  const valid = stored && stored.day === today && stored.threshold === threshold && stored.epics === epics ? stored : null
+  const matches: Record<string, Kept> = Object.create(null)
+  let candidates: DpBoardCandidates | undefined, matchedNow = 0
+  const featureOf = (key: string, rows: AzureWorkItem[]): BoardMatch => {
+    const kept = valid?.matches[key]
+    if (kept) {
+      const feature = isFeature(kept.f), ties = (kept.t ?? []).map(isFeature)
+      const usable = kept.f == null ? valid!.features === features : feature && ties.every(Boolean)
+      if (usable) {
+        matches[key] = kept
+        return feature ? { feature: { item: feature, score: 100 }, ...(ties.length ? { featureTies: ties.map((item) => ({ item: item!, score: 100 })) } : {}) } : {}
+      }
+    }
+    const match = dpBoardMatch(rows[0], candidates ??= dpBoardCandidates(board, epicIds), threshold)
+    matches[key] = { ...(match.feature ? { f: match.feature.item.id } : {}), ...(match.featureTies?.length ? { t: match.featureTies.map((hit) => hit.item.id) } : {}) }
+    matchedNow++
+    return match
+  }
+  const save = () => {
+    if (!matchedNow && valid) return true
+    try { storage?.setItem(dpMilestoneMatchesKey, JSON.stringify({ day: today, threshold, epics, features, matches })); return true } catch { return false }
+  }
+  return { featureOf, save, matchedNow: () => matchedNow }
+}
+
+// DMS-21: the job runs once a day per person: the day it last ran (or found nothing due) on this computer.
+export const dpMilestoneJobDayKey = 'demand-planning-dp-milestone-job-day-v1'
+export function jobRanToday(today: string, storage: Store | null = localStore()) { try { return storage?.getItem(dpMilestoneJobDayKey) === today } catch { return false } }
+export function markJobDay(today: string, storage: Store | null = localStore()) { try { storage?.setItem(dpMilestoneJobDayKey, today) } catch { /* not kept: it runs again at the next fetch */ } }

@@ -2,7 +2,7 @@ import type { AzureWorkItem } from './domain.ts'
 import { mergeAzureWorkItems, readAzureWorkItems, readChildItems, updateAzureWorkItem, type AzureConfig } from './azureDevOps.ts'
 import { readAzureIterations, type AzureIteration } from './azureRead.ts'
 import { runInBackground } from './backgroundJobs.ts'
-import { dpBoardCandidates } from './dpBoardMatch.ts'
+import { dpBoardCandidates, type BoardMatch } from './dpBoardMatch.ts'
 import { dayText, dpMilestonePlan, isDue, type MilestoneEntry, type ReleasePlan } from './dpMilestoneSprints.ts'
 import { closeStates } from './myWork.ts'
 
@@ -37,6 +37,10 @@ export interface MilestoneJobInput {
   today: string
   // PERF-…: the plan already worked out on the loaded copy (the app's view); without it the job works it out.
   plans?: ReleasePlan[]
+  // DMS-21: the day's Feature matches (dpMilestoneMatches.ts), so planning again after the reads matches nothing anew.
+  featureOf?: (key: string, rows: AzureWorkItem[]) => BoardMatch
+  // DMS-21: called once the day's check is done — nothing due, or the job started.
+  onChecked?: () => void
   onDone: (result: MilestoneJobResult) => void
   filter?: (step: DueStep) => boolean
   onPlanned?: (steps: DueStep[]) => void
@@ -53,10 +57,10 @@ const sprintOf = (path: string) => path.split('\\').pop() ?? path
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
-  const planOf = (rows: AzureWorkItem[], board: AzureWorkItem[], iterations: AzureIteration[]) => dueSteps(dpMilestonePlan({ rows, board, candidates: dpBoardCandidates(board, input.epicIds), iterations, settings: { from: input.from }, today: input.today, threshold: input.threshold }))
+  const planOf = (rows: AzureWorkItem[], board: AzureWorkItem[], iterations: AzureIteration[]) => dueSteps(dpMilestonePlan({ rows, board, ...(input.featureOf ? { featureOf: input.featureOf } : { candidates: dpBoardCandidates(board, input.epicIds) }), iterations, settings: { from: input.from }, today: input.today, threshold: input.threshold }))
   const first = (input.plans ? dueSteps(input.plans) : planOf(input.rows, input.board, input.iterations)).filter(input.filter ?? (() => true))
   // DMS-10: no job when nothing is due.
-  if (!first.length) return false
+  if (!first.length) { input.onChecked?.(); return false }
   const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'DP milestone Sprints', async (progress) => {
     // DMS-11: the Sprints and the planned stories are read again, and the children of every story to be closed are
     // queried afresh (DMS-09: a Task added since the data was loaded keeps the story open). Only what was due on the
@@ -112,7 +116,7 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
     const totals = [counts.closed ? `${counts.closed} moved and closed` : '', counts.iqoq ? `${counts.iqoq} IQOQ moved` : '', counts.moved ? `${counts.moved} moved, not closed` : '', counts.failed ? `${counts.failed} failed` : ''].filter(Boolean).join(', ')
     return { text: `${totals}. ${lines.join(' · ')}`, failed: counts.failed > 0 }
   })
-  if (started) input.onPlanned?.(first)
+  if (started) { input.onPlanned?.(first); input.onChecked?.() }
   return started
 }
 
