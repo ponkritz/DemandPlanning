@@ -1,19 +1,27 @@
-// SPD Connection speed: every successful fetch of a saved Azure DevOps connection is measured on this computer
-// (duration, items, HTTP requests, longest freeze); the last five measurements, the class (Normal / Heavy) and the
-// override of each connection live in this browser's or desktop installation's local storage only (SPD-03) — numbers
+// SPD Connection speed: every successful fetch of a saved Azure DevOps connection, and every load of its copy from
+// Git (SPD-29), is measured on this computer (duration, items, HTTP requests, longest freeze); the last five
+// measurements and the class (Normal / Heavy) of each source, the override of each connection and the time of its last
+// failed fetch live in this browser's or desktop installation's local storage only (SPD-03) — numbers
 // and connection IDs, never work-item content, a server address, an email or a PAT, and never in the app state, a
 // backup or Git. The thresholds are the only shared part (capacitySettings.connectionSpeed, SPD-05).
 // SPD-07: the class and the override are shown only; nothing here changes how a connection is fetched.
 
 // One fetch (SPD-01): at — when it started (ISO); durationMs — start until its result was saved; longestFreezeMs —
 // SPD-02, null when the browser has no Long Tasks API (not measured).
-export interface Measurement { at: string; durationMs: number; items: number; requests: number; longestFreezeMs: number | null }
+// source (SPD-29): where the data came from — a fetch from Azure DevOps (absent means this) or a load of the
+// connection's copy from Git.
+export type MeasurementSource = 'azure' | 'git'
+export interface Measurement { at: string; durationMs: number; items: number; requests: number; longestFreezeMs: number | null; source?: MeasurementSource }
 export type SpeedClass = 'normal' | 'heavy'
 // SPD-06: Automatic (the default), Always cache, Never cache — per computer.
 export type Override = 'auto' | 'always' | 'never'
 export const overrides: readonly Override[] = ['auto', 'always', 'never']
-// What is kept per connection. class: null without a measurement ("Not measured").
-export interface ConnectionSpeed { measurements: Measurement[]; class: SpeedClass | null; override: Override }
+// The last five measurements of one source and the class set from them (SPD-31). class: null without a measurement.
+export interface SourceSpeed { measurements: Measurement[]; class: SpeedClass | null }
+// What is kept per connection: measurements and class — of its fetches from Azure DevOps; git — of the loads of its
+// copy from Git (SPD-31); override — one per connection (SPD-06); failedAt — when its last fetch failed, a time only,
+// gone at the next fetch that succeeds (SPD-32).
+export interface ConnectionSpeed extends SourceSpeed { override: Override; git?: SourceSpeed; failedAt?: string }
 // Keyed by connection ID.
 export type SpeedStore = Record<string, ConnectionSpeed>
 // SPD-05: duration and longest freeze in seconds, items as a whole number.
@@ -90,15 +98,24 @@ const count = (value: unknown): value is number => typeof value === 'number' && 
 // The form of a saved connection's ID (as azureCredentials accepts it).
 const connectionId = (value: string) => /^[a-zA-Z0-9_-]{1,80}$/.test(value) && value !== '__proto__'
 const isoTime = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value) && !Number.isNaN(Date.parse(value))
-// A measurement as stored: exactly the five known parts, each a number of its kind — anything else is no measurement.
+// A measurement as stored: exactly the five known parts, each a number of its kind, and its source when it is a Git
+// copy (a fetch from Azure DevOps is stored without one) — anything else is no measurement.
 export function validMeasurement(value: unknown): Measurement | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { at, durationMs, items, requests, longestFreezeMs } = value as Record<string, unknown>
+  const { at, durationMs, items, requests, longestFreezeMs, source } = value as Record<string, unknown>
   if (!isoTime(at) || !count(durationMs) || !count(items) || !count(requests) || !(longestFreezeMs === null || count(longestFreezeMs))) return null
-  return { at, durationMs, items, requests, longestFreezeMs }
+  if (!(source === undefined || source === 'azure' || source === 'git')) return null
+  return { at, durationMs, items, requests, longestFreezeMs, ...(source === 'git' ? { source } : {}) }
+}
+export const sourceOf = (measurement: Pick<Measurement, 'source'>): MeasurementSource => measurement.source === 'git' ? 'git' : 'azure'
+// The last five valid measurements of one source in a stored list, and the class stored with them.
+function storedSource(list: unknown, storedClass: unknown, source: MeasurementSource): SourceSpeed {
+  const measurements = (Array.isArray(list) ? list : []).map(validMeasurement).filter((item): item is Measurement => item != null && sourceOf(item) === source).slice(-keptMeasurements)
+  return { measurements, class: !measurements.length ? null : storedClass === 'heavy' ? 'heavy' : 'normal' }
 }
 // Reads the stored records: malformed JSON, unknown keys, a wrong ID and malformed measurements are ignored; only the
-// known parts are taken over (so nothing else ever passes through), at most the last five measurements per connection.
+// known parts are taken over (so nothing else ever passes through), at most the last five measurements per connection
+// and source. A record written before SPD-31 (no source, no git part) reads as measurements of Azure DevOps.
 export function parseSpeedStore(text: string | null | undefined): SpeedStore {
   let raw: unknown
   try { raw = text ? JSON.parse(text) : null } catch { return {} }
@@ -107,10 +124,13 @@ export function parseSpeedStore(text: string | null | undefined): SpeedStore {
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!connectionId(id) || !value || typeof value !== 'object' || Array.isArray(value)) continue
     const entry = value as Record<string, unknown>
-    const measurements = (Array.isArray(entry.measurements) ? entry.measurements : []).map(validMeasurement).filter((item): item is Measurement => item != null).slice(-keptMeasurements)
+    const azure = storedSource(entry.measurements, entry.class, 'azure')
+    const stored = entry.git && typeof entry.git === 'object' && !Array.isArray(entry.git) ? entry.git as Record<string, unknown> : {}
+    const git = storedSource(stored.measurements, stored.class, 'git')
     const override = overrides.includes(entry.override as Override) ? entry.override as Override : 'auto'
-    if (!measurements.length && override === 'auto') continue
-    result[id] = { measurements, class: !measurements.length ? null : entry.class === 'heavy' ? 'heavy' : 'normal', override }
+    const failedAt = isoTime(entry.failedAt) ? entry.failedAt : undefined
+    if (!azure.measurements.length && !git.measurements.length && override === 'auto' && !failedAt) continue
+    result[id] = { ...azure, override, ...(git.measurements.length ? { git } : {}), ...(failedAt ? { failedAt } : {}) }
   }
   return result
 }
@@ -130,22 +150,39 @@ export function writeSpeedStore(store: SpeedStore, storage: Writer | null = loca
 }
 
 // --- Changes to the records (pure: each returns a new store) ---
-// SPD-01, SPD-03, SPD-04: adds one measurement, keeps the last five and sets the class; the override is kept.
 // A connection's record; an ID that is a name every object has ("constructor", "toString") finds nothing (SM-479).
 export const recordOf = (store: SpeedStore, id: string): ConnectionSpeed | undefined => Object.hasOwn(store, id) ? store[id] : undefined
+const emptyRecord: ConnectionSpeed = { measurements: [], class: null, override: 'auto' }
+// SPD-01, SPD-03, SPD-04, SPD-31: adds one measurement to those of its own source, keeps the last five of that source
+// and sets that source's class from them; the other source, the override and — for a load from Git — the time of the
+// last failed fetch are kept. A fetch from Azure DevOps that succeeded deletes that time (SPD-32).
 export function recordMeasurement(store: SpeedStore, id: string, measurement: Measurement, thresholds: SpeedThresholds): SpeedStore {
   const valid = validMeasurement(measurement)
   if (!valid || !connectionId(id)) return store
-  const previous = recordOf(store, id)
-  const measurements = [...(previous?.measurements ?? []), valid].slice(-keptMeasurements)
-  return { ...store, [id]: { measurements, class: classify(measurements, thresholds, previous?.class ?? null), override: previous?.override ?? 'auto' } }
+  const previous = recordOf(store, id) ?? emptyRecord, git = sourceOf(valid) === 'git'
+  const before: SourceSpeed = git ? previous.git ?? { measurements: [], class: null } : previous
+  const measurements = [...before.measurements, valid].slice(-keptMeasurements)
+  const part: SourceSpeed = { measurements, class: classify(measurements, thresholds, before.class) }
+  if (git) return { ...store, [id]: { ...previous, git: part } }
+  return { ...store, [id]: { ...part, override: previous.override, ...(previous.git ? { git: previous.git } : {}) } }
+}
+// SPD-32: when the last fetch of a connection failed — the time only, never the error text. No measurement is added.
+export function setFailure(store: SpeedStore, id: string, at: string): SpeedStore {
+  if (!connectionId(id) || !isoTime(at)) return store
+  return { ...store, [id]: { ...(recordOf(store, id) ?? emptyRecord), failedAt: at } }
+}
+// SPD-31: the source measured last, with its latest measurement, its measurements and its class; null without one.
+export function latestOf(record: ConnectionSpeed | undefined): (SourceSpeed & { source: MeasurementSource; latest: Measurement }) | null {
+  const azure = record?.measurements.at(-1), git = record?.git?.measurements.at(-1)
+  if (record?.git && git && (!azure || Date.parse(git.at) > Date.parse(azure.at))) return { source: 'git', latest: git, measurements: record.git.measurements, class: record.git.class }
+  return record && azure ? { source: 'azure', latest: azure, measurements: record.measurements, class: record.class } : null
 }
 // SPD-06: the override of one connection on this computer.
 export function setOverride(store: SpeedStore, id: string, override: Override): SpeedStore {
   if (!connectionId(id) || !overrides.includes(override)) return store
   const previous = recordOf(store, id)
   if (!previous && override === 'auto') return store
-  return { ...store, [id]: { measurements: previous?.measurements ?? [], class: previous?.class ?? null, override } }
+  return { ...store, [id]: { ...(previous ?? emptyRecord), override } }
 }
 // SPD-03: the records of connections that are not on this computer any more are deleted.
 export function keepConnections(store: SpeedStore, ids: readonly string[]): SpeedStore {
@@ -157,6 +194,8 @@ export function removeConnections(store: SpeedStore, ids: readonly string[]): Sp
 // The same on this computer's storage (read, change, write when something changed).
 function change(next: (store: SpeedStore) => SpeedStore, storage: Writer | null) { const store = readSpeedStore(storage), changed = next(store); return changed === store ? true : writeSpeedStore(changed, storage) }
 export const saveMeasurement = (id: string, measurement: Measurement, thresholds: SpeedThresholds, storage: Writer | null = localStore()) => change((store) => recordMeasurement(store, id, measurement, thresholds), storage)
+// SPD-32: the time of a failed fetch (now, unless given).
+export const saveFailure = (id: string, at: string = new Date().toISOString(), storage: Writer | null = localStore()) => change((store) => setFailure(store, id, at), storage)
 export const saveOverride = (id: string, override: Override, storage: Writer | null = localStore()) => change((store) => setOverride(store, id, override), storage)
 export const forgetSpeedOf = (ids: readonly string[], storage: Writer | null = localStore()) => change((store) => removeConnections(store, ids), storage)
 export const keepSpeedOf = (ids: readonly string[], storage: Writer | null = localStore()) => change((store) => keepConnections(store, ids), storage)
@@ -205,6 +244,19 @@ export function startMeasurement(now: () => number = Date.now, api?: FreezeApi) 
     },
     // Stops observing without a measurement (the fetch failed).
     cancel: () => { void freezes.end() },
+  }
+}
+// One read from Git being measured (SPD-30, SPD-33): requestCount — the tally of the requests sent to Git
+// (gitRequestCount); the requests of the measurement are those sent between the start and read(). read(items) is
+// called when the file is read and checked (or put into the app's data); cancel() when nothing is to be recorded.
+export function startGitMeasurement(requestCount: () => number, now: () => number = Date.now, api?: FreezeApi) {
+  const speed = startMeasurement(now, api), before = requestCount()
+  return {
+    read: async (items: number): Promise<Measurement> => {
+      speed.counter.count = Math.max(0, requestCount() - before)
+      return { ...(await speed.saved(items)), source: 'git' }
+    },
+    cancel: speed.cancel,
   }
 }
 

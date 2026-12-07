@@ -100,7 +100,7 @@ test('CON-150: the Scrum Master sees all of Team insights (PI Review, so they co
   for (const role of ['Product Owner', 'Team Member']) assert.ok(!read.roles[role].areas.includes('insights'), role)
   assert.deepEqual(read.roles['Scrum Master'].actions, v10.roles['Scrum Master'].actions, 'no action changes')
   // Saved again (permissions 11), taken as written: an Admin who then removes it from the Scrum Master keeps that.
-  assert.match(serializeAccess(read), /"permissions": 12/)
+  assert.match(serializeAccess(read), /"permissions": 13/)
   read.roles['Scrum Master'].areas = read.roles['Scrum Master'].areas.filter((area) => area !== 'insights')
   assert.ok(!parseAccess(serializeAccess(read)).roles['Scrum Master'].areas.includes('insights'))
   // A Scrum Master whose areas were changed (an area added or removed) keeps them as written — never more, never less.
@@ -159,7 +159,7 @@ test('CON-94: every permission is Allow, Deny or Not set per role; a denial wins
   // A file saved by this version is never migrated again, even when its roles list old keys only.
   const saved = defaultPolicy('lead@example.com'); saved.roles['Team Member'].actions = ['azure.write']
   for (const rights of Object.values(saved.roles)) if (rights !== saved.roles['Team Member']) rights.actions = []
-  assert.match(serializeAccess(saved), /"permissions": ?12/)
+  assert.match(serializeAccess(saved), /"permissions": 13/)
   assert.deepEqual(parseAccess(serializeAccess(saved)).roles['Team Member'].actions, ['azure.write'], 'Not set stays Not set')
 
   // Deny wins over another role's allow, for actions and areas alike; it round-trips through the file.

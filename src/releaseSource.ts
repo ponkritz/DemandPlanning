@@ -2,6 +2,7 @@ import { fillClosedDates } from './closedHistory.ts'
 import { businessTimeZone } from './businessTime.ts'
 import { normalizeBulkEpics, type BulkStream } from './bulkEpics.ts'
 import { normalizeDpBulkDates, type DpBulkDates } from './dpBulkDateSettings.ts'
+import { normalizeDpMilestoneSprints, type DpMilestoneSprintSettings } from './dpMilestoneSprintSettings.ts'
 import { myPatternsFor } from './myNamingPatterns.ts'
 import { normalizeNamingPatterns, patternsFor, type NamingPattern, type NamingPatterns } from './namingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
@@ -22,7 +23,7 @@ export interface EnteredCounts { completed?: number; supported?: number }
 // toolValidations (TVL-19, TVL-20): Tool Validations' two queries — which connection is the Signed documents query
 // (its view name or name; "@none": none) and the field whose date makes a tool Completed (default System.ChangedDate).
 export interface ToolValidationsSettings { documentsQuery?: string; completionField?: string }
-export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; toolValidations?: ToolValidationsSettings }
+export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings }
 export const defaultReleaseSourceSettings: ReleaseSourceSettings = {}
 export interface ReleaseSourceSnapshot { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[] }
 export interface ReleaseEntry { key: string; group?: string; match?: { feature: AzureWorkItem; score: number }; name: string; release: string; documents: number; items: AzureWorkItem[]; tracked: boolean; trackedBy: AzureWorkItem[]; features: AzureWorkItem[]; planned: number; booked: number; hourTasks: number; approvalDate?: string; approvalMonth?: string }
@@ -55,8 +56,9 @@ export function normalizeReleaseSourceSettings(value: unknown): ReleaseSourceSet
   const bulkEpics = normalizeBulkEpics((input as Record<string, unknown>).bulkEpics)
   // DPF-13: the DP query's date columns that give a bulk-created Feature its Start and Target dates (defaults not stored).
   const dpBulkDates = normalizeDpBulkDates((input as Record<string, unknown>).dpBulkDates)
+  const dpMilestoneSprints = normalizeDpMilestoneSprints((input as Record<string, unknown>).dpMilestoneSprints)
   const toolValidations = normalizeToolValidationsSettings((input as Record<string, unknown>).toolValidations)
-  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(toolValidations ? { toolValidations } : {}) }
+  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}) }
 }
 // TVL-20: read from the shared settings — a field reference name (letters, digits, _ and ., up to 120) and a connection
 // name of up to 120 characters (control characters dropped); anything else is left out (the defaults apply).
@@ -313,12 +315,19 @@ export const releaseEntryTitle = (stream: string, release: { group?: string; nam
 // least 50%; without a release number only the name counts.
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
 const bigrams = (text: string) => { const clean = squash(text); const list: string[] = []; for (let index = 0; index < clean.length - 1; index += 1) list.push(clean.slice(index, index + 2)); return list }
+// The bigrams of a text counted once (PERF: a title or name is compared with many others).
+interface Pairs { counts: Map<string, number>; total: number }
+const pairsOf = (list: string[]): Pairs => { const counts = new Map<string, number>(); for (const pair of list) counts.set(pair, (counts.get(pair) ?? 0) + 1); return { counts, total: list.length } }
+// Dice coefficient of two counted bigram lists: the pairs both have (each as often as the one with fewer has it).
+function pairSimilarity(x: Pairs, y: Pairs) {
+  const [small, large] = x.counts.size <= y.counts.size ? [x.counts, y.counts] : [y.counts, x.counts]
+  let both = 0; for (const [pair, count] of small) { const other = large.get(pair); if (other) both += Math.min(count, other) }
+  return 2 * both / (x.total + y.total)
+}
 export function similarity(a: string | string[], b: string) {
   const x = Array.isArray(a) ? a : bigrams(a), y = bigrams(b)
   if (!x.length || !y.length) return typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase() && a.trim() ? 1 : 0
-  const counts = new Map<string, number>(); for (const pair of y) counts.set(pair, (counts.get(pair) ?? 0) + 1)
-  let both = 0; for (const pair of x) { const left = counts.get(pair) ?? 0; if (left) { both += 1; counts.set(pair, left - 1) } }
-  return 2 * both / (x.length + y.length)
+  return pairSimilarity(pairsOf(x), pairsOf(y))
 }
 const commonWords = new Set(['release', 'releases', 'notes', 'note', 'project', 'name', 'version', 'the', 'and', 'for', 'of', 'verification', 'specification', 'report', 'document', 'design', 'history', 'file', 'index', 'dhfi', 'time', 'writing', 'feature'])
 // Words that tell releases apart: not numbers, not one or two letters, not common words of document and Feature titles.
@@ -326,27 +335,29 @@ const tellingWords = (text: string) => words(text).trim().split(' ').filter((wor
 const versionPattern = /\bv?\d+(\.\d+)+\b/gi
 // A Feature title prepared once for matching against many releases: its "|" parts without versions (squashed and as
 // telling words), the squashed title and its versions.
-export interface PreparedTitle { title: string; parts: { text: string; flat: string; words: string[] }[]; flat: string; versions: string[][] }
+export interface PreparedTitle { title: string; parts: { text: string; flat: string; words: string[]; pairs: Pairs }[]; flat: string; versions: string[][] }
 export function prepareTitle(title: string): PreparedTitle {
-  const parts = [title, ...title.split('|')].map((part) => part.replace(versionPattern, ' ').trim()).filter(Boolean).map((text) => ({ text, flat: squash(text), words: tellingWords(text) }))
+  const parts = [title, ...title.split('|')].map((part) => part.replace(versionPattern, ' ').trim()).filter(Boolean).map((text) => ({ text, flat: squash(text), words: tellingWords(text), pairs: pairsOf(bigrams(text)) }))
   return { title, parts, flat: squash(title), versions: [...title.matchAll(versionToken)].map((match) => normalizeVersion(match[2]).split('.')) }
 }
 const prepared = (title: string | PreparedTitle) => typeof title === 'string' ? prepareTitle(title) : title
 // A release name (with its group) prepared once: its telling words, squashed form and bigrams.
-export interface PreparedName { label: string; words: string[]; wanted: string; bigrams: string[] }
+export interface PreparedName { label: string; words: string[]; wanted: string; bigrams: string[]; pairs: Pairs }
 export function prepareName(name: string, group?: string): PreparedName {
   const label = [group, name].filter(Boolean).join(' ')
-  return { label, words: tellingWords(label), wanted: squash(label.replace(versionPattern, ' ')), bigrams: bigrams(label) }
+  const list = bigrams(label)
+  return { label, words: tellingWords(label), wanted: squash(label.replace(versionPattern, ' ')), bigrams: list, pairs: pairsOf(list) }
 }
 const preparedName = (name: string | PreparedName) => typeof name === 'string' ? prepareName(name) : name
 export function nameScore(title: string | PreparedTitle, name: string | PreparedName) {
-  const ready = prepared(title), { words: nameWords, wanted } = preparedName(name)
+  const ready = prepared(title), readyName = preparedName(name), { words: nameWords, wanted } = readyName
   // A name of numbers, common words or one or two letters ("PM") identifies a Feature only as a whole "|" part.
   if (!nameWords.length) return wanted.length >= 2 && ready.parts.some((part) => part.flat === wanted) ? 1 : 0
   const coverage = nameWords.filter((word) => ready.flat.includes(word)).length / nameWords.length
   if (!coverage) return 0
   const whole = wanted.length >= 3 && ready.parts.some((part) => part.flat.includes(wanted))
-  const base = whole ? 1 : Math.max(...ready.parts.map((part) => similarity(preparedName(name).bigrams, part.text)))
+  // As similarity(name bigrams, part text): an empty side scores 0 (a name with bigrams never equals an empty part).
+  const base = whole ? 1 : Math.max(...ready.parts.map((part) => readyName.pairs.total && part.pairs.total ? pairSimilarity(readyName.pairs, part.pairs) : 0))
   // Extra telling words in the title's closest part count a little against it: "Dose Planning Lite" is not the first
   // choice for Dose Planning when a plain "Dose Planning" Feature exists.
   const holding = whole ? ready.parts.filter((part) => part.flat.includes(wanted)) : ready.parts
@@ -355,7 +366,10 @@ export function nameScore(title: string | PreparedTitle, name: string | Prepared
 }
 export function matchScore(title: string | PreparedTitle, name: string | PreparedName, release: string, group?: string) {
   const ready = prepared(title)
-  const score = nameScore(ready, typeof name === 'string' ? prepareName(name, group) : name)
+  return versionedScore(ready, nameScore(ready, typeof name === 'string' ? prepareName(name, group) : name), release)
+}
+// matchScore from a name score already worked out (the same name is tried with several versions).
+export function versionedScore(ready: PreparedTitle, score: number, release: string) {
   if (!release.trim()) return Math.round(score * 100)
   // The version only counts once the name matches: a shared version number alone never makes a match.
   if (score < 0.5) return Math.round(score * 60)

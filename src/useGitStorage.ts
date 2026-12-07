@@ -37,7 +37,9 @@ import { mergeSharedListsText, sharedListsFile } from './sharedLists'
 import { mergeOnDemandText, onDemandPath, pageIdPattern, type OnDemandPage } from './onDemand'
 import { copySets, dashboardFilePath, dashboardsFolder, gitBlobSha, markerVersion, olderThan, pageStem, parseStem, stemFilePath, stemFolderPath, updateMarker, updateMarkerPath, type CopySet, type PageLocation } from './pageFiles'
 import { bringStrays, dashboardTarget, ensureUpdateMarker, listDashboards, listPages, locate, removeOlderCopies, removePage, saveRowHead, writePageFile } from './pageFilesGit'
-import { gitFetch, listEntries } from './gitStorage'
+import { gitFetch, gitRequestCount, listEntries } from './gitStorage'
+import { saveMeasurement, speedThresholdsOf, startGitMeasurement, type Measurement } from './connectionSpeed'
+import { saveGitRead } from './pageSpeed'
 import { branchExists, ensureBranch } from './gitTrees'
 import { commitPageChange, convertPage, createRowFile, dropLock, keepLock, loadRowPage, readLocks, takeLock, takeRowNumber, type HeldLock, type RowPageRead } from './rowPageGit'
 import { diffPages, isMovedMarker, mergeRowText, pageJsonPath, rowFilePath, rowMessage, rowPageQueue, rowsFolder, serializeHead, serializeRow } from './rowFiles'
@@ -153,7 +155,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       // the one read — once the parts exist an older app's save of it is not newer data.
       for (const [path, version] of Object.entries(file.versions)) remember(path, version)
       if (file.mode === 'split') { delete watch.current.seen[target.path]; forget(target.path) } else remember(target.path, file.singleSha)
-      if (!file.data) { setSynced(''); setStatus('empty'); setMessage(`${target.path} does not exist yet in ${target.owner}/${target.repo}. Save to create the planning data in ${setupFolderOf(target.path)}/ from the data in this app.`); return }
+      if (!file.data) { setSynced(''); setStatus('empty'); setMessage(`${target.path} does not exist yet in ${target.owner}/${target.repo}. Save to create the planning data in ${setupFolderOf(target.path)}/ from the data in this app.`); return true }
       const data = file.data
       store.update((draft) => applyPlanningData(draft, data))
       const where = file.mode === 'split' ? `${setupFolderOf(target.path)}/` : target.path
@@ -161,14 +163,30 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
       const missing = file.missing.length ? ` Not in Git: ${partLabels(file.missing).join(', ')} — loaded as empty (or this browser's own, for capacity settings and Table defaults); Save to Git writes ${file.missing.length === 1 ? 'it' : 'them'}.` : ''
       if (missing) recordJob('git:planning-missing', 'Planning data loaded with parts missing', { text: `Loaded from ${target.owner}/${target.repo} · ${where}.${missing}` })
       setSynced(serializePlanning(data)); setCommitUrl(historyUrl(file.mode === 'split' ? { ...target, path: setupFolderOf(target.path) } : target)); setStatus('synced'); setMessage(`Loaded from ${target.owner}/${target.repo} · ${where}${missing}`)
-    } catch (error) { setStatus('error'); setMessage(error instanceof Error ? error.message : String(error)) }
+      return true
+    } catch (error) { setStatus('error'); setMessage(error instanceof Error ? error.message : String(error)); return false }
   }, [config, token, store])
 
+  // SPD-33: the read of Git storage at start is measured — from the start of loading the planning data (here) until the
+  // reads that follow it at start have ended (startReadEnded, called by the app): its duration, the requests sent to
+  // Git in that time and the longest freeze. Nothing is recorded when the planning data could not be loaded, or with
+  // the sample data (nothing else is read then).
+  const startRead = useRef<{ speed: ReturnType<typeof startGitMeasurement>; loaded: Promise<boolean> } | null>(null)
   useEffect(() => {
     if (started.current || !store.ready || !config || !token) return
     started.current = true
-    void load()
-  }, [store.ready, config, token, load])
+    const speed = isSample ? null : startGitMeasurement(gitRequestCount)
+    const loaded = load().then((ok) => ok === true, () => false)
+    if (speed) startRead.current = { speed, loaded }
+  }, [store.ready, config, token, load, isSample])
+  function startReadEnded() {
+    const mark = startRead.current
+    if (!mark) return
+    startRead.current = null
+    // The numbers are taken now; they are saved once it is known that the planning data was loaded.
+    const read = mark.speed.read(0)
+    void Promise.all([mark.loaded, read]).then(([loaded, { at, durationMs, requests, longestFreezeMs }]) => { if (loaded) saveGitRead({ at, durationMs, requests, longestFreezeMs }) })
+  }
 
   // GIT-15: every 5 minutes, and when the window comes back (at most once a minute), the folders of the shared files
   // are listed (no contents). Newer planning data is loaded at once unless this browser has unsaved changes to it;
@@ -1158,8 +1176,17 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     const entries = (await listFolder(folder, token)).filter((entry) => entry.name.endsWith('.json') && !removedIds.has(entry.name.replace(/\.json$/, '')))
     const files: SnapshotFile[] = []
     const failed: string[] = []
+    // SPD-29, SPD-30: each file's read is measured — from the start of reading it until it is read and checked, the
+    // requests sent to Git in that time and the longest freeze; its work items are those in the file.
+    const reads = new Map<SnapshotFile, Promise<Measurement>>()
     for (const entry of entries) {
-      try { const text = await readRawFile({ ...config, path: entry.path }, token); if (text) files.push(parseSnapshot(text)) } catch { failed.push(entry.name) }
+      const speed = startGitMeasurement(gitRequestCount)
+      try {
+        const text = await readRawFile({ ...config, path: entry.path }, token)
+        if (!text) { speed.cancel(); continue }
+        const file = parseSnapshot(text)
+        files.push(file); reads.set(file, speed.read(file.source.items.length))
+      } catch { speed.cancel(); failed.push(entry.name) }
     }
     // Connections not set up in this browser are added without a PAT, to show the data (fetching needs a PAT).
     let added = 0
@@ -1170,6 +1197,14 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     const queryOf = (id: string) => loadAzureConnectionProfile(id)?.query
     const { applied, otherQuery } = applySnapshots(store.state.azureSources, usable, queryOf)
     store.update((draft) => { draft.azureSources = applySnapshots(draft.azureSources, usable, queryOf).sources; return draft })
+    // SPD-29: recorded for the files whose connection is on this computer and that hold its data with the query it
+    // has here — whether they replaced the data here or not; nothing for a file fetched with another query.
+    const thresholds = speedThresholdsOf(store.state.capacitySettings)
+    for (const file of usable) {
+      const id = file.connection.id
+      if (file.source.connectionId !== id || applySnapshots(undefined, [file], queryOf).otherQuery.length) continue
+      void reads.get(file)?.then((measurement) => { if (loadAzureConnectionProfile(id)) saveMeasurement(id, measurement, thresholds) })
+    }
     return { files: files.length, applied, added, failed, otherQuery }
   }
 
@@ -1186,7 +1221,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     const result = applySnapshots(store.state.azureSources, [file], queryOf)
     const applied = result.applied.length > 0
     if (applied) store.update((draft) => { draft.azureSources = applySnapshots(draft.azureSources, [file], queryOf).sources; return draft })
-    return { applied, fetchedAt: file.source.fetchedAt, otherQuery: result.otherQuery.length > 0 }
+    // items (SPD-30): the work items in the file, for the measurement of this load.
+    return { applied, fetchedAt: file.source.fetchedAt, otherQuery: result.otherQuery.length > 0, items: file.source.items.length }
   }
 
   // Windchill views: the same, in windchill-data/<view>.json.
@@ -1260,6 +1296,6 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     setConfig(null); setToken(''); setSynced(null); setStatus('off'); setMessage('Git storage disconnected in this browser. The data stays in the app and in the repository.'); base.current = emptyBase(); setPlanningMode('none')
   }
 
-  return { listValidationDocuments, readValidationDocument, readStoryHours, writeStoryHours, windchillExportFiles, deleteWindchillExport, queueState, retryQueued, saveSnapshot, listSnapshots, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, backupViews, resetViews, readPackTemplate, writePackTemplate, packTemplateHistory: config ? historyUrl(siblingConfig(config, packTemplateFile)) : '', readMeetingTemplate, writeMeetingTemplate, meetingTemplateHistory: config ? historyUrl(siblingConfig(config, meetingTemplateFile)) : '', config, connected, readOnly, status, message, dirty, commitUrl, history: config ? historyUrl(planningMode === 'split' || planningMode === 'none' ? { ...config, path: setupFolderOf(config.path) } : config) : '', isSample, load: () => load(), connect, remoteChanges, save, disconnect, viewsPath: viewsConfig?.path ?? '', streamsRepository: viewsRepositoryKey, streamsVersionNow: () => streamsShaRef.current, streamsVersion: (viewsConfig && remote[viewsConfig.path]?.sha) || streamsSha, streamsSaving: Boolean(viewsConfig && watch.current.busy[viewsConfig.path]), saveOwnOtherViews, readUnassignedViews, assignOtherView, readRoleStarters, writeRoleStarters, otherViewsHistory: config ? historyUrl(siblingConfig(config, 'other-views')) : '', viewsHistory: viewsConfig ? historyUrl(viewsConfig) : '', readViews, writeViews, shareViews, removedViews, syncViews, readViewRemovals, viewDataFiles, removeViewForEveryone, clearViewRemoval, viewsRemoved, dismissViewsRemoved: () => setViewsRemoved(''), keepRemovedHere: (removal: ViewRemoval) => { if (viewsRepositoryKey) markRemovalsApplied([removal], viewsRepositoryKey) }, pushWindchillAnalysis, accessScope: accessConfig && token ? `${accessConfig.owner}/${accessConfig.repo}@${accessConfig.branch}:${accessConfig.path}` : '', accessPath: accessConfig?.path ?? '', accessHistory: accessConfig ? historyUrl(accessConfig) : '', readAccess, writeAccess, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, epicSetupHistory: config ? historyUrl(siblingConfig(config, 'epic-setup.json')) : '', readPersonalFeatureSetup, writePersonalFeatureSetup, featureSetupHistory: config ? historyUrl(siblingConfig(config, 'feature-setup.json')) : '', retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, customStreamsHistory: config ? historyUrl(siblingConfig(config, customStreamsFile)) : '', readKpiTracker, writeKpiTracker, kpiTrackerHistory: config ? historyUrl(siblingConfig(config, kpiTrackerFile)) : '', readToolValidations, writeToolValidations, toolValidationsHistory: config ? historyUrl(siblingConfig(config, toolValidationsFile)) : '', readPiForm, writePiForm, piFormHistory: config ? historyUrl(siblingConfig(config, piFormFile)) : '', readSharedLists, writeSharedLists, sharedListsHistory: config ? historyUrl(siblingConfig(config, sharedListsFile)) : '', readHistory, writeHistory, removeHistory, listWorkbooks, readWorkbook, historyFileHistory: config ? historyUrl(siblingConfig(config, historyPath)) : '', readMonthlyPack, writeMonthlyPack, listMeetings, readMeeting, writeMeeting, readMeetingArrangement, writeMeetingArrangement, meetingsHistory: (folder: string) => config ? historyUrl(siblingConfig(config, folder)) : '', monthlyPackHistory: (name: string) => config ? historyUrl(siblingConfig(config, name)) : '', listOnDemand, readOnDemand, writeOnDemand, removeOnDemand, readRowPage, saveRowPage, convertOnDemand, removeRowPageGit, listLocks, acquireLock, renewRowLock, releaseRowLock, lockFallback, readLockSettings, writeLockSettings, watchTick, rowLocksHistory: config ? historyUrl(siblingConfig(config, lockSettingsFile)) : '', readMenuLayout, writeMenuLayout, storyHoursHistory: config ? historyUrl(siblingConfig(config, storyHoursFile)) : '', readDashboard, writeDashboard, removeDashboard, dashboardHistory: (id: string) => config ? historyUrl(siblingConfig(config, dashboardPathOf(id))) : '', dashboardPathOf, copySetsOf, removeCopies, menuLayoutHistory: config ? historyUrl(siblingConfig(config, menuLayoutFile)) : '', onDemandHistory: (id: string) => config ? historyUrl(siblingConfig(config, (stems.current[id]?.path ?? onDemandPath(id)).replace(/\/$/, ''))) : '', pagePath, pageOthers, pageFilesNote, removeSnapshots, viewsSync, viewsAlert, snapshotNotes, pushSnapshot, pullSnapshot, pullSnapshots, pushWindchill, pullWindchill, pullWindchillOne, snapshotsHistory: config ? historyUrl(siblingConfig(config, snapshotFolder)) : '' }
+  return { listValidationDocuments, readValidationDocument, readStoryHours, writeStoryHours, windchillExportFiles, deleteWindchillExport, queueState, retryQueued, saveSnapshot, listSnapshots, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, backupViews, resetViews, readPackTemplate, writePackTemplate, packTemplateHistory: config ? historyUrl(siblingConfig(config, packTemplateFile)) : '', readMeetingTemplate, writeMeetingTemplate, meetingTemplateHistory: config ? historyUrl(siblingConfig(config, meetingTemplateFile)) : '', config, connected, readOnly, status, message, dirty, commitUrl, history: config ? historyUrl(planningMode === 'split' || planningMode === 'none' ? { ...config, path: setupFolderOf(config.path) } : config) : '', isSample, load: () => load(), startReadEnded, connect, remoteChanges, save, disconnect, viewsPath: viewsConfig?.path ?? '', streamsRepository: viewsRepositoryKey, streamsVersionNow: () => streamsShaRef.current, streamsVersion: (viewsConfig && remote[viewsConfig.path]?.sha) || streamsSha, streamsSaving: Boolean(viewsConfig && watch.current.busy[viewsConfig.path]), saveOwnOtherViews, readUnassignedViews, assignOtherView, readRoleStarters, writeRoleStarters, otherViewsHistory: config ? historyUrl(siblingConfig(config, 'other-views')) : '', viewsHistory: viewsConfig ? historyUrl(viewsConfig) : '', readViews, writeViews, shareViews, removedViews, syncViews, readViewRemovals, viewDataFiles, removeViewForEveryone, clearViewRemoval, viewsRemoved, dismissViewsRemoved: () => setViewsRemoved(''), keepRemovedHere: (removal: ViewRemoval) => { if (viewsRepositoryKey) markRemovalsApplied([removal], viewsRepositoryKey) }, pushWindchillAnalysis, accessScope: accessConfig && token ? `${accessConfig.owner}/${accessConfig.repo}@${accessConfig.branch}:${accessConfig.path}` : '', accessPath: accessConfig?.path ?? '', accessHistory: accessConfig ? historyUrl(accessConfig) : '', readAccess, writeAccess, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, epicSetupHistory: config ? historyUrl(siblingConfig(config, 'epic-setup.json')) : '', readPersonalFeatureSetup, writePersonalFeatureSetup, featureSetupHistory: config ? historyUrl(siblingConfig(config, 'feature-setup.json')) : '', retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, customStreamsHistory: config ? historyUrl(siblingConfig(config, customStreamsFile)) : '', readKpiTracker, writeKpiTracker, kpiTrackerHistory: config ? historyUrl(siblingConfig(config, kpiTrackerFile)) : '', readToolValidations, writeToolValidations, toolValidationsHistory: config ? historyUrl(siblingConfig(config, toolValidationsFile)) : '', readPiForm, writePiForm, piFormHistory: config ? historyUrl(siblingConfig(config, piFormFile)) : '', readSharedLists, writeSharedLists, sharedListsHistory: config ? historyUrl(siblingConfig(config, sharedListsFile)) : '', readHistory, writeHistory, removeHistory, listWorkbooks, readWorkbook, historyFileHistory: config ? historyUrl(siblingConfig(config, historyPath)) : '', readMonthlyPack, writeMonthlyPack, listMeetings, readMeeting, writeMeeting, readMeetingArrangement, writeMeetingArrangement, meetingsHistory: (folder: string) => config ? historyUrl(siblingConfig(config, folder)) : '', monthlyPackHistory: (name: string) => config ? historyUrl(siblingConfig(config, name)) : '', listOnDemand, readOnDemand, writeOnDemand, removeOnDemand, readRowPage, saveRowPage, convertOnDemand, removeRowPageGit, listLocks, acquireLock, renewRowLock, releaseRowLock, lockFallback, readLockSettings, writeLockSettings, watchTick, rowLocksHistory: config ? historyUrl(siblingConfig(config, lockSettingsFile)) : '', readMenuLayout, writeMenuLayout, storyHoursHistory: config ? historyUrl(siblingConfig(config, storyHoursFile)) : '', readDashboard, writeDashboard, removeDashboard, dashboardHistory: (id: string) => config ? historyUrl(siblingConfig(config, dashboardPathOf(id))) : '', dashboardPathOf, copySetsOf, removeCopies, menuLayoutHistory: config ? historyUrl(siblingConfig(config, menuLayoutFile)) : '', onDemandHistory: (id: string) => config ? historyUrl(siblingConfig(config, (stems.current[id]?.path ?? onDemandPath(id)).replace(/\/$/, ''))) : '', pagePath, pageOthers, pageFilesNote, removeSnapshots, viewsSync, viewsAlert, snapshotNotes, pushSnapshot, pullSnapshot, pullSnapshots, pushWindchill, pullWindchill, pullWindchillOne, snapshotsHistory: config ? historyUrl(siblingConfig(config, snapshotFolder)) : '' }
 }
 export type GitStorage = ReturnType<typeof useGitStorage>

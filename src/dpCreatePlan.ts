@@ -1,3 +1,4 @@
+import { sprintHoldingDay } from './dpMilestoneSprints.ts'
 import type { AzureWorkItem } from './domain'
 import type { AzureIteration } from './azureRead.ts'
 import { sprintOfDay } from './azureRead.ts'
@@ -55,7 +56,12 @@ export function dpStorySprints(stories: Pick<StoryTemplate, 'sprintFrom'>[], row
     if (!iterations?.length) return fallback(`${name} ${dayText(day)}: the Sprint schedule is not loaded`)
     const found = sprintOfDay(iterations, day, now)
     if (found.sprint) return { sprintFrom, path: found.sprint.path, sprint: found.sprint.name, note: '' }
-    return fallback(found.past ? `${name} ${dayText(day)} is in a past Sprint` : `${name} ${dayText(day)}: no Sprint holds it`)
+    if (found.past) return fallback(`${name} ${dayText(day)} is in a past Sprint`)
+    // A day between two Sprints (the product owner, 7 Dec 2026: "Retain the user story / Feature in the last valid
+    // sprint. Same logic applies for creation as well"): the last Sprint before the day, also when it has finished.
+    const held = sprintHoldingDay(iterations, day)
+    if (held.gap && held.sprint) return { sprintFrom, path: held.sprint.path, sprint: held.sprint.name, note: `${name} ${dayText(day)}: no Sprint holds it — the last Sprint before it (${held.sprint.name})` }
+    return fallback(`${name} ${dayText(day)}: no Sprint holds it`)
   })
 }
 // The stories to create with their Sprint (iterationPath only when the milestone gives one).

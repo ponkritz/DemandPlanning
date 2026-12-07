@@ -237,10 +237,10 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const discardTyped = useCallback(() => { setHours({}); setTicked({}); setNewHours({}); setClosing({}); setCloseMode(false) }, [])
   useEffect(() => { setLeaveGuard({ count: leaveCount, saving: leaveSaving, monthLabel: label, discard: discardTyped }) }, [leaveCount, leaveSaving, label, discardTyped])
   useEffect(() => () => setLeaveGuard(null), [])
-  // ACT-49: closing or reloading the tab with unsaved changes brings the browser's own leave warning, as a running job
-  // does (NAV-36). Browser only: the desktop app (its bridge on window) keeps its window behaviour as it is.
+  // ACT-49: closing or reloading with unsaved changes asks first, as a running job does (NAV-36) — in a browser with
+  // the browser's own leave warning, in the desktop app with its Stay / Leave box (ACT-52, electron/main.cjs).
   useEffect(() => {
-    if (!leaveCount || window.azureDevOps) return
+    if (!leaveCount) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
