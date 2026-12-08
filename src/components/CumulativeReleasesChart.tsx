@@ -1,3 +1,4 @@
+import { streamLabel } from '../streams'
 import { useId, useState } from 'react'
 import { columnPath, epicSlots, longMonth, niceTicks, shortMonth, useElementWidth } from '../chartUtils'
 import { useDataLabels } from '../useDataLabels'
@@ -41,7 +42,7 @@ export function CumulativeReleasesChart({ data, switches, title }: { data: Cumul
   const path = (series: (number | null)[]) => series.map((value, index) => value == null ? '' : `${index === 0 || series[index - 1] == null ? 'M' : 'L'}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join('')
   const pick = (clientX: number, rect: DOMRect) => Math.min(Math.max(0, last), Math.max(0, Math.floor((clientX - rect.left - pad.left) / band)))
   const legend = <>
-    {lines.map(({ line, color, dash, all }) => dash ? <LegendDashed key={line.name} color={color} label={line.name} /> : <LegendLine key={`${all ? 'all:' : ''}${line.name}`} color={color} label={all ? 'All streams (cumulative)' : line.name} />)}
+    {lines.map(({ line, color, dash, all }) => dash ? <LegendDashed key={line.name} color={color} label={streamLabel(line.name)} /> : <LegendLine key={`${all ? 'all:' : ''}${line.name}`} color={color} label={all ? 'All streams (cumulative)' : streamLabel(line.name)} />)}
     {switches.sums && <LegendBar color={sumColor} label="Month sum" />}
   </>
   const nothing = !lines.length && !switches.sums
@@ -53,7 +54,7 @@ export function CumulativeReleasesChart({ data, switches, title }: { data: Cumul
   for (const entry of [...endLabels].sort((a, b) => b.value - a.value)) { const wanted = y(entry.value); const prev = placed[placed.length - 1]; const at = prev && wanted - prev.y < 12 ? prev.y + 12 : wanted; if (at <= pad.top + plotHeight - 4) placed.push({ ...entry, y: at }) }
   const labelX = last >= 0 ? x(last) + (switches.sums ? barWidth / 2 + 4 : 7) : 0
   return <ChartFrame legend={legend} table={table} setTable={setTable} labels={labels}><div ref={wrap}>
-    {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>Month</th>{data.streams.map((line) => <th key={line.name} className="num">{line.name}</th>)}<th className="num">All streams</th><th className="num">Month sum</th></tr></thead><tbody>
+    {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>Month</th>{data.streams.map((line) => <th key={line.name} className="num">{streamLabel(line.name)}</th>)}<th className="num">All streams</th><th className="num">Month sum</th></tr></thead><tbody>
       {data.months.map((month, index) => <tr key={month}><td>{longMonth(month)}</td>{data.streams.map((line) => <td key={line.name} className="num">{line.cumulative[index] ?? '—'}</td>)}<td className="num">{data.total.cumulative[index] ?? '—'}</td><td className="num">{data.total.monthly[index] ?? '—'}</td></tr>)}
     </tbody></table></div>
     : nothing ? <div className="empty-state"><strong>Nothing to draw.</strong><p>Turn on Per stream, All streams or Month sum above the chart.</p></div>
@@ -61,7 +62,7 @@ export function CumulativeReleasesChart({ data, switches, title }: { data: Cumul
       <svg className="viz-fixed" width={width} height={height} style={{ width, height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${id}-title`} tabIndex={0}
         onPointerMove={(event) => setHover(pick(event.clientX, event.currentTarget.getBoundingClientRect()))} onPointerLeave={() => setHover(null)}
         onKeyDown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setHover((value) => Math.min(Math.max(0, last), Math.max(0, (value ?? -1) + (event.key === 'ArrowLeft' ? -1 : 1)))) } else if (event.key === 'Escape') setHover(null) }}>
-        <title id={`${id}-title`}>{`${title}: ${lines.map(({ line, all }) => `${all ? 'All streams' : line.name} ${last >= 0 ? line.cumulative[last] ?? 0 : 0}`).join(', ')}${last >= 0 ? ` by ${longMonth(data.months[last])}` : ''}`}</title>
+        <title id={`${id}-title`}>{`${title}: ${lines.map(({ line, all }) => `${all ? 'All streams' : streamLabel(line.name)} ${last >= 0 ? line.cumulative[last] ?? 0 : 0}`).join(', ')}${last >= 0 ? ` by ${longMonth(data.months[last])}` : ''}`}</title>
         {ticks.map((value) => <g key={value}><line className="viz-grid" x1={pad.left} x2={pad.left + plotWidth} y1={y(value)} y2={y(value)} /><text className="viz-tick" x={pad.left - 8} y={y(value)} textAnchor="end" dominantBaseline="middle">{value}</text></g>)}
         {hover != null && <rect className="viz-selected-band" x={x(hover) - band / 2} y={pad.top} width={band} height={plotHeight} rx={4} />}
         {switches.sums && data.total.monthly.map((value, index) => value == null || value <= 0 ? null : <path key={data.months[index]} className={`viz-bar ${index === hover ? 'viz-bar-active' : ''}`} d={columnPath(x(index) - barWidth / 2, y(value), barWidth, pad.top + plotHeight - y(value))} fill={sumColor}><title>{`${longMonth(data.months[index])}: ${value} completed`}</title></path>)}
@@ -75,7 +76,7 @@ export function CumulativeReleasesChart({ data, switches, title }: { data: Cumul
         <AxisTitles x="Month" y="Completed releases" left={pad.left} right={pad.left + plotWidth} bottom={height - 6} height={pad.top * 2 + plotHeight} />
       </svg>
       {hover != null && hover <= last && <Tooltip left={x(hover)} width={width}><strong>{longMonth(data.months[hover])}</strong>
-        {lines.map(({ line, color, all }) => <TooltipRow key={`${all ? 'all:' : ''}${line.name}`} color={color} value={String(line.cumulative[hover] ?? 0)} label={`${all ? 'All streams' : line.name} (+${line.monthly[hover] ?? 0})`} />)}
+        {lines.map(({ line, color, all }) => <TooltipRow key={`${all ? 'all:' : ''}${line.name}`} color={color} value={String(line.cumulative[hover] ?? 0)} label={`${all ? 'All streams' : streamLabel(line.name)} (+${line.monthly[hover] ?? 0})`} />)}
         {switches.sums && <TooltipRow color={sumColor} value={String(data.total.monthly[hover] ?? 0)} label="Month sum" />}</Tooltip>}
     </div>}
   </div></ChartFrame>
@@ -93,14 +94,14 @@ export function CumulativeReleasesPanel({ year, data, switches, onSwitches, note
   const cell = (series: (number | null)[]) => (row: MonthRow) => series[row.index] ?? ''
   const columns: DataColumn<MonthRow>[] = [
     { id: 'month', label: 'Month', value: (row) => longMonth(row.month), render: (row) => row.index < data.elapsed ? longMonth(row.month) : <span className="muted">{longMonth(row.month)}</span>, sortable: false },
-    ...data.streams.map((line): DataColumn<MonthRow> => ({ id: `stream:${line.name}`, label: line.name, align: 'right', sortable: false, value: cell(line.monthly) })),
+    ...data.streams.map((line): DataColumn<MonthRow> => ({ id: `stream:${line.name}`, label: streamLabel(line.name), align: 'right', sortable: false, value: cell(line.monthly) })),
     { id: 'total', label: 'Month total', align: 'right', sortable: false, value: cell(data.total.monthly) },
     { id: 'cumulative', label: 'Cumulative total', align: 'right', sortable: false, value: cell(data.total.cumulative) },
   ]
   const sum = data.elapsed > 0 ? data.total.cumulative[data.elapsed - 1] ?? 0 : 0
   return <Panel className="pulse-cumulative" title={title} info={<ul>
     <li>Per stream, the Completed releases of each month from January, added up month by month (a running total); the columns are each month's sum over the streams counted, the All streams line their running total.</li>
-    <li>A month counts as its Month tab does: DP its Completed Releases, IOCC and CP their Completed, Content its releases, Tool Validations its tools, custom streams by their rule, the Windchill exports their releases with a document dated in the month — and the counts an Admin entered for a month without data.</li>
+    <li>A month counts as its Month tab does: DP its Completed Releases, IOCC and CP their Completed, Content / Model Releases its releases (Azure DevOps and Windchill model releases, each once), Tool Validations its tools, custom streams by their rule, the Windchill exports their releases with a document dated in the month — and the counts an Admin entered for a month without data.</li>
     <li>The Year row above counts each release once over the year, so a release counted in two months (a Windchill release with documents dated in both) counts twice here and once there, and entered counts are only here: December here can be higher than the Year row.</li>
     <li>{data.elapsed < data.months.length ? `The lines stop at ${current || 'the current month'}; later months are empty.` : 'Every month of the year.'}</li>
     {note && <li>{note} They have no line and are not in the sums.</li>}

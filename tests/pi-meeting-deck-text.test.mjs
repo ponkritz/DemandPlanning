@@ -5,12 +5,15 @@ import { contrast, meetingLook, neededContrast, surfaceOf } from '../src/piMeeti
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { unzip, zipBytes } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // KB-173, KB-174 (TC-PIR-188, TC-PIR-189): the text of the PI Review Meeting on screen and in the HTML file — the file's page
 // rules reach the slide shown in the app's shadow root, and template text is readable on what it is drawn on (its own
 // fill, a navy shape beneath it, a navy table cell). Synthetic data and a generated template only.
 const review = { author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode: '', reviewMode: '', remarks: '', fields: [], text: '' }
-const meeting = { pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [{ id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review }], settings: { ...defaultMeetingSettings(), orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', author: 'Rita Gomez' } }
+const meeting = { pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [{ id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review }], settings: { ...shownSettings(), orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', author: 'Rita Gomez' } }
 const build = async (template) => { const drawn = await meetingLook(meeting, template); assert.ok(drawn.look, drawn.notes.join(' ')); return buildMeetingHtml(meeting, drawn.look) }
 const styleOf = (html) => /<style>([\s\S]*?)<\/style>/.exec(html)[1]
 const rules = (style, classes) => classes.split(/\s+/).map((name) => new RegExp(`\\.slide \\.${name}\\{([^}]*)\\}`).exec(style)?.[1] ?? '').join(';')

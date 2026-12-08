@@ -6,6 +6,7 @@ import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
 // PIR-194, PIR-195 (TC-PIR-269 UAT): the Scrum Master edits the values of "Advise to discuss the Feature during the Review
 // meeting" — each with what it shows in the PI Review Meeting — and the meeting follows them: a Feature slide with only
@@ -75,7 +76,9 @@ const until = async (check, what) => { for (const end = Date.now() + 60000; Date
 const slidesOf = (html) => [...html.matchAll(/<section class="slide slide-([\w-]+)[^"]*"[^>]*aria-label="\d+ of \d+: ([^"]*)">([\s\S]*?)<\/section>/g)].map((found) => ({ kind: found[1], title: found[2], body: found[3] }))
 
 test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with what each shows, and the PI meeting follows — only the Learnings, only the Struggles, no slide for Review Offline', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  // PIR-203: Sections per person (the Feature slides the advice decides on) is hidden by default; the team's saved Meeting
+  // presentation shows it (a saved setup keeps its own hidden kinds, PIR-200) — and keeps it through the save of the form.
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }) } })
   const { page, context, errors } = await open(gh)
   // Admin → Feature & PI setup → PI Review form: the four values, each with what it shows in the meeting.
   await navigate(page, 'PI Review setup')
@@ -106,6 +109,7 @@ test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with w
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'detached' })
   await until(() => parsePiFormSetup(gh.read('pi-review-form.json')).fields.find((field) => field.id === 'review').options.includes('Later'), 'the setup in Git')
+  assert.deepEqual(parsePiFormSetup(gh.read('pi-review-form.json')).meeting.hiddenSlides, [], 'the saved Meeting presentation is kept')
   assert.deepEqual(parsePiFormSetup(gh.read('pi-review-form.json')).fields.find((field) => field.id === 'review').shows, { 'Review Offline': 'none', 'Learnings in the meeting': 'learnings', 'Discuss Struggles in Review Meeting': 'struggles', 'Discuss during Meeting': 'both', Later: 'both' })
   await advice.filter({ hasText: 'Learnings in the meeting (Learnings only)' }).waitFor()
 

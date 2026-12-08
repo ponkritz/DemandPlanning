@@ -1,8 +1,8 @@
 import type { AppState } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { completedCount, defaultStreamReleases, type ReleaseStream } from './releaseOverview.ts'
-import { windchillOptionsForView, windchillStreamExports } from './streams.ts'
-import { windchillSupported } from './windchillReleases.ts'
+import { windchillOptionsForView, windchillStreamExports, type StreamDef } from './streams.ts'
+import { cachedWindchillReleases, releasesInMonth, windchillSupported, type WindchillRelease } from './windchillReleases.ts'
 import { isCounted } from './pulseStreams.ts'
 
 // QV-68, MYD-25 Completed releases per stream and month, and their running total over a year — counted exactly as Pulse
@@ -18,13 +18,22 @@ export interface StreamMonthCount { name: string; completed: number }
 export interface WindchillInput { views: { id: string; name: string; exportFile?: string; columns: string[]; logic?: 'standard' | 'ecp'; projectLevel?: number }[]; sources: { viewId: string; columns: string[]; rows: Record<string, unknown>[] }[] }
 type ReleaseState = Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>
 
+// Each Windchill export of the streams with what it is read from (none while it is not imported).
+const exportsOf = (windchill: WindchillInput) => windchillStreamExports(windchill.views).map(({ stream, name, view }) => {
+  const source = view ? windchill.sources.find((entry) => entry.viewId === view.id) : undefined
+  return { stream, name, view, read: source && view ? { rows: source.rows, columns: source.columns.length ? source.columns : view.columns, options: windchillOptionsForView(view) } : undefined }
+})
 // The Windchill exports' releases of a month, one line per export (S&S IT, each ECP export, custom Windchill streams),
 // exactly as Pulse Check's Supported summary lists them.
 export function windchillLinesOf(windchill: WindchillInput, month: string): { name: string; releases: string[] }[] {
-  return windchillStreamExports(windchill.views).map(({ name, view }) => {
-    const source = view ? windchill.sources.find((entry) => entry.viewId === view.id) : undefined
-    return { name, releases: source && view ? windchillSupported(source.rows, source.columns.length ? source.columns : view.columns, month, windchillOptionsForView(view)) : [] }
-  })
+  return exportsOf(windchill).map(({ name, read }) => ({ name, releases: read ? windchillSupported(read.rows, read.columns, month, read.options) : [] }))
+}
+// PIR-208: the same releases of a month, one entry per export, as the releases themselves (name and number apart) —
+// exactly those windchillSupported labels (the export's unique releases with a document dated in the month, CON-73; S&S
+// IT without the documents counted for Content / Model Releases, CMR-11) — with the stream of the export and whether it
+// is imported (imported: false — no export named like the stream, or not imported yet).
+export function windchillReleasesOf(windchill: WindchillInput, month: string): { stream: StreamDef; name: string; imported: boolean; releases: WindchillRelease[] }[] {
+  return exportsOf(windchill).map(({ stream, name, read }) => ({ stream, name, imported: Boolean(read), releases: read ? releasesInMonth(cachedWindchillReleases(read.rows, read.columns, read.options).releases, month) : [] }))
 }
 
 // One month's Completed releases per stream from the month's streams and Windchill lines (the Month tab's numbers).

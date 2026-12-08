@@ -178,7 +178,7 @@ test('TC-NAV-52: Release Details is one list — BRITE, every stream A–Z, then
   await section.locator('.nav-items button', { hasText: 'Tool Validations' }).waitFor()
   assert.equal(await section.locator('.nav-subgroup, .nav-subsection').count(), 0, 'no Azure DevOps Server / Windchill exports sub-headings')
   const labels = (await section.locator('.nav-items button').allInnerTexts()).map((entry) => entry.replace(/^\s*\S+\s*/u, '').replace(/\s+/g, ' ').trim())
-  assert.deepEqual(labels, ['BRITE', 'Content', 'CP', 'DP', 'ECP', 'IOCC', 'S&S IT', 'Tool Validations', 'Import Windchill export'])
+  assert.deepEqual(labels, ['BRITE', 'Content / Model Releases', 'CP', 'DP', 'ECP', 'IOCC', 'S&S IT', 'Tool Validations', 'Import Windchill export'])
   assert.ok(await page.getByRole('button', { name: 'Expand all', exact: true }).isDisabled(), 'nothing is collapsed: the old keys do not count')
   // A stream not set up yet still leads to its setup: ＋ ECP opens the import named after it (CON-85).
   await section.locator('button.nav-missing', { hasText: 'ECP' }).click()
@@ -211,7 +211,7 @@ test('TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps 
   assert.equal(await dialog.getByLabel('GitHub token').count(), 1, 'the Git token can be entered here')
   assert.equal(await dialog.getByLabel('Azure DevOps PAT').getAttribute('type'), 'password', 'the PAT can be entered here, hidden')
   // NAV-39: Git, then the connection and token, then the email (with Detect from my token), then Fetch.
-  assert.match(await text(dialog), /Connect Git storage.*Azure DevOps token \(PAT\) \[QMS-0025\].*Your work email.*Fetch data.*Region and role.*TFS APAC settings \[DP\/CP\/IOCC\/Content\]/)
+  assert.match(await text(dialog), /Connect Git storage.*Azure DevOps token \(PAT\) \[QMS-0025\].*Your work email.*Fetch data.*Region and role.*TFS APAC settings \[DP\/CP\/IOCC\/Content \/ Model Releases\]/)
   // NAV-40: short steps; why and how are in each step's Info; each token step links to where the token is created.
   assert.doesNotMatch(await text(dialog), /Personal access tokens → New token/, 'the how-to is behind Info, not on the page')
   assert.equal(await dialog.getByRole('link', { name: /Create a GitHub token/ }).getAttribute('href'), 'https://github.com/settings/personal-access-tokens/new')
@@ -1657,7 +1657,7 @@ test('TC-QV-40: Admin → Overview flags a stream without a bulk creation Epic f
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, /Overview$/)
   const health = page.locator('.admin-overview')
-  const item = (stream) => health.locator('li', { hasText: `${stream} bulk creation Epic is not set` })
+  const item = (stream) => health.locator('li', { hasText: `${stream === 'Content' ? 'Content / Model Releases' : stream} bulk creation Epic is not set` })
   for (const stream of ['DP', 'IOCC', 'Content']) assert.equal(await text(item(stream).locator('.pill')), 'Attention', `${stream}: needs attention, not optional`)
   await item('DP').getByRole('button').click()
   const panel = page.locator('.bulk-epics')
@@ -1931,7 +1931,7 @@ test('TC-QV-41: My settings → My naming patterns — your own patterns for IOC
   await profileItem(page, 'My settings')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'My naming patterns' }).click()
   const panel = page.locator('.my-naming-patterns')
-  assert.deepEqual((await panel.getByLabel('Stream for naming patterns').locator('option').allInnerTexts()).map((entry) => entry.trim()), ['IOCC', 'Content', 'Tool Validations'], 'never DP or CP')
+  assert.deepEqual((await panel.getByLabel('Stream for naming patterns').locator('option').allInnerTexts()).map((entry) => entry.trim()), ['IOCC', 'Content / Model Releases', 'Tool Validations'], 'never DP or CP')
   assert.match(await text(panel), /No patterns of your own: the built-in patterns apply/)
   await panel.getByLabel('Pattern 1', { exact: true }).fill('MINE_{*}')
   await panel.getByRole('button', { name: 'Apply' }).click()
@@ -1953,7 +1953,7 @@ test('TC-ADM-02: Admin → Overview lists what to set up with links (and the bul
   const health = page.locator('.admin-overview')
   assert.match(await text(health), /Connect Git storage/, 'the open Get started steps are listed')
   assert.match(await text(health), /No access roles yet.*read-only/, 'CON-101: without access.json the app is read-only')
-  for (const stream of ['DP', 'IOCC', 'Content']) assert.match(await text(health), new RegExp(`${stream} bulk creation Epic is not set`), `ADM-05: no ${stream} bulk creation Epic is built in, so it is listed until mapped`)
+  for (const stream of ['DP', 'IOCC', 'Content']) assert.match(await text(health), new RegExp(`${stream === 'Content' ? 'Content \\/ Model Releases' : stream} bulk creation Epic is not set`), `ADM-05: no ${stream} bulk creation Epic is built in, so it is listed until mapped`)
   assert.doesNotMatch(await text(health), /#13946/, 'no built-in DP Epic')
   await health.locator('li', { hasText: 'DP bulk creation Epic is not set' }).getByRole('button').click()
   // SET-29: without the right for the shared Epics, the fix opens your own (My settings → My bulk creation Epics).

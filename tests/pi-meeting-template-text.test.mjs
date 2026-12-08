@@ -7,6 +7,9 @@ import { alternateOf, normalizeXml, resolveAlternateContent } from '../src/ooxml
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { unzip } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-110, PIR-111, PIR-168, PIR-171, PIR-172 (changed 30 Nov 2026) and PIR-190 (TC-PIR-249…TC-PIR-256; KB-232, KB-233):
 // the text of the team's template read whatever program saved it — other prefixes, the default namespace, Strict Open XML,
@@ -14,7 +17,7 @@ import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 // layout, slide files named out of order — by the upload check, the HTML deck and the .pptx alike; runs of different
 // sizes in one paragraph; the Template check report. Synthetic templates only (e2e/deckTemplate.mjs, option variant).
 const review = { author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode: 'Discuss during Meeting', reviewMode: 'Discuss during Meeting', remarks: '', fields: [], text: '' }
-const meeting = { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [{ id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review }], settings: { ...defaultMeetingSettings(), orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', author: 'Rita Gomez' } }
+const meeting = { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [{ id: 201, title: 'Lab rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review }], settings: { ...shownSettings(), orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', author: 'Rita Gomez' } }
 const sectionsOf = (html) => [...html.matchAll(/<section class="slide slide-([\w-]+)( tpl tpl-(\w+))?"[^>]*aria-label="\d+ of \d+: ([^"]*)">([\s\S]*?)<\/section>/g)].map((found) => ({ template: found[3] ?? '', html: found[5] }))
 const visible = (html) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'")
 const styleOf = (html) => /<style>([\s\S]*?)<\/style>/.exec(html)[1]

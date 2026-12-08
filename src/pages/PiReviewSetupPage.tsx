@@ -1,3 +1,4 @@
+import { setupOf } from '../piReviewSetup'
 import { SaveQueueStatus } from '../components/ui'
 import { PiFormSetupPanel, ReviewStartPanel } from '../components/PiFormSetupPanel'
 import { PiGroupsPanel, PiMeetingSettingsPanel } from '../components/PiMeetingSettingsPanel'
@@ -22,7 +23,7 @@ export function PiReviewSetupSection({ part, store, block, by, items, onOpenGrou
   if (part === 'start') return <><ReviewStartPanel store={store} block={block} by={by} />{queue}</>
   if (part === 'form') return <PiFormSetupPanel store={store} block={block} by={by} />
   if (part === 'meeting') return <><PiMeetingSettingsPanel store={store} block={block} by={by} items={items} onOpenGroups={onOpenGroups} />{queue}</>
-  return <PiDeckTemplatePanel git={template} block={block} accent={(store.setup.meeting ?? defaultMeetingSettings()).accent} fields={store.setup.fields} />
+  return <PiDeckTemplatePanel git={template} block={block} accent={(setupOf(store).meeting ?? defaultMeetingSettings()).accent} fields={setupOf(store).fields} />
 }
 
 // SET-39, SET-42: Admin → PI Review setup → Groups — the groups of the PI Review Meeting.

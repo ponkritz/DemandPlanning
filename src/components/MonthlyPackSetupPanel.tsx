@@ -3,7 +3,7 @@ import type { AzureWorkItem } from '../domain'
 import type { GitStorage } from '../useGitStorage'
 import type { MonthlyPackStore } from '../useMonthlyPack'
 import { defaultCapabilitiesLabel, kpiMetrics, type KpiMetric, type KpiRow, type MonthlyPackSetup, type PackLine } from '../monthlyPack'
-import { allStreams } from '../streams'
+import { allStreams, streamLabel } from '../streams'
 import { FileButton, Notice, Panel, SaveQueueStatus } from './ui'
 import { checkTemplate, maxTemplateBytes, packTemplateFile } from '../pptxTemplate'
 
@@ -90,7 +90,7 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
       <div className="azure-table"><table className="pack-setup"><thead><tr><th>Line</th><th>Streams</th><th>Epics (Features closed in the month)</th><th /></tr></thead><tbody>
         {draft.lines.map((line) => <tr key={line.id}>
           <td><input aria-label={`Line ${line.id} label`} value={line.label} maxLength={80} onChange={(event) => setLine(line.id, { label: event.target.value })} /></td>
-          <td>{streamNames.map((name) => <label key={name} className="check"><input type="checkbox" checked={line.streams.includes(name)} onChange={(event) => setLine(line.id, { streams: event.target.checked ? [...line.streams, name] : line.streams.filter((entry) => entry !== name) })} />{name}</label>)}</td>
+          <td>{streamNames.map((name) => <label key={name} className="check"><input type="checkbox" checked={line.streams.includes(name)} onChange={(event) => setLine(line.id, { streams: event.target.checked ? [...line.streams, name] : line.streams.filter((entry) => entry !== name) })} />{streamLabel(name)}</label>)}</td>
           <td>
             {line.epicIds.map((id) => <span key={id} className="milestone-chip">{epicName(id)} <button type="button" className="text-button" aria-label={`Remove ${epicName(id)} from ${line.label}`} onClick={() => setLine(line.id, { epicIds: line.epicIds.filter((entry) => entry !== id) })}>×</button></span>)}
             <select aria-label={`Add an Epic to ${line.label}`} value="" onChange={(event) => { const id = Number(event.target.value); if (id) setLine(line.id, { epicIds: [...line.epicIds, id] }) }}><option value="">Add Epic…</option>{epics.filter((epic) => !line.epicIds.includes(epic.id)).map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}</option>)}</select>

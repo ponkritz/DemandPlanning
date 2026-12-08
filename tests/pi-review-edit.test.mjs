@@ -230,3 +230,17 @@ test('PIR-38: a review shows when it was updated — the modifiedDate of an edit
   assert.equal(plain.updated, undefined)
   assert.equal(shownDateOf(plain), '2026-11-01T10:00:00Z', 'not edited: the written date')
 })
+
+test('PIR-205: a work item fetched with no comments (System.CommentCount 0) has an empty Discussion without a request; a count above 0, none known or a fresh read asks Azure DevOps (TC-PIR-282)', async () => {
+  const sent = []
+  const transport = async (request) => { sent.push(request.workItemId); return { comments: [] } }
+  await readDiscussionInto(config, 'p', { key: 'example/quality/9301', id: 9301, commentCount: 0 }, { transport })
+  assert.deepEqual(sent, [], 'no request for an item without comments')
+  const entry = discussionOf('example/quality/9301')
+  assert.equal(entry.state, 'done')
+  assert.deepEqual([entry.comments, entry.capped, entry.from], [[], false, discussionsFrom()])
+  await readDiscussionInto(config, 'p', { key: 'example/quality/9302', id: 9302, commentCount: 2 }, { transport })
+  await readDiscussionInto(config, 'p', { key: 'example/quality/9303', id: 9303 }, { transport })
+  await readDiscussionInto(config, 'p', { key: 'example/quality/9301', id: 9301, commentCount: 0 }, { transport, fresh: true })
+  assert.deepEqual(sent, [9302, 9303, 9301])
+})

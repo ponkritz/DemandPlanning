@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { recordJob, runInBackground } from './backgroundJobs'
 import { periodOf } from './dashboard'
 import { viewerKey, type Dashboard, type Dataset } from './dashboardPages'
@@ -112,32 +112,22 @@ export const isReportSchedule = (id: string) => id.startsWith('report--')
 // OND-78, OND-79, OND-96: the scheduler — at the start and every minute while the app is open, each due page of this
 // computer is published with the filters saved with its schedule (a run missed while the app was closed runs now,
 // once). allowed(id): the person may still publish it; dashboardOf(id): the dashboard as in Git (else as last read here).
-export function usePublishScheduler({ store, views, publishedBy, kindOf, allowed, dashboardOf, hours }: { store: OnDemandStore; views?: PersonalViewsStore; publishedBy: string; kindOf: (id: string) => string; allowed: (id: string) => string; dashboardOf: (id: string) => Promise<Dashboard | null>; hours?: HoursOf }) {
-  const latest = useRef({ store, views, publishedBy, kindOf, allowed, dashboardOf, hours })
-  useEffect(() => { latest.current = { store, views, publishedBy, kindOf, allowed, dashboardOf, hours } })
-  const loaded = store.loaded
-  useEffect(() => {
-    if (!loaded) return
-    const tick = () => {
-      const { store: current, views: personal, publishedBy: name, kindOf: kind, allowed: reason, dashboardOf: readDashboard, hours: hoursOf } = latest.current
-      const now = new Date()
-      for (const [id, schedule] of Object.entries(readSchedules())) {
-        if (isReportSchedule(id) || !isDue(schedule, now)) continue
-        const page = current.full(id), type = kind(id)
-        writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString() })
-        const why = !page ? 'The page is no longer there.' : !hasTable(type) && type !== 'dashboard' ? 'The page is no longer a table page or a dashboard.' : page.sample && type !== 'dashboard' ? sampleRefusal(page.name) : reason(id)
-        const fail = (text: string) => { writeSchedule(id, (entry) => entry && { ...entry, lastOk: false, lastText: text }); recordJob(`publish:${id}`, `Scheduled publish · ${page?.name ?? id}`, { text, failed: true }) }
-        if (why || !page) { fail(why); continue }
-        const cut = schedule.cut ?? rememberedCut(id, type, personal)
-        if (type !== 'dashboard') { runPublish({ pageId: id, name: page.name, prepare: prepareTable(page, type, cut, name), interactive: false, scheduled: true }); continue }
-        void readDashboard(id).then((dashboard) => {
-          if (!dashboard) { fail('The dashboard could not be read from Git.'); return }
-          runPublish({ pageId: id, name: page.name, prepare: prepareDashboard(page, dashboard, (source) => current.stored(source), cut, name, hoursOf), interactive: false, scheduled: true })
-        }, (failure: unknown) => fail(failure instanceof Error ? failure.message : String(failure)))
-      }
-    }
-    tick()
-    const timer = window.setInterval(tick, 60_000)
-    return () => window.clearInterval(timer)
-  }, [loaded])
+export interface SchedulerInput { store: OnDemandStore; views?: PersonalViewsStore; publishedBy: string; kindOf: (id: string) => string; allowed: (id: string) => string; dashboardOf: (id: string) => Promise<Dashboard | null>; hours?: HoursOf; ready?: boolean }
+// One check of the schedules: each due page is published (usePublishScheduler.ts calls it at the start and every minute).
+export function publishDue({ store: current, views: personal, publishedBy: name, kindOf: kind, allowed: reason, dashboardOf: readDashboard, hours: hoursOf }: SchedulerInput) {
+  const now = new Date()
+  for (const [id, schedule] of Object.entries(readSchedules())) {
+    if (isReportSchedule(id) || !isDue(schedule, now)) continue
+    const page = current.full(id), type = kind(id)
+    writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString() })
+    const why = !page ? 'The page is no longer there.' : !hasTable(type) && type !== 'dashboard' ? 'The page is no longer a table page or a dashboard.' : page.sample && type !== 'dashboard' ? sampleRefusal(page.name) : reason(id)
+    const fail = (text: string) => { writeSchedule(id, (entry) => entry && { ...entry, lastOk: false, lastText: text }); recordJob(`publish:${id}`, `Scheduled publish · ${page?.name ?? id}`, { text, failed: true }) }
+    if (why || !page) { fail(why); continue }
+    const cut = schedule.cut ?? rememberedCut(id, type, personal)
+    if (type !== 'dashboard') { runPublish({ pageId: id, name: page.name, prepare: prepareTable(page, type, cut, name), interactive: false, scheduled: true }); continue }
+    void readDashboard(id).then((dashboard) => {
+      if (!dashboard) { fail('The dashboard could not be read from Git.'); return }
+      runPublish({ pageId: id, name: page.name, prepare: prepareDashboard(page, dashboard, (source) => current.stored(source), cut, name, hoursOf), interactive: false, scheduled: true })
+    }, (failure: unknown) => fail(failure instanceof Error ? failure.message : String(failure)))
+  }
 }

@@ -2,11 +2,12 @@ import { utcMonthKey } from '../businessTime'
 import { useState } from 'react'
 import { EmptyState, Modal, Notice, Panel, Pill, type Tone, Info, WriteBlocked } from './ui'
 import { formatDateTime } from '../format'
-import { allStreams, dataSetOfProfile, dataSets, defaultMatchThreshold, namesStream, profileForDataSet, profileForStream, streamOfProfile, toolCategoryGuess, toolDocumentsSettingFor, toolQueries, toolRoleLabel, type ToolQueryRole } from '../streams'
+import { allStreams, dataSetOfProfile, dataSets, defaultMatchThreshold, namesStream, profileForDataSet, profileForStream, modelStream, sitStream, streamLabel, streamOfProfile, toolCategoryGuess, toolDocumentsSettingFor, toolQueries, toolRoleLabel, type ToolQueryRole } from '../streams'
 import { ToolQueriesPanel } from './ToolQueriesPanel'
 import { ruleOf, takenConnections } from '../customStreams'
 import { CustomStreamsPanel } from './CustomStreamsPanel'
-import { epicMatchStreams, normalizeReleaseSourceSettings, withToolValidationsSettings } from '../releaseSource'
+import { epicMatchStreams, modelFilterSummary, normalizeReleaseSourceSettings, withToolValidationsSettings } from '../releaseSource'
+import { ModelReleaseSettingsDialog } from './ModelReleases'
 import { collectionUrlFrom, composeAzureUrl, forgetKnownServer, listKnownServers, loadServerPat, saveKnownServer, saveServerPat, serverKey, defaultShowInMenu, listAzureConnectionProfiles, loadAzureConnectionProfile, showsInMenu, splitAzureUrl, viewNameOf, splitCollectionUrl, tokenOnServer, type AzureConnectionProfileSummary, type AzureConnectionRole } from '../azureCredentials'
 import { defaultReleaseQuery, projectQuery } from '../releaseSource'
 import type { AzureWorkspace, ConnectionInput } from '../useAzureWorkspace'
@@ -66,10 +67,12 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   // SET-29: the Epics to match Features in, one cell per stream row: DP, CP, IOCC and Content from the shared settings
   // (Choose… opens them; View for everyone else), a custom stream's own Epics (set in its Edit), else the whole board.
   const [epicsFor, setEpicsFor] = useState<string | null>(null)
+  // CMR-03: the Model releases from Windchill editor (Tool Owner).
+  const [modelEdit, setModelEdit] = useState(false)
   const featureEpics = normalizeReleaseSourceSettings(store.state.releaseSourceSettings).featureEpics ?? {}
   const epicsText = (ids: number[]) => ids.length ? `${ids.length} Epic${ids.length === 1 ? '' : 's'}` : 'Whole board'
   const epicsCell = (name: string, customEpics?: number[]) => customEpics ? <small className="plain" title="Set in the custom stream’s Edit">{epicsText(customEpics)}</small>
-    : (epicMatchStreams as readonly string[]).includes(name) ? <><small className="plain">{epicsText(featureEpics[name] ?? [])}</small> <button type="button" className="ghost" aria-label={`Epics to match ${name} Features in`} onClick={() => setEpicsFor(name)}>{canManage ? 'Choose…' : 'View'}</button></>
+    : (epicMatchStreams as readonly string[]).includes(name) ? <><small className="plain">{epicsText(featureEpics[name] ?? [])}</small> <button type="button" className="ghost" aria-label={`Epics to match ${streamLabel(name)} Features in`} onClick={() => setEpicsFor(name)}>{canManage ? 'Choose…' : 'View'}</button></>
     : <span className="muted">—</span>
   const removeBlocked = removalBlocked({ allowed: canRemoveForEveryone, viewingAs, git, isSample: azure.isSample })
   const [dismissed, setDismissed] = useState(loadDismissedPresets)
@@ -118,6 +121,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     ...dataSets.map((set) => { const profile = profileForDataSet(set.name, connectionProfiles), preset = set.presetKey ? connectionPresets.find((entry) => entry.key === set.presetKey) : undefined; return { name: set.name, dataSet: true, timeWriting: false, windchill: false, profile, preset, rule: dataSetRule[set.name] ?? '', where: profile ? whereOf(profile) : preset ? whereOf(placeOf(preset)) : '', query: profile?.query ?? preset?.query ?? '' } }),
     // STR-02: the built-in streams, then the custom ones (their rule by the built-in stream it is like).
     ...allStreams().flatMap((stream) => { const profile = profileForStream(stream, connectionProfiles), preset = stream.source === 'azure' && !stream.custom ? presetFor(stream.name) : undefined; const row = { name: stream.name, custom: Boolean(stream.custom), customEpics: stream.custom ? stream.epics ?? [] : undefined, timeWriting: false, windchill: stream.source === 'windchill', profile, preset, rule: stream.custom ? ruleOf(stream)?.label ?? stream.rule : stream.source === 'windchill' ? 'Windchill export' : ruleLabel[stream.rule], where: profile ? whereOf(profile) : preset ? whereOf(placeOf(preset)) : '', query: profile?.query ?? preset?.query ?? '' }
+      // CMR-03: Content / Model Releases' second source, the S&S IT Windchill export by its folder filter (its own row).
+      if (stream.models && !stream.custom) return [row, { ...row, name: `${stream.name} · Model releases from Windchill`, modelReleases: true, customEpics: undefined, windchill: false, profile: undefined, preset: undefined, rule: modelFilterSummary(store.state.releaseSourceSettings), where: '', query: '' }]
       // TVL-19: Tool Validations' second query, the Signed documents (its own row; Add query names it so it is found).
       if (stream.rule !== 'tool' || stream.custom) return [row]
       const documents = toolQueries(stream, connectionProfiles).documents
@@ -306,11 +311,22 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     {show('mapping') && <Panel className="connection-panel" eyebrow="STEP 2" title="Stream mapping" info={<ul><li>Which server, project and query feed each stream. Time Writing (QMS-0025) is the team's backlog; DP, CP, IOCC, Content and Tool Validations are queries on the on-prem DHP.Vault project; S&amp;S IT comes from the Windchill export named like it (ECP will follow). Pedestal (the DHP release register) and DHFI are DP's two data sets: with both mapped, DP lists every Pedestal Release, dated by the DHFI documents whose Title names it.</li><li>Release rules: DP — name from the Area Path, number from the Iteration Path. IOCC — Type of Release from the Area Path segment after “IOCC”, name from the Title. Others — a “Release x.y.z” path segment. DP and IOCC are matched to QMS-0025 Features fuzzily; the best Feature counts at the threshold.</li><li>The mapping is shared with everyone through Git (azure-views.json); roles with “Manage shared settings” change it. Everyone else only enters their PAT per server.</li></ul>}
       action={<div className="button-row">{canManageStreams && git?.connected && !git.readOnly && !azure.isSample && <button type="button" className="ghost" title="Write this browser's stream mapping to the shared setup in Git now; every other user gets it at their next start" onClick={() => void shareMapping('stream mapping')}>Save stream mapping to Git</button>}{mapping.some((row) => !row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) && <button type="button" className="primary" onClick={() => { for (const row of mapping) if (!row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) setUpStream(row.preset) }}>Set up all with saved PATs</button>}<label className="inline-select">Fuzzy match threshold<input type="number" min={1} max={100} step={1} value={threshold} disabled={!canManage} aria-label="Fuzzy match threshold (%)" onChange={(event) => { const value = Math.round(Number(event.target.value)); if (value >= 1 && value <= 100) store.update((draft) => { draft.releaseSourceSettings = { ...normalizeReleaseSourceSettings(draft.releaseSourceSettings), matchThreshold: value }; return draft }) }} />%</label></div>}>
       {canManageStreams && git?.connected && git.dirty && <GitSyncBar git={git} />}
-      {!canManageStreams && <Notice tone="info">The stream mapping (servers, projects and queries of DP, CP, IOCC, Content, Tool Validations and DP's data sets) is set by the Tool Owner (CON-93) and comes from Git: changes made here are replaced by the shared mapping at the next start. Enter your PAT per server above.</Notice>}
+      {!canManageStreams && <Notice tone="info">The stream mapping (servers, projects and queries of DP, CP, IOCC, Content / Model Releases, Tool Validations and DP's data sets, and the Windchill folder filter of Content / Model Releases) is set by the Tool Owner (CON-93) and comes from Git: changes made here are replaced by the shared mapping at the next start. Enter your PAT per server above.</Notice>}
       {canManageStreams && <Notice tone="info">Changes you make to the stream mapping are saved to the shared setup in Git right away and replace every other user's mapping at their next start.</Notice>}
       <div className="azure-table"><table><thead><tr><th>Stream</th><th>Server · project</th><th>Query</th><th>Rule</th><th>Epics to match</th><th>Status</th><th /></tr></thead><tbody>
-        {mapping.filter((row) => !stream || row.name === stream || row.name.startsWith(`${stream} · `) || (stream === 'DP' && 'dataSet' in row && row.dataSet)).map((row) => { const [tone, label] = row.profile ? statusTone(row.profile) : ['warning' as Tone, row.windchill ? 'Windchill export' : 'Not mapped']; const status = row.profile ? connectionStatus[row.profile.id] : undefined; return <tr key={row.name}>
-          <td><strong>{row.name}</strong>{'custom' in row && row.custom && <Pill tone="info">Custom</Pill>}{row.profile && <small>{viewNameOf(row.profile)}</small>}{row.timeWriting && row.profile && !azure.creatorEmail && <small className="warning-text">Work email missing: set it under Your work email</small>}</td>
+        {mapping.filter((row) => !stream || row.name === stream || row.name.startsWith(`${stream} · `) || (stream === 'DP' && 'dataSet' in row && row.dataSet)).map((row) => { const [tone, label] = row.profile ? statusTone(row.profile) : ['warning' as Tone, row.windchill ? 'Windchill export' : 'Not mapped']; const status = row.profile ? connectionStatus[row.profile.id] : undefined
+          // CMR-03: the folder filter row — a summary and Edit… for the Tool Owner (streams.manage), read only for everyone else.
+          if ('modelReleases' in row) { const set = Boolean(normalizeReleaseSourceSettings(store.state.releaseSourceSettings).modelReleases?.folders?.length); return <tr key={row.name} className="model-releases-row">
+            <td><strong>{streamLabel(modelStream().name)}</strong><small>Model releases from Windchill</small></td>
+            <td><small className="plain">Windchill export “{sitStream().name}”</small></td>
+            <td>—</td>
+            <td><small className="plain">{row.rule}</small></td>
+            <td><span className="muted">—</span></td>
+            <td><Pill tone={set ? 'open' : 'warning'}>{set ? 'Folder filter set' : 'Not set'}</Pill></td>
+            <td><div className="button-row nowrap">{canManageStreams ? <button type="button" className="ghost" onClick={() => setModelEdit(true)}>Edit…</button> : <small className="muted">Set by the Tool Owner</small>}</div></td>
+          </tr> }
+          return <tr key={row.name}>
+          <td><strong>{streamLabel(row.name)}</strong>{'custom' in row && row.custom && <Pill tone="info">Custom</Pill>}{row.profile && <small>{viewNameOf(row.profile)}</small>}{row.timeWriting && row.profile && !azure.creatorEmail && <small className="warning-text">Work email missing: set it under Your work email</small>}</td>
           <td>{row.windchill ? <small className="plain">Windchill export “{row.name}”</small> : row.where ? <small className="plain">{row.where}</small> : <span className="muted">—</span>}</td>
           <td>{row.windchill ? '—' : row.query ? <span className="query-chip" title={row.query}>Query</span> : row.timeWriting ? <small>Team Epic backlog</small> : <span className="muted">—</span>}</td>
           <td><small className="plain">{row.rule}</small></td>
@@ -326,7 +342,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
       </tbody></table></div>
     </Panel>}
     {/* SET-29, AR-051: the Epics to match Features in of one stream, from its row. */}
-    {epicsFor && <Modal title={`Epics to match ${epicsFor} Features in`} eyebrow="STREAMS · STREAM MAPPING" form={false} onClose={() => setEpicsFor(null)}>
+    {modelEdit && <ModelReleaseSettingsDialog store={store} onClose={() => setModelEdit(false)} />}
+    {epicsFor && <Modal title={`Epics to match ${streamLabel(epicsFor)} Features in`} eyebrow="STREAMS · STREAM MAPPING" form={false} onClose={() => setEpicsFor(null)}>
       <FeatureEpicsPanel store={store} items={azure.items} canManage={canManage} fixed={epicsFor} />
       <div className="modal-actions"><button type="button" className="primary" onClick={() => setEpicsFor(null)}>Done</button></div>
     </Modal>}
@@ -374,7 +391,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     {show('views') && <UnassignedOtherViews git={git} azure={azure} admin={canAssignOtherViews} viewingAs={viewingAs} people={people} />}
     {/* SET-29, AR-055: Demo data — the synthetic sample and, for the holders of “Shared setup in Git”, Reset synthetic MVP data. */}
     {show('sample') && <Panel className="connection-panel" eyebrow="DEMO" title="Demo data" info="Load synthetic sample dataset replaces the cached Time Writing data and release source with a generated dataset, without reading from or writing to Azure DevOps. Reset synthetic MVP data replaces the planning data in this browser with the synthetic MVP data.">
-      <div className="button-row"><button type="button" className="ghost" disabled={busy} onClick={() => { if (azure.saved.length && !azure.isSample && !window.confirm('Replace the saved Azure cache with a synthetic sample dataset? Export a JSON backup first if you need the current data.')) return; azure.loadSampleData() }}>Load synthetic sample dataset</button>
+      <div className="button-row"><button type="button" className="ghost" disabled={busy} onClick={() => { if (azure.saved.length && !azure.isSample && !window.confirm('Replace the saved Azure cache with a synthetic sample dataset? Export a JSON backup first if you need the current data.')) return; void azure.loadSampleData() }}>Load synthetic sample dataset</button>
         {/* OI-09: confirmed first and recorded in History. */}
         {onResetDemo && <button className="danger-button" onClick={() => { if (window.confirm('Reset the planning data in this browser to the synthetic MVP data? Your periods, capacity, resources, baselines and History here are replaced, and the fetched Azure DevOps data is cleared until the next fetch (connections and PATs are kept). If Git storage is connected, the change is only shared when someone saves it to Git.')) onResetDemo() }}>Reset synthetic MVP data</button>}</div>
     </Panel>}

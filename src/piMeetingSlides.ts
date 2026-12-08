@@ -6,7 +6,7 @@
 // later version — takes its default place, a repeated one counts once, the Title is put first. Pure: no DOM, Git or
 // network.
 
-export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'epic-releases' | 'not-reviewed' | 'learnings' | 'struggles' | 'person-themes'
+export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'epic-releases' | 'not-reviewed' | 'learnings' | 'struggles' | 'person-themes' | 'risks'
 // PIR-41: the default order — one list (Summary first, then the Features to discuss in the
 // meeting, then all other Features, then the Themes). PIR-51…PIR-57: the executive slides after the Summary
 // and before Discuss during Meeting. PIR-86…PIR-89: the Agenda after the Title, the group sections ('team')
@@ -15,7 +15,12 @@ export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epi
 // person ('team'); Releases per Epic ('epic-releases') right after the Feature slides. PIR-166: the
 // sections per person with or without groups — 'discuss' and 'reviewed' are not kinds of the list (they stay the
 // kind of each Feature slide inside the sections); a saved order or hidden list naming them is read without them.
-export const defaultSlideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes']
+// PIR-203, PIR-204: Learnings and Struggles per person ('person-themes') right after the sections per person — which are
+// hidden by default, so the deck has one or two slides per person where the Feature slides were — and Risks last.
+export const defaultSlideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks']
+// PIR-203: the kinds hidden by default — only for a setup whose Meeting presentation was never saved (a saved setup
+// keeps its own list, PIR-200; a file saved before PIR-200 that names no hidden kinds hides none).
+export const defaultHiddenSlides: readonly SlideKind[] = ['team']
 // The deck's own names for each kind (the Slides list of the setup; discuss and reviewed: the Feature slides' kinds).
 export const slideKindLabel: Record<SlideKind, string> = {
   title: 'Title', agenda: 'Agenda', groups: 'Features per group', summary: 'Summary', 'summary-epics': 'Summary by Epic',
@@ -23,13 +28,14 @@ export const slideKindLabel: Record<SlideKind, string> = {
   topics: 'Topics for discussion', releases: 'Releases in the PI', hours: 'Hours per Epic', utilization: 'Utilization',
   trends: 'Trends, peaks and spikes', 'long-running': 'Long-running Features', team: 'Sections per person', discuss: 'Discuss during Meeting',
   reviewed: 'Reviewed Features', 'epic-releases': 'Releases per Epic', 'not-reviewed': 'Features not reviewed', learnings: 'Learnings', struggles: 'Struggles',
-  'person-themes': 'Learnings and Struggles per person',
+  'person-themes': 'Learnings and Struggles per person', risks: 'Risks',
 }
 // When a kind gives slides at all (shown in the Slides list under its name).
 export const slideKindNote: Partial<Record<SlideKind, string>> = {
   title: 'always first and shown', agenda: 'with groups only', groups: 'with groups only', 'summary-epics': 'with two or more Epics',
-  team: 'one divider per Assigned To and their Features, as one block', 'epic-releases': 'one slide per Epic of the PI (with release-based streams)',
-  'person-themes': 'one slide per person with Learnings or Struggles (at most 2), the same point grouped',
+  team: 'one divider per Assigned To and their Features, as one block — hidden by default', 'epic-releases': 'one slide per Epic of the PI (with release-based streams)',
+  'person-themes': 'one table per person with Learnings or Struggles (at most 2 slides), the same and similar points grouped',
+  risks: 'the open risks recorded for the Features of the PI',
 }
 export const isSlideKind = (value: unknown): value is SlideKind => typeof value === 'string' && (defaultSlideOrder as readonly string[]).includes(value)
 export const sameOrder = (a: readonly SlideKind[], b: readonly SlideKind[]) => a.length === b.length && a.every((kind, at) => kind === b[at])
@@ -58,9 +64,11 @@ export function readSlides(order: unknown, hidden: unknown): { slideOrder: Slide
   if (hidden !== undefined && !Array.isArray(hidden)) notes.push('The hidden slides are not a list — every slide is shown.')
   return { slideOrder: completeOrder(Array.isArray(order) ? order : defaultSlideOrder), hiddenSlides: completeHidden(Array.isArray(hidden) ? hidden : []), notes }
 }
+// PIR-203: the hidden kinds of a setup — its own list; none when it names none; the default without any settings.
+export const hiddenKindsOf = (settings: { hiddenSlides?: readonly SlideKind[] } | undefined): SlideKind[] => completeHidden(settings ? settings.hiddenSlides ?? [] : defaultHiddenSlides)
 // PIR-106: the kinds the deck shows, in the setup's order (Title first; hidden ones left out).
 export function shownKinds(settings: { slideOrder?: readonly SlideKind[]; hiddenSlides?: readonly SlideKind[] } | undefined): SlideKind[] {
-  const hidden = new Set(completeHidden(settings?.hiddenSlides ?? []))
+  const hidden = new Set(hiddenKindsOf(settings))
   return completeOrder(settings?.slideOrder ?? defaultSlideOrder).filter((kind) => !hidden.has(kind))
 }
 // PIR-106: move a kind one place up (-1) or down (+1); the Title stays first (nothing moves above it).

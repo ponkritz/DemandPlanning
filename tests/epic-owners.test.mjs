@@ -7,6 +7,7 @@ import { guardAzureWrites, guardEpicOwners, reviewPostAllowed } from '../src/azu
 import { ownerEditBlock, ownerRows } from '../src/ownerMapping.ts'
 import { meetingSlides } from '../src/piMeeting.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
 // EPS-11, PIR-68…PIR-71: the Product Owner of an Epic — synthetic people and Epics only.
 const rita = { email: 'rita.gomez@example.com', name: 'Rita Gomez' }, ben = { email: 'ben.okafor@example.com', name: 'Ben Okafor' }
@@ -129,7 +130,8 @@ test('PIR-69: the Product Owner filter — the options, what it keeps, Team over
 
 // PIR-68: the meeting — the Product Owner's display name per Epic (never the email), columns within the 16:9 slide.
 const feature = (id, epicId, epic, status = 'none') => ({ id, title: `Feature ${id}`, epic, epicId, assignedTo: 'Ana Silva <ana.silva@example.com>', state: 'Active', status })
-const meeting = (owners) => ({ pi: 'PI 26.4', builtAt: '26 Nov 2026 10:00', builtBy: 'Lee', start: '2026-09-01', features: [feature(201, 100, 'Tools'), feature(202, 110, 'Audits'), feature(203, 120, 'Labs')], ...(owners ? { owners } : {}) })
+// PIR-203: Sections per person are hidden by default; the Feature slides checked here need a setup that shows them.
+const meeting = (owners) => ({ settings: { ...defaultMeetingSettings(), hiddenSlides: [] }, pi: 'PI 26.4', builtAt: '26 Nov 2026 10:00', builtBy: 'Lee', start: '2026-09-01', features: [feature(201, 100, 'Tools'), feature(202, 110, 'Audits'), feature(203, 120, 'Labs')], ...(owners ? { owners } : {}) })
 const widths = (html) => [...html.matchAll(/<colgroup>(.*?)<\/colgroup>/g)].map((match) => [...match[1].matchAll(/class="w(\d+)"/g)].reduce((sum, entry) => sum + Number(entry[1]), 0))
 
 test('PIR-68: the meeting shows each Epic’s Product Owner by name, never the email; the columns still fit the slide (TC-PIR-67)', () => {

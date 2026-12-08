@@ -10,7 +10,10 @@ export function useWindchillReading(view: { id: string; name: string; logic?: Wi
   const [source, setSource] = useState<ReleaseSource | 'auto'>('auto')
   const [nameColumn, setNameColumn] = useState('')
   const [locationColumn, setLocationColumn] = useState('')
-  const result = useMemo(() => windchillReleases(rows, columns, { source, nameColumn: nameColumn || undefined, locationColumn: locationColumn || undefined, ...windchillOptionsForView(view) }), [rows, columns, source, nameColumn, locationColumn, view])
+  // CMR-11: the S&S IT export without the rows counted for Content / Model Releases (the folder filter, read anew when it changes).
+  const options = windchillOptionsForView(view), filterKey = JSON.stringify(options.excludeModels ?? null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const result = useMemo(() => windchillReleases(rows, columns, { source, nameColumn: nameColumn || undefined, locationColumn: locationColumn || undefined, ...options }), [rows, columns, source, nameColumn, locationColumn, view, filterKey])
   return { source, setSource, nameColumn, setNameColumn, locationColumn, setLocationColumn, result }
 }
 export type WindchillReading = ReturnType<typeof useWindchillReading>

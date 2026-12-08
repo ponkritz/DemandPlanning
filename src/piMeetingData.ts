@@ -12,8 +12,8 @@ import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } 
 import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
-import { isLongRunning, longRunningOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
-import { displayName } from './piMeetingText.ts'
+import { isLongRunning, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
+import { assignedName, displayName } from './piMeetingText.ts'
 import { personStatus } from './people.ts'
 import type { KnownPerson } from './ownerPeople.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
@@ -22,7 +22,8 @@ import type { AzureWorkItem } from './domain'
 
 // The Feature as the executive slides need it (a subset of MeetingFeature, piMeeting.ts). PIR-91, PIR-92: movedTo — the
 // later PI the Feature was moved to in Azure DevOps ("PI 27.1"), wasIn — the PIs its Iteration Path was in (its history).
-export interface ExecFeature { id: number; title: string; epic: string; epicId?: number; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: string; review?: { moveValue?: string; movePi: string }; movedTo?: string; wasIn?: string[] }
+// PIR-207: assignedTo — the Feature's Assigned To (System.AssignedTo), for the risk slides (display name only there).
+export interface ExecFeature { id: number; title: string; epic: string; epicId?: number; assignedTo?: string; state: string; closedDate?: string; createdDate?: string; adhoc?: boolean; status: string; review?: { moveValue?: string; movePi: string }; movedTo?: string; wasIn?: string[] }
 
 // PIR-198: the presenters of the title slide — the people with the Scrum Master role in Admin → People & access (the
 // access roles, by work e-mail), by display name from the known people (Azure DevOps and the team) or their profile;
@@ -91,6 +92,7 @@ export const monthLabel = (month: string) => `${monthNames[Number(month.slice(5,
 
 // ---- the Features: closed, carried forward, ad-hoc ----
 export const isClosedState = (state: string) => ['closed', 'done'].includes(lower(state))
+const closedOrRemoved = (state: string) => isClosedState(state) || lower(state) === 'removed'
 // PIR-51: Closed in the PI — state Closed or Done AND the Closed Date inside the PI's dates.
 export const closedInPi = (feature: Pick<ExecFeature, 'state' | 'closedDate'>, span: Pick<PiSpan, 'start' | 'end'> | undefined) => Boolean(span && isClosedState(feature.state) && inSpan(span, feature.closedDate))
 // PIR-51: Carried forward — the latest review headed for the PI says Move to next PI = Yes. PIR-94: or the Feature was
@@ -139,6 +141,47 @@ export function carryStreak(discussion: Discussion | undefined, setup: PiFormSet
     streak.push(pi)
   }
   return streak
+}
+// PIR-206, PIR-207: one Feature carried forward in two or more PIs in a row (pis: the meeting's PI first, newest first);
+// assignedTo — its Assigned To's display name ('' or missing: none, or only an e-mail; a meeting built before PIR-207
+// has none: "—").
+export interface RepeatStreak { id: number; title: string; epic: string; epicId?: number; movedTo?: string; pis: string[]; assignedTo?: string }
+// PIR-206: a Feature of the PI that is long-running by the rule of PIR-85 (not Closed / Done / Removed; Created Date + the
+// months of its Epic, else the default, before the build day) — every Feature of the PI, whatever stream its Epic is in.
+export interface LongInPi { id: number; title: string; epic: string; epicId?: number; movedTo?: string; assignedTo?: string; state: string; created: string; days: number; months: number; threshold: number }
+// PIR-206: a row of the Repeat carry-overs slide — the streak (its PIs; [] when it is below N), the long-running facts
+// (when long-running) — each Feature once.
+export interface RepeatRow { id: number; title: string; epic: string; epicId?: number; movedTo?: string; assignedTo: string; pis: string[]; carried: boolean; long?: Pick<LongInPi, 'created' | 'days' | 'months' | 'threshold'> }
+const roundTenth = (value: number) => Math.round(value * 10) / 10
+// PIR-206: the long-running Features among the PI's Features (PIR-85's rule and its months per Epic, longRunningOf), oldest
+// first.
+export function longRunningInPi(features: readonly ExecFeature[], settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>, today: string): LongInPi[] {
+  const out: LongInPi[] = []
+  for (const feature of features) {
+    const created = day(feature.createdDate)
+    if (!created || closedOrRemoved(feature.state)) continue
+    const threshold = longRunningOf(settings, feature.epicId)
+    if (!isLongRunning(created, threshold, today)) continue
+    const days = Math.max(0, dayNumber(today) - dayNumber(created)), name = assignedName(feature.assignedTo)
+    out.push({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), ...(name ? { assignedTo: name } : {}), state: feature.state, created, days, months: roundTenth(days / 30.44), threshold })
+  }
+  return out.sort((a, b) => b.days - a.days || a.id - b.id)
+}
+// PIR-206: the rows of Repeat carry-overs — a Feature carried forward in at least N PIs in a row (N: the meeting's setting,
+// 2…8, default 2) OR long-running (longInPi), each once; most PIs in a row first, then the oldest, then by ID. A meeting
+// built before PIR-206 has no longInPi: only the carry-overs.
+export function repeatRows(exec: Pick<MeetingExec, 'streaks' | 'longInPi'>, settings: Partial<Pick<MeetingSettings, 'repeatCarryPis'>> | undefined): RepeatRow[] {
+  const min = repeatCarryPisOf(settings), rows = new Map<number, RepeatRow>()
+  for (const entry of exec.streaks) {
+    const carried = entry.pis.length >= min
+    rows.set(entry.id, { id: entry.id, title: entry.title, epic: entry.epic, ...(entry.epicId != null ? { epicId: entry.epicId } : {}), ...(entry.movedTo ? { movedTo: entry.movedTo } : {}), assignedTo: assignedName(entry.assignedTo), pis: [...entry.pis], carried })
+  }
+  for (const entry of exec.longInPi ?? []) {
+    const known = rows.get(entry.id), long = { created: entry.created, days: entry.days, months: entry.months, threshold: entry.threshold }
+    if (known) known.long = long
+    else rows.set(entry.id, { id: entry.id, title: entry.title, epic: entry.epic, ...(entry.epicId != null ? { epicId: entry.epicId } : {}), ...(entry.movedTo ? { movedTo: entry.movedTo } : {}), assignedTo: assignedName(entry.assignedTo), pis: [], carried: false, long })
+  }
+  return [...rows.values()].filter((row) => row.carried || row.long).sort((a, b) => Number(b.carried) - Number(a.carried) || (b.carried ? b.pis.length - a.pis.length : 0) || (b.long?.days ?? -1) - (a.long?.days ?? -1) || a.id - b.id)
 }
 
 // ---- PIR-55: hours per Epic and utilization, through the Dashboard's functions ----
@@ -286,9 +329,11 @@ export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | u
 export interface StreamReleases { stream: string; releases: number | null; classes: [string, number][]; unclassified: number; why: string; classWhy: string }
 // PIR-161: name and documents of each release, and supported — the stream's Supported releases (name and number), for
 // Releases per Epic (piMeetingEpicReleases.ts); Releases in the PI counts only `releases`.
-export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; date?: string; month: string }[]; supported?: { key: string; name: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string }
-// The releases of each stream with a date inside the PI (a release without a date: its month is one of the PI's months),
-// each once, and their Release Classification counts.
+// noClasses (PIR-210): a stream with no Release Classification (a Windchill export) — its column shows "—" with no note.
+export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; date?: string; month: string }[]; supported?: { key: string; name: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string; noClasses?: boolean }
+// The releases of each stream with a date inside the PI (a release without a date — a Windchill export's, Content's
+// model releases, PIR-208, PIR-209 — when its month is one of the PI's months: a month belongs to the PI holding its
+// 15th day, PIR-55), each once, and their Release Classification counts.
 export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undefined, months: readonly string[], spanWhy: string): StreamReleases[] {
   return inputs.map((input) => {
     if (input.why || !span) return { stream: input.stream, releases: null, classes: [], unclassified: 0, why: input.why || spanWhy, classWhy: '' }
@@ -297,7 +342,7 @@ export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undef
     const counts = new Map<string, number>()
     let unclassified = 0
     if (input.classify) for (const release of seen.values()) { const value = input.classify(release); if (value) counts.set(value, (counts.get(value) ?? 0) + 1); else unclassified += 1 }
-    return { stream: input.stream, releases: seen.size, classes: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), unclassified: input.classify ? unclassified : seen.size, why: '', classWhy: input.classify ? '' : input.classWhy || 'No Release Classification is set up for this stream’s Epic.' }
+    return { stream: input.stream, releases: seen.size, classes: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), unclassified: input.classify || input.noClasses ? unclassified : seen.size, why: '', classWhy: input.classify || input.noClasses ? '' : input.classWhy || 'No Release Classification is set up for this stream’s Epic.' }
   })
 }
 
@@ -328,9 +373,9 @@ export function piReleaseList(inputs: readonly ReleaseInput[], span: Pick<PiSpan
 }
 
 // ---- PIR-57, PIR-85: long-running Features of the ticked streams ----
-export interface LongRunning { id: number; title: string; epic: string; epicId?: number; state: string; created: string; streams: string[]; days: number; months: number; years: number; pis: number | null; threshold: number; move: string }
+// PIR-207: assignedTo — the Feature's Assigned To, display name only ('' or missing: "—").
+export interface LongRunning { id: number; title: string; epic: string; epicId?: number; assignedTo?: string; state: string; created: string; streams: string[]; days: number; months: number; years: number; pis: number | null; threshold: number; move: string }
 export interface LongRunningFigures { rows: LongRunning[]; byStream: { stream: string; count: number; why: string }[]; piDays: number | null; why: string }
-const closedOrRemoved = (state: string) => isClosedState(state) || lower(state) === 'removed'
 // Features under the Epics of the ticked streams, not Closed / Done (nor Removed), whose Created Date plus N calendar
 // months is before the build day (PIR-85; N months per Epic, else the default 6; exactly N months is not yet). Age from
 // the Created Date to the build day, in months (30.44 days), years (365.25 days) and PIs (the meeting PI's length in
@@ -357,7 +402,8 @@ export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpic
       count += 1
       const known = found.get(item.id)
       if (known) { known.streams.push(stream); continue }
-      found.set(item.id, { id: item.id, title: item.title, epic: epic.title || `#${epic.id}`, epicId: epic.id, state: item.state, created, streams: [stream], days, months: Math.round(days / 30.44 * 10) / 10, years: Math.round(days / 365.25 * 10) / 10, pis, threshold, move: input.moveOf(item) })
+      const name = assignedName(item.assignedTo)
+      found.set(item.id, { id: item.id, title: item.title, epic: epic.title || `#${epic.id}`, epicId: epic.id, ...(name ? { assignedTo: name } : {}), state: item.state, created, streams: [stream], days, months: Math.round(days / 30.44 * 10) / 10, years: Math.round(days / 365.25 * 10) / 10, pis, threshold, move: input.moveOf(item) })
     }
     return { stream, count, why: '' }
   })
@@ -370,7 +416,9 @@ export interface PreviousPi { pi: string; closed: number | null; carried: number
 export interface MeetingExec {
   span?: PiSpan; spanWhy: string
   previous?: PreviousPi; previousWhy: string
-  streaks: { id: number; title: string; epic: string; epicId?: number; movedTo?: string; pis: string[] }[]; streakWhy: string
+  streaks: RepeatStreak[]; streakWhy: string
+  // PIR-206: the long-running Features of the PI, for Repeat carry-overs (none in a meeting built before PIR-206).
+  longInPi?: LongInPi[]
   hours: HoursFigures; utilization: UtilizationFigures
   trendsBy: string; trends: Trend[]
   releases: StreamReleases[]; releasesWhy: string
@@ -424,13 +472,14 @@ export function meetingExec(input: ExecInput): MeetingExec {
       why: { closed: before.why, carried: tooEarly ? moved ? `${pi} ended before PI Review starts: only the Features moved to a later PI count.` : `${pi} ended before PI Review starts: it has no headed reviews.` : !features.length ? `No Features in ${pi}.` : unread ? `${unread} Discussion${unread === 1 ? ' was' : 's were'} not read: counted as not carried forward.` : '', hours: beforeHours.why || beforeHours.missingWhy || '' },
     }
   }
-  // PIR-53: Features carried forward in two or more PIs in a row (back from the meeting's PI).
+  // PIR-53: Features carried forward in two or more PIs in a row (back from the meeting's PI); PIR-206: all of them (the
+  // slide keeps those of at least N, the setting), with the Assigned To (PIR-207).
   const chain = at >= 0 ? input.pis.slice(at).map((pi) => piName(pi)) : [input.pi]
-  const streaks = input.features.filter(carriedForward).map((feature) => ({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), pis: carryStreak(input.discussionOf(feature), input.setup, input.start, chain, feature.wasIn) })).filter((entry) => entry.pis.length >= 2)
+  const streaks = input.features.filter(carriedForward).map((feature) => ({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), ...(assignedName(feature.assignedTo) ? { assignedTo: assignedName(feature.assignedTo) } : {}), pis: carryStreak(input.discussionOf(feature), input.setup, input.start, chain, feature.wasIn) })).filter((entry) => entry.pis.length >= 2)
   const releases = input.settings.streams.length ? piReleases(input.releases, span, months, spanWhy) : []
   return {
     ...(span ? { span } : {}), spanWhy, ...(previous ? { previous } : {}), previousWhy, ...(input.history ? { historyCutoff: input.history.cutoff } : {}),
-    streaks, streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
+    streaks, longInPi: longRunningInPi(input.features, input.settings, input.today), streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',
     releaseList: input.settings.streams.length ? piReleaseList(input.releases, span, months) : [],

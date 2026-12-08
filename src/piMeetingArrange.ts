@@ -241,5 +241,7 @@ export function inScope(scope: MeetingScope, item: { assignedTo: string; assigne
 // PIR-181: the kinds a scoped Review shows — the Title, the sections per person (only the people of the Features in
 // scope, their dividers counting only those Features) and Features not reviewed (only those in scope). Every overview and
 // aggregate slide (Agenda, Summary, the executive slides, Releases per Epic, the Themes …) is for the full scope only.
-export const scopedKinds: readonly SlideKind[] = ['title', 'team', 'not-reviewed']
+// PIR-203, PIR-204: and the Learnings and Struggles per person of the Features in scope and the Risks slide (the risks that
+// name a Feature in scope or no Feature), so a scoped deck is not left with the Title alone while the sections are hidden.
+export const scopedKinds: readonly SlideKind[] = ['title', 'team', 'person-themes', 'not-reviewed', 'risks']
 export const scopeText = (scope: MeetingScope) => scope.full ? 'The whole deck.' : `Your slides only: the Features assigned to you${scope.epics.length ? ' and those of the Epics you are the Product Owner of' : ''}; the overview slides are for people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager) or “PI Review: post the review of a Feature”.`

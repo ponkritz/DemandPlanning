@@ -9,6 +9,9 @@ import { buildMeetingHtml } from '../src/piMeeting.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { unzip, zipBytes } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-196, PIR-197 (TC-PIR-265…TC-PIR-268, TC-PIR-270, TC-PIR-271): more placeholders for the team template's Feature slide — the Feature's
 // Description and Definition of Done from Azure DevOps (plain text, never HTML), and any field of the PI Review form by
@@ -28,7 +31,7 @@ const added = { ...builtInFormSetup(), fields: [...builtInFields(), { id: 'f-1',
 const extra = `\n${reasonFieldLabel}:\n- supplier parts late\n${expectedFieldLabel} : Partly done\nCustomer impact:\n- two sites wait`
 function meetingOf(setup, text, fields = { description: richDescription }) {
   const features = meetingFeatures([{ item: item(301, fields), epic: tools }], () => done(text), setup, start, 'PI 26.4')
-  return { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: defaultMeetingSettings() }
+  return { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: shownSettings() }
 }
 // The synthetic template with the new placeholders on its Feature slide (slide 3), each a paragraph of its own.
 async function templateWith(...names) {
@@ -122,7 +125,7 @@ test('PIR-197 (changed 1 Dec 2026): {ExpectedStatusAtPIClosure} — Done, On Hol
     { id: 11, author: 'Ken Ito', date: '2026-11-21T09:00:00Z', text: 'Feature Review for PI 27.1\nWhether the feature needs to be shifted to PI 27.2 : Yes — Wrong PI reason' },
   ] } }
   const features = meetingFeatures(rows.map((row) => ({ ...row, epic: tools })), (key) => discussion(key), builtInFormSetup(), start, 'PI 26.4')
-  const meeting = { pi: 'PI 26.4', builtAt: '1 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: defaultMeetingSettings() }
+  const meeting = { pi: 'PI 26.4', builtAt: '1 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: shownSettings() }
   const values = features.map((feature) => featureValues(meeting, feature))
   assert.deepEqual(values.map((row) => row.ExpectedStatusAtPIClosure), ['Not completed', 'Not completed', 'On Hold', '', 'Done', 'On Hold', '', 'Not completed', ''])
   assert.deepEqual(values.map((row) => row.ReasonForNotCompletingFeature), ['', '', '', '', '', '', '', 'Approval & handover pending', ''])

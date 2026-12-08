@@ -9,6 +9,7 @@ import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { serializeCustomStreams } from '../src/customStreams.ts'
 import { piMonths } from '../src/piMeetingData.ts'
 import { buildHistoryFile, serializeHistory } from '../src/history.ts'
@@ -17,6 +18,10 @@ import { buildHistoryFile, serializeHistory } from '../src/history.ts'
 // form setup, a custom stream "Platform" over the Tools Epic) and a fake dev.azure.com dated around today (the Time
 // Writing fetch with month Tasks, the iteration tree, the Discussions). Rita Gomez is the Scrum Master ("PI Review: set
 // up the review form"). Synthetic data only; every step waits for what it needs, never for a time.
+// PIR-203: Sections per person (each person's divider and Feature slides) is hidden by default. The scenarios that read a
+// Feature slide (the "Moved to" label, the Team line) start from a saved Meeting presentation that shows it — a saved
+// setup keeps its own hidden kinds (PIR-200).
+const withFeatureSlides = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -144,6 +149,10 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   const limits = dialog.getByRole('table', { name: 'Long-running after (months) per Epic' })
   assert.equal(await limits.getByLabel('Long-running after, default').inputValue(), '6')
   await limits.getByLabel('Long-running after, Tools (#100)').fill('12')
+  // PIR-206: the default limit 1 month makes the PI's Audits Features (80 days old) long-running for Repeat carry-overs;
+  // "Repeat carry-overs: at least (PIs in a row)" starts at its default 2.
+  await limits.getByLabel('Long-running after, default').fill('1')
+  assert.equal(await dialog.getByLabel('Repeat carry-overs, at least PIs in a row').inputValue(), '2')
   // WCAG AA: a light orange is refused with the reason; Save to Git does not save it.
   await dialog.getByLabel('Accent colour', { exact: true }).fill('#f2a600')
   await dialog.locator('.notice', { hasText: /contrast with white is 2\.\d\d:1, below the 4\.5:1 of WCAG AA/ }).waitFor()
@@ -157,9 +166,12 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await dialog.waitFor({ state: 'hidden' })
   await until(() => /"schema": 2/.test(gh.read('pi-review-form.json') ?? ''), 'the settings in Git')
   const saved = parsePiFormSetup(gh.read('pi-review-form.json')).meeting
-  assert.deepEqual({ ...saved }, { ...saved, streams: ['Platform'], longRunningMonths: { 100: 12 }, epicOrder: 'features', footer: 'Confidential · {team} · PI {PI}', team: 'Quality', accent: '#1b5e20', titleTheme: 'dark' })
+  assert.deepEqual({ ...saved }, { ...saved, streams: ['Platform'], longRunningMonths: { 100: 12 }, longRunningMonthsDefault: 1, repeatCarryPis: 2, epicOrder: 'features', footer: 'Confidential · {team} · PI {PI}', team: 'Quality', accent: '#1b5e20', titleTheme: 'dark' })
+  // PIR-203, PIR-200: the first save of a setup that followed the defaults writes the default hidden kind.
+  assert.deepEqual(saved.hiddenSlides, ['team'])
   await panel.getByText('Number of Features (most first)').waitFor()
-  await panel.getByText('6 months by default; Tools (#100): 12 months').waitFor()
+  await panel.getByText('1 month by default; Tools (#100): 12 months').waitFor()
+  await panel.getByText('Carried forward in at least 2 PIs in a row, or long-running').waitFor()
   await shot(panel, 'pi-exec-5-settings-panel')
 
   // Conduct the meeting.
@@ -178,10 +190,17 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
     'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization',
     'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features',
   ])
-  // PIR-166: no groups — then the sections per person (each divider, then that person's Features, each once).
-  assert.equal(await file.locator('.slide').nth(15).locator('.eyebrow').innerText(), 'ASSIGNED TO · 1 OF 2')
-  assert.equal(titles.filter((title) => title === '#201 Lab rig upgrade').length, 1)
-  assert.ok(titles.indexOf('#201 Lab rig upgrade') > 15, 'in a person’s section')
+  // PIR-203: the default deck — where the sections per person were, one Learnings and Struggles table per person with a
+  // review (all three reviewed Features are Rita Gomez's); no divider and no Feature slide; then Releases per Epic (one
+  // slide per Epic, most Features first), Features not reviewed, the Themes and the Risks last (PIR-204).
+  assert.deepEqual(titles.slice(15), ['Rita Gomez', 'Audits (#110)', 'Tools (#100)', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
+  assert.equal(await file.locator('.slide').nth(15).locator('.eyebrow').innerText(), 'LEARNINGS AND STRUGGLES · 1 OF 1')
+  // PIR-201: one table — Point | Features (the Feature's title), a heading row for each list.
+  assert.deepEqual(await file.locator('.slide').nth(15).locator('table.person-themes tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | '))), [
+    'Learnings', 'Calibrate first | Lab rig upgrade', 'Book the rig | Fixture library refresh', 'Plan sooner | Calibration plan', 'Struggles', 'Vendor was late | Lab rig upgrade',
+  ])
+  assert.equal(await file.locator('.slide .eyebrow', { hasText: /^ASSIGNED TO · / }).count(), 0, 'no divider')
+  assert.ok(!titles.some((title) => /^#\d+ /.test(title)), 'no Feature slide')
   // The title slide: dark, the accent colour, no footer (PIR-105); the footer text and n / N on every other slide.
   assert.match(await current(file).getAttribute('class'), /slide-title dark/)
   assert.equal(await file.locator('.slide').first().locator('footer').count(), 0)
@@ -212,9 +231,17 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await go('Review completion per Epic')
   await current(file).locator('button.goto').first().click()
   await file.locator('.slide.current h2', { hasText: 'Features not reviewed' }).waitFor()
-  // Repeat carry-overs: 202, two PIs in a row.
+  // Repeat carry-overs (PIR-206, PIR-207): 202, two PIs in a row; the PI's Audits Features long-running (over the default
+  // 1 month), each once, with the Assigned To by display name (never the e-mail) instead of the Product Owner.
   await go('Repeat carry-overs')
-  assert.match(await text(current(file)), /202 Fixture library refresh Tools 2 PI 2026\.3 → PI 2026\.4/)
+  const repeat = await text(current(file))
+  await shot(file, 'pi-exec-8-repeat-carry-overs')
+  assert.match(repeat, /in 2 or more PIs in a row, or long-running/)
+  assert.match(repeat, /Assigned To Listed for PIs in a row Carried forward in Created Open \(months · limit\)/)
+  assert.match(repeat, /202 Fixture library refresh Tools Rita Gomez Carry-overs 2 PI 2026\.3 → PI 2026\.4 — —/)
+  assert.match(repeat, /211 Supplier audit pack Audits Ken Ito Long-running — — \d{4}-\d{2}-\d{2} [\d.]+ · 1 month/)
+  assert.equal(repeat.match(/\b202 Fixture/g).length, 1, 'each Feature once')
+  assert.doesNotMatch(repeat, /Product Owner|@/)
   // Topics for discussion: Ken Ito raised them.
   await go('Topics for discussion')
   assert.match(await text(current(file)), /#201 Lab rig upgrade Learning Calibrate first Ken Ito/)
@@ -244,7 +271,8 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   // Long-running (PIR-85): 220 (open for 400 days; Tools' limit 12 months), not 221 (300 days).
   await go('Long-running Features')
   assert.match(await text(current(file)), /Not Closed \/ Done and created more than N months ago \(N per Epic, set in PI setup\)/)
-  assert.match(await text(current(file)), /220 Platform 3\.0 qualification Tools Active .* 12 months /)
+  assert.match(await text(current(file)), /Assigned To State/)
+  assert.match(await text(current(file)), /220 Platform 3\.0 qualification Tools Rita Gomez Active .* 12 months /)
   assert.doesNotMatch(await text(current(file)), /Legacy rig retirement/)
   await shot(file, 'pi-exec-7-long-running')
   assert.deepEqual(requests, [], 'no request leaves the file')
@@ -337,11 +365,14 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
   assert.ok(from > 3, 'the executive slides before the sections')
-  // PIR-158: one section per person (Ken Ito, then Rita Gomez), then Releases per Epic (PIR-163).
+  // PIR-158: one section per person (Ken Ito, then Rita Gomez), then Releases per Epic (PIR-163). The setup in Git was
+  // saved before PIR-200 and names no hidden kinds, so it hides none (PIR-203): the Feature slides stay.
   assert.deepEqual(titles.slice(from + 1), [
     'Ken Ito',
     'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan',
-    'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Rita Gomez',
+    // PIR-203, PIR-204: her Learnings and Struggles table right after the sections; the Risks last.
+    'Rita Gomez',
+    'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks',
   ])
   // The Agenda: the sentence for this PI and the teams in their order, "Name (SHORT)".
   await file.keyboard.press('ArrowRight')
@@ -382,7 +413,7 @@ const updates = () => ({
   217: [iterationUpdate(1, '', 'Project\\PI 2027.1')],
 })
 test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a later PI — each in its PI labelled "Moved to PI 2027.1", counted as carried forward once, the unreadable history left out and said', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: withFeatureSlides() }) } })
   const later = 'Project\\PI 2027.1'
   const more = [raw(214, 'Feature', 'Audit trail export', later, 110), raw(215, 'Feature', 'Gauge database', later, 100), raw(216, 'Feature', 'Rig booking tool', later, 100), raw(217, 'Feature', 'Next year plan', later, 110)]
   const comments214 = { 214: [review(41, -20, { learnings: 'Scope grew', mode: '', move: 'No' })] }
@@ -421,8 +452,8 @@ test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a 
   assert.match(await text(current(file)), /Carried forward 2 4 ▲ 2 .*only the Features moved to a later PI count/)
   // Repeat carry-overs: 216 moved out of PI 2026.3 and PI 2026.4, labelled; 202 by its reviews.
   await go('Repeat carry-overs')
-  assert.match(await text(current(file)), /216 Rig booking tool Moved to PI 2027\.1 Tools 2 PI 2026\.3 → PI 2026\.4/)
-  assert.match(await text(current(file)), /202 Fixture library refresh Tools 2/)
+  assert.match(await text(current(file)), /216 Rig booking tool Moved to PI 2027\.1 Tools Rita Gomez Carry-overs 2 PI 2026\.3 → PI 2026\.4/)
+  assert.match(await text(current(file)), /202 Fixture library refresh Tools Rita Gomez Carry-overs 2/)
   await shot(file, 'pi-moved-2-repeat')
   // Features not reviewed: 216 with its label.
   await go('Features not reviewed')
@@ -493,7 +524,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await until(() => /Business Management|"general"/.test(gh.read('pi-review-form.json') ?? '') && /Platform Services/.test(gh.read('pi-review-form.json') ?? ''), 'the groups in Git')
-  assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.general, { epics: [130] })
+  assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.general, { name: 'General / Misc', epics: [130] })
 
   // Feature & PI setup → PI Review form → Edit meeting presentation…: a dark red Struggles colour is refused with the
   // reason, a light one saved.
@@ -530,7 +561,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Rita Gomez'])
+  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
   const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
   // Features per group: the chart left, the table right, the four numbers and the totals; within the 16:9 slide.
@@ -628,7 +659,7 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
   await dialog.waitFor({ state: 'hidden' })
   await until(() => /"orgName": "Example Quality Org"/.test(gh.read('pi-review-form.json') ?? ''), 'the title page in Git')
   const saved = JSON.parse(gh.read('pi-review-form.json')).meeting
-  assert.deepEqual({ orgName: saved.orgName, piTitle: saved.piTitle, qms: saved.qms, author: saved.author, dept: saved.dept, titleDate: saved.titleDate, hiddenSlides: saved.hiddenSlides }, { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', qms: 'QMS-0042 rev. 3', author: '{builtBy}', dept: 'Quality Engineering', titleDate: undefined, hiddenSlides: ['repeat'] })
+  assert.deepEqual({ orgName: saved.orgName, piTitle: saved.piTitle, qms: saved.qms, author: saved.author, dept: saved.dept, titleDate: saved.titleDate, hiddenSlides: saved.hiddenSlides }, { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', qms: 'QMS-0042 rev. 3', author: '{builtBy}', dept: 'Quality Engineering', titleDate: '{date}', hiddenSlides: ['repeat'] })
   assert.equal(saved.slideOrder.indexOf('learnings'), saved.slideOrder.indexOf('not-reviewed') - 1)
   await panel.getByText(/; hidden: Repeat carry-overs$/).waitFor()
   await shot(panel, 'pi-layout-7-settings-panel')
@@ -707,7 +738,7 @@ test('TC-PIR-159: the Scrum Master conducts the meeting of a PI that started bef
     { person: 'Ken Ito', month: first, epicId: 110, stream: '', activity: 'Planning sheet', actual: 25 },
     { person: 'Ken Ito', month: first, epicId: 100, featureId: 201, stream: '', activity: 'Rig upgrade', actual: 15 },
   ], cutoff, source: 'plan.xlsx', sheet: 'TransformedData', importedBy: 'Rita Gomez', streamEpics: {}, people: {} })
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }), 'history-hours.json': serializeHistory(history) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: withFeatureSlides() }), 'history-hours.json': serializeHistory(history) } })
   let historyRead = false
   const watched = { ...gh, route: (route) => { if (route.request().url().includes('history-hours.json')) historyRead = true; return gh.route(route) } }
   const { page, context, errors } = await open(watched)
@@ -749,6 +780,45 @@ test('TC-PIR-159: the Scrum Master conducts the meeting of a PI that started bef
   await shot(file, 'pi-history-2-feature')
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
+  await close()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-208, PIR-210 (TC-PIR-285): the S&S IT Windchill export imported under Release Details is counted on Releases in the
+// PI — its releases with a document dated in a month of the PI, each once (Remote Viewer 1.6 in two months), a release of
+// an earlier PI's month left out — and its Release Classification is "—" with no note. Synthetic export, dated around
+// today like the PI.
+test('TC-PIR-285: the Scrum Master imports the S&S IT export and conducts the meeting — Releases in the PI counts S&S IT’s releases over the PI’s months, each once, Release Classification "—"', async () => {
+  const access = (() => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; if (!value.roles['Scrum Master'].areas.includes('insights')) value.roles['Scrum Master'].areas.push('insights'); value.roles['Scrum Master'].actions.push('windchill.import'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) })()
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { streams: ['S&S IT'] } }
+  const gh = fakeGitHub({ files: { 'access.json': access, 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
+  const { page, context, errors } = await open(gh)
+  const day = (month) => `${month}-15`
+  const csv = ['Number,Name,State,Last Modified',
+    `DHF-101,Remote Viewer 1.6 Test Plan,Released,${day(months[0])}`,
+    `DHF-102,Remote Viewer 1.6 Test Report,Released,${day(months.at(-1))}`,
+    `DHF-103,Remote Viewer 1.7 SRS,Released,${day(months.at(-1))}`,
+    `DHF-104,Service Tool 3.1 SRS,Released,${dayFromToday(-120)}`].join('\n')
+  await navigate(page, 'Import Windchill export')
+  await page.getByLabel('Name', { exact: true }).fill('S&S IT')
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'sns.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
+
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const { file, close } = await openFile(readFileSync(await download.path(), 'utf8'), download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
+  const at = titles.indexOf('Releases in the PI')
+  assert.ok(at > 0, titles.join(' | '))
+  const slide = file.locator('.slide').nth(at)
+  const row = slide.locator('table[aria-label="Releases per stream"] tbody tr').first()
+  assert.deepEqual(await row.locator('td').evaluateAll((cells) => cells.map((cell) => cell.textContent.trim())), ['S&S IT', '2', '—'])
+  assert.match(await text(slide), /A Windchill export’s release/)
+  if (shots) { await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor(); await shot(file, 'pi-windchill-1-releases-in-the-pi') }
   await close()
   assert.deepEqual(errors, [])
   await context.close()

@@ -7,7 +7,7 @@ import { commentText, editLocks, editProblem, editableText, isAdhocTask, withAdh
 export * from './azureClient.ts'
 export * from './azureRead.ts'
 import { conflictMessage, featureFieldsProblem, isAssignee, requestAzure, storyFieldsProblem, validHours, type AzureConfig, type AzureRequest, type AzureTransport, type FeatureInput, type StoryFields } from './azureClient.ts'
-import { currentIterationPairs, futureIterationPairs, identityName, literal, mapAzureWorkItem, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
+import { currentIterationPairs, futureIterationPairs, identityName, literal, mapAzureWorkItem, mergeAzureWorkItems, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
 // The Feature DoD (Definition of Done) is mandatory. It opens the Feature's Description as "Feature DoD: …", where
 // Backlog Health looks for it; these are the defaults per release classification.
 export { featureDoD }
@@ -93,11 +93,6 @@ export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: str
   return updated
 }
 
-export function mergeAzureWorkItems(current: AzureWorkItem[], incoming: AzureWorkItem[]) {
-  const merged = new Map(current.map((item) => [item.key, item]))
-  for (const item of incoming) merged.set(item.key, item)
-  return [...merged.values()]
-}
 
 export function releaseHierarchyTitles(title: string, kind: 'PU' | 'Release', monthLabel: string) {
   // BKL-04: the title is free text; a "Program | Service | Release" title names the milestone stories by its service and

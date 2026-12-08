@@ -10,7 +10,7 @@ import { countStreams } from './releaseSource.ts'
 // SET-48…SET-51) and the page ⚙ "Settings for <page>", which lists the settings used on the page (pageSettingRows,
 // SET-52). Both are shown only to people who hold a right that changes the setting (SET-53; in View as the viewed
 // person's or role's rights). Personal settings and Table & chart defaults stay in Admin / My settings.
-export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'overview' | 'teamcapacity' | 'pulse'
+export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'overview' | 'teamcapacity' | 'pulse' | 'risks' | 'improvements' | 'initiatives'
 
 // The eight insights of Team overview (the `group` of insightThresholds.ts thresholdFields), one setting each.
 export const insightSettings = {
@@ -26,7 +26,10 @@ export const insightSettings = {
 export type InsightSettingId = keyof typeof insightSettings
 export type CapacityPart = 'deductions' | 'hoursPerDay' | 'absenceEpic' | 'bands' | 'npra'
 export type SettingId = CapacityPart | 'profiles' | 'bucketRules' | 'sharedTime' | 'capacityRoles' | InsightSettingId | 'thr:monitor'
-  | 'locks' | 'counts' | 'mapping' | 'releaseClass' | 'epicSetup' | 'templates' | 'pack'
+  | 'locks' | 'counts' | 'mapping' | 'releaseClass' | 'epicSetup' | 'templates' | 'pack' | RecordsSettingId
+// REC-08: the setup of one kind of the shared records (Admin → Pages & reports → Risks, improvements, AI initiatives).
+// RCF-06: the fields of one kind (its manage permission), kept in its own data file.
+export type RecordsSettingId = 'records:risks' | 'records:improvements' | 'records:initiatives' | 'fields:risks' | 'fields:improvements' | 'fields:initiatives'
 
 export interface SettingDef {
   id: SettingId
@@ -43,6 +46,8 @@ export interface SettingDef {
   groups?: string[]
   // Not in any page list: only its Admin Edit… (NPRA maximum was until a figure used it) or an item ⚙ (thr:monitor).
   wide?: boolean
+  // SET-43: the sub-section of its Admin section (Open in Admin → opens it).
+  sub?: string
 }
 
 // The rights that CHANGE an Admin section (shared settings only): the section's own permissions in Admin, except where
@@ -62,6 +67,7 @@ const change: Record<string, Action[]> = {
   'capacity:locks': ['capacity.periods'],
   'pages:pack': ['pack.setup'],
   'pages:tables': ['layout.defaults'],
+  'pages:records': ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'],
 }
 export const changeRights = (tab: AdminTab, section: string): Action[] => change[`${tab}:${section}`] ?? []
 
@@ -100,6 +106,14 @@ export const settingsCatalogue: Record<SettingId, SettingDef> = {
   epicSetup: def('epicSetup', 'Setup per Epic', 'epics', 'setup', ['setup.feature', 'setup.epic'], ['the Feature and Epic setup'], { wide: true }),
   templates: def('templates', 'User Story templates', 'epics', 'templates', ['setup.values'], ['the shared User Story templates'], { wide: true }),
   pack: def('pack', 'Monthly pack setup', 'pages', 'pack', ['pack.setup'], ['the Monthly pack lines and KPIs'], { wide: true }),
+  // REC-08: one setting per kind — its On / Off and its fields (records-setup.json); the editor of its Admin sub-section.
+  // RCF-06 (changed REC-08): the On / Off of records-setup.json; the fields are a setting of their own.
+  'records:risks': def('records:risks', 'Risks: on / off', 'pages', 'records', ['storage.shared'], ['the setup of the risks'], { wide: true, sub: 'risks' }),
+  'records:improvements': def('records:improvements', 'Improvements: on / off', 'pages', 'records', ['storage.shared'], ['the setup of the improvements'], { wide: true, sub: 'improvements' }),
+  'records:initiatives': def('records:initiatives', 'AI initiatives: on / off', 'pages', 'records', ['storage.shared'], ['the setup of the AI initiatives'], { wide: true, sub: 'initiatives' }),
+  'fields:risks': def('fields:risks', 'Fields of risks', 'pages', 'records', ['risks.manage'], ['the fields of risks/risks.json'], { wide: true, sub: 'risks' }),
+  'fields:improvements': def('fields:improvements', 'Fields of improvements', 'pages', 'records', ['improvements.manage'], ['the fields of improvements/improvements.json'], { wide: true, sub: 'improvements' }),
+  'fields:initiatives': def('fields:initiatives', 'Fields of AI initiatives', 'pages', 'records', ['initiatives.manage'], ['the fields of ai-initiatives/ai-initiatives.json'], { wide: true, sub: 'initiatives' }),
 }
 export const settingOf = (id: SettingId): SettingDef => settingsCatalogue[id]
 
@@ -135,6 +149,10 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
   // SET-51: a Release Details page — its stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and the
   // Release Classification of its bulk creation Epic (Setup per Epic opened on that Epic; DP, IOCC, Content).
   release: [row('mapping', 'The stream’s queries and data sets'), row('counts', 'The Completed / Supported counts'), row('releaseClass', 'The Release Classification of its Features')],
+  // REC-08: each page of the shared records lists its kind's setup.
+  risks: [row('records:risks', 'Whether risks are recorded'), row('fields:risks', 'The fields of the form, of this list, its filters and the Risks slide, in their order')],
+  improvements: [row('records:improvements', 'Whether improvements are recorded'), row('fields:improvements', 'The fields of the form, of this list and its filters, in their order')],
+  initiatives: [row('records:initiatives', 'Whether AI initiatives are recorded'), row('fields:initiatives', 'The fields of the form, of this list and its filters, in their order')],
 }
 export const pageSettingLists = Object.fromEntries(Object.entries(pageSettingRows).map(([page, rows]) => [page, rows.map((entry) => entry.id)])) as Record<SettingsPage, SettingId[]>
 
@@ -151,6 +169,7 @@ export const itemSettings: Record<SettingsPage, Record<string, SettingId>> = {
   teamcapacity: { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands' },
   pulse: { releases: 'counts', pack: 'pack', npra: 'npra' },
   release: { counts: 'counts' },
+  risks: {}, improvements: {}, initiatives: {},
 }
 
 // The streams with Release counts (releaseSource.ts countStreams) and with a bulk creation Epic (BulkStream).
@@ -195,9 +214,9 @@ export const settingsEyebrow = (pageName: string) => `SETTINGS · ${pageName.toU
 // SET-46: "Also used by …" — the other pages whose list names the setting (thr:monitor: its two insights).
 export const settingsPageNames: Record<SettingsPage, string> = {
   activities: 'Time Writing', mywork: 'My Tasks [Board]', mydash: 'My dashboard', overview: 'Team overview', teamcapacity: 'Team Capacity',
-  pulse: 'Pulse Check', release: 'the Release Details pages',
+  pulse: 'Pulse Check', release: 'the Release Details pages', risks: 'Risks', improvements: 'Improvements', initiatives: 'AI Initiatives',
 }
-const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release']
+const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives']
 const sentence = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
   const ids: SettingId[] = id === 'thr:monitor' ? ['thr:persistent', 'thr:concentration'] : [id]
@@ -207,7 +226,7 @@ export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
 
 // The app page a settings list belongs to (a Release Details page is a read-only stream view or a Windchill export).
 export function settingsPageOf(page: string, releaseStream?: string): SettingsPage | null {
-  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'overview' || page === 'pulse' || page === 'teamcapacity') return page
+  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'overview' || page === 'pulse' || page === 'teamcapacity' || page === 'risks' || page === 'improvements' || page === 'initiatives') return page
   if ((page === 'board' || page === 'windchill') && releaseStream) return 'release'
   return null
 }

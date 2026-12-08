@@ -6,24 +6,45 @@ import { downloadHtml } from './publishTarget'
 import { downloadPptx } from './download'
 import { buildMeetingPptx, meetingPptxName } from './piMeetingPptx'
 import { meetingLook } from './piMeetingHtmlTemplate'
-import { buildMeetingHtml, canConductMeeting, isMeetingHtml, maxMeetingBytes, meetingBytes, meetingFolder, meetingName, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, savedMeetingsKey, type Meeting } from './piMeeting'
+import type { Risk } from './risks'
+import { buildMeetingHtml, canConductMeeting, maxRiskSlideFields, isMeetingHtml, maxMeetingBytes, meetingBytes, meetingFolder, meetingName, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, risksNotRead, savedMeetingsKey, type Meeting } from './piMeeting'
 import { arrangementSaveBlock, deckFor, gitCopyNotTicked, inScope, readSavedArrangement, saveDeckArrangementTo, type ArrangementSaveState, type MeetingArrangement, type MeetingScope } from './piMeetingArrange'
 import { reviewStartLabel } from './piReviewStart'
 import { exportStamp } from './printExport'
-import { prepareMeeting, type MeetingContext, type MeetingRow } from './piMeetingPrepare'
+import { formatShortDate } from './format'
+import { prepareMeeting, type MeetingContext, type MeetingRow, type RisksRead } from './piMeetingPrepare'
 import type { PiFormSetup } from './piReviewSetup'
+import type { ReviewEnv } from './reviewEnv'
+import { rateLimitWait } from './azureClient'
+import { readDiscussionInto } from './piReviewPost'
+import { discussionOf } from './piReview'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
 // (read the Discussions not read yet, build the slides, download the file, then keep a copy in the Git data repository
 // when that is possible), and the PI's saved meetings with Open and Download. The presentation itself: src/piMeeting.ts;
 // the page parts: src/pages/PiMeeting.tsx.
 const meetingJobKey = 'pireview:meeting'
+// REC-07: the risk fields set up as hidden (none when the setup is missing, cannot be read or cannot be used).
+async function hiddenRiskFields(read?: () => Promise<{ text: string | null }>): Promise<('description' | 'features')[]> {
+  if (!read) return []
+  try {
+    const { text } = await read()
+    if (!text?.trim()) return []
+    const { parseRecordsSetup, setupOf } = await import('./recordsSetup')
+    const fields = setupOf(parseRecordsSetup(text)).risks.fields
+    return (['description', 'features'] as const).filter((field) => fields[field] === 'hidden')
+  } catch { return [] }
+}
 // What the page's Git storage offers for the meetings (useGitStorage).
 export interface MeetingGit {
   connected: boolean; readOnly: boolean; isSample: boolean
   // PM-23: the repository and branch the meetings are read from (the list is read again when they change).
   config?: { owner: string; repo: string; branch: string } | null
   listMeetings: (folder: string) => Promise<string[]>; readMeeting: (path: string) => Promise<string>; writeMeeting: (path: string, html: string, commitMessage: string) => Promise<{ sha: string; commitUrl: string }>
+  // PIR-204: the project risks file (risks/risks.json) for the Risks slide.
+  readRisks?: () => Promise<{ text: string | null }>
+  // REC-07: the setup of the records (records-setup.json): a risk field set up as hidden is left out of the slide.
+  readRecordSetup?: () => Promise<{ text: string | null }>
   // PIR-110: the PowerPoint template kept in Storage (null: none).
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).
@@ -79,7 +100,53 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
 
   // PIR-42…PIR-47, PIR-181: one build — a snapshot of the Features shown and their Discussions at the click; scoped: a
   // Review of the person's own slides (PM-57: the pure step in src/piMeetingPrepare.ts).
-  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope }, scoped)
+  // PIR-204: the open risks for the Risks slide, read at the click; not read with sample data or without Git storage,
+  // and a file that cannot be read or used is named on the slide instead of shown as "no risks".
+  const readRisks: RisksRead = async () => {
+    if (viewer.isSample || git?.isSample) return { risks: 'not-read', note: risksNotRead.sample }
+    if (!git?.readRisks || !git.connected) return { risks: 'not-read', note: risksNotRead.noGit }
+    try {
+      const { parseRisks, liveRisks } = await import('./risks')
+      // The reason on the slide is a fixed text: a Git error can name the repository, which the deck never holds (PIR-43).
+      let text: string | null
+      try { text = (await git.readRisks()).text } catch { return { risks: 'not-read', note: risksNotRead.failed('the read failed') } }
+      const file = parseRisks(text)
+      // REC-06, REC-07: the slide is built whether Risks are on or off; a hidden field is not on it (a hidden description is not in the snapshot either; the Features still decide which PI's slide a risk is on).
+      // The setup read fails safe: missing, unreadable or unusable is the built-in setup (every field shown).
+      const hidden = await hiddenRiskFields(git.readRecordSetup)
+      // RCF-13: the fields of risks as risks/risks.json sets them up (else as released, with the modes above): the shown
+      // ones after the title, in their order — the Status only when it has values besides Open and Closed.
+      const { riskRecords } = await import('./risks')
+      const { valueText, entryValue, modeIn, fieldOf } = await import('./recordFields')
+      const setup = riskRecords.setupOf(file, Object.fromEntries(hidden.map((field) => [field, 'hidden'])))
+      const shown = setup.fields.filter((field) => field.mode !== 'hidden' && field.key !== 'title' && (field.key !== 'status' || (field.values?.length ?? 0) > 2))
+      const others = shown.filter((field) => field.key !== 'description' && field.key !== 'features')
+      // A date as on the page ("18 Dec 2026"), so the slide column stays narrow.
+      const textOf = (risk: Risk, key: string) => { const field = setup.fields.find((entry) => entry.key === key); return key === 'status' ? riskRecords.statusLabel(risk.status, file) : field?.type === 'date' ? formatShortDate(String(entryValue(risk, key) ?? ''), '') : valueText(field, entryValue(risk, key)) }
+      return {
+        risks: liveRisks(file).filter((risk) => risk.status !== 'closed').map((risk) => ({ id: risk.id, title: risk.title, description: modeIn(setup, 'description') === 'hidden' ? '' : risk.description, features: risk.features.map((feature) => ({ ...feature })), by: risk.by, at: risk.at,
+          ...(others.length ? { values: Object.fromEntries(others.slice(0, maxRiskSlideFields).map((field) => [field.key, textOf(risk, field.key)]).filter(([, value]) => value)) } : {}) })),
+        ...(hidden.length ? { hidden } : {}),
+        fields: shown.map((field) => ({ key: field.key, label: field.label, type: field.type })), title: fieldOf(setup, 'title')?.label ?? 'Risk',
+      }
+    } catch { return { risks: 'not-read', note: risksNotRead.failed('the risks file cannot be used') } }
+  }
+  // DSC-13: the PI review store's hooks (loaded on demand): the meeting's Features checked first, then read from the store.
+  // The check's reads refresh the Discussions of this page load (readDiscussionInto).
+  const storeOf = async () => {
+    const env = viewer.env as ReviewEnv | null
+    if (!env?.reviewGit) return undefined
+    const { meetingStore } = await import('./piReviewStore')
+    return meetingStore(env, pi, start, { rateWait: rateLimitWait, read: async (id) => {
+      const item = rows.find((row) => row.item.id === id)?.item
+      if (!item || !env.config) throw new Error('The Discussion was not read.')
+      await readDiscussionInto(env.config, env.pat, item, { fresh: true })
+      const entry = discussionOf(item.key)
+      if (entry?.state !== 'done') throw new Error('The Discussion was not read.')
+      return { comments: entry.comments, capped: entry.capped }
+    } })
+  }
+  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks: readRisks, store: storeOf }, scoped)
   // PIR-183: a PI's saved slide arrangement (none without Git storage, with sample data or when it cannot be read —
   // the setup order is then used, with the reason; PM-46: on the deck also when none is read at all).
   const readsArrangement = Boolean(git?.readMeetingArrangement && git.connected && !git.isSample && !viewer.isSample)

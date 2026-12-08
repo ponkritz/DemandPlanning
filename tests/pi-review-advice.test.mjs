@@ -23,7 +23,8 @@ function meetingOf(modes, setup = builtInFormSetup()) {
   const rows = modes.map((_, at) => ({ item: item(301 + at, `Feature ${301 + at}`), epic: tools }))
   const discussions = Object.fromEntries(modes.map((mode, at) => [`example/project/${301 + at}`, done(headed(mode, { remarks: '- ask the lab' }))]))
   const features = meetingFeatures(rows, (key) => discussions[key], setup, start, 'PI 26.4')
-  return { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: defaultMeetingSettings() }
+  // PIR-203: Sections per person are hidden by default; these tests are about the Feature slides, so the setup shows them.
+  return { pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: { ...defaultMeetingSettings(), hiddenSlides: [] } }
 }
 const featureSlide = (meeting, id) => meetingSlides(meeting).find((slide) => slide.title.startsWith(`#${id} `))
 

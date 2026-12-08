@@ -9,6 +9,9 @@ import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { unzip, zip } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-110…PIR-118 (TC-PIR-115…TC-PIR-120): the PI Review Meeting as a PowerPoint deck in the team's template. Synthetic
 // data only: a quality organisation "Example Quality Org", Features of two synthetic Epics, generated templates.
@@ -22,7 +25,7 @@ const features = [
 ]
 const page = { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', qms: 'QMS-0042', author: '{builtBy}', dept: 'Quality Engineering' }
 const groups = { teams: [{ name: 'Tools team', short: 'TT', epics: [100] }] }
-const meetingOf = (settings = {}, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: { ...defaultMeetingSettings(), ...page, ...settings }, ...extra })
+const meetingOf = (settings = {}, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: { ...shownSettings(), ...page, ...settings }, ...extra })
 const filesOf = async (bytes) => { const files = await unzip(bytes); return { files, text: (path) => decoder.decode(files.get(path)) } }
 const texts = (xml) => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
 const emptyPulse = { department: '', monthLine: '', summary: [], status: '', takeaways: [], nextSteps: [], decision: [], risks: [], mitigation: [], leadership: [], kpis: [], twoByTwo: { deliverables: [], observations: [], focus: [], support: [] } }
@@ -115,7 +118,7 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
     ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', '', 'Rita Gomez', '201'],
   ])
   // PIR-106: the Slides order and the hidden kinds.
-  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes'] }))
+  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes', 'risks'] }))
   assert.deepEqual(ordered.map((entry) => entry.from === 'native' ? entry.slide.kind : entry.from), ['title', 'learnings', 'summary', 'group', 'feature', 'group', 'feature', 'group', 'feature'])
   // PIR-166: hiding Sections per person leaves out every Feature slide, with or without groups.
   assert.equal(deckPlan(meetingOf({ hiddenSlides: ['team'] })).some((entry) => entry.from === 'feature' || entry.from === 'group'), false)

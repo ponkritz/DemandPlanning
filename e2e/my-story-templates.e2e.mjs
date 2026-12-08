@@ -113,7 +113,9 @@ async function newStoryForm(page) {
 const groups = (select) => select.locator('optgroup').evaluateAll((list) => list.map((group) => [group.label, [...group.querySelectorAll('option')].map((option) => option.textContent)]))
 
 test('TC-STT-04: a Team Member sees the shared templates read only, adds her own under My templates and creates a User Story from it (“Mine”); another person does not see it', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'epic-setup.json': `${JSON.stringify(epicSetup, null, 2)}\n` } })
+  // DSC-10: a check of the PI reviews done just now, so the weekly check (which writes to Git) does not start here.
+  const checked = JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date().toISOString() }, features: {} })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'epic-setup.json': `${JSON.stringify(epicSetup, null, 2)}\n`, 'pi-review/discussions/checked.json': checked } })
   const azure = fakeAzure()
   const { page, context, errors } = await openApp(gh, azure, member)
 

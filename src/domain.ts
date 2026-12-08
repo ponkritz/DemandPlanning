@@ -149,7 +149,7 @@ export interface AppState {
   releaseSource?: { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[]; unresolved?: string[] }
   // The design default of every table (UI-12), normalized on read (tableDefaults.ts).
   tableDefaults?: unknown
-  releaseSourceSettings?: { streamSegment?: number; releasePattern?: string; approvalDateField?: string; matchThreshold?: number; namingPatterns?: unknown; featureEpics?: Record<string, number[]>; countOverrides?: unknown; bulkEpics?: unknown; dpBulkDates?: unknown; dpMilestoneSprints?: unknown; toolValidations?: unknown }
+  releaseSourceSettings?: { streamSegment?: number; releasePattern?: string; approvalDateField?: string; matchThreshold?: number; namingPatterns?: unknown; featureEpics?: Record<string, number[]>; countOverrides?: unknown; bulkEpics?: unknown; dpBulkDates?: unknown; dpMilestoneSprints?: unknown; toolValidations?: unknown; modelReleases?: unknown }
   releasePlans?: ReleasePlan[]
   // Read-only snapshots from additional Azure connections (backlog views, document sources such as Vault, reference data).
   // Windchill views' last results (Settings → Windchill views), fetched from the desktop app or loaded from Git.
@@ -186,6 +186,9 @@ export interface AzureWorkItem {
   // Where closedDate came from when the item has no Closed Date (owner decision 10).
   closedDateFrom?: 'state-change' | 'resolved' | 'history'
   changedDate?: string
+  // PIR-205: the number of comments in the item's Discussion (System.CommentCount) when Azure DevOps returns it; 0 lets
+  // a Discussion read skip the request.
+  commentCount?: number
   changedBy?: string
   approvalDate?: string
   // Values of the connection query's selected columns (read-only views), keyed by field reference name.

@@ -81,6 +81,19 @@ export async function postAndAudit(env: ReviewEnv, item: AzureWorkItem, form: Re
   return id
 }
 
+// DSC-05: after a post or an edit confirmed by Azure DevOps, the review is written to the poster's own file of the PI
+// review store (src/piReviewStore.ts, loaded on demand). Never undoes or blocks the post: returns the sentence for the
+// review's Background jobs entry ('' when the store is not used here) and whether the Git save failed.
+export type PostedReview = { item: AzureWorkItem; commentId: number; text: string }
+export async function storeReviews(env: ReviewEnv, posted: readonly PostedReview[]): Promise<{ text: string; failed: boolean }> {
+  if (!posted.length || !env.reviewGit) return { text: '', failed: false }
+  try {
+    const { saveAfterPost } = await import('./piReviewStore')
+    const config = env.config
+    return await saveAfterPost(env, posted, { readBack: config ? (item) => readDiscussionInto(config, env.pat, item as AzureWorkItem, { fresh: true }) : undefined })
+  } catch (failure) { return { text: ` Not stored in Git (${failure instanceof Error ? failure.message : String(failure)}): the review is in Azure DevOps and the next check stores it.`, failed: true } }
+}
+
 // PIR-13: Write review… — start (reads the Discussion first when not read in this page load, to prefill), post (a
 // Background jobs entry "Post review · #id": post, audit, read the Discussion again so the tables show the new values),
 // cancel.
@@ -117,15 +130,19 @@ export function useReviewWriter(pi: string, iterations: PiIterations = { list: n
     setWriting(null)
     const started = runInBackground(`pireview:edit:${item.key}`, converted ? `Convert review · #${item.id}` : `Edit review · #${item.id}`, async (progress) => {
       progress(`Saving the ${converted ? 'converted' : 'edited'} review of #${item.id}…`)
-      try { await editAndAudit(env, item, commentId, form, text, reviewed, converted) }
+      let id = commentId
+      try { id = await editAndAudit(env, item, commentId, form, text, reviewed, converted) }
       catch (failure) {
         const message = failure instanceof Error ? failure.message : 'unknown error'
         setWriting({ ...current, initial: form, editing: { ...current.editing!, failed: message } })
         return { text: `The review of #${item.id} was not edited: ${message} The form is open again: try again, or post it as a new review instead.`, failed: true }
       }
       progress(`Reading the Discussion of #${item.id} again…`)
-      try { await readDiscussionInto(config, env.pat, item, { fresh: true }) } catch (failure) { return { text: `Edited the review of #${item.id}, but the Discussion could not be read again: ${failure instanceof Error ? failure.message : 'unknown error'}`, failed: true } }
-      return { text: `${converted ? 'Converted the old-format comment' : 'Edited the review'} of #${item.id} and read back: ${reviewSummary(form)}.`, failed: false }
+      let readError = ''
+      try { await readDiscussionInto(config, env.pat, item, { fresh: true }) } catch (failure) { readError = failure instanceof Error ? failure.message : 'unknown error' }
+      const stored = await storeReviews(env, [{ item, commentId: id, text }])
+      if (readError) return { text: `Edited the review of #${item.id}, but the Discussion could not be read again: ${readError}${stored.text}`, failed: true }
+      return { text: `${converted ? 'Converted the old-format comment' : 'Edited the review'} of #${item.id} and read back: ${reviewSummary(form)}.${stored.text}`, failed: stored.failed }
     })
     if (!started) recordJob(`pireview:edit:${item.key}:busy`, `Edit review · #${item.id}`, { text: `The review of #${item.id} is being saved already: wait for it. Nothing else was changed.`, failed: true })
   }
@@ -142,10 +159,14 @@ export function useReviewWriter(pi: string, iterations: PiIterations = { list: n
     setWriting(null)
     const started = runInBackground(`pireview:post:${item.key}`, `Post review · #${item.id}`, async (progress) => {
       progress(`Posting the review of #${item.id}…`)
-      await postAndAudit(env, item, form, text, reviewed)
+      const id = await postAndAudit(env, item, form, text, reviewed)
       progress(`Reading the Discussion of #${item.id} again…`)
-      try { await readDiscussionInto(config, env.pat, item, { fresh: true }) } catch (failure) { return { text: `Posted to the Discussion of #${item.id}, but it could not be read again: ${failure instanceof Error ? failure.message : 'unknown error'} Use ↻ Read again in the Feature.`, failed: true } }
-      return { text: `Posted to the Discussion of #${item.id} and read back: ${reviewSummary(form)}.`, failed: false }
+      let readError = ''
+      try { await readDiscussionInto(config, env.pat, item, { fresh: true }) } catch (failure) { readError = failure instanceof Error ? failure.message : 'unknown error' }
+      progress(`Storing the review of #${item.id} in Git…`)
+      const stored = await storeReviews(env, [{ item, commentId: id, text }])
+      if (readError) return { text: `Posted to the Discussion of #${item.id}, but it could not be read again: ${readError} Use ↻ Read again in the Feature.${stored.text}`, failed: true }
+      return { text: `Posted to the Discussion of #${item.id} and read back: ${reviewSummary(form)}.${stored.text}`, failed: stored.failed }
     })
     if (!started) recordJob(`pireview:post:${item.key}:busy`, `Post review · #${item.id}`, { text: `A review of #${item.id} is being posted already: wait for it, then write again if needed. Nothing else was posted.`, failed: true })
   }
@@ -239,6 +260,7 @@ export function useBulkReview(pi: string, iterations: PiIterations & { problem?:
     const label = `PI review for ${jobs.length} Feature${jobs.length === 1 ? '' : 's'}`
     const keys = jobs.map(({ target }) => target.item.key)
     const started = runInBackground('pireview:bulk', label, async (progress) => {
+      const written: PostedReview[] = []
       markBulk(keys, true)
       try {
         const outcomes = await runBulkReview(jobs, {
@@ -247,12 +269,16 @@ export function useBulkReview(pi: string, iterations: PiIterations & { problem?:
             await readDiscussionInto(config, env.pat, item, { fresh: true })
             return ownReviewIn(discussionOf(item.key), reviewed, viewer, setup, others)?.comment
           },
-          post: (item, form, text) => postAndAudit(env, item, form, text, reviewed),
-          edit: (item, commentId, form, text) => editAndAudit(env, item, commentId, form, text, reviewed),
+          post: async (item, form, text) => { const id = await postAndAudit(env, item, form, text, reviewed); written.push({ item, commentId: id, text }); return id },
+          edit: async (item, commentId, form, text) => { const id = await editAndAudit(env, item, commentId, form, text, reviewed); written.push({ item, commentId: id, text }); return id },
           reread: (item) => readDiscussionInto(config, env.pat, item, { fresh: true }),
         }, progress, { rateWait: rateLimitWait })
         const again = failedJobs(jobs, outcomes)
-        return { ...bulkSummary([...outcomes, ...skipped]), ...(again.length ? { action: { label: `Retry failed (${again.length})`, run: () => run(again, [], reviewed) } } : {}) }
+        // DSC-05: the reviews written, into the poster's own file ("PI reviews: {n} by {name}").
+        if (written.length) progress('Storing the reviews in Git…')
+        const stored = await storeReviews(env, written)
+        const summary = bulkSummary([...outcomes, ...skipped])
+        return { text: `${summary.text}${stored.text}`, failed: summary.failed || stored.failed, ...(again.length ? { action: { label: `Retry failed (${again.length})`, run: () => run(again, [], reviewed) } } : {}) }
       } finally { markBulk(keys, false) }
     })
     if (!started) recordJob('pireview:bulk:busy', label, { text: 'A PI review for several Features is being posted already: wait for it to finish, then write again. Nothing was posted.', failed: true })

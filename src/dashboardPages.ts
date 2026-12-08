@@ -43,8 +43,8 @@ export interface ViewerFilter { id: string; source: string; column: string }
 // queries (DSH-18): the saved Azure DevOps queries the owners added as data sources — references only (azureQueryRef.ts).
 export interface Dashboard { schema: 1; kind: 'dashboard'; id: string; tabs: DashboardTab[]; filters: ViewerFilter[]; blocks: DashboardBlock[]; colors?: ColorPins; queries?: AzureQueryRef[] }
 
-export const dashboardFolder = 'dashboards'
-export const dashboardPath = (id: string) => `${dashboardFolder}/${id}.json`
+import { dashboardFolder, dashboardPath } from './fileNames.ts'
+export { dashboardFolder, dashboardPath }
 export const maxBlocks = 40, maxTabs = 10, maxViewerFilters = 6, maxBlockFilters = 10, maxTitle = 120, maxTabName = 40
 export const dashboardMaxBytes = 200_000
 const idPattern = /^[A-Za-z0-9][\w-]{0,39}$/

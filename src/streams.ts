@@ -1,4 +1,5 @@
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
+import type { ModelFolderFilter } from './releaseSource.ts'
 
 // The release streams the team works with, in this order. DP, CP, IOCC, Content and Tool Validations come from an
 // Azure DevOps connection with a query (connection named like the stream); S&S IT and ECP from a Windchill export. Release Details and Pulse Check show exactly these. Each stream reads its releases
@@ -13,12 +14,17 @@ export type ReleaseRule = 'path' | 'dp' | 'iocc' | 'tool' | 'cp' | 'title'
 // aliases: earlier names of the stream; an export or connection named after one still belongs to it (QRE → ECP).
 // custom (STR-01): a stream a Tool Owner added in the shared setup (custom-streams.json), not built in; epics: the
 // QMS-0025 Epics its releases are matched in (STR-04; [] or none = the whole board).
-export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[] }
+// label (CMR-01): the name the app shows, where it differs from the stored key `name` — every saved setting, Git file and
+// stored value stays keyed by `name` (CMR-02: "Content"), so earlier app versions reading the same setup still find it.
+// models (CMR-03…CMR-07): the stream also counts the model releases of the S&S IT Windchill export (Content / Model
+// Releases), by the folder filter of the shared settings.
+export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; models?: boolean }
 export const defaultStreams: StreamDef[] = [
   { name: 'DP', source: 'azure', rule: 'dp', fuzzy: true },
   { name: 'CP', source: 'azure', rule: 'cp', fuzzy: true },
   { name: 'IOCC', source: 'azure', rule: 'iocc', fuzzy: true },
-  { name: 'Content', source: 'azure', rule: 'title', fuzzy: false },
+  // CMR-01, CMR-02: shown as "Content / Model Releases"; "Content" stays the stored key and its earlier name.
+  { name: 'Content', label: 'Content / Model Releases', source: 'azure', rule: 'title', fuzzy: false, models: true },
   { name: 'Tool Validations', source: 'azure', rule: 'tool', fuzzy: false },
   { name: 'S&S IT', source: 'windchill', rule: 'path', fuzzy: false },
   // ECP: projects "<number> <name>" from the Location's second folder (CON-83).
@@ -65,7 +71,20 @@ export function streamArea(stream: StreamDef | undefined) {
   if (!area) { area = [stream.name, ...(stream.aliases ?? [])]; areas.set(stream, area) }
   return area
 }
-export const streamNamed = (name: string | undefined) => allStreams().find((stream) => sameStream(stream.name, name))
+export const streamNamed = (name: string | undefined) => allStreams().find((stream) => sameStream(stream.name, name)) ?? allStreams().find((stream) => sameStream(stream.label, name))
+// CMR-01: the name shown for a stream (its label, else its name); any other text is returned as it is.
+export const streamLabel = (name: string) => { const stream = allStreams().find((entry) => sameStream(entry.name, name)); return stream?.label ?? name }
+export const labelOf = (stream: Pick<StreamDef, 'name' | 'label'>) => stream.label ?? stream.name
+// CMR-01: a connection's view name as the page title shows it — a view named after a stream with a label shows the label
+// in place of the stored name ("Content [Completed Releases]" → "Content / Model Releases [Completed Releases]").
+export function labelForView(name: string) {
+  const stream = streamNamedBy([name], 'azure')
+  if (!stream?.label || namesStream(name, stream.label)) return name
+  if (sameStream(name, stream.name)) return stream.label
+  return name.trim().toLowerCase().startsWith(stream.name.toLowerCase()) ? `${stream.label}${name.trim().slice(stream.name.length)}` : name
+}
+// CMR-03…CMR-07: the stream with the Windchill model releases (Content / Model Releases).
+export const modelStream = () => defaultStreams.find((stream) => stream.models)!
 // The stream a name (a connection's view name or name, an export's name) belongs to: the stream whose name — or an
 // earlier name (alias) — it is or starts with as whole words; where several fit, the longest name wins, so a custom
 // stream "DP Labels" keeps its connection "DP Labels" from DP (STR-02).
@@ -73,7 +92,7 @@ export function streamNamedBy(names: (string | undefined)[], source?: StreamDef[
   let best: StreamDef | undefined, bestLength = 0
   for (const stream of streams) {
     if (source && stream.source !== source) continue
-    for (const known of [stream.name, ...(stream.aliases ?? [])]) {
+    for (const known of [stream.name, ...(stream.label ? [stream.label] : []), ...(stream.aliases ?? [])]) {
       const length = tokens(known).length
       if (length > bestLength && names.some((name) => namesStream(name, known))) { best = stream; bestLength = length }
     }
@@ -110,6 +129,16 @@ export function setToolDocumentsQuery(name: string | undefined) {
   const next = name?.trim() || undefined
   if (next === toolDocumentsSetting) return
   toolDocumentsSetting = next
+  version += 1
+}
+// CMR-03, CMR-11: the folder filter of Content / Model Releases from the shared settings, set by the app (as the
+// Tool Validations documents query above) so that the plain functions reading S&S IT's export leave its rows out.
+let modelFilterSetting: ModelFolderFilter | undefined
+export const modelReleaseFilter = () => modelFilterSetting
+export function setModelReleaseFilter(filter: ModelFolderFilter | undefined) {
+  const next = filter?.folders.length ? filter : undefined
+  if (JSON.stringify(next ?? null) === JSON.stringify(modelFilterSetting ?? null)) return
+  modelFilterSetting = next
   version += 1
 }
 const documentWords = new Set(['document', 'documents', 'docs', 'doc', 'signed', 'signature', 'signatures'])
@@ -202,7 +231,18 @@ type SetupView = { name: string; exportFile?: string; logic?: 'standard' | 'ecp'
 // STR-03: a custom stream "Like ECP" reads its exports by project too, like ECP.
 export const isEcpExport = (view: SetupView) => view.logic === 'ecp' || (view.logic === undefined && Boolean(streamNamedBy([view.name], 'windchill')?.project))
 export const windchillOptionsFor = (name: string): { project?: boolean } => streamNamedBy([name], 'windchill')?.project ? { project: true } : {}
-export const windchillOptionsForView = (view: SetupView): { project?: boolean; projectLevel?: number } => isEcpExport(view) ? { project: true, projectLevel: view.projectLevel ?? 2 } : {}
+// CMR-04, CMR-11: S&S IT's export (the built-in Windchill stream read by release) is the one Content / Model Releases
+// reads; its rows counted there are left out of S&S IT (excludeModels) while a folder filter is set.
+export const sitStream = () => defaultStreams.find((stream) => stream.source === 'windchill' && !stream.project)!
+export const isSitExport = (view: SetupView) => !isEcpExport(view) && streamNamedBy([view.name], 'windchill')?.name === sitStream().name
+export const windchillOptionsForView = (view: SetupView): { project?: boolean; projectLevel?: number; excludeModels?: ModelFolderFilter } => isEcpExport(view) ? { project: true, projectLevel: view.projectLevel ?? 2 } : modelFilterSetting && isSitExport(view) ? { excludeModels: modelFilterSetting } : {}
+// The S&S IT export among the Windchill data (the export the S&S IT stream reads, never an ECP one): an imported file
+// (query "file:<name>") first, else one fetched from Windchill; the one named exactly after the stream first.
+export function sitExportSource<T extends { viewId: string; name: string; query?: string }>(sources: readonly T[] | undefined): T | undefined {
+  const own = (sources ?? []).filter((source) => isSitExport({ name: source.name }))
+  const rank = (source: T) => ((source.query ?? '').startsWith('file:') ? 0 : 2) + (namesStream(source.name, sitStream().name) ? 0 : 1)
+  return [...own].sort((a, b) => rank(a) - rank(b))[0]
+}
 // The Windchill exports of the streams, each on its own (CON-87): S&S IT's one export, then every ECP export under its
 // own name ("ECP - Type 1", "ECP - Type 2"), or one empty ECP entry while there is none; then the custom Windchill
 // streams the same way (STR-03): a stream "Like S&S IT" has its one export, a stream "Like ECP" every export named after
@@ -228,7 +268,7 @@ export function windchillStreamExports<T extends SetupView & { id: string }>(vie
 export type ReleaseMenuEntry<T> = { kind: 'azure'; stream: StreamDef; label: string } | { kind: 'windchill'; stream: StreamDef; label: string; view?: T } | { kind: 'add-export'; stream: StreamDef; label: string }
 export const byLabel = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) || a.localeCompare(b, 'en')
 export function releaseMenuEntries<T extends SetupView & { id: string }>(views: T[]): ReleaseMenuEntry<T>[] {
-  const azure: ReleaseMenuEntry<T>[] = allStreams().filter((stream) => stream.source === 'azure').map((stream) => ({ kind: 'azure', stream, label: stream.name }))
+  const azure: ReleaseMenuEntry<T>[] = allStreams().filter((stream) => stream.source === 'azure').map((stream) => ({ kind: 'azure', stream, label: labelOf(stream) }))
   const exports = windchillStreamExports(views)
   const windchill: ReleaseMenuEntry<T>[] = exports.map(({ stream, name, view }) => ({ kind: 'windchill', stream, label: name, view }))
   // After the last export of a stream read by project, one entry adds another (only once it has an export).

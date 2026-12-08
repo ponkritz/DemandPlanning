@@ -3,6 +3,7 @@ import { defaultInsightThresholds, normalizeInsightThresholds, thresholdFields, 
 import { defaultProfile } from './calculationProfiles.ts'
 import { actualsLockDate, planLockDate } from './planningLock.ts'
 import { settingsCatalogue, type CapacityPart, type SettingId } from './pageSettings.ts'
+import { builtInSetup, type RecordKindKey, type RecordsSetup } from './recordsSetup.ts'
 
 // SET-47: one save per shared setting. The five capacity settings were the parts of one form whose save wrote all of
 // them; each now has its own editor and its own save, which writes ONLY its fields onto the saved settings and keeps
@@ -86,7 +87,7 @@ export function thresholdSave(merged: InsightThresholds, groups?: string[]): { s
 }
 
 // SET-52: the current value of a setting in short, for its row of the page ⚙ list ('' when there is nothing short to say).
-export function settingValueText(id: SettingId, context: { settings: CapacitySettings; month: string; stream?: string; counts?: Record<string, Record<string, { completed?: number; supported?: number }>> }): string {
+export function settingValueText(id: SettingId, context: { settings: CapacitySettings; month: string; stream?: string; counts?: Record<string, Record<string, { completed?: number; supported?: number }>>; records?: RecordsSetup }): string {
   const { settings, month } = context
   const deductions = settings.teamCapacityDeductions ?? defaultTeamCapacityDeductions
   const group = settingsCatalogue[id].groups
@@ -103,6 +104,9 @@ export function settingValueText(id: SettingId, context: { settings: CapacitySet
     case 'capacityRoles': { const roles = settings.capacityRoles; return roles ? `Left out: ${[...roles.excludedResourceRoles, ...roles.excludedAccessRoles].join(', ') || 'nobody'}` : 'Built-in' }
     case 'locks': return `Plan: last day ${planLockDate(settings, month)} · actuals: ${actualsLockDate(settings, month)}`
     case 'counts': { const entry = context.stream ? context.counts?.[context.stream]?.[month] : undefined; return context.stream ? entry ? `Completed ${entry.completed ?? '—'} · Supported ${entry.supported ?? '—'} entered` : 'None entered' : '' }
+    // REC-08: On / Off of one kind. RCF-06: its fields are kept in its own data file, read when the editor opens.
+    case 'records:risks': case 'records:improvements': case 'records:initiatives': return (context.records ?? builtInSetup())[id.slice('records:'.length) as RecordKindKey].on ? 'On' : 'Off'
+    case 'fields:risks': case 'fields:improvements': case 'fields:initiatives': return 'Set in the data file of the kind'
     default: return ''
   }
 }

@@ -82,20 +82,22 @@ async function open(gh, email, more = []) {
   return { page, context, errors, state }
 }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
-// Every slide's label on screen, stepping with Next and waiting for the counter each time.
-async function slideLabels(dialog) {
+// Every slide on screen — its label and its text (the slide is drawn in a shadow root) — stepping with Next and waiting
+// for the counter and the slide each time.
+async function slidesShown(dialog) {
   const counter = dialog.locator('.pir-deck-counter')
   await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()
-  const total = Number((await counter.innerText()).split(' / ')[1]), labels = []
+  const total = Number((await counter.innerText()).split(' / ')[1]), slides = []
   for (let at = 1; at <= total; at += 1) {
     await counter.filter({ hasText: `${at} / ${total}` }).waitFor()
     const slide = dialog.locator(`.pir-deck-slide[aria-label^="${at} of ${total}: "]`)
-    await slide.waitFor()
-    labels.push(await slide.getAttribute('aria-label'))
+    await slide.locator('section.slide').waitFor()
+    slides.push({ label: await slide.getAttribute('aria-label'), text: await slide.evaluate((host) => host.shadowRoot.querySelector('section.slide').innerText.replace(/\s+/g, ' ').trim()) })
     if (at < total) await dialog.getByRole('button', { name: 'Next', exact: true }).click()
   }
-  return labels
+  return slides
 }
+const slideLabels = async (dialog) => (await slidesShown(dialog)).map((slide) => slide.label)
 const arrangement = 'pi-review/meetings/PI-2026.4/arrangement.json'
 
 test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a section moved, a section and a slide hidden, saved to Git) and downloads it in that order; a Team Member reviews only their own slides', async () => {
@@ -112,6 +114,9 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   const before = await slideLabels(dialog)
   assert.ok(before.some((label) => /: Summary$/.test(label)))
   assert.ok(before.findIndex((label) => /: Ken Ito$/.test(label)) < before.findIndex((label) => /: Rita Gomez$/.test(label)), 'people in name order by default')
+  // PIR-203: by default each person has their Learnings and Struggles table and no divider or Feature slide.
+  assert.equal(before.filter((label) => /: (Ken Ito|Rita Gomez)$/.test(label)).length, 2, before.join(' | '))
+  assert.ok(!before.some((label) => /: #\d+ /.test(label)), before.join(' | '))
   // TC-PIR-234 (KB-222, KB-225): a slide change announces the slide's name; Actual size shows the slide at 1280 × 720, so
   // browser zoom enlarges it (the stage scrolls); Fit to window is the default.
   await dialog.locator('.sr-only[aria-live="polite"]', { hasText: /^Slide \d+ of \d+: \S/ }).waitFor()
@@ -131,6 +136,16 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   const arrange = dialog.locator('section[aria-label="Arrange slides"]')
   await arrange.waitFor()
   await shot(dialog, 'pi-arrange-1-conduct')
+  // PIR-203, PIR-183: Sections per person is hidden by the default setup — each person's section is listed unticked and
+  // shown again for this PI's meeting with its Show tick box (the divider and the Feature slides are back).
+  const counter = dialog.locator('.pir-deck-counter')
+  for (const [name, slides] of [['Rita Gomez', 3], ['Ken Ito', 2]]) {
+    const total = Number((await counter.innerText()).split(' / ')[1])
+    assert.equal(await arrange.getByRole('checkbox', { name: `Show Assigned To · ${name}`, exact: true }).isChecked(), false, `${name}'s section is hidden by the setup`)
+    await arrange.getByRole('checkbox', { name: `Show Assigned To · ${name}`, exact: true }).check()
+    await arrange.locator(`input[aria-label="Show Assigned To · ${name}"]:checked`).waitFor()
+    await counter.filter({ hasText: new RegExp(`^\\d+ / ${total + slides}$`) }).waitFor()
+  }
   // TC-PIR-232 (KB-223): Enter on Up moves Rita's section and the focus stays on its Up / Down; each section counts its slides.
   await arrange.getByRole('button', { name: 'Move Assigned To · Rita Gomez up', exact: true }).focus()
   await page.keyboard.press('Enter')
@@ -150,6 +165,7 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   const saved = JSON.parse(gh.read(arrangement))
   assert.equal(saved.pi, 'PI 2026.4')
   assert.deepEqual(saved.hidden.sort(), ['kind:summary', 'person:rita gomez/feature:201'])
+  assert.deepEqual(saved.shown.sort(), ['person:ken ito', 'person:rita gomez'], 'the sections shown again for this PI')
   assert.ok(saved.sections.indexOf('person:rita gomez') < saved.sections.indexOf('person:ken ito'))
   assert.doesNotMatch(gh.read(arrangement), /@example\.com/)
   await dialog.getByText('Saved arrangement of PI 2026.4 by Rita Gomez.').waitFor()
@@ -285,7 +301,8 @@ test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the 
   await page.keyboard.press('End')
   await at(2)
 
-  // Conduct: the Summary and Ken Ito's section hidden — Reset to setup order shows them again and is then off.
+  // Conduct: the Summary and Ken Ito's slide (his Learnings and Struggles, PIR-203) hidden and Rita Gomez's section —
+  // hidden by the default setup — shown for this PI: Reset to setup order undoes all three and is then off.
   await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
   const arrange = dialog.locator('section[aria-label="Arrange slides"]')
   await arrange.waitFor()
@@ -293,8 +310,11 @@ test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the 
   assert.equal(await reset.isDisabled(), true, 'already the setup order')
   assert.equal(await reset.getAttribute('title'), 'Already the setup order.')
   await arrange.getByRole('checkbox', { name: 'Show Summary', exact: true }).uncheck()
-  await arrange.getByRole('checkbox', { name: 'Show Assigned To · Ken Ito', exact: true }).uncheck()
-  const shown = total - 3 // the Summary, Ken Ito's divider and his Feature slide
+  await arrange.getByRole('button', { name: 'Expand Learnings and Struggles per person', exact: true }).click()
+  await arrange.getByRole('checkbox', { name: 'Show Ken Ito', exact: true }).uncheck()
+  assert.equal(await arrange.getByRole('checkbox', { name: 'Show Assigned To · Rita Gomez', exact: true }).isChecked(), false, 'Sections per person is hidden by the default setup')
+  await arrange.getByRole('checkbox', { name: 'Show Assigned To · Rita Gomez', exact: true }).check()
+  const shown = total - 2 + 3 // without the Summary and Ken Ito's slide; with Rita Gomez's divider and her two Feature slides
   await counter.filter({ hasText: new RegExp(`^\\d+ / ${shown}$`) }).waitFor()
   await dialog.getByText('Changes not saved yet: shown here and used by Download.', { exact: false }).waitFor()
   // Download .pptx in Conduct: the arrangement shown, not the one saved (none) — the same slides as on screen.
@@ -304,11 +324,14 @@ test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the 
   const slides = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
   assert.equal(slides.length, shown, 'the .pptx has the slides shown')
   const xml = [...files].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, bytes]) => new TextDecoder().decode(bytes)).join('')
-  assert.doesNotMatch(xml, /Supplier audit pack|<a:t>Summary<\/a:t>/, 'no slide of Ken Ito and no Summary')
+  assert.doesNotMatch(xml, /<a:t>Ken Ito<\/a:t>|<a:t>Summary<\/a:t>/, 'no slide of Ken Ito and no Summary')
+  assert.match(xml, /<a:t>Rita Gomez<\/a:t>/, 'the slides of Rita Gomez')
+  assert.match(xml, /<a:t>#201 Lab rig upgrade<\/a:t>/, 'the Feature slides of the section shown for this PI')
   await page.getByText(new RegExp(`Downloaded PI-Review-Meeting-PI-2026\\.4-.*\\.pptx \\(${shown} slides, the built-in layout\\)\\.`)).waitFor()
   await reset.click()
   await arrange.locator('input[aria-label="Show Summary"]:checked').waitFor()
-  await arrange.locator('input[aria-label="Show Assigned To · Ken Ito"]:checked').waitFor()
+  await arrange.locator('input[aria-label="Show Ken Ito"]:checked').waitFor()
+  await arrange.locator('input[aria-label="Show Assigned To · Rita Gomez"]:not(:checked)').waitFor()
   await counter.filter({ hasText: new RegExp(`^\\d+ / ${total}$`) }).waitFor()
   assert.equal(await reset.isDisabled(), true, 'the setup order again')
   await dialog.getByText('No change to save.').waitFor()
@@ -335,10 +358,18 @@ test('TC-PIR-241: a Product Owner reviews only the slides of their own Features 
   await dialog.locator('.pir-deck-slide').waitFor()
   assert.equal(await dialog.getByRole('radio', { name: 'Conduct', exact: true }).isDisabled(), true)
   await dialog.getByText('Review: look only. Your slides only: the Features assigned to you and those of the Epics you are the Product Owner of;', { exact: false }).waitFor()
-  const labels = (await slideLabels(dialog)).map((label) => label.replace(/^\d+ of \d+: /, ''))
-  assert.deepEqual(labels.filter((label) => label === 'Ana Silva' || label === 'Lee Park' || /^#\d+ /.test(label)), ['Ana Silva', '#205 Rig booking tool', 'Lee Park', '#204 Gauge calibration list'], labels.join(' | '))
-  assert.ok(!labels.some((label) => /Rita Gomez|Ken Ito|#201|#202|#203|^Summary$|Executive summary|Hours per Epic/.test(label)), labels.join(' | '))
-  assert.equal(labels[0], 'PI Review Meeting — PI 2026.4', 'the Title first')
+  const slides = await slidesShown(dialog), labels = slides.map((slide) => slide.label.replace(/^\d+ of \d+: /, ''))
+  // PIR-203, PIR-181: the default deck in her scope — the Title, one Learnings and Struggles table for herself and one
+  // for Lee Park (the Feature under her Epic), Features not reviewed and the Risks; no divider and no Feature slide.
+  assert.deepEqual(labels, ['PI Review Meeting — PI 2026.4', 'Ana Silva', 'Lee Park', 'Features not reviewed', 'Risks'])
+  const textOf = (name) => slides[labels.indexOf(name)].text
+  assert.match(textOf('Ana Silva'), /LEARNINGS AND STRUGGLES · 1 OF 2/i)
+  assert.ok(textOf('Ana Silva').includes('Book the rig online') && textOf('Ana Silva').includes('Rig booking tool'), textOf('Ana Silva'))
+  assert.match(textOf('Lee Park'), /LEARNINGS AND STRUGGLES · 2 OF 2/i)
+  assert.ok(textOf('Lee Park').includes('List the gauges first') && textOf('Lee Park').includes('Gauge calibration list'), textOf('Lee Park'))
+  // Nobody else's Feature, review or name on any slide of the scoped deck.
+  const all = slides.map((slide) => `${slide.label} ${slide.text}`).join(' | ')
+  assert.doesNotMatch(all, /Rita Gomez|Ken Ito|#201|#202|#203|Lab rig upgrade|Supplier audit pack|Fixture library refresh|Calibrate first|Book the auditor early|Refresh the library monthly|Executive summary|Hours per Epic/)
   await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.locator('.jobs-button').click()

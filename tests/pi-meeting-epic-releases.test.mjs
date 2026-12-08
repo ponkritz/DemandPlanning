@@ -6,6 +6,9 @@ import { averageFormula, epicReleaseFigures, epicReleaseSlides, featureHours, re
 import { commonValues, deckPlan, deckPlaceholders, personValues } from '../src/piMeetingPptx.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { defaultSlideOrder, slideKindLabel } from '../src/piMeetingSlides.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-158…PIR-165 (product owner, 30 Nov 2026; TC-PIR-160, TC-PIR-162, TC-PIR-164…TC-PIR-166): {ScrumMaster}, the sections per Assigned To, the
 // closing slide and Releases per Epic. Synthetic data only: the groups "Platform Services (PLS)" (Audits #110) and
@@ -44,7 +47,7 @@ const exec = {
   releaseList, historyCutoff: '2026-10',
 }
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
-const settings = (extra = {}) => ({ ...defaultMeetingSettings(), teams: [pls, qtl], streams: ['DP', 'Content'], orgName: 'Example Quality Org', author: 'Rita Gomez', ...extra })
+const settings = (extra = {}) => ({ ...shownSettings(), teams: [pls, qtl], streams: ['DP', 'Content'], orgName: 'Example Quality Org', author: 'Rita Gomez', ...extra })
 const meetingOf = (extra = {}, meeting = {}) => ({ pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: settings(extra), exec, ...meeting })
 
 test('PIR-165: {ScrumMaster} is another name for {Author} — in the one list, filled with the Author of the title page (TC-PIR-160)', () => {
@@ -100,7 +103,8 @@ test('PIR-162, PIR-163: Releases per Epic — by group (General / Misc last) the
   assert.deepEqual(noHours.map((epic) => [epic.epicHours, epic.average, epic.averageWhy]).slice(0, 1), [[null, null, 'No Time Writing data for Sep 2026.']])
 
   // The slides: after the Feature slides (before Features not reviewed), one per Epic in that order.
-  assert.equal(defaultSlideOrder.indexOf('epic-releases'), defaultSlideOrder.indexOf('team') + 1)
+  // PIR-203: Learnings and Struggles per person sits between the sections per person and Releases per Epic.
+  assert.deepEqual(defaultSlideOrder.slice(defaultSlideOrder.indexOf('team'), defaultSlideOrder.indexOf('team') + 3), ['team', 'person-themes', 'epic-releases'])
   assert.equal(slideKindLabel['epic-releases'], 'Releases per Epic')
   const slides = meetingSlides(meeting)
   const epics = slides.filter((slide) => slide.kind === 'epic-releases')

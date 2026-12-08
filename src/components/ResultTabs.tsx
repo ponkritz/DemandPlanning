@@ -6,15 +6,16 @@ import { useState, type ReactNode } from 'react'
 // TVL-08: a page may add tabs of its own after the main one; a page without source data leaves its tab out.
 // TVL-14: a page may name its main tab's key and choose which tab a remembered key opens (open) — the Tool Validations
 // page opens its Expiry list and maps the tabs it had before.
+// CMR-06: after — tabs after Source data (Content / Model Releases: Releases | Source data (n) | Windchill documents (n)).
 const storageKey = 'demand-planning-result-tab-v1'
 export interface ExtraTab { key: string; label: string; node: ReactNode }
 function remembered(id: string): string { try { const value = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}')[id]; return typeof value === 'string' ? value : '' } catch { return '' } }
 function remember(id: string, tab: string) { try { const all = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}'); sessionStorage.setItem(storageKey, JSON.stringify({ ...all, [id]: tab })) } catch { /* this visit only */ } }
 const firstKnown = (chosen: string, keys: string[]) => keys.includes(chosen) ? chosen : keys[0]
 
-export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Releases', rawLabel = 'Source data', rawCount, extra = [], open = firstKnown }: { id: string; main: ReactNode; raw?: ReactNode; mainKey?: string; mainLabel?: string; rawLabel?: string; rawCount?: number; extra?: ExtraTab[]; open?: (chosen: string, keys: string[]) => string }) {
+export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Releases', rawLabel = 'Source data', rawCount, extra = [], after = [], open = firstKnown }: { id: string; main: ReactNode; raw?: ReactNode; mainKey?: string; mainLabel?: string; rawLabel?: string; rawCount?: number; extra?: ExtraTab[]; after?: ExtraTab[]; open?: (chosen: string, keys: string[]) => string }) {
   const [chosen, setTab] = useState<string>(() => remembered(id))
-  const keys = [mainKey, ...extra.map((tab) => tab.key), ...(raw !== undefined ? ['raw'] : [])]
+  const keys = [mainKey, ...extra.map((tab) => tab.key), ...(raw !== undefined ? ['raw'] : []), ...after.map((tab) => tab.key)]
   const tab = open(chosen, keys)
   const choose = (next: string) => { setTab(next); remember(id, next) }
   const button = (key: string, label: string) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`backlog-tab ${tab === key ? 'backlog-tab-active' : ''}`} onClick={() => choose(key)}>{label}</button>
@@ -23,7 +24,8 @@ export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Relea
       {button(mainKey, mainLabel)}
       {extra.map((entry) => button(entry.key, entry.label))}
       {raw !== undefined && button('raw', `${rawLabel}${rawCount != null ? ` (${rawCount})` : ''}`)}
+      {after.map((entry) => button(entry.key, entry.label))}
     </div>
-    <div role="tabpanel">{tab === mainKey ? main : tab === 'raw' ? raw : extra.find((entry) => entry.key === tab)?.node}</div>
+    <div role="tabpanel">{tab === mainKey ? main : tab === 'raw' ? raw : [...extra, ...after].find((entry) => entry.key === tab)?.node}</div>
   </>
 }

@@ -84,8 +84,8 @@ test('TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like C
   await dialog.getByLabel('Name', { exact: true }).fill('Labeling')
   assert.equal(await dialog.getByLabel('Source', { exact: true }).inputValue(), 'azure')
   const rules = (await dialog.getByLabel('Release rule', { exact: true }).locator('option').allInnerTexts()).map((label) => label.trim())
-  assert.deepEqual(rules, ['Like DP — release from Area/Iteration path', 'Like IOCC — grouped by area, name from title', 'Like Content — each document is a release by its title', 'Like Tool Validations — one per tool'])
-  await dialog.getByLabel('Release rule', { exact: true }).selectOption({ label: 'Like Content — each document is a release by its title' })
+  assert.deepEqual(rules, ['Like DP — release from Area/Iteration path', 'Like IOCC — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title', 'Like Tool Validations — one per tool'])
+  await dialog.getByLabel('Release rule', { exact: true }).selectOption({ label: 'Like Content / Model Releases — each document is a release by its title' })
   assert.match(await text(dialog), /Every document is a release named by its Title/)
   await shot(page, 'add-stream-dialog')
   await dialog.getByRole('button', { name: 'Add stream' }).click()
@@ -95,8 +95,8 @@ test('TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like C
   for (const until = Date.now() + 30000; !savedOf() && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 50))
   const saved = savedOf()
   assert.deepEqual(saved.data, { schema: 1, kind: 'custom-streams', streams: [{ name: 'Labeling', rule: 'title', fuzzy: false }] }, 'saved to the shared setup in Git')
-  assert.match(saved.message, /^Add stream: Labeling \(Like Content\)( \[by [^\]]+\])?$/)
-  assert.match(await text(panel.locator('tbody')), /Labeling Custom Azure DevOps query connection “Labeling” Like Content — each document is a release by its title/)
+  assert.match(saved.message, /^Add stream: Labeling \(Like Content \/ Model Releases\)( \[by [^\]]+\])?$/)
+  assert.match(await text(panel.locator('tbody')), /Labeling Custom Azure DevOps query connection “Labeling” Like Content \/ Model Releases — each document is a release by its title/)
 
   // The menu lists Labeling under Release Details (one list A–Z, NAV-52), not set up yet (＋).
   const missing = releaseDetails(page).locator('button.nav-missing', { hasText: 'Labeling' })
@@ -106,7 +106,7 @@ test('TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like C
   // The Stream mapping has its row; Add query maps a connection named “Labeling”.
   const mapping = page.locator('.connection-panel', { hasText: 'STEP 2' })
   const row = mapping.locator('tbody tr', { hasText: 'Labeling' })
-  assert.match(await text(row), /Labeling Custom .*Like Content — each document is a release by its title Whole board Not mapped/)
+  assert.match(await text(row), /Labeling Custom .*Like Content \/ Model Releases — each document is a release by its title Whole board Not mapped/)
   await row.getByRole('button', { name: 'Add query' }).click()
   const form = page.getByRole('dialog', { name: 'New connection' })
   assert.equal(await form.getByLabel('Name', { exact: true }).inputValue(), 'Labeling')

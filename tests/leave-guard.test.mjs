@@ -303,7 +303,7 @@ test('ACT-51: the tour\'s own steps, its return and a page change made by the ap
   // The pages the tour opens and the page it returns to: the raw setter, never guarded.
   assert.match(app, /const openTourPage = useCallback\(\(next: Page\) => setPageNow\(next\), \[\]\)/)
   assert.match(app, /const endTour = \(\) => \{ if \(tour\) setPageNow\(tour\.from\); setTour\(null\); setNavOpen\(false\) \}/)
-  assert.match(app, /\{tour && <GuidedTour steps=\{tourSteps\} canOpen=\{allowed\} onOpen=\{openTourPage\} onMenu=\{tourMenu\} onEnd=\{endTour\} \/>\}/)
+  assert.match(app, /\{tour && <Suspense fallback=\{null\}><GuidedTour steps=\{tourSteps\} canOpen=\{allowed\} onOpen=\{openTourPage\} onMenu=\{tourMenu\} onEnd=\{endTour\} \/><\/Suspense>\}/)
   for (const name of ['openTourPage', 'endTour']) assert.doesNotMatch(lineWith(app, `const ${name} = `), /guarded\(/, `${name} does not ask`)
   // A page the viewer's roles no longer include: the page shown is derived from the roles, without an action and
   // without a question (what was typed goes with the page, LIM-419).

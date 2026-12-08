@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingHtml, groupedThemes, personThemeMax, themeKey, canConductMeeting, displayName, earlierMeetingScriptHashes, isMeetingHtml, meetingScript, isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingCounts, meetingFeatures, meetingFileName, meetingFolder, meetingPath, meetingPi, meetingSaveBlock, meetingSlides, meetingTitle, scrub, slideMakers, slideOrder, themeItems } from '../src/piMeeting.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { sha256Base64, inlineScript } from '../src/standaloneHtml.ts'
 
 // PIR-64: the slide markup without its clamp wrappers ("c lN" boxes that hold each text to its counted lines), so the
@@ -34,7 +35,10 @@ const discussions = {
   'example/project/206': { state: 'error', error: 'Azure DevOps answered 500.' },
 }
 const setup = builtInFormSetup(), start = '2026-09-21'
-const meetingOf = (overrides = {}) => ({ pi: 'PI 26.4', builtAt: '26 Nov 2026, 14:30 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(rows, (key) => discussions[key], setup, start, 'PI 26.4'), ...overrides })
+// PIR-203: Sections per person are hidden by default; the tests here are about the whole deck with the Feature slides,
+// so they use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+const meetingOf = (overrides = {}) => ({ pi: 'PI 26.4', settings: shownSettings(), builtAt: '26 Nov 2026, 14:30 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(rows, (key) => discussions[key], setup, start, 'PI 26.4'), ...overrides })
 
 test('PIR-42: the snapshot — each Feature reviewed or not by its latest comment on or after the start date; the counts of the Summary (TC-PIR-42)', () => {
   const meeting = meetingOf()
@@ -65,7 +69,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
   // PIR-86…PIR-89: 'agenda' and 'groups' are empty without groups (TC-PIR-91). PIR-166: 'discuss' and 'reviewed' are no
   // longer kinds of the list — the Feature slides are in the sections per person ('team'), with or without groups.
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes'])
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks'])
   assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder, 'discuss', 'reviewed'].sort(), 'each slide type is one function')
   assert.deepEqual([slideMakers.discuss(meetingOf()), slideMakers.reviewed(meetingOf())], [[], []], 'the retired kinds give no slides: each Feature slide once')
   const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
@@ -74,7 +78,9 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
     // PIR-187: #202 is reviewed offline (Review Offline) — no Feature slide; listed on Ken Ito's divider.
     'team: Ken Ito',
     'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library', 'reviewed: #204 Calibration plan',
-    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles', 'person-themes: Ken Ito', 'person-themes: Rita Gomez',
+    // PIR-203, PIR-204: Learnings and Struggles per person right after the sections; Risks last.
+    'person-themes: Ken Ito', 'person-themes: Rita Gomez',
+    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles', 'risks: Risks',
   ])
   assert.match(slides[3].body, /Reviewed offline \(no Feature slide\): #202 Supplier audit pack/)
   // Within a person: Discuss during Meeting first, then by Epic in the chosen order (PIR-62), counted within the person;
@@ -87,9 +93,9 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   assert.doesNotMatch(slides[4].body, /Groups:/)
   slides.splice(3, 5, ...slides.slice(3, 8).filter((slide) => slide.kind !== 'team'))
   // The Not reviewed list names each Feature and why, No Epic last.
-  assert.match(slides[6].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
-  assert.match(slides[6].body, /206<\/td>.*The Discussion could not be read/)
-  assert.match(slides[6].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
+  assert.match(slides[8].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
+  assert.match(slides[8].body, /206<\/td>.*The Discussion could not be read/)
+  assert.match(slides[8].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
   // A Feature slide: its facts, Learnings and Struggles, Move with the reason, the advice, Additional Remarks, the byline.
   const rig = slides.find((slide) => slide.title === '#201 Lab rig upgrade').body
   for (const part of ['<dt>Epic</dt><dd>Tools</dd>', '<dt>Assigned to</dt><dd>Rita Gomez</dd>', '<dt>State</dt><dd>Active</dd>', '<h3>Learnings</h3><p>book the rig early</p>', '<h3>Struggles</h3><p>vendor late</p>', '<dt>Review meeting</dt><dd>Discuss during Meeting</dd>', '<h3>Additional Remarks</h3><p>Needs a decision</p>', 'Review by Rita Gomez, ']) assert.ok(rig.includes(part), part)
@@ -100,21 +106,26 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   // Without any review: the title, the summary, one Not reviewed list and the empty Themes — still in order.
   const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') }))
   // PIR-166: each person still has a divider (their Features counted, none reviewed); no Feature slide.
-  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes'])
+  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks'])
   assert.match(none[0].body, /7 Discussions were not read when it was built/)
 })
 
-test('PIR-199: Learnings and Struggles per person — one slide per person, the same point grouped with its Feature IDs, at most two slides (TC-PIR-274)', () => {
+test('PIR-199, PIR-201: Learnings and Struggles per person — one or two slides per person, a table of the points with the titles of their Features, the same point once, at most two slides (TC-PIR-274)', () => {
   const slides = slidesOf(meetingOf()).filter((slide) => slide.kind === 'person-themes')
   assert.deepEqual(slides.map((slide) => `${slide.eyebrow} | ${slide.title}`), ['LEARNINGS AND STRUGGLES · 1 OF 2 | Ken Ito', 'LEARNINGS AND STRUGGLES · 2 OF 2 | Rita Gomez'])
   const rita = slides[1].body
-  // "vendor late" on #201 and #203 is one point with both IDs; the Learnings and the Struggles side by side.
-  assert.match(rita, /<div class="columns">.*<h3>Learnings<\/h3>.*<h3>Struggles<\/h3>/s)
-  assert.match(rita, /vendor late <span class="fid">#201<\/span> <span class="fid">#203<\/span>/)
+  // PIR-201: one table — columns Point and Features, a heading row per list, each point on the colour of its list.
+  assert.match(rita, /<table class="t person-themes"[^>]*>.*<th scope="col">Point<\/th><th scope="col">Features<\/th>/s)
+  assert.match(rita, /<tr class="group"><th scope="colgroup" colspan="2">Learnings<\/th><\/tr>.*<tr class="group"><th scope="colgroup" colspan="2">Struggles<\/th><\/tr>/s)
+  assert.doesNotMatch(rita, /class="columns"|class="fid"/, 'no longer side by side, no Feature IDs')
+  // "vendor late" on #201 and #203 is one row with both Feature titles, by Feature ID.
+  assert.match(rita, /<tr class="tone-struggles"><td>vendor late<\/td><td>Lab rig upgrade, Fixture library<\/td><\/tr>/)
   assert.equal(rita.match(/vendor late/g).length, 1)
-  assert.deepEqual(groupedThemes([{ id: 1, review: { learnings: 'Book early.', struggles: '', from: 'Form' } }, { id: 2, review: { learnings: '  book   EARLY ', struggles: 'None', from: 'Form' } }].map((feature) => ({ ...feature, status: 'reviewed' })), 'learnings').map((item) => `${item.text} ${item.ids.join(',')}`), ['Book early. 1,2'])
+  assert.match(rita, /<tr class="tone-learnings"><td>book the rig early<\/td><td>Lab rig upgrade<\/td><\/tr>/)
+  assert.match(rita, /Next time we book early\. <small class="muted">\(suggested\)<\/small>/)
+  assert.deepEqual(groupedThemes([{ id: 1, title: 'One', review: { learnings: 'Book early.', struggles: '', from: 'Form' } }, { id: 2, title: 'Two', review: { learnings: '  book   EARLY ', struggles: 'None', from: 'Form' } }].map((feature) => ({ ...feature, status: 'reviewed' })), 'learnings').map((item) => `${item.text} ${item.ids.join(',')} ${item.titles.join(', ')}`), ['Book early. 1,2 One, Two'])
   assert.equal(themeKey('Book  Early!'), themeKey('book early'))
-  // A person with many points: at most two slides, the rest named in a last point.
+  // A person with many points: at most two slides, the rest named in a last row.
   const many = Array.from({ length: 40 }, (_, index) => ({ item: feature(400 + index, `Feature ${index}`, 100), epic: tools }))
   const discussed = Object.fromEntries(many.map(({ item }) => [item.key, done([comment(item.id, '2026-10-02T09:00:00Z', review({ learnings: `- learning number ${item.id} that is written out at some length to take room`, struggles: `- struggle ${item.id}` }))])]))
   const long = slidesOf(meetingOf({ features: meetingFeatures(many, (key) => discussed[key], setup, start, 'PI 26.4') })).filter((slide) => slide.kind === 'person-themes')

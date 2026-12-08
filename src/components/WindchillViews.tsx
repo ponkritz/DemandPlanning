@@ -2,7 +2,7 @@ import { useRef, useState, useSyncExternalStore } from 'react'
 import { useExportActions, type OtherViewEnv } from './OtherViewActions'
 import { isRunning, recordJob, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { projectLevels, windchillCell, type WindchillLogic, type WindchillView } from '../windchillViews'
-import { streamNamed, windchillOptionsForView } from '../streams'
+import { labelOf, modelStream, streamNamed, windchillOptionsForView } from '../streams'
 import { ResultTabs } from './ResultTabs'
 import { DataTable, type DataColumn } from './DataTable'
 import { releasesInMonth, windchillDateValue } from '../windchillReleases'
@@ -89,13 +89,15 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   // them; Supported counts the same releases, as Pulse Check's Supported line does for a Windchill stream. Completed is
   // left out: an export has no completion event (no signature, milestone or Release Notes rule), only document dates.
   const { result } = reading, project = Boolean(windchillOptionsForView(view).project), noun = project ? 'project' : 'release'
+  // CMR-11: S&S IT leaves out the documents counted for Content / Model Releases; ⓘ says how many.
+  const excludeModels = windchillOptionsForView(view).excludeModels
   const inMonth = month && source ? releasesInMonth(result.releases, month).length : 0
   const dated = Boolean(result.dateColumn)
   const counted = (hint: string) => dated ? { value: inMonth, hint } : { value: '—', hint: 'No date column in the export' }
   const counts = source && month ? <ReleaseCounts month={month}
     releases={counted(`The ${noun}s the Releases table lists for the month`)}
     supported={counted(`Each ${noun} with a document dated in the month, as Pulse Check counts it`)}
-    counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the {noun}s the Releases table lists for the month — each {noun} with at least one document whose {result.dateColumn ? `“${result.dateColumn}”` : 'date'} is in the month (UTC), read from the {result.source === 'location' ? 'Location' : 'document names'} as chosen under Read from.</li><li><strong>Supported</strong>: the same {noun}s — Pulse Check and the Monthly pack count every {noun} of a Windchill stream with a document dated in the month as supported (with Read from on Automatic).</li><li><strong>Completed</strong> is not counted: the export has no completion event (no signature, milestone or Release Notes rule), only the documents' dates.</li>{!dated && <li>The export has no date column (a column named like Last Modified, Modified, Released or Date), so nothing can be counted for a month.</li>}</ul>} /> : null
+    counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the {noun}s the Releases table lists for the month — each {noun} with at least one document whose {result.dateColumn ? `“${result.dateColumn}”` : 'date'} is in the month (UTC), read from the {result.source === 'location' ? 'Location' : 'document names'} as chosen under Read from.</li><li><strong>Supported</strong>: the same {noun}s — Pulse Check and the Monthly pack count every {noun} of a Windchill stream with a document dated in the month as supported (with Read from on Automatic).</li><li><strong>Completed</strong> is not counted: the export has no completion event (no signature, milestone or Release Notes rule), only the documents' dates.</li>{!dated && <li>The export has no date column (a column named like Last Modified, Modified, Released or Date), so nothing can be counted for a month.</li>}{excludeModels && <li>{result.excluded} document{result.excluded === 1 ? '' : 's'} in the folder {excludeModels.folders.join(', ')} at level {excludeModels.level} count for {labelOf(modelStream())}, not here (CMR-11): each document is counted in one stream.</li>}</ul>} /> : null
   // ⋯ → About this source… (QV-70): the Git copy of the results (saved, unchanged); a failed save to Git stays on the page as a warning.
   const about = gitNote && gitNote.tone !== 'error' ? <p>{gitNote.text}</p> : undefined
   // QV-73: the source bar on the row of the page actions (⚙ last); the import form and the warnings under that row.

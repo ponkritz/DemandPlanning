@@ -9,6 +9,9 @@ import { featureTeams, maxStoryDiscussions, storiesToRead, storyReadNote, storyR
 import { isStoryReviewFor, storyReviewHeadingIn } from '../src/piReview.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { assigneeOf, comparePeople } from '../src/piMeetingText.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-96…PIR-103 (product owner, 29 Nov 2026; TC-PIR-99…TC-PIR-107): the groups of the PI Review Meeting with General /
 // Misc, the Features per group slide, the slides by Assigned To, the discussion colours, the Team and the Story reviews.
@@ -44,7 +47,7 @@ const node = (path, from, to) => ({ name: path.split('\\').at(-1), path: `\\p\\I
 const iterations = [node('PI 26.3', '2026-06-08', '2026-09-06'), node('PI 26.4', '2026-09-07', '2026-11-29')]
 const exec = meetingExec({ pi: 'PI 26.4', features, iterations, items: Object.values(epics), today: '2026-11-27', start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], previousFeatures: [], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '' })
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
-const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130] }, ...extra })
+const grouped = (extra = {}) => ({ ...shownSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130] }, ...extra })
 const meetingOf = (settings = grouped(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings, exec, ...extra })
 const slideOf = (slides, title) => slides.find((slide) => slide.title === title)
 
@@ -66,8 +69,8 @@ test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Featu
   assert.equal(slideOf(slides, 'General / Misc'), undefined, 'no group divider')
   assert.equal(slideOf(slides, '#206 Feature 206').eyebrow, 'GENERAL / MISC · REVIEWED · BUSINESS MANAGEMENT · 1 OF 1')
   // The setting: written only when it differs, read back; an Epic of a group or a name of a group refused; tolerant read.
-  assert.equal(serializeMeetingSettings(defaultMeetingSettings()), undefined)
-  assert.deepEqual(serializeMeetingSettings(grouped()).general, { epics: [130] })
+  assert.deepEqual(serializeMeetingSettings(defaultMeetingSettings()).general, { name: defaultGeneralName })
+  assert.deepEqual(serializeMeetingSettings(grouped()).general, { name: defaultGeneralName, epics: [130] })
   assert.deepEqual(serializeMeetingSettings(grouped({ general: { name: 'Other work', epics: [] } })).general, { name: 'Other work' })
   const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped() })
   assert.deepEqual(parsePiFormSetup(saved).meeting.general, { name: 'General / Misc', epics: [130] })
@@ -89,7 +92,7 @@ test('SET-39: the Agenda sentence is a change of its own, apart from the groups;
   assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl, pls] })), ['groups'], 'the order of the groups')
   assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl], agenda: '' })), ['groups', 'Agenda sentence'])
   const saved = JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped({ agenda: 'The groups of PI {PI}' }) })).meeting
-  assert.deepEqual([saved.teams.length, saved.general, saved.agenda], [2, { epics: [130] }, 'The groups of PI {PI}'], 'no migration: the same keys of pi-review-form.json')
+  assert.deepEqual([saved.teams.length, saved.general, saved.agenda], [2, { name: defaultGeneralName, epics: [130] }, 'The groups of PI {PI}'], 'no migration: the same keys of pi-review-form.json')
 })
 
 test('PIR-98: the four counts per group — In the PI (moved too), Created during the PI (both ends), Closed (Closed / Done in the PI), Carried forward once; the slide with the chart beside the table and the divider’s KPI cards (TC-PIR-100)', async () => {
@@ -166,7 +169,7 @@ test('PIR-158, PIR-99: with groups the Feature slides are grouped per Assigned T
 })
 
 test('PIR-166: without groups the Feature slides are grouped per Assigned To too — the same people and order as with groups, no group names, each Feature slide once; the Slides order works the same (TC-PIR-168)', async () => {
-  const flat = meetingOf(defaultMeetingSettings())
+  const flat = meetingOf(shownSettings())
   // The same sections as with groups: people by name, Unassigned last, every Feature of the PI in its person's section.
   assert.deepEqual(personSections(flat), personSections(meetingOf()))
   const slides = meetingSlides(flat)
@@ -185,7 +188,7 @@ test('PIR-166: without groups the Feature slides are grouped per Assigned To too
   assert.deepEqual(titles(slides).sort(), titles(meetingSlides(meetingOf())).sort())
   const kinds = slides.map((slide) => slide.kind), first = kinds.indexOf('team'), after = kinds.findIndex((kind, at) => at > first && !['team', 'discuss', 'reviewed'].includes(kind))
   assert.ok(kinds.lastIndexOf('long-running') < first, 'after the executive slides')
-  assert.equal(kinds[after], 'epic-releases')
+  assert.equal(kinds[after], 'person-themes', 'PIR-203: then Learnings and Struggles per person')
   assert.equal(kinds.slice(after).some((kind) => ['team', 'discuss', 'reviewed'].includes(kind)), false, 'one block')
   // The divider names the person's Epics instead of groups; the not-reviewed Features stay on their one list.
   const ana = plain(slideOf(slides, 'Ana Silva').body)
@@ -194,7 +197,7 @@ test('PIR-166: without groups the Feature slides are grouped per Assigned To too
   assert.ok(slides.some((slide) => slide.kind === 'not-reviewed' && /207/.test(slide.body)))
   assert.equal(slides.some((slide) => /class="person/.test(slide.body)), false, 'no person heading: the divider names the person')
   // PIR-106: the Slides order and Show work the same without groups — moved up as one block, hidden as one block.
-  const moved = meetingSlides(meetingOf({ ...defaultMeetingSettings(), slideOrder: ['title', 'team', ...slideOrder.filter((kind) => kind !== 'title' && kind !== 'team')] }))
+  const moved = meetingSlides(meetingOf({ ...shownSettings(), slideOrder: ['title', 'team', ...slideOrder.filter((kind) => kind !== 'title' && kind !== 'team')] }))
   assert.deepEqual(moved.slice(0, 2).map((slide) => `${slide.kind}: ${slide.title}`), ['title: PI Review Meeting — PI 26.4', 'team: Ana Silva'])
   assert.equal(meetingSlides(meetingOf({ ...defaultMeetingSettings(), hiddenSlides: ['team'] })).some((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind)), false)
   // A saved order or hidden list naming the retired kinds Discuss during Meeting / Reviewed Features is read without them.
@@ -235,7 +238,7 @@ test('PIR-100: the discussion colours — #rrggbb with 4.5:1 for the slide text,
   assert.match(discussionColourProblem('Learnings colour', 'green'), /is not a colour written #rrggbb/)
   assert.match(meetingSettingsProblems({ ...defaultMeetingSettings(), learningsColour: '#333333' }).join(' '), /Learnings colour #333333/)
   // Written only when not the default; read back lower case; a bad colour of the file left out with a note.
-  assert.deepEqual(serializeMeetingSettings({ ...defaultMeetingSettings(), strugglesColour: '#ffe0e0' }), { strugglesColour: '#ffe0e0' })
+  { const out = serializeMeetingSettings({ ...defaultMeetingSettings(), strugglesColour: '#ffe0e0' }); assert.deepEqual([out.strugglesColour, out.learningsColour], ['#ffe0e0', defaultLearningsColour]) }
   assert.equal(parseMeetingSettings({ learningsColour: '#D7F0DA' }).learningsColour, '#d7f0da')
   const hostile = parseMeetingSettings({ learningsColour: 'red;}body{display:none', strugglesColour: '#101010' })
   assert.equal(hostile.learningsColour, '#e8f5e9')
@@ -321,15 +324,15 @@ test('PIR-101, PIR-103: Story reviews — headed "Story Review for PI …" on th
 })
 
 test('PIR-96, PIR-98, PIR-166: a deck without groups is still valid — no Agenda, no Features per group; the sections per person (TC-PIR-107)', async () => {
-  const flat = meetingOf(defaultMeetingSettings())
+  const flat = meetingOf(shownSettings())
   const slides = meetingSlides(flat)
   assert.equal(slides.some((slide) => ['agenda', 'groups'].includes(slide.kind)), false)
   assert.ok(slides.some((slide) => slide.kind === 'team'))
   assert.ok(slides.some((slide) => slide.kind === 'discuss') && slides.some((slide) => slide.kind === 'reviewed'))
   // General / Misc set without any group: still the deck without groups.
-  assert.deepEqual(meetingSlides(meetingOf({ ...defaultMeetingSettings(), general: { name: 'Misc', epics: [130] } })).map((slide) => slide.title), slides.map((slide) => slide.title))
+  assert.deepEqual(meetingSlides(meetingOf({ ...shownSettings(), general: { name: 'Misc', epics: [130] } })).map((slide) => slide.title), slides.map((slide) => slide.title))
   // An older settings object without general / colours (an older caller) builds the same deck.
-  const older = { ...defaultMeetingSettings() }
+  const older = { ...shownSettings() }
   delete older.general; delete older.learningsColour; delete older.strugglesColour
   assert.deepEqual(meetingSlides(meetingOf(older)).map((slide) => slide.title), slides.map((slide) => slide.title))
   const html = await buildMeetingHtml(meetingOf(older))
@@ -340,7 +343,7 @@ test('PIR-96, PIR-98, PIR-166: a deck without groups is still valid — no Agend
 // independent review's "slide content correctness" findings. Synthetic data only.
 const reviewOf = (mode = '') => ({ author: 'Rita Gomez', date: '20 Nov 2026, 10:00 CET', from: 'Headings', learnings: 'Calibrate first', struggles: 'Vendor late', move: 'No', moveValue: 'No', movePi: '', mode, reviewMode: mode, remarks: '', fields: [], text: '' })
 const plainFeature = (id, assignedTo, extra = {}) => ({ id, title: `Feature ${id}`, epic: 'Tools', epicId: 100, assignedTo, state: 'Active', status: 'reviewed', review: reviewOf(), ...extra })
-const plainMeeting = (list, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: list, settings: defaultMeetingSettings(), ...extra })
+const plainMeeting = (list, extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: list, settings: shownSettings(), ...extra })
 
 test('PM-14: with a Product Owner the four facts of a Feature slide sit on four columns, as measured (TC-PIR-220)', async () => {
   const meeting = plainMeeting([plainFeature(201, 'Rita Gomez')], { owners: { 100: 'Lee Park' } })

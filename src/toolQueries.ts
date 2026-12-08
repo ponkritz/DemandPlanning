@@ -239,12 +239,4 @@ export function toolMonthStatus(entries: readonly MasterTool[] | undefined, evid
 
 // The master list of this app, for the plain functions of Pulse Check, the Monthly pack and the cumulative chart (set by
 // App whenever the list shown changes; toolMasterVersion() changes with it, for their caches). Undefined: none read.
-let masterTools: readonly MasterTool[] | undefined
-let masterVersion = 0
-export const toolMasterList = () => masterTools
-export const toolMasterVersion = () => masterVersion
-export function setToolMasterList(tools: readonly MasterTool[] | undefined) {
-  if (tools === masterTools) return
-  masterTools = tools
-  masterVersion += 1
-}
+export { setToolMasterList, toolMasterList, toolMasterVersion } from './toolValidationsBasics.ts'

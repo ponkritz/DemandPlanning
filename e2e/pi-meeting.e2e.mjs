@@ -9,6 +9,7 @@ import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
 // Conduct PI Meeting (PIR-40…PIR-47; TC-PIR-46 UAT, TC-PIR-47) against a mocked GitHub (access.json, pi-review-form.json
 // with the start date, the meetings written) and a fake dev.azure.com dated around today (the Time Writing fetch, the
@@ -103,7 +104,12 @@ async function openFile(html, name) {
 const current = (file) => file.locator('.slide.current')
 
 test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downloaded and kept in Git, opens offline and steps through with the keyboard; the saved meeting is listed with Open and Download', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  // PIR-203: Sections per person (the dividers and the Feature slides this scenario reads) is hidden by default; the
+  // team's saved Meeting presentation shows it (a saved setup keeps its own hidden kinds, PIR-200), next to the
+  // Learnings and Struggles per person and the Risks.
+  // DSC-10: a check done just now, so the weekly check of the PI reviews in Git storage does not start during this scenario.
+  const checked = JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date().toISOString() }, features: {} })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }), 'pi-review/discussions/checked.json': checked } })
   const { page, context, errors, state } = await open(gh)
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -113,10 +119,14 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   assert.equal(await button.isDisabled(), false)
   await shot(page, 'pi-meeting-1-pi-review-button')
   // Build: the Discussions not read yet are read first (all three), then the file is downloaded and saved to Git.
+  // DSC-13: the meeting first checks its Features changed since their check (here: never checked, so all three, also
+  // those the page read already), then builds from the store — no Feature read twice by the build.
+  const readBefore = state.reads.length
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   const name = download.suggestedFilename()
   assert.match(name, /^PI-Review-Meeting-PI-2026\.4-\d{4}-\d{2}-\d{2}-\d{4}\.html$/)
-  assert.deepEqual([...state.reads].sort(), [201, 202, 203])
+  assert.deepEqual([...new Set(state.reads)].sort(), [201, 202, 203])
+  assert.deepEqual(state.reads.slice(readBefore).sort(), [201, 202, 203])
   const html = readFileSync(await download.path(), 'utf8')
   const path = `pi-review/meetings/PI-2026.4/${name}`
   await until(() => gh.read(path) != null, 'the copy in Git')
@@ -144,8 +154,9 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // PIR-51…PIR-57: the executive slides after the Summary (their content: pi-meeting-executive.e2e.mjs, TC-PIR-61).
   const executive = ['Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features']
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
-  // their reviewed Features; each Feature slide once, no Agenda.
-  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Ken Ito', 'Rita Gomez'])
+  // their reviewed Features; each Feature slide once, no Agenda. PIR-203, PIR-204: each person's Learnings and Struggles
+  // table right after the sections, the Risks last.
+  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
   const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')
@@ -197,14 +208,33 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   for (let step = kenAt + 1; step < rigAt; step += 1) await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()
   assert.equal(await file.evaluate(() => window.__ran), undefined)
-  // PIR-163: Releases per Epic after the Feature slides (no stream ticked: the reason). Then 203, whose only review is
-  // before the start date: listed as not reviewed.
+  // PIR-201: the Learnings and Struggles tables per person after the sections — Ken Ito's holds the hostile comment as
+  // a point, as written and never run, beside its Feature's title; Rita Gomez's her Learning and her Struggle.
+  const cells = () => current(file).locator('table.person-themes tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | ')))
   await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `${rigAt + 1} / ${total}` }).waitFor()
-  assert.match(await text(current(file)), /Releases per Epic No release-based streams chosen\./)
+  assert.equal(await text(current(file).locator('.eyebrow')), 'LEARNINGS AND STRUGGLES · 1 OF 2')
+  assert.equal(await text(current(file).locator('h2')), 'Ken Ito')
+  assert.deepEqual(await cells(), ['Learnings', `${hostile.replace(/\s+/g, ' ')} | Supplier audit pack`])
+  assert.equal(await current(file).locator('script, img').count(), 0, 'the comment made no element')
+  assert.equal(await file.evaluate(() => window.__ran), undefined)
   await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `${rigAt + 2} / ${total}` }).waitFor()
+  assert.equal(await text(current(file).locator('.eyebrow')), 'LEARNINGS AND STRUGGLES · 2 OF 2')
+  assert.deepEqual(await cells(), ['Learnings', 'Calibrate first | Lab rig upgrade', 'Struggles', 'Vendor was late | Lab rig upgrade'])
+  // PIR-163: Releases per Epic after them (no stream ticked: the reason). Then 203, whose only review is before the
+  // start date: listed as not reviewed.
+  await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${rigAt + 3} / ${total}` }).waitFor()
+  assert.match(await text(current(file)), /Releases per Epic No release-based streams chosen\./)
+  await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${rigAt + 4} / ${total}` }).waitFor()
   assert.match(await text(current(file)), /203 Fixture library refresh DP releases Rita Gomez No review headed for this PI since/)
+  // PIR-204: the Risks slide is the last one — no risk recorded in the data repository.
+  await file.keyboard.press('End')
+  await file.locator('#counter', { hasText: `${total} / ${total}` }).waitFor()
+  assert.equal(await text(current(file).locator('h2')), 'Risks')
+  assert.match(await text(current(file)), /No open risks were recorded for the Features of this PI\./)
   // Print: every slide, one a page.
   await file.emulateMedia({ media: 'print' })
   assert.equal(await file.locator('.slide:visible').count(), total)

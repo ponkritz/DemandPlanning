@@ -232,6 +232,7 @@ export function mapAzureWorkItem(item: RawItem, config: AzureConfig): AzureWorkI
     // else Resolved Date); when neither is there, fillClosedDates reads its history.
     ...(closedOf(text('System.State'), date('Microsoft.VSTS.Common.ClosedDate'), date('Microsoft.VSTS.Common.StateChangeDate'), date('Microsoft.VSTS.Common.ResolvedDate'))),
     changedDate: date('System.ChangedDate'), tags: text('System.Tags'),
+    ...(number('System.CommentCount') !== undefined ? { commentCount: number('System.CommentCount') } : {}),
     url: `${projectApiBase(config)}/_workitems/edit/${item.id}`,
     syncedAt: new Date().toISOString(),
   }
@@ -273,4 +274,11 @@ export async function readTeamIdentities(config: AzureConfig, pat: string, trans
   if (!pat.trim()) throw new Error('Enter the PAT of the Time Writing connection first.')
   const response = await transport({ ...config, pat: pat.trim(), operation: 'team-members' }) as { value?: { identity?: { id?: unknown; displayName?: unknown; uniqueName?: unknown; isContainer?: unknown } }[] }
   return (response.value ?? []).flatMap(({ identity }) => identity && identity.isContainer !== true && typeof identity.displayName === 'string' && identity.displayName.trim() ? [{ name: identity.displayName.trim().slice(0, 120), ...(typeof identity.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity.id.trim()) ? { id: identity.id.trim().toLowerCase() } : {}), ...(typeof identity.uniqueName === 'string' && /^[^\s@]+@[^\s@]+$/.test(identity.uniqueName) ? { email: identity.uniqueName.trim().toLowerCase().slice(0, 200) } : {}) }] : [])
+}
+
+// The cache with the fetched items put in (by key; a fetched item replaces the kept one).
+export function mergeAzureWorkItems(current: AzureWorkItem[], incoming: AzureWorkItem[]) {
+  const merged = new Map(current.map((item) => [item.key, item]))
+  for (const item of incoming) merged.set(item.key, item)
+  return [...merged.values()]
 }

@@ -7,12 +7,16 @@ import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
 // The PI Review Meeting on screen with the team template in Storage (PIR-172, PIR-189; KB-173…KB-175): every slide shows its text —
 // the template's fixed text and the filled placeholders on navy fills and in a table, and the deck's own slides — in light
 // and in dark mode, and on My PI Review the mode bar offers Review only. Against a mocked GitHub (access.json, the form
 // setup, the template kept as bytes) and a fake dev.azure.com dated around today. Synthetic data only; every step waits for
 // what it needs (the dialog, the slide counter), never for a time.
+// PIR-203: Sections per person (each person's divider and Feature slides) is hidden by default; the template's Feature slide (slide 3) is what this scenario reads, so the
+// team's saved Meeting presentation shows it (a saved setup keeps its own hidden kinds, PIR-200).
+const withFeatureSlides = { ...defaultMeetingSettings(), hiddenSlides: [] }
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -59,7 +63,7 @@ const templateRoute = (bytes) => (route) => {
   return route.fallback()
 }
 async function open(colorScheme) {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: withFeatureSlides }) } })
   const profile = { id: 'tw-pid', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, init: ({ connection }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -138,6 +142,9 @@ for (const scheme of ['light', 'dark']) {
     for (const fixed of ['#201 Lab rig upgrade', 'Calibrate first', 'Vendor late', 'Learnings', 'Status board', 'Next steps', 'Owner', 'Due']) assert.ok(feature.text.includes(fixed), `${fixed} on the Feature slide: ${feature.text}`)
     assert.ok(slides[0].template && slides[0].text.includes('Fixed subtitle'), `the Title slide: ${slides[0].text}`)
     assert.ok(slides.some((slide) => !slide.template && slide.text.includes('Summary')), 'a slide of the deck itself shows its text')
+    // PIR-201: the Learnings and Struggles table of the person (the deck's own slide, on the discussion colours) is among them.
+    const themes = slides.find((slide) => !slide.template && /: Rita Gomez$/.test(slide.label) && /learnings and struggles · 1 of 1/i.test(slide.text))
+    assert.ok(themes && themes.text.includes('Calibrate first') && themes.text.includes('Vendor late') && themes.text.includes('Lab rig upgrade'), slides.map((slide) => `${slide.label}: ${slide.text}`).join(' | '))
     // The HTML file itself (Download HTML in Conduct) holds the same text.
     await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download HTML', exact: true }).click()])

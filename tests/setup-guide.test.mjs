@@ -74,7 +74,7 @@ test('NAV-40: the token links are https only, shared in the planning data and ke
   assert.equal('setupLinks' in planningData({ baselineRules: [], releaseScopes: [], resourceProfiles: {} }), false, 'no links: nothing written')
   const steps = setupSteps(base)
   assert.deepEqual(steps.map((step) => step.link ?? ''), ['github', 'azure', '', '', '', 'tfs'])
-  assert.equal(steps.at(-1).title, 'TFS APAC settings [DP/CP/IOCC/Content]')
+  assert.equal(steps.at(-1).title, 'TFS APAC settings [DP/CP/IOCC/Content / Model Releases]')
 })
 
 import { fetchProblemKind } from '../src/setupGuide.ts'

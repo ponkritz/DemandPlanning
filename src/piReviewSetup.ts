@@ -6,11 +6,11 @@
 // No, the PI it moves to ({PI} in its heading) and the reason; it can be relabelled but not removed.
 import { mergeKeyed, merge3, type Merge } from './gitSaveQueue.ts'
 import { builtInSectionOf, isReviewShow, modeShow, piPlaceholder, reviewedPiPlaceholder, reviewModes, showOfValue, type ReviewShow } from './piReview.ts'
-import { writeBlockedReason } from './access.ts'
 import { columnsError, typeLabel, type ColumnDraft, type OnDemandType } from './onDemand.ts'
 import { meetingSettingsProblems, mergeMeetingSettings, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, type MeetingSettings } from './piMeetingSettings.ts'
 
-export const piFormFile = 'pi-review-form.json'
+import { piFormFile } from './fileNames.ts'
+export { piFormFile }
 export const piFormKind = 'pi-review-form'
 // PIR-22: the types are those of the On-Demand columns (OND-05), so the fields share their editor: a paragraph is
 // Long text ('longtext'), a choice is Dropdown (one value) ('dropdown').
@@ -81,6 +81,8 @@ export function showProblems(field: Pick<PiFormField, 'options' | 'shows' | 'lab
 export const builtInFormSetup = (): PiFormSetup => ({ schema: 1, kind: piFormKind, fields: builtInFields() })
 // One shared instance of the built-in form, for the pages (a split is cached per comment and setup).
 export const builtInSetup: PiFormSetup = builtInFormSetup()
+// The form in use of a PI form store (usePiFormSetup): its setup, else the built-in form while it is still loading (NFR-08).
+export const setupOf = (store: { setup?: PiFormSetup }): PiFormSetup => store.setup ?? builtInSetup
 export const fieldOf = (setup: PiFormSetup, id: string) => setup.fields.find((field) => field.id === id)
 export const customFields = (setup: PiFormSetup) => setup.fields.filter((field) => !isBuiltInField(field.id))
 // A new field's id: "f-" and a short unique part.
@@ -222,19 +224,7 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
 // ---- who may change it (CON-114) ----
 // PIR-31: why the viewer cannot change the form setup ('' when they can): View as, the roles not loaded (CON-101), the
 // permission, the synthetic sample, Git storage (not connected, a read-only token), the file unreadable or still loading.
-export interface FormSetupViewer { viewingAs: string; readOnly: boolean; can: (action: 'pireview.setup') => boolean }
-export interface FormSetupGit { connected: boolean; readOnly: boolean; isSample: boolean }
-export function formSetupBlock(viewer: FormSetupViewer, git: FormSetupGit, state: { loaded: boolean; error: string }): string {
-  if (viewer.viewingAs) return `Read only while viewing as ${viewer.viewingAs}: nothing is saved to Git. Exit View as to change the PI Review form.`
-  if (viewer.readOnly) return writeBlockedReason(true, ['pireview.setup'], 'in the PI Review form')
-  if (!viewer.can('pireview.setup')) return `${writeBlockedReason(false, ['pireview.setup'])} Scrum Masters and Tool Owners set up the form.`
-  if (git.isSample) return 'Synthetic sample data is loaded: the PI Review form is not saved to Git. Fetch your data first.'
-  if (!git.connected) return 'Connect Git storage (My settings → Servers and PATs) to change the PI Review form; it is shared through Git.'
-  if (git.readOnly) return 'View only: your Git token can read but not save.'
-  if (state.error) return `${piFormFile} could not be read from Git, so the form cannot be changed here: ${state.error}`
-  if (!state.loaded) return 'The PI Review form is still being read from Git.'
-  return ''
-}
+export { formSetupBlock, type FormSetupGit, type FormSetupViewer } from './piFormBlock.ts'
 
 // PIR-30: the ⚙ PI Review Setup button in the headers of My PI Review and PI Review — shown exactly when Admin → PI Review setup → Review
 // form is among the viewer's sections (PIR-29, SET-27): to a holder of "PI Review: set up the review form" (decided by the

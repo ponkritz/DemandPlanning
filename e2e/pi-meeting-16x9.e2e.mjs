@@ -58,8 +58,12 @@ const exec = {
   releases: ['DP', 'IOCC', 'Platform', 'Lab systems', 'Supplier portal', 'Fixtures'].map((stream, at) => ({ stream, releases: at === 2 ? null : 3 + at, classes: [['Major', 1], ['Minor', 2 + at], ['MLD', at]], unclassified: at, why: at === 2 ? `No Release Details data: ${sentence(20, at)}` : '', classWhy: '' })), releasesWhy: '',
   long: { rows: Array.from({ length: 36 }, (_, at) => ({ id: 1000 + at, title: features[at].title, epic: features[at].epic, epicId: features[at].epicId, state: 'Active', created: '2025-01-10', streams: ['DP'], days: 680 - at, months: 22.3, years: 1.9, pis: 8.1, threshold: 6, move: at % 4 ? 'No' : 'Yes' })), byStream: [{ stream: 'DP', count: 36, why: '' }, { stream: 'IOCC', count: 0, why: sentence(14, 1) }], piDays: 84, why: '' },
 }
-const meeting = { pi: 'PI 26.4', builtAt: '26 Nov 2026, 14:30 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, exec, team: 'Quality',
-  settings: { ...defaultMeetingSettings(), subtitle: `${sentence(40, 2)} {team} · {date}`, footer: `Confidential · {team} · PI {PI} · ${sentence(30, 4)}` } }
+// PIR-204: 30 open risks with long titles and descriptions, each naming up to four Features (the table runs on).
+const risks = Array.from({ length: 30 }, (_, at) => ({ id: `risk-${String(at).padStart(2, '0')}`, title: sentence(14 + at % 5, at), description: sentence(50 + at % 9 * 6, at + 3), features: Array.from({ length: at % 5 }, (_unused, index) => ({ id: features[at + index].id, title: features[at + index].title })), by: at % 2 ? 'Rita Gomez' : 'Ken Ito', at: `2026-10-${String(1 + at % 28).padStart(2, '0')}T09:00:00Z` }))
+// PIR-203: every kind of slide is measured — Sections per person (the Feature slides; hidden by default) is shown by this
+// meeting's setup, next to the Learnings and Struggles per person and the Risks.
+const meeting = { pi: 'PI 26.4', builtAt: '26 Nov 2026, 14:30 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, exec, team: 'Quality', risks,
+  settings: { ...defaultMeetingSettings(), hiddenSlides: [], subtitle: `${sentence(40, 2)} {team} · {date}`, footer: `Confidential · {team} · PI {PI} · ${sentence(30, 4)}` } }
 
 async function openFile(html, viewport) {
   const dir = mkdtempSync(join(tmpdir(), 'dph-16x9-'))
@@ -96,7 +100,10 @@ const measure = (file) => file.locator('.slide.current').evaluate((slide) => {
 test('TC-PIR-64: every slide is a 16:9 page — at two window sizes nothing leaves the slide, long lists and reviews run on, the overview shows 16:9 thumbnails, and the PDF has one 16:9 page a slide', async () => {
   const slides = meetingSlides(meeting)
   // The dataset needs splitting: the long lists and the long review run on to "(n of N)" slides.
-  for (const title of ['Summary by Epic', 'Executive summary', 'Review completion per Epic', 'Repeat carry-overs', 'Topics for discussion', 'Hours per Epic', 'Long-running Features', 'Features not reviewed', 'Learnings', 'Struggles', `#1000 ${features[0].title}`]) assert.ok(slides.some((slide) => slide.title === `${title} (2 of ${slides.filter((entry) => entry.title.startsWith(`${title} (`)).length})`), `${title} runs on`)
+  for (const title of ['Summary by Epic', 'Executive summary', 'Review completion per Epic', 'Repeat carry-overs', 'Topics for discussion', 'Hours per Epic', 'Long-running Features', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks', 'Ken Ito', 'Rita Gomez', `#1000 ${features[0].title}`]) assert.ok(slides.some((slide) => slide.title === `${title} (2 of ${slides.filter((entry) => entry.title.startsWith(`${title} (`)).length})`), `${title} runs on`)
+  // PIR-201: a person's table runs on to a second slide and never to a third.
+  for (const name of ['Ken Ito', 'Rita Gomez']) assert.equal(slides.filter((slide) => slide.kind === 'person-themes' && slide.title.startsWith(`${name} (`)).length, 2, `${name}: at most 2 slides`)
+  assert.ok(slides.some((slide) => slide.kind === 'risks' && /^Risks \(\d+ of \d+\)$/.test(slide.title)))
   const html = await buildMeetingHtml(meeting)
   const layouts = []
   for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1200 }]) {

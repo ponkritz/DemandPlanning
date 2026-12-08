@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder } from '../src/piMeeting.ts'
-import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, meetingExec, piBuckets, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
-import { addMonths, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
+import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, longRunningInPi, meetingExec, repeatRows, piBuckets, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
+import { addMonths, defaultRepeatCarryPis, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup, mergePiFormText, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { executiveLines, topicItems } from '../src/piMeetingExec.ts'
 import { personMonths, totals } from '../src/dashboard.ts'
 import { adhocTag } from '../src/workItemEdit.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-64: the slide markup without its clamp wrappers ("c lN" boxes that hold each text to its counted lines), so the
 // content can be read as before.
@@ -60,7 +63,7 @@ const items = [tools, audits, ...pi,
   feature(300, tools, { createdDate: '2025-12-01T00:00:00Z', iterationPath: 'p' }), feature(301, audits, { createdDate: '2026-07-15T00:00:00Z', iterationPath: 'p' }),
   feature(302, tools, { createdDate: '2025-01-01T00:00:00Z', state: 'Closed', iterationPath: 'p' }), feature(303, tools, { createdDate: '2026-07-15T00:00:00Z', iterationPath: 'p' }),
 ]
-const settings = { ...defaultMeetingSettings(), streams: ['DP', 'IOCC'], longRunningMonths: { 110: 3 } }
+const settings = { ...shownSettings(), streams: ['DP', 'IOCC'], longRunningMonths: { 110: 3 } }
 const execOf = (extra = {}) => meetingExec({
   pi: 'PI 26.4', features, iterations, items, capacity, today, start, setup, settings, pis: ['p\\PI 26.4', 'p\\PI 26.3'],
   previousFeatures: [{ id: 150, title: 'Old', epic: 'Tools', epicId: 100, state: 'Closed', closedDate: '2026-07-01', status: 'reviewed', review: { moveValue: 'Yes', movePi: 'PI 26.4' } }, { id: 151, title: 'Older', epic: 'Tools', epicId: 100, state: 'Active', adhoc: true, status: 'unread' }],
@@ -213,7 +216,7 @@ test('PIR-57, PIR-85: long-running Features of the ticked streams — N months p
   const body = slidesOf(meetingOf()).find((slide) => slide.kind === 'long-running').body
   assert.match(body, /Not Closed \/ Done and created more than N months ago \(N per Epic, set in PI setup\)\. Age from the Created Date to the build, in months · years · PIs \(one PI = 84 days, the length of PI 26\.4\)\./)
   assert.match(body, /<th[^>]*>.*Limit/)
-  assert.match(body, /<td class="num" data-value="300">300<\/td><td>Feature 300<\/td><td>Tools<\/td><td>Active<\/td><td>2025-12-01<\/td><td class="num" data-value="360">11\.8 · 1 · 4\.3<\/td><td class="num" data-value="6">6 months<\/td><td>No<\/td>/)
+  assert.match(body, /<td class="num" data-value="300">300<\/td><td>Feature 300<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>Active<\/td><td>2025-12-01<\/td><td class="num" data-value="360">11\.8 · 1 · 4\.3<\/td><td class="num" data-value="6">6 months<\/td><td>No<\/td>/)
   assert.match(body, /<td class="num" data-value="3">3 months<\/td>/)
   const undatedBody = slidesOf(meetingOf({ exec: { ...execOf(), long: undated } })).find((slide) => slide.kind === 'long-running').body
   assert.match(undatedBody, /11\.8 · 1 · —/)
@@ -243,7 +246,7 @@ test('PIR-85: settings — default 6 months, months written under their own keys
   // Written under the new keys only; the file stays schema 2.
   const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...defaults, longRunningMonthsDefault: 9, longRunningMonths: { 110: 12 } } })
   assert.match(saved, /"schema": 2/)
-  assert.deepEqual(JSON.parse(saved).meeting, { longRunningMonthsDefault: 9, longRunningMonths: { 110: 12 } })
+  assert.deepEqual([JSON.parse(saved).meeting.longRunningMonthsDefault, JSON.parse(saved).meeting.longRunningMonths], [9, { 110: 12 }])
   assert.doesNotMatch(saved, /"longRunning"|"longRunningDefault"/)
   assert.deepEqual(parsePiFormSetup(saved).meeting, { ...defaults, longRunningMonthsDefault: 9, longRunningMonths: { 110: 12 } })
   // PM-59: an Epic's months that cannot be used are left out with a note (the default applies), the file is read.
@@ -253,13 +256,14 @@ test('PIR-85: settings — default 6 months, months written under their own keys
   // An older file (PIR-57: PIs) loads: the PI values are not converted — the defaults apply and the note is set.
   const older = JSON.stringify({ schema: 2, kind: builtInFormSetup().kind, fields: builtInFormSetup().fields, meeting: { streams: ['DP'], longRunningDefault: 3, longRunning: { 110: 1 }, accent: '#1b5e20' } })
   const loaded = parsePiFormSetup(older).meeting
-  assert.deepEqual(loaded, { ...defaults, streams: ['DP'], accent: '#1b5e20', oldPiLimits: true })
+  // PIR-203: a saved file that names no hidden kinds hides none (not the new default).
+  assert.deepEqual(loaded, { ...defaults, hiddenSlides: [], streams: ['DP'], accent: '#1b5e20', oldPiLimits: true })
   assert.match(oldPiLimitsNote, /now in months \(default 6\).*set them again/)
   // Even an old value the new rules would refuse still loads (it is not read).
   assert.equal(parseMeetingSettings({ longRunningDefault: 400 }).oldPiLimits, true)
   // Saving drops the old keys and writes the new ones only; the note is gone after the save.
   const resaved = serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...loaded, oldPiLimits: undefined, longRunningMonths: { 110: 4 } } })
-  assert.deepEqual(JSON.parse(resaved).meeting, { streams: ['DP'], longRunningMonths: { 110: 4 }, accent: '#1b5e20' })
+  { const meeting = JSON.parse(resaved).meeting; assert.deepEqual([meeting.streams, meeting.longRunningMonths, meeting.accent, meeting.oldPiLimits], [['DP'], { 110: 4 }, '#1b5e20', undefined]) }
   assert.equal(parsePiFormSetup(resaved).meeting.oldPiLimits, undefined)
   // Clearing the old values is a change on its own (Save to Git is offered), and two files differ by it.
   assert.deepEqual(meetingSettingsChanges(loaded, { ...loaded, oldPiLimits: undefined }), ['long-running after (months)'])
@@ -276,7 +280,13 @@ test('PIR-58, PIR-59: the settings — defaults, tolerant reading (PM-59), old f
   assert.equal(defaults.longRunningMonthsDefault, 6)
   assert.deepEqual(defaults.streams, [])
   assert.equal(defaults.epicOrder, 'id')
-  assert.equal(serializeMeetingSettings(defaults), undefined, 'the defaults are not written')
+  // PIR-200 (D7): every value with a default is written, so a default changed later does not change a saved deck.
+  const written = serializeMeetingSettings(defaults)
+  for (const key of ['longRunningMonthsDefault', 'epicOrder', 'title', 'subtitle', 'footer', 'team', 'accent', 'titleTheme', 'orgName', 'piTitle', 'qms', 'author', 'dept', 'titleDate', 'agenda', 'learningsColour', 'strugglesColour', 'slideOrder', 'hiddenSlides']) assert.deepEqual(written[key], defaults[key], `${key} is written`)
+  assert.deepEqual(written.general, { name: defaults.general.name })
+  for (const key of ['streams', 'longRunningMonths', 'teams']) assert.equal(written[key], undefined, `${key} is written only when it holds something`)
+  assert.deepEqual(parseMeetingSettings(written), defaults, 'what is written reads back as the same settings')
+  assert.deepEqual(parseMeetingSettings({ ...written, footer: 'Kept footer' }).footer, 'Kept footer')
   // An older file (schema 1, no meeting settings) still loads, with the defaults; it is written back as schema 1.
   const old = serializePiFormSetup(builtInFormSetup())
   assert.match(old, /"schema": 1/)
@@ -328,7 +338,7 @@ test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the te
   assert.doesNotMatch(html, /#0b5394/, 'the accent colour replaces the built-in blue')
   // The executive slides come after the Summary and before Discuss during Meeting.
   const kinds = [...new Set(slides.map((slide) => slide.kind))]
-  assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'person-themes'])
+  assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks'])
   // Sortable headers: buttons with aria-sort on the header; the script sorts by data-value, else the text.
   assert.match(plain(html), /<th scope="col" aria-sort="none"><button type="button" class="sort" data-col="0">Epic<span class="arrow" aria-hidden="true"><\/span><\/button><\/th>/)
   const script = /<script>([\s\S]*)<\/script>/.exec(html)[1]
@@ -466,4 +476,112 @@ test('PIR-85 (changed 30 Nov 2026, PM-18): ticking a release-based stream keeps 
   assert.deepEqual(tickStream(saved, 'DP', true), ['Retired stream', 'dp'], 'already ticked (letter case ignored): not added twice')
   assert.deepEqual(tickStream(saved, 'DP', false), ['Retired stream'])
   assert.deepEqual(tickStream([], 'IOCC', true), ['IOCC'])
+})
+
+test('PIR-200: saved Meeting presentation settings are written in full, so a default changed later does not change the deck; two saves meanwhile still merge key by key (TC-PIR-275)', () => {
+  const defaults = defaultMeetingSettings()
+  // A team that changed only the accent: every other value is in the file too.
+  const file = JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...defaults, accent: '#1b5e20' } }))
+  assert.equal(file.schema, 2)
+  assert.deepEqual([file.meeting.accent, file.meeting.footer, file.meeting.title, file.meeting.titleTheme, file.meeting.epicOrder, file.meeting.longRunningMonthsDefault], ['#1b5e20', defaults.footer, defaults.title, defaults.titleTheme, defaults.epicOrder, defaults.longRunningMonthsDefault])
+  // A later version with another default footer reads the stored one, not its own default.
+  assert.equal(parseMeetingSettings({ ...file.meeting }).footer, defaults.footer)
+  assert.equal(parseMeetingSettings({ ...file.meeting, footer: 'Stored footer' }).footer, 'Stored footer')
+  // A file of an older version (only what differed) still loads, and is written in full at its next save.
+  const older = parseMeetingSettings({ accent: '#1b5e20' })
+  // PIR-203: such a file names no hidden kinds, so it hides none — not the new default (Sections per person).
+  assert.deepEqual(serializeMeetingSettings(older), { ...file.meeting, hiddenSlides: [] })
+  assert.deepEqual(file.meeting.hiddenSlides, ['team'])
+  // A setup whose Meeting presentation was never saved has no meeting settings and stays schema 1.
+  assert.equal(JSON.parse(serializePiFormSetup(builtInFormSetup())).meeting, undefined)
+  // Merge: the base has no meeting settings; one side changes the footer, the other the accent — both survive.
+  const setup = (meeting) => serializePiFormSetup({ ...builtInFormSetup(), ...(meeting ? { meeting: { ...defaults, ...meeting } } : {}) })
+  for (const mineLater of [true, false]) {
+    const merged = parsePiFormSetup(mergePiFormText(setup(), setup({ footer: 'Team footer' }), setup({ accent: '#1b5e20' }), mineLater)).meeting
+    assert.deepEqual([merged.footer, merged.accent], ['Team footer', '#1b5e20'], `mine later: ${mineLater}`)
+  }
+})
+
+// PIR-206 (TC-PIR-283): Repeat carry-overs lists a Feature of the PI carried forward in at least N PIs in a row (N: the
+// Meeting presentation setting, 2…8, default 2) OR long-running by PIR-85's rule (every Feature of the PI), each once.
+test('PIR-206: Repeat carry-overs — at least N PIs in a row OR long-running, each Feature once; N 2…8, default 2 (TC-PIR-283)', () => {
+  // The setting: default 2, bounds 2 and 8, read tolerantly, written (PIR-200), a change named.
+  assert.deepEqual([defaultRepeatCarryPis, minRepeatCarryPis, maxRepeatCarryPis], [2, 2, 8])
+  assert.equal(defaultMeetingSettings().repeatCarryPis, 2)
+  assert.equal(parseMeetingSettings({}).repeatCarryPis, 2, 'a file without it: the default')
+  assert.equal(parseMeetingSettings({ repeatCarryPis: 8 }).repeatCarryPis, 8)
+  for (const bad of [1, 9, 2.5, '3']) {
+    const read = parseMeetingSettings({ repeatCarryPis: bad })
+    assert.equal(read.repeatCarryPis, 2, String(bad))
+    assert.match(read.fieldNotes.join(' '), /Repeat carry-overs, at least \(PIs in a row\): a whole number from 2 to 8/)
+  }
+  assert.equal(serializeMeetingSettings(defaultMeetingSettings()).repeatCarryPis, 2)
+  assert.deepEqual(meetingSettingsChanges(defaultMeetingSettings(), { ...defaultMeetingSettings(), repeatCarryPis: 3 }), ['repeat carry-overs'])
+  assert.equal(repeatCarryPisOf(undefined), 2, 'a meeting built before PIR-206')
+  assert.equal(repeatCarryPisOf({}), 2)
+  // The long-running rule of PIR-85 on the PI's Features: today 2026-11-26, Tools default 6 months, Audits its own 3.
+  const f = (id, epicId, createdDate, extra = {}) => ({ id, title: `Feature ${id}`, epic: epicId === 100 ? 'Tools' : 'Audits', epicId, state: 'Active', createdDate, status: 'none', ...extra })
+  const inPi = [f(501, 100, '2026-05-26T08:00:00Z'), f(502, 100, '2026-05-25T08:00:00Z'), f(503, 110, '2026-08-25T08:00:00Z'), f(504, 110, '2026-08-26T08:00:00Z'),
+    f(505, 100, '2025-01-01', { state: 'Closed' }), f(506, 100, '2025-01-01', { state: 'Removed' }), f(507, 100, '2025-01-01', { state: 'done' }), f(508, 100, undefined), f(509, undefined, '2026-05-01', { epic: '' })]
+  const long = longRunningInPi(inPi, settings, today)
+  assert.deepEqual(long.map((row) => [row.id, row.threshold]), [[509, 6], [502, 6], [503, 3]], 'exactly N months is not long-running, one day more is; Closed / Done / Removed and no Created Date are not; no Epic: the default')
+  assert.equal(long[0].epic, 'No Epic')
+  // The selection: N = 2 (default) and N = 3, listed once, why listed.
+  const exec = { streaks: [{ id: 601, title: 'Two', epic: 'Tools', pis: ['PI 26.4', 'PI 26.3'] }, { id: 602, title: 'Three', epic: 'Tools', pis: ['PI 26.4', 'PI 26.3', 'PI 26.2'] }, { id: 503, title: 'Both', epic: 'Audits', epicId: 110, pis: ['PI 26.4', 'PI 26.3'] }], longInPi: long }
+  const ids = (n) => repeatRows(exec, { repeatCarryPis: n }).map((row) => [row.id, row.carried, Boolean(row.long)])
+  assert.deepEqual(ids(2), [[602, true, false], [503, true, true], [601, true, false], [509, false, true], [502, false, true]], 'most PIs in a row first, then the oldest; 503 once')
+  assert.deepEqual(ids(3), [[602, true, false], [509, false, true], [502, false, true], [503, false, true]], 'N = 3: two PIs in a row is not enough; 503 stays for long-running')
+  assert.deepEqual(ids(undefined), ids(2))
+  // A meeting built before PIR-206 (no longInPi): only the carry-overs, as before.
+  assert.deepEqual(repeatRows({ streaks: exec.streaks }, undefined).map((row) => row.id), [602, 503, 601])
+  // The slide: the warning and the None sentences follow N; why listed in its columns; sortable.
+  const built = execOf()
+  const at3 = slidesOf(meetingOf({ settings: { ...settings, repeatCarryPis: 3 }, exec: built })).find((slide) => slide.kind === 'repeat').body
+  assert.match(at3, /Risk: these Features were carried forward \(Move to next PI = Yes, or moved to a later PI in Azure DevOps\) in 3 or more PIs in a row, or long-running \(not Closed \/ Done and created more than N months ago, N per Epic, set in PI setup\)\./)
+  assert.doesNotMatch(at3, /data-value="204">204</, '204: two PIs in a row, below 3')
+  assert.match(at3, /<td class="num" data-value="208">208<\/td><td>Feature 208<\/td><td>Audits<\/td><td>Rita Gomez<\/td><td>Long-running<\/td><td class="num" data-value="0">—<\/td><td>—<\/td><td>2026-08-01<\/td><td class="num" data-value="117">3\.8 · 3 months<\/td>/)
+  assert.match(at3, /<table class="t sortable" aria-label="Repeat carry-overs">/)
+  const at2 = slidesOf(meetingOf({ exec: built })).find((slide) => slide.kind === 'repeat').body
+  assert.match(at2, /<td class="num" data-value="204">204<\/td><td>Feature 204<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>Carry-overs<\/td><td class="num" data-value="2">2<\/td><td>PI 26\.3 → PI 26\.4<\/td><td>—<\/td><td class="num" data-value="-1">—<\/td>/)
+  assert.match(at2, /in 2 or more PIs in a row, or long-running/)
+  const none = slidesOf(meetingOf({ exec: { ...built, streaks: [], longInPi: [] } })).find((slide) => slide.kind === 'repeat').body
+  assert.match(none, /None: no Feature of the PI was carried forward in 2 or more PIs in a row, and none is long-running\./)
+  const first = slidesOf(meetingOf({ exec: { ...built, streaks: [], longInPi: [], streakWhy: 'No earlier PI is known, so a carry-over cannot repeat yet.' } })).find((slide) => slide.kind === 'repeat').body
+  assert.match(first, /None: no Feature of the PI was carried forward in 2 or more PIs in a row, and none is long-running\. No earlier PI is known/)
+  // A meeting built before PIR-206 with no earlier PI: "—" with the reason, as before.
+  const older = slidesOf(meetingOf({ exec: { ...built, streaks: [], longInPi: undefined, streakWhy: 'No earlier PI is known, so a carry-over cannot repeat yet.' } })).find((slide) => slide.kind === 'repeat').body
+  assert.match(older, /No earlier PI is known, so a carry-over cannot repeat yet\./)
+  assert.doesNotMatch(older, /None:/)
+})
+
+// PIR-207 (TC-PIR-284): Repeat carry-overs and Long-running Features show the Feature's Assigned To (display name only,
+// never the e-mail) instead of the Product Owner — always; the other per-Epic slides keep the Product Owner column.
+test('PIR-207: the risk slides show Assigned To (display name only; an e-mail or none "—"; an older meeting without it "—") instead of the Product Owner (TC-PIR-284)', () => {
+  const people = { 204: 'Ken Ito <ken.ito@example.com>', 300: 'ken.ito@example.com' }
+  const own = features.map((entry) => entry.id in people ? { ...entry, assignedTo: people[entry.id] } : entry.id === 208 ? { ...entry, assignedTo: '' } : entry)
+  const world = items.map((item) => item.id in people ? { ...item, assignedTo: people[item.id] } : item)
+  const exec = execOf({ features: own, items: world })
+  assert.deepEqual(exec.streaks.map((entry) => [entry.id, entry.assignedTo]), [[204, 'Ken Ito']], 'the display name only is kept')
+  assert.equal(exec.long.rows.find((row) => row.id === 300).assignedTo, undefined, 'only an e-mail: nothing kept')
+  assert.equal(exec.longInPi.find((row) => row.id === 208).assignedTo, undefined, 'none')
+  const owners = { 100: 'Pat Lee', 110: 'Sam Roe' }
+  const slides = slidesOf(meetingOf({ features: own, exec, owners }))
+  const repeat = slides.find((slide) => slide.kind === 'repeat').body, longBody = slides.find((slide) => slide.kind === 'long-running').body
+  for (const body of [repeat, longBody]) {
+    assert.match(body, />Assigned To</)
+    assert.doesNotMatch(body, /Product Owner|Pat Lee|Sam Roe/, 'no Product Owner column on the risk slides')
+    assert.doesNotMatch(body, /example\.com|\[email\]/, 'never an e-mail')
+  }
+  assert.match(repeat, /<td>Feature 204<\/td><td>Tools<\/td><td>Ken Ito<\/td>/)
+  assert.match(repeat, /<td>Feature 208<\/td><td>Audits<\/td><td>—<\/td>/)
+  assert.match(longBody, /<td>Feature 300<\/td><td>Tools<\/td><td>—<\/td><td>Active<\/td>/)
+  assert.match(slides.find((slide) => slide.kind === 'executive').body, /Product Owner/, 'the other slides keep the Product Owner column')
+  // Without Product Owners the column is still shown.
+  assert.match(slidesOf(meetingOf({ exec })).find((slide) => slide.kind === 'long-running').body, />Assigned To</)
+  // A meeting built before PIR-207 (no assignedTo stored): "—".
+  const without = (entry) => { const copy = { ...entry }; delete copy.assignedTo; return copy }
+  const before = { ...exec, streaks: exec.streaks.map(without), longInPi: undefined, long: { ...exec.long, rows: exec.long.rows.map(without) } }
+  const old = slidesOf(meetingOf({ exec: before }))
+  assert.match(old.find((slide) => slide.kind === 'repeat').body, /<td>Feature 204<\/td><td>Tools<\/td><td>—<\/td><td>Carry-overs<\/td>/)
+  assert.match(old.find((slide) => slide.kind === 'long-running').body, /<td>Feature 301<\/td><td>Audits<\/td><td>—<\/td>/)
 })

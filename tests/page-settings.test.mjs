@@ -20,9 +20,11 @@ test('SET-52: the settings each page lists, in order — individual settings, no
   assert.deepEqual(names('mydash'), ['Standard deductions', 'Funded hours per day', 'Utilization bands', 'Calculation profiles', 'Hour classification', 'Holidays and common activities', 'Team Holidays and Training Epic'])
   assert.deepEqual(names('overview'), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights, 'Release counts'])
   assert.deepEqual(names('teamcapacity'), ['Standard deductions', 'Funded hours per day', 'Holidays and common activities', 'Hour classification', 'Capacity roles', 'Team Holidays and Training Epic', 'Utilization bands'], 'CAP-82: the bands, with Actuals not completed below, on Team Capacity too')
-  assert.deepEqual(Object.keys(pageSettingRows), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release'], 'no list for the removed Planning Overview and Capacity vs Actual (NAV-56)')
+  assert.deepEqual(Object.keys(pageSettingRows), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no list for the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(names('pulse'), ['Release counts', 'Monthly pack setup', 'Calculation profiles', 'NPRA maximum'])
   assert.deepEqual(names('release'), ['Stream mapping', 'Release counts', 'Release Classification'])
+  // REC-08: each record page lists the setup of its kind (on / off); RCF-06: and its fields, a setting of their own.
+  assert.deepEqual(['risks', 'improvements', 'initiatives'].map(names), [['Risks: on / off', 'Fields of risks'], ['Improvements: on / off', 'Fields of improvements'], ['AI initiatives: on / off', 'Fields of AI initiatives']])
   for (const [page, rows] of Object.entries(pageSettingRows)) {
     assert.equal(new Set(rows.map((row) => row.id)).size, rows.length, `${page}: each setting once`)
     for (const row of rows) {

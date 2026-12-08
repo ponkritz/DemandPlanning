@@ -47,6 +47,10 @@ const fileNames: [RegExp, string][] = [
   [/(^|\/)shared-lists\.json$/, 'Built-in lists'],
   [/(^|\/)row-locks\.json$/, 'Row lock timeout'],
   [/(^|\/)menu-layout\.json$/, 'Pages & menu'],
+  [/(^|\/)records-setup\.json$/, 'Setup of risks, improvements and AI initiatives'],
+  [/(^|\/)risks\/risks\.json$/, 'Risks'],
+  [/(^|\/)improvements\/improvements\.json$/, 'Improvements'],
+  [/(^|\/)ai-initiatives\/ai-initiatives\.json$/, 'AI initiatives'],
 ]
 export function fileLabel(path: string, planningPath: string) {
   if (path === planningPath) return 'Planning data (capacity, calculation profiles, resources, table defaults)'
@@ -98,7 +102,7 @@ export interface RemoteChange { path: string; sha: string | null; by?: string; a
 // menu layout (the menu is refreshed), the default and own views, the access roles away from People & roles (GIT-23)
 // and the planning data (GIT-15).
 // loader: how the newer file is loaded without reloading the app ('reload': only a full reload can).
-export interface FilePages { pages: string[]; quiet?: 'menu' | 'views' | 'planning' | 'access' | 'piForm' | 'lists'; loader: string }
+export interface FilePages { pages: string[]; quiet?: 'menu' | 'views' | 'planning' | 'access' | 'piForm' | 'lists' | 'recordsSetup'; loader: string }
 const reportPages = ['mydash', 'overview', 'pulse']
 const featurePages = ['board', 'windchill', 'mywork', 'activities', 'admin:epics']
 // SET-38: the Epic setup also holds the Product Owners (Admin → PO & Team mapping).
@@ -125,6 +129,9 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   if (name === 'access.json') return { pages: ['admin:resources'], quiet: 'access', loader: 'access' }
   // GIT-28: qe-mapping.json is not read by the app (QE Mapping removed): a change to it never raises a notice.
   if (name === 'qe-mapping.json') return { pages: [], loader: 'none' }
+  // DSC-08: the PI review store (one file per person, written after every post and by the check) is read again when a
+  // page shows the PI: a change to it never raises a notice.
+  if (/^pi-review\/discussions\//.test(name)) return { pages: [], loader: 'none' }
   if (name === 'feature-setup.json' || /^feature-setup\/[^/]+\.json$/.test(name)) return { pages: featurePages, loader: 'featureSetup' }
   if (name === 'epic-setup.json') return { pages: epicSetupPages, loader: 'epicSetup' }
   if (name === 'custom-streams.json') return { pages: releasePages, loader: 'customStreams' }
@@ -143,6 +150,12 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature
   // setup, where someone may be refreshing one, shows the notice.
   if (name === 'shared-lists.json') return { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' }
+  // REC-08: the setup of the records is loaded quietly on every page (Home buttons and pages follow it); only Admin →
+  // Pages & reports, where someone may be editing it, shows the notice. REC-01: each kind's file is its page's data.
+  if (name === 'records-setup.json') return { pages: ['admin:pages'], quiet: 'recordsSetup', loader: 'recordsSetup' }
+  if (name === 'risks/risks.json') return { pages: ['risks'], loader: 'remount' }
+  if (name === 'improvements/improvements.json') return { pages: ['improvements'], loader: 'remount' }
+  if (name === 'ai-initiatives/ai-initiatives.json') return { pages: ['initiatives'], loader: 'remount' }
   // A file this build does not map: every page, and only a full reload loads it.
   return { pages: ['*'], loader: 'reload' }
 }

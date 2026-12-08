@@ -100,3 +100,56 @@ test('PIR-42, PIR-45 (PM-57): without a connection nothing is read — a Discuss
   const owner = await build(scopes.owner, true, { readBlocked: 'Viewing as Team Member: nothing is read.' })
   assert.equal(owner.readNote, ' 1 Discussion was not read (Viewing as Team Member: nothing is read): listed as not reviewed. 1 Feature now in a later PI was not checked for a move out of this PI or the previous one (Viewing as Team Member: nothing is read): left out.')
 })
+
+// PIR-204: the risks of the Risks slide are read by the caller (the hook reads risks/risks.json from Git storage) and
+// handed to the build as a reader: this step reads no Git itself and keeps what the reader gives in the snapshot.
+test('PIR-204: prepareMeeting takes the risks from the reader given — the open risks, or "not-read" with its reason — after saying "Reading the risks…", for a scoped Review too; without a reader the meeting holds none', async () => {
+  for (const item of [...inPi, ...moved, items.at(-1)]) setDiscussion(item.key, review(item.id === 150 ? 'PI 26.3' : 'PI 26.4'))
+  clearHistories()
+  const recorded = [
+    { id: 'r-000000000001', title: 'Supplier late', description: 'Two weeks behind.', features: [{ id: 202, title: 'Stored title of 202' }], by: 'Ken Ito', at: '2026-11-03T09:00:00Z' },
+    { id: 'r-000000000002', title: 'Lab closed in December', description: '', features: [], by: 'Rita Gomez', at: '2026-11-04T09:00:00Z' },
+    { id: 'r-000000000003', title: 'Other PI only', description: '', features: [{ id: 150, title: 'Feature 150' }], by: 'Rita Gomez', at: '2026-11-05T09:00:00Z' },
+  ]
+  let reads = 0
+  const reader = async () => { reads += 1; return { risks: recorded } }
+  const risksSlides = (meeting) => meetingSlides(meeting).filter((slide) => slide.kind === 'risks')
+
+  // The reader's risks are the meeting's, as given; the reader is called once per build, and the progress says so.
+  const full = await build(scopes.full, false, { risks: reader })
+  assert.equal(reads, 1, 'read once, at the build')
+  assert.equal(full.meeting.risks, recorded)
+  assert.equal('risksNote' in full.meeting, false, 'no note with risks read')
+  assert.deepEqual(full.progress.filter((entry) => /risks|slides/.test(entry)), ['Building the slides…', 'Reading the risks…'], full.progress.join(' | '))
+  // The slide: the two risks of this PI's Features or of no Feature (the Feature's title of this PI's data), not the third.
+  const [slide] = risksSlides(full.meeting)
+  assert.equal(slide.eyebrow, 'RISKS · 2 OPEN')
+  assert.match(slide.body, /Supplier late[\s\S]*Two weeks behind\.[\s\S]*Feature 202[\s\S]*Ken Ito[\s\S]*Lab closed in December/)
+  assert.doesNotMatch(slide.body, /Other PI only|Stored title of 202/)
+
+  // Not read: 'not-read' and the reader's reason, shown on the slide in place of "no risks".
+  const unread = await build(scopes.full, false, { risks: async () => ({ risks: 'not-read', note: 'The risks could not be read from Git storage (the read failed).' }) })
+  assert.equal(unread.meeting.risks, 'not-read')
+  assert.equal(unread.meeting.risksNote, 'The risks could not be read from Git storage (the read failed).')
+  assert.deepEqual(risksSlides(unread.meeting).map((entry) => [entry.eyebrow, entry.body]), [['RISKS', '<p class="muted">The risks could not be read from Git storage (the read failed).</p>']])
+  assert.ok(unread.progress.includes('Reading the risks…'))
+
+  // A scoped Review (Ken Ito: 202 and 204) reads them too; its slide keeps the risk of his Feature and the one without a Feature.
+  const member = await build(scopes.member, true, { risks: reader })
+  assert.equal(reads, 2)
+  assert.equal(member.meeting.risks, recorded)
+  assert.ok(member.meeting.only.includes('risks'), 'the Risks slide is one of the scoped kinds')
+  assert.equal(risksSlides(member.meeting)[0].eyebrow, 'RISKS · 2 OPEN')
+  // Rita Gomez's scope (201 only): the risk that names 202 is not on her slide.
+  const other = await build({ full: false, email: 'rita.gomez@example.com', name: 'Rita Gomez', epics: [] }, true, { risks: reader })
+  assert.deepEqual(ids(other.meeting), [201])
+  assert.equal(risksSlides(other.meeting)[0].eyebrow, 'RISKS · 1 OPEN')
+  assert.doesNotMatch(risksSlides(other.meeting)[0].body, /Supplier late/)
+
+  // No reader given: nothing is read, and the meeting holds neither risks nor a note.
+  const none = await build(scopes.full, false)
+  assert.equal(reads, 3)
+  assert.equal('risks' in none.meeting, false)
+  assert.equal('risksNote' in none.meeting, false)
+  assert.ok(!none.progress.includes('Reading the risks…'))
+})

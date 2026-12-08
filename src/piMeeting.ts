@@ -18,15 +18,16 @@ import { commentsFrom, discussed, isNoneText, latestReviewFor, moveLabel, offlin
 import { customFields, type PiFormSetup } from './piReviewSetup.ts'
 import { piText } from './piReviewPost.ts'
 import { piName } from './myWork.ts'
-import { formatDate, formatDateTime } from './format.ts'
+import { formatDate, formatDateTime, formatShortDate } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned } from './piMeetingText.ts'
-import { cellOf, clampClass, toneInset, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block } from './piMeetingLayout.ts'
+import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
 import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
-import { completeHidden, completeOrder, defaultSlideOrder, shownKinds, type SlideKind } from './piMeetingSlides.ts'
+import { completeOrder, defaultSlideOrder, hiddenKindsOf, shownKinds, type SlideKind } from './piMeetingSlides.ts'
+import { similarity } from './releaseSource.ts'
 import { arrangeEntries, personKey, unitOf, type MeetingArrangement } from './piMeetingArrange.ts'
 import type { StoryReview, TeamMember } from './piMeetingTeam.ts'
 import { movedLabel } from './piMeetingMoved.ts'
@@ -72,7 +73,19 @@ export interface MeetingFeature { description?: string; dod?: string; onHold?: b
 // PIR-183, PIR-185: arrangement — this PI's slide arrangement (Conduct), applied to the HTML deck and the .pptx; only — the
 // kinds a scoped Review shows (PIR-181; every kind without it). PIR-198: scrumMasters — the active people with the Scrum
 // Master role, by display name (piMeetingData.ts scrumMastersForMeeting), for {ScrumMaster}.
-export interface Meeting { pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// PIR-204: risks — the open risks recorded in the Git data repository (RSK-05) as read when the meeting was built: title,
+// description, the Features named (ID and the title stored with the risk), who recorded it (display name) and when (an
+// ISO date-time, UTC); id — the risk's id, the last sort key. 'not-read': the risks were not read — risksNote says why
+// (risksNotRead); undefined: none recorded.
+// RCF-13: values — the text of each further field of the risk shown on the slide (risksFields), by the field's key.
+export interface MeetingRisk { id?: string; title: string; description: string; features: { id: number; title: string }[]; by: string; at: string; values?: Record<string, string> }
+// RCF-13: the fields of the Risks slide after the title, in the order set up (at most maxRiskSlideFields), and risksMore —
+// the names of the shown fields left out because the slide has no room for them.
+export interface MeetingRiskField { key: string; label: string; type: string }
+export const maxRiskSlideFields = 5
+export const risksNotRead = { sample: 'The risks are not read with sample data.', noGit: 'The risks are read from Git storage, which is not connected.', failed: (reason: string) => `The risks could not be read from Git storage (${reason}).` } as const
+// REC-07: risksHidden — the risk fields set up as hidden when the meeting was built: left out of the Risks slide.
+export interface Meeting { risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -192,6 +205,14 @@ const titleSlide = (meeting: Meeting): Slide[] => {
 ${clamped('', `A snapshot of the PI reviews at that moment: it does not update. Only the comments headed “Feature Review for ${meeting.pi}” and written on or after ${formatDate(meeting.start)} (when PI Review starts) count.`, 3, 15)}${unread ? clamped('warning', `${plural(unread, 'Discussion was', 'Discussions were')} not read when it was built: ${unread === 1 ? 'that Feature is' : 'those Features are'} listed as not reviewed.`, 2, 15) : ''}
 ${clamped('muted', 'Keys: → or Space next, ← back, Home first, End last, O the slide overview. Print: one 16:9 slide a page.', 2, 15)}` }]
 }
+// PIR-203: whether a kind is in this deck — in its kinds (a scoped Review only its own), not hidden in the setup unless
+// shown again for this PI in Conduct (a person's section for the sections per person), and not hidden there as a whole.
+function kindShown(meeting: Meeting, kind: SlideKind): boolean {
+  if (!deckKinds(meeting).includes(kind)) return false
+  const arrangement = meeting.arrangement, section = `kind:${kind}`
+  if (arrangement?.hidden.includes(section)) return false
+  return !setupHiddenKinds(meeting).includes(kind) || Boolean(arrangement?.shown.some((id) => id === section || (kind === 'team' && id.startsWith('person:'))))
+}
 const summarySlide = (meeting: Meeting): Slide[] => {
   const counts = meetingCounts(meeting.features)
   const next = [...counts.nextPis].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([pi, count]) => `${count} to ${pi}`).join(', ')
@@ -200,8 +221,9 @@ const summarySlide = (meeting: Meeting): Slide[] => {
     { label: 'Reviewed', value: String(counts.reviewed), detail: `${counts.none + counts.unread} not reviewed${counts.unread ? ` (${counts.unread} Discussion${counts.unread === 1 ? '' : 's'} not read)` : ''}` },
     { label: 'Move to next PI: Yes', value: String(counts.yes), detail: next || 'none moves' },
     { label: 'Move to next PI: No', value: String(counts.no), detail: `${counts.partly ? `${counts.partly} partly` : ''}${counts.partly && counts.noMove ? ', ' : ''}${counts.noMove ? `${counts.noMove} not given` : ''}` },
-    { label: 'Discuss during Meeting', value: String(counts.discuss), detail: 'one slide each, next' },
-    { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, 'listed, no Feature slide') },
+    // PIR-203: the texts name the Feature slides only while the sections per person are shown.
+    { label: 'Discuss during Meeting', value: String(counts.discuss), detail: kindShown(meeting, 'team') ? 'one slide each, next' : '' },
+    { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, kindShown(meeting, 'team') ? 'listed, no Feature slide' : 'no Feature slide') },
   ]), ...(counts.reviewed ? [] : [paragraph('muted', `No Feature has a review on or after ${formatDate(meeting.start)}.`)])])
 }
 const epicSlides = (meeting: Meeting): Slide[] => {
@@ -414,40 +436,133 @@ const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meetin
   // PIR-100: each point on the background colour of its kind (Learnings light green, Struggles light red).
   return flowSlides(which, `THEMES · ${plural(items.length, label.slice(0, -1).toUpperCase(), label.toUpperCase())}`, label, [pointList(pointsOf(items.map((item) => ({ text: item.text, prefix: `<span class="fid">#${item.id}</span>`, ...(item.suggested ? { suffix: '<small class="muted">(suggested)</small>', suffixText: '(suggested)' } : {}) })), contentWidth - 88), `themes tone tone-${which}`)])
 }
-// PIR-199: Learnings and Struggles per person — one slide per Assigned To (the sections of
-// PIR-158) whose reviewed Features have a Learning or a Struggle: the Learnings and the Struggles side by side, the same
-// point written for several Features once, with all their IDs ("… #101 #204"; letter case, spaces and a final full stop,
-// colon, semicolon or exclamation mark ignored). At most two slides per person: what does not fit is cut from the longer
-// list and named in a last point ("+ n more — on the Feature slides").
+// PIR-199: Learnings and Struggles per person — one or two slides per Assigned To (the sections of PIR-158) whose reviewed
+// Features have a Learning or a Struggle. PIR-201: one table per slide — columns Point and Features, a heading row
+// Learnings, a row per Learning on its colour, a heading row Struggles, a row per Struggle on its colour (PIR-100); the
+// Features cell holds the titles of the person's Features in which the point is written, by Feature ID, joined with ", ".
+// At most two slides per person: what does not fit is cut from the end of the longer list and named in its last row.
 export const themeKey = (line: string) => line.replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '').trim().toLowerCase()
-export function groupedThemes(features: readonly MeetingFeature[], which: 'learnings' | 'struggles'): { text: string; ids: number[]; suggested: boolean }[] {
-  const byKey = new Map<string, { text: string; ids: number[]; suggested: boolean }>()
+// PIR-202: points of similar wording are one point. A point joins the first earlier point of its list when it is the same
+// point (themeKey), or when all hold: both have at least 12 letters and digits; their similarity (QV-29: the share of
+// letter pairs both have) is 80 % or more against the first spelling of the earlier point; the same numbers in the same
+// order; the same number of negation words. The 80 % is fixed.
+export const themeSimilarity = 0.8, themeMinLetters = 12
+const lettersOf = (key: string) => key.replace(/[^\p{L}\p{N}]+/gu, '').length
+const numbersOf = (key: string) => (key.match(/\d+/g) ?? []).join(' ')
+const negations = new Set(['no', 'not', 'never', 'none', 'without', 'cannot'])
+const negationsOf = (key: string) => key.split(/[^\p{L}\p{N}'’]+/u).filter((word) => negations.has(word) || /n['’]t$/.test(word)).length
+export function similarThemes(a: string, b: string): boolean {
+  const x = themeKey(a), y = themeKey(b)
+  if (x === y) return true
+  return lettersOf(x) >= themeMinLetters && lettersOf(y) >= themeMinLetters && numbersOf(x) === numbersOf(y) && negationsOf(x) === negationsOf(y) && similarity(x, y) >= themeSimilarity
+}
+// text — the first spelling; ids — the Features of the point, by ID; titles — their titles in that order; suggested —
+// every copy is a keyword guess.
+export interface GroupedTheme { text: string; ids: number[]; titles: string[]; suggested: boolean }
+export function groupedThemes(features: readonly MeetingFeature[], which: 'learnings' | 'struggles'): GroupedTheme[] {
+  const groups: { first: string; keys: Set<string>; text: string; ids: number[]; suggested: boolean }[] = []
   for (const item of themeItems({ features: [...features] } as Meeting, which)) {
-    const key = themeKey(item.text), found = byKey.get(key)
-    if (!found) byKey.set(key, { text: item.text.trim(), ids: [item.id], suggested: item.suggested })
-    else { if (!found.ids.includes(item.id)) found.ids.push(item.id); found.suggested &&= item.suggested }
+    const key = themeKey(item.text)
+    // The same point first (also the spelling of a point that joined), then the first earlier point of similar wording.
+    const found = groups.find((group) => group.keys.has(key)) ?? groups.find((group) => similarThemes(group.first, key))
+    if (!found) groups.push({ first: key, keys: new Set([key]), text: item.text.trim(), ids: [item.id], suggested: item.suggested })
+    else { found.keys.add(key); if (!found.ids.includes(item.id)) found.ids.push(item.id); found.suggested &&= item.suggested }
   }
-  return [...byKey.values()]
+  const titleOf = new Map(features.map((feature) => [feature.id, feature.title.trim() || `#${feature.id}`]))
+  return groups.map(({ text: first, ids, suggested }) => { const sorted = [...ids].sort((a, b) => a - b); return { text: first, ids: sorted, titles: sorted.map((id) => titleOf.get(id) ?? `#${id}`), suggested } })
 }
 export const personThemeMax = 2
-const themePoints = (items: readonly { text: string; ids: number[]; suggested: boolean }[], more: number) => [
-  ...pointsOf(items.map((item) => ({ text: item.text, suffix: `${item.ids.map((id) => `<span class="fid">#${id}</span>`).join(' ')}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, suffixText: `${item.ids.map((id) => `#${id}`).join(' ')}${item.suggested ? ' (suggested)' : ''}` })), columnWidth - toneInset - 20),
-  ...(more ? pointsOf([{ text: `+ ${more} more — on the Feature slides` }], columnWidth - toneInset - 20) : []),
-]
+// PIR-201: where the points cut from a list are — the Feature slides while the sections per person are shown, else the
+// Learnings (Struggles) slides while that kind is shown, else nowhere named.
+export function moreThemesText(meeting: Meeting, which: 'learnings' | 'struggles', more: number): string {
+  return `+ ${more} more${kindShown(meeting, 'team') ? ' — on the Feature slides' : kindShown(meeting, which) ? ` — on the ${which === 'learnings' ? 'Learnings' : 'Struggles'} slides` : ''}`
+}
+const themeColumns = [{ label: 'Point', width: 58, lines: 4 }, { label: 'Features', width: 42, lines: 4 }]
+const spanCell = (label: string): Cell => ({ html: text(label), plain: label, span: true })
+function themeTable(meeting: Meeting, name: string, lists: { which: 'learnings' | 'struggles'; label: string; items: readonly GroupedTheme[]; more: number }[]): Block {
+  const rows: Cell[][] = [], rowClass: string[] = []
+  for (const { which, label, items, more } of lists) {
+    if (!items.length && !more) continue
+    rows.push([spanCell(label)]); rowClass.push('')
+    for (const item of items) {
+      rows.push([{ html: `${text(item.text)}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, plain: `${item.text}${item.suggested ? ' (suggested)' : ''}` }, cellOf(item.titles.join(', '))])
+      rowClass.push(`tone-${which}`)
+    }
+    if (more) { rows.push([cellOf(moreThemesText(meeting, which, more)), cellOf('')]); rowClass.push(`tone-${which} more`) }
+  }
+  return table({ label: `Learnings and Struggles of ${name}`, className: 'person-themes', columns: themeColumns, rows, rowClass })
+}
 export function personThemeSlides(meeting: Meeting): Slide[] {
   const sections = personSections(meeting).map((section) => ({ section, learnings: groupedThemes(section.features, 'learnings'), struggles: groupedThemes(section.features, 'struggles') })).filter((entry) => entry.learnings.length || entry.struggles.length)
   if (!sections.length) return [{ kind: 'person-themes', eyebrow: 'LEARNINGS AND STRUGGLES', title: 'Learnings and Struggles per person', body: '<p class="muted">No learnings or struggles were written.</p>' }]
   return sections.flatMap(({ section, learnings, struggles }, at) => {
     let shownL = learnings.length, shownS = struggles.length, slides: Slide[] = []
     for (;;) {
-      const left = { label: 'Learnings', list: true, tone: 'learnings' as const, points: themePoints(learnings.slice(0, shownL), learnings.length - shownL), ...(learnings.length ? {} : { empty: '—' }) }
-      const right = { label: 'Struggles', list: true, tone: 'struggles' as const, points: themePoints(struggles.slice(0, shownS), struggles.length - shownS), ...(struggles.length ? {} : { empty: '—' }) }
-      slides = flowSlides('person-themes', `LEARNINGS AND STRUGGLES · ${at + 1} OF ${sections.length}`, section.name, [columns(left, right)])
+      slides = flowSlides('person-themes', `LEARNINGS AND STRUGGLES · ${at + 1} OF ${sections.length}`, section.name, [themeTable(meeting, section.name, [
+        { which: 'learnings', label: 'Learnings', items: learnings.slice(0, shownL), more: learnings.length - shownL },
+        { which: 'struggles', label: 'Struggles', items: struggles.slice(0, shownS), more: struggles.length - shownS },
+      ])])
       if (slides.length <= personThemeMax || (shownL <= 1 && shownS <= 1)) break
       if (shownL >= shownS) shownL -= 1; else shownS -= 1
     }
     return slides.slice(0, personThemeMax).map((slide) => ({ ...slide, item: section.key }))
   })
+}
+// PIR-204: the Risks slide — one table of the open risks that name a Feature of this PI or no Feature (a risk that names
+// only Features of other PIs is left out): Risk, Description, Features (their titles by Feature ID — the title in this
+// PI's data, else the one stored with the risk), Recorded by (display name) and Recorded (the day). Rows by the recorder
+// in the people order of PIR-158, then the day (oldest first), then the risk's id; the table runs on without a limit.
+export const noRisksText = 'No open risks were recorded for the Features of this PI.'
+export function meetingRisks(meeting: Meeting): { title: string; description: string; features: string; by: string; day: string; values: Record<string, string> }[] {
+  if (!Array.isArray(meeting.risks)) return []
+  const titleOf = new Map(meeting.features.map((feature) => [feature.id, feature.title]))
+  const dayOf = (risk: MeetingRisk) => String(risk.at ?? '').slice(0, 10)
+  return meeting.risks.filter((risk) => !risk.features.length || risk.features.some((feature) => titleOf.has(feature.id)))
+    .map((risk) => ({ risk, by: displayName(risk.by) }))
+    .sort((a, b) => comparePeople(a.by, b.by) || dayOf(a.risk).localeCompare(dayOf(b.risk)) || (a.risk.id ?? '').localeCompare(b.risk.id ?? ''))
+    .map(({ risk, by }) => {
+      const named = [...new Map(risk.features.map((feature) => [feature.id, feature])).values()].sort((a, b) => a.id - b.id)
+      return { title: risk.title.trim(), description: risk.description.trim(), features: named.map((feature) => (titleOf.get(feature.id) ?? feature.title).trim() || `#${feature.id}`).join(', ') || '—', by, day: formatShortDate(dayOf(risk)), values: { ...risk.values } }
+    })
+}
+const riskSlides = (meeting: Meeting): Slide[] => {
+  const one = (eyebrow: string, sentence: string): Slide[] => [{ kind: 'risks', eyebrow, title: 'Risks', body: `<p class="muted">${text(sentence)}</p>` }]
+  if (meeting.risks === 'not-read') return one('RISKS', meeting.risksNote?.trim() || risksNotRead.noGit)
+  const risks = meetingRisks(meeting)
+  if (!risks.length) return one('RISKS · 0 OPEN', noRisksText)
+  type Row = typeof risks[number]
+  // RCF-13: the fields set up for risks, in their order — the title first, then at most five fields (the Description
+  // and the Features where they are shown, then the further fields), then Recorded by and Recorded; the fields beyond
+  // five are named under the table. Each column's width follows its type; a cell shows at most four lines.
+  if (meeting.risksFields) {
+    const widthOf: Record<string, number> = { longtext: 30, features: 20, text: 16, adaptive: 12, fixed: 10, person: 12, date: 9, number: 8 }
+    const columnsOf = [
+      { column: { label: meeting.risksTitle || 'Risk', width: 20, lines: 2 }, cell: (risk: Row) => cellOf(risk.title) },
+      ...meeting.risksFields.slice(0, maxRiskSlideFields).map((field) => ({ column: { label: field.label, width: widthOf[field.type] ?? 12, lines: 4, ...(field.type === 'number' ? { num: true } : {}) },
+        cell: (risk: Row) => cellOf(field.key === 'description' ? risk.description : field.key === 'features' ? risk.features : risk.values[field.key] || '—') })),
+      { column: { label: 'Recorded by', width: 11 }, cell: (risk: Row) => cellOf(risk.by) },
+      { column: { label: 'Recorded', width: 9 }, cell: (risk: Row) => cellOf(risk.day) },
+    ]
+    const sum = columnsOf.reduce((total, entry) => total + entry.column.width, 0)
+    const more = meeting.risksMore ?? []
+    return flowSlides('risks', `RISKS · ${risks.length.toLocaleString('en')} OPEN`, 'Risks', [table({ label: 'Risks',
+      columns: columnsOf.map((entry) => ({ ...entry.column, width: Math.max(1, Math.round(entry.column.width * 100 / sum)) })),
+      rows: risks.map((risk) => columnsOf.map((entry) => entry.cell(risk))) }),
+    ...(more.length ? [paragraph('muted', `Not on the slide (at most ${maxRiskSlideFields} fields fit): ${more.join(', ')} — see the page Risks.`, { font: 12, lineHeight: 16, max: 2 })] : [])])
+  }
+  // REC-07: a field set up as hidden is not a column; the other columns share its width.
+  const hidden = new Set(meeting.risksHidden ?? [])
+  const all = [
+    { key: 'title', column: { label: 'Risk', width: 22, lines: 2 }, cell: (risk: typeof risks[number]) => cellOf(risk.title) },
+    { key: 'description', column: { label: 'Description', width: 34, lines: 4 }, cell: (risk: typeof risks[number]) => cellOf(risk.description) },
+    { key: 'features', column: { label: 'Features', width: 22, lines: 4 }, cell: (risk: typeof risks[number]) => cellOf(risk.features) },
+    { key: 'by', column: { label: 'Recorded by', width: 12 }, cell: (risk: typeof risks[number]) => cellOf(risk.by) },
+    { key: 'day', column: { label: 'Recorded', width: 10 }, cell: (risk: typeof risks[number]) => cellOf(risk.day) },
+  ].filter((entry) => !hidden.has(entry.key as 'description' | 'features'))
+  const total = all.reduce((sum, entry) => sum + entry.column.width, 0)
+  return flowSlides('risks', `RISKS · ${risks.length.toLocaleString('en')} OPEN`, 'Risks', [table({ label: 'Risks',
+    columns: all.map((entry) => ({ ...entry.column, width: Math.round(entry.column.width * 100 / total) })),
+    rows: risks.map((risk) => all.map((entry) => entry.cell(risk))) })])
 }
 export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   title: titleSlide, agenda: agendaSlides, groups: groupCountSlides, summary: summarySlide, 'summary-epics': epicSlides,
@@ -457,12 +572,13 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   // or without groups; 'discuss' and 'reviewed' are not kinds of the list (each Feature slide once).
   team: teamSlides, discuss: () => [], reviewed: () => [], 'epic-releases': epicReleasesOf,
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
-  'person-themes': personThemeSlides,
+  'person-themes': personThemeSlides, risks: riskSlides,
 }
 // PIR-106: the kinds in the setup's order (the Title always first); PIR-181: a scoped Review only its kinds.
 export const deckKinds = (meeting: Meeting): SlideKind[] => completeOrder(meeting.settings?.slideOrder ?? defaultSlideOrder).filter((kind) => !meeting.only || meeting.only.includes(kind))
 // PIR-106: the kinds hidden in the setup.
-export const setupHiddenKinds = (meeting: Meeting): SlideKind[] => completeHidden(meeting.settings?.hiddenSlides ?? [])
+// PIR-203: a meeting without settings follows the default (Sections per person hidden).
+export const setupHiddenKinds = (meeting: Meeting): SlideKind[] => hiddenKindsOf(meeting.settings)
 // PIR-183: every slide of every kind in the setup's order, the hidden kinds too (what Conduct arranges).
 export const deckSlides = (meeting: Meeting): Slide[] => deckKinds(meeting).flatMap((kind) => slideMakers[kind](meeting))
 // PIR-106, PIR-185: the slides shown — in this PI's arrangement (sections and single slides moved and hidden), else in

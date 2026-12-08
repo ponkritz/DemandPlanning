@@ -5,6 +5,9 @@ import { colourOf, contrast, css, maxPictureBytes, maxPicturesBytes, meetingLook
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { unzip, zipBytes } from '../src/xlsx.ts'
 import { syntheticDeckTemplate, tinyPng } from '../e2e/deckTemplate.mjs'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-167…PIR-173 (TC-PIR-169…TC-PIR-174): the team's PowerPoint template drawn into the HTML deck — the Title, the person
 // dividers, the Feature slides and the closing slide in the template's format, the footer where the template puts it on
@@ -17,7 +20,7 @@ const features = [
 ]
 const page = { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', author: 'Rita Gomez' }
 const groups = { teams: [{ name: 'Tools team', short: 'TT', epics: [100] }] }
-const meetingOf = (settings = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: { ...defaultMeetingSettings(), ...page, ...groups, ...settings } })
+const meetingOf = (settings = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings: { ...shownSettings(), ...page, ...groups, ...settings } })
 const sectionsOf = (html) => [...html.matchAll(/<section class="slide slide-([\w-]+)( tpl tpl-(\w+))?"[^>]*aria-label="\d+ of \d+: ([^"]*)">([\s\S]*?)<\/section>/g)].map((found) => ({ kind: found[1], template: found[3] ?? '', label: found[4], html: found[5] }))
 const styleOf = (html) => /<style>([\s\S]*?)<\/style>/.exec(html)[1]
 // The CSS declarations of the classes of an element (the HTML deck has only classes, no style attribute).

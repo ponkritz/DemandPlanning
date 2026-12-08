@@ -47,19 +47,23 @@ const squashed = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
 // The shared board search (DP rows, Windchill releases): every name tried, with and without the program, against
 // every version tried; a board title equal to the one Create Feature gives (created) is a 100% match.
 // alsoCreated (QV-46, SE-13): earlier Create Feature titles of the same release that are 100% too.
-export interface BoardQuery { names: string[]; versions: string[]; program?: string; created: string; alsoCreated?: string[] }
+// stripPrefix (CMR-08): a leading part removed from a board title before it is compared with created (Content / Model
+// Releases: "Content | " or "Content / Model Releases | "), so a Feature an earlier version titled with it stays 100%.
+export interface BoardQuery { names: string[]; versions: string[]; program?: string; created: string; alsoCreated?: string[]; stripPrefix?: RegExp }
 export function boardMatch(query: BoardQuery, candidates: DpBoardCandidates, threshold = 80): BoardMatch {
   const program = query.program?.trim() ?? '', seen = new Set<string>()
   const wanted = query.names.map((name) => name.trim()).filter((name) => name && !seen.has(squashed(name)) && seen.add(squashed(name))).flatMap((name) => names(name, program))
   const versionsTried = [...new Set(query.versions.map((version) => version.trim().replace(/^v/i, '')).filter(Boolean))]
   const created = new Set([query.created, ...(query.alsoCreated ?? [])].map(squashed).filter(Boolean))
+  const strip = query.stripPrefix
+  const isCreated = (item: AzureWorkItem, ready: PreparedTitle) => created.has(ready.flat) || Boolean(strip && strip.test(item.title) && created.has(squashed(item.title.replace(strip, ''))))
   // The name is scored once and then weighed with each version tried (as matchScore).
-  const score = (ready: PreparedTitle) => created.has(ready.flat) ? 100 : Math.max(0, ...wanted.flatMap((name) => { const named = nameScore(ready, name); return (versionsTried.length ? versionsTried : ['']).map((version) => versionedScore(ready, named, version)) }))
+  const score = (item: AzureWorkItem, ready: PreparedTitle) => isCreated(item, ready) ? 100 : Math.max(0, ...wanted.flatMap((name) => { const named = nameScore(ready, name); return (versionsTried.length ? versionsTried : ['']).map((version) => versionedScore(ready, named, version)) }))
   // Only items sharing a telling word (or the squashed name) with the query are scored.
   const keys = [...new Set(wanted.flatMap((name) => name.words.length ? name.words : name.wanted.length >= 2 ? [name.wanted] : []))]
   if (!keys.length) return {}
-  const hits = candidates.filter(({ ready }) => created.has(ready.flat) || keys.some((key) => ready.flat.includes(key)))
-    .map(({ item, ready }) => ({ item, score: score(ready) }))
+  const hits = candidates.filter(({ item, ready }) => isCreated(item, ready) || keys.some((key) => ready.flat.includes(key)))
+    .map(({ item, ready }) => ({ item, score: score(item, ready) }))
     .filter((hit) => hit.score > 0)
     .sort((a, b) => b.score - a.score || a.item.id - b.item.id)
   const best = (type: string) => hits.find((hit) => hit.item.workItemType === type && hit.score >= threshold)
@@ -89,5 +93,10 @@ export const windchillBoardMatch = (release: { name: string; release: string; pa
 // as the program; created is the title Create Feature gives the release, a 100% match when found on the board.
 // stream: the stream's name (QV-46, SE-13), never the connection's view name; viewName: the page's view name, whose
 // titles (written by earlier versions) still count as 100%.
-export const releaseBoardMatch = (release: { name: string; release: string; group?: string }, stream: string, created: string, candidates: DpBoardCandidates, threshold = 80, viewName?: string): BoardMatch =>
-  boardMatch({ names: [release.name, [release.group, release.name].filter(Boolean).join(' ')], versions: [release.release], program: stream, created, ...(viewName && viewName.trim() !== stream.trim() ? { alsoCreated: [releaseEntryTitle(viewName, release)] } : {}) }, candidates, threshold)
+// CMR-08: Content / Model Releases (prefixFree) titles new Features with the release name only; a board title starting
+// "Content | " or "Content / Model Releases | " is compared without it, and the earlier titles ("Content | <name>",
+// "Content | <name> | <release>", and the view name's) still count as 100%, so nothing already created is made twice.
+export const contentTitlePrefix = /^\s*content(?:\s*\/\s*model\s+releases)?\s*\|\s*/i
+export const releaseBoardMatch = (release: { name: string; release: string; group?: string }, stream: string, created: string, candidates: DpBoardCandidates, threshold = 80, viewName?: string, prefixFree = false): BoardMatch =>
+  boardMatch({ names: [release.name, [release.group, release.name].filter(Boolean).join(' ')], versions: [release.release], program: stream, created, ...(prefixFree ? { stripPrefix: contentTitlePrefix } : {}),
+    alsoCreated: [...(viewName && viewName.trim() !== stream.trim() ? [releaseEntryTitle(viewName, release)] : []), ...(prefixFree ? [releaseEntryTitle(stream, release)] : [])] }, candidates, threshold)
