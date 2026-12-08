@@ -2,6 +2,18 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v11.0.0 — 2026-12-08
+
+**Added**
+- **Risks, Improvements and AI Initiatives** — dedicated pages and recording forms with shared Git storage, role-based management, searchable records and configurable fields (RSK-01–RSK-11, IMP-01–IMP-06, AII-01–AII-07, REC-01–REC-09, RCF-01–RCF-14).
+- **PI Review** — shared review files are organized by PI and person. My PI Review adds a State filter. Meeting decks include per-person Learnings and Struggles, open risks, and repeat carry-over and long-running Feature reporting (DSC-01–DSC-14, PIR-201–PIR-207, PIR-211).
+- **Content / Model Releases** — model releases identified from the S&S IT Windchill export appear with Content releases. PI meeting release totals include the mapped Windchill and model releases once (CMR-01–CMR-12, PIR-208–PIR-210).
+
+**Changed**
+- **Breaking record format change** — saving field definitions migrates the affected Risks, Improvements or AI Initiatives file to schema 2. Earlier app versions refuse that file. Update all clients before saving field definitions (RCF-01, RCF-09).
+- **Desktop builds** — repositories build and publish installers when `BUILD_INSTALLERS` is `true`. CI still checks that the desktop app starts when installer publishing is disabled (CI-14, CI-15).
+- **Startup and meeting settings** — more screens and actions load on demand to reduce the first download. Saved meeting presentation settings retain their full configuration, and Discussion reads skip work items whose source reports no comments (NFR-08, PIR-200, PIR-205).
+
 ## v10.10.1 — 2026-12-07
 
 **Changed**
