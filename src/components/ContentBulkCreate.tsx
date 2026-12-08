@@ -1,3 +1,4 @@
+import { streamLabel } from '../streams'
 import { useEffect, useState } from 'react'
 import { QePick } from './QePick'
 import { epicFieldsFor, withEpicFields } from '../epicSetup'
@@ -45,7 +46,7 @@ export function ContentBulkCreate({ releases, featureTitle, featureMatch, azure,
   function create() {
     if (blocked || !azure.config || !epic || !pair) return
     const config = azure.config, token = azure.pat, month = utcMonthLabel(), adhoc = adhocAfterLock(month)
-    const started = runInBackground(`content-bulk:${ready.map((line) => line.release.key).join(',')}`, `Create ${ready.length} Content Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
+    const started = runInBackground(`content-bulk:${ready.map((line) => line.release.key).join(',')}`, `Create ${ready.length} ${streamLabel('Content')} Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
       const done: string[] = [], failed: string[] = []
       for (const [index, line] of ready.entries()) {
         progress(`${index + 1} of ${ready.length}: ${line.title}…`)
@@ -60,13 +61,13 @@ export function ContentBulkCreate({ releases, featureTitle, featureMatch, azure,
           failed.push(`${line.title}: ${failure instanceof Error ? failure.message : 'failed'}`)
         }
       }
-      return { text: `${done.length} of ${ready.length} Content Features created${done.length ? `: ${done.join('; ')}` : ''}.${failed.length ? ` Not created: ${failed.join('; ')}` : ''}`, failed: failed.length > 0 }
+      return { text: `${done.length} of ${ready.length} ${streamLabel('Content')} Features created${done.length ? `: ${done.join('; ')}` : ''}.${failed.length ? ` Not created: ${failed.join('; ')}` : ''}`, failed: failed.length > 0 }
     })
     if (!started) { setError('These Features are already being created (see the top bar).'); return }
     onClose()
   }
 
-  return <Modal eyebrow="CONTENT RELEASES" wide title={`Create Features for ${releases.length} Content release${releases.length === 1 ? '' : 's'}`} onClose={onClose}>
+  return <Modal eyebrow="CONTENT / MODEL RELEASES" wide title={`Create Features for ${releases.length} release${releases.length === 1 ? '' : 's'} of ${streamLabel('Content')}`} onClose={onClose}>
     <div className="dp-bulk">
       <label className="content-assignee">Assign all the Features to<input list="content-bulk-people" aria-label="Assign all the Features to" value={person} placeholder="Type a name or an email" autoFocus onChange={(event) => setPerson(event.target.value)} /></label>
       <datalist id="content-bulk-people">{people.map((entry) => <option key={entry.email} value={entry.name}>{entry.email}</option>)}</datalist>

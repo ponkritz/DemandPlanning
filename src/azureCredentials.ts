@@ -1,4 +1,4 @@
-import { normalizeBaseUrl, type AzureConfig } from './azureDevOps.ts'
+import { normalizeBaseUrl, type AzureConfig } from './azureClient.ts'
 
 // Credentials intentionally live outside AppState, exports, sync payloads and audit records.
 const legacyKey = (config: AzureConfig) => `demand-planning-azure-pat:${encodeURIComponent(config.organization.toLowerCase())}:${encodeURIComponent(config.project.toLowerCase())}`

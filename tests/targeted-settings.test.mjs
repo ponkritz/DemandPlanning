@@ -53,7 +53,7 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
   assert.deepEqual(itemSettings.mydash, { planned: 'deductions', utilization: 'bands', openWork: 'absenceEpic' })
   assert.deepEqual(itemSettings.overview, { plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles' })
   assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands' }, 'CAP-82: the Actual work tile → Utilization bands (with Actuals not completed below)')
-  assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
+  assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(itemSettings.pulse, { releases: 'counts', pack: 'pack', npra: 'npra' })
   assert.deepEqual(itemSettings.release, { counts: 'counts' })
   // Every item ⚙ of a page opens a setting the page ⚙ lists too (thr:monitor: its two insights) — one click either way.
@@ -239,7 +239,7 @@ test('SET-53: in View as every editor of a ⚙ pop-up is read only — disabled,
   assert.ok(popUp.includes('<fieldset disabled={Boolean(only.blocked)} className="plain-fieldset">'))
   // Every way out of the pop-up branch goes through the read-only wrapper; the capacity form takes `blocked` itself.
   const returns = popUp.split('\n').filter((line) => /\breturn\b/.test(line))
-  assert.equal(returns.length, 6)
+  assert.equal(returns.length, 8, 'REC-08: the setup of a kind of records is one more; RCF-06: its fields one more')
   for (const line of returns) assert.ok(line.includes('return readOnly(') || (line.includes('{readOnly(gitBar)}') && line.includes('blocked={only.blocked}')), line.trim().slice(0, 80))
   for (const save of ['saveCapacityRoles', 'setLocks', 'saveProfiles', 'saveProfileTerms', 'saveBucketRules', 'saveInsightThresholds', 'saveCapacityPart', 'saveSharedTime']) {
     const at = admin.indexOf(`  function ${save}(`)

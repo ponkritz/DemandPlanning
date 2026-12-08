@@ -1,3 +1,4 @@
+import { streamLabel } from '../streams'
 import { useEffect, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { bulkEpicFor, bulkEpicMissing, bulkSharedBlocked, bulkStreams, loadMyBulkEpics, saveMyBulkEpics, type BulkStream } from '../bulkEpics'
@@ -46,7 +47,7 @@ export function BulkEpicsPanel({ store, items, canManage, git, mode }: { store: 
         const used = bulkEpicFor(stream, shared, mine)
         const sharedKey = `shared:${stream}`, mineKey = `mine:${stream}`
         const sharedText = draftOf(sharedKey, shared[stream]), mineText = draftOf(mineKey, mine[stream])
-        return <tr key={stream}><td><strong>{stream}</strong></td>
+        return <tr key={stream}><td><strong>{streamLabel(stream)}</strong></td>
           {showShared && <td><input aria-label={`${stream} shared bulk Epic`} inputMode="numeric" placeholder="Epic ID" disabled={!canManage || !!blocked} value={sharedText} onChange={(event) => setDrafts({ ...drafts, [sharedKey]: event.target.value })} />{canManage && !blocked && drafts[sharedKey] != null && <button type="button" className="ghost" disabled={!valid(sharedText) || git?.status === 'saving'} onClick={() => { saveShared(stream, sharedText); setPending({ stream, id: sharedText.trim() ? Number(sharedText) : undefined }); setDrafts(({ [sharedKey]: _drop, ...rest }) => rest) }}>Save to Git</button>}</td>}
           {showMine && <td><input aria-label={`${stream} my bulk Epic`} inputMode="numeric" placeholder="Epic ID" value={mineText} onChange={(event) => setDrafts({ ...drafts, [mineKey]: event.target.value })} />{drafts[mineKey] != null && <button type="button" className="ghost" disabled={!valid(mineText)} onClick={() => { saveMine(stream, mineText); setDrafts(({ [mineKey]: _drop, ...rest }) => rest) }}>Save</button>}</td>}
           <td>{title(used.epicId)}<small className="muted"> · {used.source === 'mine' ? 'mine' : used.source === 'shared' ? 'shared' : 'not set'}</small></td></tr>

@@ -30,11 +30,13 @@ const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}
 const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Project', path: `\\Project\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
 const tree = node('', [node('PI 2026.4', [node('PI 2026.4\\Sprint 1', [], span(dayFromToday(-210), dayFromToday(-100))), node('PI 2026.4\\Sprint 2', [], span(dayFromToday(-99), dayFromToday(25)))]), node('PI 2027.1', [], span(dayFromToday(26), dayFromToday(115)))])
 const review = (id, offset) => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'None', move: 'No', moveReason: '', movePi: 'PI 2027.1', mode: 'Review Offline', remarks: '', reviewedPi: 'PI 2026.4' }), createdBy: rita, createdDate: `${dayFromToday(offset)}T10:00:00Z` })
+// DSC-10: a check of the PI reviews in Git storage done just now, so the weekly check does not start during this scenario.
+const checked = () => JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date().toISOString(), by: 'Rita Gomez' }, features: {} })
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 
 test('TC-PIR-62: My PI Review reads the Discussions again when "PI Review starts from" comes from Git during the read — an older read answering last does not overwrite it; TC-PIR-63: a Discussion not read shows Retry', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: gitStart }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: gitStart }), 'pi-review/discussions/checked.json': checked() } })
   // The first round of Discussion reads (with this browser's date) is held until the second round has answered.
   const held = [], answered = new Set(), calls = []
   let releaseForm, fail204 = true
@@ -85,7 +87,7 @@ test('TC-PIR-62: My PI Review reads the Discussions again when "PI Review starts
   for (const release of held.splice(0)) release()
   await until(async () => calls.filter((id) => id !== 204).length >= 6 && calls.filter((id) => id === 204).length >= 2, 'the first read answered')
   await page.getByRole('button', { name: 'Edit review of Feature 201' }).waitFor()
-  await until(async () => /^1 of 4 reviewed$/.test(await text(page.locator('.data-table-status'))), 'the status line')
+  await until(async () => /^1 of 4 reviewed( · Reviews from Git storage · .*)?$/.test(await text(page.locator('.data-table-status'))), 'the status line')
   assert.equal(await text(row('201').locator('.pill').first()), 'Reviewed', 'a read with the old date does not overwrite the new one')
   assert.equal(await text(row('202').locator('.pill').first()), 'Not reviewed')
 

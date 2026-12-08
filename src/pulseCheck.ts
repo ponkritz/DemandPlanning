@@ -3,11 +3,7 @@ import type { AzureWorkItem } from './domain'
 import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
 import { approvalMonthOf } from './releaseSource.ts'
 
-// Pulse Check → Last month: the month before the one picked in the header, compared with it.
-export function previousMonth(month: string) {
-  const [year, number] = month.split('-').map(Number)
-  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, '0')}`
-}
+export { previousMonth } from './monthMath.ts'
 
 // Releases and documents per stream in the previous month next to the selected month (streams in either month).
 // supported / previousSupported: DP's Supported Releases (it counts no documents).

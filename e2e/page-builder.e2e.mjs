@@ -186,6 +186,7 @@ test('TC-PGB-09: a group co-owner adds a Table + Insights page to Quality and se
   // ＋ Add page…: only Quality is offered, no new group.
   await page.getByRole('button', { name: '＋ Add page…' }).click()
   const add = page.getByRole('dialog', { name: 'Add a page' })
+  await add.waitFor() // the dialog's code loads when first shown
   assert.deepEqual(await add.getByLabel('Menu group').locator('option').allInnerTexts(), ['Quality'])
   await add.getByRole('checkbox', { name: 'Insights', exact: true }).check()
   await add.getByLabel('Page name', { exact: true }).fill('Audit findings')

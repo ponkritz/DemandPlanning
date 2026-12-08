@@ -13,5 +13,20 @@ export interface ReviewEnv {
   email: string; name?: string; viewingAs: string; isSample: boolean; config: AzureConfig | null; pat: string; items: AzureWorkItem[]
   addAudit: (event: Omit<AuditEvent, 'id' | 'timestamp'>) => void
   formSetup?: PiFormSetup; openFormSetup?: () => void
+  // DSC-01…DSC-14: the PI review store in the Git data repository (none without Git storage).
+  reviewGit?: PiReviewGit
+}
+// DSC-01, DSC-07: what the PI review store needs from Git storage (useGitStorage) — only paths under
+// pi-review/discussions/ (the folders PI-{n}/, the person files and checked.json; the wrappers refuse any other path).
+// scope: the repository, branch and folder ('' when Git storage is not connected); writeBlock: why nothing may be written
+// ('' when it may: not with sample data, in View as, without Git storage or with a read-only token, DSC-06).
+export interface PiReviewGit {
+  scope: string; writeBlock: string
+  list: (folder: string) => Promise<{ name: string; sha: string; type: 'file' | 'dir' }[]>
+  readBlobs: (shas: string[]) => Promise<Map<string, string>>
+  read: (path: string) => Promise<{ text: string | null }>
+  readAt: (path: string, commit: string) => Promise<string | null>
+  queue: (path: string, text: string, message: string) => Promise<{ text: string }>
+  commit: (build: (commit: string) => Promise<{ files: Record<string, string>; message: string }>) => Promise<{ commit: string }>
 }
 export const ReviewEnvContext = createContext<ReviewEnv | null>(null)

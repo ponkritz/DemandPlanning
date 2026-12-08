@@ -1,6 +1,7 @@
-import { normalEmail } from './access.ts'
+import { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, streamSource, streamSourceId, toolValidationsFile, toolValidationsKind as kind } from './toolValidationsBasics.ts'
+export { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, streamSource, streamSourceId, toolValidationsFile }
 import { merge3, mergeKeyed, type Merge } from './gitSaveQueue.ts'
-import { isHidden, kindOf, ownersOf, withListOwners, type MenuLayout, type Viewer } from './menuLayout.ts'
+import { isHidden, kindOf, ownersOf, withListOwners, type MenuLayout } from './menuLayout.ts'
 import { releaseFor } from './releasePath.ts'
 import { approvalDateFrom, normalizeVersion } from './releaseSource.ts'
 import { parseExportDate } from './windchillReleases.ts'
@@ -21,14 +22,9 @@ import type { AzureWorkItem } from './domain'
 // is changed only there: Edit and Remove are refused while Azure DevOps returns it (TVL-30). Pure: the file, its checks,
 // merges and the expiry list.
 
-export const toolValidationsFile = 'tool-validations.json'
-const kind = 'tool-validations'
-export const defaultExpiryDays = 60
-export const maxExpiryDays = 730
 export const maxTools = 5000
 export const maxSources = 20
 export const maxPeriodMonths = 600
-export const streamSourceId = 'stream'
 
 export type ToolSourceKind = 'stream' | 'azure' | 'windchill' | 'ondemand'
 export const sourceKinds: { key: ToolSourceKind; label: string; detail: string }[] = [
@@ -193,10 +189,6 @@ export function expiryRows(tools: ToolEntry[], today: string, days: number): Exp
 }
 export const daysLeftText = (row: Pick<ExpiryRow, 'days'>) => row.days == null ? '' : row.days < 0 ? `${-row.days} day${row.days === -1 ? '' : 's'} overdue` : row.days === 0 ? 'Due today' : `${row.days} day${row.days === 1 ? '' : 's'} left`
 // TVL-09: the number of days a viewer looks ahead — their own (personal views), else the team default from the file.
-export function cleanDays(value: unknown): number | undefined {
-  const number = typeof value === 'string' && value.trim() ? Number(value) : value
-  return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= maxExpiryDays ? number : undefined
-}
 
 // ---- TVL-27, TVL-28: due date highlights ----
 // The team's bands, set on Setup by those who may change the list (TVL-11) and kept in tool-validations.json. A band
@@ -264,9 +256,6 @@ export const entryState = (entry: Pick<ToolEntry, 'sources'>): EntryState => { c
 export const entryStateLabel: Record<EntryState, string> = { 'in-source': 'In source', gone: 'Not in source now', manual: 'Added by hand' }
 
 // ---- the file: empty, parse (strict), serialize (TVL-02) ----
-export const emptyMapping = (): ToolMapping => ({ periodUnit: 'months', confirmed: false })
-export const streamSource = (): ToolSource => ({ id: streamSourceId, kind: 'stream', name: 'Tool Validations', mapping: emptyMapping() })
-export const emptyFile = (): ToolValidationsFile => ({ schema: 1, kind, defaultDays: defaultExpiryDays, owners: [], sources: [streamSource()], tools: [], tabs: [] })
 export interface Refused { name: string; reason: string }
 export interface Parsed { file: ToolValidationsFile; refused: Refused[] }
 
@@ -783,13 +772,6 @@ export const sourceProblem = (file: ToolValidationsFile, kindKey: ToolSourceKind
 // ---- rights (TVL-11) ----
 // The Tool Owner ("Manage pages and menu groups", as for the pages of the page builder) and the list's co-owners edit
 // it; everyone else reads. Fail closed: nothing without the roles file (CON-101).
-export const readOnlyListReason = 'Read only: the access roles are not loaded yet, so the master list cannot be changed.'
-export function listReason(viewer: Pick<Viewer, 'email' | 'readOnly' | 'manager'>, file: Pick<ToolValidationsFile, 'owners'>) {
-  if (viewer.readOnly) return readOnlyListReason
-  if (viewer.manager || (viewer.email && file.owners.includes(normalEmail(viewer.email)))) return ''
-  return 'Only a Tool Owner (“Manage pages and menu groups”) or a co-owner of the Tool Validations list can change it. A Tool Owner names the co-owners in Team settings.'
-}
-export const ownersReason = (viewer: Pick<Viewer, 'readOnly' | 'manager'>) => viewer.readOnly ? readOnlyListReason : viewer.manager ? '' : 'Only a Tool Owner (“Manage pages and menu groups”) can name the co-owners of the Tool Validations list.'
 
 // ---- merging two saves (GIT-17) ----
 // Tools by tool (name + version), sources by id, tabs by page id (TVL-16); an entry both saves changed takes the later save's. The co-owners are

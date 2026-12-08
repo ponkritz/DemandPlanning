@@ -62,7 +62,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   const bulk = page.getByRole('table', { name: 'Bulk creation Epics' })
   await bulk.waitFor()
   assert.deepEqual((await bulk.locator('thead th').allTextContents()).map((label) => label.trim()), ['Stream', 'Shared', 'Used'], 'the shared Epics only (SET-29)')
-  // Feature setup: the four sections; PI Review setup: five; Capacity & time: five; Pages & reports: three; Data & history: six.
+  // Feature setup: the four sections; PI Review setup: five; Capacity & time: five; Pages & reports: four; Data & history: six.
   await openAdmin(page, 'Feature setup')
   assert.deepEqual(await tabs(page), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
   await openAdmin(page, 'PI Review setup')
@@ -76,7 +76,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights'], 'the Team tree is PO & Team mapping → Team members (SET-40)')
   await openAdmin(page, 'Pages & reports')
-  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults'])
+  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Risks, improvements, AI initiatives'])
   await openAdmin(page, 'Data & history')
   assert.deepEqual(await tabs(page), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
   await page.getByRole('tab', { name: 'Demo data' }).click()

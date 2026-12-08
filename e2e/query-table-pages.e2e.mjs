@@ -105,6 +105,7 @@ test('TC-PGB-18, TC-PGB-17, TC-PGB-19: a Tool Owner adds a Table (Query) + Insig
   await navigate(page, 'Pages & reports')
   await page.getByRole('button', { name: '＋ Add page…' }).first().click()
   const add = page.getByRole('dialog', { name: 'Add a page' })
+  await add.waitFor() // the dialog's code loads when first shown
 
   // TC-PGB-17: four tick boxes in order, Table (Build your own) ticked; a choice that is no type disabled with its reason.
   assert.deepEqual((await add.locator('.pgb-kinds .pgb-kind label').allInnerTexts()).map((label) => label.trim()), ['Table (Build your own)', 'Table (Query)', 'Insights', 'Dashboard'])

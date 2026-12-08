@@ -1,16 +1,14 @@
 import { fetchProblemKind, type FetchProblem } from './setupGuide'
 import { useEffect, useRef, useState } from 'react'
 import { initialWorkEmail, saveWorkEmail } from './workEmail'
-import { activateAfterHours } from './closeChain'
-import { countedTransport, dependencyFields, fetchAzureWorkItems, guardSampleWrites, isCloudBase, mapAzureWorkItem, mergeAzureWorkItems, parseAzureProjectUrl, readFieldNames, savedBacklogItems, sameAzureScope, updateAzureTimeWritingEffort, type AzureFetchResult, type AzureConfig, type AzureTransport } from './azureDevOps'
+import { countedTransport, guardSampleWrites, isCloudBase, type AzureConfig, type AzureTransport } from './azureClient'
+import { dependencyFields, fetchAzureWorkItems, mapAzureWorkItem, mergeAzureWorkItems, parseAzureProjectUrl, readFieldNames, savedBacklogItems, sameAzureScope, type AzureFetchResult } from './azureRead'
 import type { PageProps } from './pages/types'
 import type { AppState, AzureWorkItem } from './domain'
 import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile, composeAzureUrl, collectionUrlFrom, type AzureConnectionProfile, type AzureConnectionProfileSummary, type AzureConnectionRole, loadServerPat, serverKey, tokenOnServer } from './azureCredentials'
 import { approvalDateFrom, checkWorkItemQuery, defaultReleaseQuery, fetchReleaseSource, normalizeReleaseSourceSettings, projectQuery, runWorkItemQuery, withAncestors } from './releaseSource'
-import { sampleDataset, sampleProfiles, sampleReleaseScopes } from './sampleData'
 import { utcMonthKey } from './businessTime'
 import { fetchAllOrder, fetchAllResult } from './fetchOrder'
-import { syncTitlesAfterSave } from './monthTaskAction'
 import { columnName, pickFields, queryLayout } from './queryView'
 import { duplicateOf, markResetApplied, promoteToTimeWriting, removeAllConnections } from './viewDefinitions'
 import { recordJob } from './backgroundJobs'
@@ -94,8 +92,12 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
   useEffect(() => { guardSampleWrites(() => isSample) })
 
   // Synthetic dataset for demonstrations: replaces the Azure cache and the release source; never touches Azure DevOps.
-  function loadSampleData() {
+  // NFR-08: the sample (sampleData.ts) loads when asked for.
+  async function loadSampleData() {
     if (!config) { setError('Enter a valid Azure DevOps project URL first.'); return }
+    let loaded: typeof import('./sampleData')
+    try { loaded = await import('./sampleData') } catch (failure) { setError(`The sample dataset could not be loaded: ${failure instanceof Error ? failure.message : String(failure)}`); return }
+    const { sampleDataset, sampleProfiles, sampleReleaseScopes } = loaded
     const sampleMonth = utcMonthKey()!
     const sample = sampleDataset(config, sampleMonth)
     setPreview(null); setLastRefreshed('')
@@ -213,11 +215,11 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
 
   async function saveTimeWritingEffort(workItemId: number, planHours: number | undefined, actualHours: number | undefined, markAdhoc = false) {
     if (!config) throw new Error('Configure a valid Azure DevOps project first.')
-    const updated = await updateAzureTimeWritingEffort(config, pat, workItemId, planHours, actualHours, markAdhoc)
+    const updated = await (await import('./azureDevOps')).updateAzureTimeWritingEffort(config, pat, workItemId, planHours, actualHours, markAdhoc)
     // BKL-36: a month Task saved: its Feature's Time Writing titles follow the Feature name (silently).
-    const titles = await syncTitlesAfterSave(config, pat, items, updated)
+    const titles = await (await import('./monthTaskAction')).syncTitlesAfterSave(config, pat, items, updated)
     // ACT-24, ACT-25: hours make the Task, its Time Writing story and a New Feature Active (only from New; never reopened).
-    const hours = await activateAfterHours(config, pat, items, updated)
+    const hours = await (await import('./closeChain')).activateAfterHours(config, pat, items, updated)
     const saved = hours.activated.find((entry) => entry.id === updated.id) ?? updated
     const changed = [saved, ...hours.activated.filter((entry) => entry.id !== updated.id), ...titles.renamed]
     setPreview((current) => current ? { ...current, items: mergeAzureWorkItems(current.items, changed), scope: { ...current.scope, itemKeys: [...new Set([...current.scope.itemKeys, ...changed.map((entry) => entry.key)])] } } : current)

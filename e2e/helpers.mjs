@@ -52,13 +52,26 @@ export const rolesFile = (role = 'Tool Owner') => ({ type: 'file', encoding: 'ba
 // so date assertions have the same format across runner locales.
 // loadFromGit (GIT-29): the forced "Load latest Release Details" pop-up (GIT-36), which shows once per change of the shared Streams
 // file, is answered whenever it is in the way (Playwright's locator handler); false leaves it to the scenario.
-export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true } = {}) {
+// riskQuestion (RSK-10): the monthly "Do you see any risks…?" pop-up is asked once the person's name is known, which
+// can be in the middle of a scenario; unless asked for, the month is marked answered for the work e-mail(s) this browser
+// holds (as after "No risks this month"), at every load, after the scenario's own init.
+export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false } = {}) {
   const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(scale ? { deviceScaleFactor: scale } : {}) })
   const errors = []
   if (!guide) await context.addInitScript(() => { localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed') })
   if (!tour) await context.addInitScript(() => { localStorage.setItem('demand-planning-tour-v1', 'seen') })
   if (roles) await context.addInitScript((text) => { localStorage.setItem('demand-planning-access-v1', text) }, cachedRoles(roles === true ? 'Tool Owner' : roles))
   if (init) await context.addInitScript(init, initArg)
+  if (!riskQuestion) await context.addInitScript(() => {
+    try {
+      const emails = new Set()
+      const add = (value) => { if (typeof value === 'string' && value.includes('@')) emails.add(value.trim().toLowerCase()) }
+      add(localStorage.getItem('demand-planning-work-email-v1'))
+      for (const profile of JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '[]')) add(profile?.creatorEmail)
+      const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      if (emails.size) localStorage.setItem('demand-planning-risk-asked-v1', JSON.stringify({ schema: 1, people: Object.fromEntries([...emails].map((email) => [email, month])) }))
+    } catch { /* the scenario answers the question itself */ }
+  })
   const page = await context.newPage()
   page.on('pageerror', (error) => errors.push(error.message))
   if (loadFromGit) {
@@ -140,10 +153,18 @@ export async function peopleSource(page) {
   return value
 }
 // A value of a MultiSelect filter ticked or unticked (the list opened, then closed with Escape).
+// A pop-up that opens meanwhile and is closed by a locator handler (the Get started guide after a failed fetch, loaded on
+// demand, NFR-08) also closes the list: the list is opened again and the box set to the state wanted, never toggled twice.
 export async function toggleFilter(page, label, option) {
-  await page.getByRole('button', { name: new RegExp(`^${label}: `) }).click()
+  const button = page.getByRole('button', { name: new RegExp(`^${label}: `) })
   const list = page.getByRole('listbox', { name: label, exact: true })
-  await list.getByRole('checkbox', { name: option, exact: true }).click()
+  const box = list.getByRole('checkbox', { name: option, exact: true })
+  await button.click()
+  const want = !(await box.isChecked())
+  for (let attempt = 1; ; attempt++) {
+    if (!(await list.isVisible())) await button.click()
+    try { await box.setChecked(want, { timeout: 10_000 }); break } catch (failure) { if (attempt >= 3 || await list.isVisible()) throw failure }
+  }
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
 }

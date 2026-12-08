@@ -20,4 +20,8 @@ export const unassigned = 'Unassigned'
 // PM-19: an Assigned To that is only an e-mail address (or an identity id) is "Unknown" —
 // nothing derived from an e-mail address reaches the file (PIR-43); such people share one "Unknown" section (LIM-351).
 export const assigneeOf = (value: string | undefined) => value?.trim() ? displayName(value) : unassigned
+// PIR-207: the Assigned To of a Feature on the risk slides (Repeat carry-overs, Long-running Features) — the display name
+// only, never the e-mail (as PIR-68): '' when none, or when what is left is only an e-mail address or an identity id
+// (the slide shows "—").
+export const assignedName = (value: string | undefined) => { if (!value?.trim()) return ''; const name = displayName(value); return name === unknown ? '' : name }
 export const comparePeople = (a: string, b: string) => Number(a === unassigned) - Number(b === unassigned) || a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b)

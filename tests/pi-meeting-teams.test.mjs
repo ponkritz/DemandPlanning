@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { buildMeetingHtml, groupSections, meetingFeatures, meetingSlides } from '../src/piMeeting.ts'
 import { defaultAgenda, defaultMeetingSettings, groupLabel, groupNotesNote, groupProblem, groupsProblems, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, readGroups, sameMeetingSettings, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // The groups (formerly presenting teams, PIR-96) of the PI Review Meeting (PIR-86…PIR-90; TC-PIR-87…TC-PIR-91). Synthetic data only: the groups
 // "Platform Services (PLS)" and "Quality Tools (QTL)", the Epics Tools #100, Audits #110 and Plans #120.
@@ -29,7 +32,7 @@ const discussions = {
 const start = '2026-09-21'
 const features = meetingFeatures(rows, (key) => discussions[key], builtInFormSetup(), start, 'PI 26.4')
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
-const meetingOf = (settings = {}) => ({ pi: 'PI 26.4', builtAt: '27 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: { ...defaultMeetingSettings(), ...settings } })
+const meetingOf = (settings = {}) => ({ pi: 'PI 26.4', builtAt: '27 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: { ...shownSettings(), ...settings } })
 const kinds = (slides) => slides.map((slide) => `${slide.kind}: ${slide.title}`)
 
 test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the sections in the groups’ order, General / Misc last and only if any (TC-PIR-87)', () => {
@@ -110,12 +113,14 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   // Written in order, "short" only when set; the default Agenda sentence not written.
   const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...defaults, teams: [pls, { name: 'Lab Systems', short: '', epics: [120, 130] }] } })
   assert.match(saved, /"schema": 2/)
-  assert.deepEqual(JSON.parse(saved).meeting, { teams: [{ name: 'Platform Services', short: 'PLS', epics: [110] }, { name: 'Lab Systems', epics: [120, 130] }] })
+  assert.deepEqual(JSON.parse(saved).meeting.teams, [{ name: 'Platform Services', short: 'PLS', epics: [110] }, { name: 'Lab Systems', epics: [120, 130] }])
   assert.deepEqual(parsePiFormSetup(saved).meeting.teams, [pls, { name: 'Lab Systems', short: '', epics: [120, 130] }])
   assert.equal(parsePiFormSetup(saved).meeting.teamNotes, undefined)
-  assert.deepEqual(serializeMeetingSettings({ ...defaults, agenda: 'Teams of PI {PI}' }), { agenda: 'Teams of PI {PI}' })
-  // Without teams nothing is written: a file of the defaults stays schema 1.
-  assert.match(serializePiFormSetup({ ...builtInFormSetup(), meeting: defaults }), /"schema": 1/)
+  assert.equal(serializeMeetingSettings({ ...defaults, agenda: 'Teams of PI {PI}' }).agenda, 'Teams of PI {PI}')
+  // PIR-200: saved Meeting presentation settings are written in full, also when they are the defaults (schema 2);
+  // a setup without them stays schema 1.
+  assert.match(serializePiFormSetup({ ...builtInFormSetup(), meeting: defaults }), /"schema": 2/)
+  assert.match(serializePiFormSetup(builtInFormSetup()), /"schema": 1/)
   // Malformed entries are left out, each with why; the good ones stay in their order.
   const { teams, notes } = readGroups([
     pls, 'Quality Tools', { short: 'X', epics: [1] }, { name: 'Bad short', short: 5, epics: [1] }, { name: 'No Epics list' },
@@ -142,7 +147,7 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   assert.match(groupNotesNote(loaded.teamNotes), /^Not all of the groups saved in Git can be used — the meeting leaves out: Group 2: .* Save the groups to write only the ones shown\.$/)
   assert.deepEqual(parseMeetingSettings({ teams: 'x', agenda: 7 }).teamNotes, ['Groups: not a list — left out.', 'The Agenda sentence is not a text — the default is used.'])
   const resaved = serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...loaded, teamNotes: undefined } })
-  assert.deepEqual(JSON.parse(resaved).meeting, { teams: [{ name: 'Platform Services', short: 'PLS', epics: [110] }] })
+  { const meeting = JSON.parse(resaved).meeting; assert.deepEqual([meeting.teams, meeting.agenda, meeting.teamNotes], [[{ name: 'Platform Services', short: 'PLS', epics: [110] }], defaults.agenda, undefined]) }
   // Clearing the notes is a change of its own; two settings differ by it.
   assert.deepEqual(meetingSettingsChanges(loaded, { ...loaded, teamNotes: undefined }), ['groups'])
   assert.equal(sameMeetingSettings(loaded, { ...loaded, teamNotes: undefined }), false)
@@ -170,10 +175,11 @@ test('PIR-86, PIR-88, PIR-166: without groups — no Agenda, no Features per gro
   assert.deepEqual(meetingSlides({ ...meetingOf(), settings: older }).map((slide) => [slide.kind, slide.eyebrow, slide.title, slide.body]), meetingSlides({ ...meetingOf(), settings: { ...older, agenda: 'Changed {PI}' } }).map((slide) => [slide.kind, slide.eyebrow, slide.title, slide.body]))
   assert.deepEqual(kinds(before).filter((line) => /^(team|discuss|reviewed)/.test(line)), ['team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan', 'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan'])
   assert.deepEqual(before.filter((slide) => slide.kind === 'reviewed').map((slide) => slide.eyebrow), ['REVIEWED · TOOLS · 1 OF 1', 'REVIEWED · AUDITS · 1 OF 1', 'REVIEWED · PLANS · 1 OF 1'], 'no group name without groups')
-  // No settings at all (an old caller): the same as the defaults.
+  // No settings at all (an old caller): the same as the defaults (PIR-203: the sections per person hidden).
   const bare = { ...meetingOf() }
   delete bare.settings
-  assert.deepEqual(meetingSlides(bare), before)
+  assert.deepEqual(meetingSlides(bare), meetingSlides({ ...meetingOf(), settings: defaultMeetingSettings() }))
+  assert.equal(meetingSlides(bare).some((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind)), false)
   // With groups: the same slides plus the Agenda and Features per group, every Feature slide once (nothing lost, nothing twice).
   const withTeams = meetingSlides(meetingOf({ teams: [pls, qtl] }))
   const featureSlides = (slides) => slides.filter((slide) => slide.kind === 'discuss' || slide.kind === 'reviewed').map((slide) => slide.title).sort()

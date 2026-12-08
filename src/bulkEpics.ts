@@ -1,3 +1,4 @@
+import { streamLabel } from './streams.ts'
 // QV-59: the Epic each stream's bulk Feature creation works under — chosen per user (this browser) over a shared
 // default (the shared settings in Git). No Epic is built in; a stream without either has none, and its Create
 // Features is disabled until one is mapped. The Feature setup of that Epic (personal or shared, CON-63) gives the DoD,
@@ -23,7 +24,7 @@ export function bulkEpicFor(stream: BulkStream, shared: Partial<Record<BulkStrea
 // QV-59: why a stream's Create Features is disabled while it has no bulk creation Epic, and where to map it.
 // SET-29: the shared Epics are in Admin → Streams → Bulk creation, each person's own in My settings → My bulk creation Epics.
 export const bulkEpicsPlace = 'Admin → Streams → Bulk creation'
-export const bulkEpicMissing = (stream: BulkStream) => `No ${stream} bulk creation Epic is set: map it in ${bulkEpicsPlace}, or your own in My settings → My bulk creation Epics.`
+export const bulkEpicMissing = (stream: BulkStream) => `No ${streamLabel(stream)} bulk creation Epic is set: map it in ${bulkEpicsPlace}, or your own in My settings → My bulk creation Epics.`
 const mineKey = 'demand-planning-bulk-epics-v1'
 export function loadMyBulkEpics(storage: Pick<Storage, 'getItem'> = localStorage) { try { return normalizeBulkEpics(JSON.parse(storage.getItem(mineKey) ?? 'null')) ?? {} } catch { return {} } }
 export function saveMyBulkEpics(value: Partial<Record<BulkStream, number>>, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage) {

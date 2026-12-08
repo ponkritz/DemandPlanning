@@ -124,7 +124,8 @@ test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 202
   const row = (id) => page.locator('.pir-table tbody tr').filter({ has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${id}$`) }) })
   await row('201').locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
   assert.equal(await text(row('202').locator('td').nth(4)), 'Not reviewed')
-  assert.match(await text(page.locator('.data-table-status')), /^1 of 2 reviewed$/)
+  // DSC-08: with Git storage the status line ends with the PI review store's part.
+  assert.match(await text(page.locator('.data-table-status')), /^1 of 2 reviewed( · Reviews from Git storage · .*)?$/)
   // Write review… on 202: not prefilled from the review before the date.
   await page.getByRole('button', { name: 'Review Feature 202' }).click()
   const dialog = page.getByRole('dialog', { name: 'Review of Feature #202' })

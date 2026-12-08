@@ -215,7 +215,7 @@ test('DMS-20: the plan is worked out only while the switch is On or a page that 
   assert.deepEqual(given.azure.calls.writes, own.azure.calls.writes)
   const hook = readFileSync(new URL('../src/useDpMilestoneSprints.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(hook, /const needed = settings\.on \|\| wanted > 0/)
-  assert.match(hook, /loaded && needed \? dpMilestonePlan\(/, 'nothing is matched unless needed')
+  assert.match(hook, /loaded && needed \? m\.dpMilestonePlan\(/, 'nothing is matched unless needed')
   assert.match(hook, /today, plans, featureOf: matcher\.featureOf/, 'the job gets the plan already worked out')
   const job = readFileSync(new URL('../src/dpMilestoneSprintsJob.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(job, /planOf\(input\.rows\.filter\(\(row\) => dueRows\.has\(row\.id\)\)/, 'only the planned releases are planned again')

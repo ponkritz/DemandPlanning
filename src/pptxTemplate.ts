@@ -12,7 +12,7 @@ import { unzip, zipBytes } from './xlsx.ts'
 // (its word, symbol and circle), the KPI PULSE rows (label and value side by side), the title and the month line;
 // on the 2x2 the four boxes by their titles. Text that does not fit is shrunk (PowerPoint's shrink on overflow, with
 // the scale set for the text written).
-export const packTemplateFile = 'monthly-pack-template.pptx'
+export { packTemplateFile } from './fileNames.ts'
 export const maxTemplateBytes = 10 * 1024 * 1024
 
 export type OverallStatus = 'On Track' | 'At Risk' | 'Off Track'

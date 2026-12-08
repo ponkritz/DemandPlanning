@@ -6,8 +6,8 @@ import { buildReviewComment } from '../src/piReviewPost.ts'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 
-// PI Review, the review form (PIR-13…PIR-18, PIR-24, PIR-25, PIR-32, CON-113; TC-PIR-16 UAT, TC-PIR-17, TC-PIR-18 UAT,
-// TC-PIR-25, TC-PIR-26 UAT, TC-PIR-32, TC-PIR-33): against a fake
+// PI Review, the review form (PIR-13…PIR-18, PIR-24, PIR-25, PIR-32, PIR-211, CON-113; TC-PIR-16 UAT, TC-PIR-17, TC-PIR-18
+// UAT, TC-PIR-25, TC-PIR-26 UAT, TC-PIR-32, TC-PIR-33, TC-PIR-289): against a fake
 // dev.azure.com that also accepts a comment POST (recording its body, then listing it in the Discussion) and the Close
 // PATCH. Rita Gomez is a Team Member and the assignee of Features 201 and 205; Feature 202 is Ben Okafor's; Lena Berg
 // is a People Manager (a lead) with no Feature of her own. Synthetic data only; every step waits for what it needs,
@@ -282,6 +282,60 @@ test('TC-PIR-17: My PI Review lists my Features of the current PI with my review
   assert.notEqual(await cell(page, '205', 'Date of my review'), '—')
   assert.match(await text(page.locator('.data-table-status')), /^1 of 2 reviewed$/)
   assert.deepEqual(state.posts.map((post) => post.id), [205])
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-211 (TC-PIR-289; product owner, 8 Dec 2026: "In my PI review page, add State filter"): My PI Review's State
+// filter — the States of the Features listed, nothing ticked = all; it filters the rows, the count, the ticking for
+// Update review and Export; a State ticked stays ticked in another PI (as on PI Review); Reset filters clears it.
+test('TC-PIR-289: My PI Review filters my Features by State — only the ticked States shown, counted and tickable; Reset filters shows them all again', async () => {
+  const items = [...world().map((item) => item.id === 205 ? raw(205, 'Feature', 'Lab rig upgrade', 'Project\\PI 2026.4', 100, rita, 'New') : item), raw(206, 'Feature', 'Gauge study', 'Project\\PI 2026.5', 100)]
+  const { page, context, errors, state } = await open({ world: items, ...(shots ? { width: 1440, height: 900, scale: 2 } : {}) })
+  await navigate(page, 'My PI Review')
+  await page.locator('.pir-filters .pill', { hasText: 'Current PI' }).waitFor()
+  const table = page.locator('.pir-table'), ids = () => table.locator('tbody tr td:nth-child(2)').allInnerTexts()
+  await rowOf(page, '205').locator('.pill', { hasText: 'Not reviewed' }).waitFor()
+  await rowOf(page, '201').locator('.pill', { hasText: 'Not reviewed' }).waitFor()
+  assert.deepEqual(await ids(), ['201', '205'])
+  // Nothing ticked by default (UI-STANDARDS §12): All States; the options are the States of the Features listed.
+  const stateButton = page.locator('.pir-filters .multi-select', { hasText: 'State' }).locator('.multi-button')
+  assert.equal(await stateButton.getAttribute('aria-label'), 'State: All')
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
+  await stateButton.click()
+  const list = page.getByRole('listbox', { name: 'State' })
+  assert.deepEqual(await list.locator('.multi-option').allInnerTexts(), ['Active', 'New'], 'Ben’s Feature and the other PI’s are not listed')
+  await list.getByRole('checkbox', { name: 'New' }).check()
+  await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '205')
+  if (shots) {
+    mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' })
+    const boxes = [await page.locator('.pir-filters').boundingBox(), await list.boundingBox()]
+    const x = Math.max(0, Math.min(...boxes.map((box) => box.x)) - 16), y = Math.max(0, Math.min(...boxes.map((box) => box.y)) - 16)
+    const clip = { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x + 16, height: Math.max(...boxes.map((box) => box.y + box.height)) - y + 16 }
+    await page.screenshot({ path: `${shots}/my-pi-review-state-1440-light.png`, clip })
+  }
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await stateButton.getAttribute('aria-label'), 'State: New')
+  assert.match(await text(page.locator('.data-table-status')), /^0 of 2 reviewed · 1 shown/)
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), false)
+  // Ticking every row shown ticks the Features of the State chosen only.
+  await table.getByRole('checkbox', { name: 'Select every row shown' }).check()
+  await page.getByRole('region', { name: 'Selected Features' }).getByText('1 selected').waitFor()
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await page.getByRole('region', { name: 'Selected Features' }).waitFor({ state: 'detached' })
+  // Another PI: the State ticked stays ticked (as on PI Review) and no Feature there matches it.
+  await page.getByLabel('PI', { exact: true }).selectOption('Project\\PI 2026.5')
+  await table.getByText('No Feature matches the filters.').waitFor()
+  await table.getByText('Change the filters, or Reset filters.').waitFor()
+  // Reset filters: the current PI, all States.
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '201,205')
+  assert.equal(await page.getByLabel('PI', { exact: true }).inputValue(), 'Project\\PI 2026.4')
+  assert.equal(await stateButton.getAttribute('aria-label'), 'State: All')
+  assert.match(await text(page.locator('.data-table-status')), /^0 of 2 reviewed(?! · \d+ shown)/)
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
+  assert.deepEqual(state.posts, [], 'nothing posted')
   assert.deepEqual(errors, [])
   await context.close()
 })

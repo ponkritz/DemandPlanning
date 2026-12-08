@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
-import { listReason, azureInputs, emptyFile, mappingFor, markMerged, mergeSource, mergeSummary, parseToolValidations, serializeToolValidations, streamSourceId, toolValidationsFile, azureFieldOptions, type Refused, type ToolValidationsFile } from './toolValidations'
+import { emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
+import type { Refused, ToolValidationsFile } from './toolValidations'
+import { loadModule, useModule } from './useModule'
 import type { AzureWorkItem } from './domain'
 import type { NamingPattern } from './namingPatterns'
 import type { GitStorage } from './useGitStorage'
@@ -19,8 +21,11 @@ import type { DashboardAzure, DashboardHours } from './pages/CustomDashboardPage
 // co-owners (TVL-11); the results go to Background jobs (UI-STANDARDS §8).
 // TVL-04: the tools of the Tool Validations query are appended whenever its data is fetched — shown at once to everyone
 // (worked out here from the data fetched), and saved to Git by the app of someone who may edit the list.
+// NFR-08: the reader, the writer and the merge load with toolValidations.ts at the first use (an empty list until then).
+const core = () => import('./toolValidations')
 const cacheKey = 'demand-planning-tool-validations-v1'
-function cached(): { file: ToolValidationsFile; refused: Refused[] } { try { return parseToolValidations(localStorage.getItem(cacheKey)) } catch { return { file: emptyFile(), refused: [] } } }
+type Core = Awaited<ReturnType<typeof core>>
+function cached(tv: Core): { file: ToolValidationsFile; refused: Refused[] } { try { return tv.parseToolValidations(localStorage.getItem(cacheKey)) } catch { return { file: emptyFile(), refused: [] } } }
 function remember(text: string | null) { try { if (text) localStorage.setItem(cacheKey, text); else localStorage.removeItem(cacheKey) } catch { /* this visit only */ } }
 
 // completionField: the completion date of the Tools query (TVL-20, releaseSourceSettings.toolValidations), the
@@ -31,14 +36,17 @@ export interface ToolWriter { viewer: Pick<Viewer, 'email' | 'readOnly' | 'manag
 export function useToolValidations(git: GitStorage, stream: StreamData, writer: ToolWriter) {
   const scope = git.accessScope
   const { readToolValidations } = git
-  const [state, setState] = useState<{ scope: string; file: ToolValidationsFile; refused: Refused[]; error: string; loaded: boolean }>(() => ({ scope: '', ...cached(), error: '', loaded: false }))
+  const tv = useModule(core)
+  const [state, setState] = useState<{ scope: string; file: ToolValidationsFile; refused: Refused[]; error: string; loaded: boolean; cache: boolean }>(() => ({ scope: '', file: emptyFile(), refused: [], error: '', loaded: false, cache: false }))
+  // The copy kept in this browser applies once the reader is loaded, until the file is read.
+  useEffect(() => { if (tv) void Promise.resolve().then(() => setState((current) => current.cache || current.loaded ? current : { ...current, ...cached(tv), cache: true })) }, [tv])
   const load = useCallback(async () => {
     if (!scope) return
     try {
-      const read = await readToolValidations()
-      const parsed = parseToolValidations(read.text)
+      const [read, tvCore] = await Promise.all([readToolValidations(), loadModule(core)])
+      const parsed = tvCore.parseToolValidations(read.text)
       remember(read.text)
-      setState({ scope, file: parsed.file, refused: parsed.refused, error: '', loaded: true })
+      setState({ scope, file: parsed.file, refused: parsed.refused, error: '', loaded: true, cache: true })
     } catch (failure) { setState((current) => ({ ...current, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
   }, [scope, readToolValidations])
   const gitLoading = git.status === 'loading'
@@ -48,6 +56,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
 
   // A change saved to Git: shown at once, then the version written (merged with a save by someone else meanwhile).
   const save = useCallback(async (next: ToolValidationsFile, message: string, label: string) => {
+    const { parseToolValidations, serializeToolValidations } = await loadModule(core)
     const text = serializeToolValidations(next)
     setState((current) => ({ ...current, file: next }))
     try {
@@ -69,13 +78,13 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   // The time a tool is added when the fetch carries none (older saved data): when this app was opened.
   const [openedAt] = useState(() => new Date().toISOString().slice(0, 19) + 'Z')
   const streamSource = state.file.sources.find((source) => source.id === streamSourceId)
-  const options = useMemo(() => azureFieldOptions(items ?? []), [items])
+  const options = useMemo(() => tv ? tv.azureFieldOptions(items ?? []) : [], [tv, items])
   const auto = useMemo(() => {
-    if (!items?.length || !streamSource) return null
-    const mapping = mappingFor(streamSource, options)
+    if (!tv || !items?.length || !streamSource) return null
+    const mapping = tv.mappingFor(streamSource, options)
     if (!mapping.name) return null
-    return mergeSource(state.file, streamSourceId, azureInputs(items, mapping, patterns, completionField), fetchedAt ?? openedAt, writer.by || undefined)
-  }, [items, streamSource, options, patterns, completionField, state.file, fetchedAt, openedAt, writer.by])
+    return tv.mergeSource(state.file, streamSourceId, tv.azureInputs(items, mapping, patterns, completionField), fetchedAt ?? openedAt, writer.by || undefined)
+  }, [tv, items, streamSource, options, patterns, completionField, state.file, fetchedAt, openedAt, writer.by])
   const pending = auto && auto.file !== state.file ? auto : null
   // Saved by the app of someone who may edit the list, once per fetch and version of the list.
   const tried = useRef('')
@@ -84,13 +93,13 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const reason = writer.blocked || (!scope ? 'Connect Git storage (My settings → Servers and PATs) to change the master list; it is shared through Git.' : state.error && fresh ? `${toolValidationsFile} could not be read from Git, so it cannot be changed here: ${state.error}` : !loaded ? 'The master list is still being read from Git.' : listReason(writer.viewer, state.file))
   const allowed = !reason
   useEffect(() => {
-    if (!pending || !allowed || !loaded) return
-    const signature = `${fetchedAt}|${serializeToolValidations(state.file).length}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}`
+    if (!tv || !pending || !allowed || !loaded) return
+    const signature = `${fetchedAt}|${tv.serializeToolValidations(state.file).length}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}`
     if (tried.current === signature) return
     tried.current = signature
     const at = new Date().toISOString().slice(0, 19) + 'Z'
-    void save(markMerged(pending.file, streamSourceId, at, by || undefined), `Tool Validations: ${mergeSummary(pending)} from the Tool Validations query`, 'Tool Validations · add tools from Azure DevOps').catch(() => undefined)
-  }, [pending, allowed, loaded, fetchedAt, state.file, save, by])
+    void save(tv.markMerged(pending.file, streamSourceId, at, by || undefined), `Tool Validations: ${tv.mergeSummary(pending)} from the Tool Validations query`, 'Tool Validations · add tools from Azure DevOps').catch(() => undefined)
+  }, [tv, pending, allowed, loaded, fetchedAt, state.file, save, by])
 
   return {
     file: state.file, shown: pending?.file ?? state.file, pending, reason, refused: state.refused, error: fresh ? state.error : '', loaded, connected: Boolean(scope),

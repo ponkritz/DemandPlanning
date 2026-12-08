@@ -2,7 +2,7 @@ import { siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitS
 import { writeQueuedBinary, saveStamp, type QueuedOutcome } from './gitSaveQueue.ts'
 import { viewingAs } from './viewAs.ts'
 import { arrangementPath, isArrangementPath, isMeetingPath, meetingTemplateFile } from './piMeetingFile.ts'
-import { packTemplateFile } from './pptxTemplate.ts'
+import { packTemplateFile } from './fileNames.ts'
 
 // PIR-47, PIR-110, PIR-187, PCK-08 (PM-49, KB-190; SM-273, SM-430): the one guard of the PI Review Meeting writers in Git
 // storage — the meeting file (HTML), the slide arrangement (arrangement.json) and the PowerPoint templates (the meeting's

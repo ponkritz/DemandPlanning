@@ -1,6 +1,6 @@
 import { connectionPresets } from './connectionPresets.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
-import { dataSets, defaultStreams, profileForStream, sameStream, streamNamedBy, toolQueries, type ReleaseRule, type StreamDef } from './streams.ts'
+import { dataSets, defaultStreams, profileForStream, sameStream, streamLabel, streamNamedBy, toolQueries, type ReleaseRule, type StreamDef } from './streams.ts'
 
 // STR-01…06: streams of our own, added by the Tool Owner (streams.manage, CON-93) without a release of the app. They are
 // kept in the shared setup in Git next to the stream mapping (azure-views.json), in a file of their own
@@ -20,7 +20,7 @@ export interface RuleOption { key: CustomRule; source: StreamDef['source']; rule
 export const ruleOptions: RuleOption[] = [
   { key: 'dp', source: 'azure', rule: 'dp', label: 'Like DP — release from Area/Iteration path', example: 'Area Path …\\DoseNav, Iteration Path …\\2.1.0\\Sprint 3 → DoseNav 2.1.0', gives: 'One release per Area Path name and Iteration Path number; its documents under it.', bulk: false, counts: 'Releases in the month', epics: true, fuzzy: true },
   { key: 'iocc', source: 'azure', rule: 'iocc', label: 'Like IOCC — grouped by area, name from title', example: 'Area Path …\\IOCC\\Mobile, Title “Mobile Release 2.3.1 - Notes” → Mobile: Mobile 2.3.1', gives: 'Type of Release from the Area Path segment after the stream’s area, name and number from the Title; Completed and Supported from the signed Release Plan, Release Notes and Verification Report.', bulk: true, counts: 'Releases in the month, Completed, Supported', epics: true, fuzzy: true },
-  { key: 'title', source: 'azure', rule: 'title', label: 'Like Content — each document is a release by its title', example: 'Title “Label Set ABC_RELEASE v4” → release “Label Set ABC_RELEASE v4”', gives: 'Every document is a release named by its Title (or by the stream’s naming patterns).', bulk: true, counts: 'Releases in the month', epics: true, fuzzy: false },
+  { key: 'title', source: 'azure', rule: 'title', label: 'Like Content / Model Releases — each document is a release by its title', example: 'Title “Label Set ABC_RELEASE v4” → release “Label Set ABC_RELEASE v4”', gives: 'Every document is a release named by its Title (or by the stream’s naming patterns), from the stream’s own Azure DevOps connection only (no Windchill model releases).', bulk: true, counts: 'Releases in the month', epics: true, fuzzy: false },
   { key: 'tool', source: 'azure', rule: 'tool', label: 'Like Tool Validations — one per tool', example: 'Area Path …\\Tools\\Minitab, Title “Minitab 21 Validation Report” → Minitab', gives: 'One entry per tool (its Area Path folder, else the Title before its version or document word), whatever the number of its documents.', bulk: false, counts: 'Releases in the month, Supported', epics: false, fuzzy: false },
   { key: 'windchill', source: 'windchill', rule: 'path', label: 'Like S&S IT — Windchill path', example: 'Location /Products/Service Tool/Release 3.1 → Service Tool, Release 3.1', gives: 'Releases from the Windchill export’s Location and document names.', bulk: false, counts: 'Releases in the month, Supported', epics: false, fuzzy: false },
   { key: 'windchill-project', source: 'windchill', rule: 'path', project: true, label: 'Like ECP — Windchill projects', example: 'Location /Parent/123456 Patient Monitor/Phase → project 123456 Patient Monitor', gives: 'Projects “<number> <name>” from the Location’s project folder (2nd by default); each export named after the stream on its own.', bulk: false, counts: 'Projects in the month, Supported', epics: false, fuzzy: false },
@@ -32,7 +32,8 @@ export const ruleOf = (stream: Pick<StreamDef, 'source' | 'rule' | 'project'>): 
 export interface CustomStreamEntry { name: string; rule: CustomRule; fuzzy: boolean; aliases?: string[]; epics?: number[] }
 export interface CustomStreamsFile { schema: 1; kind: typeof kind; streams: CustomStreamEntry[] }
 
-const reserved = () => [...defaultStreams.flatMap((stream) => [stream.name, ...(stream.aliases ?? [])]), ...dataSets.map((set) => set.name), 'Time Writing', 'QMS-0025', 'BRITE']
+// CMR-10: a built-in stream's shown name (Content / Model Releases) is reserved too, with its stored name (Content).
+const reserved = () => [...defaultStreams.flatMap((stream) => [stream.name, ...(stream.label ? [stream.label] : []), ...(stream.aliases ?? [])]), ...dataSets.map((set) => set.name), 'Time Writing', 'QMS-0025', 'BRITE']
 const cleanName = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
 // STR-05 (SE-09): stream names are keys of plain records (naming patterns, settings per stream): a name that is a
 // property of every object ("constructor", "toString", "__proto__" …) would read that property instead of nothing.
@@ -71,7 +72,7 @@ export function customStreamProblem(entry: { name: unknown; rule: unknown; alias
   if (!name) return 'Give the stream a name.'
   if (name.length < 2 || name.length > 40 || !/[a-z0-9]/i.test(name)) return `“${name}”: a stream name has 2 to 40 characters with a letter or digit.`
   const clash = reserved().find((known) => sameStream(known, name))
-  if (clash) return `“${name}” is the name of the built-in ${dataSets.some((set) => set.name === clash) ? 'data set' : 'stream or page'} “${clash}”: choose another name.`
+  if (clash) return `“${name}” is the name of the built-in ${dataSets.some((set) => set.name === clash) ? 'data set' : 'stream or page'} “${streamLabel(clash)}”: choose another name.`
   if (prototypeName(name)) return `“${name}” cannot be used as a stream name: choose another name.`
   const rule = typeof entry.rule === 'string' ? entry.rule : ''
   if (!ruleOptions.some((option) => option.key === rule)) return rule === 'cp' ? `“${name}”: CP’s release-folder tree rule cannot be used by a custom stream; choose another rule.` : `“${name}”: unknown release rule “${String(entry.rule ?? '')}”. The rules are ${ruleOptions.map((option) => option.key).join(', ')}.`
@@ -84,7 +85,7 @@ export function customStreamProblem(entry: { name: unknown; rule: unknown; alias
   const source = ruleOptions.find((option) => option.key === rule)?.source
   for (const candidate of [name, ...aliases]) {
     const lost = takenFrom(candidate, source, taken)
-    if (lost) return `“${name}”: ${candidate === name ? 'the name' : `the earlier name “${candidate}”`} would take “${lost.names[0]}” from the built-in stream ${lost.stream}: choose a name that does not start with “${lost.stream}”.`
+    if (lost) return `“${name}”: ${candidate === name ? 'the name' : `the earlier name “${candidate}”`} would take “${lost.names[0]}” from the built-in stream ${streamLabel(lost.stream)}: choose a name that does not start with “${lost.stream}”.`
   }
   for (const other of others) {
     const names = [other.name, ...(other.aliases ?? [])]

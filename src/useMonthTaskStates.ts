@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { startMonthTaskStatesJob } from './closeChain'
 import type { AzureWorkItem } from './domain'
 import { monthTaskStatesBlocked, type MonthTaskStatesGuard, type StateStep } from './monthTaskStates'
 import type { LockSettings } from './planningLock'
@@ -23,6 +22,9 @@ export function useMonthTaskStates(env: MonthTaskStatesEnv) {
     if (blocked) return
     const { config, pat, items, email, locks } = latest.current
     if (!config) return
-    startMonthTaskStatesJob({ config, pat, items, email: email.trim().toLowerCase(), locks, onChanged: (changed) => latest.current.onChanged(changed), filter: (step) => !tried.current.has(stepKey(step)), onPlanned: (steps) => { for (const step of steps) tried.current.add(stepKey(step)) } })
+    // NFR-08: the job (closeChain.ts) loads when there is something to check.
+    let live = true
+    void import('./closeChain').then(({ startMonthTaskStatesJob }) => { if (live) startMonthTaskStatesJob({ config, pat, items, email: email.trim().toLowerCase(), locks, onChanged: (changed) => latest.current.onChanged(changed), filter: (step) => !tried.current.has(stepKey(step)), onPlanned: (steps) => { for (const step of steps) tried.current.add(stepKey(step)) } }) })
+    return () => { live = false }
   }, [blocked, env.items, env.locks, env.fetched])
 }

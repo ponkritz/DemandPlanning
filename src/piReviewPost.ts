@@ -453,8 +453,14 @@ export function ownReviewOf(comments: readonly WorkItemComment[] | undefined, pe
 // PIR-35: a Discussion being read already (the automatic read of my own Features, the drawer, Read all, Write review…)
 // is not requested again — the caller waits for the same read; fresh (after a post or an edit) always reads anew.
 const reading = new Map<string, Promise<void>>()
-export function readDiscussionInto(config: AzureConfig, pat: string, item: Pick<AzureWorkItem, 'key' | 'id'>, { fresh = false, transport = requestAzure }: { fresh?: boolean; transport?: AzureTransport } = {}): Promise<void> {
+export function readDiscussionInto(config: AzureConfig, pat: string, item: Pick<AzureWorkItem, 'key' | 'id'> & Partial<Pick<AzureWorkItem, 'commentCount'>>, { fresh = false, transport = requestAzure }: { fresh?: boolean; transport?: AzureTransport } = {}): Promise<void> {
   const from = discussionsFrom(), key = `${item.key}|${from}`
+  // PIR-205: a work item fetched with no comments (System.CommentCount 0) has an empty Discussion — no request is sent.
+  // A fresh read (after a post or an edit) always asks Azure DevOps.
+  if (!fresh && item.commentCount === 0 && !reading.get(key)) {
+    setDiscussion(item.key, { state: 'done', comments: [], capped: false, readAt: new Date().toISOString(), from, ignored: 0 })
+    return Promise.resolve()
+  }
   const running = fresh ? undefined : reading.get(key)
   if (running) return running
   setDiscussion(item.key, { state: 'loading', since: Date.now() })

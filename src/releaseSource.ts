@@ -6,10 +6,11 @@ import { normalizeDpMilestoneSprints, type DpMilestoneSprintSettings } from './d
 import { myPatternsFor } from './myNamingPatterns.ts'
 import { normalizeNamingPatterns, patternsFor, type NamingPattern, type NamingPatterns } from './namingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
-import { mapAzureWorkItem, requestAzure, type AzureConfig, type AzureRequest } from './azureDevOps.ts'
+import { mapAzureWorkItem } from './azureRead.ts'
+import { requestAzure, type AzureConfig, type AzureRequest } from './azureClient.ts'
 import { pickFields, queryLayout } from './queryView.ts'
 import { releaseFor } from './releasePath.ts'
-import type { ReleaseRule } from './streams.ts'
+import { labelOf, modelStream, type ReleaseRule } from './streams.ts'
 import { isMonthTask, timeWritingStoryIds } from './azureInsights.ts'
 
 // Read-only release source: a second Azure project (e.g. DHFI) queried with a saved WIQL query.
@@ -23,10 +24,12 @@ export interface EnteredCounts { completed?: number; supported?: number }
 // toolValidations (TVL-19, TVL-20): Tool Validations' two queries — which connection is the Signed documents query
 // (its view name or name; "@none": none) and the field whose date makes a tool Completed (default System.ChangedDate).
 export interface ToolValidationsSettings { documentsQuery?: string; completionField?: string }
-export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings }
+export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings }
 export const defaultReleaseSourceSettings: ReleaseSourceSettings = {}
 export interface ReleaseSourceSnapshot { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[] }
-export interface ReleaseEntry { key: string; group?: string; match?: { feature: AzureWorkItem; score: number }; name: string; release: string; documents: number; items: AzureWorkItem[]; tracked: boolean; trackedBy: AzureWorkItem[]; features: AzureWorkItem[]; planned: number; booked: number; hourTasks: number; approvalDate?: string; approvalMonth?: string }
+// origin, folder, windchillDocuments (CMR-05, CMR-06): a Windchill release of Content / Model Releases — its group
+// folder (the Group column) and its documents (name and date as the export writes them); no Azure DevOps items.
+export interface ReleaseEntry { key: string; group?: string; match?: { feature: AzureWorkItem; score: number }; name: string; release: string; documents: number; items: AzureWorkItem[]; tracked: boolean; trackedBy: AzureWorkItem[]; features: AzureWorkItem[]; planned: number; booked: number; hourTasks: number; approvalDate?: string; approvalMonth?: string; origin?: 'windchill'; folder?: string; windchillDocuments?: { name: string; date: string }[] }
 
 type Transport = (request: AzureRequest) => Promise<unknown>
 
@@ -58,7 +61,8 @@ export function normalizeReleaseSourceSettings(value: unknown): ReleaseSourceSet
   const dpBulkDates = normalizeDpBulkDates((input as Record<string, unknown>).dpBulkDates)
   const dpMilestoneSprints = normalizeDpMilestoneSprints((input as Record<string, unknown>).dpMilestoneSprints)
   const toolValidations = normalizeToolValidationsSettings((input as Record<string, unknown>).toolValidations)
-  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}) }
+  const modelReleases = normalizeModelReleaseSettings((input as Record<string, unknown>).modelReleases)
+  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}) }
 }
 // TVL-20: read from the shared settings — a field reference name (letters, digits, _ and ., up to 120) and a connection
 // name of up to 120 characters (control characters dropped); anything else is left out (the defaults apply).
@@ -71,6 +75,55 @@ export function normalizeToolValidationsSettings(value: unknown): ToolValidation
   const documents = typeof raw.documentsQuery === 'string' ? raw.documentsQuery.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim() : ''
   const result: ToolValidationsSettings = { ...(documents && documents.length <= 120 ? { documentsQuery: documents } : {}), ...(/^[A-Za-z][\w.]{0,119}$/.test(field) ? { completionField: field } : {}) }
   return Object.keys(result).length ? result : undefined
+}
+// CMR-03: Content / Model Releases' Windchill part — the Location folder level (1st–6th, 2nd by default) and the group
+// folder names, set by the Tool Owner (Stream mapping) in the shared settings and saved to Git with them. Read strictly
+// (the setting comes from Git, SM-530): a level outside 1–6 or not a whole number, a name that is not text, empty
+// (after removing the outer spaces) or over 200 characters, and unknown keys are dropped; a name repeated (ignoring
+// case) is kept once; at most 20 names. Nothing valid → undefined (the stream reads Azure DevOps only).
+export interface ModelReleaseSettings { level?: number; folders?: string[] }
+export interface ModelFolderFilter { level: number; folders: string[] }
+export const modelFolderLevels = [1, 2, 3, 4, 5, 6] as const
+export const defaultModelFolderLevel = 2
+export const modelFolderLimits = { names: 20, length: 200 } as const
+export function normalizeModelReleaseSettings(value: unknown): ModelReleaseSettings | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  const level = typeof raw.level === 'number' && (modelFolderLevels as readonly number[]).includes(raw.level) ? raw.level : undefined
+  const folders: string[] = []
+  if (Array.isArray(raw.folders)) for (const entry of raw.folders) {
+    if (typeof entry !== 'string') continue
+    // eslint-disable-next-line no-control-regex
+    const name = entry.replace(/[\u0000-\u001f\u007f]/g, '').trim()
+    if (!name || name.length > modelFolderLimits.length || folders.some((known) => known.toLowerCase() === name.toLowerCase())) continue
+    folders.push(name)
+    if (folders.length === modelFolderLimits.names) break
+  }
+  const result: ModelReleaseSettings = { ...(level !== undefined ? { level } : {}), ...(folders.length ? { folders } : {}) }
+  return Object.keys(result).length ? result : undefined
+}
+// The filter in force: the names with the level (2nd without one); undefined without a name.
+export function modelFolderFilter(settings: unknown): ModelFolderFilter | undefined {
+  const found = normalizeReleaseSourceSettings(settings).modelReleases
+  return found?.folders?.length ? { level: found.level ?? defaultModelFolderLevel, folders: found.folders } : undefined
+}
+const ordinal = (level: number) => `${level}${level === 1 ? 'st' : level === 2 ? 'nd' : level === 3 ? 'rd' : 'th'}`
+export const levelLabel = (level: number) => `${ordinal(level)} folder`
+// CMR-03: the summary of the setting, as the Stream mapping row shows it.
+export function modelFilterSummary(settings: unknown) {
+  const found = normalizeReleaseSourceSettings(settings).modelReleases
+  const level = found?.level ?? defaultModelFolderLevel
+  return found?.folders?.length ? `S&S IT export · ${levelLabel(level)} of the Location: ${found.folders.join(', ')}` : `Not set: ${labelOf(modelStream())} reads Azure DevOps only (folder level ${levelLabel(level)})`
+}
+
+// CMR-03: a change by the Tool Owner, audited like the other release source settings (and saved to Git with them).
+export function withModelReleaseSettings(state: AppState, next: ModelReleaseSettings, detail: string): AppState {
+  const current = normalizeReleaseSourceSettings(state.releaseSourceSettings)
+  const clean = normalizeModelReleaseSettings(next)
+  const { modelReleases: _dropped, ...rest } = current
+  state.releaseSourceSettings = clean ? { ...rest, modelReleases: clean } : rest
+  state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: 'model-releases', detail })
+  return state
 }
 // QV-58: the streams whose release counts can be entered, and the entered counts read from the shared settings:
 // those streams only, months YYYY-MM, whole numbers 0–10,000; a month with neither count is dropped.
@@ -305,6 +358,9 @@ export const releaseOnlyTitle = (name: string, release: string) => release.trim(
 export const releaseFeatureTitle = (stream: string, name: string, release: string) => release.trim() ? `${stream.trim()} | ${name.trim()} | ${release.trim()}` : `${stream.trim()} | ${name.trim()}`
 // QV-46: the Create Feature title of a release of a release table — stream: the stream's name (SE-13), e.g. "Content".
 export const releaseEntryTitle = (stream: string, release: { group?: string; name: string; release: string }) => releaseFeatureTitle(stream, [release.group, release.name].filter(Boolean).join(' '), release.release)
+// CMR-08: the Create Feature title of a release of Content / Model Releases — the release name only, then its number
+// when it has one ("<release name>", "<model folder> <number>"), no stream prefix (the Feature sits under its Epic).
+export const plainReleaseTitle = (release: { name: string; release: string }) => [release.name.trim(), release.release.trim()].filter(Boolean).join(' ')
 
 // Fuzzy match of a QMS-0025 Feature title to a release, 0–100. Name score: 1 when the name is found whole in the title
 // or one of its "|" parts ignoring spaces and punctuation ("RSGMS" in "RS GMS Viewer", "RS-GMS" in "RSGMS"), else the

@@ -7,6 +7,9 @@ import { executiveLines } from '../src/piMeetingExec.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { piFeatures } from '../src/piReview.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-91…PIR-95 (TC-PIR-93…TC-PIR-97): a Feature moved to a later PI in Azure DevOps still counts in the PI it was in.
 // Synthetic data only: PI 26.3, PI 26.4 (the meeting), PI 27.1 and PI 27.2; the Epics Tools #100 and Audits #110, the
@@ -140,7 +143,7 @@ const execOf = (extra = {}) => meetingExec({
   previousFeatures: [{ id: 150, title: 'Old', epic: 'Tools', epicId: 100, state: 'Active', status: 'none', movedTo: 'PI 26.4', wasIn: ['p\\PI 26.3', 'p\\PI 26.4'] }, { id: 151, title: 'Older', epic: 'Tools', epicId: 100, state: 'Active', status: 'none' }],
   discussionOf: (entry) => discussions[`o/p/${entry.id}`], releases: [], streamEpics: {}, moveOf: () => '', ...extra,
 })
-const meetingOf = (extra = {}) => ({ pi: 'PI 26.4', builtAt: '27 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: defaultMeetingSettings(), exec: execOf(), ...extra })
+const meetingOf = (extra = {}) => ({ pi: 'PI 26.4', builtAt: '27 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: shownSettings(), exec: execOf(), ...extra })
 const plain = (html) => html.replace(/ class="c l\d+"(?: title="[^"]*")?/g, '').replace(/ class="([^"]*?) c l\d+"(?: title="[^"]*")?/g, ' class="$1"').replace(/<(div|span)>([^<]*)<\/\1>/g, '$2')
 const bodyOf = (meeting, kind) => meetingSlides(meeting).filter((slide) => slide.kind === kind).map((slide) => plain(slide.body)).join('\n')
 
@@ -168,7 +171,7 @@ test('PIR-94: a moved Feature counts as carried forward — without a review too
   assert.deepEqual(carryStreak(undefined, setup, start, ['PI 26.4']), [], 'unchanged without a history')
   // The person's divider (PIR-158; until then the group's): their Features in the PI include the moved ones, said in the
   // tile (PIR-98: "In the PI"). Every Feature here is Rita Gomez's.
-  const teams = { ...defaultMeetingSettings(), teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] }
+  const teams = { ...shownSettings(), teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] }
   const dividers = meetingSlides(meetingOf({ settings: teams })).filter((slide) => slide.kind === 'team').map((slide) => plain(slide.body))
   assert.equal(dividers.length, 1)
   assert.match(dividers[0], /In the PI<\/dt><dd><strong>4<\/strong><small>2 moved to a later PI<\/small>/)

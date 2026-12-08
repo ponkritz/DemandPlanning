@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
 import { saveAccessChecked, setStreamsGuard, type AccessBase } from './accessSave'
-import { guardAzureWrites } from './azureDevOps'
+import { guardAzureWrites } from './azureClient'
 import { setMeetingWriteGuard } from './meetingWrites'
 import type { GitStorage } from './useGitStorage'
 import type { AzureWorkspace } from './useAzureWorkspace'

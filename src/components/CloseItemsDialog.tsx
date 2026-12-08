@@ -10,7 +10,7 @@ import { recordJob } from '../backgroundJobs'
 import { buildReviewComment, reviewFormProblems, reviewPostBlock, reviewSummary, type ReviewForm } from '../piReviewPost'
 import { piLabel } from '../piReview'
 import { ReviewFields } from '../pages/PiReviewForm'
-import { formSetupOf, forgetDiscussion, postAndAudit, startForm, useReviewViewer } from '../piReviewWriter'
+import { formSetupOf, forgetDiscussion, postAndAudit, startForm, storeReviews, useReviewViewer } from '../piReviewWriter'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { usePiIterations } from '../pages/usePiChoice'
 
@@ -64,9 +64,12 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
     if (problems.length) return
     setBusy(true); setPostError('')
     try {
-      await postAndAudit(viewer.env, reviewed, start.form, buildReviewComment(start.form, setup), start.pi)
+      const env = viewer.env
+      const id = await postAndAudit(viewer.env, reviewed, start.form, buildReviewComment(start.form, setup), start.pi), text = buildReviewComment(start.form, setup)
       forgetDiscussion(reviewed)
-      recordJob(`pireview:post:${reviewed.key}`, `Post review · #${reviewed.id}`, { text: `Posted to the Discussion of #${reviewed.id} before closing it: ${reviewSummary(start.form)}.`, failed: false })
+      const job = recordJob(`pireview:post:${reviewed.key}`, `Post review · #${reviewed.id}`, { text: `Posted to the Discussion of #${reviewed.id} before closing it: ${reviewSummary(start.form)}.`, failed: false })
+      // DSC-05: then into the poster's file of the PI review store; the result is its own entry (the post is not undone).
+      if (env.reviewGit) void storeReviews(env, [{ item: reviewed, commentId: id, text }]).then((stored) => { if (stored.text) recordJob(`pireview:store:${reviewed.key}:${job}`, `Store review · #${reviewed.id}`, { text: stored.text.trim(), failed: stored.failed }) })
       onConfirm(selection)
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'The review was not posted.'

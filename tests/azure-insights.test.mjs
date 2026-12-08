@@ -111,3 +111,12 @@ test('dashboard consumes shared Azure workspace only and removes sample/local me
   assert.match(source, /const chartItems = filtered \? azure\.items\.filter\(/, 'charts: the shared items, narrowed to the filtered people')
   assert.doesNotMatch(source, /store\.state\.(?!capacitySettings)|capacityUtilization|\['May',64/)
 })
+
+test('PIR-205: the fetch keeps the comment count of a work item (System.CommentCount) when Azure DevOps returns one', () => {
+  const config = { organization: 'Example', project: 'Quality', team: '', pat: '', apiVersion: '7.1', baseUrl: 'https://dev.azure.com/Example' }
+  const raw = (fields) => ({ id: 7, fields: { 'System.Title': 'A', 'System.WorkItemType': 'Feature', 'System.State': 'Active', ...fields } })
+  assert.equal(mapAzureWorkItem(raw({ 'System.CommentCount': 0 }), config).commentCount, 0)
+  assert.equal(mapAzureWorkItem(raw({ 'System.CommentCount': 4 }), config).commentCount, 4)
+  assert.equal('commentCount' in mapAzureWorkItem(raw({}), config), false, 'none returned: unknown, so the Discussion is read')
+  assert.equal('commentCount' in mapAzureWorkItem(raw({ 'System.CommentCount': '3' }), config), false)
+})

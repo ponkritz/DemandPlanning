@@ -9,6 +9,9 @@ import { buildHistoryFile, featureChecks, parseHistoryFile, parseHistorySheet, s
 import { buildMeetingPptx, featureValues } from '../src/piMeetingPptx.ts'
 import { unzip } from '../src/xlsx.ts'
 import { personMonths, totals } from '../src/dashboard.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-150…PIR-157 (TC-PIR-150…TC-PIR-158; product owner, 29 Nov 2026: "the tool has come into place from Nov, but the PI started in Oct — how do
 // we map the hours for those in the slide?" → Historical hours): the PI Review Meeting's hours, utilization and trends
@@ -158,7 +161,7 @@ test('PIR-152, PIR-157: Team hours on a Feature slide — before the cut-off onl
   const review = `Feature Review for PI 26.4\nLearnings of PI 26.4:\n- calibrate first\nStruggles of PI 26.4:\n- vendor late\nWhether the feature needs to be shifted to PI 27.1 : No\nAdvise to discuss the Feature during the Review meeting: Discuss during Meeting`
   const discussion = { state: 'done', comments: [{ id: 1, date: '2026-11-20T09:00:00Z', text: review, author: 'Rita Gomez <rita.gomez@example.com>' }], capped: false, readAt: '2026-11-29T09:00:00Z' }
   const features = meetingFeatures([{ item: f201, epic: tools }], () => discussion, setup, start, 'PI 26.4').map((feature) => ({ ...feature, team: teams.get(201), teamFrom: '2026-11' }))
-  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: defaultMeetingSettings() })
+  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings: shownSettings() })
   const featureSlide = slides.find((slide) => slide.title === '#201 Rig upgrade')
   assert.match(featureSlide.body, /before Nov 2026: only Historical hours mapped to this Feature/)
   assert.match(featureSlide.body, /Rita Gomez <small>\(owner\)<\/small> <span class="num">80 h<\/span>/)
@@ -202,7 +205,7 @@ test('PIR-156: the PowerPoint deck shows the same — the note on its hours slid
   const exec = meetingExec({ pi: 'PI 26.4', features: [], iterations, items, capacity, today, start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '', history: october })
   const team = [{ name: 'Rita Gomez', hours: 30, owner: true }]
   const feature = { id: 201, title: 'Rig upgrade', epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'none', team, teamFrom: '2026-11' }
-  const meeting = { pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [feature], settings: defaultMeetingSettings(), exec }
+  const meeting = { pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [feature], settings: shownSettings(), exec }
   assert.equal(featureValues(meeting, feature).Team, 'Rita Gomez (owner) 30 h (before Nov 2026: only Historical hours mapped to this Feature)')
   assert.equal(featureValues(meeting, { ...feature, teamFrom: undefined }).Team, 'Rita Gomez (owner) 30 h', 'a PI from the cut-off on: as before')
   const files = await unzip((await buildMeetingPptx(meeting, null, new Date('2026-11-29T10:00:00Z'))).bytes)

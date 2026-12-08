@@ -44,7 +44,7 @@ test('ADM-05: bulk creation Epics without a shared Feature setup, and shared set
 
 test('ADM-05, QV-59: every bulk stream without a mapped Epic (none built in) is listed for attention, as IOCC was (TC-ADM-03)', () => {
   const items = adminHealth([], { ...facts, bulkEpicsUnset: ['DP', 'IOCC', 'Content'] })
-  assert.deepEqual(items.map((item) => [item.id, item.title, item.tone]), [['bulk-epic:DP', 'DP bulk creation Epic is not set', 'warn'], ['bulk-epic:IOCC', 'IOCC bulk creation Epic is not set', 'warn'], ['bulk-epic:Content', 'Content bulk creation Epic is not set', 'warn']], 'needs attention (Create Features is disabled), not optional')
+  assert.deepEqual(items.map((item) => [item.id, item.title, item.tone]), [['bulk-epic:DP', 'DP bulk creation Epic is not set', 'warn'], ['bulk-epic:IOCC', 'IOCC bulk creation Epic is not set', 'warn'], ['bulk-epic:Content', 'Content / Model Releases bulk creation Epic is not set', 'warn']], 'needs attention (Create Features is disabled), not optional')
   for (const item of items) assert.deepEqual(item.fix, { tab: 'connections', section: 'bulk', label: 'Bulk creation' })
   assert.deepEqual(adminHealth([], facts), [], 'all mapped: nothing listed')
 })

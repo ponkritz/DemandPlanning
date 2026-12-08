@@ -13,6 +13,13 @@ export function formatDate(value: string | undefined, fallback = '—', timeZone
 }
 // Date and time in the viewer's own time zone, with the zone shown (e.g. "20 Oct 2026, 21:05 CEST"): used for when
 // data was fetched or saved. timeZone is for tests only.
+// A day in the short form "5 Dec 2026" (RSK-08, PIR-204), from a date or a UTC stamp: the same in every browser language,
+// so a table column and a slide stay narrow.
+export function formatShortDate(value: string | undefined, fallback = '—') {
+  const day = String(value ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(`${day}T00:00:00Z`))) return fallback
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+}
 export function formatDateTime(value: string | undefined, fallback = '—', timeZone?: string) {
   if (!value || !Number.isFinite(Date.parse(value))) return fallback
   return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(value))

@@ -12,6 +12,9 @@ import { arrangementPath, isArrangementPath, isMeetingPath, meetingPath, piSlug 
 import { saveStamp, writeQueuedText } from '../src/gitSaveQueue.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
+// PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
+// use a setup that shows them (as a saved setup does).
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
 
 // PIR-180…PIR-189 (product owner, 30 Nov 2026: "re-arrange in the output, not as part of setup … Re-arrange, Hide"):
 // TC-PIR-180…TC-PIR-187. Synthetic data only: PI 26.4, the Epics Tools #100 and Audits #110, three people.
@@ -25,7 +28,7 @@ const review = (mode) => ({ text: `Feature Review for PI 26.4\nLearnings of PI 2
 const done = (comment) => ({ state: 'done', comments: [{ id: 1, date: '2026-11-02T09:00:00Z', ...comment }], capped: false, readAt: '2026-11-26T10:00:00Z' })
 const discussions = { 'o/p/201': done(review('Discuss during Meeting')), 'o/p/202': done(review('')), 'o/p/203': done(review('')), 'o/p/204': done(review('Discuss during Meeting')) }
 const setup = builtInFormSetup(), start = '2026-09-01'
-const meetingOf = (settings = {}, extra = {}, list = rows) => ({ pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(list, (key) => discussions[key], setup, start, 'PI 26.4'), settings: { ...defaultMeetingSettings(), ...settings }, ...extra })
+const meetingOf = (settings = {}, extra = {}, list = rows) => ({ pi: 'PI 26.4', builtAt: '30 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(list, (key) => discussions[key], setup, start, 'PI 26.4'), settings: { ...shownSettings(), ...settings }, ...extra })
 const sections = (slides) => [...new Set(slides.map((slide) => unitOf(slide).section))]
 
 test('PIR-182: every slide has a stable identity — the person sections, their divider and Feature slides, a kind’s slides; run-on parts stay with their slide (TC-PIR-180)', () => {
@@ -194,9 +197,10 @@ test('PIR-181: Review shows what the person may see — a Team Member their Feat
   assert.equal(inScope({ full: false, email: '', name: 'ken ito', epics: [] }, { assignedTo: 'Ken Ito' }), true)
   assert.equal(inScope({ full: false, email: 'someone@example.com', name: 'Ken Ito', epics: [] }, { assignedTo: 'Ken Ito', assignedToEmail: 'ken.ito@example.com' }), false)
   // The member's deck: the Title, his section (its divider counting his Features only) and the Features not reviewed.
+  // PIR-203, PIR-204: and his Learnings and Struggles per person and the Risks slide.
   const mine = rows.filter((row) => inScope(member, row.item, row.epic.id))
   const slides = meetingSlides(meetingOf({}, { only: scopedKinds }, mine))
-  assert.deepEqual([...new Set(slides.map((slide) => slide.kind))].filter((kind) => kind !== 'discuss' && kind !== 'reviewed'), ['title', 'team', 'not-reviewed'])
+  assert.deepEqual([...new Set(slides.map((slide) => slide.kind))].filter((kind) => kind !== 'discuss' && kind !== 'reviewed'), ['title', 'team', 'person-themes', 'not-reviewed', 'risks'])
   assert.deepEqual(sections(slides).filter((section) => section.startsWith('person:')), ['person:ken ito'])
   assert.ok(!slides.some((slide) => /Calibrate rig|Fixture library/.test(slide.title + slide.body)), 'nobody else’s Feature')
   // The conductor's arrangement applies to Review too (a hidden Feature slide stays hidden).

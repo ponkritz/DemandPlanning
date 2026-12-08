@@ -46,7 +46,7 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
 
 test('STR-01, STR-06: add, rename (the old name kept as an earlier name) and remove; the offered rules by plain names (TC-STR-03)', () => {
   assert.deepEqual(ruleOptions.map((option) => option.label), [
-    'Like DP — release from Area/Iteration path', 'Like IOCC — grouped by area, name from title', 'Like Content — each document is a release by its title',
+    'Like DP — release from Area/Iteration path', 'Like IOCC — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title',
     'Like Tool Validations — one per tool', 'Like S&S IT — Windchill path', 'Like ECP — Windchill projects',
   ])
   assert.ok(ruleOptions.every((option) => option.example && option.gives), 'each with an example')
@@ -135,10 +135,10 @@ test('NAV-52: Release Details is one list — every stream A–Z (case ignored),
     { id: 'ecp2', name: 'ECP - Type 2', exportFile: 'e2.csv', logic: 'ecp', projectLevel: 3 },
   ]
   const shown = (entries) => entries.map((entry) => `${entry.kind}:${entry.label}${entry.kind === 'windchill' ? `:${entry.view?.id ?? '+'}` : ''}`)
-  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Content', 'azure:CP', 'azure:DP', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:IOCC', 'azure:labeling', 'windchill:S&S IT:ss', 'azure:Tool Validations', 'add-export:ECP export'])
+  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Content / Model Releases', 'azure:CP', 'azure:DP', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:IOCC', 'azure:labeling', 'windchill:S&S IT:ss', 'azure:Tool Validations', 'add-export:ECP export'])
   // Without exports: each Windchill stream is listed by its name (＋, not imported yet) and nothing is added after them.
   setCustomStreams([])
-  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Content', 'azure:CP', 'azure:DP', 'windchill:ECP:+', 'azure:IOCC', 'windchill:S&S IT:+', 'azure:Tool Validations'])
+  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Content / Model Releases', 'azure:CP', 'azure:DP', 'windchill:ECP:+', 'azure:IOCC', 'windchill:S&S IT:+', 'azure:Tool Validations'])
 })
 
 import * as customStreamsModule from '../src/customStreams.ts'
@@ -166,7 +166,7 @@ test('GIT-25: the cached custom streams stay when the repository cannot be read;
 test('STR-08: a custom stream (or earlier name) that would take a built-in stream’s connection is refused; “DP Labels” still keeps its own (TC-STR-08)', async () => {
   const { takenConnections } = await import('../src/customStreams.ts')
   for (const name of ['DP Completed', 'Content Completed', 'IOCC Completed', 'Tool Validations Signed']) {
-    assert.match(customStreamProblem({ name, rule: 'title' }), /would take “.+” from the built-in stream (DP|Content|IOCC|Tool Validations): choose a name that does not start with/, `${name}: a preset connection`)
+    assert.match(customStreamProblem({ name, rule: 'title' }), /would take “.+” from the built-in stream (DP|Content \/ Model Releases|IOCC|Tool Validations): choose a name that does not start with/, `${name}: a preset connection`)
     assert.equal(parseCustomStreams(file([{ name, rule: 'title' }])).streams.length, 0, `${name}: refused when read from Git too`)
   }
   assert.match(customStreamProblem({ name: 'Labels', rule: 'title', aliases: ['DP Completed'] }), /the earlier name “DP Completed” would take “DP \[Completed Releases\]” from the built-in stream DP/)

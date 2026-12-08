@@ -1,5 +1,5 @@
 import { utcMonthKey } from './businessTime.ts'
-import { normalizeVersion } from './releaseSource.ts'
+import { normalizeVersion, type ModelFolderFilter } from './releaseSource.ts'
 import { windchillCell } from './windchillViews.ts'
 
 // Releases in a Windchill export. Preferred source: the **Location** column (the document's folder path), whose folder
@@ -104,6 +104,30 @@ export function projectFromLocation(location: string, level = 2): LocationReleas
   const { name, release } = projectParts(folder)
   return { name, release, folder: `${location.trim().startsWith('/') ? '/' : ''}${segments.slice(0, at).join('/')}`, clubbed: false, parts: [{ name, release, raw: folder }], project: true }
 }
+// CMR-04, CMR-05 (Content / Model Releases): a Location ".../<group folder>/<model folder>/[<sub folder>]/…" of the
+// S&S IT export. The folder at the set level (the path split on "/", a leading "/" not counted, each folder's outer spaces
+// removed) must equal one of the group folder names, ignoring letter case only — no partial name, no wildcard. The
+// release is the model folder directly below it, named as written; a sub folder of the model folder is its release
+// number (a leading v / ver / version / R / Rel / Release and spaces dropped when a digit follows: "v2.0" = "2.0";
+// trailing zeros count), folders deeper than the sub folder belong to the sub folder's release, and a document directly
+// in the model folder is the release without a number. A document directly in the group folder is a counted row that is
+// not a release. undefined: the row is not the stream's (no Location, too few folders, another folder name).
+export interface ModelFolderHit { group: string; model?: string; number?: string }
+export function modelReleaseNumber(folder: string) {
+  const text = folder.trim()
+  const bare = text.replace(/^(?:version|release|ver|rel|v|r)[\s._:-]*(?=\d)/i, '')
+  return /\d/.test(bare) ? bare.replace(/\s+/g, '') : text
+}
+export function modelFolderMatch(location: string, filter: ModelFolderFilter | undefined): ModelFolderHit | undefined {
+  if (!filter?.folders.length || !Number.isInteger(filter.level) || filter.level < 1) return undefined
+  const segments = location.split('/').map((segment) => segment.trim()).filter(Boolean)
+  const folder = segments[filter.level - 1]
+  if (!folder) return undefined
+  const group = filter.folders.find((name) => name.trim().toLowerCase() === folder.toLowerCase())
+  if (!group) return undefined
+  const model = segments[filter.level], sub = segments[filter.level + 1]
+  return { group: group.trim(), ...(model ? { model } : {}), ...(model && sub ? { number: modelReleaseNumber(sub) } : {}) }
+}
 // Without a Location, a document named "PJ-<number> <name> …" still names its project (CON-83).
 const projectFromName = (text: string): LocationRelease | undefined => project.test(text.trim()) ? projectFromLocation(`-/${text.trim()}`) : undefined
 // Every distinct Location value with its document count and the release read from it, most documents first.
@@ -156,7 +180,8 @@ export function parseExportDate(text: string): number | undefined {
 }
 
 // project: ECP logic (CON-83); projectLevel: the Location folder holding "<project number> <project name>" (2 = second, CON-87).
-export interface ReleaseOptions { source?: ReleaseSource | 'auto'; nameColumn?: string; locationColumn?: string; project?: boolean; projectLevel?: number }
+// excludeModels (CMR-11): the rows Content / Model Releases counts (modelFolderMatch) are left out — S&S IT's export.
+export interface ReleaseOptions { source?: ReleaseSource | 'auto'; nameColumn?: string; locationColumn?: string; project?: boolean; projectLevel?: number; excludeModels?: ModelFolderFilter }
 // Unique releases of an export. Source 'location' reads the Location column, 'name' the document names, 'auto' (the
 // default) Location when the export has such a column, else the names. A document counts once per release it names.
 export function windchillReleases(rows: Record<string, unknown>[], columns: string[], options: ReleaseOptions | string = {}) {
@@ -168,7 +193,12 @@ export function windchillReleases(rows: Record<string, unknown>[], columns: stri
   const seen = new Map<string, Set<Record<string, unknown>>>()
   const unmatched: string[] = []
   const date = dateColumn(columns)
+  // CMR-11: S&S IT leaves out the documents counted for Content / Model Releases (by the Location, whatever Read from).
+  const exclude = chosen.excludeModels?.folders.length ? chosen.excludeModels : undefined
+  const excludeColumn = exclude ? location || locationColumn(columns) : undefined
+  let excluded = 0
   for (const row of rows) {
+    if (exclude && excludeColumn && modelFolderMatch(windchillCell(row, excludeColumn), exclude)) { excluded += 1; continue }
     const text = windchillCell(row, nameColumn).trim()
     const folder = source === 'location' && location ? windchillCell(row, location).trim() : ''
     // From Location the number is kept as written (CON-72); from the names trailing zeros are ignored (CON-71).
@@ -201,7 +231,50 @@ export function windchillReleases(rows: Record<string, unknown>[], columns: stri
   const releases = [...byKey.values()].sort((a, b) => (b.latestAt ?? -Infinity) - (a.latestAt ?? -Infinity) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || b.release.localeCompare(a.release, undefined, { numeric: true }))
   const clubbed = releases.filter((entry) => entry.clubbed).length
   const locations = source === 'location' && location ? uniqueLocations(rows, location) : []
-  return { releases, unmatched, clubbed, nameColumn, locationColumn: location, source, locations, dateColumn: date }
+  return { releases, unmatched, clubbed, nameColumn, locationColumn: location, source, locations, dateColumn: date, excluded }
+}
+
+// CMR-04…CMR-06: the releases of Content / Model Releases in the S&S IT export — one per group, model folder (letter
+// case ignored) and number, counted once however many documents it holds; its Latest date is its newest document's
+// date (the export's date column as read for S&S IT, CON-73: a release is in every month one of its documents is dated
+// in). documents: every counted row (the Windchill documents tab) with its group, model folder and number, or "not a
+// release" (a document directly in a group folder). The document Name is not used, nor the naming patterns.
+export interface ModelRelease { key: string; group: string; name: string; release: string; documents: { name: string; row: Record<string, unknown> }[]; latest: string; latestAt?: number; months: string[]; locations: string[] }
+export interface ModelDocument { row: Record<string, unknown>; group: string; model: string; number: string; release?: string }
+export function modelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined) {
+  const location = locationColumn(columns), nameColumn = documentNameColumn(columns), date = dateColumn(columns)
+  const byKey = new Map<string, ModelRelease>()
+  const documents: ModelDocument[] = []
+  if (!filter?.folders.length || !location) return { releases: [] as ModelRelease[], documents, locationColumn: location, dateColumn: date, nameColumn }
+  for (const row of rows) {
+    const folder = windchillCell(row, location).trim()
+    const hit = modelFolderMatch(folder, filter)
+    if (!hit) continue
+    if (!hit.model) { documents.push({ row, group: hit.group, model: '', number: '' }); continue }
+    const number = hit.number ?? ''
+    const key = `${hit.group.toLowerCase()}\u0000${hit.model.toLowerCase()}\u0000${number.toLowerCase()}`
+    const entry = byKey.get(key) ?? { key, group: hit.group, name: hit.model, release: number, documents: [], latest: '', months: [], locations: [] }
+    documents.push({ row, group: hit.group, model: hit.model, number, release: key })
+    entry.documents.push({ name: windchillCell(row, nameColumn).trim(), row })
+    if (!entry.locations.includes(folder)) entry.locations.push(folder)
+    const when = date ? windchillCell(row, date) : ''
+    const at = parseExportDate(when)
+    if (at !== undefined) { const month = utcMonthKey(at)!; if (!entry.months.includes(month)) entry.months.push(month) }
+    if (at !== undefined ? entry.latestAt === undefined || at > entry.latestAt : entry.latestAt === undefined && when > entry.latest) { entry.latest = when; entry.latestAt = at }
+    byKey.set(key, entry)
+  }
+  const releases = [...byKey.values()].sort((a, b) => (b.latestAt ?? -Infinity) - (a.latestAt ?? -Infinity) || a.group.localeCompare(b.group, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || b.release.localeCompare(a.release, undefined, { numeric: true }))
+  return { releases, documents, locationColumn: location, dateColumn: date, nameColumn }
+}
+// Read once per imported data set and filter (KB-27).
+const modelCache = new WeakMap<object, Map<string, ReturnType<typeof modelReleases>>>()
+export function cachedModelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined) {
+  let byKey = modelCache.get(rows)
+  if (!byKey) { byKey = new Map(); modelCache.set(rows, byKey) }
+  const key = JSON.stringify([columns, filter ?? null])
+  let result = byKey.get(key)
+  if (!result) { result = modelReleases(rows, columns, filter); byKey.set(key, result) }
+  return result
 }
 
 // The month (YYYY-MM) of a release's latest date, from the parsed value (the date as written, read as UTC: NAV-51);
@@ -229,7 +302,7 @@ export const windchillSupported = (rows: Record<string, unknown>[], columns: str
 // Location with its document count and the release read from it, plus the unique releases — so that the folder
 // naming can be studied and the parser checked against the real exports. No document contents, no credentials.
 export interface WindchillLocationsFile { schema: 1; kind: 'windchill-locations'; viewId: string; export: string; column: string; generatedAt: string; documents: number; locations: UniqueLocation[]; releases: { name: string; release: string; documents: number; locations: string[] }[] }
-export const windchillAnalysisFolder = 'windchill-analysis'
+export { windchillAnalysisFolder } from './fileNames.ts'
 export function windchillLocationsFile(view: { id: string; name: string }, result: ReturnType<typeof windchillReleases>, documents: number, generatedAt = new Date().toISOString()): WindchillLocationsFile {
   return { schema: 1, kind: 'windchill-locations', viewId: view.id, export: view.name, column: result.locationColumn ?? '', generatedAt, documents, locations: result.locations, releases: result.releases.map((entry) => ({ name: entry.name, release: entry.release, documents: entry.documents.length, locations: entry.locations })) }
 }

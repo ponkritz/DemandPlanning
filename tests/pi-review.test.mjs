@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { waitingText } from '../src/piReview.ts'
 import { defaultPi, epicOf, isNoneText, latestComment, moveLabel, oneLine, piFeatures, piOptions, readDiscussions, reviewKeywords, reviewSentences, reviewSplit, splitByKeywords, splitReviewComment } from '../src/piReview.ts'
 import { continuationTokenProblem, guardAzureWrites, rateLimitMessage, rateLimitWait, readComments, readDiscussion, requestAzure } from '../src/azureDevOps.ts'
 import { commentText } from '../src/workItemEdit.ts'
@@ -115,12 +116,12 @@ test('DSK-11, PIR-05: the web transport sends the page token URL-encoded on the 
   assert.equal(rateLimitWait(new Error('Azure DevOps returned 500.')), null)
 })
 
-test('PIR-06: Read all Discussions — 3 at a time; a 429 waits (at most 60 s) and retries once; a second 429 stops with the rest unread (TC-PIR-04)', async () => {
+test('PIR-06: Read all Discussions — 6 at a time; a 429 waits (at most 60 s) and retries once; a second 429 stops with the rest unread (TC-PIR-04)', async () => {
   const ids = Array.from({ length: 10 }, (_, index) => index + 1)
   let running = 0, peak = 0
   const waits = []
   const ok = await readDiscussions(ids, async (id) => { running += 1; peak = Math.max(peak, running); await new Promise((resolve) => setTimeout(resolve, 2)); running -= 1; return id }, { rateWait: rateLimitWait, sleep: async (ms) => { waits.push(ms) } })
-  assert.equal(peak, 3, 'never more than 3 at a time')
+  assert.equal(peak, 6, 'never more than 6 at a time')
   assert.deepEqual(ok, { read: 10, failed: 0, unread: [], stopped: '' })
   // One 429 for #2 (Retry-After 120 s → capped at 60 s), then it works.
   const tried = new Map(), results = [], progress = []
@@ -305,4 +306,11 @@ test('PIR-12: hand-written reviews — "PI.26.4" and a dash after the Move quest
   assert.deepEqual(splitReviewComment('Learnings-a; Struggles– b'), { learnings: 'a', struggles: 'b' })
   // Alone, a dash without a space is a word ("Learning-curve"), not a heading.
   assert.deepEqual(splitReviewComment('Learning-curve was steep'), {})
+})
+
+test('PIR-06: while Azure DevOps asks to slow down, the progress line says how long the read waits (TC-PIR-04)', async () => {
+  const tried = new Map(), waited = []
+  const result = await readDiscussions([1, 2], async (id) => { tried.set(id, (tried.get(id) ?? 0) + 1); if (id === 1 && tried.get(id) === 1) throw new Error(rateLimitMessage('7')); return id }, { rateWait: rateLimitWait, sleep: async () => {}, onWait: (seconds) => waited.push(seconds) })
+  assert.deepEqual([result.read, waited], [2, [7]])
+  assert.equal(waitingText(3, 579, 7), 'Reading Discussions · 3 of 579 · Azure DevOps asked to wait 7 s')
 })

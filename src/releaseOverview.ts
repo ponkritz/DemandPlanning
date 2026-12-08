@@ -3,10 +3,12 @@ import { myPatternsVersion } from './myNamingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { releaseFor, releaseOf } from './releasePath.ts'
-import { allStreams, defaultStreams, profileForStream, profilesForStream, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
+import { allStreams, defaultStreams, profileForStream, profilesForStream, sitExportSource, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
 import { statusLabelOf, statusText, toolMasterList, toolMasterVersion, toolMonthReport, toolMonthStatus, toolQueryIndex, type MasterTool } from './toolQueries.ts'
 import { cpMonthReport, cpNameIndex, cpSignatures, fieldReader } from './cpReporting.ts'
-import { countStreams, normalizeReleaseSourceSettings, releaseRegister, streamPatterns, viewMonthOf, type EnteredCounts } from './releaseSource.ts'
+import { countStreams, modelFolderFilter, normalizeReleaseSourceSettings, releaseRegister, streamPatterns, viewMonthOf, type EnteredCounts, type ModelFolderFilter } from './releaseSource.ts'
+import { cachedModelReleases, parseExportDate, releasesInMonth } from './windchillReleases.ts'
+import { utcMonthKey } from './businessTime.ts'
 import { viewSource } from './viewSources.ts'
 import { dpMilestoneLabel, dpMonthCounts, type SupportedRelease } from './dpMilestones.ts'
 import { ioccDocumentNames, ioccMonthCounts } from './ioccMilestones.ts'
@@ -26,7 +28,41 @@ export interface StreamDocument { id: number; title: string; url: string; releas
 export interface SupportedEntry { key: string; label: string; name?: string; release?: string }
 // QV-58: noData — CP, DP or IOCC has no data for the month (not set up, or its view not fetched); entered — the counts an
 // Admin entered for that month, used instead (completedCount, supportedCount).
-export interface ReleaseStream { noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number }
+// models (CMR-07): Content / Model Releases' two parts in the month — its Azure DevOps releases and its Windchill
+// releases (S&S IT export, the folder filter), each counted once, for ⓘ What was counted.
+export interface ModelCount { azure: number; windchill: number; documents: number; filter: ModelFolderFilter; exportName: string }
+export interface ReleaseStream { models?: ModelCount; noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number }
+
+// CMR-04, CMR-05: the Windchill part of Content / Model Releases — the S&S IT export as imported and the folder filter
+// of the shared settings; undefined without a filter or without the export.
+type ModelState = Partial<Pick<AppState, 'windchillSources' | 'releaseSourceSettings'>>
+export function modelPartOf(state: ModelState) {
+  const filter = modelFolderFilter(state.releaseSourceSettings)
+  if (!filter) return undefined
+  const source = sitExportSource(state.windchillSources)
+  if (!source) return { filter, source: undefined, result: undefined }
+  return { filter, source, result: cachedModelReleases(source.rows, source.columns, filter) }
+}
+// The month's Windchill releases (a document dated in the month, UTC, CON-73) and their documents dated in it.
+export function modelMonth(part: NonNullable<ReturnType<typeof modelPartOf>>, month: string) {
+  const releases = part.result ? releasesInMonth(part.result.releases, month) : []
+  const date = part.result?.dateColumn
+  const inMonth = (row: Record<string, unknown>) => { if (!date) return false; const at = parseExportDate(String(row[date] ?? '')); return at !== undefined && utcMonthKey(at) === month }
+  return releases.map((release) => ({ release, documents: release.documents.filter((document) => inMonth(document.row)) }))
+}
+const isoOf = (at: number | undefined) => at === undefined ? undefined : new Date(at).toISOString()
+// CMR-07: the stream's Azure DevOps releases of the month with its Windchill releases added, each once.
+function withModels(stream: ReleaseStream, state: ModelState, month: string): ReleaseStream {
+  const part = modelPartOf(state)
+  if (!part) return stream
+  const found = modelMonth(part, month)
+  let next = -1
+  const releases: StreamRelease[] = found.map(({ release, documents }) => ({ name: release.name, release: release.release, documents: documents.length, ...(release.latestAt !== undefined ? { approvalDate: isoOf(release.latestAt) } : {}) }))
+  // The Windchill documents in the quadrant without a link (the export has none).
+  const titles: StreamDocument[] = found.flatMap(({ release, documents }) => documents.map((document) => ({ id: next--, title: document.name || release.name, url: '', release: [release.name, release.release].filter(Boolean).join(' '), ...(() => { const at = part.result?.dateColumn ? parseExportDate(String(document.row[part.result.dateColumn] ?? '')) : undefined; return at !== undefined ? { approvalDate: isoOf(at) } : {} })() })))
+  const windchillDocuments = titles.length
+  return { ...stream, releases: [...stream.releases, ...releases], titles: [...stream.titles, ...titles], documents: stream.documents + windchillDocuments, models: { azure: stream.releases.length, windchill: releases.length, documents: windchillDocuments, filter: part.filter, exportName: part.source?.name ?? '' } }
+}
 
 // One view's releases in the month, read with its stream's rule (streams.ts; others use the general path rule).
 function streamOf(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>, profile: AzureConnectionProfileSummary, releaseConnections: number, month: string, timeZone?: string, rule: ReleaseRule = 'path', patterns: NamingPattern[] = [], area?: string[]): ReleaseStream {
@@ -154,7 +190,7 @@ export function toolStream(found: Pick<NonNullable<ReturnType<typeof toolReportF
 // The streams of a month are worked out once per data set (KB-27): the store replaces its arrays on every change, so
 // the same profiles, sources and month always give the same streams. Callers only read the result.
 const none = {}
-const streamCache = new WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, Map<string, ReleaseStream[]>>>>>()
+const streamCache = new WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, WeakMap<object, Map<string, ReleaseStream[]>>>>>>()
 export function defaultStreamReleases(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>, profiles: AzureConnectionProfileSummary[], month: string, timeZone?: string): ReleaseStream[] {
   let bySources = streamCache.get(profiles)
   if (!bySources) { bySources = new WeakMap(); streamCache.set(profiles, bySources) }
@@ -163,8 +199,12 @@ export function defaultStreamReleases(state: Pick<AppState, 'azureSources' | 're
   let bySettings = byRelease.get(state.releaseSource ?? none)
   if (!bySettings) { bySettings = new WeakMap(); byRelease.set(state.releaseSource ?? none, bySettings) }
   // QV-55: changed naming patterns (a new settings object) work the streams out again.
-  let byMonth = bySettings.get(state.releaseSourceSettings ?? none)
-  if (!byMonth) { byMonth = new Map(); bySettings.set(state.releaseSourceSettings ?? none, byMonth) }
+  let byExports = bySettings.get(state.releaseSourceSettings ?? none)
+  if (!byExports) { byExports = new WeakMap(); bySettings.set(state.releaseSourceSettings ?? none, byExports) }
+  // CMR-07: a newer S&S IT export works Content / Model Releases out again.
+  const exports = (state as ModelState).windchillSources ?? none
+  let byMonth = byExports.get(exports)
+  if (!byMonth) { byMonth = new Map(); byExports.set(exports, byMonth) }
   // QV-60: my own naming patterns changing works the streams out again; STR-02: so does a custom stream added or changed.
   // TVL-36: so does the master list of Tool Validations.
   const key = `${month}\u0000${timeZone ?? ''}\u0000${myPatternsVersion()}\u0000${streamsVersion()}\u0000${toolMasterVersion()}`
@@ -197,7 +237,9 @@ function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSourc
     if (stream.rule === 'iocc' && profile) return { ...ioccStream(state, profile, releaseConnections, month, timeZone, stream.name, streamArea(stream)), name: stream.name }
     if (stream.rule === 'cp' && profile) return cpStream(state, profiles, month, timeZone)
     if (stream.rule === 'tool' && !stream.custom && profile) { const two = toolReportFor(state, profiles, month, timeZone); if (two) return toolStream(two, stream.name) }
-    return profile ? { ...streamOf(state, profile, releaseConnections, month, timeZone, stream.rule, streamPatterns(state.releaseSourceSettings, stream.name), streamArea(stream)), name: stream.name } : { id: `stream:${stream.name}`, name: stream.name, fetchedAt: '', releases: [], documents: 0, titles: [], notSetUp: true }
+    const found: ReleaseStream = profile ? { ...streamOf(state, profile, releaseConnections, month, timeZone, stream.rule, streamPatterns(state.releaseSourceSettings, stream.name), streamArea(stream)), name: stream.name } : { id: `stream:${stream.name}`, name: stream.name, fetchedAt: '', releases: [], documents: 0, titles: [], notSetUp: true }
+    // CMR-07: Content / Model Releases adds its Windchill releases (S&S IT export, folder filter) to every count.
+    return stream.models && !stream.custom ? withModels(found, state, month) : found
   })
 }
 

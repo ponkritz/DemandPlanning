@@ -7,12 +7,16 @@ import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
 // PIR-190, PIR-111, PIR-168 (TC-PIR-257 UAT; KB-232, KB-233): the Scrum Master uploads a team template saved with other
 // namespace prefixes (DrawingML as d:, PresentationML as pr:) whose Title holds one paragraph of a 20 pt run and a run of
 // the layout's 48 pt; the Template check under the panel names the placeholders found on each slide; Open PI Meeting
 // shows the slides' text, the Title's first line in view. Against a mocked GitHub (the template kept as bytes) and a fake
 // dev.azure.com dated around today. Synthetic data and a generated template only; every step waits for what it needs.
+// PIR-203: Sections per person (each person's divider and Feature slides) is hidden by default; the template's Feature slide (slide 3) is what this scenario reads, so the
+// team's saved Meeting presentation shows it (a saved setup keeps its own hidden kinds, PIR-200).
+const withFeatureSlides = { ...defaultMeetingSettings(), hiddenSlides: [] }
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -60,7 +64,7 @@ function templateStore() {
 }
 
 test('TC-PIR-257: the Scrum Master uploads a template saved with other namespace prefixes — the Template check names the placeholders found on each slide, and Open PI Meeting shows the slides’ text with the Title’s first line in view', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: withFeatureSlides }) } })
   const template = templateStore()
   const profile = { id: 'tw-check', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, init: ({ connection }) => {

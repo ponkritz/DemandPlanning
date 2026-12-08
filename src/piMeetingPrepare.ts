@@ -5,7 +5,7 @@
 // (tests/pi-meeting-prepare.test.mjs). The reads go to Azure DevOps only through the config given (none: nothing is read).
 import { rateLimitWait } from './azureDevOps.ts'
 import { requestAzure, type AzureConfig } from './azureClient.ts'
-import { commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, reviewSplit } from './piReview.ts'
+import { type Discussion, commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, waitingText, reviewSplit } from './piReview.ts'
 import { longRunning, meetingExec, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam.ts'
 import { defaultMeetingSettings } from './piMeetingSettings.ts'
@@ -15,13 +15,14 @@ import { meetingOwners, streamOwners } from './epicOwners.ts'
 import { readDiscussionInto } from './piReviewPost.ts'
 import { historyOf, movedCandidates, movedFeatures, movedReadNote, readHistories, type HistoryRead } from './piMeetingMoved.ts'
 import { exportStamp } from './printExport.ts'
-import { meetingFeatures, meetingFileName, meetingPi, type Meeting } from './piMeeting.ts'
+import { maxRiskSlideFields, meetingFeatures, meetingFileName, meetingPi, type Meeting, type MeetingRisk, type MeetingRiskField } from './piMeeting.ts'
 import { inScope, scopedKinds, type MeetingScope } from './piMeetingArrange.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { CapacitySettings } from './capacity.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { EpicSetupFile } from './epicSetup.ts'
+import type { WindchillInput } from './cumulativeReleases.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { HistoryFile } from './history.ts'
 import type { KnownPerson } from './ownerPeople.ts'
@@ -34,12 +35,23 @@ export type MeetingRow = { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: 
 // PIR-198: people — the known people (name and work e-mail) that resolve the Scrum Master assignments for {ScrumMaster}.
 export interface MeetingContext {
   items: AzureWorkItem[]; iterations: AzureIteration[] | null; capacity: CapacitySettings; absenceEpicId?: number; withStories: boolean; history?: HistoryFile | null
-  releaseState: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>; profiles: AzureConnectionProfileSummary[]; epicFile: EpicSetupFile | null; team: string; people?: readonly KnownPerson[]
+  releaseState: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; epicFile: EpicSetupFile | null; team: string; people?: readonly KnownPerson[]
+  // PIR-208: the Windchill exports as the Monthly pack reads them (packInputs.ts WindchillData: the views and the imported
+  // exports), for the Windchill streams' releases.
+  windchill?: WindchillInput
 }
 // What one build needs: the PI (its path or name), the PI's rows on the page, the form setup and PI Review's start, the
 // Azure DevOps connection (null: nothing is read) and why reads are blocked, who builds it, the executive context and
 // whose slides a scoped Review shows.
-export interface PrepareInput { pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope }
+// PIR-204: the open project risks for the Risks slide, read by the caller (this step reads no Git): the risks, or
+// 'not-read' with the reason shown on the slide. Not given: the deck has no Risks to show.
+// RCF-13: fields — the fields of risks after the title, in their order (the slide shows at most five); title — its label.
+export type RisksRead = () => Promise<{ risks: MeetingRisk[] | 'not-read'; note?: string; hidden?: ('description' | 'features')[]; fields?: MeetingRiskField[]; title?: string }>
+// DSC-13: store — the PI review store's hooks (src/piReviewStore.ts, meetingStore), given when Git storage is in use:
+// the meeting's own Features are checked against Azure DevOps first (those changed since their check), then their
+// reviews are taken from the store combined with the Discussions read in this page load instead of reading them all.
+export interface MeetingStoreHooks { check: (items: readonly AzureWorkItem[], progress: (text: string) => void) => Promise<string>; discussionOf: (key: string) => Discussion | undefined; covers: (item: AzureWorkItem) => boolean }
+export interface PrepareInput { pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope; risks?: RisksRead; store?: () => Promise<MeetingStoreHooks | undefined> }
 
 const utcDay = (at: Date) => at.toISOString().slice(0, 10)
 // PIR-57: the Move to next PI of a Feature's latest headed review (any PI), else why there is none.
@@ -53,7 +65,7 @@ function latestMove(item: AzureWorkItem, setup: PiFormSetup, start: string) {
 // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click. PIR-181: scoped — a
 // Review of the person's own slides: only the Features in their scope are read and built, without the previous PI, the
 // long-running Features and the executive figures (the overview slides are for the full scope only).
-export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope }: PrepareInput, scoped: boolean, at: Date = new Date()) {
+export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks, store: storeOf }: PrepareInput, scoped: boolean, at: Date = new Date()) {
   const name = meetingPi(pi)
   const snapshot = scoped ? rows.filter((row) => inScope(scope, row.item, row.epic?.id)) : [...rows], builtBy = viewer.env?.name?.trim() || 'Unknown'
   // PIR-51…PIR-57: the executive inputs at the click — the previous PI's Features, the long-running candidates (PIR-85:
@@ -84,31 +96,37 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     const historyNote = movedReadNote(toCheck.filter((item) => !historyOf(item)).length, historyWhy)
     const withMoved = (base: MeetingRow[], moved: typeof here.moved) => [...base, ...moved.map(({ item, movedTo, pis: wasIn }) => ({ item, epic: ctx ? epicOf(ctx.items, item, byId) : undefined, movedTo, wasIn }))].sort((a, b) => a.item.id - b.item.id)
     const own = withMoved(snapshot, here.moved), earlier = withMoved(previousRows, before.moved)
+    // DSC-13: the meeting's own Features checked first, then taken from the store (a Feature it covers is not read again).
+    const store = storeOf ? await storeOf().catch(() => undefined) : undefined
+    const storeNote = store ? await store.check(own.map((row) => row.item), progress) : ''
+    const ownDiscussion = store?.discussionOf ?? discussionOf
+    const fromStore = (item: AzureWorkItem) => Boolean(store && own.some((row) => row.item.key === item.key) && store.covers(item))
     // PIR-103: the User Stories under the PI's Features (at most maxStoryDiscussions) — their Discussions are read in the
     // same step, for the members' Story reviews.
     const { stories, over } = ctx ? storiesToRead(ctx.items, own.map((row) => row.item.id)) : { stories: [], over: 0 }
     const storyKeys = new Set(stories.map((entry) => entry.story.key)), ownKeys = new Set(own.map((row) => row.item.key))
     const toRead = new Map([...own.map((row) => row.item), ...earlier.map((row) => row.item), ...candidates, ...stories.map((entry) => entry.story)].map((item) => [item.key, item]))
     const isRead = (key: string) => discussionOf(key)?.state === 'done'
-    const unread = [...toRead.values()].filter((item) => !isRead(item.key))
+    const unread = [...toRead.values()].filter((item) => !isRead(item.key) && !fromStore(item))
     let readNote = '', storyNote = ''
     if (unread.length && !readBlocked && config) {
       const byId = new Map(unread.map((item) => [item.id, item]))
       progress(`Reading Discussions · 0 of ${unread.length}`)
-      const result = await readDiscussions(unread.map((item) => item.id), (id) => readDiscussionInto(config, pat, byId.get(id)!), { rateWait: rateLimitWait, onProgress: (done, total) => progress(`Reading Discussions · ${done} of ${total}`) })
+      let so = 0
+      const result = await readDiscussions(unread.map((item) => item.id), (id) => readDiscussionInto(config, pat, byId.get(id)!), { rateWait: rateLimitWait, onProgress: (done, total) => { so = done; progress(`Reading Discussions · ${done} of ${total}`) }, onWait: (seconds) => progress(waitingText(so, unread.length, seconds)) })
       // The PI's own Features whose Discussion is still not read (the earlier PI's, the long-running ones and the Stories
       // count apart).
-      const missing = own.filter((row) => !isRead(row.item.key)).length
+      const missing = own.filter((row) => !isRead(row.item.key) && !fromStore(row.item)).length
       const others = unread.filter((item) => !ownKeys.has(item.key) && !storyKeys.has(item.key) && !isRead(item.key)).length
       if (missing) readNote = ` ${missing} Discussion${missing === 1 ? '' : 's'} could not be read: listed as not reviewed.`
       else if (others) readNote = ` ${others} Discussion${others === 1 ? '' : 's'} of the previous PI or of long-running Features could not be read.`
       storyNote = storyReadNote(stories.filter((entry) => !isRead(entry.story.key)).length, over, result.stopped === 'access' ? 'access was refused' : result.stopped === 'rate-limit' ? 'Azure DevOps asked to slow down' : 'the read failed')
     } else if (unread.length) {
-      const missing = own.filter((row) => !isRead(row.item.key)).length, why = readBlocked || 'Connect the Time Writing connection (with its PAT) to read them'
+      const missing = own.filter((row) => !isRead(row.item.key) && !fromStore(row.item)).length, why = readBlocked || 'Connect the Time Writing connection (with its PAT) to read them'
       if (missing) readNote = ` ${missing} Discussion${missing === 1 ? ' was' : 's were'} not read (${why.replace(/\.$/, '')}): listed as not reviewed.`
       storyNote = storyReadNote(stories.filter((entry) => !isRead(entry.story.key)).length, over, why)
     } else storyNote = storyReadNote(0, over)
-    readNote += historyNote + storyNote
+    readNote += storeNote + historyNote + storyNote
     progress('Building the slides…')
     // PIR-102, PIR-103: each Feature's Team (its hours in the PI's months) and its members' Story reviews for the PI.
     // PIR-152, PIR-157: the Team hours — before the cut-off of the Historical hours only their rows mapped to the Feature,
@@ -116,13 +134,13 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     const teamSpan = ctx && span ? teamInputs(ctx.items, piMonths(span), ctx.history) : undefined
     const teams = ctx ? featureTeams(teamSpan?.items ?? ctx.items, own.map((row) => ({ id: row.item.id, assignedTo: row.item.assignedTo })), teamSpan?.months ?? null) : new Map()
     const reviews = storyReviews(stories, discussionOf, setup, start, name)
-    const features = meetingFeatures(own, discussionOf, setup, start, name).map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id), ...(teamSpan?.from ? { teamFrom: teamSpan.from } : {}) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
+    const features = meetingFeatures(own, ownDiscussion, setup, start, name).map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id), ...(teamSpan?.from ? { teamFrom: teamSpan.from } : {}) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
     const keyOf = new Map(own.map((row) => [row.item.id, row.item.key]))
     const exec = ctx && !scoped ? meetingExec({
       pi: name, features, iterations: ctx.iterations, items: ctx.items, capacity: ctx.capacity, today, start, setup, settings, pis,
       previousFeatures: previousPath ? meetingFeatures(earlier, discussionOf, setup, start, piName(previousPath)) : [],
-      discussionOf: (feature: ExecFeature) => discussionOf(keyOf.get(feature.id) ?? ''),
-      releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, monthsTouching(span.start, span.end), ctx.releaseState, ctx.profiles, ctx.epicFile) : [],
+      discussionOf: (feature: ExecFeature) => ownDiscussion(keyOf.get(feature.id) ?? ''),
+      releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, monthsTouching(span.start, span.end), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
       streamEpics, moveOf: (item) => latestMove(item, setup, start), history: ctx.history ?? null,
     }) : undefined
     // PIR-68: the Epics' Product Owners (display names) from the Epic setup in use.
@@ -130,6 +148,8 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     // PIR-198: the Scrum Masters of the title slide (none with sample data).
     const scrumMasters = ctx && !viewer.isSample ? scrumMastersForMeeting(ctx.capacity.accessRoles, ctx.people ?? [], ctx.capacity.profiles, today) : []
     const meeting: Meeting = { pi: name, builtAt: exportStamp(at), builtBy, start, features, settings, ...(exec ? { exec } : {}), ...(ctx?.team ? { team: ctx.team } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(byStream).length ? { streamOwners: byStream } : {}), ...(scoped ? { only: scopedKinds } : {}), ...(scrumMasters.length ? { scrumMasters } : {}) }
+    // PIR-204: the open risks as read now (the slide keeps those of this PI's Features and those without a Feature).
+    if (risks) { progress('Reading the risks…'); const read = await risks(); meeting.risks = read.risks; if (read.note) meeting.risksNote = read.note; if (read.hidden?.length) meeting.risksHidden = read.hidden; if (read.fields) { meeting.risksFields = read.fields.slice(0, maxRiskSlideFields); meeting.risksTitle = read.title; const more = read.fields.slice(maxRiskSlideFields).map((field) => field.label); if (more.length) meeting.risksMore = more } }
     return { meeting, readNote }
   } }
 }

@@ -11,10 +11,10 @@
 // side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
 // values and legend only.
 import { movedLabel } from './piMeetingMoved.ts'
-import { carriedForward, carriedTo, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
-import { defaultMeetingSettings, isHexColour, monthsLabel, type MeetingSettings } from './piMeetingSettings.ts'
+import { carriedForward, carriedTo, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, repeatRows, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
+import { defaultMeetingSettings, isHexColour, monthsLabel, repeatCarryPisOf, type MeetingSettings } from './piMeetingSettings.ts'
 import { shownKinds } from './piMeetingSlides.ts'
-import { assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
+import { assignedName, assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
 import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Piece, type TableSpec, type Tile } from './piMeetingLayout.ts'
 import { discussed, isNoneText, showsLearnings, showsStruggles } from './piReview.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
@@ -156,6 +156,10 @@ const sortable = (label: string, columns: Column[], rows: Cell[][], foot = ''): 
 // meeting has Product Owners; the other columns then give it their share (the widths still add up to 100).
 const ownerColumn: Column = { label: 'Product Owner', width: 16 }
 const ownerCell = (meeting: Meeting, epicId: number | undefined) => cellOf(ownerOfEpic(meeting, epicId) || '—')
+// PIR-207: the Assigned To column of the risk slides (Repeat carry-overs, Long-running Features) — always shown; the
+// Feature's display name only, never the e-mail ("—" when none or only an e-mail, or in a meeting built before PIR-207).
+const assignedColumn: Column = { label: 'Assigned To', width: 12 }
+const assignedCell = (value: string | undefined) => cellOf(assignedName(value) || '—')
 
 // PIR-51: Executive summary — per Epic: Features, Closed in the PI, Carried forward, Ad-hoc; a stacked bar per Epic.
 interface EpicLine { group: EpicGroup<MeetingFeature>; features: number; closed: number | null; carried: number; adhoc: number }
@@ -227,15 +231,21 @@ export function piTrendSlides(meeting: Meeting): Slide[] {
   ] }), note(`${historyLead(exec.historyCutoff, Boolean(exec.hours.history?.months.length || before.historical))}${before.pi} is worked out the same way from the same data: its Features, its dates, its reviews (headed for ${before.pi}) and its Time Writing months. A spike: this PI above ${spikeFactor} × the previous PI.`)])
 }
 
-// PIR-53: Repeat carry-overs — carried forward in two or more PIs in a row: a risk.
+// PIR-53: Repeat carry-overs — carried forward in two or more PIs in a row: a risk. PIR-206: in at least N PIs in a row
+// (N: the setting, 2…8, default 2) OR long-running (PIR-85's rule, every Feature of the PI), each Feature once, with why it
+// is listed; PIR-207: the Assigned To instead of the Product Owner.
 export function repeatSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('repeat', 'RISK', 'Repeat carry-overs', [missingBlock(noData)])
-  if (!exec.streaks.length) return single('repeat', 'RISK', 'Repeat carry-overs', [exec.streakWhy ? missingBlock(exec.streakWhy) : paragraph('', 'None: no Feature was carried forward in two or more PIs in a row.')])
-  const rows = [...exec.streaks].sort((a, b) => b.pis.length - a.pis.length || a.id - b.id)
-  return single('repeat', `RISK · ${plural(rows.length, 'FEATURE')}`, 'Repeat carry-overs', [paragraph('warning', 'Risk: these Features were carried forward (Move to next PI = Yes, or moved to a later PI in Azure DevOps) in two or more PIs in a row.', { padding: 16, max: 2 }),
-    showsOwners(meeting) ? sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 28 }, { label: 'Epic', width: 14 }, { ...ownerColumn, width: 14 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 26 }], rows.map((entry) => [cellOf(entry.id), featureTitleCell(entry.title, entry.movedTo), cellOf(entry.epic), ownerCell(meeting, entry.epicId), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))
-      : sortable('Repeat carry-overs', [{ label: 'ID', width: 8, num: true }, { label: 'Title', width: 34 }, { label: 'Epic', width: 18 }, { label: 'PIs in a row', width: 10, num: true }, { label: 'Carried forward in', width: 30 }], rows.map((entry) => [cellOf(entry.id), featureTitleCell(entry.title, entry.movedTo), cellOf(entry.epic), cellOf(entry.pis.length), cellOf([...entry.pis].reverse().join(' → '))]))])
+  const min = repeatCarryPisOf(meeting.settings), inRow = `${min} or more PIs in a row`
+  const rows = repeatRows(exec, meeting.settings)
+  const rule = `carried forward (Move to next PI = Yes, or moved to a later PI in Azure DevOps) in ${inRow}, or long-running (not Closed / Done and created more than N months ago, N per Epic, set in PI setup)`
+  if (!rows.length) return single('repeat', 'RISK', 'Repeat carry-overs', [exec.streakWhy && !exec.longInPi ? missingBlock(exec.streakWhy) : paragraph('', `None: no Feature of the PI was carried forward in ${inRow}, and none is long-running.${exec.streakWhy ? ` ${exec.streakWhy}` : ''}`)])
+  const listed = (row: typeof rows[number]) => row.carried && row.long ? 'Both' : row.carried ? 'Carry-overs' : 'Long-running'
+  return single('repeat', `RISK · ${plural(rows.length, 'FEATURE')}`, 'Repeat carry-overs', [paragraph('warning', `Risk: these Features were ${rule}.`, { padding: 16, max: 3 }),
+    sortable('Repeat carry-overs', [{ label: 'ID', width: 7, num: true }, { label: 'Title', width: 19 }, { label: 'Epic', width: 11 }, assignedColumn, { label: 'Listed for', width: 10 }, { label: 'PIs in a row', width: 8, num: true }, { label: 'Carried forward in', width: 15 }, { label: 'Created', width: 9 }, { label: 'Open (months · limit)', width: 9, num: true }],
+      rows.map((row) => [cellOf(row.id), featureTitleCell(row.title, row.movedTo), cellOf(row.epic), assignedCell(row.assignedTo), cellOf(listed(row)), row.pis.length ? cellOf(row.pis.length) : cellOf('—', 0), cellOf(row.pis.length ? [...row.pis].reverse().join(' → ') : '—'), cellOf(row.long?.created ?? '—'), row.long ? cellOf(`${number(row.long.months, 1)} · ${monthsLabel(row.long.threshold)}`, row.long.days) : cellOf('—', -1)])),
+    ...(exec.streakWhy ? [note(exec.streakWhy)] : [])])
 }
 
 // PIR-60, PIR-99: Topics for discussion — each point (Learnings, Struggles, Additional Remarks lines) of the Features
@@ -357,7 +367,7 @@ export function releaseSlides(meeting: Meeting): Slide[] {
   const classes = (entry: MeetingExec['releases'][number]) => entry.releases == null ? '—' : entry.classWhy ? `— (${entry.classWhy})` : [...entry.classes.map(([name, count]) => `${name} ${count}`), ...(entry.unclassified ? [`not classified ${entry.unclassified}`] : [])].join(' · ') || '—'
   const head: Tile[] = [{ label: 'Releases in the PI', value: known.length ? number(total) : '—', detail: exec.span ? `${exec.span.start} – ${exec.span.end}` : exec.spanWhy }, { label: 'Streams', value: number(exec.releases.length), detail: exec.releases.map((entry) => entry.stream).join(', ') }]
   const spec = sortableSpec('Releases per stream', [{ label: 'Stream', width: streamPo ? 20 : 25 }, ...(streamPo ? [{ label: 'Product Owner', width: 18 }] : []), { label: 'Releases', width: streamPo ? 14 : 15, num: true }, { label: 'Release Classification', width: streamPo ? 48 : 60, lines: 3 }], exec.releases.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), entry.releases == null ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.releases), cellOf(classes(entry))]))
-  const releasesNote = note('Counted from the Release Details data of each stream: a release with its date (approval, else the stream’s own completion date) inside the PI’s dates, each once.')
+  const releasesNote = note('Counted from the Release Details data of each stream: a release with its date (approval, else the stream’s own completion date) inside the PI’s dates, each once. A Windchill export’s release (and a model release of Content / Model Releases) counts when one of its documents is dated in a month of the PI (a month whose 15th day is inside the PI’s dates), each once; S&S IT leaves out the documents counted for Content / Model Releases.')
   // PIR-109: a bar per stream beside the table, the same streams in both (a stream without data "—", no bar).
   return single('releases', 'RELEASES', 'Releases in the PI', [tiles(head),
     ...(known.length ? [barsBesideTable({ label: 'Releases per stream', axis: 'Number of releases', rows: exec.releases.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: entry.releases == null ? '—' : number(entry.releases) })), series: [{ name: 'Releases', colour: chartColours.bar }] }, spec, releasesNote)]
@@ -428,9 +438,9 @@ export function longRunningSlides(meeting: Meeting): Slide[] {
   const counts = sortable('Long-running Features by stream', [{ label: 'Stream', width: 70 }, { label: 'Long-running', width: 30, num: true }], figures.byStream.map((entry) => [cellOf(entry.stream), entry.why ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.count)]))
   const head = note(`Not Closed / Done and created more than N months ago (N per Epic, set in PI setup). Age from the Created Date to the build, in months · years · PIs (${figures.piDays ? `one PI = ${figures.piDays} days, the length of ${meeting.pi}` : `PIs —: the dates of ${meeting.pi} are not known`}).`)
   if (!figures.rows.length) return single('long-running', 'LONG-RUNNING', 'Long-running Features', [counts, head, paragraph('', 'None: no open Feature of these streams is older than its limit.')])
-  const po = showsOwners(meeting)
-  return single('long-running', `LONG-RUNNING · ${plural(figures.rows.length, 'FEATURE')}`, 'Long-running Features', [counts, head, sortable('Long-running Features, oldest first', [{ label: 'ID', width: 7, num: true }, { label: 'Title', width: po ? 19 : 25 }, { label: 'Epic', width: po ? 11 : 13 }, ...(po ? [{ ...ownerColumn, width: 12 }] : []), { label: 'State', width: 8 }, { label: 'Created', width: 10 }, { label: 'Age (months · years · PIs)', width: po ? 12 : 14, num: true }, { label: 'Limit', width: 9, num: true }, { label: 'Move to next PI', width: po ? 12 : 14 }],
-    figures.rows.map((entry) => [cellOf(entry.id), cellOf(entry.title), cellOf(entry.epic), ...(po ? [ownerCell(meeting, entry.epicId)] : []), cellOf(entry.state), cellOf(entry.created), cellOf(`${number(entry.months, 1)} · ${number(entry.years, 1)} · ${entry.pis == null ? '—' : number(entry.pis, 1)}`, entry.days), cellOf(monthsLabel(entry.threshold), entry.threshold), cellOf(entry.move || '—')]))])
+  // PIR-207: the Assigned To (always shown) instead of the Product Owner.
+  return single('long-running', `LONG-RUNNING · ${plural(figures.rows.length, 'FEATURE')}`, 'Long-running Features', [counts, head, sortable('Long-running Features, oldest first', [{ label: 'ID', width: 7, num: true }, { label: 'Title', width: 19 }, { label: 'Epic', width: 11 }, assignedColumn, { label: 'State', width: 8 }, { label: 'Created', width: 10 }, { label: 'Age (months · years · PIs)', width: 12, num: true }, { label: 'Limit', width: 9, num: true }, { label: 'Move to next PI', width: 12 }],
+    figures.rows.map((entry) => [cellOf(entry.id), cellOf(entry.title), cellOf(entry.epic), assignedCell(entry.assignedTo), cellOf(entry.state), cellOf(entry.created), cellOf(`${number(entry.months, 1)} · ${number(entry.years, 1)} · ${entry.pis == null ? '—' : number(entry.pis, 1)}`, entry.days), cellOf(monthsLabel(entry.threshold), entry.threshold), cellOf(entry.move || '—')]))])
 }
 
 // The accent colour of the file (validated; the default otherwise).

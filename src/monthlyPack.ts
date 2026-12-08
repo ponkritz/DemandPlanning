@@ -10,8 +10,8 @@ import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 // utilisation, Epic counts); everything else is text typed per month and kept in Git. The setup (which streams and
 // Epics feed each slide line, which Epic each KPI reads) is shared in Git as monthly-pack-setup.json; the month's
 // text as monthly-pack/<month>.json.
-export const monthlyPackSetupFile = 'monthly-pack-setup.json'
-export const monthlyPackNotesPath = (month: string) => `monthly-pack/${month}.json`
+import { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile } from './monthlyPackBasics.ts'
+export { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile }
 export type KpiMetric = 'open' | 'closed-month' | 'closed-ytd' | 'percent-closed' | 'utilization-month' | 'utilization-ytd' | 'manual'
 export const kpiMetrics: Record<KpiMetric, string> = {
   open: 'Open items under the Epic', 'closed-month': 'Items closed in the month under the Epic', 'closed-ytd': 'Items closed this year under the Epic',
@@ -63,26 +63,6 @@ export function mergeBullets(generated: string[], bullets: TypedBullet[]): strin
   return [...generated.flatMap((line, index) => [line, ...at(index)]), ...filled.filter((bullet) => bullet.after < 0 || bullet.after >= generated.length).map((bullet) => bullet.text)]
 }
 
-export const defaultPackSetup: MonthlyPackSetup = {
-  schema: 1,
-  lines: [
-    { id: 'serviceability', label: 'Serviceability', streams: ['S&S IT'], epicIds: [] },
-    { id: 'dp', label: 'Digital Platform', streams: ['DP'], epicIds: [] },
-    { id: 'cp', label: 'Clinical Platform', streams: ['CP'], epicIds: [] },
-    { id: 'iocc', label: 'IOCC', streams: ['IOCC'], epicIds: [] },
-    { id: 'ppu', label: 'PPU', streams: [], epicIds: [] },
-    { id: 'content', label: 'Content', streams: ['Content'], epicIds: [] },
-    { id: 'tools', label: 'Tool validation', streams: ['Tool Validations'], epicIds: [] },
-  ],
-  kpis: [
-    { id: 'util', label: 'Utilization (YTD)', metric: 'utilization-ytd' },
-    { id: 'teds', label: 'TEDs Compliance', metric: 'manual' },
-    { id: 'ai-prod', label: 'AI-augmented productivity (YTD)', metric: 'manual' },
-    { id: 'ai-comp', label: 'AI-competence plan execution (YTD)', metric: 'manual' },
-    { id: 'certs', label: 'Maintain active certifications', metric: 'manual' },
-    { id: 'capa', label: 'Overall CAPA Health', metric: 'manual' },
-  ],
-}
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value : '').replace(/\r\n/g, '\n').slice(0, max)
 const idOf = (value: unknown, fallback: string) => (typeof value === 'string' && /^[a-z0-9-]{1,40}$/i.test(value) ? value : fallback)
@@ -103,7 +83,6 @@ export function parsePackSetup(input: string): MonthlyPackSetup {
 const unique = <T extends { id: string }>(list: T[]) => { const seen = new Set<string>(); return list.filter((entry) => !seen.has(entry.id) && seen.add(entry.id)) }
 export const serializePackSetup = (setup: MonthlyPackSetup) => `${JSON.stringify(setup, null, 2)}\n`
 
-export const emptyNotes = (month: string): MonthlyPackNotes => ({ schema: 1, month, text: {}, kpiValues: {} })
 export function parsePackNotes(input: string, month: string): MonthlyPackNotes {
   const value = JSON.parse(input) as Partial<MonthlyPackNotes>
   if (!value || typeof value !== 'object' || value.schema !== 1) throw new Error(`${monthlyPackNotesPath(month)} is not a schema 1 file.`)
