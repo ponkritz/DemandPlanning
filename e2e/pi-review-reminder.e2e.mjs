@@ -99,6 +99,7 @@ test('TC-PIR-296: a person with Features to review, 5 days before the PI ends, g
   assert.match(await text(dialog), /PI REVIEW/)
   assert.match(await text(dialog), /3 Features to review for PI 2026\.4/)
   assert.match(await text(dialog), /PI 2026\.4 closes on December 20, 2026 — in 5 days\./)
+  assert.doesNotMatch(await text(dialog), /comes back|Write the PI review/, 'the title and the date only — no explanation (PIR-214)')
   assert.deepEqual(await dialog.locator('.modal-actions button').allInnerTexts(), ['Later', 'Open My PI Review'])
   assert.equal(await dialog.locator('.modal-actions button.primary').innerText(), 'Open My PI Review')
   assert.deepEqual([...new Set(state.reads)].sort(), [201, 202, 203])
