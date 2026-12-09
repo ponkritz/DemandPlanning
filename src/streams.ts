@@ -243,6 +243,36 @@ export function sitExportSource<T extends { viewId: string; name: string; query?
   const rank = (source: T) => ((source.query ?? '').startsWith('file:') ? 0 : 2) + (namesStream(source.name, sitStream().name) ? 0 : 1)
   return [...own].sort((a, b) => rank(a) - rank(b))[0]
 }
+// CMR-18: Content / Model Releases reads S&S IT's export as the S&S IT page does — the export of S&S IT's menu entry
+// (windchillStreamExports over the Windchill views set up in this browser, set by the app on each render like the
+// folder filter above), its columns (the imported columns, else the view's) and the Location column chosen on that page
+// ("Location column", kept for the session as there). Without the views (a plain function, a test) the export is found
+// by its name (sitExportSource).
+type ExportView = SetupView & { id: string; columns: string[]; exportFile?: string }
+let setupViews: ExportView[] = []
+let setupViewsKey = '[]'
+export function setWindchillSetupViews(views: ExportView[]) {
+  const next = JSON.stringify(views.map((view) => [view.id, view.name, view.exportFile ?? '', view.logic ?? '', view.columns]))
+  if (next === setupViewsKey) return
+  setupViews = views; setupViewsKey = next
+  version += 1
+}
+const locationChoices = new Map<string, string>()
+export const windchillLocationChoice = (viewId: string | undefined) => (viewId && locationChoices.get(viewId)) || ''
+export function setWindchillLocationChoice(viewId: string, column: string) {
+  if ((locationChoices.get(viewId) ?? '') === column) return
+  if (column) locationChoices.set(viewId, column); else locationChoices.delete(viewId)
+  version += 1
+  for (const listener of [...listeners]) listener()
+}
+export function sitExportRead<T extends { viewId: string; name: string; query?: string; columns: string[] }>(sources: readonly T[] | undefined, views: readonly ExportView[] = setupViews): { source: T; columns: string[]; locationColumn?: string } | undefined {
+  const view = windchillStreamExports([...views]).find((entry) => entry.stream === sitStream())?.view
+  const source = view ? (sources ?? []).find((entry) => entry.viewId === view.id) : sitExportSource(sources)
+  if (!source) return undefined
+  const columns = source.columns.length ? source.columns : view?.columns ?? []
+  const chosen = windchillLocationChoice(source.viewId)
+  return { source, columns, ...(chosen && columns.includes(chosen) ? { locationColumn: chosen } : {}) }
+}
 // The Windchill exports of the streams, each on its own (CON-87): S&S IT's one export, then every ECP export under its
 // own name ("ECP - Type 1", "ECP - Type 2"), or one empty ECP entry while there is none; then the custom Windchill
 // streams the same way (STR-03): a stream "Like S&S IT" has its one export, a stream "Like ECP" every export named after

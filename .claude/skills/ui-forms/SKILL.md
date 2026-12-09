@@ -20,6 +20,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 
 - **Shared settings**: the page shows a `SettingsSummary` of the saved values and an **Edit…** (`ghost`) button that opens the form in a `Modal`. Nothing shared saves on a keystroke or a single tick — every shared change has a Save. Where the summary holds several settings that are also opened from a page's ⚙ (Capacity and absence), each row has its own **Edit…** opening that one setting's editor — the same component the ⚙ pop-up shows (SET-47).
 - **Layout**: one column. Per field: label above the input, help (`<small>`) under it. `form-row` only for two short fields that belong together (From / To).
+- **Record forms** (risks, improvements, AI initiatives — the Record pop-up and Change…): no help line under a field; a text with a limit shows only its count (`field-count`, "35 / 2,000"), a picked dropdown value its Examples (`field-examples`), all tied with `aria-describedby`; the rules in one ⓘ of the pop-up (UI-STANDARDS §3, RCF-21). Dropdown values with examples: the shared searchable select with the option's `detail`.
 - **Required**: the `required` attribute, no marker. **Optional**: the label ends with **(optional)**.
 - **Buttons**: bottom right — **Cancel** (`ghost`) first, the **main action** (`primary`) last. One primary per form. In a pop-up they sit in `.modal-actions`.
 - **Main action label**: a verb with its object — **Save**, **Save to Git** (when the result is a commit), **Add …**, **Create N Features**, **Close N items**, **Remove …**. Never Apply, OK, Done, Confirm.
@@ -75,7 +76,7 @@ const why = block || (busy ? 'Saving the template to Git — see Background jobs
 ## Checklist
 
 - [ ] Shared settings: summary + Edit… + Save.
-- [ ] One column, labels above, help below, "(optional)" on optional fields.
+- [ ] One column, labels above, help below (a Record form: only the count and a picked value's Examples), "(optional)" on optional fields.
 - [ ] Cancel (ghost) then one primary with a verb + object.
 - [ ] Error Notice above the buttons; every disabled button says why; `WriteBlocked` for permissions.
 - [ ] A file upload is a `FileButton` (Tab reaches it, Enter opens the file picker).

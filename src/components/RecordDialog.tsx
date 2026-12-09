@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { runInBackground } from '../backgroundJobs'
 import type { AzureWorkItem } from '../domain'
-import { isBuiltIn, maxFieldLongText, maxFieldText, maxValueLabel, valueLabel, type FieldDef, type FieldSetup, type FieldType } from '../recordFields'
+import { isBuiltIn, isDropdown, maxFieldLongText, maxFieldText, maxValueLabel, valueExamples, valueLabel, type FieldDef, type FieldSetup, type FieldValue } from '../recordFields'
 import { featureChoices, featureLabel, maxRecordBenefit, maxRecordDescription, maxRecordFeatures, maxRecordTitle, maxRecordTool, recordReason as reasonOf, recordStamp, type AnyRecords, type RecordDraft, type RecordFeature, type RecordFields as FieldsSetup, type RecordSuggestion } from '../records'
 import type { RecordsStore } from '../useRecords'
 import { MultiSelect } from './MultiSelect'
 import { PersonPicker } from './PersonPicker'
 import { SearchSelect } from './SearchSelect'
-import { Modal, Notice, WriteBlocked } from './ui'
+import { Info, Modal, Notice, WriteBlocked } from './ui'
 
 // RSK-02…RSK-07, IMP-02…IMP-04, AII-02…AII-05, REC-03, REC-07: the Record pop-up of the shared records for one kind
 // (risks, scopes for improvement, AI initiatives) — the Record form only, no tabs: one form, one pop-up and one save for
@@ -19,90 +19,134 @@ const own = 'Other — type your own'
 // adaptive (RCF-03): the suggestions of each Adaptive dropdown field (the AI initiative's Tool included), by its key;
 // people (RCF-04): the team's display names an Assigned To field offers.
 export interface Lists { titles: RecordSuggestion[]; adaptive: Record<string, RecordSuggestion[]>; choices: RecordFeature[]; people: readonly string[] }
-const help: Partial<Record<FieldType, string>> = {
-  text: `One line, up to ${maxFieldText.toLocaleString('en-US')} characters. Never a PAT or a token.`,
-  longtext: `Up to ${maxFieldLongText.toLocaleString('en-US')} characters. Never a PAT or a token.`,
-  fixed: 'Choose one of the values.',
-  adaptive: 'Choose a value or type your own; once saved, what you type is suggested to everyone.',
-  date: 'A day.',
-  number: 'A number.',
-  person: 'A person of the team, by name (never an e-mail address).',
+
+// RCF-21 (product owner, 8 Dec 2026: "just the field and the char count"): under a field only its character count — a
+// text with a limit: the title, a one-line text, a long text — and, once a value with Examples is picked, those
+// Examples (RCF-19); errors stay where they are (the reason beside Save, the error notice). What the help lines said
+// is in one ⓘ of the pop-up (FieldsInfo).
+function Count({ id, value, max }: { id: string; value: string; max: number }) {
+  return <small id={id} className={`field-count${value.length >= max ? ' at-limit' : ''}`}>{value.length.toLocaleString('en-US')} / {max.toLocaleString('en-US')}</small>
+}
+function Foot({ id, examples, count }: { id: string; examples: string; count?: { value: string; max: number } }) {
+  if (!examples && !count) return null
+  return <div className="field-foot">
+    {examples && <small id={`${id}-examples`} className="field-examples">Examples: {examples}</small>}
+    {count && <Count id={`${id}-count`} value={count.value} max={count.max} />}
+  </div>
+}
+const describedBy = (id: string, examples: string, counted: boolean) => [examples ? `${id}-examples` : '', counted ? `${id}-count` : ''].filter(Boolean).join(' ') || undefined
+
+// RCF-21: the one ⓘ of the Record pop-up and Change…: what the help lines under the fields said before.
+export function FieldsInfo({ kind, setup }: { kind: AnyRecords; setup: FieldSetup }) {
+  const { spec } = kind
+  const shown = (key: string) => setup.fields.some((field) => field.key === key && field.mode !== 'hidden')
+  const status = setup.fields.find((field) => field.key === 'status')
+  const adaptive = setup.fields.some((field) => field.mode !== 'hidden' && field.type === 'adaptive')
+  return <p className="info-line"><Info label="About these fields">
+    Texts: never a PAT, a token or an e-mail address; the count under a text is its characters and their limit.
+    {adaptive ? ' A list you may type into offers the values recorded before; what you type is offered to everyone once saved.' : ''}
+    {' '}A value with examples shows them in the list and under the field once picked.
+    {shown('features') ? ` Features: yours come first${spec.meeting ? `; ${spec.a} without a Feature applies to every PI` : ''}.` : ''}
+    {shown('tool') ? ' Tool: the AI tool’s name only (for an in-house tool its own name); nothing is sent to it.' : ''}
+    {status ? spec.statuses ? ` Status: a new ${spec.one} starts at ${valueLabel(status, kind.startStatus(null, setup))}.` : ` Status: closing is Close on the page ${spec.Many}.` : ''}
+  </Info></p>
 }
 
 // One record's fields in the order set up for the kind (RCF-02; as released: the title, for a kind with a tool the Tool,
 // the Status and the Benefit (AII-02), then Description and Features (RSK-02…RSK-04)), each shown, required or hidden as
 // set up (REC-07, RCF-04; a hidden field is not in the form, a required one has no "(optional)"). A risk's and an
-// improvement's Status is in the form only when it has values besides Open and Closed (RCF-05).
+// improvement's Status is in the form only when it has values besides Open and Closed (RCF-05). RCF-19: a dropdown value's
+// Examples under it in the open list and under the field once picked; a Fixed dropdown (the Status included) with
+// examples is the shared searchable select, since a native list cannot show them.
 export function RecordFields({ kind, draft, onChange, lists, label, setup }: { kind: AnyRecords; draft: RecordDraft; onChange: (next: RecordDraft) => void; lists: Lists; label: string; setup: FieldSetup }) {
   const { spec } = kind
+  const base = useId()
   const options = useMemo(() => lists.choices.map((feature): [string, string] => [String(feature.id), featureLabel(feature)]), [lists.choices])
   const chosen = draft.features.map((feature) => String(feature.id))
   const setFeatures = (keys: string[]) => onChange({ ...draft, features: keys.flatMap((key) => lists.choices.find((feature) => String(feature.id) === key) ?? []) })
   const optional = (field: FieldDef) => field.mode === 'optional' ? ' (optional)' : ''
   const valueOf = (key: string) => draft.values?.[key] ?? ''
   const setValue = (key: string, value: string) => onChange({ ...draft, values: { ...draft.values, [key]: value } })
-  const adaptive = (field: FieldDef, value: string, set: (value: string) => void, max: number) => <SearchSelect own={own} label={`${label}: ${field.label}`} listLabel={field.key === 'tool' && field.label === 'Tool' ? 'AI tools' : `${field.label} values`} placeholder="Choose a value or type your own" maxLength={max} required={field.mode === 'required'} value={value} onChange={set}
-    options={(lists.adaptive[field.key] ?? []).map((entry) => ({ value: entry.title, label: entry.title, hint: entry.count ? kind.suggestionHint(entry.count) : undefined }))} />
+  const idOf = (field: FieldDef) => `${base}-${field.key}`
+  const suggestions = (field: FieldDef, entries: readonly RecordSuggestion[]) => entries.map((entry) => ({ value: entry.title, label: entry.title, hint: entry.count ? kind.suggestionHint(entry.count) : undefined, detail: valueExamples(field, entry.title) || undefined }))
+  const adaptive = (field: FieldDef, value: string, set: (value: string) => void, max: number, examples: string) => <SearchSelect own={own} label={`${label}: ${field.label}`} listLabel={field.key === 'tool' && field.label === 'Tool' ? 'AI tools' : `${field.label} values`} placeholder="Choose a value or type your own" maxLength={max} required={field.mode === 'required'} value={value} onChange={set}
+    describedBy={describedBy(idOf(field), examples, false)} options={suggestions(field, lists.adaptive[field.key] ?? [])} />
+  // A Fixed dropdown: a native list, or — when a value has Examples — the shared searchable select (RCF-19).
+  const fixed = (field: FieldDef, aria: string, value: string, set: (value: string) => void, values: readonly FieldValue[], none: string | null, examples: string) => {
+    const required = field.mode === 'required' || none === null
+    if (values.some((entry) => entry.examples)) return <SearchSelect label={aria} listLabel={`${field.label} values`} placeholder={none ?? 'Choose…'} empty="No value matches" required={required} value={value} onChange={set} describedBy={describedBy(idOf(field), examples, false)}
+      options={[...(none !== null && !required ? [{ value: '', label: none }] : []), ...values.map((entry) => ({ value: entry.key, label: entry.label, detail: entry.examples }))]} />
+    return <select aria-label={aria} required={required} value={value} onChange={(event) => set(event.target.value)}>
+      {none !== null && <option value="">{none}</option>}
+      {values.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+    </select>
+  }
   const one = (field: FieldDef) => {
     const required = field.mode === 'required'
     const aria = `${label}: ${field.key === 'title' ? 'title' : isBuiltIn(field.key) ? field.key : field.label}`
+    const id = idOf(field)
     switch (field.key) {
-      case 'title': return <>
-        <label>{field.label}
-          {lists.titles.length
-            ? <SearchSelect own={own} label={`${label}: title`} listLabel={`Recorded ${spec.one} titles`} placeholder="Choose a recorded title or type your own" maxLength={maxRecordTitle} required value={draft.title} onChange={(title) => onChange({ ...draft, title })}
-              options={lists.titles.map((entry) => ({ value: entry.title, label: entry.title, hint: kind.suggestionHint(entry.count) }))} />
-            : <input type="text" aria-label={`${label}: title`} required maxLength={maxRecordTitle} value={draft.title} onChange={(event) => onChange({ ...draft, title: event.target.value })} />}
-        </label>
-        <small>One line, up to {maxRecordTitle} characters.{lists.titles.length ? ' The list holds the titles recorded before; what you type is the title.' : ''}</small>
-      </>
-      case 'tool': return <>
-        <label>{field.label}{optional(field)}{adaptive(field, draft.tool ?? '', (tool) => onChange({ ...draft, tool }), maxRecordTool)}</label>
-        <small>The AI tool used, up to {maxRecordTool} characters — for an in-house built tool its own name. What you type is the tool; only its name is stored, and nothing is sent to it.</small>
-      </>
+      case 'title': {
+        // RCF-15: a title set up as an Adaptive dropdown offers its starting values after the titles recorded before.
+        const listed = field.type === 'adaptive'
+        const titles = listed ? lists.adaptive.title ?? [] : lists.titles
+        const examples = listed ? valueExamples(field, draft.title) : ''
+        return <>
+          <label>{field.label}
+            {titles.length
+              ? <SearchSelect own={own} label={`${label}: title`} listLabel={listed ? `${field.label} values` : `Recorded ${spec.one} titles`} placeholder={listed ? 'Choose a value or type your own' : 'Choose a recorded title or type your own'} maxLength={maxRecordTitle} required value={draft.title} onChange={(title) => onChange({ ...draft, title })}
+                describedBy={describedBy(id, examples, true)} options={suggestions(field, titles)} />
+              : <input type="text" aria-label={`${label}: title`} aria-describedby={describedBy(id, '', true)} required maxLength={maxRecordTitle} value={draft.title} onChange={(event) => onChange({ ...draft, title: event.target.value })} />}
+          </label>
+          <Foot id={id} examples={examples} count={{ value: draft.title, max: maxRecordTitle }} />
+        </>
+      }
+      case 'tool': {
+        const examples = valueExamples(field, draft.tool ?? '')
+        return <>
+          <label>{field.label}{optional(field)}{adaptive(field, draft.tool ?? '', (tool) => onChange({ ...draft, tool }), maxRecordTool, examples)}</label>
+          <Foot id={id} examples={examples} />
+        </>
+      }
       case 'status': {
         const values = (field.values ?? []).filter((value) => spec.statuses || value.key !== 'closed')
         if (!spec.statuses && (values.length < 2 || draft.status === 'closed')) return null
+        const value = draft.status ?? kind.startStatus(null, setup)
+        const examples = valueExamples(field, value)
         return <>
-          <label>{field.label}
-            <select aria-label={`${label}: status`} required value={draft.status ?? kind.startStatus(null, setup)} onChange={(event) => onChange({ ...draft, status: event.target.value })}>
-              {values.map((value) => <option key={value.key} value={value.key}>{value.label}</option>)}
-            </select>
-          </label>
-          <small>{spec.statuses ? `How far it is. A new ${spec.one} starts at ${valueLabel(field, kind.startStatus(null, setup))}.` : `How far it is. Closing is Close on the page ${spec.Many}.`}</small>
+          <label>{field.label}{fixed(field, `${label}: status`, value, (status) => onChange({ ...draft, status }), values, null, examples)}</label>
+          <Foot id={id} examples={examples} />
         </>
       }
       case 'benefit': return <>
         <label>{field.label}{optional(field)}
-          <input type="text" aria-label={`${label}: benefit`} required={required} maxLength={maxRecordBenefit} value={draft.benefit ?? ''} onChange={(event) => onChange({ ...draft, benefit: event.target.value })} />
+          <input type="text" aria-label={`${label}: benefit`} aria-describedby={describedBy(id, '', true)} required={required} maxLength={maxRecordBenefit} value={draft.benefit ?? ''} onChange={(event) => onChange({ ...draft, benefit: event.target.value })} />
         </label>
-        <small>What it brings, in one line, up to {maxRecordBenefit} characters.</small>
+        <Foot id={id} examples="" count={{ value: draft.benefit ?? '', max: maxRecordBenefit }} />
       </>
       case 'description': return <>
         <label>{field.label}{optional(field)}
-          <textarea aria-label={`${label}: description`} required={required} rows={4} maxLength={maxRecordDescription} value={draft.description} onChange={(event) => onChange({ ...draft, description: event.target.value })} />
+          <textarea aria-label={`${label}: description`} aria-describedby={describedBy(id, '', true)} required={required} rows={4} maxLength={maxRecordDescription} value={draft.description} onChange={(event) => onChange({ ...draft, description: event.target.value })} />
         </label>
-        <small>A paragraph, up to {maxRecordDescription.toLocaleString('en-US')} characters. Never a PAT or a token.</small>
+        <Foot id={id} examples="" count={{ value: draft.description, max: maxRecordDescription }} />
       </>
       case 'features': return options.length
-        ? <><MultiSelect label={`${label}: ${field.label}${optional(field)}`} search selectAll={false} emptyLabel="None" options={options} value={chosen} onChange={setFeatures}
+        ? <MultiSelect label={`${label}: ${field.label}${optional(field)}`} search selectAll={false} emptyLabel="None" options={options} value={chosen} onChange={setFeatures}
           disabledReason={(key) => chosen.length >= maxRecordFeatures && !chosen.includes(key) ? `At most ${maxRecordFeatures} Features per ${spec.one}.` : ''} />
-        <small>The Features the {spec.one} applies to, up to {maxRecordFeatures}; yours come first.{spec.meeting ? ` A ${spec.one} without a Feature applies to every PI.` : ''}</small></>
         : <p className="muted">{kind.featuresMissing(setup, 0) || `No Features are loaded: the ${spec.one} is saved without Features.`}</p>
     }
     // RCF-04: a custom field, by its type.
-    const value = valueOf(field.key), set = (next: string) => setValue(field.key, next)
-    const input = field.type === 'longtext' ? <textarea aria-label={aria} required={required} rows={4} maxLength={maxFieldLongText} value={value} onChange={(event) => set(event.target.value)} />
-      : field.type === 'fixed' ? <select aria-label={aria} required={required} value={value} onChange={(event) => set(event.target.value)}>
-        <option value="">{required ? 'Choose…' : 'None'}</option>
-        {(field.values ?? []).map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
-      </select>
-      : field.type === 'adaptive' ? adaptive(field, value, set, maxValueLabel)
+    const value = String(valueOf(field.key)), set = (next: string) => setValue(field.key, next)
+    const examples = isDropdown(field.type) ? valueExamples(field, value) : ''
+    const limit = field.type === 'longtext' ? maxFieldLongText : field.type === 'text' ? maxFieldText : 0
+    const input = field.type === 'longtext' ? <textarea aria-label={aria} aria-describedby={describedBy(id, '', true)} required={required} rows={4} maxLength={maxFieldLongText} value={value} onChange={(event) => set(event.target.value)} />
+      : field.type === 'fixed' ? fixed(field, aria, value, set, field.values ?? [], required ? 'Choose…' : 'None', examples)
+      : field.type === 'adaptive' ? adaptive(field, value, set, maxValueLabel, examples)
       : field.type === 'person' ? <PersonPicker label={aria} value={value} people={[...new Set([...lists.people, ...(value ? [value] : [])])].sort((x, y) => x.localeCompare(y))} onChange={set} meLabel="Choose a person…" />
-      : <input type={field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined} aria-label={aria} required={required} maxLength={field.type === 'text' ? maxFieldText : undefined} value={value} onChange={(event) => set(event.target.value)} />
+      : <input type={field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined} aria-label={aria} aria-describedby={limit ? describedBy(id, '', true) : undefined} required={required} maxLength={field.type === 'text' ? maxFieldText : undefined} value={value} onChange={(event) => set(event.target.value)} />
     return <>
       <label>{field.label}{optional(field)}{input}</label>
-      <small>{help[field.type]}</small>
+      <Foot id={id} examples={examples} count={limit ? { value, max: limit } : undefined} />
     </>
   }
   return <>{setup.fields.filter((field) => field.mode !== 'hidden').map((field) => <Fragment key={field.key}>{one(field)}</Fragment>)}</>
@@ -158,6 +202,7 @@ export function RecordDialog({ kind, store, name, email, items, fields, people =
     <Modal eyebrow={`${area} · RECORD`} title={spec.record} full onClose={close}>
       <div className="risk-popup"><form className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
         {unusable && <Notice tone="warning">{store.blocked}{link && <> {link}</>}</Notice>}
+        <FieldsInfo kind={kind} setup={setup} />
         <div className="risk-blocks modal-scroll">
           {drafts.map((draft, index) => <fieldset key={index} className="risk-block" disabled={saving || unusable}>
             <legend>{spec.One} {index + 1}</legend>

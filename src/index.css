@@ -1,4 +1,5 @@
 :root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Aptos, Roboto, sans-serif; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; color-scheme:light;
+  --control-height:36px;
   --bg:#f6f7f9; --surface:#fff; --surface-2:#f3f4f6; --line:#e3e6eb; --field-border:#7c8494; --line-soft:#eceef2; --text:#111827; --text-2:#4b5563; --text-3:#8b93a1;
   --brand:#0f2440; --brand-2:#163656; --sidebar-text:#cbd9e5; --sidebar-muted:#8fa6b8; --sidebar-line:#ffffff1f; --sidebar-hover:#ffffff14;
   --accent:#4f46e5; --accent-hover:#4338ca; --accent-soft:#eef0ff; --accent-line:#c9cdfb; --accent-light:#a5acf6; --accent-text:#3730a3; --link:#4338ca; --focus:#4f46e533; --settings-icon:#d9480f; --settings-icon-hover:#9a3412; --settings-icon-soft:#fff1e6;

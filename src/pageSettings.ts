@@ -29,7 +29,8 @@ export type SettingId = CapacityPart | 'profiles' | 'bucketRules' | 'sharedTime'
   | 'locks' | 'counts' | 'mapping' | 'releaseClass' | 'epicSetup' | 'templates' | 'pack' | RecordsSettingId
 // REC-08: the setup of one kind of the shared records (Admin → Pages & reports → Risks, improvements, AI initiatives).
 // RCF-06: the fields of one kind (its manage permission), kept in its own data file.
-export type RecordsSettingId = 'records:risks' | 'records:improvements' | 'records:initiatives' | 'fields:risks' | 'fields:improvements' | 'fields:initiatives'
+// RFE-02: the Epic for created Features of improvements and AI initiatives (the kind's manage permission, its own file).
+export type RecordsSettingId = 'records:risks' | 'records:improvements' | 'records:initiatives' | 'fields:risks' | 'fields:improvements' | 'fields:initiatives' | 'epic:improvements' | 'epic:initiatives'
 
 export interface SettingDef {
   id: SettingId
@@ -114,6 +115,8 @@ export const settingsCatalogue: Record<SettingId, SettingDef> = {
   'fields:risks': def('fields:risks', 'Fields of risks', 'pages', 'records', ['risks.manage'], ['the fields of risks/risks.json'], { wide: true, sub: 'risks' }),
   'fields:improvements': def('fields:improvements', 'Fields of improvements', 'pages', 'records', ['improvements.manage'], ['the fields of improvements/improvements.json'], { wide: true, sub: 'improvements' }),
   'fields:initiatives': def('fields:initiatives', 'Fields of AI initiatives', 'pages', 'records', ['initiatives.manage'], ['the fields of ai-initiatives/ai-initiatives.json'], { wide: true, sub: 'initiatives' }),
+  'epic:improvements': def('epic:improvements', 'Epic for created Features of improvements', 'pages', 'records', ['improvements.manage'], ['the Epic of improvements/improvements.json'], { sub: 'improvements' }),
+  'epic:initiatives': def('epic:initiatives', 'Epic for created Features of AI initiatives', 'pages', 'records', ['initiatives.manage'], ['the Epic of ai-initiatives/ai-initiatives.json'], { sub: 'initiatives' }),
 }
 export const settingOf = (id: SettingId): SettingDef => settingsCatalogue[id]
 
@@ -151,8 +154,8 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
   release: [row('mapping', 'The stream’s queries and data sets'), row('counts', 'The Completed / Supported counts'), row('releaseClass', 'The Release Classification of its Features')],
   // REC-08: each page of the shared records lists its kind's setup.
   risks: [row('records:risks', 'Whether risks are recorded'), row('fields:risks', 'The fields of the form, of this list, its filters and the Risks slide, in their order')],
-  improvements: [row('records:improvements', 'Whether improvements are recorded'), row('fields:improvements', 'The fields of the form, of this list and its filters, in their order')],
-  initiatives: [row('records:initiatives', 'Whether AI initiatives are recorded'), row('fields:initiatives', 'The fields of the form, of this list and its filters, in their order')],
+  improvements: [row('records:improvements', 'Whether improvements are recorded'), row('fields:improvements', 'The fields of the form, of this list and its filters, in their order'), row('epic:improvements', 'Create Feature: the Epic of the Features created')],
+  initiatives: [row('records:initiatives', 'Whether AI initiatives are recorded'), row('fields:initiatives', 'The fields of the form, of this list and its filters, in their order'), row('epic:initiatives', 'Create Feature: the Epic of the Features created')],
 }
 export const pageSettingLists = Object.fromEntries(Object.entries(pageSettingRows).map(([page, rows]) => [page, rows.map((entry) => entry.id)])) as Record<SettingsPage, SettingId[]>
 
@@ -169,7 +172,8 @@ export const itemSettings: Record<SettingsPage, Record<string, SettingId>> = {
   teamcapacity: { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands' },
   pulse: { releases: 'counts', pack: 'pack', npra: 'npra' },
   release: { counts: 'counts' },
-  risks: {}, improvements: {}, initiatives: {},
+  // RFE-02: the item ⚙ next to the reason why Create Feature is disabled without an Epic.
+  risks: {}, improvements: { featureEpic: 'epic:improvements' }, initiatives: { featureEpic: 'epic:initiatives' },
 }
 
 // The streams with Release counts (releaseSource.ts countStreams) and with a bulk creation Epic (BulkStream).

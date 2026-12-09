@@ -1,5 +1,5 @@
 import { utcMonthKey } from './businessTime.ts'
-import { normalizeVersion, type ModelFolderFilter } from './releaseSource.ts'
+import { modelReleaseDepth, modelReleaseDepths, normalizeVersion, type ModelFolderFilter } from './releaseSource.ts'
 import { windchillCell } from './windchillViews.ts'
 
 // Releases in a Windchill export. Preferred source: the **Location** column (the document's folder path), whose folder
@@ -105,28 +105,38 @@ export function projectFromLocation(location: string, level = 2): LocationReleas
   return { name, release, folder: `${location.trim().startsWith('/') ? '/' : ''}${segments.slice(0, at).join('/')}`, clubbed: false, parts: [{ name, release, raw: folder }], project: true }
 }
 // CMR-04, CMR-05 (Content / Model Releases): a Location ".../<group folder>/<model folder>/[<sub folder>]/…" of the
-// S&S IT export. The folder at the set level (the path split on "/", a leading "/" not counted, each folder's outer spaces
-// removed) must equal one of the group folder names, ignoring letter case only — no partial name, no wildcard. The
+// S&S IT export. The folder at the set level (the path split on "/" or "\\", a leading "/" not counted, each folder's inner
+// spaces collapsed and outer spaces removed, CMR-15) must equal one of the group folder names, ignoring letter case only — no partial name, no wildcard. The
 // release is the model folder directly below it, named as written; a sub folder of the model folder is its release
 // number (a leading v / ver / version / R / Rel / Release and spaces dropped when a digit follows: "v2.0" = "2.0";
 // trailing zeros count), folders deeper than the sub folder belong to the sub folder's release, and a document directly
 // in the model folder is the release without a number. A document directly in the group folder is a counted row that is
 // not a release. undefined: the row is not the stream's (no Location, too few folders, another folder name).
-export interface ModelFolderHit { group: string; model?: string; number?: string }
+// CMR-20: with the depth (filter.depth, 1 by default) the model (release) folder is that many folders below the group
+// folder; the folders between are grouping folders (e.g. a product line or a year), kept in grouping ("Line A") but not
+// part of the release; the sub folder below the release folder is its number. A document in the group folder or in a
+// grouping folder is a counted row that is not a release.
+export interface ModelFolderHit { group: string; model?: string; number?: string; grouping?: string }
 export function modelReleaseNumber(folder: string) {
   const text = folder.trim()
   const bare = text.replace(/^(?:version|release|ver|rel|v|r)[\s._:-]*(?=\d)/i, '')
   return /\d/.test(bare) ? bare.replace(/\s+/g, '') : text
 }
+// CMR-15: the folders of a Location as compared — split on "/" or "\\" (as releasesFromLocation), each folder's inner
+// spaces (non-breaking ones too) collapsed to one and its outer spaces removed.
+export const locationFolders = (location: string) => location.split(/[\\/]+/).map(folderName).filter(Boolean)
+export const folderName = (text: string) => text.replace(/[\s\u00a0\u200b\ufeff]+/g, ' ').trim()
 export function modelFolderMatch(location: string, filter: ModelFolderFilter | undefined): ModelFolderHit | undefined {
   if (!filter?.folders.length || !Number.isInteger(filter.level) || filter.level < 1) return undefined
-  const segments = location.split('/').map((segment) => segment.trim()).filter(Boolean)
+  const segments = locationFolders(location)
   const folder = segments[filter.level - 1]
   if (!folder) return undefined
-  const group = filter.folders.find((name) => name.trim().toLowerCase() === folder.toLowerCase())
+  const group = filter.folders.find((name) => folderName(name).toLowerCase() === folder.toLowerCase())
   if (!group) return undefined
-  const model = segments[filter.level], sub = segments[filter.level + 1]
-  return { group: group.trim(), ...(model ? { model } : {}), ...(model && sub ? { number: modelReleaseNumber(sub) } : {}) }
+  const depth = modelReleaseDepth(filter.depth)
+  const grouping = segments.slice(filter.level, filter.level + depth - 1).join('/')
+  const model = segments[filter.level + depth - 1], sub = segments[filter.level + depth]
+  return { group: folderName(group), ...(grouping ? { grouping } : {}), ...(model ? { model } : {}), ...(model && sub ? { number: modelReleaseNumber(sub) } : {}) }
 }
 // Without a Location, a document named "PJ-<number> <name> …" still names its project (CON-83).
 const projectFromName = (text: string): LocationRelease | undefined => project.test(text.trim()) ? projectFromLocation(`-/${text.trim()}`) : undefined
@@ -141,7 +151,15 @@ export function uniqueLocations(rows: Record<string, unknown>[], column: string)
 export function documentNameColumn(columns: string[]) {
   return columns.find((column) => column.trim().toLowerCase() === 'name') ?? columns.find((column) => /name/i.test(column) && !/organi[sz]ation|context|creator|modifier/i.test(column)) ?? columns[0] ?? ''
 }
-const dateColumn = (columns: string[]) => columns.find((column) => /last modified|modified|released|date/i.test(column))
+// CMR-17: the column that dates the documents (S&S IT, ECP and Content / Model Releases alike): a column named "Last
+// Modified" first; else the first modified, released or date column that is not a person or flag column ("Modified By",
+// "Creator", "Modifier", "… User"); else the first column named like one of those, as before.
+const personColumn = /\bby\b|creator|modifier|user/i
+export function dateColumn(columns: string[]) {
+  return columns.find((column) => /^\s*last\s+modified\b/i.test(column) && !personColumn.test(column))
+    ?? columns.find((column) => /last modified|modified|released|date/i.test(column) && !personColumn.test(column))
+    ?? columns.find((column) => /last modified|modified|released|date/i.test(column))
+}
 const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 // A date as a Windchill export writes it, as a UTC timestamp: ISO (2026-10-01, 2026-10-01T09:15), day-month-year with
 // the month as a word (27-Oct-2026, 27 Oct 2026 09:15, Oct 27, 2026), dotted (27.10.2026) or slashed (27/10/2026,
@@ -164,18 +182,37 @@ export function parseExportDate(text: string): number | undefined {
     const at = Date.UTC(year, month - 1, day, ...parts)
     return new Date(at).getUTCDate() === day ? at : undefined
   }
-  const clock = String.raw`(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:(AM|PM))?\s*(?:Z|UTC|[+-]\d{2}:?\d{2})?)?`
+  // CMR-13: a time-zone marker after the time ("Z", "UTC", "GMT", "CET", "CEST", "+01:00", "UTC+1") is allowed and
+  // ignored — the date and time are read as written (wall clock, UTC, NAV-51), never shifted to another day.
+  // CMR-16: also an IANA name ("Etc/UTC", "Europe/Berlin"), "Coordinated Universal Time", an offset with a name
+  // ("+0000 UTC") and any of these in parentheses ("(UTC)") — read the same way, as written.
+  const zoneName = String.raw`(?:Z|(?:UTC|GMT|CET|CEST|MET|MEST|WET|WEST|EET|EEST|BST|IST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|JST|KST|SGT|AEST|AEDT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{2}:?\d{2}|Coordinated\s+Universal\s+Time|(?:Etc|Europe|America|Asia|Africa|Australia|Pacific|Atlantic|Indian|Antarctica|Arctic)/[A-Za-z_]+(?:[+-]\d{1,2})?(?:/[A-Za-z_]+)?)`
+  const zoneOne = String.raw`(?:${zoneName}|\(\s*${zoneName}\s*\))`
+  const zone = String.raw`(?:\s*${zoneOne}(?:\s+${zoneOne})?)?`
+  // CMR-16: the time after a space, a "T" or " at " ("October 27, 2026 at 9:15 AM").
+  const clock = String.raw`(?:(?:,?\s+at\s+|,?[\sT]+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:(AM|PM))?)?${zone}`
+  // A leading weekday ("Thu", "Thursday,") is allowed before a date with the month as a word.
+  const weekday = String.raw`(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?`
   const pm = (hours: string | undefined, marker: string | undefined) => { let h = Number(hours ?? 0); if (marker?.toUpperCase() === 'PM' && h < 12) h += 12; if (marker?.toUpperCase() === 'AM' && h === 12) h = 0; return String(h) }
+  // A two-digit year ("10/1/26") is 20yy — only where a date is written with slashes or the month as a word.
+  const year = (text: string) => text.length === 2 ? 2000 + Number(text) : Number(text)
   let m = new RegExp(String.raw`^(\d{4})-(\d{2})-(\d{2})${clock}$`, 'i').exec(value)
   if (m) return stamp(Number(m[1]), Number(m[2]), Number(m[3]), time(pm(m[4], m[7]), m[5], m[6]))
-  m = new RegExp(String.raw`^(\d{1,2})[-\s.]([A-Za-z]{3})[A-Za-z]*[-\s.,]+(\d{4})${clock}$`, 'i').exec(value)
-  if (m) { const month = monthNames.indexOf(m[2].toLowerCase()) + 1; return month ? stamp(Number(m[3]), month, Number(m[1]), time(pm(m[4], m[7]), m[5], m[6])) : undefined }
-  m = new RegExp(String.raw`^([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})${clock}$`, 'i').exec(value)
+  // Year first with slashes or dots, or a one-digit month or day: 2026/10/01, 2026.10.01, 2026-10-1.
+  m = new RegExp(String.raw`^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})${clock}$`, 'i').exec(value)
+  if (m) return stamp(Number(m[1]), Number(m[3]), Number(m[4]), time(pm(m[5], m[8]), m[6], m[7]))
+  m = new RegExp(String.raw`^${weekday}(\d{1,2})[-\s.]([A-Za-z]{3})[A-Za-z]*\.?[-\s.,]+(\d{4}|\d{2})${clock}$`, 'i').exec(value)
+  if (m) { const month = monthNames.indexOf(m[2].toLowerCase()) + 1; return month ? stamp(year(m[3]), month, Number(m[1]), time(pm(m[4], m[7]), m[5], m[6])) : undefined }
+  m = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})${clock}$`, 'i').exec(value)
   if (m) { const month = monthNames.indexOf(m[1].toLowerCase()) + 1; return month ? stamp(Number(m[3]), month, Number(m[2]), time(pm(m[4], m[7]), m[5], m[6])) : undefined }
-  m = new RegExp(String.raw`^(\d{1,2})\.(\d{1,2})\.(\d{4})${clock}$`, 'i').exec(value)
-  if (m) return stamp(Number(m[3]), Number(m[2]), Number(m[1]), time(pm(m[4], m[7]), m[5], m[6]))
-  m = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4})${clock}$`, 'i').exec(value)
-  if (m) { const a = Number(m[1]), b = Number(m[2]); const [month, day] = a > 12 ? [b, a] : [a, b]; return stamp(Number(m[3]), month, day, time(pm(m[4], m[7]), m[5], m[6])) }
+  // Java's date text: "Thu Oct 01 09:15:23 UTC 2026" (the zone before the year).
+  m = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?${zone}\s+(\d{4})$`, 'i').exec(value)
+  if (m) { const month = monthNames.indexOf(m[1].toLowerCase()) + 1; return month ? stamp(Number(m[6]), month, Number(m[2]), time(m[3], m[4], m[5])) : undefined }
+  // Day-month-year with dots, or with dashes (CMR-16: "27-10-2026"; a four-digit year only).
+  m = new RegExp(String.raw`^(\d{1,2})([.-])(\d{1,2})\2(\d{4})${clock}$`, 'i').exec(value)
+  if (m) return stamp(Number(m[4]), Number(m[3]), Number(m[1]), time(pm(m[5], m[8]), m[6], m[7]))
+  m = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})${clock}$`, 'i').exec(value)
+  if (m) { const a = Number(m[1]), b = Number(m[2]); const [month, day] = a > 12 ? [b, a] : [a, b]; return stamp(year(m[3]), month, day, time(pm(m[4], m[7]), m[5], m[6])) }
   return undefined
 }
 
@@ -240,40 +277,95 @@ export function windchillReleases(rows: Record<string, unknown>[], columns: stri
 // in). documents: every counted row (the Windchill documents tab) with its group, model folder and number, or "not a
 // release" (a document directly in a group folder). The document Name is not used, nor the naming patterns.
 export interface ModelRelease { key: string; group: string; name: string; release: string; documents: { name: string; row: Record<string, unknown> }[]; latest: string; latestAt?: number; months: string[]; locations: string[] }
-export interface ModelDocument { row: Record<string, unknown>; group: string; model: string; number: string; release?: string }
-export function modelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined) {
-  const location = locationColumn(columns), nameColumn = documentNameColumn(columns), date = dateColumn(columns)
+export interface ModelDocument { row: Record<string, unknown>; group: string; model: string; number: string; release?: string; grouping?: string }
+// CMR-14: where the export's documents drop out on their way to a counted release — documents read, with a Location,
+// with a folder at the set level, in a group folder, in a model folder (the releases' documents), with a readable date;
+// byMonth: the releases' documents dated in each month (YYYY-MM). levelFolders: the most common folder names at the set
+// level (at most 5, most documents first), so that a wrong level or name shows; releaseMonths: the months with a
+// release and how many, newest first.
+export interface ModelFunnel { documents: number; withLocation: number; atLevel: number; inGroup: number; inModel: number; dated: number; byMonth: Record<string, number> }
+// CMR-21: depths — for each release-folder depth (1–6, CMR-19) at which the group folders' documents name a release: how
+// many releases that depth gives in all and in each month (YYYY-MM), so that the breakdown can show what another depth
+// would count.
+export interface ModelDepthCount { depth: number; releases: number; byMonth: Record<string, number> }
+// CMR-21: the other depth to suggest when the set one counts no release in the month — the nearest depth that counts
+// releases in the month; when no document is in a release folder at all, the nearest that counts any release.
+export function betterModelDepth(depths: ModelDepthCount[], depth: number, month: string, noRelease: boolean) {
+  const others = depths.filter((entry) => entry.depth !== depth && entry.releases > 0).sort((a, b) => Math.abs(a.depth - depth) - Math.abs(b.depth - depth) || a.depth - b.depth)
+  return others.find((entry) => (entry.byMonth[month] ?? 0) > 0) ?? (noRelease ? others[0] : undefined)
+}
+export interface ModelBreakdown { funnel: ModelFunnel; levelFolders: { name: string; documents: number }[]; releaseMonths: { month: string; releases: number }[]; depths: ModelDepthCount[] }
+// CMR-18: locationColumn — the Location column chosen on the S&S IT page (its Location column override), else found by name.
+export interface ModelReadOptions { locationColumn?: string }
+export function modelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined, options: ModelReadOptions = {}) {
+  const location = options.locationColumn && columns.includes(options.locationColumn) ? options.locationColumn : locationColumn(columns)
+  const nameColumn = documentNameColumn(columns), date = dateColumn(columns)
   const byKey = new Map<string, ModelRelease>()
   const documents: ModelDocument[] = []
-  if (!filter?.folders.length || !location) return { releases: [] as ModelRelease[], documents, locationColumn: location, dateColumn: date, nameColumn }
+  // CMR-13: the documents of a release whose date cell (the date column, as S&S IT reads it) holds no readable date —
+  // empty or in a format not read — and the first such value as written, to show the user.
+  let undated = 0, undatedExample = ''
+  const funnel: ModelFunnel = { documents: rows.length, withLocation: 0, atLevel: 0, inGroup: 0, inModel: 0, dated: 0, byMonth: {} }
+  const atLevel = new Map<string, { name: string; documents: number }>()
+  // CMR-21: per depth, the releases (group, release folder, number) with the months their documents are dated in.
+  const byDepth = new Map<number, Map<string, Set<string>>>()
+  const breakdown = (): ModelBreakdown => {
+    const months = new Map<string, number>()
+    for (const release of byKey.values()) for (const month of release.months) months.set(month, (months.get(month) ?? 0) + 1)
+    const depths = [...byDepth].sort((a, b) => a[0] - b[0]).map(([depth, found]): ModelDepthCount => {
+      const perMonth: Record<string, number> = {}
+      for (const set of found.values()) for (const month of set) perMonth[month] = (perMonth[month] ?? 0) + 1
+      return { depth, releases: found.size, byMonth: perMonth }
+    })
+    return { funnel, levelFolders: [...atLevel.values()].sort((a, b) => b.documents - a.documents || a.name.localeCompare(b.name)).slice(0, 5), releaseMonths: [...months].map(([month, releases]) => ({ month, releases })).sort((a, b) => b.month.localeCompare(a.month)), depths }
+  }
+  if (!filter?.folders.length || !location) return { releases: [] as ModelRelease[], documents, locationColumn: location, dateColumn: date, nameColumn, undated, undatedExample, ...breakdown() }
   for (const row of rows) {
     const folder = windchillCell(row, location).trim()
+    if (!folder) continue
+    funnel.withLocation += 1
+    const named = locationFolders(folder)[filter.level - 1]
+    if (named) { funnel.atLevel += 1; const key = named.toLowerCase(); const seen = atLevel.get(key) ?? { name: named, documents: 0 }; seen.documents += 1; atLevel.set(key, seen) }
     const hit = modelFolderMatch(folder, filter)
     if (!hit) continue
-    if (!hit.model) { documents.push({ row, group: hit.group, model: '', number: '' }); continue }
+    funnel.inGroup += 1
+    const when = date ? windchillCell(row, date) : ''
+    const at = parseExportDate(when)
+    // CMR-21: the release this row would be at every depth.
+    for (const depth of modelReleaseDepths) {
+      const other = depth === modelReleaseDepth(filter.depth) ? hit : modelFolderMatch(folder, { ...filter, depth })
+      if (!other?.model) continue
+      const found = byDepth.get(depth) ?? new Map<string, Set<string>>()
+      const id = `${other.group.toLowerCase()}\u0000${other.model.toLowerCase()}\u0000${(other.number ?? '').toLowerCase()}`
+      const set = found.get(id) ?? new Set<string>()
+      if (at !== undefined) set.add(utcMonthKey(at)!)
+      found.set(id, set); byDepth.set(depth, found)
+    }
+    const grouping = hit.grouping ? { grouping: hit.grouping } : {}
+    if (!hit.model) { documents.push({ row, group: hit.group, model: '', number: '', ...grouping }); continue }
+    funnel.inModel += 1
     const number = hit.number ?? ''
     const key = `${hit.group.toLowerCase()}\u0000${hit.model.toLowerCase()}\u0000${number.toLowerCase()}`
     const entry = byKey.get(key) ?? { key, group: hit.group, name: hit.model, release: number, documents: [], latest: '', months: [], locations: [] }
-    documents.push({ row, group: hit.group, model: hit.model, number, release: key })
+    documents.push({ row, group: hit.group, model: hit.model, number, release: key, ...grouping })
     entry.documents.push({ name: windchillCell(row, nameColumn).trim(), row })
     if (!entry.locations.includes(folder)) entry.locations.push(folder)
-    const when = date ? windchillCell(row, date) : ''
-    const at = parseExportDate(when)
-    if (at !== undefined) { const month = utcMonthKey(at)!; if (!entry.months.includes(month)) entry.months.push(month) }
+    if (at === undefined) { undated += 1; if (!undatedExample && when.trim()) undatedExample = when.trim().slice(0, 60) }
+    if (at !== undefined) { const month = utcMonthKey(at)!; funnel.dated += 1; funnel.byMonth[month] = (funnel.byMonth[month] ?? 0) + 1; if (!entry.months.includes(month)) entry.months.push(month) }
     if (at !== undefined ? entry.latestAt === undefined || at > entry.latestAt : entry.latestAt === undefined && when > entry.latest) { entry.latest = when; entry.latestAt = at }
     byKey.set(key, entry)
   }
   const releases = [...byKey.values()].sort((a, b) => (b.latestAt ?? -Infinity) - (a.latestAt ?? -Infinity) || a.group.localeCompare(b.group, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || b.release.localeCompare(a.release, undefined, { numeric: true }))
-  return { releases, documents, locationColumn: location, dateColumn: date, nameColumn }
+  return { releases, documents, locationColumn: location, dateColumn: date, nameColumn, undated, undatedExample, ...breakdown() }
 }
-// Read once per imported data set and filter (KB-27).
+// Read once per imported data set, filter and Location column (KB-27).
 const modelCache = new WeakMap<object, Map<string, ReturnType<typeof modelReleases>>>()
-export function cachedModelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined) {
+export function cachedModelReleases(rows: Record<string, unknown>[], columns: string[], filter: ModelFolderFilter | undefined, options: ModelReadOptions = {}) {
   let byKey = modelCache.get(rows)
   if (!byKey) { byKey = new Map(); modelCache.set(rows, byKey) }
-  const key = JSON.stringify([columns, filter ?? null])
+  const key = JSON.stringify([columns, filter ?? null, options.locationColumn ?? ''])
   let result = byKey.get(key)
-  if (!result) { result = modelReleases(rows, columns, filter); byKey.set(key, result) }
+  if (!result) { result = modelReleases(rows, columns, filter, options); byKey.set(key, result) }
   return result
 }
 

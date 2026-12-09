@@ -5,7 +5,7 @@ import { reviewStartOf } from '../piReviewStart'
 import { emptyReviewForm, formSetupProblems, reviewBlocks, withFieldValue, type ReviewForm } from '../piReviewPost'
 import { ReviewPreview } from '../pages/PiReviewForm'
 import { headingText, isReviewShow, piPlaceholder, reviewHeadingOf, reviewedPiPlaceholder, reviewShows, showOfValue, type ReviewShow } from '../piReview'
-import { setupOf, defaultReviewStart, isReviewStartDay, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, optionShows, piFieldTypes, piFormFile, rekeyShows, reviewShowLabels, setupChanges, setupGearLabel, showProblems, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
+import { setupOf, defaultReviewStart, isReviewStartDay, isReminderDays, reminderDaysDefault, reminderDaysMax, reminderDaysMin, reminderDaysOf, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, optionShows, piFieldTypes, piFormFile, rekeyShows, reviewShowLabels, setupChanges, setupGearLabel, showProblems, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
 import { typeLabel, type ColumnDraft } from '../onDemand'
 import { ColumnListEditor } from './ColumnListEditor'
 import type { PiFormStore } from '../usePiFormSetup'
@@ -176,6 +176,45 @@ function ReviewStartEditor({ start, blocked, onSave, onClose }: { start: string;
   }
   return <Modal title="PI Review starts from" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
     <label>PI Review starts from<input type="date" aria-label="PI Review starts from" required value={day} onChange={(event) => { setDay(event.target.value); setFailure('') }} /><small>PIs that ended before this day are not offered; comments written before it are ignored.</small></label>
+    {failure && <Notice tone="error">Not saved: {failure}</Notice>}
+    <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
+  </Modal>
+}
+
+// PIR-217: the review reminder (PIR-214…PIR-216) — how many calendar days before a PI's end date the people with Features
+// still to review are reminded; shared in the PI Review form setup (pi-review-form.json, reminderDays; 10 when not set).
+// A summary with Edit… (UI-STANDARDS §3), saved to Git with the form; the same rights and reasons as Edit form… (PIR-31).
+export function ReviewReminderPanel({ store, block, by }: { store: PiFormStore; block: string; by: string }) {
+  const [editing, setEditing] = useState(false)
+  const days = reminderDaysOf(setupOf(store))
+  const set = isReminderDays(setupOf(store).reminderDays)
+  return <Panel className="admin-section pir-reminder-setup" eyebrow="PI REVIEW" title="Review reminder" info={<>
+    <p>When a PI is about to close, everyone who still has Features to review on <strong>My PI Review</strong> for that PI is reminded: a pop-up each time they open the tool, and a notice at the top of every page, until all their reviews for the PI are written. The reminder starts this many calendar days before the PI’s end date in Azure DevOps (the end date itself included) and stops after the end date.</p>
+    <p>Shared with everyone in Git, in {piFormFile}; without a number there, {reminderDaysDefault} days apply.</p>
+  </>}>
+    <SettingsSummary rows={[['Remind before the PI ends', `${days === 1 ? '1 day' : `${days} days`}${set ? '' : ' (the default)'}`]]} />
+    <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit reminder…</button><WriteBlocked reason={block} /></div>
+    {editing && <ReviewReminderEditor days={days} blocked={block} onSave={async (value) => {
+      await store.save({ ...setupOf(store), reminderDays: value, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review reminder ${value} day${value === 1 ? '' : 's'} before the PI ends`)
+      setEditing(false)
+    }} onClose={() => setEditing(false)} />}
+  </Panel>
+}
+
+function ReviewReminderEditor({ days, blocked, onSave, onClose }: { days: number; blocked: string; onSave: (days: number) => Promise<void>; onClose: () => void }) {
+  const [text, setText] = useState(String(days))
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const value = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN
+  const valid = isReminderDays(value)
+  const why = blocked || (busy ? 'Saving to Git…' : !valid ? `Enter a whole number of days from ${reminderDaysMin} to ${reminderDaysMax}.` : value === days ? 'Nothing changed yet.' : '')
+  async function save() {
+    if (why) return
+    setBusy(true); setFailure('')
+    try { await onSave(value) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+  }
+  return <Modal title="Review reminder" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
+    <label>Days before the PI ends<input type="number" inputMode="numeric" min={reminderDaysMin} max={reminderDaysMax} step={1} aria-label="Days before the PI ends" required value={text} onChange={(event) => { setText(event.target.value); setFailure('') }} /><small>The reminder starts this many calendar days before the PI’s end date ({reminderDaysMin}–{reminderDaysMax}; {reminderDaysDefault} by default).</small></label>
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>

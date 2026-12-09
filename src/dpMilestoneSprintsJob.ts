@@ -4,6 +4,7 @@ import { readAzureIterations, type AzureIteration } from './azureRead.ts'
 import { runInBackground } from './backgroundJobs.ts'
 import { dpBoardCandidates, type BoardMatch } from './dpBoardMatch.ts'
 import { dayText, dpMilestonePlan, isDue, type MilestoneEntry, type ReleasePlan } from './dpMilestoneSprints.ts'
+import { dpMilestoneSprintsJobKey, type RunEvent } from './dpMilestoneLastRun.ts'
 import { closeStates } from './myWork.ts'
 
 // DMS-06, DMS-07, DMS-10, DMS-11, DMS-17, DMS-19: the background job "DP milestone Sprints". It gets the DP rows as
@@ -11,7 +12,7 @@ import { closeStates } from './myWork.ts'
 // Time Writing connection's config and PAT only: it never holds the DP connection's config or PAT, so nothing can be
 // written to, or a PAT sent to, the DP server (DMS-12). Every write is the existing State / Iteration Path change
 // (updateAzureWorkItem → `update-work-item`), with all its guards: dev.azure.com only, rights, View as, sample.
-export const dpMilestoneSprintsJobKey = 'dp:milestone-sprints'
+export { dpMilestoneSprintsJobKey }
 export interface DueStep { plan: ReleasePlan; entry: MilestoneEntry }
 // One key per User Story and target: what was tried is not tried again in the same page load (DMS-10).
 export const stepKey = ({ entry }: DueStep) => `${entry.story!.key}|${(entry.moveTo ?? '').toLowerCase()}|${entry.close ? 'close' : ''}`
@@ -41,6 +42,8 @@ export interface MilestoneJobInput {
   featureOf?: (key: string, rows: AzureWorkItem[]) => BoardMatch
   // DMS-21: called once the day's check is done — nothing due, or the job started.
   onChecked?: () => void
+  // DMS-22: the run as this computer keeps it — nothing due, started, and its totals (or why it stopped) at the end.
+  onRun?: (run: RunEvent) => void
   onDone: (result: MilestoneJobResult) => void
   filter?: (step: DueStep) => boolean
   onPlanned?: (steps: DueStep[]) => void
@@ -60,8 +63,8 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
   const planOf = (rows: AzureWorkItem[], board: AzureWorkItem[], iterations: AzureIteration[]) => dueSteps(dpMilestonePlan({ rows, board, ...(input.featureOf ? { featureOf: input.featureOf } : { candidates: dpBoardCandidates(board, input.epicIds) }), iterations, settings: { from: input.from }, today: input.today, threshold: input.threshold }))
   const first = (input.plans ? dueSteps(input.plans) : planOf(input.rows, input.board, input.iterations)).filter(input.filter ?? (() => true))
   // DMS-10: no job when nothing is due.
-  if (!first.length) { input.onChecked?.(); return false }
-  const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'DP milestone Sprints', async (progress) => {
+  if (!first.length) { input.onChecked?.(); input.onRun?.({ state: 'checked', result: 'Nothing due' }); return false }
+  const work = async (progress: (text: string) => void) => {
     // DMS-11: the Sprints and the planned stories are read again, and the children of every story to be closed are
     // queried afresh (DMS-09: a Task added since the data was loaded keeps the story open). Only what was due on the
     // loaded copy and is still due on the current State, Iteration Path and Tasks is written; a close planned on the
@@ -81,7 +84,7 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
     // Only the releases of the planned steps are planned again (matching every release is slow on a large board).
     const dueRows = new Set(first.flatMap((step) => step.plan.rowIds))
     const steps = planOf(input.rows.filter((row) => dueRows.has(row.id)), board, iterations).filter((step) => planned.has(moveKey(step)) && (!step.entry.close || planned.get(moveKey(step))))
-    if (!steps.length) { input.onDone({ changed: [], audits: [], allConfirmed: true }); return { text: 'The milestone User Stories are up to date: nothing to change.' } }
+    if (!steps.length) { input.onDone({ changed: [], audits: [], allConfirmed: true }); return { text: 'The milestone User Stories are up to date: nothing to change.', totals: 'Nothing to change: up to date' } }
     const write = input.write ?? updateAzureWorkItem
     const changed: AzureWorkItem[] = [], audits: MilestoneAudit[] = [], lines: string[] = []
     const counts = { closed: 0, iqoq: 0, moved: 0, failed: 0 }
@@ -114,9 +117,16 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
     }
     input.onDone({ changed, audits, allConfirmed: counts.failed === 0 })
     const totals = [counts.closed ? `${counts.closed} moved and closed` : '', counts.iqoq ? `${counts.iqoq} IQOQ moved` : '', counts.moved ? `${counts.moved} moved, not closed` : '', counts.failed ? `${counts.failed} failed` : ''].filter(Boolean).join(', ')
-    return { text: `${totals}. ${lines.join(' · ')}`, failed: counts.failed > 0 }
+    return { text: `${totals}. ${lines.join(' · ')}`, failed: counts.failed > 0, totals }
+  }
+  const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'DP milestone Sprints', async (progress) => {
+    try {
+      const { totals, ...result } = await work(progress)
+      input.onRun?.({ state: result.failed ? 'failed' : 'done', result: totals })
+      return result
+    } catch (error) { input.onRun?.({ state: 'failed', result: `Stopped: ${errorText(error)}` }); throw error }
   })
-  if (started) { input.onPlanned?.(first); input.onChecked?.() }
+  if (started) { input.onPlanned?.(first); input.onChecked?.(); input.onRun?.({ state: 'running', result: '' }) }
   return started
 }
 
@@ -130,7 +140,15 @@ export function dpMilestoneSprintsBlocked(env: MilestoneGuard) {
   if (env.readOnly || !env.canState || !env.canMove || !env.canRun) return 'no-right'
   if (!env.hasConfig || !env.pat.trim()) return 'not-connected'
   if (!env.cloud) return 'on-premises'
-  if (!env.settingsLoaded || !env.timeWritingFetched || !env.dpLoaded || env.busy) return 'not-ready'
+  if (dpMilestoneSprintsWaiting(env)) return 'not-ready'
   if (!env.on) return 'off'
+  return ''
+}
+// DMS-13, DMS-23: what the job still waits for on this computer ('' when nothing) — the 'not-ready' of the guard.
+export function dpMilestoneSprintsWaiting(env: MilestoneGuard) {
+  if (!env.settingsLoaded) return 'settings'
+  if (!env.timeWritingFetched) return 'time-writing'
+  if (!env.dpLoaded) return 'dp'
+  if (env.busy) return 'busy'
   return ''
 }

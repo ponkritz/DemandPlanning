@@ -5,6 +5,7 @@ import { requestAzure, guardAzureWrites, writePermissions } from '../src/azureDe
 import { cellOf, setCell, explainAccess } from '../src/access.ts'
 import { settingsPagesFor } from '../src/settingsTabs.ts'
 import { canViewAs, viewAsRights } from '../src/viewAs.ts'
+import { settingsFor } from '../src/pageSettings.ts'
 
 test('access: no policy means read-only (CON-101); members get the union of their roles, others the default role', () => {
   const none = rightsFor(null, 'anyone@example.com')
@@ -147,7 +148,7 @@ test('CON-93: the Tool Owner role alone changes the stream mapping; while none e
   assert.equal(parseAccess(JSON.stringify(old)).roles['Tool Owner'].actions.includes('streams.manage'), true, 'a file from before the role gives the Tool Owner every right')
 })
 
-test('CON-94: every permission is Allow, Deny or Not set per role; a denial wins; older files keep what they allowed; Check access explains (TC-CON-58)', async () => {
+test('CON-94: every permission is Allow, Deny or Not set per role; the highest access applies; older files keep what they allowed; Check access explains (TC-CON-58)', async () => {
   // Migration: a file written before the split keeps every person's rights.
   const old = parseAccess(JSON.stringify({ schema: 1, defaultRole: 'Team Member', roles: {
     'Admin': { areas: ['overview'], actions: ['azure.write', 'azure.createForOthers', 'settings.manage', 'access.manage'] },
@@ -167,18 +168,24 @@ test('CON-94: every permission is Allow, Deny or Not set per role; a denial wins
   assert.match(serializeAccess(saved), /"permissions": 14/)
   assert.deepEqual(parseAccess(serializeAccess(saved)).roles['Team Member'].actions, ['azure.write'], 'Not set stays Not set')
 
-  // Deny wins over another role's allow, for actions and areas alike; it round-trips through the file.
+  // The highest access applies (changed 9 Dec 2026): a Deny does not take away what another of the person's roles
+  // allows, for actions and areas alike; with no role allowing it, the Deny still removes it. It round-trips through the file.
   const policy = defaultPolicy('lead@example.com')
   policy.members['pm@example.com'] = ['People Manager', 'Team Member']
+  policy.members['tm@example.com'] = ['Team Member']
   assert.ok(rightsFor(policy, 'pm@example.com').actions.has('data.export'))
   setCell(policy.roles['Team Member'], 'data.export', 'deny')
   setCell(policy.roles['Team Member'], 'snapshots', 'deny')
   assert.equal(cellOf(policy.roles['Team Member'], 'data.export'), 'deny')
   const pm = rightsFor(policy, 'pm@example.com')
-  assert.ok(!pm.actions.has('data.export') && !pm.areas.has('snapshots'), 'denied by Team Member although People Manager allows')
+  assert.ok(pm.actions.has('data.export') && pm.areas.has('snapshots'), 'People Manager allows it, so the Team Member Deny does not apply')
+  const tm = rightsFor(policy, 'tm@example.com')
+  assert.ok(!tm.actions.has('data.export') && !tm.areas.has('snapshots'), 'one role: its Deny removes the right as before')
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'deny is saved and read back')
   const answer = explainAccess(policy, 'pm@example.com', 'data.export')
-  assert.deepEqual({ allowed: answer.allowed, allowedBy: answer.allowedBy, deniedBy: answer.deniedBy }, { allowed: false, allowedBy: ['People Manager'], deniedBy: ['Team Member'] })
+  assert.deepEqual({ allowed: answer.allowed, allowedBy: answer.allowedBy, deniedBy: answer.deniedBy }, { allowed: true, allowedBy: ['People Manager'], deniedBy: ['Team Member'] })
+  const alone = explainAccess(policy, 'tm@example.com', 'data.export')
+  assert.deepEqual({ allowed: alone.allowed, allowedBy: alone.allowedBy, deniedBy: alone.deniedBy }, { allowed: false, allowedBy: [], deniedBy: ['Team Member'] })
   setCell(policy.roles['Team Member'], 'data.export', 'unset')
   assert.equal(cellOf(policy.roles['Team Member'], 'data.export'), 'unset')
   assert.ok(explainAccess(policy, 'pm@example.com', 'data.export').allowed, 'Not set: another role may allow it')
@@ -221,6 +228,46 @@ test('CON-94: every permission is Allow, Deny or Not set per role; a denial wins
   } finally { guardAzureWrites(() => true); delete globalThis.window; globalThis.fetch = original }
 })
 
+
+test('CON-94 (changed 9 Dec 2026): the highest access applies — Tool Owner + Team Member keeps risks.manage that Team Member denies; a Deny with no role allowing it still removes; one role and the default role unchanged; areas alike (TC-CON-58)', () => {
+  const policy = defaultPolicy('lead@example.com')
+  policy.defaultRole = 'Team Member'
+  policy.members['owner@example.com'] = ['Tool Owner', 'Team Member']
+  policy.members['member@example.com'] = ['Team Member']
+  policy.members['po@example.com'] = ['Product Owner', 'Team Member']
+  setCell(policy.roles['Team Member'], 'risks.manage', 'deny')
+  setCell(policy.roles['Team Member'], 'risks', 'deny')
+  // Tool Owner + Team Member: the Tool Owner allows both, so the Team Member Deny does not apply.
+  const owner = rightsFor(policy, 'owner@example.com')
+  assert.ok(owner.actions.has('risks.manage'), 'risks.manage: the Tool Owner allows it')
+  assert.ok(owner.areas.has('risks'), 'the Risks area: the Tool Owner allows it')
+  assert.ok(explainAccess(policy, 'owner@example.com', 'risks.manage').allowed)
+  // The page ⚙ of Risks lists Fields of risks for that person (pageSettings canChangeSetting).
+  const can = (key) => owner.actions.has(key)
+  assert.ok(settingsFor('risks', can).map((setting) => setting.label).includes('Fields of risks'), 'Fields of risks in the Risks page ⚙')
+  assert.ok(!settingsFor('risks', (key) => rightsFor(policy, 'member@example.com').actions.has(key)).map((setting) => setting.label).includes('Fields of risks'), 'not for the Team Member alone')
+  // A Deny with no other role allowing it still removes the right: Product Owner + Team Member, the Product Owner
+  // not allowing risks.manage.
+  setCell(policy.roles['Product Owner'], 'risks.manage', 'unset')
+  setCell(policy.roles['Product Owner'], 'risks', 'unset')
+  const po = rightsFor(policy, 'po@example.com')
+  assert.ok(!po.actions.has('risks.manage') && !po.areas.has('risks'), 'no role allows it: the Deny removes it')
+  assert.equal(explainAccess(policy, 'po@example.com', 'risks.manage').allowed, false)
+  // One role: unchanged — the Team Member's own Deny wins.
+  const member = rightsFor(policy, 'member@example.com')
+  assert.ok(!member.actions.has('risks.manage') && !member.areas.has('risks'))
+  // Within one role its Deny wins over its own allow (an older file's migration can write both).
+  const both = structuredClone(policy); both.roles['Team Member'].actions.push('risks.manage'); both.roles['Team Member'].areas.push('risks')
+  assert.ok(!rightsFor(both, 'member@example.com').actions.has('risks.manage') && !rightsFor(both, 'member@example.com').areas.has('risks'))
+  // The default role (email not listed): unchanged.
+  const anyone = rightsFor(policy, 'nobody@example.com')
+  assert.deepEqual(anyone.roles, ['Team Member'])
+  assert.ok(!anyone.actions.has('risks.manage') && !anyone.areas.has('risks'))
+  // Without the Deny, a person's rights are the plain union, as before.
+  const plain = defaultPolicy('lead@example.com'); plain.members['owner@example.com'] = ['Tool Owner', 'Team Member']
+  const union = rightsFor(plain, 'owner@example.com')
+  for (const role of ['Tool Owner', 'Team Member']) for (const key of [...plain.roles[role].areas, ...plain.roles[role].actions]) assert.ok(union.areas.has(key) || union.actions.has(key), `${role}: ${key}`)
+})
 test('EPS-04: Edit Epic setup and its value lists — Tool Owner, Admin (and Scrum Master for the fields) by default; a file of v7.27 gets them as in the starting matrix (TC-EPS-04)', () => {
   const policy = defaultPolicy('lead@example.com')
   policy.members['sm@example.com'] = ['Scrum Master']

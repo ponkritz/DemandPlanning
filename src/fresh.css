@@ -339,6 +339,8 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .jobs-indicator{position:relative}.jobs-button.jobs-running{color:var(--accent)}.jobs-button.jobs-failed{color:var(--danger-text)}
 .jobs-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(380px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px var(--shadow-strong);padding:12px;display:grid;gap:8px}
 .jobs-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.jobs-panel ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.job{border-left:3px solid var(--line);padding-left:8px}.job p{margin:2px 0 0;font-size:13px;overflow-wrap:anywhere}.job-running{border-color:var(--accent)}.job-done{border-color:var(--success)}.job-error{border-color:var(--danger)}.employment-note{margin:0 0 8px}
+/* DMS-22: the entry a page asked to show (Show in Background jobs →). */
+.job[aria-current="true"]{background:var(--accent-soft);border-radius:0 6px 6px 0}
 /* Compact page actions (QV-48): small icon buttons and a "⋯" menu instead of a row of full buttons. */
 .view-actions{position:relative;display:inline-flex;align-items:center;gap:4px}
 .view-actions .primary,.view-actions .ghost{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:30px;height:30px;padding:0 8px;line-height:1;cursor:pointer}
@@ -407,7 +409,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .data-table-controls{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
 .data-table-button{padding:6px 10px}
 /* KB-241: the density pick list as tall as the Columns and Export buttons beside it (36px, .ghost). */
-.data-table-density{padding:5px 8px;font-size:12px;min-height:36px}
+.data-table-density{padding:5px 8px;font-size:12px;min-height:var(--control-height)}
 .data-table-export{position:relative;display:inline-flex}
 .data-table-scroll{overflow:auto;max-width:100%}
 .data-table-compact td{padding:5px 10px;font-size:12px}
@@ -1161,6 +1163,9 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .dsh-status-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.dsh-status-toggle .check{margin:0}.dsh-status-toggle>small{flex-basis:100%;font-size:11px;font-weight:400;color:var(--muted);line-height:1.4}
 /* PIR-02…PIR-05: PI Review — the filter bar, and the Discussion in the Feature drawer as plain text. */
 .pir-filters .inline-select select{min-width:9rem}.pir-filters .check{margin-top:0;font-size:12px}
+/* PIR-213: My PI Review's Show switch on the page's own row (Page bar): its options on one line; the row wraps the page
+   actions onto a further line when intro, switch and actions do not fit. */
+.my-pir-page>.page-toolbar-bar{flex-wrap:wrap;row-gap:8px;justify-content:flex-start}.my-pir-page>.page-toolbar-bar>.page-bar{flex:0 1 auto}.my-pir-page .page-bar .segmented button{white-space:nowrap}
 .pir-filters .person-picker input{min-width:200px}.pir-filters .person-picker input:disabled{cursor:not-allowed;opacity:.7}.pir-filters .write-blocked{flex-basis:100%;padding:0}
 .pir-title{margin:0;font-size:14px;color:var(--heading);overflow-wrap:anywhere}
 .pir-discussion{display:grid;gap:8px;padding-top:4px}
@@ -1305,6 +1310,21 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 /* The fields as narrow as the Insights filter row (.compact-filters) so that at 1280 px the filters, Reset filters and
    Group by fit on one line (CAP-84: 104 px, with Plan status and Actual status in Group by); a field still grows with its content. */
 .data-table-filter-line .multi-button{min-width:104px}
+/* UI-40: a table's controls on one line (DataTable oneLine; the records pages): the filters, Search, Reset filters, Filter by
+   column, Group by (then by, Expand all / Collapse all), then Columns, Wrap text, density and Export on the right — one
+   wrapping row, every control --control-height tall and centred; a filter field's label inside its button ("Status: All", MultiSelect inlineLabel), Group by's beside its pick list. The
+   groups keep their roles and names; the keyboard follows the line. */
+.data-table-toolbar.data-table-one-line{align-items:center;column-gap:6px}
+.data-table-one-line>.data-table-filter-line{display:contents}
+.data-table-one-line .multi-button{min-width:0;max-width:200px;padding-inline:8px;font-size:12px}
+.multi-inline-label{font-weight:700;color:var(--text-2)}
+.data-table-one-line :is(.multi-button,input[type="search"],select,.ghost){height:var(--control-height);padding-block:0}
+.data-table-one-line :is(.ghost,select){padding-inline:8px;white-space:nowrap}
+.data-table-one-line input[type="search"]{flex:1 1 72px;width:72px;max-width:160px;padding-inline:8px;font-size:12px}
+.data-table-one-line .inline-select{gap:4px}
+.data-table-one-line select{font-size:12px}
+.data-table-one-line .data-table-controls{gap:6px;flex-wrap:nowrap}
+.data-table-one-line .wrap-toggle{margin-top:0;gap:4px}
 /* UI-38: a panel scrolls its
    overflow (.table-panel; .panel on small screens), which would cut off an open filter list, person list or actions menu at the
    panel's edge when the table is short or empty. While one is open the panel lets it out, over what follows. */
@@ -1432,5 +1452,14 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .risk-actions{align-items:center;flex-wrap:wrap}.risk-actions .write-blocked{margin-right:auto}
 .search-select-own{border-top:1px solid var(--line);color:var(--text-3);font-style:italic}
 .risk-description{display:block;white-space:pre-wrap;min-width:240px}.risk-cell{display:block;white-space:normal;min-width:150px;max-width:220px}.risk-list .button-row{flex-wrap:nowrap}.risk-list{min-width:0}.risk-cell.risk-cell-short{min-width:80px;max-width:130px}.risk-list td:last-child .button-row{flex-direction:column;align-items:stretch}
+/* REC-11: the ↑ ↓ of a row side by side above its other actions. */
+.risk-list td:last-child .button-row.rec-move{flex-direction:row;align-items:center;justify-content:center}
+/* RFE-06, RFE-07: the column Feature of Improvements and AI Initiatives — ID, State, progress and the close offer. */
+.record-feature{white-space:nowrap}.record-feature small.record-feature-offer{white-space:normal;color:var(--text-2)}.record-feature-offer .text-button{padding:0 0 0 4px}.table-panel>.button-row.record-feature-note[role="group"]{align-items:center}
 /* AII-06: All AI initiatives has two columns more (Tool, Status, Benefit): narrower wrapping cells, so the actions stay in view at 1440 px */
 .risk-list-wide .risk-cell{min-width:96px;max-width:124px}.risk-list-wide .risk-cell-short{min-width:64px;max-width:84px}.risk-list-wide .risk-description{min-width:130px;max-width:180px}
+/* RCF-19, RCF-21: under a field of the Record pop-up and Change… only the picked value's Examples and a text's count. */
+.field-foot{display:flex;gap:12px;align-items:flex-start;margin-top:-4px}.field-examples{color:var(--text-2);font-size:12px}.field-count{margin-left:auto;color:var(--text-2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.field-count.at-limit{color:var(--danger-text)}
+/* RCF-18: a dropdown value and its Examples in the field editor. */
+.record-value{display:grid;gap:4px}.record-value textarea{min-height:0;width:100%}
+.model-zero-steps{margin:8px 0;padding-left:20px;display:grid;gap:2px}.model-zero p{margin:6px 0 0}

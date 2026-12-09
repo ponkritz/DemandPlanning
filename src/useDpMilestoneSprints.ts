@@ -13,8 +13,9 @@ import type { DpMilestoneSprintSettings } from './dpMilestoneSprintSettings'
 // read only — from the Time Writing connection once it is fetched and after every later fetch. The job itself starts
 // only when dpMilestoneSprintsBlocked gives no reason, each User Story and target once per page load.
 // want: a page that shows the plan asks for it while it is open (returns the release).
-export interface DpMilestoneView { plans: ReleasePlan[]; byRow: Map<number, ReleasePlan>; on: boolean; blocked: string; ready: boolean; sprintsError: string; want: () => () => void }
-const none: DpMilestoneView = { plans: [], byRow: new Map(), on: false, blocked: 'not-ready', ready: false, sprintsError: '', want: () => () => undefined }
+// waiting, today: what the job still waits for and the day it counts as today (DMS-23, the panel's Next run).
+export interface DpMilestoneView { plans: ReleasePlan[]; byRow: Map<number, ReleasePlan>; on: boolean; blocked: string; waiting: string; today: string; ready: boolean; sprintsError: string; want: () => () => void }
+const none: DpMilestoneView = { plans: [], byRow: new Map(), on: false, blocked: 'not-ready', waiting: '', today: '', ready: false, sprintsError: '', want: () => () => undefined }
 export const DpMilestoneContext = createContext<DpMilestoneView>(none)
 // PERF: matching every DP release to the board is slow on a large board (seconds), so the plan is worked out only
 // while the switch is On or a page that shows it is open (shown: the DP table, the Admin panel) — never for the others.
@@ -32,6 +33,8 @@ export interface DpMilestoneEnv extends Omit<MilestoneGuard, 'on' | 'hasConfig' 
   epicIds: readonly number[]
   threshold: number
   settings: DpMilestoneSprintSettings
+  // DMS-22: the display name of the person signed in, kept with the last run on this computer (never an e-mail).
+  by: string
   onDone: (result: MilestoneJobResult) => void
   onStep: (audit: MilestoneAudit) => void
 }
@@ -63,13 +66,14 @@ export function useDpMilestoneSprints(env: DpMilestoneEnv): DpMilestoneView {
   useEffect(() => { if (plans !== noPlans) matcher?.save() }, [plans, matcher])
   const guard: MilestoneGuard = { ...env, on: settings.on, hasConfig: Boolean(config), dpLoaded: rows.length > 0 }
   const blocked = m ? m.dpMilestoneSprintsBlocked(guard) : ''
+  const waiting = m ? m.dpMilestoneSprintsWaiting(guard) : ''
   const tried = useRef(new Set<string>())
   useEffect(() => {
     // DMS-21: the job runs once a day per person (this computer): after its first check of the day, not again.
     if (!m || !matcher || blocked || !loaded || !settings.on || m.jobRanToday(today)) return
     const now = latest.current
     if (!now.config) return
-    m.startDpMilestoneSprintsJob({ config: now.config, pat: now.pat, rows, board, iterations: loaded, epicIds, threshold, from: settings.from, dpFetchedAt: now.dpFetchedAt, today, plans, featureOf: matcher.featureOf, onChecked: () => m.markJobDay(today), onDone: (result) => latest.current.onDone(result), onStep: (audit) => latest.current.onStep(audit), filter: (step) => !tried.current.has(m.stepKey(step)), onPlanned: (steps) => { for (const step of steps) for (const key of m.triedKeys(step)) tried.current.add(key) } })
+    m.startDpMilestoneSprintsJob({ config: now.config, pat: now.pat, rows, board, iterations: loaded, epicIds, threshold, from: settings.from, dpFetchedAt: now.dpFetchedAt, today, plans, featureOf: matcher.featureOf, onChecked: () => m.markJobDay(today), onRun: (run) => m.saveLastRun(run, latest.current.by), onDone: (result) => latest.current.onDone(result), onStep: (audit) => latest.current.onStep(audit), filter: (step) => !tried.current.has(m.stepKey(step)), onPlanned: (steps) => { for (const step of steps) for (const key of m.triedKeys(step)) tried.current.add(key) } })
   }, [m, blocked, loaded, rows, board, epicIds, threshold, settings.from, settings.on, today, plans, matcher])
-  return useMemo(() => ({ plans, byRow: new Map(plans.flatMap((plan) => plan.rowIds.map((id) => [id, plan] as const))), on: settings.on, blocked, ready: Boolean(loaded) && needed, sprintsError: canRead && sprints?.at === timeWritingFetched ? sprints.error : '', want }), [plans, settings.on, blocked, loaded, needed, canRead, sprints, timeWritingFetched, want])
+  return useMemo(() => ({ plans, byRow: new Map(plans.flatMap((plan) => plan.rowIds.map((id) => [id, plan] as const))), on: settings.on, blocked, waiting, today, ready: Boolean(loaded) && needed, sprintsError: canRead && sprints?.at === timeWritingFetched ? sprints.error : '', want }), [plans, settings.on, blocked, waiting, today, loaded, needed, canRead, sprints, timeWritingFetched, want])
 }

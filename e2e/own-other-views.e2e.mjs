@@ -36,15 +36,15 @@ async function open(gh, email, extra = [], { width = 1440, height = 1000, fail, 
     localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
     localStorage.setItem('demand-planning-git-token-v1', 'test-token')
     localStorage.setItem('demand-planning-work-email-v1', who)
-  }, initArg: { profiles: extra, who: email } })
-  const answer = (route) => fail?.(route) ? route.fulfill({ status: fail(route), contentType: 'application/json', body: JSON.stringify({ message: fail(route) === 401 ? 'Bad credentials' : 'Server Error' }) }) : gh.route(route)
-  await context.route('https://api.github.com/**', async (route) => { const wait = hold?.(route); if (wait) await wait; return answer(route) })
-  await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
-  await context.route('https://tfs.example.invalid/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  }, initArg: { profiles: extra, who: email }, routes: async (context) => {
+    // The mocked servers answer from the first page load on: every GitHub call in gh.calls is this page's (TC-GIT-28 counts them).
+    const answer = (route) => fail?.(route) ? route.fulfill({ status: fail(route), contentType: 'application/json', body: JSON.stringify({ message: fail(route) === 401 ? 'Bad credentials' : 'Server Error' }) }) : gh.route(route)
+    await context.route('https://api.github.com/**', async (route) => { const wait = hold?.(route); if (wait) await wait; return answer(route) })
+    await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+    await context.route('https://tfs.example.invalid/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  } })
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
-  await page.reload()
-  await page.locator('.sidebar nav').waitFor()
   return { page, context, errors }
 }
 const ids = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]').map((entry) => entry.id).sort(), profilesKey)

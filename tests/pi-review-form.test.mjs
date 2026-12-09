@@ -451,3 +451,27 @@ test('PIR-211: the State filter of My PI Review — the distinct States of the F
   assert.deepEqual(inStates(rows, ['Resolved']), [])
   assert.notEqual(inStates(rows, []), rows, 'a new list, the input untouched')
 })
+
+test('PIR-212: the review filter of My PI Review — the review statuses of the Features listed in a fixed order (Reviewed, Not reviewed, for another PI, Not read, Reading…); nothing ticked keeps every Feature, else only the ticked statuses (TC-PIR-290)', async () => {
+  const { reviewOptionsOf, inReviews, reviewFilterKeyOf } = await import('../src/piReview.ts')
+  const rows = [{ id: 201, state: 'none' }, { id: 205, state: 'reviewed' }, { id: 206, state: 'other' }, { id: 207, state: 'error' }, { id: 208, state: 'unread' }, { id: 209, state: 'loading' }, { id: 210, state: 'none' }]
+  const stateOf = (row) => row.state
+  // A fixed order, not alphabetical; each once; an error and a Discussion not read yet are both "Not read".
+  assert.deepEqual(reviewOptionsOf(rows.map(stateOf)), [['reviewed', 'Reviewed'], ['none', 'Not reviewed'], ['other', 'Not reviewed — review for another PI'], ['unread', 'Not read'], ['loading', 'Reading…']])
+  assert.deepEqual(reviewOptionsOf(['none', 'reviewed', 'none']), [['reviewed', 'Reviewed'], ['none', 'Not reviewed']], 'only the statuses present')
+  assert.deepEqual(reviewOptionsOf([]), [])
+  assert.equal(reviewFilterKeyOf('error'), 'unread')
+  assert.deepEqual(inReviews(rows, stateOf, []).map((row) => row.id), [201, 205, 206, 207, 208, 209, 210], 'nothing ticked: all')
+  assert.deepEqual(inReviews(rows, stateOf, ['none']).map((row) => row.id), [201, 210], 'Not reviewed: not the review for another PI')
+  assert.deepEqual(inReviews(rows, stateOf, ['unread', 'other']).map((row) => row.id), [206, 207, 208])
+  // A status ticked that none of the Features listed has (another PI or person chosen) stays ticked: no row matches.
+  assert.deepEqual(inReviews([{ id: 1, state: 'reviewed' }], stateOf, ['none']), [])
+  assert.notEqual(inReviews(rows, stateOf, []), rows, 'a new list, the input untouched')
+})
+
+test('PIR-213: the visible reason beside the disabled Person is the short one; where to change it is in the ⓘ Info (TC-PIR-291)', async () => {
+  const { otherPersonBlock, otherPersonShort } = await import('../src/piReviewPost.ts')
+  assert.equal(otherPersonShort, 'You see your own Features: showing another person’s needs “PI Review: post the review of a Feature” (a lead).')
+  assert.equal(otherPersonBlock({ can: () => false }), `${otherPersonShort} An Admin can change this in Admin → People & access → Role rights.`)
+  assert.equal(otherPersonBlock({ can: () => true }), '')
+})

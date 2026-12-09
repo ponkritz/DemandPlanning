@@ -239,7 +239,7 @@ test('SET-53: in View as every editor of a ⚙ pop-up is read only — disabled,
   assert.ok(popUp.includes('<fieldset disabled={Boolean(only.blocked)} className="plain-fieldset">'))
   // Every way out of the pop-up branch goes through the read-only wrapper; the capacity form takes `blocked` itself.
   const returns = popUp.split('\n').filter((line) => /\breturn\b/.test(line))
-  assert.equal(returns.length, 8, 'REC-08: the setup of a kind of records is one more; RCF-06: its fields one more')
+  assert.equal(returns.length, 9, 'REC-08: the setup of a kind of records is one more; RCF-06: its fields one more; RFE-02: the Epic for created Features one more')
   for (const line of returns) assert.ok(line.includes('return readOnly(') || (line.includes('{readOnly(gitBar)}') && line.includes('blocked={only.blocked}')), line.trim().slice(0, 80))
   for (const save of ['saveCapacityRoles', 'setLocks', 'saveProfiles', 'saveProfileTerms', 'saveBucketRules', 'saveInsightThresholds', 'saveCapacityPart', 'saveSharedTime']) {
     const at = admin.indexOf(`  function ${save}(`)

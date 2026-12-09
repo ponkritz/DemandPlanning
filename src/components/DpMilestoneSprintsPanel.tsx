@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { listJobs, showJob, subscribeJobs } from '../backgroundJobs'
 import { bulkSharedBlocked } from '../bulkEpics'
+import { formatDateTime } from '../format'
+import { dpMilestoneSprintsJobKey, lastRunText, lastRunVersion, nextRunText, readLastRun, subscribeLastRun } from '../dpMilestoneLastRun'
+import { jobRanToday } from '../dpMilestoneMatches'
 import { dayText, planTotals, totalsText, type ReleasePlan } from '../dpMilestoneSprints'
 import { dpMilestoneSprintsOf, type DpMilestoneSprintSettings } from '../dpMilestoneSprintSettings'
 import { normalizeReleaseSourceSettings } from '../releaseSource'
@@ -51,17 +55,27 @@ export function DpMilestoneSprintsPanel({ store, canManage, git }: { store: Page
     setPending(next)
     setEditing(false)
   }
+  // DMS-22, DMS-23: the last run and the next run of the job on this computer (local storage; nothing shared).
+  useSyncExternalStore(subscribeLastRun, lastRunVersion)
+  const jobs = useSyncExternalStore(subscribeJobs, listJobs)
+  const running = jobs.some((job) => job.key === dpMilestoneSprintsJobKey && job.state === 'running')
+  const last = readLastRun()
+  const lastJob = last?.job && jobs.some((job) => job.id === last.job) ? last.job : 0
+  const nextLine = nextRunText({ on: used.on, blocked: view.blocked, waiting: view.waiting, ranToday: Boolean(view.today) && jobRanToday(view.today), running })
   const planLine = view.ready ? totalsText(totals) : view.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${view.sprintsError}` : 'Shown once the DP data and the Time Writing data are loaded on this computer.'
   return <Panel className="connection-panel dp-milestone-sprints" eyebrow="STREAM OPTIONS · DP" title="DP milestone Sprints" info={<ul>
     <li>For each DP release, the User Stories named <strong>PRD</strong>, <strong>SFV</strong> and <strong>DT</strong> under its Feature are moved to the Sprint that holds the day the milestone was <strong>Done</strong>, and closed. Every <strong>IQOQ</strong> story is only moved, to the latest of those Sprints: a person verifies and closes it.</li>
     <li>The milestone dates are read from the DP data (its server is only read). The User Stories are changed on the Time Writing connection on dev.azure.com, with the PAT of the person whose app does it.</li>
     <li>It runs by itself when a person allowed “DP milestone Sprints”, “Change the state” and “Move to another Sprint or PI” opens the app. Only New or Active stories are changed; a story with open Tasks is moved, not closed.</li>
     <li>Off writes nothing and shows what would be done. Every change is listed in Background jobs and the audit trail.</li>
+    <li><strong>Last run</strong> and <strong>Next run</strong> are of this computer only: kept in this browser or desktop app, never in Git or a backup, and not shared with others.</li>
   </ul>}>
     <SettingsSummary rows={[
       ['Automatic updates', used.on ? 'On' : 'Off — preview only, nothing is written'],
       ['Only milestones done on or after', used.from ? dayText(used.from) : 'Every done milestone'],
       [used.on ? 'Due now' : 'Would be done now', planLine],
+      ['Last run on this computer', last ? `${formatDateTime(last.at)} · ${lastRunText(last, running)}` : 'Not recorded on this computer', lastJob ? <button type="button" className="text-button" onClick={() => showJob(lastJob)}>Show in Background jobs →</button> : null],
+      ['Next run on this computer', nextLine],
     ]} />
     <div className="button-row"><button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} onClick={() => setEditing(true)}>Edit automatic updates…</button><button type="button" className="ghost" disabled={!view.ready} onClick={() => setListing(true)}>Show the list</button><WriteBlocked reason={blocked} /></div>
     {!view.ready && !view.sprintsError && <p className="muted">Show the list needs the DP data and the Time Writing data loaded on this computer.</p>}

@@ -1676,7 +1676,7 @@ test('TC-QV-40: Admin → Overview flags a stream without a bulk creation Epic f
   await context.close()
 })
 
-test('TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permission, grouped and searchable; a denial hides what it denies and Check access explains why', async () => {
+test('TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permission, grouped and searchable; a denial hides what no other role of the person allows and Check access explains why', async () => {
   // A policy written with the split permissions. Everyone has the default role Admin, which denies Export tables;
   // a member holds Product Owner (denies exports) and Team Member (allows exports and hours).
   const roleList = ['Tool Owner', 'Admin', 'Product Owner', 'People Manager', 'Scrum Master', 'Team Member']
@@ -1686,7 +1686,7 @@ test('TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permissi
       : role === 'Product Owner' ? { areas: ['release'], actions: [], deny: ['data.export'] }
         : role === 'Team Member' ? { areas: all, actions: ['data.export', 'work.hours'] } : { areas: [], actions: [] }])),
   members: { 'lead@example.com': ['Product Owner', 'Team Member'] } })
-  const { page, context, errors } = await openPage(app, { init: (text) => localStorage.setItem('demand-planning-access-v1', text), initArg: policy })
+  const { page, context, errors } = await openPage(app, { init: (text) => localStorage.setItem('demand-planning-access-v1', text), initArg: policy, ...(process.env.CON_SHOTS ? { scale: 2 } : {}) })
   await loadSample(page)
   await navigate(page, 'Backlog Health')
   await page.locator('.content h2, .content h3').first().waitFor()
@@ -1702,9 +1702,21 @@ test('TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permissi
   await page.getByLabel('Search permissions').fill('month locks')
   assert.equal(await matrix.locator('tbody tr:not(.access-group)').filter({ has: page.locator('select') }).count(), 1, 'search narrows to the one permission')
   await page.getByLabel('Search permissions').fill('')
+  // CON-94 (changed 9 Dec 2026): the highest access applies — the wording says a Deny applies only when no other role
+  // of the person allows the right, and Check access says so for the member whose Team Member allows exports.
+  const wording = await text(page.locator('p.muted', { hasText: 'Each cell is' }))
+  assert.match(wording, /A person with several roles gets the most any of them allows/)
+  assert.match(wording, /A Deny applies only when no other role of the person allows the right/)
+  if (process.env.CON_SHOTS) {
+    const words = page.locator('p.muted', { hasText: 'Each cell is' })
+    await words.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const box = await words.boundingBox()
+    await page.screenshot({ path: `${process.env.CON_SHOTS}/role-rights-wording.png`, clip: { x: Math.max(0, box.x - 16), y: Math.max(0, box.y - 48), width: Math.min(1100, box.width + 32), height: box.height + 300 } })
+  }
   await page.getByLabel('Check access for').selectOption('lead@example.com')
   await page.getByLabel('Check permission').selectOption('data.export')
-  assert.match(await text(page.locator('.access-answer')), /Not allowed\s*Denied by Product Owner/)
+  assert.match(await text(page.locator('.access-answer')), /^Allowed\s*Allowed by Team Member\. The Deny of Product Owner does not apply: another of their roles allows it\./)
+  if (process.env.CON_SHOTS) await page.locator('.access-check').screenshot({ path: `${process.env.CON_SHOTS}/check-access.png` })
   await page.getByLabel('Check permission').selectOption('work.hours')
   assert.match(await text(page.locator('.access-answer')), /Allowed\s*Allowed by Team Member/)
   assert.deepEqual(errors, [])

@@ -34,7 +34,10 @@ const isCard = (insight: Insight) => insight.type === 'kpi' && insight.options?.
 // column and up to 6 filter columns): each viewer's choice narrows the rows of every chart and table of the tab (their
 // drill-down and Table view too), on top of each chart's own filters, and is remembered for that viewer.
 // OND-57…OND-60: a Currency filter picks one currency; a chart summing that column shows that currency to match.
-export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, views, onChange }: { page: OnDemandPage; canSetup: boolean; setupReason: string; blockNote: string; saveBar: ReactNode; views?: PersonalViewsStore; onChange: (page: OnDemandPage, message?: string) => void }) {
+// REC-13: texts — the same tab on another page (a records page): its eyebrow, who sets up the charts and where they are
+// saved; the page's rows and charts come in `page` (an adapter), every change goes out through onChange.
+export interface InsightsTexts { eyebrow: string; owners: string; savedWith: string }
+export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, views, onChange, texts }: { page: OnDemandPage; canSetup: boolean; setupReason: string; blockNote: string; saveBar: ReactNode; views?: PersonalViewsStore; onChange: (page: OnDemandPage, message?: string) => void; texts?: InsightsTexts }) {
   const [editing, setEditing] = useState<{ insight: Insight; isNew: boolean } | null>(null)
   const [removing, setRemoving] = useState<Insight | null>(null)
   const [settingUp, setSettingUp] = useState(false)
@@ -46,7 +49,8 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
   const filtersReason = addReason || (filterRowColumns(page).length ? '' : 'The filter row needs a Date, Dropdown, Multi-select, Text, Number or Currency column.')
   const set = (insights: Insight[]) => onChange({ ...page, insights })
   const move = (index: number, by: number) => { const to = index + by; if (to < 0 || to >= page.insights.length) return; const next = [...page.insights];[next[index], next[to]] = [next[to], next[index]]; set(next) }
-  const eyebrow = `ON-DEMAND · ${page.name.toUpperCase()}`
+  const eyebrow = texts?.eyebrow ?? `ON-DEMAND · ${page.name.toUpperCase()}`
+  const owners = texts?.owners ?? 'people allowed to set up On-Demand pages'
   // OND-53…OND-55: the viewer's choice, remembered per person (else in this browser).
   const currentYear = Number(utcToday().slice(0, 4))
   const [choice, setChoice] = useState<ViewerChoice>(() => readStoredChoice(page.id, views?.filter(insightsViewerKey(page.id), (value) => value)))
@@ -121,7 +125,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
   return <>
     {/* OND-61: the heading in one line — the explanation behind ⓘ, Filters… and ＋ Add chart / table beside the title. */}
     <Panel className="od-insights-head" eyebrow={eyebrow} title="Insights"
-      info={<>{page.insights.length} chart{page.insights.length === 1 ? '' : 's'} and tables from the {page.rows.length} row{page.rows.length === 1 ? '' : 's'} of {page.name}, the same for everyone. Charts and summary tables built from the rows on the Data tab: a bar / column chart, a line over time, a pie / donut, a Pareto, a KPI or a summary table, each with Count of rows, Sum, Average, Minimum or Maximum of a Number or Currency column (one currency at a time, never converted) or a Distinct count, filters of its own and display options (orientation, date grouping, Top N, running total, percent of total, a target line, colours, width and height). Click a bar, slice or point to list the rows behind it. When the filter row has a Currency filter, the currency chosen there is also shown by each chart that sums, averages or takes the minimum or maximum of that column (another can still be chosen above the chart); charts of other columns keep their own currency. Each change is saved to Git at once, with the page, and shown to everyone who sees the page; people allowed to set up On-Demand pages add, edit, reorder, size and remove them (the chart’s ⋯). Anyone can resize a chart for themselves with the handle on its bottom-right corner (or focus it and use the arrow keys): it is remembered for them, and Reset to default goes back to the owners’ size.</>}
+      info={<>{page.insights.length} chart{page.insights.length === 1 ? '' : 's'} and tables from the {page.rows.length} row{page.rows.length === 1 ? '' : 's'} of {page.name}, the same for everyone. Charts and summary tables built from the rows on the Data tab: a bar / column chart, a line over time, a pie / donut, a Pareto, a KPI or a summary table, each with Count of rows, Sum, Average, Minimum or Maximum of a Number or Currency column (one currency at a time, never converted) or a Distinct count, filters of its own and display options (orientation, date grouping, Top N, running total, percent of total, a target line, colours, width and height). Click a bar, slice or point to list the rows behind it. When the filter row has a Currency filter, the currency chosen there is also shown by each chart that sums, averages or takes the minimum or maximum of that column (another can still be chosen above the chart); charts of other columns keep their own currency. Each change is saved to Git at once, {texts?.savedWith ?? 'with the page'}, and shown to everyone who sees the page; {owners} add, edit, reorder, size and remove them (the chart’s ⋯). Anyone can resize a chart for themselves with the handle on its bottom-right corner (or focus it and use the arrow keys): it is remembered for them, and Reset to default goes back to the owners’ size.</>}
       action={<span className="button-row nowrap">
         <button type="button" className="ghost" disabled={Boolean(filtersReason)} title={filtersReason || undefined} onClick={() => setSettingUp(true)}>Filters…</button>
         {canSetup && page.insights.length > 0 && <button type="button" className="ghost" aria-pressed={arrange} title="Drag a chart by ⠿ to move it, or its corner to size it, for everyone" onClick={() => setArranging(!arrange)}>{arrange ? 'Done arranging' : 'Arrange charts'}</button>}
@@ -132,7 +136,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
       {!blockNote && noColumns && canSetup && <p className="muted">{addReason}</p>}
       {arrange && <p className="muted chart-arrange-note" role="status">Arranging the charts for everyone on the 12-column grid: drag a chart by ⠿ to move it (the others make room) and its bottom-right corner to size it — or focus ⠿ or the corner and use the arrow keys (Shift + arrows on the corner move it), Enter to keep. Each change is saved to Git at once. Done arranging goes back to your own view.</p>}
       {setup.dropped.length > 0 && <Notice tone="warning">Filter row: {setup.dropped.join(' ')}{canSetup ? ' Filters… sets it up again.' : ''}</Notice>}
-      {!page.insights.length && <EmptyState title="No charts or tables yet." detail={canSetup && !noColumns ? 'Add the first one with ＋ Add chart / table.' : canSetup ? undefined : 'Someone allowed to set up On-Demand pages adds them.'} />}
+      {!page.insights.length && <EmptyState title="No charts or tables yet." detail={canSetup && !noColumns ? 'Add the first one with ＋ Add chart / table.' : canSetup ? undefined : texts ? `${owners.replace(/^./, (first) => first.toUpperCase())} add them.` : 'Someone allowed to set up On-Demand pages adds them.'} />}
       {saveBar}
     </Panel>
     {narrowed.active && <div className="ins-bar">
@@ -167,14 +171,14 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
     {sizing && <SizeDialog eyebrow={eyebrow} title={sizing.title} kind={kindOf(sizing.type)} size={sizeOf(sizing).base} card={isCard(sizing)} row={rowMates(sizing)} heightReason={isCard(sizing) ? '' : sizing.type === 'kpi' || sizing.type === 'table' || sizing.type === 'narrative' ? 'A KPI, a summary table or a narrative takes the height of its content.' : ''} onCancel={() => setSizing(null)} onSave={(size, match) => { ownerSize(sizing, size, match); setSizing(null) }} />}
     {exporting && <PdfExport eyebrow={eyebrow} pageName={page.name} sample={Boolean(page.sample)} items={printItems()} onClose={() => setExporting(false)}
       filtersLine={(filters) => narrowed.active ? filters ? `Filter row: ${scopeText(setup, choice, narrowed, currentYear)}` : `Without the filter row: all ${page.rows.length} row${page.rows.length === 1 ? '' : 's'} of ${page.name}.` : ''} />}
-    {editing && <InsightDialog page={page} insight={editing.insight} isNew={editing.isNew} onCancel={() => setEditing(null)} onSave={(insight, colors) => {
+    {editing && <InsightDialog eyebrow={eyebrow} page={page} insight={editing.insight} isNew={editing.isNew} onCancel={() => setEditing(null)} onSave={(insight, colors) => {
       // CHT-09: the colour pins are the page's, saved with it.
       const next: OnDemandPage = { ...page, insights: editing.isNew ? [...page.insights, insight] : page.insights.map((entry) => entry.id === insight.id ? insight : entry) }
       if (colors) next.colors = colors
       else delete next.colors
       onChange(next); setEditing(null)
     }} />}
-    {settingUp && <FilterSetupDialog page={page} onCancel={() => setSettingUp(false)} onSave={(next) => {
+    {settingUp && <FilterSetupDialog eyebrow={eyebrow} page={page} onCancel={() => setSettingUp(false)} onSave={(next) => {
       const out: OnDemandPage = { ...page }
       if (next) out.insightFilters = next
       else delete out.insightFilters
@@ -194,7 +198,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
 // CHT-70…CHT-73: the form in tabs — Data, Filters, Format, Elements (Narrative for a narrative), only those the type
 // takes — each with the count of its settings changed from the defaults and, once Save was tried, a red marker on a tab
 // with an error; Save opens and focuses the first of them. The preview stays beside the tabs, the buttons under them.
-function InsightDialog({ page, insight, isNew, onCancel, onSave }: { page: OnDemandPage; insight: Insight; isNew: boolean; onCancel: () => void; onSave: (insight: Insight, colors: ColorPins | undefined) => void }) {
+function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { eyebrow: string; page: OnDemandPage; insight: Insight; isNew: boolean; onCancel: () => void; onSave: (insight: Insight, colors: ColorPins | undefined) => void }) {
   const [draft, setDraft] = useState<Insight>(insight)
   const [pins, setPins] = useState(page.colors)
   const [error, setError] = useState('')
@@ -295,7 +299,7 @@ function InsightDialog({ page, insight, isNew, onCancel, onSave }: { page: OnDem
     // CHT-66: a Narrative's own fields — the period, the sentences and rules, the width.
     narrative: () => <NarrativeFields part="narrative" page={page} insight={draft} onChange={(next) => { setDraft(next); setError('') }} />,
   }
-  return <Modal eyebrow={`ON-DEMAND · ${page.name.toUpperCase()}`} title={isNew ? 'Add a chart or table' : 'Edit the chart or table'} wide onClose={onCancel}>
+  return <Modal eyebrow={eyebrow} title={isNew ? 'Add a chart or table' : 'Edit the chart or table'} wide onClose={onCancel}>
     <form onSubmit={submit} className="od-insight-form" noValidate>
       <div className="od-insight-editor">
         <div className="od-insight-fields">
@@ -421,7 +425,7 @@ function FilterRow({ page, setup, choice, currentYear, onChange }: { page: OnDem
 // OND-51, OND-52: the owners' setup of the filter row — the period's Date column (or none) and up to 6 filter columns
 // (Dropdown, Multi-select, Date, Text, Number, Currency — OND-57) in order; Save to Git saves it with the page at once (OND-30).
 const kindText = (column: OnDemandColumn) => ({ values: 'values', months: 'from / to month', range: 'from / to number', money: 'one currency, from / to amount', contains: 'contains' })[filterKind(column)]
-function FilterSetupDialog({ page, onCancel, onSave }: { page: OnDemandPage; onCancel: () => void; onSave: (setup: InsightFilterSetup | undefined) => void }) {
+function FilterSetupDialog({ eyebrow, page, onCancel, onSave }: { eyebrow: string; page: OnDemandPage; onCancel: () => void; onSave: (setup: InsightFilterSetup | undefined) => void }) {
   const [initial] = useState(() => resolveFilterSetup(page))
   const [period, setPeriod] = useState(initial.period?.id ?? '')
   const [fields, setFields] = useState<string[]>(initial.fields.map((column) => column.id))
@@ -431,7 +435,7 @@ function FilterSetupDialog({ page, onCancel, onSave }: { page: OnDemandPage; onC
   const move = (index: number, by: number) => { const to = index + by; if (to < 0 || to >= fields.length) return; const next = [...fields];[next[index], next[to]] = [next[to], next[index]]; setFields(next) }
   const next = usable.find((column) => !fields.includes(column.id))
   const addReason = fields.length >= maxInsightFilters ? `At most ${maxInsightFilters} filters.` : next ? '' : 'Every column that can filter is in the row already.'
-  return <Modal eyebrow={`ON-DEMAND · ${page.name.toUpperCase()}`} title="Filters of the Insights tab" onClose={onCancel}>
+  return <Modal eyebrow={eyebrow} title="Filters of the Insights tab" onClose={onCancel}>
     <form onSubmit={(event) => { event.preventDefault(); onSave(cleanSetup(period, fields)) }} className="pgb-form ins-setup" noValidate>
       <p className="muted">A filter row above the charts lets each viewer narrow every chart and table of this tab, on top of each chart’s own filters. Each viewer’s choice is remembered for them; nothing ticked = all.</p>
       <label>Period on (optional)

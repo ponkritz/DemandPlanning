@@ -1,31 +1,40 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { initiativeRecords } from '../aiInitiatives'
 import { runInBackground } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
-import { RecordFields, type Lists } from '../components/RecordDialog'
+import { ResultTabs } from '../components/ResultTabs'
+import { FieldsInfo, RecordFields, type Lists } from '../components/RecordDialog'
 import { Modal, Notice, Page, TablePanel, WriteBlocked } from '../components/ui'
 import type { AzureWorkItem } from '../domain'
 import { formatDate, formatShortDate } from '../format'
 import { improvementRecords } from '../improvements'
 import { entryValue, filterOptions, isBuiltIn, passesFilter, typedValue, valueText, type FieldDef, type FieldSetup } from '../recordFields'
-import { featureChoices, featureTitles, recordReason as reasonOf, recordStamp, type AnyRecords, type RecordDraft, type RecordFields as FieldsSetup, type RecordItem } from '../records'
+import { featureChoices, featureTitles, movedIds, recordReason as reasonOf, recordStamp, type AnyRecords, type RecordDraft, type RecordFields as FieldsSetup, type RecordItem } from '../records'
 import { riskRecords } from '../risks'
 import { usePageSettingsGear } from '../usePageSettingsGear'
+import { useWriteBlock } from '../useCan'
+import type { PersonalViewsStore } from '../usePersonalViews'
 import type { GitStorage } from '../useGitStorage'
 import { useRecords, type RecordsStore } from '../useRecords'
+// RFE-01…RFE-08: Create Feature and the column Feature (improvements, AI initiatives).
+import { useRecordFeatures, type RecordsAzure } from '../components/RecordFeatures'
 
 // REC-01, REC-02: a page of the shared records under Data Insights — Risks, Improvements, AI Initiatives: every entry of
 // the kind that is not removed, with who recorded it, the search, sort and export of the former All tab (RSK-08, IMP-05,
 // AII-06) less the fields set up as hidden (REC-07); the page action Record …; per row Change…, Close / Reopen (not for
 // AI initiatives) and Remove… for the recorder and the holders of the kind's manage permission (REC-05). The page reads
 // its file when it is opened. Loaded on demand (REC-09).
+// REC-11…REC-16: the features of an On-Demand Table + Insights page on the kind's own file — Group by / Filter by column
+// and views for everyone (UI-20, UI-25…UI-28), the order the managers set (↑ ↓, for everyone) and the Insights tab (a
+// lazy chunk: RecordsInsights.tsx).
+const RecordsInsights = lazy(() => import('./RecordsInsights'))
 export type RecordsPageKind = 'risks' | 'improvements' | 'initiatives'
 const kinds: Record<RecordsPageKind, AnyRecords> = { risks: riskRecords.any, improvements: improvementRecords.any, initiatives: initiativeRecords.any }
 const intro: Record<RecordsPageKind, string> = {
-  risks: 'Every risk recorded by anyone in the team, with who recorded it — open risks first, newest first.',
-  improvements: 'Every scope for improvement recorded by anyone in the team, with who recorded it — open ones first, newest first.',
-  initiatives: 'Every AI initiative recorded by anyone in the team — its tool, how far it is and what it brings — those not stopped first, newest first.',
+  risks: 'Every risk recorded by anyone in the team, with who recorded it — in the order the managers set (else open risks first, newest first) — and charts of them on Insights.',
+  improvements: 'Every scope for improvement recorded by anyone in the team, with who recorded it — in the order the managers set (else open ones first, newest first) — and charts of them on Insights.',
+  initiatives: 'Every AI initiative recorded by anyone in the team — its tool, how far it is and what it brings — in the order the managers set (else those not stopped first, newest first), and charts of them on Insights.',
 }
 const recordLabel: Record<RecordsPageKind, string> = { risks: 'Record risk…', improvements: 'Record improvement…', initiatives: 'Record AI initiative…' }
 
@@ -45,12 +54,16 @@ export interface RecordsPageProps {
   onRecord: () => void
   // Bumped after a save from the Record pop-up: the page reads its file again.
   version: number
+  // REC-13: the person's views (the Insights filter row's choice is remembered with them).
+  views?: PersonalViewsStore
+  // RFE-01: the Time Writing connection — Create Feature writes with it, the column Feature reads with it.
+  azure?: RecordsAzure
 }
 
 // Each kind is a page of its own: another kind opens afresh (its own file, search and pop-ups).
 export const RecordsPage = (props: RecordsPageProps) => <KindPage key={props.kind} {...props} />
 const noPeople: readonly string[] = []
-function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fields, people = noPeople, items, onRecord, version }: RecordsPageProps) {
+function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fields, people = noPeople, items, onRecord, version, views, azure }: RecordsPageProps) {
   const kind = kinds[key]
   const store = useRecords(git, { name, viewingAs, isSample }, kind)
   const { reload } = store
@@ -61,8 +74,14 @@ function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fi
   // RCF-02: the fields as the kind's file sets them up (as released while it has none).
   const setup = useMemo(() => kind.setupOf(store.ready ? store.file : null, fields), [kind, store.ready, store.file, fields])
   const lists = useMemo(() => ({ titles: store.ready ? kind.titleSuggestions(store.file) : [], adaptive: Object.fromEntries(setup.fields.filter((field) => field.type === 'adaptive').map((field) => [field.key, kind.adaptiveOf(store.ready ? store.file : null, field.key, setup)])), choices, people }), [kind, store.ready, store.file, choices, setup, people])
+  // REC-11, REC-13: what stops a manager's change of the order or the charts ('' = nothing).
+  const block = useWriteBlock()
+  const manageReason = store.blocked || block.noteFor('on this page', `${key}.manage`)
+  const table = <AllRecords kind={kind} kindKey={key} azure={azure} store={store} name={name} manage={manage} manageReason={manageReason} fields={fields} setup={setup} lists={lists} />
+  const charts = kind.chartsOf(store.file)?.charts.length ?? 0
   return <Page intro={intro[key]} actions={<><button type="button" className="ghost" onClick={onRecord}>{recordLabel[key]}</button>{settingsGear}</>}>
-    <AllRecords kind={kind} store={store} name={name} manage={manage} fields={fields} setup={setup} lists={lists} />
+    <ResultTabs id={`records:${key}`} mainLabel="Data" rawLabel="Insights" rawCount={charts} main={table}
+      raw={store.listNote ? table : <Suspense fallback={<p className="muted" role="status">Loading the Insights…</p>}><RecordsInsights kind={kind} store={store} git={git} name={name} setup={setup} setupReason={manageReason} views={views} /></Suspense>} />
   </Page>
 }
 
@@ -70,14 +89,48 @@ function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fi
 // and Remove… by the rights (a kind with statuses of its own has no Close / Reopen: Change… sets the status). RCF-11: one
 // column per field shown, in the order set up (hideable with Columns; the export follows), then Recorded by and Recorded.
 // RCF-12: a filter per dropdown field shown (Fixed, Adaptive, Assigned To; the Status too) before the search.
-function AllRecords({ kind, store, name, manage, fields, setup, lists }: { kind: AnyRecords; store: RecordsStore; name: string; manage: boolean; fields: FieldsSetup; setup: FieldSetup; lists: Lists }) {
+function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, fields, setup, lists }: { kind: AnyRecords; kindKey: RecordsPageKind; azure?: RecordsAzure; store: RecordsStore; name: string; manage: boolean; manageReason: string; fields: FieldsSetup; setup: FieldSetup; lists: Lists }) {
   const { spec } = kind, { one, many } = spec
+  const features = useRecordFeatures({ kindKey, kind, store, name, manage, setup, azure })
   const area = spec.Many.toUpperCase()
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<Record<string, string[]>>({})
   const [changing, setChanging] = useState<RecordItem | null>(null)
   const [removing, setRemoving] = useState<RecordItem | null>(null)
-  const all = useMemo(() => kind.listed(store.file), [kind, store.file])
+  // REC-11, REC-12: the entries in the order set for everyone (else as listed); a move shows at once and stays while its
+  // save runs (a later move in the same visit wins, REC-15); a save that fails goes back to the order in Git.
+  const [pendingOrder, setPendingOrder] = useState<{ ids: string[]; count: number } | null>(null)
+  const all = useMemo(() => {
+    const saved = kind.inOrder(store.file)
+    if (!pendingOrder) return saved
+    const at = new Map(pendingOrder.ids.map((id, index) => [id, index]))
+    return [...saved].sort((x, y) => (at.get(x.id) ?? Infinity) - (at.get(y.id) ?? Infinity))
+  }, [kind, store.file, pendingOrder])
+  const [shown, setShown] = useState<{ ids: string[]; sorted: boolean; grouped: boolean }>({ ids: [], sorted: false, grouped: false })
+  // UI-STANDARDS §6: after a move the focus stays on the moved row's button (the other arrow at the first or last row).
+  const focus = useRef('')
+  useEffect(() => { const id = focus.current; if (!id) return; focus.current = ''; const button = document.getElementById(id) as HTMLButtonElement | null; (button && !button.disabled ? button : document.getElementById(id.replace(/-(up|down)$/, (_match, way: string) => way === 'up' ? '-down' : '-up')))?.focus() }, [all, shown])
+  const moves = useRef(0)
+  const moveReason = manageReason || (shown.sorted || shown.grouped ? `Shown ${shown.sorted ? 'sorted by a column' : 'grouped'}: Reset layout${shown.grouped ? ' (or No grouping)' : ''} shows the order for everyone, where rows are moved.` : '')
+  // REC-11: ↑ ↓ — the entry before (after) the row above (below) it as shown; the whole order saved for everyone.
+  const move = (entry: RecordItem, by: -1 | 1) => {
+    const neighbour = shown.ids[shown.ids.indexOf(entry.id) + by]
+    if (moveReason || !neighbour) return
+    const ids = movedIds(all.map((item) => item.id), entry.id, neighbour, by > 0)
+    setPendingOrder((current) => ({ ids, count: (current?.count ?? 0) + 1 }))
+    focus.current = `rec-move-${entry.id}-${by < 0 ? 'up' : 'down'}`
+    moves.current += 1
+    runInBackground(`${spec.key}:order:${moves.current}`, `Move ${one} ${by < 0 ? 'up' : 'down'} · ${short(entry)}`, async (progress) => {
+      progress('Saving to Git…')
+      try {
+        // REC-11: the right is checked again before the write.
+        if (manageReason) throw new Error(manageReason)
+        await store.save('ordered', 1, (file) => kind.setOrder(file, ids, name, recordStamp()), () => `${spec.Many}: order changed by ${name.replace(/[[\]<>]/g, ' ').trim()}`)
+        setPendingOrder((current) => !current || current.count <= 1 ? null : { ...current, count: current.count - 1 })
+        return { text: `Moved and saved to Git storage: ${many} are in this order for everyone${spec.meeting ? ', also on the Risks slide' : ''}.` }
+      } catch (failure) { setPendingOrder(null); return { text: reasonOf(failure), failed: true } }
+    })
+  }
   const shownFields = setup.fields.filter((field) => field.mode !== 'hidden')
   const filterFields = shownFields.filter((field) => field.type === 'fixed' || field.type === 'adaptive' || field.type === 'person')
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -103,21 +156,34 @@ function AllRecords({ kind, store, name, manage, fields, setup, lists }: { kind:
   const cell = (text: string, className = 'risk-cell') => text ? <span className={className}>{text}</span> : '—'
   const fieldColumn = (field: FieldDef): DataColumn<RecordItem> => {
     const id = isBuiltIn(field.key) ? field.key : `field:${field.key}`
-    if (field.key === 'title') return { id, label: field.label, value: (entry) => entry.title, render: (entry) => <span className="risk-cell">{entry.title}</span> }
-    if (field.type === 'number') return { id, label: field.label, align: 'right', value: (entry) => { const value = entryValue(entry, field.key); return typeof value === 'number' ? value : '' }, render: (entry) => textOf(field, entry) || '—' }
-    if (field.type === 'date') return { id, label: field.label, value: (entry) => String(entryValue(entry, field.key) ?? ''), render: (entry) => formatShortDate(String(entryValue(entry, field.key) ?? '') || undefined), firstSortDesc: true }
+    // UI-25…UI-28: Group by offers the dropdowns, Assigned To, the Status (and an Adaptive title); not the numbers, dates
+    // and texts (one group per row). Filter by column offers a Fixed dropdown's and the Status' values as a pick list.
+    if (field.key === 'title') return { id, label: field.label, value: (entry) => entry.title, render: (entry) => <span className="risk-cell">{entry.title}</span>, groupable: field.type === 'adaptive' }
+    if (field.type === 'number') return { id, label: field.label, align: 'right', value: (entry) => { const value = entryValue(entry, field.key); return typeof value === 'number' ? value : '' }, render: (entry) => textOf(field, entry) || '—', shown: (entry) => textOf(field, entry), groupable: false }
+    if (field.type === 'date') return { id, label: field.label, value: (entry) => String(entryValue(entry, field.key) ?? ''), render: (entry) => formatShortDate(String(entryValue(entry, field.key) ?? '') || undefined), firstSortDesc: true, shown: (entry) => formatShortDate(String(entryValue(entry, field.key) ?? '') || undefined, ''), groupable: false }
     const className = field.type === 'longtext' ? 'risk-description' : field.key === 'status' || field.key === 'tool' || field.type === 'fixed' || field.type === 'person' ? 'risk-cell risk-cell-short' : 'risk-cell'
-    return { id, label: field.label, value: (entry) => textOf(field, entry), render: (entry) => cell(textOf(field, entry), className) }
+    const list = field.key === 'status' ? (field.values ?? []).map((value) => kind.statusLabel(value.key, store.file, setup)) : field.type === 'fixed' ? (field.values ?? []).map((value) => value.label) : undefined
+    return { id, label: field.label, value: (entry) => textOf(field, entry), render: (entry) => cell(textOf(field, entry), className), groupable: field.type === 'fixed' || field.type === 'adaptive' || field.type === 'person' || field.key === 'status' || field.key === 'features', ...(field.key === 'features' ? { shown: (entry: RecordItem) => entry.features.map((feature) => feature.title || `#${feature.id}`) } : {}), ...(list && !(field.key === 'status' && !spec.statuses) ? { filterOptions: list } : {}) }
   }
   const columns: DataColumn<RecordItem>[] = [
     ...shownFields.map(fieldColumn),
+    ...(features?.column ? [features.column] : []),
     { id: 'by', label: 'Recorded by', value: (entry) => entry.by },
-    { id: 'at', label: 'Recorded', value: (entry) => entry.at, render: (entry) => formatShortDate(entry.at), firstSortDesc: true },
+    { id: 'at', label: 'Recorded', value: (entry) => entry.at, render: (entry) => formatShortDate(entry.at), firstSortDesc: true, shown: (entry) => formatShortDate(entry.at, ''), groupable: false },
     { id: 'actions', label: 'Actions', sortable: false, export: false, render: (entry) => {
       const rights = kind.rights(entry, { name, manage })
-      if (!rights.change && !rights.close && !rights.remove) return null
+      const at = shown.ids.indexOf(entry.id)
+      // REC-11: ↑ ↓ for the holders of the manage permission (UI-STANDARDS §6: "Move {item} up / down").
+      const arrows = manage && <span className="button-row nowrap rec-move" role="group" aria-label={`Order of ${entry.title}`}>
+        <button type="button" id={`rec-move-${entry.id}-up`} className="text-button" aria-label={`Move ${entry.title} up`} disabled={Boolean(moveReason) || at <= 0} title={moveReason || undefined} onClick={() => move(entry, -1)}>↑</button>
+        <button type="button" id={`rec-move-${entry.id}-down`} className="text-button" aria-label={`Move ${entry.title} down`} disabled={Boolean(moveReason) || at < 0 || at >= shown.ids.length - 1} title={moveReason || undefined} onClick={() => move(entry, 1)}>↓</button>
+      </span>
+      const create = features?.action(entry)
+      if (!arrows && !create && !rights.change && !rights.close && !rights.remove) return null
       return <div className="button-row">
+        {arrows}
         {rights.change && <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Change ${entry.title}…`} onClick={() => setChanging(entry)}>Change…</button>}
+        {create}
         {rights.close && (entry.status !== 'closed'
           ? <button type="button" className="text-button" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Close ${entry.title}`} onClick={() => act(entry, 'closed', `Close ${one}`, `Closed and saved to Git storage. It stays in the list${spec.meeting ? ' and leaves the Risks slide' : ''}.`)}>Close</button>
           : <button type="button" className="text-button" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Reopen ${entry.title}`} onClick={() => act(entry, 'reopened', `Reopen ${one}`, 'Reopened and saved to Git storage.')}>Reopen</button>)}
@@ -126,23 +192,28 @@ function AllRecords({ kind, store, name, manage, fields, setup, lists }: { kind:
     } },
   ]
   const title = `All ${many}`
-  const info = `Every ${one} recorded by anyone, with who recorded it. ${spec.statuses ? 'Change… sets how far it is; removed' : `Closed ${many} stay in the list; removed`} ones leave it. The recorder changes their own; the holders of the right in Role rights change anyone’s. The columns are the fields set up for ${many}, in their order.`
+  const info = `Every ${one} recorded by anyone, with who recorded it. ${spec.statuses ? 'Change… sets how far it is; removed' : `Closed ${many} stay in the list; removed`} ones leave it. The recorder changes their own; the holders of the right in Role rights change anyone’s. The columns are the fields set up for ${many}, in their order.${features?.info ? ` ${features.info}` : ''}`
   // RSK-08: with sample data, without Git storage or while the file cannot be used the panel says so instead of a list.
   if (store.listNote) return <TablePanel title={title} info={info}>{store.reading ? <p className="muted" role="status">{store.listNote}</p> : <Notice tone="warning">{store.listNote}</Notice>}</TablePanel>
   const anyActions = all.some((entry) => { const rights = kind.rights(entry, { name, manage }); return rights.change || rights.remove })
   // RCF-08: entries without a value in a field that is required now are reported, never silently invalid.
   const gaps = kind.gapsOf(store.file, setup)
-  return <div className={`risk-list${kind.withTool || shownFields.length > 5 ? ' risk-list-wide' : ''}`}>
+  // RFE-06 with UI-40: the column Feature makes the table wide — narrower wrapping cells keep Actions in view at 1440 px.
+  return <div className={`risk-list${kind.withTool || features?.column || shownFields.length > 5 ? ' risk-list-wide' : ''}`}>
     <TablePanel title={title} info={info} count={kind.countText(rows.length, store.file)}>
       <WriteBlocked reason={anyActions ? blocked : ''} />
+      {features?.note}
+      {manage && !blocked && moveReason && all.length > 1 && <p className="muted">{moveReason}</p>}
       {gaps.length > 0 && <Notice tone="warning">{gaps.map((gap) => `${gap.count} ${gap.count === 1 ? one : many} without ${gap.field}`).join('; ')}: {gaps.length === 1 ? 'the field is' : 'these fields are'} required now. Fill {gaps.length === 1 ? 'it' : 'them'} with Change… — a change is saved only with every required field filled.</Notice>}
-      <DataTable id={`${spec.key}-page`} columns={columns} rows={rows} rowKey={(entry) => entry.id} exportName={spec.Many} empty={all.length ? `No ${one} matches the filters.` : `No ${many} are recorded yet.`}
+      <DataTable id={`${spec.key}-page`} columns={columns} rows={rows} rowKey={(entry) => entry.id} exportName={spec.Many} groupFilter oneLine actions={features?.tableAction}
+        onShown={(visible, view) => setShown({ ids: visible.map((entry) => entry.id), ...view })} empty={all.length ? `No ${one} matches the filters.` : `No ${many} are recorded yet.`}
         toolbar={<div className="button-row" role="group" aria-label={`${spec.One} filters`}>
-          {filterFields.map((field) => <MultiSelect key={field.key} label={field.label} search options={filterOptions(field, all)} value={chosen[field.key] ?? []} onChange={(value) => setChosen((current) => ({ ...current, [field.key]: value }))} />)}
+          {filterFields.map((field) => <MultiSelect key={field.key} label={field.label} search inlineLabel options={filterOptions(field, all)} value={chosen[field.key] ?? []} onChange={(value) => setChosen((current) => ({ ...current, [field.key]: value }))} />)}
           <input type="search" placeholder="Search…" aria-label={`Search ${many}`} value={search} onChange={(event) => setSearch(event.target.value)} />
           <button type="button" className="ghost" onClick={() => { setSearch(''); setChosen({}) }}>Reset filters</button>
         </div>} />
     </TablePanel>
+    {features?.dialogs}
     {changing && <ChangeRecord kind={kind} entry={changing} store={store} name={name} manage={manage} fields={fields} setup={setup} lists={lists} onClose={() => setChanging(null)} />}
     {removing && <Modal eyebrow={`${area} · REMOVE`} title={`Remove “${short(removing)}”?`} form={false} onClose={() => setRemoving(null)}>
       <p>This removes the {one} “{removing.title}”, recorded by {removing.by} on {formatDate(removing.at)}, for everyone: it leaves the list{kind.withTool ? ' and the suggested titles and tools' : spec.meeting ? ', the suggested titles and the Risks slide of the PI Review Meeting' : ' and the suggested titles'}. It cannot be brought back.</p>
@@ -181,6 +252,7 @@ function ChangeRecord({ kind, entry, store, name, manage, fields, setup, lists, 
   return <Modal eyebrow={`${spec.Many.toUpperCase()} · CHANGE`} title={`Change ${spec.one}`} onClose={onClose}>
     <form className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
       {entry.by.trim().toLowerCase() !== name.trim().toLowerCase() && <p className="muted">Recorded by {entry.by} on {formatDate(entry.at)}; it stays recorded by them, and the change is stored with your name.</p>}
+      <FieldsInfo kind={kind} setup={setup} />
       <fieldset className="risk-block plain-fieldset" disabled={saving}><RecordFields kind={kind} draft={draft} onChange={setDraft} lists={all} label={spec.One} setup={setup} /></fieldset>
       {error && <Notice tone="error">{error} Correct it and save again.</Notice>}
       <div className="modal-actions risk-actions">

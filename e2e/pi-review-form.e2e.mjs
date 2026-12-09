@@ -1,13 +1,15 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { infoText, navigate, openPage, startApp, text } from './helpers.mjs'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
+import { serializeEpicSetup } from '../src/epicSetup.ts'
+import { fakeGitHub } from './fakeGitHub.mjs'
 
-// PI Review, the review form (PIR-13…PIR-18, PIR-24, PIR-25, PIR-32, PIR-211, CON-113; TC-PIR-16 UAT, TC-PIR-17, TC-PIR-18
-// UAT, TC-PIR-25, TC-PIR-26 UAT, TC-PIR-32, TC-PIR-33, TC-PIR-289): against a fake
+// PI Review, the review form (PIR-13…PIR-18, PIR-24, PIR-25, PIR-32, PIR-211…PIR-213, CON-113; TC-PIR-16 UAT, TC-PIR-17,
+// TC-PIR-18 UAT, TC-PIR-25, TC-PIR-26 UAT, TC-PIR-32, TC-PIR-33, TC-PIR-289…TC-PIR-291): against a fake
 // dev.azure.com that also accepts a comment POST (recording its body, then listing it in the Discussion) and the Close
 // PATCH. Rita Gomez is a Team Member and the assignee of Features 201 and 205; Feature 202 is Ben Okafor's; Lena Berg
 // is a People Manager (a lead) with no Feature of her own. Synthetic data only; every step waits for what it needs,
@@ -115,14 +117,18 @@ const datedTree = () => node('', [node('PI 2027.2', [], span(dayFromToday(61), d
 // Lena Berg is a People Manager (a lead: "PI Review: post the review of a Feature"); everyone else a Team Member.
 const withLead = () => { const policy = JSON.parse(teamMembersSeePiReview()); policy.members['lena.berg@example.com'] = ['People Manager']; return JSON.stringify(policy) }
 // PIR-33: start — "PI Review starts from", as the last form setup read from Git kept in this browser (no Git here).
-async function open({ email = 'rita.gomez@example.com', width = 1300, height = 1000, scale, roles = teamMembersSeePiReview(), tree, team, world: items = world(), comments, start } = {}) {
+// PIR-71, PIR-213: gitFiles — a Git data repository (a fake GitHub) with these files, e.g. epic-setup.json naming a
+// Product Owner; the roles are then read from its access.json.
+async function open({ email = 'rita.gomez@example.com', width = 1300, height = 1000, scale, roles = teamMembersSeePiReview(), tree, team, world: items = world(), comments, start, gitFiles } = {}) {
   const state = { tree, team, world: items, comments: comments ?? { 201: [{ id: 5, text: '<div><b>Feature Review for PI 2026.4</b></div><div>Struggles: test rig late</div><div>Learnings: book the rig early</div><div>Move to next PI: Partly - waiting for vendor</div>', createdBy: ben, createdDate: '2026-11-21T14:30:00Z' }] }, posts: [], edits: [], reads: [], log: [], failNextPost: false, failNextEdit: false }
-  const { page, context, errors } = await openPage(app, { width, height, scale, init: ([connection, mail, roles, setup]) => {
+  const { page, context, errors } = await openPage(app, { width, height, scale, init: ([connection, mail, roles, setup, git]) => {
+    if (git) { localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' })); localStorage.setItem('demand-planning-git-token-v1', 'test-token') }
     if (setup) localStorage.setItem('demand-planning-pi-review-form-v1', setup)
     localStorage.setItem('demand-planning-access-v1', roles)
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
     localStorage.setItem('demand-planning-work-email-v1', mail)
-  }, initArg: [profile(email), email, roles, start ? serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) : ''] })
+  }, initArg: [profile(email), email, roles, start ? serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) : '', Boolean(gitFiles)] })
+  if (gitFiles) await context.route('https://api.github.com/**', fakeGitHub({ files: { 'access.json': roles, ...gitFiles } }).route)
   await context.route('https://dev.azure.com/**', fakeAzure(state))
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
@@ -266,7 +272,8 @@ test('TC-PIR-17: My PI Review lists my Features of the current PI with my review
   assert.deepEqual(await table.locator('tbody tr td:nth-child(2)').allInnerTexts(), ['201', '205'], 'mine only: not Ben’s 202')
   // PIR-24: a Team Member sees only their own Features — Person disabled with the reason shown; nothing to reset.
   assert.equal(await page.getByRole('combobox', { name: 'Person' }).isDisabled(), true)
-  assert.match(await text(page.locator('.pir-filters .write-blocked')), /^You see your own Features: showing another person’s needs “PI Review: post the review of a Feature”/)
+  // PIR-213: the visible reason is the short one; where an Admin changes it is in the table's ⓘ Info.
+  assert.equal(await text(page.locator('.pir-filters .write-blocked')), 'You see your own Features: showing another person’s needs “PI Review: post the review of a Feature” (a lead).')
   assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
   await page.getByRole('button', { name: 'Review Feature 205' }).click()
   const dialog = page.getByRole('dialog', { name: 'Review of Feature #205' })
@@ -524,6 +531,115 @@ test('TC-PIR-27: My PI Review counts a review for the PI its heading names — a
   assert.match(await status(page, '301'), /^Not reviewed Last review .+ \(PI 2026\.4\)$/)
   assert.match(await text(page.locator('.data-table-status')), /^0 of 1 reviewed$/)
   if (shots) await page.screenshot({ path: `${shots}/my-pi-review-same-feature-not-reviewed-in-pi-2026-5-1440-light.png` })
+  assert.deepEqual(state.posts, [], 'nothing posted')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-212 (TC-PIR-290; product owner, 8 Dec 2026): the filter on the review column — "My review" next to State, the
+// review statuses of the Features listed in a fixed order, nothing ticked = all; "Not reviewed" keeps only the Features
+// without a review (not the one reviewed for another PI); the count, the ticking for Update review follow it; a status
+// ticked stays ticked in another PI (as State, PIR-211); Reset filters clears it.
+test('TC-PIR-290: My PI Review filters my Features by the review column — Not reviewed shows only those, counted and tickable; Reset filters shows them all again', async () => {
+  const items = [...periodWorld().filter((item) => item.id !== 303), raw(304, 'Feature', 'Gauge study', 'Project\\PI 2026.4', 100), raw(305, 'Feature', 'Fixture redesign', 'Project\\PI 2026.5', 100)]
+  const { page, context, errors, state } = await open({ tree: relativeTree(), world: items, comments: { 301: [ritaReview(11, -10, 'Calibrate first')], 302: [ritaReview(12, -150, 'Audit early', 'PI 2026.3')] }, start: dayFromToday(-250) })
+  await navigate(page, 'My PI Review')
+  await page.locator('.pir-filters .pill', { hasText: 'Current PI' }).waitFor()
+  const table = page.locator('.pir-table'), ids = () => table.locator('tbody tr td:nth-child(2)').allInnerTexts()
+  await rowOf(page, '301').locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
+  await rowOf(page, '302').locator('.pill', { hasText: 'Not reviewed' }).waitFor()
+  await rowOf(page, '304').locator('.pill', { hasText: 'Not reviewed' }).waitFor()
+  assert.deepEqual(await ids(), ['301', '302', '304'])
+  // Labelled as the column, next to State; nothing ticked by default (UI-STANDARDS §12).
+  const filters = await page.locator('.pir-filters .multi-select .multi-label').evaluateAll((labels) => labels.map((label) => label.textContent))
+  assert.deepEqual(filters.slice(filters.indexOf('State')), ['State', 'My review'])
+  const reviewButton = page.locator('.pir-filters .multi-select', { hasText: 'My review' }).locator('.multi-button')
+  assert.equal(await reviewButton.getAttribute('aria-label'), 'My review: All')
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
+  await reviewButton.click()
+  const list = page.getByRole('listbox', { name: 'My review' })
+  assert.deepEqual(await list.locator('.multi-option').allInnerTexts(), ['Reviewed', 'Not reviewed', 'Not reviewed — review for another PI'], 'the statuses present, in a fixed order')
+  await list.getByRole('checkbox', { name: 'Not reviewed', exact: true }).check()
+  await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '304')
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached' })
+  assert.equal(await reviewButton.getAttribute('aria-label'), 'My review: Not reviewed')
+  assert.match(await text(page.locator('.data-table-status')), /^1 of 3 reviewed · 1 shown/)
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), false)
+  // Ticking every row shown ticks the Not reviewed Feature only.
+  await table.getByRole('checkbox', { name: 'Select every row shown' }).check()
+  await page.getByRole('region', { name: 'Selected Features' }).getByText('1 selected').waitFor()
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await page.getByRole('region', { name: 'Selected Features' }).waitFor({ state: 'detached' })
+  // Another PI: the status ticked stays ticked; 305 there is Not reviewed too.
+  await page.getByLabel('PI', { exact: true }).selectOption('Project\\PI 2026.5')
+  await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '305')
+  assert.equal(await reviewButton.getAttribute('aria-label'), 'My review: Not reviewed')
+  // Reset filters: the current PI, every review status.
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '301,302,304')
+  assert.equal(await reviewButton.getAttribute('aria-label'), 'My review: All')
+  assert.match(await text(page.locator('.data-table-status')), /^1 of 3 reviewed(?! · \d+ shown)/)
+  assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
+  assert.deepEqual(state.posts, [], 'nothing posted')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-213 (TC-PIR-291; product owner, 8 Dec 2026): the top of My PI Review — one short intro sentence; the switch
+// "Features assigned to me / My Epics (as Product Owner)" on the page's own row (Page bar, UI-STANDARDS §1), above the
+// table panel and no longer in its filters; the rest of the explanation in the table's ⓘ Info; beside the disabled
+// Person only the short reason. Rita is the Product Owner of Epic 100 (epic-setup.json in a fake GitHub).
+const mprShots = process.env.MY_PIR_SHOTS
+test('TC-PIR-291: My PI Review’s top — a short intro, the My Epics switch at the top of the page, the help in ⓘ Info', async () => {
+  const gitFiles = { 'epic-setup.json': serializeEpicSetup({ schema: 1, kind: 'epic-setup', lists: [], epics: [{ epicId: 100, epicTitle: 'DP releases', fields: [], productOwner: { email: 'rita.gomez@example.com', name: 'Rita Gomez' } }] }) }
+  const { page, context, errors, state } = await open({ gitFiles, comments: { 201: [ritaReview(11, -10, 'Calibrate first')] }, ...(mprShots ? { width: 1440, height: 1200, scale: 2 } : {}) })
+  await navigate(page, 'My PI Review')
+  await rowOf(page, '201').locator('.pill', { hasText: /^Reviewed$/ }).waitFor()
+  await rowOf(page, '205').locator('.pill', { hasText: 'Not reviewed' }).waitFor()
+  // One short sentence as the intro.
+  assert.equal(await text(page.locator('.page-toolbar > p.muted')), 'Your Features of a PI and whether their PI review is written.')
+  // The switch is on the page's own row, above the table panel — not in the table's filters.
+  const show = page.locator('.page-toolbar .page-bar').getByRole('radiogroup', { name: 'Show' })
+  await show.waitFor()
+  assert.equal(await page.locator('.pir-filters').getByRole('radiogroup', { name: 'Show' }).count(), 0)
+  assert.ok((await show.boundingBox()).y < (await page.locator('.table-panel').boundingBox()).y, 'above the table panel')
+  assert.equal(await show.getByRole('radio', { name: 'Features assigned to me' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await text(page.locator('.pir-filters .write-blocked')), 'You see your own Features: showing another person’s needs “PI Review: post the review of a Feature” (a lead).')
+  // The help moved into the table's ⓘ Info, once each.
+  const info = await infoText(page, page.locator('.table-panel'))
+  for (const part of ['As an Epic’s Product Owner, choose My Epics (as Product Owner) at the top', 'an Admin can change this in Admin → People & access → Role rights.', 'Review… posts the review as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place.', 'Tick two or more Features and use Update review for … in the Actions heading', 'A review counts for the chosen PI only when it is headed “Feature Review for” that PI']) {
+    assert.equal(info.split(part).length, 2, `once in ⓘ Info: ${part}`)
+  }
+  if (mprShots) {
+    mkdirSync(mprShots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' })
+    await page.locator('.pir-filters .multi-select', { hasText: 'My review' }).locator('.multi-button').click()
+    const list = page.getByRole('listbox', { name: 'My review' })
+    await list.waitFor()
+    const boxes = [await page.locator('.page-toolbar').boundingBox(), await page.locator('.pir-filters').boundingBox(), await list.boundingBox()]
+    const y = Math.max(0, Math.min(...boxes.map((box) => box.y)) - 12)
+    await page.screenshot({ path: `${mprShots}/my-pir-top.png`, clip: { x: 0, y, width: 1440, height: Math.max(...boxes.map((box) => box.y + box.height)) - y + 16 } })
+    await page.keyboard.press('Escape')
+    await list.waitFor({ state: 'detached' })
+    await page.mouse.move(0, 0)
+    await page.locator('.table-panel h2 .info-button').first().hover()
+    const tip = page.getByRole('tooltip')
+    await tip.waitFor()
+    const all = [await page.locator('.table-panel .panel-heading').boundingBox(), await tip.boundingBox()]
+    const top = Math.max(0, Math.min(...all.map((box) => box.y)) - 12)
+    await page.screenshot({ path: `${mprShots}/my-pir-info.png`, clip: { x: 0, y: top, width: 1440, height: Math.min(1200 - top, Math.max(...all.map((box) => box.y + box.height)) - top + 16) } })
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: 'detached' })
+  }
+  // The switch keeps its behaviour: My Epics lists the Features of Rita's Epic, also Ben's 202.
+  await show.getByRole('radio', { name: 'My Epics (as Product Owner)' }).click()
+  await rowOf(page, '202').waitFor()
+  assert.equal(await show.getByRole('radio', { name: 'My Epics (as Product Owner)' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await text(page.locator('.table-panel h2').first()), 'Features of my Epics (as Product Owner) ⓘ Info')
+  // Reset filters still goes back to Features assigned to me (PIR-71).
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await rowOf(page, '202').waitFor({ state: 'detached' })
+  assert.equal(await show.getByRole('radio', { name: 'Features assigned to me' }).getAttribute('aria-checked'), 'true')
   assert.deepEqual(state.posts, [], 'nothing posted')
   assert.deepEqual(errors, [])
   await context.close()

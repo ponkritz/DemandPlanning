@@ -1,6 +1,6 @@
 import { secretIn } from './myStoryTemplates.ts'
 
-// RCF-01…RCF-14 The fields of a kind of shared record (risks, scopes for improvement, AI initiatives) as its managers set
+// RCF-01…RCF-17 The fields of a kind of shared record (risks, scopes for improvement, AI initiatives) as its managers set
 // them up: the built-in fields and the fields they add — Text, Long text, Fixed dropdown, Adaptive dropdown, Date, Number,
 // Assigned To — in the order they arrange, each Optional, Required or Hidden, with the values of its dropdown. The setup
 // is kept IN the kind's own data file (risks/risks.json …, schema 2, `setup`), so a save of the fields and the removal of
@@ -8,9 +8,11 @@ import { secretIn } from './myStoryTemplates.ts'
 // the setup of its own file. Every field and every dropdown value has a stable key; an entry stores a value by its
 // field's key (custom fields under `values`, the built-in ones where they always were) and a Fixed dropdown value by its
 // value's key, so a renamed field or value keeps its meaning. Pure, and loaded on demand with the records (NFR-08).
+// RCF-18…RCF-20: a dropdown value may carry Examples — a short text shown under it in the open list and under the field
+// once it is picked; written only when there is one, so a setup without examples is written as before.
 export type FieldType = 'text' | 'longtext' | 'fixed' | 'adaptive' | 'date' | 'number' | 'person' | 'features'
 export type FieldMode = 'optional' | 'required' | 'hidden'
-export interface FieldValue { key: string; label: string }
+export interface FieldValue { key: string; label: string; examples?: string }
 export interface FieldDef { key: string; label: string; type: FieldType; mode: FieldMode; values?: FieldValue[] }
 export interface FieldSetup { fields: FieldDef[]; changedAt?: string; changedBy?: string }
 export type EntryValues = Record<string, string | number>
@@ -22,6 +24,8 @@ export const maxFields = 30
 export const maxFieldLabel = 60
 export const maxFieldValues = 200
 export const maxValueLabel = 80
+// RCF-18: the Examples of a dropdown value.
+export const maxValueExamples = 300
 export const maxFieldText = 2000
 export const maxFieldLongText = 20000
 export const maxFieldNumber = 1_000_000_000_000
@@ -39,6 +43,9 @@ export const builtInLimit: Partial<Record<BuiltInKey, number>> = { title: 120, t
 export const isBuiltIn = (key: string): key is BuiltInKey => Object.hasOwn(builtInType, key)
 export const isCore = (key: string) => key === 'title' || key === 'status'
 export const isDropdown = (type: FieldType) => type === 'fixed' || type === 'adaptive'
+// RCF-15: the core title is Text or an Adaptive dropdown (its starting values offered, the title stays the text typed).
+export const typeChangeable = (key: string) => key === 'title'
+const typeAllowed = (key: string, type: FieldType) => isBuiltIn(key) ? type === builtInType[key] || (typeChangeable(key) && type === 'adaptive') : (addableTypes as readonly string[]).includes(type)
 const customKey = /^f-[a-z0-9]{12}$/
 const valueKey = /^(?:v-[a-z0-9]{12}|[a-z][a-z0-9-]{0,23})$/
 const emailPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/
@@ -76,6 +83,51 @@ export const fieldOf = (setup: FieldSetup, key: string) => setup.fields.find((fi
 export const modeIn = (setup: FieldSetup, key: string): FieldMode => fieldOf(setup, key)?.mode ?? 'hidden'
 export const shownFields = (setup: FieldSetup) => setup.fields.filter((field) => field.mode !== 'hidden')
 export const valueLabel = (field: FieldDef | undefined, key: string) => field?.values?.find((value) => value.key === key)?.label ?? ''
+// RCF-19: the Examples of the value a field holds ('' = none): a Fixed dropdown's by its key, an Adaptive dropdown's (the
+// title included) by its text, letter case, spaces and a final full stop ignored.
+export function valueExamples(field: FieldDef | undefined, value: string): string {
+  if (!field?.values || !value) return ''
+  const found = field.type === 'fixed' ? field.values.find((entry) => entry.key === value) : field.values.find((entry) => foldKey(entry.label) === foldKey(value))
+  return found?.examples ?? ''
+}
+// RCF-18: the Examples as typed, made ready to keep: one line, '' when empty.
+export const examplesText = (typed: string | undefined) => line(typed)
+// RCF-22: values pasted from a list or a table, one value per line: a Markdown pipe table ("| No. | Category | Examples |"
+// — its header row (the row before the "| --- |" row) and that row skipped, a leading number column ("No.", "1", "2" …)
+// ignored, the first other column the value and the next one its Examples), tab-separated lines (copied from an
+// Excel or Word table, the same columns) or lines "Value — Examples"; empty lines skipped. A line without examples is
+// a value without them.
+const separatorRow = (cells: string[]) => cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+const numberCell = (cell: string) => /^(?:no\.?|nr\.?|#|\d+\.?)$/i.test(cell)
+export function pastedValues(text: string): { label: string; examples: string }[] {
+  const rows = text.split(/\r?\n/).map((raw) => raw.trim()).filter(Boolean).map((raw) => {
+    if (raw.startsWith('|')) return { table: true, cells: raw.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => line(cell)) }
+    if (raw.includes('\t')) return { table: true, cells: raw.split('\t').map((cell) => line(cell)) }
+    const match = /^(.*?)\s+[—–]\s+(.*)$/.exec(raw)
+    return { table: false, cells: match ? [line(match[1]), line(match[2])] : [line(raw)] }
+  })
+  return rows.flatMap((row, at) => {
+    // The header: the row before a "| --- |" row, or a table row that starts with a number heading ("No.", "#").
+    if (separatorRow(row.cells) || (row.table && rows[at + 1] && separatorRow(rows[at + 1].cells)) || (row.table && /^(?:no\.?|nr\.?|#)$/i.test(row.cells[0] ?? ''))) return []
+    const cells = row.table && row.cells.length > 1 && numberCell(row.cells[0]) ? row.cells.slice(1) : row.cells
+    const label = cells[0] ?? ''
+    return label ? [{ label, examples: cells[1] ?? '' }] : []
+  })
+}
+// RCF-22: pasted values merged into a dropdown's values: a value of the same name (letter case and spaces ignored) gets
+// the Examples pasted for it, a new one is appended with a new key; nothing is removed or renamed. Returns the values
+// and the counts for the preview.
+export function mergePasted(values: readonly FieldValue[], pasted: readonly { label: string; examples: string }[], newKey: () => string): { values: FieldValue[]; added: number; updated: number } {
+  const list = values.map((value) => ({ ...value }))
+  let added = 0, updated = 0
+  for (const { label, examples } of pasted) {
+    const found = list.find((value) => foldKey(value.label) === foldKey(label))
+    if (found) {
+      if (examples && (found.examples ?? '') !== examples) { found.examples = examples; updated += 1 }
+    } else { list.push({ key: newKey(), label, ...(examples ? { examples } : {}) }); added += 1 }
+  }
+  return { values: list, added, updated }
+}
 // Why a text cannot be stored ('' = it can): an e-mail address or what looks like a secret (STT-06).
 export function textProblem(text: string): string {
   if (emailPattern.test(text)) return 'holds an e-mail address'
@@ -103,7 +155,7 @@ export function parseFieldSetup(raw: unknown, kind: FieldKind): FieldSetup {
     if (typeof label !== 'string' || label !== line(label) || !label || label.length > maxFieldLabel || textProblem(label)) throw new Error(`the field ${key} needs a name of 1 to ${maxFieldLabel} characters (no e-mail address)`)
     if (labels.has(foldKey(label))) throw new Error(`two fields are named "${label}"`)
     const type = field.type as FieldType
-    if (isBuiltIn(key) ? type !== builtInType[key] : !(addableTypes as readonly string[]).includes(type)) throw new Error(`the field "${label}" has a type that is not usable`)
+    if (!typeAllowed(key, type)) throw new Error(`the field "${label}" has a type that is not usable`)
     const mode = field.mode as FieldMode
     if (!(fieldModes as readonly string[]).includes(mode) || (isCore(key) && mode !== 'required')) throw new Error(`the field "${label}" is not "optional", "required" or "hidden"${isCore(key) ? ' (it is always required)' : ''}`)
     const def: FieldDef = { key, label, type, mode }
@@ -112,10 +164,12 @@ export function parseFieldSetup(raw: unknown, kind: FieldKind): FieldSetup {
       const valueKeys = new Set<string>(), valueLabels = new Set<string>()
       def.values = (field.values as unknown[]).map((item) => {
         const value = record(item)
-        if (!value || Object.keys(value).some((name) => name !== 'key' && name !== 'label') || typeof value.key !== 'string' || !valueKey.test(value.key) || valueKeys.has(value.key)) throw new Error(`the field "${label}" has a value whose key is not usable or is there twice`)
+        if (!value || Object.keys(value).some((name) => name !== 'key' && name !== 'label' && name !== 'examples') || typeof value.key !== 'string' || !valueKey.test(value.key) || valueKeys.has(value.key)) throw new Error(`the field "${label}" has a value whose key is not usable or is there twice`)
         if (typeof value.label !== 'string' || value.label !== line(value.label) || !value.label || value.label.length > maxValueLabel || textProblem(value.label) || valueLabels.has(foldKey(value.label))) throw new Error(`the field "${label}" has a value that is not 1 to ${maxValueLabel} characters, holds an e-mail address or is there twice`)
+        // RCF-20: Examples, when there are any — one line of 1 to 300 characters, no e-mail address and no secret.
+        if (value.examples !== undefined && (typeof value.examples !== 'string' || value.examples !== line(value.examples) || !value.examples || value.examples.length > maxValueExamples || textProblem(value.examples))) throw new Error(`the field "${label}" has examples of the value "${value.label}" that are not 1 to ${maxValueExamples} characters or hold an e-mail address or a secret`)
         valueKeys.add(value.key); valueLabels.add(foldKey(value.label))
-        return { key: value.key, label: value.label }
+        return { key: value.key, label: value.label, ...(value.examples !== undefined ? { examples: value.examples } : {}) }
       })
       if (key === 'status') for (const locked of lockedValues(kind)) if (!valueKeys.has(locked)) throw new Error(`the field "${label}" misses its value "${locked}", which the app depends on`)
     } else if (field.values !== undefined) throw new Error(`the field "${label}" is not a dropdown and has values`)
@@ -125,7 +179,7 @@ export function parseFieldSetup(raw: unknown, kind: FieldKind): FieldSetup {
   return { fields, ...(input.changedAt !== undefined ? { changedAt: input.changedAt as string, changedBy: input.changedBy as string } : {}) }
 }
 // The setup as written: the fields in their order, then who and when.
-export const setupForFile = (setup: FieldSetup): FieldSetup => ({ fields: setup.fields.map((field) => ({ key: field.key, label: field.label, type: field.type, mode: field.mode, ...(field.values ? { values: field.values.map((value) => ({ key: value.key, label: value.label })) } : {}) })), ...(setup.changedAt ? { changedAt: setup.changedAt, changedBy: setup.changedBy } : {}) })
+export const setupForFile = (setup: FieldSetup): FieldSetup => ({ fields: setup.fields.map((field) => ({ key: field.key, label: field.label, type: field.type, mode: field.mode, ...(field.values ? { values: field.values.map((value) => ({ key: value.key, label: value.label, ...(value.examples ? { examples: value.examples } : {}) })) } : {}) })), ...(setup.changedAt ? { changedAt: setup.changedAt, changedBy: setup.changedBy } : {}) })
 
 // ---- the values of an entry ----
 // RCF-09: a stored value of a field, read strictly ('' = usable). Empty values are never stored.
@@ -207,7 +261,7 @@ export function setupProblem(kind: FieldKind, current: FieldSetup, next: FieldSe
   try { parseFieldSetup(setupForFile(next), kind) } catch (failure) { return failure instanceof Error ? `${failure.message.replace(/^its /, 'The ')}.`.replace(/^./, (first) => first.toUpperCase()) : String(failure) }
   for (const field of next.fields) {
     const before = fieldOf(current, field.key)
-    if (before && before.type !== field.type) return `The type of "${field.label}" cannot be changed: add a new field instead.`
+    if (before && before.type !== field.type && !typeChangeable(field.key)) return `The type of "${field.label}" cannot be changed: add a new field instead.`
   }
   return ''
 }
@@ -216,6 +270,8 @@ export interface SetupReport {
   removedValues: { field: string; value: string; count: number; to?: string }[]
   renamedValues: { field: string; from: string; to: string; count: number }[]
   renamedFields: { from: string; to: string }[]
+  // RCF-18: the values whose Examples changed.
+  changedExamples: { field: string; value: string }[]
   addedFields: string[]
   modes: { field: string; mode: FieldMode }[]
   moved: boolean
@@ -251,7 +307,7 @@ export function cleanEntry<E extends Entry>(entry: E, setup: FieldSetup, kind: F
 // entries, an Adaptive dropdown value renamed is renamed where entries use it — with what changed, counted, for the
 // confirmation, the commit and Changes. The entries come back in the same order; the setup itself is the caller's.
 export function applySetup<E extends Entry>(entries: readonly E[], current: FieldSetup, next: FieldSetup, kind: FieldKind, withTool: boolean): { entries: E[]; report: SetupReport } {
-  const report: SetupReport = { removedFields: [], removedValues: [], renamedValues: [], renamedFields: [], addedFields: [], modes: [], moved: false, requiredEmpty: [] }
+  const report: SetupReport = { removedFields: [], removedValues: [], renamedValues: [], renamedFields: [], changedExamples: [], addedFields: [], modes: [], moved: false, requiredEmpty: [] }
   let list = [...entries]
   const count = (test: (entry: E) => boolean) => list.filter(test).length
   for (const before of current.fields) {
@@ -259,13 +315,18 @@ export function applySetup<E extends Entry>(entries: readonly E[], current: Fiel
     if (!after) { report.removedFields.push({ key: before.key, label: before.label, count: count((entry) => filled(entryValue(entry, before.key))) }); continue }
     if (after.label !== before.label) report.renamedFields.push({ from: before.label, to: after.label })
     if (after.mode !== before.mode) report.modes.push({ field: after.label, mode: after.mode })
+    for (const value of after.values ?? []) {
+      const was = before.values?.find((entry) => entry.key === value.key)
+      if (was && (was.examples ?? '') !== (value.examples ?? '')) report.changedExamples.push({ field: after.label, value: value.label })
+    }
     if (before.type === 'fixed') {
       for (const value of before.values ?? []) {
         if (after.values?.some((entry) => entry.key === value.key)) continue
         report.removedValues.push({ field: after.label, value: value.label, count: count((entry) => entryValue(entry, before.key) === value.key), ...(before.key === 'status' ? { to: valueLabel(after, startStatus(kind, next)) } : {}) })
       }
     }
-    if (before.type === 'adaptive') {
+    // RCF-16: the title's values are only offered — renaming or removing one never changes an entry's title.
+    if (before.type === 'adaptive' && !typeChangeable(before.key)) {
       // Adaptive values: the text is the value — a renamed value is renamed in the entries, a removed one emptied.
       const textOf = (entry: E) => foldKey(String(entryValue(entry, before.key) ?? ''))
       const put = (entry: E, value: string): E => before.key === 'tool' ? { ...entry, tool: value } : (() => {
@@ -300,6 +361,7 @@ export function reportLines(report: SetupReport, many: string): string[] {
     ...report.removedValues.map((value) => `Value “${value.value}” of “${value.field}” removed${value.count ? ` — ${value.to ? `${entries(value.count)} move to “${value.to}”` : `it is deleted from ${entries(value.count)}`}` : ' (no entry uses it)'}`),
     ...report.renamedFields.map((field) => `Field “${field.from}” renamed “${field.to}”`),
     ...report.renamedValues.map((value) => `Value “${value.from}” of “${value.field}” renamed “${value.to}”${value.count ? ` in ${entries(value.count)}` : ''}`),
+    ...report.changedExamples.map((value) => `Examples of “${value.value}” of “${value.field}” changed`),
     ...report.addedFields.map((label) => `Field “${label}” added`),
     ...report.modes.map((entry) => `“${entry.field}” ${fieldModeLabel[entry.mode].toLowerCase()}`),
     ...(report.moved ? ['Order of the fields changed'] : []),

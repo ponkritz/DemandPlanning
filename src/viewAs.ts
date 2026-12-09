@@ -1,4 +1,4 @@
-import { normalEmail, rightsFor, type AccessPolicy, type Rights, type Role } from './access.ts'
+import { normalEmail, rightsFor, roleAllows, type AccessPolicy, type Rights, type Role } from './access.ts'
 import type { AzureWorkItem } from './domain'
 
 // View as (CON-89…CON-92): an Admin sees the app as a person — their roles' menu and pages, their My dashboard,
@@ -12,8 +12,8 @@ export const canViewAs = (rights: Rights) => rights.restricted && rights.actions
 export function viewAsRights(policy: AccessPolicy | null, viewAs: ViewAs): Rights {
   if (viewAs.kind === 'person') return rightsFor(policy, viewAs.email ?? '')
   if (!policy) return rightsFor(null, '')
-  const rights = policy.roles[viewAs.role], denied = new Set(rights.deny ?? [])
-  return { areas: new Set(rights.areas.filter((area) => !denied.has(area))), actions: new Set(rights.actions.filter((action) => !denied.has(action))), roles: [viewAs.role], restricted: true }
+  const allowed = roleAllows(policy.roles[viewAs.role])
+  return { areas: new Set(allowed.areas), actions: new Set(allowed.actions), roles: [viewAs.role], restricted: true }
 }
 
 export const viewAsLabel = (viewAs: ViewAs) => viewAs.kind === 'role' ? `the role ${viewAs.role}` : viewAs.name || viewAs.email || 'a person'

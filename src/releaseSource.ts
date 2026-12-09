@@ -81,10 +81,18 @@ export function normalizeToolValidationsSettings(value: unknown): ToolValidation
 // (the setting comes from Git, SM-530): a level outside 1–6 or not a whole number, a name that is not text, empty
 // (after removing the outer spaces) or over 200 characters, and unknown keys are dropped; a name repeated (ignoring
 // case) is kept once; at most 20 names. Nothing valid → undefined (the stream reads Azure DevOps only).
-export interface ModelReleaseSettings { level?: number; folders?: string[] }
-export interface ModelFolderFilter { level: number; folders: string[] }
+// CMR-19: depth — the release folder is this many folders below the group folder (1 = directly below it, the default and
+// the behaviour before; 2 = a grouping folder such as a product line or year between them). Read as strictly: a whole
+// number 1–6, else dropped (1); 1 is not stored, so that setups saved before stay the same.
+export interface ModelReleaseSettings { level?: number; folders?: string[]; depth?: number }
+export interface ModelFolderFilter { level: number; folders: string[]; depth?: number }
 export const modelFolderLevels = [1, 2, 3, 4, 5, 6] as const
 export const defaultModelFolderLevel = 2
+export const modelReleaseDepths = [1, 2, 3, 4, 5, 6] as const
+export const defaultModelReleaseDepth = 1
+export const modelReleaseDepth = (value: unknown) => typeof value === 'number' && (modelReleaseDepths as readonly number[]).includes(value) ? value : defaultModelReleaseDepth
+// CMR-19: the folder of the Location the releases are read from (the group folder's level plus the depth).
+export const releaseFolderPosition = (level: number, depth: number | undefined) => level + modelReleaseDepth(depth)
 export const modelFolderLimits = { names: 20, length: 200 } as const
 export function normalizeModelReleaseSettings(value: unknown): ModelReleaseSettings | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
@@ -99,21 +107,26 @@ export function normalizeModelReleaseSettings(value: unknown): ModelReleaseSetti
     folders.push(name)
     if (folders.length === modelFolderLimits.names) break
   }
-  const result: ModelReleaseSettings = { ...(level !== undefined ? { level } : {}), ...(folders.length ? { folders } : {}) }
+  const depth = modelReleaseDepth(raw.depth)
+  const result: ModelReleaseSettings = { ...(level !== undefined ? { level } : {}), ...(folders.length ? { folders } : {}), ...(depth !== defaultModelReleaseDepth ? { depth } : {}) }
   return Object.keys(result).length ? result : undefined
 }
-// The filter in force: the names with the level (2nd without one); undefined without a name.
+// The filter in force: the names with the level (2nd without one) and the release folder's depth (only when not 1);
+// undefined without a name.
 export function modelFolderFilter(settings: unknown): ModelFolderFilter | undefined {
   const found = normalizeReleaseSourceSettings(settings).modelReleases
-  return found?.folders?.length ? { level: found.level ?? defaultModelFolderLevel, folders: found.folders } : undefined
+  return found?.folders?.length ? { level: found.level ?? defaultModelFolderLevel, folders: found.folders, ...(found.depth ? { depth: found.depth } : {}) } : undefined
 }
+// CMR-19: how the release folder is named in the summary and the dialog.
+export const depthLabel = (depth: number) => `${depth} folder${depth === 1 ? '' : 's'} below the group folder`
 const ordinal = (level: number) => `${level}${level === 1 ? 'st' : level === 2 ? 'nd' : level === 3 ? 'rd' : 'th'}`
 export const levelLabel = (level: number) => `${ordinal(level)} folder`
 // CMR-03: the summary of the setting, as the Stream mapping row shows it.
 export function modelFilterSummary(settings: unknown) {
   const found = normalizeReleaseSourceSettings(settings).modelReleases
   const level = found?.level ?? defaultModelFolderLevel
-  return found?.folders?.length ? `S&S IT export · ${levelLabel(level)} of the Location: ${found.folders.join(', ')}` : `Not set: ${labelOf(modelStream())} reads Azure DevOps only (folder level ${levelLabel(level)})`
+  const depth = modelReleaseDepth(found?.depth)
+  return found?.folders?.length ? `S&S IT export · ${levelLabel(level)} of the Location: ${found.folders.join(', ')} · release folder: ${depthLabel(depth)} (folder ${level + depth} of the Location)` : `Not set: ${labelOf(modelStream())} reads Azure DevOps only (folder level ${levelLabel(level)})`
 }
 
 // CMR-03: a change by the Tool Owner, audited like the other release source settings (and saved to Git with them).

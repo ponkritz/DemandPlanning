@@ -182,11 +182,14 @@ test('CON-107: “Build On-Demand Dashboards” — Tool Owner only in the start
   const read = parseAccess(JSON.stringify(v5))
   assert.ok(read.roles['Tool Owner'].actions.includes('dashboards.build'))
   assert.ok(read.roles.Admin.actions.includes('ondemand.setup') && !read.roles.Admin.actions.includes('dashboards.build'))
-  // Saved again (permissions 6), Not set stays Not set; a Deny wins over another role's Allow.
+  // Saved again (permissions 6), Not set stays Not set; the highest access applies (CON-94, changed 9 Dec 2026): a Deny
+  // does not take away another role's Allow, and removes the right when no role of the person allows it.
   read.roles['Tool Owner'].actions = read.roles['Tool Owner'].actions.filter((key) => key !== 'dashboards.build')
   assert.ok(!parseAccess(serializeAccess(read)).roles['Tool Owner'].actions.includes('dashboards.build'))
   const both = defaultPolicy(); both.members['two@example.com'] = ['Tool Owner', 'Team Member']; both.roles['Team Member'].deny = ['dashboards.build']
-  assert.equal(rightsFor(both, 'two@example.com').actions.has('dashboards.build'), false)
+  assert.equal(rightsFor(both, 'two@example.com').actions.has('dashboards.build'), true, 'the Tool Owner allows it')
+  both.members['tm@example.com'] = ['Team Member']; both.roles['Team Member'].actions.push('dashboards.build')
+  assert.equal(rightsFor(both, 'tm@example.com').actions.has('dashboards.build'), false, 'one role: its Deny wins')
   // An older file without the Tool Owner role: that role gets every right (CON-93); no other role gets it.
   const old = parseAccess(JSON.stringify({ schema: 1, defaultRole: null, roles: { Admin: { areas: [], actions: ['settings.manage', 'access.manage'] } }, members: {} }))
   assert.ok(old.roles['Tool Owner'].actions.includes('dashboards.build') && !old.roles.Admin.actions.includes('dashboards.build'))

@@ -26,7 +26,7 @@ export type RemovedRisk = RemovedRecord
 export type RiskEntry = Risk | RemovedRisk
 export interface RisksFile { schema: 1; kind: typeof risksKind; risks: RiskEntry[] }
 // RSK-05: the risks as a kind of shared record. The path, the kind and the format are released: they never change.
-export const riskSpec: RecordSpec = { key: 'risks', file: risksFile, kind: risksKind, list: 'risks', prefix: 'r', one: 'risk', many: 'risks', a: 'a risk', One: 'Risk', Many: 'Risks', short: ['risk', 'risks'], field: 'Risk', record: 'Record risk', button: 'Record Risk', meeting: true }
+export const riskSpec: RecordSpec = { key: 'risks', file: risksFile, kind: risksKind, list: 'risks', prefix: 'r', one: 'risk', many: 'risks', a: 'a risk', One: 'Risk', Many: 'Risks', short: ['risk', 'risks'], field: 'Risk category', record: 'Record risk', button: 'Record Risk', meeting: true }
 export const riskRecords = defineRecords<Risk, RisksFile>(riskSpec)
 export const emptyRisks = riskRecords.empty
 export const isRemoved = (entry: RiskEntry): entry is RemovedRisk => isRemovedRecord(entry)

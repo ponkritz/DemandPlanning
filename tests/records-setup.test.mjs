@@ -64,12 +64,15 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   // A role the file does not list has no rights.
   const without = olderFile(policy); delete without.roles['People Manager']
   assert.deepEqual(parseAccess(JSON.stringify(without)).roles['People Manager'], { areas: [], actions: [] })
-  // A Deny wins over the migration and over another role's allow.
+  // A Deny wins over the migration of its own role; another role's allow wins over it (CON-94, changed 9 Dec 2026:
+  // the highest access applies).
   const denied = olderFile(policy)
   denied.roles['Team Member'].deny = ['risks']
-  denied.members = { 'pm@example.com': ['People Manager', 'Team Member'] }
-  const rights = rightsFor(parseAccess(JSON.stringify(denied)), 'pm@example.com')
-  assert.ok(!rights.areas.has('risks') && rights.areas.has('improvements'))
+  denied.members = { 'pm@example.com': ['People Manager', 'Team Member'], 'tm@example.com': ['Team Member'] }
+  const readDenied = parseAccess(JSON.stringify(denied))
+  const alone = rightsFor(readDenied, 'tm@example.com')
+  assert.ok(!alone.areas.has('risks') && alone.areas.has('improvements'), 'the Team Member alone: denied')
+  assert.ok(rightsFor(readDenied, 'pm@example.com').areas.has('risks'), 'the People Manager allows it')
   // Saved again: permissions 14, taken as written — Manage removed from the Product Owner stays removed.
   const again = parseAccess(JSON.stringify(olderFile(policy)))
   assert.match(serializeAccess(again), /"permissions": 14/)

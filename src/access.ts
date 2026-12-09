@@ -123,7 +123,8 @@ export const actions = [
 ] as const
 export type Action = typeof actions[number]['key']
 
-// deny (CON-94): the areas and actions a role denies; a denial wins over any other role's allow.
+// deny (CON-94): the areas and actions a role denies; since 9 Dec 2026 a denial removes a right only when none of the
+// person's other roles allows it (the highest access applies).
 export type Permission = Area | Action
 export interface RoleRights { areas: Area[]; actions: Action[]; deny?: Permission[] }
 export interface AccessPolicy { schema: 1; defaultRole: Role | null; roles: Record<Role, RoleRights>; members: Record<string, Role[]> }
@@ -233,6 +234,12 @@ export function serializeAccess(policy: AccessPolicy) {
   return `${JSON.stringify({ schema: 1, permissions: 14, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
 }
 
+// CON-94: what one role allows — its allows less its own denials.
+export function roleAllows(rights: RoleRights): { areas: Area[]; actions: Action[] } {
+  const denied = new Set(rights.deny ?? [])
+  return { areas: rights.areas.filter((area) => !denied.has(area)), actions: rights.actions.filter((action) => !denied.has(action)) }
+}
+
 // A person's rights: the union of their roles, or the default role when their email is not listed (or not known yet).
 // CON-101: no policy = read-only (every menu area, no action); bootstrap (Git storage confirmed that there is no
 // access.json yet) adds access.manage alone, so the first roles file can be set up.
@@ -240,11 +247,13 @@ export function rightsFor(policy: AccessPolicy | null, email: string, bootstrap 
   if (!policy) return { areas: new Set(allAreas), actions: new Set<Action>(bootstrap ? ['access.manage'] : []), roles: [], restricted: false }
   const listed = email ? policy.members[normalEmail(email)] ?? [] : []
   const assigned = listed.length ? listed : policy.defaultRole ? [policy.defaultRole] : []
-  // CON-94: the union of the roles' allows, less anything any of them denies (a denial wins).
-  const denied = new Set(assigned.flatMap((role) => policy.roles[role].deny ?? []))
+  // CON-94 (changed 9 Dec 2026, product owner: "Highest role / Access should be applied"): the highest access applies —
+  // a person gets every area and action that any of their roles allows. A role's Deny removes a right only when none
+  // of the person's roles allows it; within one role its Deny still wins over its own allow (an older file's
+  // migration can add both), so a person with one role, and the default role, keep exactly what they had.
   return {
-    areas: new Set(assigned.flatMap((role) => policy.roles[role].areas).filter((area) => !denied.has(area))),
-    actions: new Set(assigned.flatMap((role) => policy.roles[role].actions).filter((action) => !denied.has(action))),
+    areas: new Set(assigned.flatMap((role) => roleAllows(policy.roles[role]).areas)),
+    actions: new Set(assigned.flatMap((role) => roleAllows(policy.roles[role]).actions)),
     roles: assigned,
     restricted: true,
   }
@@ -302,7 +311,8 @@ export function explainAccess(policy: AccessPolicy | null, email: string, key: P
   const { roles: assigned } = rightsFor(policy, email)
   const allowedBy = assigned.filter((role) => cellOf(policy.roles[role], key) === 'allow')
   const deniedBy = assigned.filter((role) => cellOf(policy.roles[role], key) === 'deny')
-  return { allowed: allowedBy.length > 0 && deniedBy.length === 0, roles: assigned, allowedBy, deniedBy, noPolicy: false }
+  // The highest access applies: allowed when any of their roles allows it, whatever another role denies.
+  return { allowed: allowedBy.length > 0, roles: assigned, allowedBy, deniedBy, noPolicy: false }
 }
 
 // CON-104: a person's roles set as a whole — any number of them, kept in the matrix's order; none removes the person
@@ -321,8 +331,8 @@ export function keepsManager(policy: AccessPolicy, email: string) {
 
 // CON-93: whether anyone holds the stream mapping (a listed member, or everyone through the default role, with
 // streams.manage). Until someone does, the people who manage access may change it, so nobody is locked out.
-// CON-130 (AR-004): a holder is worked out from each person's effective rights (rightsFor: a Deny wins), never from a
-// role's allows alone.
+// CON-130 (AR-004): a holder is worked out from each person's effective rights (rightsFor: the highest access of their
+// roles, CON-94), never from a role's allows alone.
 const holdsStreams = (policy: AccessPolicy, email: string) => rightsFor(policy, email).actions.has('streams.manage')
 const defaultHoldsStreams = (policy: AccessPolicy) => Boolean(policy.defaultRole) && rightsFor({ ...policy, members: {} }, '').actions.has('streams.manage')
 export function toolOwnerExists(policy: AccessPolicy | null) {
