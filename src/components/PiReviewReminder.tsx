@@ -10,7 +10,7 @@ import { reminderDaysOf } from '../piReviewSetup'
 import { formSetupOf, useDiscussionsReadState } from '../piReviewWriter'
 import { usePiReviewStore } from '../piReviewStore'
 import { closingPisOf, localDay, myReviewFeatures, pendingReviewsOf, rememberReminderPi, reminderTitle, reminderWhen, reviewStatusOf } from '../piReviewReminder'
-import { piName, type Me } from '../myWork'
+import type { Me } from '../myWork'
 
 // PIR-214…PIR-217: the PI review reminder — loaded on demand by the app (NFR-08) for a person with the Time Writing
 // connection and its PAT, who they are known, not with the sample nor in View as. When today is within the reminder days
@@ -68,7 +68,6 @@ export function PiReviewReminder({ email, name: myName, waiting, onOpen, onShown
     <Notice tone="warning" className="pir-reminder"><strong>{title}.</strong> {when}{' '}<button type="button" className="text-button" onClick={go}>Open My PI Review →</button></Notice>
     {open && <Modal eyebrow="PI REVIEW" title={title} form={false} onClose={close}>
       <p>{when}</p>
-      <p>Write the PI review of each of your Features on My PI Review before the PI closes. This reminder comes back each time you open the tool until your reviews for {piName(due.pi)} are written.</p>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>Later</button>
         <button type="button" className="primary" autoFocus onClick={go}>Open My PI Review</button>
