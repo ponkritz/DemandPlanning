@@ -2,6 +2,21 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v12.0.0 — 2026-12-09
+
+**Added**
+- **Risks, Improvements and AI Initiatives** — records support shared Insights, table layouts and row ordering, adaptive titles, and dropdown examples entered directly or pasted. Managers can create an Azure DevOps Feature with optional action items from an improvement or AI initiative (REC-10–REC-17, RCF-15–RCF-22, RFE-01–RFE-08, UI-40).
+- **PI Review reminders and filtering** — people with assigned Features still awaiting review see a reminder when their PI is nearing closure. My PI Review adds a review status filter (PIR-212–PIR-217).
+- **DP milestone Sprints** — the Admin panel shows when the job last ran and when it can run again on the current device (DMS-22, DMS-23).
+
+**Changed**
+- **Breaking record file changes** — some new record settings and values use file formats that older clients cannot open. Update web and desktop clients before saving adaptive titles, dropdown examples, shared order or charts, or linked Feature settings (REC-17, RCF-09, RCF-20, RFE-08).
+- **Access for people with several roles** — a permission allowed by any of their roles takes effect. To withhold a permission, remove or deny it across all roles the person holds (CON-94, CON-104, CON-130, LIM-510).
+- **Windchill model releases** — use the same date and source rules as S&S IT, with configurable release-folder depth and diagnostics when no model releases are counted (CMR-13–CMR-21).
+
+**Fixed**
+- **Build and test dependencies** — updated compatible dependencies and made the GitHub mock and fetch timestamp checks deterministic (TC-GIT-28, TC-SPD-16).
+
 ## v11.0.0 — 2026-12-08
 
 **Added**
