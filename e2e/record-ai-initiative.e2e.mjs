@@ -133,7 +133,7 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   const theirs = await openRecordsPage(second.page, 'AI Initiatives')
   const other = theirs.locator('tbody tr', { hasText: 'Draft test cases from requirements' })
   assert.match(await text(other), /Tia Member/)
-  assert.deepEqual(await other.getByRole('button').allInnerTexts(), ['Change…', 'Remove…'])
+  assert.deepEqual(await other.getByRole('button').allInnerTexts(), ['↑', '↓', 'Change…', 'Create Feature…', 'Remove…'], 'a manager also has ↑ ↓ (REC-11) and Create Feature… (RFE-01)')
   await other.getByRole('button', { name: 'Remove Draft test cases from requirements…' }).click()
   const asking = second.page.getByRole('dialog', { name: 'Remove “Draft test cases from requirements”?' })
   assert.match(await text(asking), /removes the AI initiative “Draft test cases from requirements”, recorded by Tia Member/)

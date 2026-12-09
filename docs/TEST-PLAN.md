@@ -972,7 +972,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-57 Stream mapping locked to the Tool Owner** — Req CON-93, CON-42 — L1 `access.test.mjs` ("CON-93: the Tool Owner role alone changes the stream mapping; while none exists, those who manage access may; only a Tool Owner changes who holds it (TC-CON-57)"); browser check with access.json in Git: as an Admin without the Tool Owner role, Settings → Azure DevOps → Stream mapping shows the mapping read-only (no Edit, no Save stream mapping to Git, naming patterns read-only); give yourself Tool Owner in Role rights while no Tool Owner exists — saved; as that Tool Owner the mapping is editable; as an Admin, adding another Tool Owner is refused; removing the last Tool Owner is refused. Changed by CMR-03 (CON-93): the Windchill folder filter of Content / Model Releases is part of the stream mapping, changed only with streams.manage (TC-CMR-03).
 
-**TC-CON-58 Role rights as a permission matrix** — Req CON-94, CON-42, CON-89 — L1 `access.test.mjs` ("CON-94: every permission is Allow, Deny or Not set per role; a denial wins; older files keep what they allowed; Check access explains (TC-CON-58)"); E2E `shell.e2e.mjs` ("TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permission, grouped and searchable; a denial hides what it denies and Check access explains why"); browser check with access.json in Git: Settings → People & access → Role rights shows each permission with Allow / Deny / Not set per role in groups; set Deny on *Export tables* for one of your roles while another allows it — after Save to Git the Export buttons are gone; Check access names the denying role; an access.json saved before v7.27.0 keeps every person's rights.
+**TC-CON-58 Role rights as a permission matrix; the highest access applies** — Req CON-94, CON-42, CON-89 — L1 `access.test.mjs` ("CON-94: every permission is Allow, Deny or Not set per role; the highest access applies; older files keep what they allowed; Check access explains (TC-CON-58)", "CON-94 (changed 9 Dec 2026): the highest access applies — Tool Owner + Team Member keeps risks.manage that Team Member denies; a Deny with no role allowing it still removes; one role and the default role unchanged; areas alike (TC-CON-58)"); E2E `shell.e2e.mjs` ("TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permission, grouped and searchable; a denial hides what no other role of the person allows and Check access explains why"), `records-on-demand.e2e.mjs` ("TC-CON-58: a person with Tool Owner and Team Member, the Team Member denying risks.manage, sees Fields of risks in the Risks page ⚙; the Team Member alone does not"); browser check with access.json in Git: Settings → People & access → Role rights shows each permission with Allow / Deny / Not set per role in groups, and the text above the matrix says that a person with several roles gets the most any of them allows and that a Deny applies only when no other role of the person allows the right; give a person Tool Owner and Team Member and set Team Member: *Risks: change, close, reopen and remove anyone’s risk* to Deny — after Save to Git that person still sees **Fields of risks** in the Risks page ⚙, and Check access says "Allowed by Tool Owner. The Deny of Team Member does not apply …"; a person with Team Member alone (or the default role Team Member) has no Fields of risks and Check access says "Denied by Team Member; none of their roles allows it"; an access.json saved before v7.27.0 keeps every person's rights.
 
 **TC-CON-59 Feature setup layers** — Req CON-95 — L1 `feature-setup-inheritance.test.mjs` ("Feature setup layers: Mine → Epic (shared) → All Epics → Built in, per field (CON-95, TC-CON-59)"; "Feature setup layers: round trip, DoD rules and Enable for everyone keep the defaults (CON-95, TC-CON-59)").
 
@@ -1172,7 +1172,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-80 Remove one of my Other views** — Req CON-124, CON-112 — E2E `own-other-views.e2e.mjs` ("TC-CON-79: …": Ana removes Ana Local — the pop-up, her file without it, the removal marker) ; E2E `remove-views-for-everyone.e2e.mjs` ("TC-CON-68: …": the Tool Owner's Remove for everyone takes the view out of his file; Restore brings it back into his file) ; browser check: Remove on a row of Other views opens the pop-up `OTHER VIEWS · YOURS IN GIT`; after Remove the view is gone here and from the file, and a second computer with the same work email drops it at its next start.
 
-**TC-CON-90 A Deny counts for the Tool Owner** — Req CON-130, CON-93, CON-106 — L1 `admin-access-fixes.test.mjs` ("CON-130: a Deny of “Change the stream mapping” counts — holders come from effective rights (AR-004, TC-CON-90)") ; browser check with access.json in Git: as an Admin, Role rights → set Team Member: Change the stream mapping to Deny while the Tool Owner also has Team Member → Save is refused with "Only a Tool Owner …"; as the Tool Owner the same is refused with "Keep at least one Tool Owner".
+**TC-CON-90 A Deny counts for the Tool Owner** — Req CON-130, CON-93, CON-106, CON-94 — L1 `admin-access-fixes.test.mjs` ("CON-130: a Deny of “Change the stream mapping” counts — holders come from effective rights (AR-004, TC-CON-90)") ; browser check with access.json in Git: as an Admin, Role rights → set Team Member: Change the stream mapping to Deny while the Tool Owner also has Team Member → saved, and the Tool Owner still holds the stream mapping (the highest access applies, CON-94 changed 9 Dec 2026); set Tool Owner: Change the stream mapping to Deny → Save is refused with "Only a Tool Owner …"; as the Tool Owner the same is refused with "Keep at least one Tool Owner".
 
 **TC-CON-91 One rule on every save of access.json** — Req CON-131, CON-93 — L1 `admin-access-fixes.test.mjs` ("CON-131: one rule on every save of access.json — the Tool Owner rule and Manage access kept (AR-003, TC-CON-91)") ; E2E `people.e2e.mjs` ("TC-CON-91 / TC-CON-94: an Admin (not the Tool Owner) is refused making themselves Tool Owner in People; a leaver's access is removed under Role rights") ; browser check: as an Admin who is not the Tool Owner, People → own drawer → Edit → tick Tool Owner → Save shows "App access roles not saved: Not saved: Only a Tool Owner …"; the bulk Set access role… with Tool Owner is refused the same way; access.json is unchanged.
 
@@ -2022,6 +2022,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-UI-34 A filter list over a short or empty table is not cut off** — Req UI-38, CAP-84 — E2E `team-capacity.e2e.mjs` ("TC-UI-34: a filter list opened over a short or empty table is shown whole, not cut off by the panel"): on Team Capacity at 1440 px, filtered to no rows (Status: Actual: Overloaded and Plan: Planning not updated, "No people match the selected filters."), the Status list opens past the bottom of the short panel, the panel's overflow is visible while it is open, every option (the last included) is on top at its centre and can be ticked; after Escape the panel scrolls its overflow again (auto); no console error. Without the rule the test fails (the panel's overflow stays auto and the list is cut off).
 
 **TC-UI-35 Assigned to stays in its column on the Edit form** — Req UI-39, BKL-20 — E2E `backlog.e2e.mjs` ("TC-UI-35: the Edit form of a User Story keeps every field in its own column — Assigned to does not run into State": a User Story read from a fake dev.azure.com into the Edit form at 1440 px; no input, drop-down or person picker of the first row of fields ends past its column — before the fix Assigned to ran 63 px into State; KB-249); browser check: open Edit on a User Story — Assigned to, State, Sprint, Story Points and Priority each in their own box.
+
+**TC-UI-36 The controls of a records table on one line** — Req UI-40, REC-10, UI-37 — E2E `records-on-demand.e2e.mjs` ("TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter by column, Group by and Export on one line of one control height at 1440 px, wrapping at 800 px"): with one synthetic risk and a Severity dropdown (two filters, Status and Severity) at 1440 × 900 the buttons Status: All and Severity: All, Search, Reset filters, Filter by column, Group by, Columns, the density pick list and Export stand on one line (the same top within 3 px), in this order, each 36 px tall (`--control-height`); the filter's label is inside its button ("Status: All ▾"); the filters and the grouping are the groups "Risk filters" and "Group and filter the table"; Tab from Status goes Severity, Search, Reset filters, Filter by column, Group by, Columns, Wrap text, density — the visual order; grouped by Severity, Group by stays on the filters' line (then by and Expand all / Collapse all follow, the table's actions wrap to the right of the next line); at 800 px the controls wrap onto further lines, all inside the window, and the page does not scroll sideways (also with `E2E_CPU_SLOWDOWN=4`); the On-Demand tables (`table-group-filter.e2e.mjs`, TC-UI-20) and Team Capacity (`team-capacity.e2e.mjs`, TC-CAP-50, TC-UI-33) keep their layout ; browser check: Improvements and AI Initiatives at 1280, 1440 and 1920 px and on a phone in both themes — one line where it fits, wrapping otherwise, with more dropdown filters set up; a screen reader names "Status: All" and the groups.
 
 **TC-INS-03 Accessibility markup** — Req UI-03, UI-04
 - Inspect the components.
@@ -3196,7 +3198,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PIR-16 The Feature's assignee writes and posts its review** — Req PIR-13, PIR-14, PIR-15, PIR-16, PIR-01, CON-113, IF-02 — **UAT** — E2E `pi-review-form.e2e.mjs` ("TC-PIR-16: the Feature’s assignee writes its review — prefilled, previewed, posted as a new comment, and read back into the table; another Feature is disabled with the reason": a Team Member, assignee of Feature 201, against a fake dev.azure.com that records the comment POST — the Assigned to filter and the search over the columns; Write review… on Ben's Feature 202 disabled with the reason; in the drawer Write review… prefilled from the latest review (Partly → No, said so) — with No, Moves to and the Reason hidden; "ⓘ How to fill in" holds what posting does, "Move to next PI is pre-selected No." and the fields' help, the Preview's ⓘ its explanation, none of them on the form (PIR-32); Yes shows Moves to PI 2026.5 and the reason read from the latest review; the advice required; the Preview shows the bulleted list — "Learnings of PI 2026.4:" with its numbered lines, Struggles, the Move bullet with its reason nested, the advice, Additional Remarks; Post → confirmation → the fake receives exactly the list HTML built, the person's <b> escaped; the Discussion read again shows it in the drawer's Latest comment and the table's Move to Next PI, Review mode, Additional Remarks and Reviewed PI (PI 2026.4); the Review mode filter; "Post review · #201" in Background jobs); UAT (day 4): on the released build the owner of a test Feature writes its review in PI Review, checks the preview, posts it, finds the comment in the Feature's Discussion in Azure DevOps and the new values in the table; a colleague who is not the assignee sees Write review… disabled with the reason; a correction is posted as a new review and wins.
 
-**TC-PIR-17 My PI Review: my Features and my review status** — Req PIR-17, PIR-13, PIR-24, NAV-17 — E2E `pi-review-form.e2e.mjs` ("TC-PIR-17: My PI Review lists my Features of the current PI with my review status, and Write review… posts from there": the current PI chosen; only my Features 201 and 205, Not reviewed; as a Team Member the Person control disabled with the reason line and Reset filters disabled; the review of 205 posted from the row; then Reviewed with its date, Move "No · to PI 2026.5", Offline Review, "1 of 2 reviewed"); L1 `pi-review-form.test.mjs` ("PIR-17: my latest review — the newest comment I wrote headed “Feature Review for PI …” (TC-PIR-17)": a comment of mine without the heading skipped, my review for the chosen PI, none headed for PI 26.5).
+**TC-PIR-17 My PI Review: my Features and my review status** — Req PIR-17, PIR-13, PIR-24, NAV-17 — E2E `pi-review-form.e2e.mjs` ("TC-PIR-17: My PI Review lists my Features of the current PI with my review status, and Write review… posts from there": the current PI chosen; only my Features 201 and 205, Not reviewed; as a Team Member the Person control disabled with the short reason line (PIR-213) and Reset filters disabled; the review of 205 posted from the row; then Reviewed with its date, Move "No · to PI 2026.5", Offline Review, "1 of 2 reviewed"); L1 `pi-review-form.test.mjs` ("PIR-17: my latest review — the newest comment I wrote headed “Feature Review for PI …” (TC-PIR-17)": a comment of mine without the heading skipped, my review for the chosen PI, none headed for PI 26.5).
 
 **TC-PIR-18 Closing a Feature posts its review first** — Req PIR-18, BKL-39, PIR-13, PIR-27 — **UAT** — E2E `pi-review-form.e2e.mjs` ("TC-PIR-18: closing a Feature asks its review — Move pre-selected No, the advice required — posts it first and closes only once it is posted": Close on my Feature 205 in My Tasks [Board] shows the PI review section with No pre-selected — Moves to hidden, the Preview's Move heading naming PI 2026.5 once the iterations are read (today's PI 2026.4, its undated PI 2026.5), "Posted as a new comment …" in its "ⓘ How to fill in" — and "No learnings or struggles" not ticked (PIR-27); without the advice nothing is sent; a failed post (500) closes nothing and offers Close without the review; again: the POST, then the PATCH to Closed, the comment as built, "Post review · #205" in Background jobs); UAT (day 4): a Feature owner closes a test Feature from My Tasks [Board], answers the review and finds the comment in its Discussion before the Feature is Closed.
 
@@ -3648,6 +3650,25 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-PIR-288 Release Classification of a Windchill row** — Req PIR-210, PIR-54 — L1 `pi-meeting-sources.test.mjs` ("PIR-210: a Windchill row’s Release Classification is "—" without a note; the Azure DevOps streams keep theirs (TC-PIR-288)"): S&S IT's figures with no classes, nothing unclassified and no note; a classified Azure DevOps stream and one without a Release Classification list unchanged; the slide's cells "S&S IT | 3 | —" and "Platform | 1 | Release 1" and the note's Windchill rule. The existing TC-PIR-57 (DP, IOCC) passes unchanged.
 
 **TC-PIR-289 My PI Review: the State filter** — Req PIR-211, PIR-24, PIR-36 — L1 `pi-review-form.test.mjs` ("PIR-211: the State filter of My PI Review — the distinct States of the Features listed, sorted; nothing ticked keeps every Feature, else only the ticked States (TC-PIR-289)"): the options sorted and once each, none for no Features; nothing ticked keeps every Feature, one or two States keep those, a State none has keeps nothing; E2E `pi-review-form.e2e.mjs` ("TC-PIR-289: My PI Review filters my Features by State — only the ticked States shown, counted and tickable; Reset filters shows them all again"): Rita's Features 201 (Active) and 205 (New) of PI 2026.4; State shows All and Reset filters is disabled; the list offers Active and New only (not Ben's Feature nor the other PI's); New ticked: only 205, "0 of 2 reviewed · 1 shown", Reset filters enabled; the heading's tick box ticks 1 Feature; another PI with the State still ticked: "No Feature matches the filters." / "Change the filters, or Reset filters."; Reset filters: the current PI, 201 and 205, State All, Reset filters disabled; nothing posted, no page error.
+
+**TC-PIR-290 My PI Review: the review filter** — Req PIR-212, PIR-211, PIR-24, PIR-36 — L1 `pi-review-form.test.mjs` ("PIR-212: the review filter of My PI Review — the review statuses of the Features listed in a fixed order (Reviewed, Not reviewed, for another PI, Not read, Reading…); nothing ticked keeps every Feature, else only the ticked statuses (TC-PIR-290)"): the options in the fixed order, each once, only those present, none for no Features; an error and a Discussion not read yet both "Not read"; nothing ticked keeps every Feature; "Not reviewed" keeps the Features without a review, not the one reviewed for another PI; two statuses keep both; a status none has keeps nothing; E2E `pi-review-form.e2e.mjs` ("TC-PIR-290: My PI Review filters my Features by the review column — Not reviewed shows only those, counted and tickable; Reset filters shows them all again"): Rita's 301 (Reviewed), 302 (reviewed for PI 2026.3) and 304 (no review) of PI 2026.4; "My review" right after State, All, Reset filters disabled; the list offers Reviewed, Not reviewed, Not reviewed — review for another PI in that order; Not reviewed ticked: only 304, "1 of 3 reviewed · 1 shown", Reset filters enabled; Select every row shown ticks 1 Feature; PI 2026.5 with the status still ticked: only its Not reviewed 305; Reset filters: the current PI, 301, 302 and 304, All, Reset filters disabled; nothing posted, no page error.
+
+**TC-PIR-291 My PI Review: a short intro, the switch at the top, the help in ⓘ Info** — Req PIR-213, PIR-71, PIR-24 — L1 `pi-review-form.test.mjs` ("PIR-213: the visible reason beside the disabled Person is the short one; where to change it is in the ⓘ Info (TC-PIR-291)"): the short reason, the whole reason (with "An Admin can change this …") for the tooltip, none for a lead; E2E `pi-review-form.e2e.mjs` ("TC-PIR-291: My PI Review’s top — a short intro, the My Epics switch at the top of the page, the help in ⓘ Info"): Rita is the Product Owner of Epic 100 (epic-setup.json in a fake GitHub); the intro is exactly "Your Features of a PI and whether their PI review is written."; the radiogroup Show is in the page's own row above the table panel and not in the table's filters, Features assigned to me checked; beside Person only the short reason; the table's ⓘ Info holds, once each, My Epics (as Product Owner) at the top, where an Admin grants it, Review… / Edit review…, ticking two or more and Update review for …, and the heading rule; My Epics (as Product Owner) clicked: Ben's 202 of her Epic listed, the title "Features of my Epics (as Product Owner)"; Reset filters goes back to Features assigned to me; nothing posted, no page error ; browser check: at 1440 px the intro, the switch and the page actions fit without the switch's labels wrapping.
+
+**TC-PIR-292 The reminder window and the closing PI** — Req PIR-216 — L1 `pi-review-reminder.test.mjs` ("PIR-216: the window — N+1 days before the end date no, N days before yes, the end date yes, after the end no; the local day (TC-PIR-292)"; "PIR-216: the closing PI — by the PI end date of the iteration tree, only dated PIs, not before "PI Review starts from", soonest end first (TC-PIR-292)"): with the end date 20 Dec 2026 and N 10: 9 Dec no, 10 Dec yes (10 days left), 20 Dec yes (0), 21 Dec no; N 1; across a year; the local calendar day; PI 26.4 ends with its last Sprint; an undated tree and no iterations give no closing PI; a PI before the start date none; two overlapping PIs soonest end first.
+
+**TC-PIR-293 The reminder counts what My PI Review shows** — Req PIR-216, PIR-17, PIR-49 — L1 `pi-review-reminder.test.mjs` ("PIR-216: the count is My PI Review’s — the Features assigned to me in the PI, each with the status the page shows; unknown while read, none after a failed read (TC-PIR-293)"): the Features are My PI Review's "Features assigned to me" (not Removed, not another person's, not another PI's; by name without an email); reviewed for the PI, none, a review by someone else and a review for another PI counted as on the page; a stored review fills the status (DSC-08); not read or being read: unknown; a failed read or one that did not answer: no count.
+
+**TC-PIR-294 The reminder's words** — Req PIR-214, PIR-215 — L1 `pi-review-reminder.test.mjs` ("PIR-214, PIR-215: the reminder’s words (TC-PIR-294)"): "3 Features to review for PI 26.4", "1 Feature …", "PI 26.4 closes on {date} — in 5 days.", "in 1 day", "today".
+
+**TC-PIR-295 The reminder days in the PI Review form setup** — Req PIR-217 — L1 `pi-review-reminder.test.mjs` ("PIR-217: the reminder days — 10 by default, a whole number 1–60 read strictly, an older file unchanged, a bad value never refuses the file, saved and merged (TC-PIR-295)"): 10 without the key; 1, 10, 14, 60 accepted, 0, 61, -3, 10.5, "14", null refused; an older file stays without the key; a bad value is left out and the form still loads; the editor's check names the range; two saves merge (each side's change kept; the later save wins when both changed it).
+
+**TC-PIR-296 The reminder on opening the tool and on every page** — Req PIR-214, PIR-215, PIR-216 — **UAT** — E2E `pi-review-reminder.e2e.mjs` ("TC-PIR-296: a person with Features to review, 5 days before the PI ends, gets the pop-up on opening the tool and the notice on every page; Later closes it, a page change does not bring it back, a reload does; Open My PI Review opens the closing PI; once reviewed, nothing"): the browser's clock fixed at 15 Dec 2026, PI 2026.4 ending 20 Dec; Rita's three Discussions read, the pop-up "3 Features to review for PI 2026.4" (Ben's Feature not counted) with "PI 2026.4 closes on December 20, 2026 — in 5 days.", Later then Open My PI Review (primary); the notice with the same count; Later closes it, PI Review still shows the notice and no pop-up; a reload asks again; Open My PI Review opens My PI Review on PI 2026.4 (not the PI 2027.1 remembered) with "0 of 3 reviewed"; once the three reviews are in Azure DevOps a reload shows "3 of 3 reviewed", no pop-up and no notice; no page error ; browser check: the notice and the pop-up in the light and dark theme at 1440 px and on a phone.
+
+**TC-PIR-297 Nobody else is reminded** — Req PIR-216 — E2E `pi-review-reminder.e2e.mjs` ("TC-PIR-297: nobody else is reminded — a person with no Feature to review, before the window and after the PI end date: no pop-up, no notice"): Ben (his only Feature reviewed) inside the window; Rita 15 days before the end (default 10 days); Rita on 22 Dec, after the end date — each time after the iterations were read and My PI Review shows the statuses: no pop-up, no notice.
+
+**TC-PIR-298 The Scrum Master sets the reminder days** — Req PIR-217, PIR-214 — **UAT** — E2E `pi-review-reminder.e2e.mjs` ("TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review setup → Review start; 15 days before the end Rita is reminded"): the panel Review reminder shows "10 days (the default)"; Edit reminder… holds 10; 61 disables Save to Git with "Enter a whole number of days from 1 to 60."; 20 saved to Git (`reminderDays` 20, the form's fields kept), the summary "20 days"; 15 days before the end the pop-up comes ("— in 15 days."), Later, the notice stays; a reload asks again.
+
 
 **TC-PIR-268 The new placeholders in the one list and the upload warning** — Req PIR-196, PIR-197, PIR-195, PIR-111 — L1 `pi-meeting-feature-texts.test.mjs` ("PIR-196, PIR-197: the placeholders are in the one list (the setup’s table, the upload check); a {Field:Name} the form does not have is named in the upload warning (TC-PIR-268)"): the six entries ({ReviewedOffline} of PIR-195 too) are in the list once; a template using {Field:Nope} is warned "Unknown placeholders, left as written: {Field:Nope}." with the form's fields, the others known.
 
@@ -4262,6 +4283,32 @@ Test data for this section (TD-DMS): a DP release-source connection (its server 
   2. No job DP milestone Sprints is started again today; the column appears without a long freeze (the kept matches are used).
   3. The job runs again (a new day for this computer).
 
+**TC-DMS-16 Last run on this computer: when, who, the totals, and a link to the Background jobs entry; kept in this browser only** — Req DMS-22 — L1 `dp-milestone-last-run.test.mjs` ("DMS-22: the kept last run is read strictly — its shape only; anything else is no record"; "DMS-22: the job keeps its check, its start and its totals — display name only, its Background jobs entry, no e-mail or PAT"); E2E `dp-milestone-sprints.e2e.mjs` ("TC-DMS-01: …", step 4b); browser check with TD-DMS.
+- Pre: TD-DMS; the app opened as a Tool Owner whose work email names a person on the board; DP milestone Sprints Off; DevTools open.
+- Steps:
+  1. Open Admin → Streams → Bulk creation → DP milestone Sprints.
+  2. Switch it On (TC-DMS-01) and wait for the job DP milestone Sprints to end.
+  3. Choose **Show in Background jobs →** in the row Last run on this computer.
+  4. In DevTools → Application → Local Storage, look at `demand-planning-dp-milestone-last-run-v1`; then set it to `{"at":"x"}` and reload; then block site data for the app (or open it in a window without storage) and open the panel.
+- Expected:
+  - Step 1: Last run on this computer "Not recorded on this computer".
+  - Step 2: the row shows the date and time, the display name and "2 moved and closed, 2 IQOQ moved" (the totals of the job's result), with **Show in Background jobs →**.
+  - Step 3: the Background jobs list opens with the entry DP milestone Sprints marked.
+  - Step 4: the record holds `at`, `by` (a display name, no e-mail), `state`, `result` and `job` only — no PAT; nothing of it is in Git or a JSON backup. The malformed record and no storage both give "Not recorded on this computer"; the app works as before.
+
+**TC-DMS-17 Next run on this computer: one sentence from the job's own rules** — Req DMS-23 — L1 `dp-milestone-last-run.test.mjs` ("DMS-23: the next run on this computer — one sentence from the job’s own guard and its once-a-day rule"); E2E `dp-milestone-sprints.e2e.mjs` ("TC-DMS-01: …", steps 2 and 4b); browser check with TD-DMS.
+- Pre: TD-DMS; Admin → Streams → Bulk creation → DP milestone Sprints open.
+- Steps:
+  1. With the switch Off, read Next run on this computer.
+  2. Switch it On; wait for the job; read the row again.
+  3. View as a Team Member; then, as yourself, remove the Time Writing PAT on this computer.
+  4. Set `demand-planning-dp-milestone-job-day-v1` to yesterday and reload, opening the panel before the DP data is loaded.
+- Expected:
+  - Step 1: "Not on this computer: Automatic updates are Off."
+  - Step 2: "Running now — see Background jobs." while it runs, then "Already checked today on this computer — next at the first fetch tomorrow."
+  - Step 3: "Not on this computer: you are viewing the app as someone else."; "Not on this computer: no PAT for the Time Writing connection on this computer."
+  - Step 4: "At the next fetch of the DP and Time Writing data (today not checked yet) — not now: the DP data is not loaded yet." until it is loaded; then the job runs.
+
 ### 6.40 Project risks
 
 Test data for this section (TD-RSK): Git storage connected with a write token and no `risks/risks.json` yet; the Time Writing connection fetched, with Features assigned to the tester and to others; two people on two browsers — a Team Member, and a holder of "Risks: change, close, reopen and remove anyone's risk" (`risks.manage`, REC-05: Tool Owner, Admin or Product Owner). Synthetic names and texts only.
@@ -4311,7 +4358,7 @@ Test data for this section (TD-RSK): Git storage connected with a write token an
 
 Test data for this section (TD-IMP): Git storage connected with a write token and neither `improvements/improvements.json` nor `ai-initiatives/ai-initiatives.json` yet; the Time Writing connection fetched, with Features assigned to the tester and to others; two people on two browsers — a Team Member, and a holder of the kind's manage permission (`improvements.manage`, `initiatives.manage`, REC-05: Tool Owner, Admin or Product Owner). Synthetic names and texts only.
 
-**TC-IMP-01 Record Improvement on Home: a scope for improvement recorded, its title suggested, everyone seeing it, closed and removed by a holder of improvements.manage** — Req IMP-01, IMP-02, IMP-03, IMP-04, IMP-05, IMP-06, RSK-01 — **UAT** — E2E `record-improvement.e2e.mjs` ("TC-IMP-01: Record Improvement on Home — a scope for improvement with a Feature is saved to improvements/improvements.json and never to the risks file, its title is then suggested, the page Improvements shows it with the recorder's name; a holder of improvements.manage closes and removes it; the monthly question stays about risks"): against a mocked GitHub (no improvements file and no risks file yet) and a fake dev.azure.com; UAT with TD-IMP.
+**TC-IMP-01 Record Improvement on Home: a scope for improvement recorded, its title suggested, everyone seeing it, closed and removed by a holder of improvements.manage** — Req IMP-01, IMP-02, IMP-03, IMP-04, IMP-05, IMP-06, RSK-01, RFE-01 — **UAT** — E2E `record-improvement.e2e.mjs` ("TC-IMP-01: Record Improvement on Home — a scope for improvement with a Feature is saved to improvements/improvements.json and never to the risks file, its title is then suggested, the page Improvements shows it with the recorder's name; a holder of improvements.manage closes and removes it; the monthly question stays about risks"): against a mocked GitHub (no improvements file and no risks file yet) and a fake dev.azure.com; the closed improvement has no Create Feature… (Change…, Reopen, Remove…) and gets it back after Reopen (RFE-01); UAT with TD-IMP.
 - Pre: TD-IMP; the Team Member has not been asked the monthly risk question this month in this browser.
 - Steps:
   1. As the Team Member open the app; read the buttons in the head of Home; type a search text that matches no tile; press Not now in the question "Do you see any risks in the projects you work on?".
@@ -4465,6 +4512,42 @@ Test data for this section (TD-REC): TD-RSK and TD-IMP, with a few risks, improv
 
 **TC-REC-09 The pages in the menu, the setup section and the page ⚙, loaded on demand** — Req REC-01, REC-06, REC-08, REC-09, SET-26, SET-27 — L1 `records-setup.test.mjs` ("REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)"), `format.test.mjs` ("page registry has unique ids, known groups and header text for every page"), `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"), `page-settings.test.mjs` ("SET-52: the settings each page lists, in order — individual settings, not Admin sections"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …": the four sections of Pages & reports); browser check: the build's main script stays under 1,000,000 bytes and 300,000 compressed (NFR-08) and the pages' script is fetched only when a page is first opened ("Loading the page…" meanwhile); a bookmark of a page of a kind turned off opens Home; the page ⚙ "Settings for Risks" lists "Risks: on / off and fields" and opens the same editor.
 
+**TC-REC-10 Columns, views, Group by and Filter by column on a records page** — Req REC-10, UI-25, UI-26 — E2E `records-on-demand.e2e.mjs` ("TC-REC-11: a manager moves a risk up — the order is saved for everyone and the Risks slide follows it; grouped by Severity the moves wait for Reset layout"): Group by Severity groups the risks under "Severity: High" and "Severity: Low", Reset layout returns to the order; browser check: Columns hides and moves a column, Filter by column on Severity offers Low and High as a pick list, a Tool Owner saves the view for everyone and a Team Member sees it.
+
+**TC-REC-11 A manager moves a risk; the page and the Risks slide follow for everyone** — Req REC-11, REC-12, REC-16, REC-10 — **UAT** — E2E `records-on-demand.e2e.mjs` ("TC-REC-11: a manager moves a risk up — the order is saved for everyone and the Risks slide follows it; grouped by Severity the moves wait for Reset layout"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-REC.
+- Pre: TD-REC with three open risks of one person recorded on three days, a Fixed dropdown Severity (Low, High) on the risks; a Tool Owner (risks.manage) and a Team Member.
+- Steps:
+  1. As the Tool Owner open Data Insights → Risks; read the order; press ↑ on the oldest risk.
+  2. Choose Group by: Severity; read the arrows and the line above the filters; press Reset layout.
+  3. As the Team Member open Risks.
+  4. As the Tool Owner open PI Review and press Conduct PI Meeting; go to the Risks slide.
+- Expected:
+  1. Newest first before the move; the first row's ↑ and the last row's ↓ are disabled; the risk moves above its neighbour at once and the focus stays on its ↑; `risks/risks.json` becomes schema 3 with `order` (the three ids in the order shown, changedBy the Tool Owner's display name) and the risks unchanged; the commit reads "Risks: order changed by {display name}"; Background jobs says it was saved for everyone and the Risks slide follows.
+  2. The rows are grouped by Severity; every arrow is disabled and the line reads "Shown grouped: Reset layout (or No grouping) shows the order for everyone, where rows are moved."; after Reset layout the order of step 1 is shown and the arrows work.
+  3. The Team Member sees the same order and no arrows.
+  4. The slide lists the open risks in that order (not by recorder and day); no page error.
+
+**TC-REC-12 The order in the file** — Req REC-11, REC-12 — L1 `records-on-demand.test.mjs` ("REC-11, REC-12: the order — set by a manager, schema 3 only while it is set, read back byte for byte; entries recorded later follow, oldest first; a removal leaves it (TC-REC-12)"; "REC-11: an entry moved before or after another (movedIds)"): no order is schema 1 and listed as released; the order written as `{ ids, changedAt, changedBy }` and read back byte for byte; two entries added later follow, oldest first, and are not written into it; a removed entry leaves it; every ordered entry removed drops it (schema 1 again); Close keeps the place; a save of the fields keeps it (schema 3 with the setup).
+
+**TC-REC-13 The Insights tab of a records page; a viewer sees it read only** — Req REC-13, REC-14, REC-17 — **UAT** — L1 `records-on-demand.test.mjs` ("REC-13: the Insights page of a kind — a column per field shown (dropdowns as Dropdown, Features as Multi-select), Recorded by / Recorded / Last changed / Closed, a row per entry in the order (TC-REC-13)"); E2E `records-on-demand.e2e.mjs` ("TC-REC-13: a manager adds a chart on the Insights tab of Risks, saved in risks/risks.json; a viewer without the manage right sees it read only"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-REC.
+- Pre: as TC-REC-11.
+- Steps:
+  1. As the Tool Owner open Risks → Insights (0); press ＋ Add chart / table; title "Risks by severity", Bar / column, Categories by Severity (Dropdown); read the preview; press Add chart.
+  2. As the Team Member open Risks → Insights (1); open the chart's ⓘ; press the High bar.
+  3. As the Team Member open the Data tab.
+- Expected:
+  1. The pop-up's eyebrow is "RISKS · INSIGHTS"; the preview shows High 2, Low 1; after Add chart the tab reads Insights (1) and shows the chart; `risks/risks.json` is schema 3 with `insights.charts` (the chart by the Severity field's key), changedBy the Tool Owner's display name, the three risks kept; a Background job says it was saved for everyone.
+  2. The same chart; ＋ Add chart / table and Filters… are disabled and the reason names the right "Risks: change, close, reopen and remove anyone's risk"; no ⋯ on the chart; the drill-down lists the two High risks.
+  3. No ↑ ↓ on the rows; no page error on either browser.
+
+**TC-REC-14 The order and the charts read strictly; the charts checked at the save** — Req REC-12, REC-14 — L1 `records-on-demand.test.mjs` ("REC-12, REC-14: schema 3 is read strictly — the order and the charts; any other schema refused (TC-REC-14)"; "REC-13, REC-14: the charts — normalised as the On-Demand reader keeps them, refused with an e-mail address, a secret or more than 40; colours and filter row kept; dropped when empty (TC-REC-14)"): schema 3 without an order or charts, schema 4, another member, an unknown or removed id in the order, an id twice, an empty order, another member of the order, an e-mail address as who; a chart of an unknown type or with an unknown member, a repeated chart, an e-mail address or a GitHub token in a chart, 41 charts, colours or a filter row not usable, empty charts, no who and when, another member — each refused with the reason; the improvements read schema 3 the same way; a saved chart is normalised (title trimmed, empty options dropped), its colours and filter row kept and read back byte for byte; an e-mail address, a Bearer token, 41 charts or no known name refused at the save; every chart removed leaves the file schema 1.
+
+**TC-REC-15 Two saves of the order or the charts meanwhile** — Req REC-15 — L1 `records-on-demand.test.mjs` ("REC-15: two saves meanwhile — the order is one entry (the side that changed it, the later save where both did), removals leave it, new entries follow; the charts merge as an On-Demand page (TC-REC-15)"; "REC-15: the On-Demand page merge still merges its insights by id (mergeInsightParts shared)"): an order with an entry added meanwhile (it follows), two orders (the later save's, never mixed, either way round), a removal meanwhile (leaves my order); charts changed on one side with the other side's order kept, different charts on both sides (both kept, the later who and when), the same chart on both (the later save's); the On-Demand page merge unchanged.
+
+**TC-REC-16 The Risks slide in the order set** — Req REC-16 — L1 `records-on-demand.test.mjs` ("REC-16: the Risks slide keeps the order the managers set; without one by the recorder, then the day (TC-REC-16)"); E2E `records-on-demand.e2e.mjs` ("TC-REC-11: …", the slide's rows in the order set).
+
+**TC-REC-17 The Insights tab loaded on demand** — Req REC-17 — L1 `records-on-demand.test.mjs` ("REC-17: the Insights tab is loaded on demand — the page imports it only with import(), and the main script does not import the records page or its Insights (TC-REC-17)"); E2E `main-script-size.e2e.mjs` (the main script within NFR-08); browser check: `pnpm build:web` lists `RecordsInsights-*.js` as its own chunk; KNOWN-ISSUES LIM-493 (an older version and schema 3).
+
 ### 6.44 Content / Model Releases
 
 Test data for this section (TD-CMR): the synthetic sample with a Content connection, and an S&S IT Windchill export (CSV) whose Location column holds group folders at the 2nd folder — e.g. `/Models/GRP-A/Model X/1.0`, `/Models/GRP-A/Model X/v1.0`, `/Models/grp-b/Model Y`, `/Models/GRP-A` (a document directly in a group folder), `/Models/GRP-A 2/Model Q/1.0` (a similar name that must not match) and rows outside the group folders (fixture `e2e/fixtures/windchill-model-releases.csv`). Placeholder folder and model names only.
@@ -4506,6 +4589,44 @@ Test data for this section (TD-CMR): the synthetic sample with a Content connect
 
 **TC-CMR-12 Exports and snapshots** — Req CMR-12 — L1 `content-model-releases.test.mjs` ("CMR-12: the Monthly pack’s default line is labelled “Content / Model Releases” and fed by the key “Content” (TC-CMR-12)"; "CMR-03: a change of the folder filter is saved with the release-source settings and audited (TC-CMR-03)": part of the release-source settings); browser check: Export of the Releases table holds the Source and Group columns; the Monthly pack .pptx shows the line "Content / Model Releases" (a saved label is kept); a planning-data snapshot holds `modelReleases` and no PAT or document content.
 
+**TC-CMR-13 Model releases in the month of their documents’ date, as S&S IT; the date column shown** — Req CMR-13, CON-71 — L1 `content-model-releases.test.mjs` ("CMR-13: a model release is in every month one of its documents’ date is in — the same column and months as S&S IT; documents without a readable date counted and shown (TC-CMR-13)": Last Modified written with CEST, Z, UTC, a two-digit year and Java's date text gives Model X 1.0 October and November, Model Y October (23:30 UTC not shifted), Model W none; the same column and months as S&S IT's release of the same documents; two documents undated, the example "last week"; the October and November counts), `windchill-releases.test.mjs` ("export dates are read in the formats Windchill writes, and the list is newest first with unreadable dates last": every added format, the time-zone marker never shifting the day, and non-dates such as "1.6.10", "Release 3.1", "2026-13-01 UTC" and "20261001" not read); E2E `content-model-releases.e2e.mjs` ("TC-CMR-13: …": an S&S IT export with Last Modified as "2026-10-02 09:15:23 CEST", "10/5/26 9:15 AM", "Thu Oct 01 23:30:00 UTC 2026" — before the change S&S IT and Content / Model Releases counted 0 — S&S IT counts 2 in October; with the folder filter the tile counts 2 from Windchill, Model X 1.0 (2 documents, Approved October 5) and Model Y (October 1) are in the Releases table with Create Feature and Select, Model W ("last week") is not; the Windchill documents tab says "Dated by: Last Modified" and warns "1 document without a readable Last Modified date: not counted in any month — for example “last week”."; in January 2025 the tabs stay with 0 from Windchill); browser check with the user's export: the tab names the date column and, when the count stays 0, the warning's example shows the format to read.
+
+**TC-CMR-14 Model releases at 0: where the documents drop out, then counted after the correction** — Req CMR-14, CMR-15, CMR-16, CMR-17, CMR-09 — **UAT** — E2E `content-model-releases.e2e.mjs` ("TC-CMR-14: Model releases from Windchill at 0 — the page shows where the documents drop out; after the folder level is corrected the releases are counted"); L1 `content-model-releases.test.mjs` ("CMR-14: modelReleases says where the documents drop out — read, with a Location, at the level, in a group, in a model folder, dated, in the month; the folders at the level, the months with releases and the date column (TC-CMR-14)": the six counts, the folders at the level (at most 5, most documents first), the months with releases newest first, a wrong level, the level one too deep, no Location column); UAT with TD-CMR and the fixture `e2e/fixtures/windchill-model-releases-zero.csv` (Locations with "\\" and a non-breaking space, "Modified By" before "Last Modified", dates with "(UTC)", "Etc/UTC", "… at 9:15 AM", "27-10-2026", "+0000 UTC").
+- Pre: TD-CMR; signed in as Tool Owner; the sample loaded.
+- Steps:
+  1. Release Details → Import Windchill export: Name "S&S IT", choose `windchill-model-releases-zero.csv`; pick October 2026 in the header.
+  2. Admin → Streams → Stream mapping → Model releases from Windchill → Edit…: Folder level 3rd, names GRP-A and GRP B; Save. Open Content / Model Releases.
+  3. Edit… again: Folder level 2nd (same names); Save. Open Content / Model Releases.
+  4. Pick January 2025; open the tab Windchill documents.
+- Expected:
+  1. The export is imported; no page error.
+  2. The tile counts 0 from Windchill; a warning below the source bar reads "No document of the S&S IT export has the folder GRP-A, GRP B at level 3." with ⓘ What the steps count and the steps "5 documents read; 5 with a Location.", "5 documents with a folder at level 3.", "0 documents in a group folder (GRP-A, GRP B).", …; "Most common folders at level 3: Model X (2), Model Y (1), Model Z (1), Release 3.1 (1)."; "Dated by: Last Modified."; what to check first.
+  3. The tile counts 3 from Windchill (Model X 1.0 with its two documents, Model Y on October 1 — 23:30 Etc/UTC not shifted —, Model Z on October 27); no breakdown.
+  4. The page and the Windchill documents tab show "No Windchill release in January 2025." with "0 documents dated in January 2025." and "Months with Windchill releases: October 2026 (3)."; no page error.
+
+**TC-CMR-15 Folders split on "/" and "\\", spaces collapsed** — Req CMR-15, CMR-04 — L1 `content-model-releases.test.mjs` ("CMR-15: the Location is split on "/" and "\\"; inner spaces, non-breaking ones too, are collapsed before the names are compared (TC-CMR-15)": backslashes, mixed and doubled separators, a non-breaking space and double spaces in the Location and the set name; "GroupOne" is not "Group One"; "GRP-A 2" still not "GRP-A"; one release for the model folder written both ways); E2E `content-model-releases.e2e.mjs` ("TC-CMR-14: …": Model X under "\\" and "/" one release, Model Y in "GRP B" with a non-breaking space).
+
+**TC-CMR-16 More export date formats, read as written** — Req CMR-16, CON-71 — L1 `content-model-releases.test.mjs` ("CMR-16: export dates with a zone in parentheses, an IANA name, "+0000 UTC", "Coordinated Universal Time", "… at 9:15 AM" and day-month-year with dashes are read as written; values read before read the same (TC-CMR-16)"), `windchill-releases.test.mjs` ("export dates are read in the formats Windchill writes, and the list is newest first with unreadable dates last": every earlier format unchanged); E2E `content-model-releases.e2e.mjs` ("TC-CMR-14: …"); browser check: S&S IT's and an ECP export's page count the same months as before for an export with earlier formats.
+
+**TC-CMR-17 The date column: Last Modified, never a person column** — Req CMR-17, CON-73 — L1 `content-model-releases.test.mjs` ("CMR-17: the date column — "Last Modified" first, else a modified or date column that is not a person or flag column, else as before; shared by S&S IT (TC-CMR-17)": "Modified By" before "Last Modified", person columns skipped, "Last Modified By", only a person column, S&S IT and the model part on the same column); E2E `content-model-releases.e2e.mjs` ("TC-CMR-14: …": "Dated by: Last Modified.").
+
+**TC-CMR-18 The same export, columns and Location column as the S&S IT page** — Req CMR-18, CMR-04 — L1 `content-model-releases.test.mjs` ("CMR-18: the model part reads the export, columns and Location column of the S&S IT page (TC-CMR-18)": the export of S&S IT's menu entry over another named S&S IT, the set-up columns when the import has none, the Location column chosen on the S&S IT page, a chosen column the export lacks ignored, by name without set-up exports); browser check: on the S&S IT page set Read from Location and choose another Location column; Content / Model Releases then counts by that column.
+
+**TC-CMR-19 The release folder depth: default 1, strict, with the folder of the Location** — Req CMR-19, CMR-03, CMR-12 — L1 `content-model-releases.test.mjs` ("CMR-19: the release folder depth — a whole number 1–6, 1 by default and not stored, read strictly from Git; the folder of the Location it gives (TC-CMR-19)": depth 2 kept, 1 not stored, 0, −1, 1.5, 7, "2", null, true and NaN dropped, a depth alone no filter, the filter with the depth, group level + depth, the Stream mapping summary "(folder 6 of the Location)", the round trip through the shared settings and a change back to 1, the dialog's Release folder field and its "Releases are read from folder …" line); E2E `content-model-releases.e2e.mjs` ("TC-CMR-20: …": 1 folder below by default; level 4th with 2 folders below shows "Releases are read from folder 6 of the Location." and the summary); browser check: a backup restored and Load from Git keep the depth.
+
+**TC-CMR-20 Releases two folders below the group folder (a grouping folder between)** — Req CMR-20, CMR-19, CMR-21, CMR-05, CMR-11 — **UAT** — E2E `content-model-releases.e2e.mjs` ("TC-CMR-20: the release folder two folders below the group folder (folder 6 of the Location) — the breakdown suggests it, then the releases are counted"); L1 `content-model-releases.test.mjs` ("CMR-20: with depth 2 the folder below the group folder groups the releases and the next one is the release; its sub folder the number; documents above it are not a release; depth 1 unchanged (TC-CMR-20)": depth 1 as before, depth 2 and 3 with grouping folders, the sub folder as number, documents in the grouping and group folder not a release, one release for the same release folder under two grouping folders, S&S IT leaving out every row in the group folder, modelPartOf and modelMonth with the depth); UAT with the fixture `e2e/fixtures/windchill-model-releases-depth.csv` (Locations "/Org/Site/Area/Models/Line A/Alpha 2.1" and the like: Models is folder 4, the product line folder 5, the release folder 6).
+- Pre: TD-CMR; signed in as Tool Owner; the sample loaded.
+- Steps:
+  1. Release Details → Import Windchill export: Name "S&S IT", choose `windchill-model-releases-depth.csv`; pick October 2026 in the header.
+  2. Admin → Streams → Stream mapping → Model releases from Windchill → Edit…: Folder level 4th, Folder names "Models", Release folder "3 folders below the group folder"; Save. Open Content / Model Releases.
+  3. Edit… again: Release folder "2 folders below the group folder"; Save. Open Content / Model Releases, then the tab Windchill documents.
+- Expected:
+  1. The export is imported; no page error.
+  2. The dialog says "Releases are read from folder 7 of the Location."; the tile counts 0 from Windchill; the warning reads "5 documents are in Models, but none has a folder 3 levels below it (folder 7 of the Location): no release." and "With the release folder 2 folders below the group folder (folder 6 of the Location), 3 releases would be counted in October 2026 (3 releases in all months)."
+  3. The dialog says "Releases are read from folder 6 of the Location."; the Stream mapping row names "(folder 6 of the Location)"; the tile counts 3 from Windchill — Alpha 2.1 (two documents), Beta 1.0, Gamma 3.0, Group "Models"; no release "Line A"; no breakdown; the Windchill documents tab has the columns Group, Grouping folder, Model folder, Release and says "1 directly in a group or grouping folder: not a release, not counted"; no page error.
+
+**TC-CMR-21 The breakdown counts what another depth would give** — Req CMR-21, CMR-14 — L1 `content-model-releases.test.mjs` ("CMR-21: the zero breakdown counts the releases every other depth would give and suggests the nearest that counts in the month (TC-CMR-21)": the releases per depth in all and per month, the nearest depth with releases in the month, no hint when the set depth has releases but none in the month, the nearest depth with any release when the set depth has none, the wording in `ModelReleases.tsx`); E2E `content-model-releases.e2e.mjs` ("TC-CMR-20: …": the hint at depth 3 names depth 2, folder 6 and 3 releases in October 2026).
+
 ### 6.45 Records custom fields
 
 Test data for this section (TD-RCF): Git storage connected with a write token and no `risks/risks.json` yet (or one written before this version, schema 1); the Time Writing connection fetched with Features of the current PI; a holder of risks.manage (Tool Owner, Admin or Product Owner) and a Team Member on two browsers; for TC-RCF-09 two browsers of managers. Synthetic names, suppliers and texts only.
@@ -4532,22 +4653,69 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 
 **TC-RCF-11 The manage permission; loaded on demand** — Req RCF-06, RCF-14 — L1 `records-fields.test.mjs` ("RCF-06, RCF-14: the fields are changed by the kind's manage permission, in the lazy Records chunks; View as, the sample and a read-only token write nothing (TC-RCF-11)"): only the kind's manage permission offers and writes the fields; View as, sample data and a read-only token write nothing; the field module and the editor are lazy chunks; browser check: the main script grows by at most about 1 kB compressed (`npx vite build`).
 
-**TC-RCF-12 A manager sets up the fields of risks; the team records, filters and meets with them** — Req RCF-02, RCF-03, RCF-04, RCF-05, RCF-07, RCF-11, RCF-12, RCF-13 — **UAT** — E2E `records-custom-fields.e2e.mjs` ("TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Date to the risks and moves them, records risks with them, filters the page, renames a core value, deletes a used value after the question, and the Risks slide shows the fields"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-RCF.
+**TC-RCF-12 A manager sets up the fields of risks; the team records, filters and meets with them** — Req RCF-02, RCF-03, RCF-04, RCF-05, RCF-07, RCF-11, RCF-12, RCF-13, RCF-15, RCF-16, RCF-17 — **UAT** — E2E `records-custom-fields.e2e.mjs` ("TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Date to the risks and moves them, records risks with them, filters the page, renames a core value, deletes a used value after the question, and the Risks slide shows the fields"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-RCF.
 - Pre: TD-RCF; signed in as the holder of risks.manage.
 - Steps:
-  1. Admin → Pages & reports → Risks, improvements, AI initiatives → Risks; in Fields of risks press Edit fields…. Add the field "Severity", Fixed dropdown, values Low and High; "Supplier", Adaptive dropdown, starting value "Acme Labs"; "Review by", Date. Move Severity up to below Risk; press Save to Git.
-  2. On Home press Record Risk twice and record "Supplier delivers the lab rig late" (Severity High, Supplier Acme Labs, Review by 18 Dec 2026) and "Calibration slot missed" (Severity Low, Supplier typed "Brightline Metrology", same day).
+  1. Admin → Pages & reports → Risks, improvements, AI initiatives → Risks; in Fields of risks press Edit fields…. Add the field "Severity", Fixed dropdown, values Low and High; "Supplier", Adaptive dropdown, starting value "Acme Labs"; "Review by", Date. Move Severity up to below Risk category. Edit… on Risk category: look at Type, choose Adaptive dropdown, add the values "Supplier delay" and "Calibration gap", press Change field. Press Save to Git.
+  2. On Home press Record Risk twice: click Risk category and pick "Supplier delay" (Severity High, Supplier Acme Labs, Review by 18 Dec 2026); then type the new title "Calibration slot missed" (Severity Low, Supplier typed "Brightline Metrology", same day). Press Record Risk once more, click Risk category, then Cancel.
   3. Open Data Insights → Risks; tick High in the Severity filter; press Reset filters.
   4. In Fields of risks press Edit fields…, Edit… on Status; rename Closed to "Done"; try Remove on it; press Change field, then Save to Git.
-  5. Edit fields… again; Edit… on Severity, Remove High, Change field, Save to Git; read the question, then press Delete the values and save to Git.
+  5. Edit fields… again; Edit… on Risk category, Remove Supplier delay, Change field; Edit… on Severity, Remove High, Change field, Save to Git; read the question, then press Delete the values and save to Git.
   6. PI Review → Conduct PI Meeting; open the file and go to the last slide.
 - Expected:
-  1. The list starts Risk, Description, Features, Status; after the moves Risk, Severity, Description, Features, Status, Supplier, Review by; the line under it names the three fields added. After the save `risks/risks.json` is schema 2 with these seven fields (types text, fixed, longtext, features, fixed, adaptive, date), keys `f-…` and `v-…`, changedBy the display name, no "@" and no token; the commit reads "Risks: fields changed by {display name}".
-  2. The form shows Risk, then Severity (optional), Description, Features, Supplier, Review by; the file holds the values by the field keys (Severity by its value key, the day as 2026-12-18).
-  3. The columns are Risk, Severity, …, Status, Supplier, Review by ("18 Dec 2026"), Recorded by, Recorded; with High ticked "1 of 2 risks", only the lab rig risk; Reset filters shows both.
+  1. The list starts Risk category, Description, Features, Status; after the moves Risk category, Severity, Description, Features, Status, Supplier, Review by; Type of Risk category offers Text (one line) and Adaptive dropdown, the Values fieldset appears with Adaptive dropdown and says renaming or removing a value never changes the title of a risk; the list then shows Risk category as Adaptive dropdown with "Supplier delay, Calibration gap"; the line under it names the three fields added. After the save `risks/risks.json` is schema 2 with these seven fields (types adaptive with the two values, fixed, longtext, features, fixed, adaptive, date), keys `f-…` and `v-…`, changedBy the display name, no "@" and no token; the commit reads "Risks: fields changed by {display name}".
+  2. The form shows Risk category, then Severity (optional), Description, Features, Supplier, Review by; the first list holds Supplier delay, Calibration gap and Other — type your own; the second holds "Supplier delay 1 risk" first; the third also offers "Calibration slot missed 1 risk"; nothing is pre-filled; the file holds the titles as picked and typed and holds the values by the field keys (Severity by its value key, the day as 2026-12-18).
+  3. The columns are Risk category, Severity, …, Status, Supplier, Review by ("18 Dec 2026"), Recorded by, Recorded; with High ticked "1 of 2 risks", only the Supplier delay risk; Reset filters shows both.
   4. Remove is disabled on Closed ("The app depends on this value …"); no question; the file's status value `closed` is named Done.
-  5. The question "Delete values of risks?" names "The value “High” of “Severity” — it is deleted from 1 risk." and that the Git history of risks/risks.json keeps the values; nothing is written before the answer; afterwards one commit "Risks: fields changed, removed value “High” of “Severity” (1) by {display name}", the risk keeps Supplier and Review by; Admin → Changes lists "Record fields".
-  6. The Risks slide has the columns Risk, Severity, Description, Features, Supplier, Review by, Recorded by, Recorded, the calibration risk with Low and Brightline Metrology, the lab rig risk with Acme Labs and 18 Dec 2026; no page error.
+  5. The question "Delete values of risks?" names "The value “High” of “Severity” — it is deleted from 1 risk." (not Supplier delay) and that the Git history of risks/risks.json keeps the values; nothing is written before the answer; afterwards one commit "Risks: fields changed, removed value “High” of “Severity” (1) by {display name}", the risk keeps its title Supplier delay, Supplier and Review by; the title's values are Calibration gap only; Admin → Changes lists "Record fields".
+  6. The Risks slide has the columns Risk category, Severity, Description, Features, Supplier, Review by, Recorded by, Recorded, the calibration risk with Low and Brightline Metrology, the Supplier delay risk with Acme Labs and 18 Dec 2026; no page error.
+
+**TC-RCF-13 The title as an Adaptive dropdown** — Req RCF-15 — L1 `records-fields.test.mjs` ("RCF-15: the core title can be an Adaptive dropdown with starting values — read strictly, offered after the titles recorded, a typed title offered to everyone after the save; the same for every kind (TC-RCF-13)"): the title of each kind read as `adaptive` with its values; a Text title with values, another built-in field made adaptive, more than 200 values, a value over 80 characters or with an e-mail address refused; Text ↔ Adaptive dropdown allowed for the title only; saved and read back the same, titles untouched; a Text title written without a list; the suggestions are the recorded titles then the unused values, a typed title offered after the save; no title pre-filled; browser check (TC-RCF-12): the Type choice of the title (Text (one line), Adaptive dropdown), the Values fieldset, the Type and Values columns of the list, a value picked and a new title typed in Record risk.
+
+**TC-RCF-14 The title's values never change titles** — Req RCF-16 — L1 `records-fields.test.mjs` ("RCF-16: renaming or removing a value of the title never changes or deletes a title and asks nothing; back to Text drops the list and keeps every title (TC-RCF-14)"): a renamed and a removed value used by entries leave their titles; nothing reported, no question; back to Text drops the list and keeps the titles; browser check (TC-RCF-12): the used title value removed with High is not in "Delete values of risks?" and the risk keeps its title.
+
+**TC-RCF-15 "Risk category"** — Req RCF-17 — L1 `records-fields.test.mjs` ("RCF-17: the risks' title is named Risk category by default; a name saved before is kept; the kind keeps its name (TC-RCF-15)"): the default title name of risks is Risk category, of improvements and AI initiatives unchanged; the kind's words stay; a setup saved with "Risk" keeps it; browser check (TC-RCF-12): the field list, the form, the page's column and the Risks slide say Risk category.
+
+**TC-RCF-16 The risk categories pasted with their examples; the examples shown while recording, only a count under each text** — Req RCF-18, RCF-19, RCF-20, RCF-21, RCF-22 — **UAT** — E2E `records-custom-fields.e2e.mjs` ("TC-RCF-16: a manager pastes the risk categories with their examples; the Record pop-up and Change… show the examples in the list and under the field, with only a count under each text"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; the pasted text is the product owner's table `e2e/fixtures/risk-categories.md` (12 categories, synthetic); UAT with TD-RCF.
+- Pre: TD-RCF; signed in as the holder of risks.manage; the product owner's table of risk categories (a Markdown table "| No. | Category | Example risks |") to hand.
+- Steps:
+  1. On Home press Record Risk; look under each field; type a description; open ⓘ About these fields; empty the description and press Cancel.
+  2. Admin → Pages & reports → Risks, improvements, AI initiatives → Risks → Edit fields…; Edit… on Risk category, Type Adaptive dropdown, press Paste values…, paste the table, read the line under the box, press Add values. Press Paste values… again and paste "qms compliance — Process noncompliance, outdated procedures"; Add values. Press Change field.
+  3. Add the field "Severity", Fixed dropdown, values Low and High; Edit… on Severity, type the Examples for Low "Cosmetic, no customer impact", Change field; Save to Git.
+  4. On Home press Record Risk; click Risk category and look at the list; pick Resource & Capacity; open Severity and pick Low; press Save to Git.
+  5. Data Insights → Risks: look at the table; press Change… on the risk; Cancel.
+  6. Edit fields…, Edit… on Severity, rename High to "Major", Change field, Save to Git; open Edit… on Risk category again.
+- Expected:
+  1. Under Risk category only "0 / 120", under Description only "0 / 2,000" (after typing "35 / 2,000"), nothing under Features; no help sentence ("One line, up to …", "A paragraph, …", "Never a PAT …", "… applies to every PI"); one ⓘ About these fields names what they said.
+  2. The line reads "12 values: 12 new, 0 examples updated"; the list then holds the 12 categories in the table's order (no "No.", "Category" or "---" value), each with its examples in the box under it (Resource & Capacity: "Insufficient resources, workload imbalance, dependency on key specialists"); the second paste reads "1 value: 0 new, 1 examples updated", changes the examples of QMS Compliance and adds no value.
+  3. `risks/risks.json` holds the 12 values with `examples`; High is written `{ key, label }` only; no "@" and no token.
+  4. Every category in the open list shows its examples under it in smaller muted text; after picking, "Examples: Insufficient resources, …" stands under the field (left) with "19 / 120" (right); Severity is a searchable list whose Low shows its examples, and after picking "Examples: Cosmetic, no customer impact" stands under it; the risk is saved with the title "Resource & Capacity".
+  5. The table shows no examples; Change… shows both "Examples: …" lines under their fields.
+  6. The file keeps every example (the categories' and Low's) with High renamed Major; the editor shows the examples as read from the file. No page error.
+
+**TC-RCF-17 Examples stored, read strictly, merged** — Req RCF-18, RCF-20, RCF-10 — L1 `records-fields.test.mjs` ("RCF-18, RCF-20: a dropdown value may carry Examples — read strictly, written only when there are any, kept by a rename, removed with the value, merged as the value (TC-RCF-17)"): examples read and written back the same; a value without them written `{ key, label }` exactly as before; empty, over 300 characters, padded, on two lines, not a string, with an e-mail address or a token refused with the reason; another member of a value still refused; a Fixed value with examples accepted; a rename keeps them, a change is reported ("Examples of … changed") and deletes nothing, a removed value takes them along; two saves meanwhile: one side's change kept, both sides refused naming the field; the CSV text of a value unchanged.
+
+**TC-RCF-18 Examples in the list and under the field; only a count under each text** — Req RCF-19, RCF-21 — L1 `records-fields.test.mjs` ("RCF-19, RCF-21: the Record pop-up and Change… show a value's Examples in the open list and under the field once picked; under a field only its count, no help lines (TC-RCF-18)"): the shared `SearchSelect` shows an option's detail under it; the title, Adaptive and Fixed lists carry the examples; a Fixed dropdown with examples is the searchable select; "Examples: …" under the field; the count "n / max"; no help line left in the form; the one ⓘ in the Record pop-up and Change…; browser check (TC-RCF-16).
+
+**TC-RCF-19 Paste values…** — Req RCF-22 — L1 `records-fields.test.mjs` ("RCF-22: Paste values… reads a Markdown table (header, separator and number column skipped), tab-separated lines and "Value — Examples"; same names get their examples, new ones are appended, nothing removed (TC-RCF-19)"): the product owner's table gives 12 values with their examples and no header, separator or number; tab-separated lines with and without a "No." header; "Value — Examples" and "Value – Examples" lines, empty lines skipped; merged into a list: same names (letter case, spaces) get the examples with their keys and names kept, new ones appended with new keys, nothing removed, the counts for the preview; the result passes the strict reader; browser check (TC-RCF-16).
+
+### 6.46 Create Feature from records
+
+Test data for this section (TD-RFE): Git storage connected with a write token and `improvements/improvements.json` (and `ai-initiatives/ai-initiatives.json`) with one open entry each, recorded by a Team Member; the Time Writing connection on dev.azure.com fetched with a PAT that may create work items, its data holding at least two Epics (one of them for the improvements, with its own Area Path) and a current PI / Sprint; a holder of improvements.manage with `azure.write` (Tool Owner) and a Team Member. Synthetic names and texts only; the Features and User Stories created in a test project, removed afterwards.
+
+**TC-RFE-01 The create plan and its limits** — Req RFE-03, RFE-04 — L1 `record-feature.test.mjs` ("RFE-03, RFE-04: the create plan — the Feature under the Epic with the title, the DoD, the description and the back-reference; one User Story per line, assigned like the Feature, in the Sprint (TC-RFE-01)"; "RFE-03, RFE-04: the limits — title, assignee, Feature DoD, PI / Sprint, at most 30 User Stories of 255 characters, no secret; nothing is planned without them (TC-RFE-01)"): the limits worded as action items ("At most 30 action items…", "Action item 2 may be up to 255 characters…"); the Feature's parent, title, `Feature DoD: …` Description with the entry's description and "Created from Improvement <id> in the Demand Planning app" (AI Initiative for an AI initiative), PI and lower-cased assignee; one User Story per non-empty line in the Sprint; the count and button texts ("n action items", "Create Feature and 3 action items"; "n User Stories" for the created work items); the reasons in the order of the fields; the pre-filled assignee only from a shown Assigned To field the board knows.
+
+**TC-RFE-02 The Epic and the created Feature in the kind's file** — Req RFE-02, RFE-05, RFE-08, RCF-20 — L1 `record-feature.test.mjs` ("RFE-02, RFE-05, RFE-08: the Epic and the created Feature in the kind's file — schema 4, read strictly, written in one order; a file without them is written as before (TC-RFE-02)"; "RFE-08, RCF-20: schema 4 with dropdown values that carry Examples — read strictly, written as read, merged with a link saved meanwhile (TC-RFE-02)"; "RFE-05: the strict read of the Epic and the created Feature — anything else makes the file unusable with the reason (TC-RFE-02)"): schema 4 only with an Epic or a Feature, the key order, the same Feature linked twice is one link, another Feature refused, risks refuse schema 4; a schema-4 file whose title values carry Examples keeps them (a value without them written `{ key, label }`), is written as read, refuses planted examples with an e-mail address, and keeps both a Feature linked and examples changed meanwhile; a Feature with a fractional ID, a time that is not a timestamp, an e-mail address or another key, and a schema-1 file holding a Feature, make the file unusable with the reason.
+
+**TC-RFE-03 Two saves meanwhile** — Req RFE-05 — L1 `record-feature.test.mjs` ("RFE-05: two saves meanwhile — a created Feature is never lost, the Epic merges as one entry (TC-RFE-03)"): a change saved by another browser meanwhile keeps the Feature linked here, and the Epic set on either side is kept.
+
+**TC-RFE-04 The User Stories progress** — Req RFE-06 — L1 `record-feature.test.mjs` ("RFE-06: the progress of the created Feature — its User Stories finished of those not Removed (TC-RFE-04)"): Closed, Resolved, Completed and Done count as closed, Removed ones are not counted, other children ignored, "No User Stories" without any.
+
+**TC-RFE-05 The offer to close** — Req RFE-07 — L1 `record-feature.test.mjs` ("RFE-07: the close offer — once the Feature is finished: Close for an improvement, Stopped (by its label) for an AI initiative; never while not finished or already ended (TC-RFE-05)"): Close… for an improvement, "Set to Stopped…" (or the renamed label) for an AI initiative, nothing while the Feature is not finished or the entry already ended.
+
+**TC-RFE-06 Why Create Feature is disabled** — Req RFE-01, RFE-02 — L1 `record-feature.test.mjs` ("RFE-01, RFE-02: why Create Feature is disabled — the right first, then the file, the sample, the connection, the Epic (with where to set it) (TC-RFE-06)"; "RFE-01: Create Feature… only on an open entry without a Feature — not on a closed improvement or a Stopped AI initiative (any label) until it is reopened (TC-RFE-06)"): the reasons in their order, the no-Epic reason naming ⚙ and the Admin path; Create Feature… offered only to a manager on an open entry without a Feature — not on a closed improvement or a Stopped AI initiative, again once reopened; also E2E `record-improvement.e2e.mjs` (TC-IMP-01): hidden on the closed improvement, back after Reopen.
+
+**TC-RFE-07 A manager creates a Feature from an improvement and closes it once the Feature is Done** — Req RFE-01, RFE-02, RFE-03, RFE-04, RFE-05, RFE-06, RFE-07, RFE-08 — **UAT** — E2E `records-create-feature.e2e.mjs` ("TC-RFE-07: a manager sets the Epic for created Features, creates a Feature with 3 User Stories from an improvement, follows its ID, State and progress in the column Feature, and closes the improvement when the Feature is Done"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4` — the disabled Create Feature… with the reason and the item ⚙; the Epic chosen with the Epic picker and saved (schema 4, audit, commit message); the pop-up with the title pre-filled, nobody assigned and the DoD empty, its reasons, the field **Action items (optional)** with the line "Each action item becomes a User Story under the Feature", the live "3 action items" count and **Create Feature and 3 action items**; the Feature under the Epic in its Area Path and the PI with the Description of RFE-04 and three User Stories in the Sprint, nothing else written to Azure DevOps; the link in Git without an e-mail address; the column "#id · State · n of m closed" with the link; ↻ "Read the created Features again" among the table's actions on the one line of its controls at 1440 px (filters, Search, Reset filters, Filter by column, Group by, ↻, Columns, density, Export: the same top within 3 px, each 36 px tall, in this order; UI-40) and no line above the table; after the Feature is Done ↻ shows the offer, which closes the improvement only after the confirmation, nothing created twice. UAT with TD-RFE.
 
 ## 7. Requirements coverage matrix
 
@@ -4618,9 +4786,9 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | CON-68 | TC-CON-36 |
 | CON-69 | TC-CON-37 |
 | CON-70 | TC-CON-38 |
-| CON-71 | TC-CON-39 |
+| CON-71 | TC-CON-39, TC-CMR-13, TC-CMR-16 |
 | CON-72 | TC-CON-40 |
-| CON-73 | TC-CON-41 |
+| CON-73 | TC-CON-41, TC-CMR-17 |
 | CON-74 | TC-ACC-03 |
 | CON-75 | TC-CON-43 |
 | CON-76 | TC-CON-44 |
@@ -4641,7 +4809,7 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | CON-91 | TC-ACC-04 |
 | CON-92 | TC-ACC-04, TC-ACC-05 |
 | CON-93 | TC-CON-57, TC-CMR-03 |
-| CON-94 | TC-CON-58, TC-OND-06, TC-CON-70, TC-CON-71, TC-PUB-01, TC-REC-04 |
+| CON-94 | TC-CON-58, TC-OND-06, TC-CON-70, TC-CON-71, TC-PUB-01, TC-REC-04, TC-CON-90 |
 | CON-95 | TC-CON-59, TC-CON-60 |
 | CON-96 | TC-CON-60 |
 | CON-97 | TC-CON-60 |
@@ -4987,8 +5155,8 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | UI-22 | TC-UI-14, TC-UI-16 |
 | UI-23 | TC-UI-15, TC-UI-17 |
 | UI-24 | TC-UI-18, TC-UI-19 |
-| UI-25 | TC-UI-20, TC-UI-21, TC-OND-103 |
-| UI-26 | TC-UI-20, TC-UI-22, TC-OND-103 |
+| UI-25 | TC-UI-20, TC-UI-21, TC-OND-103, TC-REC-10 |
+| UI-26 | TC-UI-20, TC-UI-22, TC-OND-103, TC-REC-10 |
 | UI-27 | TC-UI-20, TC-UI-23 |
 | UI-28 | TC-UI-20, TC-UI-24 |
 | UI-29 | TC-UI-25 |
@@ -4998,9 +5166,10 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | UI-33 | TC-UI-29, TC-QV-55 |
 | UI-35 | TC-UI-31, TC-CAP-51 |
 | UI-36 | TC-UI-32, TC-CAP-53 |
-| UI-37 | TC-UI-33, TC-CAP-50, TC-CAP-51 |
+| UI-37 | TC-UI-33, TC-CAP-50, TC-CAP-51, TC-UI-36 |
 | UI-38 | TC-UI-34 |
 | UI-39 | TC-UI-35 |
+| UI-40 | TC-UI-36, TC-RFE-07 |
 | CI-01…04 | TC-INS-04, TC-CI-01 |
 | CI-05 | TC-UPD-01 |
 | CI-06 | TC-CI-02 |
@@ -5522,14 +5691,14 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | PIR-14 | TC-PIR-13, TC-PIR-16, TC-PIR-28, TC-PIR-29, TC-PIR-48 |
 | PIR-15 | TC-PIR-15, TC-PIR-16, TC-PIR-260 |
 | PIR-16 | TC-PIR-16 |
-| PIR-17 | TC-PIR-17, TC-PIR-26, TC-PIR-27, TC-PIR-35, TC-PIR-38, TC-PIR-50, TC-PIR-51, TC-PIR-62 |
+| PIR-17 | TC-PIR-17, TC-PIR-26, TC-PIR-27, TC-PIR-35, TC-PIR-38, TC-PIR-50, TC-PIR-51, TC-PIR-62, TC-PIR-291 |
 | PIR-18 | TC-PIR-14, TC-PIR-18, TC-PIR-25, TC-PIR-28, TC-PIR-33, TC-PIR-48 |
 | PIR-19 | TC-PIR-19, TC-PIR-22, TC-PIR-23, TC-PIR-30, TC-PIR-34 |
 | PIR-20 | TC-PIR-20, TC-PIR-23, TC-PIR-24, TC-PIR-33 |
 | PIR-21 | TC-PIR-21, TC-PIR-23, TC-PIR-28, TC-PIR-29 |
 | PIR-22 | TC-PIR-21, TC-PIR-23, TC-PIR-261, TC-PIR-269 |
 | PIR-23 | TC-PIR-24, TC-CON-71 |
-| PIR-24 | TC-PIR-26, TC-PIR-17, TC-PIR-27, TC-PIR-289 |
+| PIR-24 | TC-PIR-26, TC-PIR-17, TC-PIR-27, TC-PIR-289, TC-PIR-290, TC-PIR-291 |
 | PIR-25 | TC-PIR-25, TC-PIR-32, TC-PIR-34 |
 | PIR-26 | TC-PIR-27, TC-PIR-29, TC-PIR-34, TC-PIR-35 |
 | PIR-27 | TC-PIR-28, TC-PIR-141 |
@@ -5576,7 +5745,7 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | PIR-68 | TC-PIR-67, TC-PIR-68, TC-PIR-220, TC-PIR-224, TC-PIR-284 |
 | PIR-69 | TC-PIR-66, TC-PIR-68 |
 | PIR-70 | TC-PIR-65, TC-PIR-68 |
-| PIR-71 | TC-PIR-68 |
+| PIR-71 | TC-PIR-68, TC-PIR-291 |
 | PIR-75 | TC-PIR-75, TC-PIR-79 |
 | PIR-76 | TC-PIR-76, TC-PIR-79 |
 | PIR-77 | TC-PIR-77, TC-PIR-79 |
@@ -5671,14 +5840,20 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | PIR-201 | TC-PIR-274, TC-PIR-276, TC-PIR-280, TC-PIR-281 |
 | PIR-202 | TC-PIR-277, TC-PIR-281 |
 | PIR-203 | TC-PIR-278, TC-PIR-281 |
-| PIR-204 | TC-PIR-279, TC-PIR-280, TC-PIR-281, TC-REC-03 |
+| PIR-204 | TC-PIR-279, TC-PIR-280, TC-PIR-281, TC-REC-03, TC-REC-16 |
 | PIR-205 | TC-PIR-282 |
 | PIR-206 | TC-PIR-283, TC-PIR-61 |
 | PIR-207 | TC-PIR-284, TC-PIR-61, TC-PIR-98 |
 | PIR-208 | TC-PIR-285, TC-PIR-286 |
 | PIR-209 | TC-PIR-287 |
 | PIR-210 | TC-PIR-288 |
-| PIR-211 | TC-PIR-289 |
+| PIR-211 | TC-PIR-289, TC-PIR-290 |
+| PIR-212 | TC-PIR-290 |
+| PIR-213 | TC-PIR-291 |
+| PIR-214 | TC-PIR-294, TC-PIR-296, TC-PIR-298 |
+| PIR-215 | TC-PIR-294, TC-PIR-296 |
+| PIR-216 | TC-PIR-292, TC-PIR-293, TC-PIR-296, TC-PIR-297 |
+| PIR-217 | TC-PIR-295, TC-PIR-298 |
 | CON-115 | TC-LST-07, TC-LST-10 |
 | CON-116 | TC-CON-72 |
 | CON-117 | TC-CON-73 |
@@ -5848,6 +6023,8 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | DMS-19 | TC-DMS-13 |
 | DMS-20 | TC-DMS-14 |
 | DMS-21 | TC-DMS-15 |
+| DMS-22 | TC-DMS-16, TC-DMS-01 |
+| DMS-23 | TC-DMS-17, TC-DMS-01 |
 | RSK-01 | TC-RSK-01, TC-RSK-02, TC-IMP-01 |
 | RSK-02 | TC-RSK-01, TC-RSK-03 |
 | RSK-03 | TC-RSK-01, TC-RSK-04 |
@@ -5881,6 +6058,14 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | REC-07 | TC-REC-01, TC-REC-03, TC-REC-07, TC-REC-08, TC-RCF-01 |
 | REC-08 | TC-REC-01, TC-REC-06, TC-REC-09 |
 | REC-09 | TC-REC-09 |
+| REC-10 | TC-REC-10, TC-REC-11, TC-UI-36 |
+| REC-11 | TC-REC-11, TC-REC-12 |
+| REC-12 | TC-REC-11, TC-REC-12, TC-REC-14 |
+| REC-13 | TC-REC-13 |
+| REC-14 | TC-REC-13, TC-REC-14 |
+| REC-15 | TC-REC-15 |
+| REC-16 | TC-REC-16, TC-REC-11 |
+| REC-17 | TC-REC-17, TC-REC-13 |
 | DSC-01 | TC-DSC-01 |
 | DSC-02 | TC-DSC-02, TC-DSC-15 |
 | DSC-03 | TC-DSC-03 |
@@ -5897,16 +6082,25 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | DSC-14 | TC-DSC-14 |
 | CMR-01 | TC-CMR-01, TC-CMR-06 |
 | CMR-02 | TC-CMR-02 |
-| CMR-03 | TC-CMR-03, TC-CMR-06 |
+| CMR-03 | TC-CMR-03, TC-CMR-06, TC-CMR-19 |
 | CMR-04 | TC-CMR-04, TC-CMR-06 |
-| CMR-05 | TC-CMR-05, TC-CMR-06 |
+| CMR-05 | TC-CMR-05, TC-CMR-06, TC-CMR-20 |
 | CMR-06 | TC-CMR-06 |
 | CMR-07 | TC-CMR-07, TC-CMR-06, TC-PIR-287 |
 | CMR-08 | TC-CMR-08 |
 | CMR-09 | TC-CMR-09, TC-PIR-287 |
 | CMR-10 | TC-CMR-10 |
-| CMR-11 | TC-CMR-11, TC-CMR-06, TC-PIR-287 |
-| CMR-12 | TC-CMR-12 |
+| CMR-11 | TC-CMR-11, TC-CMR-06, TC-PIR-287, TC-CMR-20 |
+| CMR-12 | TC-CMR-12, TC-CMR-19 |
+| CMR-13 | TC-CMR-13 |
+| CMR-14 | TC-CMR-14, TC-CMR-21 |
+| CMR-15 | TC-CMR-15, TC-CMR-14 |
+| CMR-16 | TC-CMR-16, TC-CMR-14 |
+| CMR-17 | TC-CMR-17, TC-CMR-14 |
+| CMR-18 | TC-CMR-18 |
+| CMR-19 | TC-CMR-19, TC-CMR-20 |
+| CMR-20 | TC-CMR-20 |
+| CMR-21 | TC-CMR-21, TC-CMR-20 |
 | RCF-01 | TC-RCF-01 |
 | RCF-02 | TC-RCF-06, TC-RCF-12 |
 | RCF-03 | TC-RCF-04, TC-RCF-12 |
@@ -5921,6 +6115,22 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | RCF-12 | TC-RCF-08, TC-RCF-12 |
 | RCF-13 | TC-RCF-10, TC-RCF-12 |
 | RCF-14 | TC-RCF-11 |
+| RCF-15 | TC-RCF-13, TC-RCF-12 |
+| RCF-16 | TC-RCF-14, TC-RCF-12 |
+| RCF-17 | TC-RCF-15, TC-RCF-12 |
+| RCF-18 | TC-RCF-16, TC-RCF-17 |
+| RCF-19 | TC-RCF-16, TC-RCF-18 |
+| RCF-20 | TC-RCF-16, TC-RCF-17, TC-RFE-02 |
+| RCF-21 | TC-RCF-16, TC-RCF-18 |
+| RCF-22 | TC-RCF-16, TC-RCF-19 |
+| RFE-01 | TC-RFE-06, TC-RFE-07, TC-IMP-01 |
+| RFE-02 | TC-RFE-02, TC-RFE-06, TC-RFE-07 |
+| RFE-03 | TC-RFE-01, TC-RFE-07 |
+| RFE-04 | TC-RFE-01, TC-RFE-07 |
+| RFE-05 | TC-RFE-02, TC-RFE-03, TC-RFE-07 |
+| RFE-06 | TC-RFE-04, TC-RFE-07 |
+| RFE-07 | TC-RFE-05, TC-RFE-07 |
+| RFE-08 | TC-RFE-02, TC-RFE-07 |
 
 ### Use-case coverage
 
@@ -5965,18 +6175,19 @@ Test data for this section (TD-RCF): Git storage connected with a write token an
 | UC-37 | TC-OND-01…34, TC-OND-40…65, TC-OND-90…103, TC-OND-120…126, TC-OND-128, TC-OND-129, TC-OND-131…145, TC-CHT-01…42, TC-CHT-50…72, TC-UI-20, TC-UI-25 |
 | UC-38 | TC-PGB-01…30, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-DSH-01…23, TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-TVL-12, TC-TVL-23 |
 | UC-39 | TC-TVL-01…33 |
-| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-EPS-10, TC-UI-27, TC-UI-29, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-CON-110, TC-CON-111, TC-PIR-260…289 |
+| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-EPS-10, TC-UI-27, TC-UI-29, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-CON-110, TC-CON-111, TC-PIR-260…298, TC-REC-16 |
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
 | UC-42 | TC-PUB-01…13 |
 | UC-43 | TC-TOUR-01…06 |
 | UC-44 | TC-SPD-01…16 |
-| UC-45 | TC-DMS-01…13 |
-| UC-46 | TC-RSK-01…12, TC-PIR-279, TC-PIR-280, TC-PIR-281 |
+| UC-45 | TC-DMS-01…17 |
+| UC-46 | TC-RSK-01…12, TC-PIR-279, TC-PIR-280, TC-PIR-281, TC-RCF-16 |
 | UC-47 | TC-IMP-01…06, TC-AII-01…07 |
 | UC-48 | TC-DSC-01…15 |
-| UC-49 | TC-REC-01…09 |
-| UC-50 | TC-CMR-01…12, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01 |
-| UC-51 | TC-RCF-01…12, TC-REC-01 |
+| UC-49 | TC-REC-01…17 |
+| UC-50 | TC-CMR-01…21, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01 |
+| UC-51 | TC-RCF-01…19, TC-REC-01 |
+| UC-52 | TC-RFE-01…07 |
 
 ## 8. Result record
 

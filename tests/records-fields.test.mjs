@@ -5,10 +5,10 @@ import { initiativeRecords } from '../src/aiInitiatives.ts'
 import { csvSafe } from '../src/csv.ts'
 import { improvementRecords } from '../src/improvements.ts'
 import { slideMakers } from '../src/piMeeting.ts'
-import { adaptiveSuggestions, applySetup, builtInFieldSetup, deletesData, filterOptions, foldKey, maxFields, mergeSetups, noValueKey, parseFieldSetup, passesFilter, reportLines, setupProblem, valueText } from '../src/recordFields.ts'
+import { adaptiveSuggestions, applySetup, builtInFieldSetup, deletesData, filterOptions, foldKey, maxFields, mergePasted, mergeSetups, noValueKey, parseFieldSetup, passesFilter, pastedValues, reportLines, setupForFile, setupProblem, valueExamples, valueText } from '../src/recordFields.ts'
 import { riskRecords, risksForMeeting } from '../src/risks.ts'
 
-// RCF-01…RCF-14 Fields of risks, improvements and AI initiatives set up by their managers. Synthetic names and data only.
+// RCF-01…RCF-17 Fields of risks, improvements and AI initiatives set up by their managers. Synthetic names and data only.
 const tia = 'Tia Member', tom = 'Tom Owner', ada = 'Ada Admin'
 const at = (day, time = '09:00:00') => `2026-12-${String(day).padStart(2, '0')}T${time}Z`
 const rid = (n) => `r-${String(n).padStart(12, '0')}`
@@ -38,7 +38,7 @@ test('RCF-01, RCF-02: a file without a setup reads and is written exactly as bef
   assert.equal(JSON.parse(text).schema, 1)
   assert.equal(risks.serialize(risks.parse(text)), text, 'byte for byte')
   const legacy = risks.setupOf(risks.parse(text), { description: 'required', features: 'hidden' })
-  assert.deepEqual(legacy.fields.map((field) => [field.key, field.label, field.type, field.mode]), [['title', 'Risk', 'text', 'required'], ['description', 'Description', 'longtext', 'required'], ['features', 'Features', 'features', 'hidden'], ['status', 'Status', 'fixed', 'required']])
+  assert.deepEqual(legacy.fields.map((field) => [field.key, field.label, field.type, field.mode]), [['title', 'Risk category', 'text', 'required'], ['description', 'Description', 'longtext', 'required'], ['features', 'Features', 'features', 'hidden'], ['status', 'Status', 'fixed', 'required']])
   assert.deepEqual(initiativeRecords.setupOf(null).fields.map((field) => field.key), ['title', 'tool', 'status', 'benefit', 'description', 'features'])
   assert.deepEqual(initiativeRecords.setupOf(null).fields.find((field) => field.key === 'tool').values.map((value) => value.label), ['ChatGPT', 'Claude', 'In-house tool'])
   // The migration in memory becomes the file's own setup at the first save of the fields.
@@ -287,4 +287,159 @@ test('RCF-06, RCF-14: the fields are changed by the kind\'s manage permission, i
   assert.match(risks.blocked({ ...env, isSample: true }), /Synthetic sample data/)
   assert.match(risks.blocked({ ...env, readOnly: true }), /View only/)
   assert.throws(() => improvementRecords.setFields(improvementRecords.empty(), improvementRecords.setupOf(null), 'ana@example.com', at(1)), /your name is not known/)
+})
+
+// RCF-15…RCF-17: the core title as an Adaptive dropdown with starting values; the default name of the risks' title.
+const titled = (values, kind = risks) => ({ fields: builtInFieldSetup(kind.spec).fields.map((field) => field.key === 'title' ? { ...field, type: 'adaptive', values } : field) })
+const categories = [{ key: vk(11), label: 'Supplier delay' }, { key: vk(12), label: 'Calibration gap' }]
+
+test('RCF-15: the core title can be an Adaptive dropdown with starting values — read strictly, offered after the titles recorded, a typed title offered to everyone after the save; the same for every kind (TC-RCF-13)', () => {
+  const ok = (setup, kind = risks) => parseFieldSetup(setup, kind.spec)
+  for (const kind of [risks, improvementRecords, initiativeRecords]) assert.deepEqual(ok(titled(categories, kind), kind).fields[0], { key: 'title', label: kind.spec.field, type: 'adaptive', mode: 'required', values: categories })
+  assert.equal(ok(titled([])).fields[0].values.length, 0, 'an empty list is allowed')
+  assert.throws(() => ok({ fields: builtIn.fields.map((field) => field.key === 'title' ? { ...field, values: categories } : field) }), /not a dropdown and has values/, 'a Text title has no list')
+  assert.throws(() => ok({ fields: builtIn.fields.map((field) => field.key === 'description' ? { ...field, type: 'adaptive', values: [] } : field) }), /type that is not usable/, 'only the title')
+  assert.throws(() => ok({ fields: builtIn.fields.map((field) => field.key === 'title' ? { ...field, type: 'fixed', values: categories } : field) }), /type that is not usable/)
+  assert.throws(() => ok(titled([{ key: vk(1), label: 'y'.repeat(81) }])), /1 to 80 characters/)
+  assert.throws(() => ok(titled(Array.from({ length: 201 }, (_, n) => ({ key: vk(n), label: `V${n}` })))), /0 to 200 values/)
+  assert.throws(() => ok(titled([{ key: vk(1), label: 'Ask ana@example.com' }])), /holds an e-mail address/)
+  // Text ↔ Adaptive dropdown for the title only; every other type stays.
+  assert.equal(setupProblem(risks.spec, builtIn, titled(categories)), '')
+  assert.equal(setupProblem(risks.spec, titled(categories), builtIn), '')
+  assert.match(setupProblem(risks.spec, risks.setupOf(filed()), { fields: risks.setupOf(filed()).fields.map((field) => field.key === fk(2) ? { ...field, type: 'text', values: undefined } : field) }), /type of "Area" cannot be changed/)
+  // Saved in the kind's file (schema 2), read back the same; the entries' titles stay plain text.
+  const file = risks.setFields(filed(), { fields: [...titled(categories).fields, severity, area, due, cost, owner] }, ada, at(3)).file
+  const text = risks.serialize(file)
+  assert.deepEqual(JSON.parse(text).setup.fields[0], { key: 'title', label: 'Risk category', type: 'adaptive', mode: 'required', values: categories })
+  assert.equal(risks.serialize(risks.parse(text)), text)
+  assert.deepEqual(risks.live(file).map((entry) => entry.title).sort(), ['Lab booked', 'Supplier late'], 'titles recorded before are left as they are')
+  // A Text title is written as before: no list, readable by every release since v16.0.0.
+  assert.equal('values' in risks.setFields(risks.empty(), builtIn, ada, at(1)).file.setup.fields[0], false)
+  // Offered: the titles recorded (with their count), then the starting values no entry uses yet; before the read, the values.
+  assert.deepEqual(risks.adaptiveOf(file, 'title').map((entry) => [entry.title, entry.count]), [['Lab booked', 1], ['Supplier late', 1], ['Supplier delay', 0], ['Calibration gap', 0]])
+  assert.deepEqual(risks.adaptiveOf(null, 'title', titled(categories)).map((entry) => entry.title), ['Supplier delay', 'Calibration gap'])
+  const more = risks.add(file, [draft('Supplier delay', { description: 'The rig is two weeks late.' }), draft('Budget overrun')], tom, at(4), [rid(3), rid(4)])
+  assert.deepEqual(risks.adaptiveOf(more, 'title').map((entry) => [entry.title, entry.count]).slice(-2), [['Supplier late', 1], ['Calibration gap', 0]])
+  assert.ok(risks.adaptiveOf(more, 'title').some((entry) => entry.title === 'Budget overrun' && entry.count === 1), 'a typed title is offered to everyone')
+  assert.equal(risks.live(more).find((entry) => entry.id === rid(3)).title, 'Supplier delay', 'the title is the text chosen')
+  // No default is pre-filled.
+  assert.equal(risks.emptyDraft(titled(categories)).title, '')
+  // The form uses the shared Adaptive dropdown control for it.
+  const dialog = readFileSync(new URL('../src/components/RecordDialog.tsx', import.meta.url), 'utf8')
+  assert.match(dialog, /const titles = listed \? lists\.adaptive\.title \?\? \[\] : lists\.titles/)
+})
+
+test('RCF-16: renaming or removing a value of the title never changes or deletes a title and asks nothing; back to Text drops the list and keeps every title (TC-RCF-14)', () => {
+  const start = risks.setFields(risks.empty(), titled(categories), ada, at(1)).file
+  const file = risks.add(start, [draft('Supplier delay'), draft('Calibration gap')], tia, at(2), [rid(1), rid(2)])
+  const current = risks.setupOf(file)
+  const next = titled([{ key: vk(11), label: 'Supplier late delivery' }])
+  const { entries, report } = applySetup(risks.live(file), current, next, risks.spec, false)
+  assert.deepEqual(entries.map((entry) => entry.title).sort(), ['Calibration gap', 'Supplier delay'])
+  assert.deepEqual([report.removedValues, report.renamedValues], [[], []])
+  assert.equal(deletesData(report), false, 'no question at Save to Git')
+  const saved = risks.setFields(file, next, ada, at(3)).file
+  assert.deepEqual(risks.live(saved).map((entry) => entry.title).sort(), ['Calibration gap', 'Supplier delay'])
+  const text = risks.setFields(saved, builtIn, ada, at(4)).file
+  assert.equal(risks.setupOf(text).fields[0].type, 'text')
+  assert.equal(risks.setupOf(text).fields[0].values, undefined)
+  assert.deepEqual(risks.live(text).map((entry) => entry.title).sort(), ['Calibration gap', 'Supplier delay'])
+})
+
+test('RCF-17: the risks\' title is named Risk category by default; a name saved before is kept; the kind keeps its name (TC-RCF-15)', () => {
+  assert.equal(builtIn.fields[0].label, 'Risk category')
+  assert.equal(risks.setupOf(null).fields[0].label, 'Risk category')
+  assert.deepEqual([risks.spec.One, risks.spec.Many, risks.spec.button, risks.spec.record], ['Risk', 'Risks', 'Record Risk', 'Record risk'])
+  assert.equal(improvementRecords.setupOf(null).fields[0].label, 'Improvement')
+  assert.equal(initiativeRecords.setupOf(null).fields[0].label, 'Initiative')
+  const named = risks.setFields(risks.empty(), { fields: builtIn.fields.map((field) => field.key === 'title' ? { ...field, label: 'Risk' } : field) }, ada, at(1)).file
+  assert.equal(risks.setupOf(risks.parse(risks.serialize(named))).fields[0].label, 'Risk', 'a saved setup keeps its name')
+})
+
+// RCF-18…RCF-22: Examples on dropdown values. The product owner's list of risk categories (synthetic, no names).
+const pastedTable = readFileSync(new URL('../e2e/fixtures/risk-categories.md', import.meta.url), 'utf8')
+const withExamples = [{ key: vk(11), label: 'Resource & Capacity', examples: 'Insufficient resources, workload imbalance, dependency on key specialists' }, { key: vk(12), label: 'QMS Compliance' }]
+
+test('RCF-18, RCF-20: a dropdown value may carry Examples — read strictly, written only when there are any, kept by a rename, removed with the value, merged as the value (TC-RCF-17)', () => {
+  const ok = (setup) => parseFieldSetup(setup, risks.spec)
+  // Read and written: a value with examples keeps them, a value without is written exactly as before ({ key, label }).
+  const setup = ok(titled(withExamples))
+  assert.deepEqual(setup.fields[0].values, withExamples)
+  assert.deepEqual(JSON.stringify(setupForFile(setup).fields[0].values), JSON.stringify(withExamples))
+  assert.equal(JSON.stringify(setupForFile(ok(titled(categories)))), JSON.stringify(setupForFile({ fields: titled(categories).fields })), 'no examples: as before')
+  assert.ok(!JSON.stringify(setupForFile(ok(titled(categories)))).includes('examples'))
+  // Strict: a string of 1 to 300 characters on one line, no e-mail address, no secret; the same on a Fixed value.
+  const bad = (examples) => () => ok(titled([{ key: vk(1), label: 'A', examples }]))
+  assert.throws(bad(''), /examples of the value "A"/)
+  assert.throws(bad('x'.repeat(301)), /1 to 300 characters/)
+  assert.throws(bad(' padded '), /examples of the value/)
+  assert.throws(bad('two\nlines'), /examples of the value/)
+  assert.throws(bad(42), /examples of the value/)
+  assert.throws(bad('ask ana@example.com'), /examples of the value/)
+  assert.throws(bad(`ghp_${'a'.repeat(36)}`), /examples of the value/)
+  assert.throws(() => ok(titled([{ key: vk(1), label: 'A', hint: 'x' }])), /value whose key is not usable/, 'other members are still refused')
+  assert.equal(ok(withFields({ ...severity, values: [{ key: vk(1), label: 'Low', examples: 'Cosmetic, no customer impact' }, severity.values[1]] })).fields.at(-1).values[0].examples, 'Cosmetic, no customer impact')
+  // Shown: the examples of the value a field holds (Fixed by key, Adaptive and the title by text, case ignored).
+  assert.equal(valueExamples(setup.fields[0], 'resource & capacity.'), withExamples[0].examples)
+  assert.equal(valueExamples(setup.fields[0], 'QMS Compliance'), '')
+  assert.equal(valueExamples({ ...severity, values: [{ key: vk(1), label: 'Low', examples: 'Cosmetic' }] }, vk(1)), 'Cosmetic')
+  assert.equal(valueExamples({ ...severity, values: [{ key: vk(1), label: 'Low', examples: 'Cosmetic' }] }, 'Low'), '', 'a Fixed value by its key')
+  // A rename keeps them, a change of them is reported, a removed value takes them along; no entry changes.
+  const file = risks.setFields(filed(), withFields(severity, { ...area, values: [{ key: vk(3), label: 'Supplier', examples: 'Late parts' }] }, due, cost, owner), ada, at(5)).file
+  const renamed = risks.setFields(file, withFields(severity, { ...area, values: [{ key: vk(3), label: 'Vendor', examples: 'Late parts' }] }, due, cost, owner), ada, at(6))
+  assert.equal(risks.setupOf(renamed.file).fields.find((field) => field.key === fk(2)).values[0].examples, 'Late parts')
+  assert.deepEqual(renamed.report.changedExamples, [])
+  const changed = risks.setFields(file, withFields(severity, { ...area, values: [{ key: vk(3), label: 'Supplier', examples: 'Late or wrong parts' }] }, due, cost, owner), ada, at(6))
+  assert.deepEqual(changed.report.changedExamples, [{ field: 'Area', value: 'Supplier' }])
+  assert.deepEqual(reportLines(changed.report, 'risks'), ['Examples of “Supplier” of “Area” changed'])
+  assert.equal(deletesData(changed.report), false, 'examples delete nothing')
+  assert.deepEqual(risks.live(changed.file).map((entry) => entry.values), risks.live(file).map((entry) => entry.values))
+  const removed = risks.setFields(file, withFields(severity, { ...area, values: [] }, due, cost, owner), ada, at(6))
+  assert.doesNotMatch(risks.serialize(removed.file), /Late parts/)
+  // Two saves meanwhile (RCF-10): the examples are part of their field — one side's change kept, both sides refused.
+  const baseText = risks.serialize(file)
+  const edit = (examples, by, day) => risks.serialize(risks.setFields(file, withFields(severity, { ...area, values: [{ key: vk(3), label: 'Supplier', examples }] }, due, cost, owner), by, at(day)).file)
+  const other = risks.serialize(risks.setFields(file, withFields({ ...severity, label: 'Impact' }, { ...area, values: [{ key: vk(3), label: 'Supplier', examples: 'Late parts' }] }, due, cost, owner), tom, at(7)).file)
+  const merged = risks.setupOf(risks.parse(risks.mergeText(baseText, edit('Late or wrong parts', ada, 6), other, false)))
+  assert.equal(merged.fields.find((field) => field.key === fk(2)).values[0].examples, 'Late or wrong parts')
+  assert.equal(merged.fields.find((field) => field.key === fk(1)).label, 'Impact')
+  assert.throws(() => risks.mergeText(baseText, edit('Late parts, again', ada, 6), edit('Wrong parts', tom, 7), false), /changed the fields of risks meanwhile \(Area\)/)
+  // The CSV export of the page is unchanged: a value by its label only.
+  assert.equal(valueText(withFields({ ...severity, values: [{ key: vk(1), label: 'Low', examples: 'Cosmetic' }] }).fields.at(-1), vk(1)), 'Low')
+})
+
+test('RCF-19, RCF-21: the Record pop-up and Change… show a value\'s Examples in the open list and under the field once picked; under a field only its count, no help lines (TC-RCF-18)', () => {
+  const dialog = readFileSync(new URL('../src/components/RecordDialog.tsx', import.meta.url), 'utf8')
+  const select = readFileSync(new URL('../src/components/SearchSelect.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/RecordsPage.tsx', import.meta.url), 'utf8')
+  assert.match(select, /option\.detail \? <small className="search-select-detail">\{option\.detail\}<\/small>/, 'the examples under the option')
+  assert.match(dialog, /detail: valueExamples\(field, entry\.title\)/, 'Adaptive and title lists carry the examples')
+  assert.match(dialog, /values\.some\(\(entry\) => entry\.examples\)\) return <SearchSelect/, 'a Fixed dropdown with examples is the searchable select')
+  assert.match(dialog, /Examples: \{examples\}/)
+  assert.match(page, /<FieldsInfo kind=\{kind\} setup=\{setup\} \/>/, 'Change… has the one ⓘ')
+  assert.match(dialog, /<FieldsInfo kind=\{kind\} setup=\{setup\} \/>/, 'the Record pop-up has the one ⓘ')
+  for (const gone of ['Choose one of the values.', 'A day.', 'A number.', 'One line, up to', 'A paragraph, up to', 'How far it is.', 'yours come first;', 'The AI tool used']) assert.ok(!dialog.includes(`>${gone}`) && !dialog.includes(`'${gone}`) && !dialog.includes(`\`${gone}`), `no help line "${gone}"`)
+  assert.doesNotMatch(dialog, /<small>\{help\[/)
+  assert.match(dialog, /\{value\.length\.toLocaleString\('en-US'\)\} \/ \{max\.toLocaleString\('en-US'\)\}/, 'the count "35 / 2,000"')
+})
+
+test('RCF-22: Paste values… reads a Markdown table (header, separator and number column skipped), tab-separated lines and "Value — Examples"; same names get their examples, new ones are appended, nothing removed (TC-RCF-19)', () => {
+  const rows = pastedValues(pastedTable)
+  assert.equal(rows.length, 12)
+  assert.deepEqual(rows[0], { label: 'Resource & Capacity', examples: 'Insufficient resources, workload imbalance, dependency on key specialists' })
+  assert.deepEqual(rows[11], { label: 'Business Continuity', examples: 'Loss of critical infrastructure, tools, services or organizational knowledge' })
+  assert.ok(rows.every((row) => !/^\d|Category|---/.test(row.label)), 'no header, separator or number')
+  assert.deepEqual(pastedValues('Category\tExample risks\nQMS Compliance\tProcess noncompliance\n'), [{ label: 'Category', examples: 'Example risks' }, { label: 'QMS Compliance', examples: 'Process noncompliance' }], 'tabs: a header without a number column is a value (the person removes it)')
+  assert.deepEqual(pastedValues('No.\tCategory\tExamples\n1\tQMS Compliance\tProcess noncompliance'), [{ label: 'QMS Compliance', examples: 'Process noncompliance' }])
+  assert.deepEqual(pastedValues('QMS Compliance — Process noncompliance\n\n  Business Continuity  \nRe-work – Scrap, rework'), [{ label: 'QMS Compliance', examples: 'Process noncompliance' }, { label: 'Business Continuity', examples: '' }, { label: 'Re-work', examples: 'Scrap, rework' }])
+  let n = 0
+  const merged = mergePasted([{ key: vk(1), label: 'resource & capacity' }, { key: vk(2), label: 'QMS Compliance', examples: 'old' }, { key: vk(3), label: 'Kept' }], rows, () => vk(100 + (n += 1)))
+  assert.equal(merged.added, 10)
+  assert.equal(merged.updated, 2)
+  assert.equal(merged.values.length, 13, 'nothing removed')
+  assert.deepEqual(merged.values.slice(0, 3).map((value) => [value.key, value.label]), [[vk(1), 'resource & capacity'], [vk(2), 'QMS Compliance'], [vk(3), 'Kept']], 'same keys and names kept')
+  assert.equal(merged.values[1].examples, 'Process noncompliance, outdated procedures, inconsistent implementation')
+  assert.equal(merged.values[3].key, vk(101))
+  // The result is a setup the strict reader accepts.
+  assert.equal(parseFieldSetup(titled(merged.values), risks.spec).fields[0].values.length, 13)
 })

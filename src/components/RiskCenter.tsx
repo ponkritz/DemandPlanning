@@ -28,6 +28,8 @@ export interface RiskCenterProps {
   people?: readonly string[]
   // RSK-10: the guided tour, Get started or the Streams update prompt is open (or about to open): the question waits.
   waiting: boolean
+  // PIR-214: whether the question is open (the PI review reminder waits for it).
+  onAsking?: (open: boolean) => void
 }
 
 // RSK-11: the answered month per person, in this browser's local storage only; a mark that cannot be written is kept
@@ -46,7 +48,7 @@ function markAnswered(email: string, month: string) {
   try { localStorage.setItem(riskAskedKey, JSON.stringify(withAnswered(parseRiskAsked(localStorage.getItem(riskAskedKey)), email, month))) } catch { /* kept for this page load */ }
 }
 
-export function RiskCenter({ git, open, onOpen, onClose, name, email, viewingAs, isSample, on, fields, onSeeAll, onRecorded, items, people, waiting }: RiskCenterProps) {
+export function RiskCenter({ git, open, onOpen, onClose, name, email, viewingAs, isSample, on, fields, onSeeAll, onRecorded, items, people, waiting, onAsking }: RiskCenterProps) {
   const store = useRisks(git, { name, viewingAs, isSample })
   const [month] = useState(() => riskMonth())
   const person = email.trim().toLowerCase()
@@ -58,6 +60,8 @@ export function RiskCenter({ git, open, onOpen, onClose, name, email, viewingAs,
   const due = riskQuestionDue({ on, blocked: store.blocked, email: person, month, answered, askedThisLoad: asked, waiting: waiting || open })
   useEffect(() => { if (due) { askedThisLoad = true; setAsked(true); setQuestion(true) } }, [due])
   const answer = () => { markAnswered(person, month); setAnswers((count) => count + 1) }
+  const asking = question && on && !open
+  useEffect(() => { onAsking?.(asking) }, [asking, onAsking])
   return <>
     {question && on && !open && <Modal eyebrow={`RISKS · ${riskMonthName(month).toUpperCase()}`} title="Do you see any risks in the projects you work on?" form={false} onClose={() => setQuestion(false)}>
       <p>The risks you record are saved to Git storage, and everyone who uses the app sees them with your name.</p>

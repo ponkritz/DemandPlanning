@@ -65,6 +65,8 @@ import { SectionTabs, type Section } from '../components/SectionTabs'
 import { RecordsSetupPanel } from '../components/RecordsSetupPanel'
 // RCF-06: the field editor of a kind and the records' code, loaded when a kind's section or its ⚙ is opened (NFR-08).
 const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').then((module) => ({ default: module.RecordFieldsPanel })))
+// RFE-02: the Epic for created Features of improvements and AI initiatives, loaded on demand.
+const RecordFeatureEpicPanel = lazy(() => import('../components/RecordFeatureEpicPanel').then((module) => ({ default: module.RecordFeatureEpicPanel })))
 import { recordKinds, type RecordKindKey } from '../recordsSetup'
 import { useRecordsSetupEnv } from '../useRecordsSetup'
 import { MonthlyPackSetupPanel } from '../components/MonthlyPackSetupPanel'
@@ -372,7 +374,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       tables: <TableDefaultsPanel store={store} git={git} canEdit={can('layout.defaults')} />,
       // REC-08: the setup of each kind of the shared records (SET-43 sub-sections).
       // RCF-06: under it the kind's fields (its manage permission), loaded on demand.
-      ...(recordsEnv ? Object.fromEntries(recordKinds.map((kind) => [`records:${kind}`, <Fragment key={kind}><RecordsSetupPanel kind={kind} env={recordsEnv} /><Suspense fallback={<p className="muted" role="status">Loading the fields…</p>}><RecordFieldsPanel kind={kind} env={recordsEnv} /></Suspense></Fragment>])) : {}),
+      ...(recordsEnv ? Object.fromEntries(recordKinds.map((kind) => [`records:${kind}`, <Fragment key={kind}><RecordsSetupPanel kind={kind} env={recordsEnv} /><Suspense fallback={<p className="muted" role="status">Loading the fields…</p>}><RecordFieldsPanel kind={kind} env={recordsEnv} />{kind !== 'risks' && <RecordFeatureEpicPanel kind={kind} env={recordsEnv} items={azure.items} />}</Suspense></Fragment>])) : {}),
     } as Record<string, ReactNode>,
     capacity: {
       capacity: <>{can('capacity.settings') && <Panel eyebrow="CAPACITY" title="Capacity and absence" info="Used by the Dashboard to compute available hours and utilization. Saved with the planning data in Git (with the holidays and common activities), so everyone who loads from Git gets the same settings.">
@@ -479,6 +481,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     if (only.setting === 'capacityRoles') return readOnly(<>{gitBar}{capacityRolesPanel}</>)
     // REC-08: a page ⚙ of Risks, Improvements or AI Initiatives — its kind's setup (in View as: blocked, read only).
     // RCF-06: a page ⚙ "Fields of …" — the kind's field editor (its manage permission; in View as read only).
+    // RFE-02: a page ⚙ or item ⚙ "Epic for created Features of …" — the kind's Epic editor (its manage permission).
+    if (setting.sub && recordsEnv && only.setting.startsWith('epic:')) return readOnly(<Suspense fallback={<p className="muted" role="status">Loading the Epic…</p>}><RecordFeatureEpicPanel kind={setting.sub as 'improvements' | 'initiatives'} env={recordsEnv} items={azure.items} blocked={only.blocked} /></Suspense>)
     if (setting.sub && recordsEnv && only.setting.startsWith('fields:')) return readOnly(<Suspense fallback={<p className="muted" role="status">Loading the fields…</p>}><RecordFieldsPanel kind={setting.sub as RecordKindKey} env={recordsEnv} blocked={only.blocked} /></Suspense>)
     if (setting.sub && recordsEnv) return readOnly(<RecordsSetupPanel kind={setting.sub as RecordKindKey} env={only.blocked ? { ...recordsEnv, blocked: only.blocked } : recordsEnv} />)
     return readOnly(setting.tab === 'home' ? null : nodes[setting.tab as 'capacity'][setting.section])

@@ -289,7 +289,9 @@ test('TC-SPD-16: a failed fetch is shown as Last fetch failed, with its reason, 
     assert.deepEqual([failed[id].measurements, failed[id].class], [[], null], 'no measurement for a failed fetch')
     assert.match(failed[id].failedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   }
-  assert.doesNotMatch(JSON.stringify(failed), /denied|401|PAT|dev\.azure/i, 'the time only — the reason is not stored')
+  // The stored time is left out of the check: its milliseconds can read "401" (SPD-32).
+  const withoutTimes = Object.fromEntries(Object.entries(failed).map(([id, entry]) => [id, { ...entry, failedAt: '' }]))
+  assert.doesNotMatch(JSON.stringify(withoutTimes), /denied|401|PAT|dev\.azure/i, 'the time only — the reason is not stored')
 
   // The PAT works again: ⟳ Time Writing succeeds, its measurement is shown and the failure is gone; the connection
   // not fetched again still says its last fetch failed.

@@ -7,8 +7,10 @@ import { useId, useRef, useState } from 'react'
 // hold every word typed; ↑ ↓ move, Enter or a click puts the option's value in the field; Escape closes the list and
 // keeps what is typed; Tab leaves with what is typed. The list always ends with the `own` line ("Other — type your
 // own"), which closes the list and leaves the field for typing. listLabel names the list for screen readers.
-export interface SearchOption { value: string; label: string; hint?: string }
-export function SearchSelect({ value, options, onChange, label, placeholder, empty = 'Nothing matches', own, listLabel, maxLength, required }: { value: string; options: SearchOption[]; onChange: (value: string) => void; label: string; placeholder: string; empty?: string; own?: string; listLabel?: string; maxLength?: number; required?: boolean }) {
+// detail (RCF-19): a second line under the option, in smaller muted text (a dropdown value's Examples); typing also
+// finds it. describedBy: the ids of the texts under the field (its Examples, its count) for screen readers.
+export interface SearchOption { value: string; label: string; hint?: string; detail?: string }
+export function SearchSelect({ value, options, onChange, label, placeholder, empty = 'Nothing matches', own, listLabel, maxLength, required, describedBy }: { value: string; options: SearchOption[]; onChange: (value: string) => void; label: string; placeholder: string; empty?: string; own?: string; listLabel?: string; maxLength?: number; required?: boolean; describedBy?: string }) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -19,7 +21,7 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
   const free = own !== undefined
   const text = (free ? (narrowed ? value : '') : query).trim().toLowerCase()
   const words = text.split(/\s+/).filter(Boolean)
-  const holds = (option: SearchOption) => { const all = `${option.label} ${option.hint ?? ''}`.toLowerCase(); return free ? words.every((word) => all.includes(word)) : all.includes(text) }
+  const holds = (option: SearchOption) => { const all = `${option.label} ${option.hint ?? ''} ${option.detail ?? ''}`.toLowerCase(); return free ? words.every((word) => all.includes(word)) : all.includes(text) }
   const shown = text ? options.filter(holds) : options
   const chosen = options.find((option) => option.value === value)
   const choose = (next: string) => { onChange(next); setOpen(false); setQuery('') }
@@ -38,13 +40,13 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
   }
   const marked = open && active >= 0 && active < lines ? `${listId}-${active}` : undefined
   return <span className="person-picker search-select">
-    <input ref={input} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={free ? marked : open && shown.length ? `${listId}-${active}` : undefined}
+    <input ref={input} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-describedby={describedBy || undefined} aria-activedescendant={free ? marked : open && shown.length ? `${listId}-${active}` : undefined}
       value={free ? value : open ? query : chosen?.label ?? ''} placeholder={free ? placeholder : open ? 'Type to search…' : placeholder} maxLength={maxLength} required={required}
       onFocus={start} onClick={() => { if (!open) start() }} onBlur={() => { setOpen(false); setQuery('') }}
       onChange={(event) => { if (free) { onChange(event.target.value); setNarrowed(true); setActive(-1) } else { setQuery(event.target.value); setActive(0) } setOpen(true) }} onKeyDown={keyDown} />
     <span className="search-select-caret" aria-hidden="true">▾</span>
     {open && <ul id={listId} role="listbox" aria-label={listLabel ?? label} className="person-options">
-      {shown.length ? shown.map((option, index) => <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} className={index === active ? 'active' : ''} onMouseDown={(event) => { event.preventDefault(); choose(option.value) }} onMouseEnter={() => setActive(index)}>{option.label}{option.hint ? <small>{option.hint}</small> : null}</li>)
+      {shown.length ? shown.map((option, index) => <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} className={index === active ? 'active' : ''} onMouseDown={(event) => { event.preventDefault(); choose(option.value) }} onMouseEnter={() => setActive(index)}>{option.label}{option.hint ? <small>{option.hint}</small> : null}{option.detail ? <small className="search-select-detail">{option.detail}</small> : null}</li>)
         : !free && <li className="muted" role="option" aria-selected={false} aria-disabled>{text ? `${empty} “${query}”` : empty}</li>}
       {free && <li id={`${listId}-${shown.length}`} role="option" aria-selected={false} className={`search-select-own${active === shown.length ? ' active' : ''}`} onMouseDown={(event) => { event.preventDefault(); pick(shown.length) }} onMouseEnter={() => setActive(shown.length)}>{own}</li>}
     </ul>}

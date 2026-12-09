@@ -124,9 +124,10 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       // A date as on the page ("18 Dec 2026"), so the slide column stays narrow.
       const textOf = (risk: Risk, key: string) => { const field = setup.fields.find((entry) => entry.key === key); return key === 'status' ? riskRecords.statusLabel(risk.status, file) : field?.type === 'date' ? formatShortDate(String(entryValue(risk, key) ?? ''), '') : valueText(field, entryValue(risk, key)) }
       return {
-        risks: liveRisks(file).filter((risk) => risk.status !== 'closed').map((risk) => ({ id: risk.id, title: risk.title, description: modeIn(setup, 'description') === 'hidden' ? '' : risk.description, features: risk.features.map((feature) => ({ ...feature })), by: risk.by, at: risk.at,
+        // REC-16: in the order the managers set on the page Risks, when they set one.
+        risks: (riskRecords.orderOf(file) ? riskRecords.inOrder(file) : liveRisks(file)).filter((risk) => risk.status !== 'closed').map((risk) => ({ id: risk.id, title: risk.title, description: modeIn(setup, 'description') === 'hidden' ? '' : risk.description, features: risk.features.map((feature) => ({ ...feature })), by: risk.by, at: risk.at,
           ...(others.length ? { values: Object.fromEntries(others.slice(0, maxRiskSlideFields).map((field) => [field.key, textOf(risk, field.key)]).filter(([, value]) => value)) } : {}) })),
-        ...(hidden.length ? { hidden } : {}),
+        ...(hidden.length ? { hidden } : {}), ...(riskRecords.orderOf(file) ? { ordered: true } : {}),
         fields: shown.map((field) => ({ key: field.key, label: field.label, type: field.type })), title: fieldOf(setup, 'title')?.label ?? 'Risk',
       }
     } catch { return { risks: 'not-read', note: risksNotRead.failed('the risks file cannot be used') } }

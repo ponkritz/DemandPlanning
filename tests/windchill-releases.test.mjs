@@ -126,6 +126,17 @@ test('export dates are read in the formats Windchill writes, and the list is new
   assert.equal(iso('10/27/2026 1:05 PM'), '2026-10-27T13:05:00.000Z')
   assert.equal(iso('9/5/2026'), '2026-09-05T00:00:00.000Z', 'both could be the month: month/day/year is assumed')
   assert.equal(iso('Quality'), undefined); assert.equal(iso('31/02/2026'), undefined); assert.equal(iso(''), undefined)
+  // CMR-13: more ways a Windchill export writes Last Modified — a time-zone marker is read as written, never shifted.
+  for (const [text, want] of [
+    ['2026-10-01 09:15:23 UTC', '2026-10-01T09:15:23.000Z'], ['2026-10-01T09:15:23Z', '2026-10-01T09:15:23.000Z'], ['2026-10-01T09:15:23.000Z', '2026-10-01T09:15:23.000Z'],
+    ['2026-10-01 09:15:23 CET', '2026-10-01T09:15:23.000Z'], ['2026-10-01 23:15 CEST', '2026-10-01T23:15:00.000Z'], ['2026-10-01 09:15:23 GMT', '2026-10-01T09:15:23.000Z'],
+    ['2026-10-01T23:15:23+01:00', '2026-10-01T23:15:23.000Z'], ['2026-10-01 09:15 UTC+1', '2026-10-01T09:15:00.000Z'], ['2026/10/01 09:15', '2026-10-01T09:15:00.000Z'], ['2026.10.01', '2026-10-01T00:00:00.000Z'],
+    ['01-Oct-2026 09:15 UTC', '2026-10-01T09:15:00.000Z'], ['01-Oct-2026 09:15:23', '2026-10-01T09:15:23.000Z'], ['01-Oct-26', '2026-10-01T00:00:00.000Z'],
+    ['10/01/2026 09:15:23 AM UTC', '2026-10-01T09:15:23.000Z'], ['10/1/26 9:15 AM', '2026-10-01T09:15:00.000Z'], ['Oct 1, 2026 9:15:23 AM UTC', '2026-10-01T09:15:23.000Z'],
+    ['October 1, 2026, 9:15 PM', '2026-10-01T21:15:00.000Z'], ['Thu Oct 01 09:15:23 UTC 2026', '2026-10-01T09:15:23.000Z'], ['Thu, 01 Oct 2026 09:15:23 GMT', '2026-10-01T09:15:23.000Z'],
+    ['01.10.2026 09:15 UTC', '2026-10-01T09:15:00.000Z'],
+  ]) assert.equal(iso(text), want, text)
+  for (const text of ['1.6.10', 'v2.0', 'Release 3.1', 'MDL-001', '2026-13-01 UTC', '10/1/26 Quality', 'last week', 'UTC', '20261001']) assert.equal(iso(text), undefined, `${text}: not a date`)
   const rows = [
     { Name: 'A 1.0 Plan', 'Last Modified': '9/5/2026' },
     { Name: 'B 2.0 Plan', 'Last Modified': '10/27/2026 9:15 AM' },

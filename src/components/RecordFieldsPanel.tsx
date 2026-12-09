@@ -3,7 +3,7 @@ import { initiativeRecords } from '../aiInitiatives'
 import { runInBackground } from '../backgroundJobs'
 import { formatDateTime } from '../format'
 import { improvementRecords } from '../improvements'
-import { addableTypes, builtInField, builtInKeys, deletesData, fieldModeLabel, fieldModes, foldKey, isCore, isDropdown, lockedValues, maxFieldLabel, maxFieldValues, maxFields, maxValueLabel, reportLines, typeLabel, type BuiltInKey, type FieldDef, type FieldMode, type FieldSetup, type FieldType, type SetupReport } from '../recordFields'
+import { addableTypes, builtInField, builtInKeys, deletesData, examplesText, fieldModeLabel, fieldModes, foldKey, isCore, isDropdown, lockedValues, maxFieldLabel, maxFieldValues, maxFields, maxValueExamples, maxValueLabel, mergePasted, pastedValues, reportLines, textProblem, typeChangeable, typeLabel, type BuiltInKey, type FieldDef, type FieldMode, type FieldValue, type FieldSetup, type FieldType, type SetupReport } from '../recordFields'
 import { newRecordId, recordReason, recordStamp, type AnyRecords } from '../records'
 import { kindMany, kindSection, type RecordKindKey } from '../recordsSetup'
 import { riskRecords } from '../risks'
@@ -136,11 +136,13 @@ function FieldsEditor({ kind, kindKey, env, saved, legacy, store, onClose }: { k
 
 // One field: its name, for a new field its type, how it is shown and, for a dropdown, its values (↑ ↓, Remove, ＋ Add
 // value). A core field is always required; a locked value cannot be removed (RCF-05). onDone puts it in the list; the
-// list is saved with Save to Git.
+// list is saved with Save to Git. RCF-18: each value has an optional Examples text under it; RCF-22: Paste values… fills
+// values and examples from a pasted table or list.
 function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDone }: { kind: AnyRecords; field: FieldDef; isNew: boolean; others: FieldDef[]; missing: BuiltInKey[]; area: string; onClose: () => void; onDone: (field: FieldDef) => void }) {
   const { spec } = kind
   const [draft, setDraft] = useState<FieldDef>(field)
   const [focus, setFocus] = useState('')
+  const [pasting, setPasting] = useState(false)
   useEffect(() => { if (focus) document.getElementById(focus)?.focus() }, [focus, draft])
   const locked = draft.key === 'status' ? lockedValues(spec) : []
   const values = draft.values ?? []
@@ -149,7 +151,8 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
   const why = !label ? 'The field has no name.' : label.length > maxFieldLabel ? `The name may be up to ${maxFieldLabel} characters.` : others.some((other) => foldKey(other.label) === foldKey(label)) ? `Another field is named “${label}”.`
     : draft.type === 'fixed' && !values.length ? 'A Fixed dropdown needs at least one value.'
     : values.some((value) => !value.label.trim()) ? 'A value has no text.' : values.some((value) => value.label.trim().length > maxValueLabel) ? `A value may be up to ${maxValueLabel} characters.`
-    : valueKeys.some((key, at) => valueKeys.indexOf(key) !== at) ? 'Two values are the same.' : ''
+    : valueKeys.some((key, at) => valueKeys.indexOf(key) !== at) ? 'Two values are the same.'
+    : examplesProblem(values)
   const setType = (choice: string) => {
     if (choice.startsWith('builtin:')) { setDraft(builtInField(spec, choice.slice(8) as BuiltInKey)); return }
     const type = choice as FieldType
@@ -157,8 +160,9 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
   }
   const setValues = (list: FieldDef['values']) => setDraft({ ...draft, values: list })
   const moveValue = (at: number, by: -1 | 1) => { const list = [...values]; [list[at], list[at + by]] = [list[at + by], list[at]]; setValues(list); setFocus(`rcv-${list[at + by].key}-${by < 0 ? 'up' : 'down'}`) }
-  return <Modal eyebrow={area} title={isNew ? 'Add a field' : `Edit ${field.label}`} onClose={onClose}>
-    <form className="records-setup-fields" onSubmit={(event) => { event.preventDefault(); if (!why) onDone({ ...draft, label, ...(draft.values ? { values: draft.values.map((value) => ({ key: value.key, label: value.label.replace(/\s+/g, ' ').trim() })) } : {}) }) }}>
+  return <>
+  <Modal eyebrow={area} title={isNew ? 'Add a field' : `Edit ${field.label}`} onClose={onClose}>
+    <form className="records-setup-fields" onSubmit={(event) => { event.preventDefault(); if (!why) onDone({ ...draft, label, ...(draft.values ? { values: draft.values.map((value) => ({ key: value.key, label: value.label.replace(/\s+/g, ' ').trim(), ...(examplesText(value.examples) ? { examples: examplesText(value.examples) } : {}) })) } : {}) }) }}>
       <label>Name
         <input type="text" required maxLength={maxFieldLabel} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
       </label>
@@ -171,6 +175,12 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
           </select>
         </label>
         <small>Text: one line. Long text: paragraphs. Fixed dropdown: only its values. Adaptive dropdown: its values, or a person types a new one, which everyone is offered afterwards. Assigned To: a person of the team. The type cannot be changed later.</small></>
+        : typeChangeable(draft.key) ? <><label>Type
+          <select value={draft.type} onChange={(event) => { const { values: _list, ...rest } = draft; const type = event.target.value as FieldType; setDraft({ ...rest, type, ...(type === 'adaptive' ? { values: draft.values ?? [] } : {}) }) }}>
+            {(['text', 'adaptive'] as const).map((type) => <option key={type} value={type}>{typeLabel[type]}</option>)}
+          </select>
+        </label>
+        <small>Text: one line typed. Adaptive dropdown: pick from the list or type a new one; changing back to Text keeps every title recorded.</small></>
         : <p className="muted">Type: {typeLabel[draft.type]} — it cannot be changed.</p>}
       <label>Shown
         <select value={draft.mode} disabled={isCore(draft.key)} onChange={(event) => setDraft({ ...draft, mode: event.target.value as FieldMode })}>
@@ -180,20 +190,64 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
       <small>{isCore(draft.key) ? 'A core field is always shown and required.' : 'Optional: shown, may stay empty. Required: must be filled to save (entries recorded before are listed until filled). Hidden: not in the form, the page, its export or the Risks slide; values recorded before are kept.'}</small>
       {isDropdown(draft.type) && <fieldset className="plain-fieldset records-setup-fields">
         <legend>Values{draft.type === 'adaptive' ? ' (starting values)' : ''}</legend>
-        {values.map((value, at) => <div key={value.key} className="button-row">
-          <input type="text" aria-label={`Value ${at + 1} of ${label || 'the field'}`} maxLength={maxValueLabel} value={value.label} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, label: event.target.value } : entry))} />
-          <button type="button" id={`rcv-${value.key}-up`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} up`} disabled={at === 0} onClick={() => moveValue(at, -1)}>↑</button>
-          <button type="button" id={`rcv-${value.key}-down`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} down`} disabled={at === values.length - 1} onClick={() => moveValue(at, 1)}>↓</button>
-          <button type="button" className="text-button danger-text" aria-label={`Remove ${value.label || `value ${at + 1}`}`} disabled={locked.includes(value.key)} title={locked.includes(value.key) ? 'The app depends on this value: rename it, it cannot be removed.' : undefined} onClick={() => setValues(values.filter((_, index) => index !== at))}>Remove</button>
-          {locked.includes(value.key) && <small className="muted">Kept: the app depends on it.</small>}
+        {values.map((value, at) => <div key={value.key} className="record-value">
+          <div className="button-row">
+            <input type="text" aria-label={`Value ${at + 1} of ${label || 'the field'}`} maxLength={maxValueLabel} value={value.label} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, label: event.target.value } : entry))} />
+            <button type="button" id={`rcv-${value.key}-up`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} up`} disabled={at === 0} onClick={() => moveValue(at, -1)}>↑</button>
+            <button type="button" id={`rcv-${value.key}-down`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} down`} disabled={at === values.length - 1} onClick={() => moveValue(at, 1)}>↓</button>
+            <button type="button" className="text-button danger-text" aria-label={`Remove ${value.label || `value ${at + 1}`}`} disabled={locked.includes(value.key)} title={locked.includes(value.key) ? 'The app depends on this value: rename it, it cannot be removed.' : undefined} onClick={() => setValues(values.filter((_, index) => index !== at))}>Remove</button>
+            {locked.includes(value.key) && <small className="muted">Kept: the app depends on it.</small>}
+          </div>
+          <textarea aria-label={`Examples for ${value.label.trim() || `value ${at + 1}`}`} placeholder="Examples (optional)" rows={2} maxLength={maxValueExamples} value={value.examples ?? ''} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, examples: event.target.value } : entry))} />
         </div>)}
-        <div className="button-row"><button type="button" className="ghost" disabled={values.length >= maxFieldValues} onClick={() => setValues([...values, { key: newRecordId('v'), label: '' }])}>＋ Add value</button></div>
-        <small>Up to {maxFieldValues} values of up to {maxValueLabel} characters. A renamed value keeps its meaning on every entry{draft.type === 'adaptive' ? ' (entries that use it get the new text)' : ''}; removing a value that entries use deletes it from them, after a question at Save to Git.</small>
+        <div className="button-row"><button type="button" className="ghost" disabled={values.length >= maxFieldValues} onClick={() => setValues([...values, { key: newRecordId('v'), label: '' }])}>＋ Add value</button><button type="button" className="ghost" onClick={() => setPasting(true)}>Paste values…</button></div>
+        <small>Up to {maxFieldValues} values of up to {maxValueLabel} characters, each with optional examples of up to {maxValueExamples} characters, shown under it in the list and under the field once picked. Paste values… takes a table copied from Excel, Word or Markdown. {typeChangeable(draft.key) ? `They are offered with the titles recorded before. Renaming or removing a value never changes the title of ${spec.a}: it is only no longer offered.` : <>A renamed value keeps its meaning on every entry{draft.type === 'adaptive' ? ' (entries that use it get the new text)' : ''}; removing a value that entries use deletes it from them, after a question at Save to Git.</>}</small>
       </fieldset>}
       <div className="modal-actions">
         <WriteBlocked reason={why} />
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
         <button className="primary" disabled={Boolean(why)}>{isNew ? 'Add field' : 'Change field'}</button>
+      </div>
+    </form>
+  </Modal>
+  {pasting && <PasteValues area={area} field={label || 'the field'} values={values} onClose={() => setPasting(false)} onDone={(list) => { setValues(list); setPasting(false) }} />}
+  </>
+}
+
+// RCF-18: why the Examples of the values cannot be kept ('' = they can).
+function examplesProblem(values: readonly FieldValue[]): string {
+  for (const value of values) {
+    const text = examplesText(value.examples)
+    const name = value.label.trim() || 'a value'
+    if (text.length > maxValueExamples) return `The examples of “${name}” may be up to ${maxValueExamples} characters.`
+    const problem = textProblem(text)
+    if (problem) return `The examples of “${name}” ${problem}.`
+  }
+  return ''
+}
+
+// RCF-22: Paste values… — a Markdown table, tab-separated lines (from Excel or Word) or "Value — Examples" lines; a value
+// of the same name gets the pasted Examples, a new one is appended, nothing is removed. The preview counts both before
+// Add values puts them in the field's list (saved with Change field and Save to Git).
+function PasteValues({ area, field, values, onClose, onDone }: { area: string; field: string; values: readonly FieldValue[]; onClose: () => void; onDone: (values: FieldValue[]) => void }) {
+  const [text, setText] = useState('')
+  const pasted = useMemo(() => pastedValues(text), [text])
+  const merged = useMemo(() => mergePasted(values, pasted, () => newRecordId('v')), [values, pasted])
+  const tooLong = pasted.find((entry) => entry.label.length > maxValueLabel || entry.examples.length > maxValueExamples)
+  const why = !pasted.length ? 'Paste at least one value.' : merged.values.length > maxFieldValues ? `At most ${maxFieldValues} values.`
+    : tooLong ? `“${tooLong.label.slice(0, 40)}” is longer than ${maxValueLabel} characters or its examples longer than ${maxValueExamples}.`
+    : !merged.added && !merged.updated ? 'Every value pasted is in the list with these examples.' : ''
+  return <Modal eyebrow={area} title={`Paste values of ${field}`} onClose={onClose}>
+    <form onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!why) onDone(merged.values) }}>
+      <label>Values and examples
+        <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <small>One value per line: a table copied from Excel or Word, a Markdown table (its header and number column are skipped), or “Value — Examples”. A value already in the list gets the examples pasted; nothing is removed.</small>
+      {pasted.length > 0 && <p role="status" className="muted">{pasted.length} value{pasted.length === 1 ? '' : 's'}: {merged.added} new, {merged.updated} examples updated</p>}
+      <div className="modal-actions">
+        <WriteBlocked reason={why} />
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={Boolean(why)}>Add values</button>
       </div>
     </form>
   </Modal>

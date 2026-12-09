@@ -9,7 +9,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 
 - `SectionTabs` — `src/components/SectionTabs.tsx` (sections of a page; `page` is the page's `SettingsTab` key from `src/settingsTabs.ts`; `sections: { key, label, node }[]`; remembered per page)
 - `ResultTabs` — `src/components/ResultTabs.tsx` (views of one result, e.g. Releases | Source data (n); remembered per page)
-- `MultiSelect` — `src/components/MultiSelect.tsx` (a filter with several values; nothing ticked = All)
+- `MultiSelect` — `src/components/MultiSelect.tsx` (a filter with several values; nothing ticked = All; `inlineLabel` puts the label inside the button — "Status: All" — on a `oneLine` table's line, UI-40)
 - `.segmented` — `src/fresh.css` (two to four exclusive options, `role="radiogroup"`, buttons with `role="radio"` and `aria-checked`)
 - `Segmented` — `src/components/ui.tsx` (the segmented control with the keyboard of a radio group: one Tab stop, ← → ↑ ↓ Home End choose, disabled options skipped and greyed; `label`, `options: { key, label, disabled?, title? }[]`, `value`, `onChange`). New segmented controls use it; the hand-built ones are brought onto it area by area
 - `.inline-select` — `src/fresh.css` (a labelled `<select>` inside a toolbar, e.g. Group by)
@@ -19,7 +19,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - **Sections of a page** → `SectionTabs`. **Views of one result** → `ResultTabs`. Never a third tab implementation.
 - The chosen tab is clearly highlighted and remembered per page (both blocks do it).
 - **One filter bar** under the panel heading, in this order: `MultiSelect` filters → segmented controls → search box **last** → **Reset filters** (`ghost`) at the end. The wording is "Reset filters", never "Clear filters".
-- **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (`filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity). Pages still to convert: Version history; People, PI Review, My PI Review, Tool Validations (own wrappers).
+- **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (`filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity). With `oneLine` (UI-40; the records pages) Filter by column, Group by and the table's actions join this line too, every control `--control-height` tall, the filters with `inlineLabel`. Pages still to convert: Version history; People, PI Review, My PI Review, Tool Validations (own wrappers).
 - **Epic filter**: the Epic picker of UI-STANDARDS §3 — `MultiSelect` with `search`, options "#id title" (see `ui-forms`).
 - **Period**: the top-bar month is the default everywhere. A page needing another period offers **one** control: the segmented toggle **Show: Selected month / All months** (not a drop-down repeating the month), or one period picker — the same on every page.
 

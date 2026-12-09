@@ -589,7 +589,7 @@ When someone else saves data that the page you are on uses, a notice appears on 
 
 ### What each role can do
 
-Your app roles are set in **Admin → People & access**. Someone with several roles gets everything any of them allows — unless one of their roles **denies** it: a denial always wins. Everyone without a role gets the **Everyone else** role.
+Your app roles are set in **Admin → People & access**. Someone with several roles gets everything any of them allows — the highest access applies; a **Deny** on one of their roles takes a right away only when none of their other roles allows it. Everyone without a role gets the **Everyone else** role.
 
 | Role | Sees | May |
 |---|---|---|
@@ -946,6 +946,8 @@ The Discussions are read with your own PAT (Work Items, Read) and kept only unti
 
 **PI Review starts from 21 September 2026.** PI Review and My PI Review offer only the PIs that had not ended by that date (PI 26.4 is the first), and they ignore comments written before it: the Discussion drawer shows only the later comments and says how many older ones were left out, and the columns, **Reviewed** in My PI Review and the review form's prefill use only the later ones. If a PI you chose before is older, the page opens on the current PI. The Scrum Master or the Tool Owner can move the date on **Admin → PI Review setup → Review form** (see below).
 
+**The PI review reminder.** When the PI is about to close (10 days before its end date by default, the end date included), and you still have Features assigned to you that are **Not reviewed** on My PI Review for that PI, the tool reminds you: each time you **open** it (start it or reload the page — not when you change pages) a pop-up says how many Features are left and when the PI closes ("3 Features to review for PI 26.4 — PI 26.4 closes on 20 December 2026, in 5 days"). **Later** closes it until you open the tool again; **Open My PI Review** opens My PI Review on that PI with your Features. While reviews remain, a notice with the same count and **Open My PI Review →** stays at the top of every page; it goes as soon as your last review is written, and the reminder stops after the PI's end date. The count is the one My PI Review shows, so the two never disagree; the reminder waits until your Discussions are read and shows nothing if a read fails (My PI Review then offers Retry). The Scrum Master or the Tool Owner sets the number of days (1–60) on **Admin → PI Review setup → Review start → Review reminder** (**Edit reminder…**, saved to Git).
+
 #### Write the PI review in the app (from PI 26.4)
 
 Instead of typing the headings yourself, fill in the review form; the app writes the comment in the standard format for you.
@@ -1128,6 +1130,7 @@ Every Release page looks the same, top to bottom:
 
 - The Tool Owner sets them in **Admin → Streams → Stream mapping**, on the row **Content / Model Releases · Model releases from Windchill** → **Edit…**: the **Folder level** (the 2nd folder of the Location by default) and up to 20 **Folder names** — the group folders that hold the model folders (e.g. GRP-A, GRP-B). A name matches only as a whole name, letter case ignored: "Models" matches "MODELS", not "Models 2". Without a name the stream reads Azure DevOps only.
 - Each **model folder** directly inside a group folder is a release; a sub folder of it (e.g. "1.0", "v2.0") is its release number ("v2.0" and "2.0" are the same). A release counts once, however many documents it holds, with its newest document's date. A document lying directly in a group folder is listed as "not a release".
+- **Release folder** (same dialog): how many folders below the group folder the release folder is — 1 by default (directly inside it). When a **grouping folder** such as a product line or a year sits between them ("…/Models/Line A/Alpha 2.1/…"), choose **2 folders below the group folder**; the dialog says which folder of the Location the releases are then read from ("Releases are read from folder 6 of the Location."). The grouping folder is shown in the Windchill documents tab's **Grouping folder** column and is not part of the release name; a document lying in a group or grouping folder is "not a release". When no release is counted, the warning on the page says how many releases another Release folder would count and where to set it.
 - The **Releases** table lists both kinds in one table with a **Source** column (Azure DevOps or Windchill) and a **Group** column; the tab **Windchill documents** lists the counted export rows. The count (and Pulse Check, the Dashboard and the Monthly pack) adds both, each release once. These documents no longer count for S&S IT.
 - New Features are titled with the release name (and number) only, e.g. "Model X 1.0"; Features already titled "Content | …" still match at 100 %.
 - When the S&S IT export is not imported, or none of its documents is in the group folders, the page says so above the table.
@@ -1169,9 +1172,16 @@ Point at the column's heading to see whether automatic updates are On or Off. Th
 
 **Who it runs for.** Once switched On, it runs by itself, without a button, when a person opens the app whose roles allow **Change the state**, **Move to another Sprint or PI** and **DP milestone Sprints: move and close the milestone User Stories of DP releases automatically** (by default Tool Owner and Admin; Admin → People & access → Role rights) — after the fetch at start and after every later fetch of Time Writing or DP. It changes the stories of every assignee with that person's PAT, so Azure DevOps names that person as the one who changed them. It does not run in View as, with the sample, for a read-only role, without a PAT or without Git storage connected. The result is in **Background jobs** ("DP milestone Sprints") and each changed story gets an entry in the audit trail.
 
+**When did it run, when does it run next?** The panel **Admin → Streams → Bulk creation → DP milestone Sprints** shows two rows for **this computer**:
+
+- **Last run on this computer** — when the job last checked or ran in this browser or desktop app, who was signed in (display name) and its result as the job reported it, for example "3 moved and closed, 1 IQOQ moved, 1 failed" or "Nothing due". **Show in Background jobs →** opens the job's entry while it is still in the list. "Not recorded on this computer" means it has not run here yet (or this browser keeps no data).
+- **Next run on this computer** — for example "Already checked today on this computer — next at the first fetch tomorrow", "At the next fetch of the DP and Time Writing data (today not checked yet)" or "Not on this computer: Automatic updates are Off" (or the missing right, View as, the sample, no PAT, an on-premises Time Writing connection).
+
+Both are of this computer only: other people's runs are not shown, and nothing is saved to Git or a backup.
+
 To switch it on or off, see [Streams and custom streams](#streams-and-custom-streams).
 
-*DMS-01…DMS-19*
+*DMS-01…DMS-23*
 
 **Release Classification from the release number** (DP and IOCC). The Releases table of DP and IOCC starts with **Release name**, **Version** and **Release Classification (detected)** — the value of the bulk Epic's Release Classification list that its rules give for the version (— without a bulk Epic or a value). The Create Features pop-up shows the same three columns first and pre-fills each row's Release Classification, with *"detected from 5.2.1"* under it; change any row before creating. To set the rules (roles allowed *Edit the Epic setup*): **Admin → Feature setup → Setup per Epic**, choose the bulk Epic, and under its **Release Classification** field tick, for each value, the part of the release number that changes for it — **x.0** (first number only: 5.0, 5.0.0), **x.y** (second number: 5.2), **x.y.z** (third: 5.2.1), **x.y.z.w** (fourth: 5.2.1.3); the deepest non-zero part decides. For example Release ← x.0 and x.y, MLD ← x.y.z, PU ← x.y.z.w. A part can belong to one value only (the screen names a part ticked twice and does not save). **Fill with the usual rules** proposes Major, Minor, MLD and Platform Update (or PU) where your values are named so. Save to Git. Until rules are saved, the value named like the release type (Major, Minor, MLD, Platform Update) is pre-filled, as before. The fields of an Epic are listed Release name, Version, Release Classification first.
 
@@ -1762,7 +1772,7 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 ![Role rights](user-guide/images/role-rights.png)
 
 - **Members** lists who has each role (choose people by name).
-- A **Deny** wins over any Allow from another role. *Not set* means not allowed unless another role allows it.
+- A person with several roles gets the most any of them allows: **the highest access applies**. A **Deny** applies only when no other role of the person allows the right. *Not set* means not allowed unless another role allows it.
 - **Check access** picks a person and a permission and says whether it is allowed and why.
 - **Access for emails not in Azure DevOps** lists the app access of emails that nobody in Azure DevOps has. **Give access by email…** adds an email with its roles; **Remove…** on a row takes that access away after a confirmation. Both are saved to Git at once.
 - The roles are kept in Git as `access.json`, so changing them needs a GitHub token that can write. You cannot remove *Manage access* from yourself.
@@ -1777,7 +1787,7 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 
 Your own read-only views are in **My settings → My views**: they appear under **Other views** in your menu only, and never change a stream.
 
-**DP milestone Sprints** (roles with *Stream options*). **Admin → Streams → Bulk creation** has the panel **DP milestone Sprints**, below DP bulk creation dates. It shows **Automatic updates** (On, or "Off — preview only, nothing is written"), **Only milestones done on or after** and what is due now ("7 User Stories to move and close, 3 IQOQ to move, 4 skipped").
+**DP milestone Sprints** (roles with *Stream options*). **Admin → Streams → Bulk creation** has the panel **DP milestone Sprints**, below DP bulk creation dates. It shows **Automatic updates** (On, or "Off — preview only, nothing is written"), **Only milestones done on or after** and what is due now ("7 User Stories to move and close, 3 IQOQ to move, 4 skipped"), and for this computer the **Last run** and the **Next run** (DMS-22, DMS-23).
 
 1. Choose **Show the list** to see every release, milestone and User Story with what is due or why it is skipped. Tick **Wrap text** in the table's Columns panel to read long lines in full. The list needs the DP data and the Time Writing data loaded on this computer.
 2. Choose **Edit automatic updates…**.

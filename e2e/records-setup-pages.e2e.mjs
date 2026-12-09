@@ -121,7 +121,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   table = await openRecordsPage(page, 'AI Initiatives')
   const theirs = table.locator('tbody tr', { hasText: 'Summaries of review minutes' })
   assert.match(await text(theirs), /Tia Member/)
-  assert.deepEqual(await theirs.getByRole('button').allInnerTexts(), ['Change…', 'Remove…'])
+  assert.deepEqual(await theirs.getByRole('button').allInnerTexts(), ['↑', '↓', 'Change…', 'Create Feature…', 'Remove…'], 'a manager also has ↑ ↓ (REC-11) and Create Feature… (RFE-01)')
   await theirs.getByRole('button', { name: 'Change Summaries of review minutes…' }).click()
   const change = page.getByRole('dialog', { name: 'Change AI initiative', exact: true })
   assert.match(await text(change), /Recorded by Tia Member on .*; it stays recorded by them, and the change is stored with your name\./)

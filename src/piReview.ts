@@ -66,6 +66,18 @@ export function piFeatures(items: AzureWorkItem[], pi: string, { absenceEpicId, 
 // Features listed, sorted; nothing chosen keeps every Feature, otherwise only those in a chosen State.
 export const stateOptionsOf = (items: readonly AzureWorkItem[]): [string, string][] => [...new Set(items.map((item) => item.state))].sort().map((state) => [state, state])
 export const inStates = <T extends AzureWorkItem>(items: readonly T[], states: readonly string[]): T[] => states.length ? items.filter((item) => states.includes(item.state)) : [...items]
+// PIR-212: My PI Review's review filter ("My review" / "Their review") — the review status of each Feature listed, as the
+// column shows it, in a fixed order (Reviewed first, then what still needs a review, then the Discussions not read):
+// "Not reviewed" is none yet; a review for another PI only is its own option (its Pill reads Not reviewed, its hint the
+// PI); a Discussion not read (an error, or not read yet) is "Not read"; a read still running "Reading…". The options are
+// the statuses present; nothing chosen keeps every Feature, otherwise only those with a chosen status.
+export type ReviewStatusState = 'unread' | 'loading' | 'error' | 'none' | 'reviewed' | 'other'
+const reviewFilterOrder = ['reviewed', 'none', 'other', 'unread', 'loading'] as const
+export type ReviewFilterKey = typeof reviewFilterOrder[number]
+export const reviewFilterLabels: Record<ReviewFilterKey, string> = { reviewed: 'Reviewed', none: 'Not reviewed', other: 'Not reviewed — review for another PI', unread: 'Not read', loading: 'Reading…' }
+export const reviewFilterKeyOf = (state: ReviewStatusState): ReviewFilterKey => state === 'error' ? 'unread' : state
+export const reviewOptionsOf = (states: readonly ReviewStatusState[]): [string, string][] => { const present = new Set(states.map(reviewFilterKeyOf)); return reviewFilterOrder.filter((key) => present.has(key)).map((key) => [key, reviewFilterLabels[key]]) }
+export const inReviews = <T>(items: readonly T[], stateOf: (item: T) => ReviewStatusState, chosen: readonly string[]): T[] => chosen.length ? items.filter((item) => chosen.includes(reviewFilterKeyOf(stateOf(item)))) : [...items]
 // PIR-03 (PIR-91 uses it too): a Feature that can be counted in a PI at all — a Feature, not Removed, not under the
 // absence Epic.
 export function reviewableFeature(items: AzureWorkItem[], absenceEpicId?: number): (item: AzureWorkItem) => boolean {

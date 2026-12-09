@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 // emptyLabel: what nothing ticked means (default "All"); disabled/title: a control the viewer may not change, with why.
 // search (PGB-18): a box at the top of the list filters the options as you type; disabledReason: an option that cannot
 // be ticked, shown greyed with why (a ticked one can still be unticked); selectAll: false hides "Select every one".
-export function MultiSelect({ label, options, value, onChange, emptyLabel = 'All', disabled = false, title, search = false, disabledReason, selectAll = true }: { label: string; options: [string, string][]; value: string[]; onChange: (value: string[]) => void; emptyLabel?: string; disabled?: boolean; title?: string; search?: boolean; disabledReason?: (key: string) => string; selectAll?: boolean }) {
+// inlineLabel (UI-40): the label inside the button, before the choice ("Status: All"), for a toolbar on one line.
+export function MultiSelect({ label, options, value, onChange, emptyLabel = 'All', disabled = false, title, search = false, disabledReason, selectAll = true, inlineLabel = false }: { label: string; options: [string, string][]; value: string[]; onChange: (value: string[]) => void; emptyLabel?: string; disabled?: boolean; title?: string; search?: boolean; disabledReason?: (key: string) => string; selectAll?: boolean; inlineLabel?: boolean }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const box = useRef<HTMLDivElement>(null)
@@ -24,9 +25,9 @@ export function MultiSelect({ label, options, value, onChange, emptyLabel = 'All
   const chosen = value.filter((entry) => options.some(([key]) => key === entry))
   const summary = !chosen.length ? emptyLabel : chosen.length === 1 ? options.find(([key]) => key === chosen[0])?.[1] ?? chosen[0] : `${chosen.length} selected`
   const toggle = (key: string) => onChange(chosen.includes(key) ? chosen.filter((entry) => entry !== key) : [...chosen, key])
-  return <div className="multi-select" ref={box}>
-    <span className="multi-label">{label}</span>
-    <button ref={button} type="button" className="multi-button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${summary}`} disabled={disabled} title={title} onClick={() => setOpen(!open)}><span>{summary}</span><span aria-hidden="true">▾</span></button>
+  return <div className={inlineLabel ? 'multi-select multi-select-inline' : 'multi-select'} ref={box}>
+    {!inlineLabel && <span className="multi-label">{label}</span>}
+    <button ref={button} type="button" className="multi-button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${summary}`} disabled={disabled} title={title} onClick={() => setOpen(!open)}><span>{inlineLabel && <span className="multi-inline-label">{label}: </span>}{summary}</span><span aria-hidden="true">▾</span></button>
     {open && <div className="multi-list" role="listbox" aria-multiselectable="true" aria-label={label}>
       {search && <input type="search" className="multi-search" aria-label={`Filter ${label}`} placeholder="Type to filter" autoFocus value={typed} onChange={(event) => setTyped(event.target.value)} />}
       <div className="multi-actions"><button type="button" className="text-button" onClick={() => onChange([])}>{emptyLabel}</button>{selectAll && options.length > 1 && <button type="button" className="text-button" onClick={() => onChange(options.map(([key]) => key))}>Select every one</button>}</div>

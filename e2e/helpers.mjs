@@ -55,7 +55,9 @@ export const rolesFile = (role = 'Tool Owner') => ({ type: 'file', encoding: 'ba
 // riskQuestion (RSK-10): the monthly "Do you see any risks…?" pop-up is asked once the person's name is known, which
 // can be in the middle of a scenario; unless asked for, the month is marked answered for the work e-mail(s) this browser
 // holds (as after "No risks this month"), at every load, after the scenario's own init.
-export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false } = {}) {
+// routes: called with the context before the first page load, so a scenario's mocked servers answer that load too (a route
+// added after openPage misses the first start, whose late requests could then reach the mock while the page reloads).
+export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false, routes } = {}) {
   const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(scale ? { deviceScaleFactor: scale } : {}) })
   const errors = []
   if (!guide) await context.addInitScript(() => { localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed') })
@@ -82,6 +84,7 @@ export async function openPage(app, { width = 1300, height = 1000, guide = false
   // laptop, so a step that only works because the app happens to be fast (a race) fails here rather than for a user.
   const slowdown = Number(process.env.E2E_CPU_SLOWDOWN ?? 1)
   if (slowdown > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slowdown })
+  if (routes) await routes(context)
   await page.goto(app.url)
   await page.locator('.sidebar nav').waitFor()
   return { page, context, errors }

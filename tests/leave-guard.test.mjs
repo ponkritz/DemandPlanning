@@ -148,7 +148,7 @@ test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person
   assert.match(app, /label: 'Take the tour',[^\n]*onClick: startTour \}/)
   // The other ways of opening a page: a view, an added page, a Windchill export, a settings page (also from Search
   // settings and a settings pop-up), the user guide, the start view, starting View as.
-  for (const name of ['openView', 'openOnDemand', 'openWindchill', 'openSettings', 'switchView', 'openUserGuide']) assert.match(app, new RegExp(`const ${name} = \\([^)]*\\) => guarded\\(\\(\\) => \\{[^\\n]*setPageNow\\([^\\n]*\\}, 'page'\\)`), `${name} asks first`)
+  for (const name of ['openView', 'openOnDemand', 'openWindchill', 'openSettings', 'switchView', 'openUserGuide', 'openMyPiReview']) assert.match(app, new RegExp(`const ${name} = \\([^)]*\\) => guarded\\(\\(\\) => \\{[^\\n]*setPageNow\\([^\\n]*\\}, 'page'\\)`), `${name} asks first`)
   // The user guide: the stored Documentation tab is written inside the guarded action too, so Keep editing changes nothing (DF-836).
   const guide = lineWith(app, 'const openUserGuide = ')
   assert.match(guide, /^\s*const openUserGuide = \(\) => guarded\(\(\) => \{ try \{ localStorage\.setItem\('demand-planning-docs-tab-v1', 'USER-GUIDE\.md'\) \} catch \{[^}]*\} setDocsVisit\(\(visit\) => visit \+ 1\); setPageNow\('docs'\) \}, 'page'\)$/)
@@ -160,7 +160,7 @@ test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person
   for (const piece of own) assert.equal(count(app, piece), 1, piece)
   const rawPage = app.split('\n').filter((line) => /\bsetPageNow\(/.test(line))
   for (const line of rawPage) assert.ok(/guarded\(\(\) => [^\n]*setPageNow\(/.test(line) || own.some((piece) => line.includes(piece)), `a page change outside the guard: ${line.trim().slice(0, 160)}`)
-  assert.equal(count(app.replace(/\/\/[^\n]*/g, ''), 'setPageNow'), 12, 'the declaration, the same page, eight guarded ways, the tour\'s step and its return')
+  assert.equal(count(app.replace(/\/\/[^\n]*/g, ''), 'setPageNow'), 13, 'the declaration, the same page, nine guarded ways (PIR-214: Open My PI Review of the PI review reminder), the tour\'s step and its return')
   assert.equal(count(app, 'setMonthNow'), 2, 'the declaration and the guarded change')
   // The pages get the guarded ones, never the raw setters.
   assert.match(app, /const pageProps = \{ store, month, setMonth \}/)
@@ -199,15 +199,15 @@ test('ACT-46, ACT-51: no page, month, person or View-as change in App goes aroun
   // … the first of them only for the same page, the last only for a role.
   assert.match(app, /if \(next === requested\) setPageNow\(next\); else guarded\(/)
   assert.match(app, /viewAs\?\.kind === 'person' \? guarded\(\(\) => setViewAs\(null\), 'person'\) : setViewAs\(null\)\}>Exit View as</)
-  // The guarded calls, by setter and cause: eight page changes (setPage, switchView, openView, openUserGuide,
-  // openOnDemand, openWindchill, openSettings, starting View as), one month, one person, View as started and ended.
+  // The guarded calls, by setter and cause: nine page changes (setPage, switchView, openView, openUserGuide,
+  // openOnDemand, openWindchill, openSettings, starting View as, PIR-214's openMyPiReview), one month, one person, View as started and ended.
   const tally = {}
   for (const call of calls.filter((entry) => !entry.includes(' RAW '))) tally[call] = (tally[call] ?? 0) + 1
-  assert.deepEqual(tally, { 'setPageNow guarded:page': 8, 'setMonthNow guarded:month': 1, 'my.setName guarded:person': 1, 'setViewAs guarded:page': 1, 'setViewAs guarded:person': 1 })
+  assert.deepEqual(tally, { 'setPageNow guarded:page': 9, 'setMonthNow guarded:month': 1, 'my.setName guarded:person': 1, 'setViewAs guarded:page': 1, 'setViewAs guarded:person': 1 })
   // Nothing was missed by the reading above: the totals of each name in the code (calls plus the two declarations).
   const all = code.join('\n')
-  assert.deepEqual(setters.map((setter) => count(all, `${setter}(`)), [11, 1, 1, 3])
-  assert.deepEqual(['setPageNow', 'setMonthNow', 'setViewAs'].map((setter) => (all.match(new RegExp(`\\b${setter}\\b`, 'g')) ?? []).length), [12, 2, 4], 'each name: its calls and its useState declaration — never passed on as a value')
+  assert.deepEqual(setters.map((setter) => count(all, `${setter}(`)), [12, 1, 1, 3])
+  assert.deepEqual(['setPageNow', 'setMonthNow', 'setViewAs'].map((setter) => (all.match(new RegExp(`\\b${setter}\\b`, 'g')) ?? []).length), [13, 2, 4], 'each name: its calls and its useState declaration — never passed on as a value')
   assert.match(all, /const \[requested, setPageNow\] = useState<Page>\(/)
   assert.match(all, /const \[month, setMonthNow\] = useState\(/)
   assert.match(all, /const \[viewAs, setViewAs\] = useState<ViewAs \| null>\(null\)/)

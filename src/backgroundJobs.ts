@@ -55,6 +55,10 @@ export function runJobAction(id: number) {
   update(id, { action: undefined })
   action.run()
 }
+// DMS-22: a page asks the top bar to open the list at one of its entries (the entry is marked).
+let shown: { id: number } | null = null
+export const shownJob = () => shown
+export function showJob(id: number) { shown = { id }; emit() }
 export function clearFinishedJobs() { jobs = jobs.filter((job) => job.state === 'running'); emit() }
 // For tests: start from an empty list.
 export function resetJobs() { jobs = []; nextId = 1; emit() }

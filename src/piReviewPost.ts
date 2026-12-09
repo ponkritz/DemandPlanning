@@ -188,8 +188,11 @@ export function nextPiOf(reviewed: string, iterations: readonly AzureIteration[]
 
 // PIR-24: who may show another person's Features in My PI Review — a lead with "PI Review: post the review of a
 // Feature" (CON-113), who may also post their reviews; everyone else sees their own ('' when they may choose).
+// PIR-213: the visible line beside the disabled Person is the short reason (otherPersonShort); where to change it is in
+// the table's ⓘ Info (and the control's tooltip carries the whole text).
+export const otherPersonShort = 'You see your own Features: showing another person’s needs “PI Review: post the review of a Feature” (a lead).'
 export function otherPersonBlock(viewer: Pick<ReviewViewer, 'can'>): string {
-  return isReviewLead(viewer) ? '' : 'You see your own Features: showing another person’s needs “PI Review: post the review of a Feature” (a lead). An Admin can change this in Admin → People & access → Role rights.'
+  return isReviewLead(viewer) ? '' : `${otherPersonShort} An Admin can change this in Admin → People & access → Role rights.`
 }
 // PIR-24: a person chosen by name (a Feature's Assigned To) — with their work email when a fetched item assigned to
 // them carries one, so their Features are matched by email where it is known (isMine, as CON-113's assignee rule).

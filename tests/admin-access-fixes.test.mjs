@@ -22,8 +22,16 @@ const stub = () => { const calls = []; return { calls, write: async (text, sha, 
 test('CON-130: a Deny of “Change the stream mapping” counts — holders come from effective rights (AR-004, TC-CON-90)', () => {
   const before = team()
   assert.equal(toolOwnerExists(before), true)
+  // CON-94 (changed 9 Dec 2026): the highest access applies — a Deny on the Team Member role the Tool Owner also holds
+  // does not take it away, so nothing changes in who holds it.
+  const other = structuredClone(before)
+  setCell(other.roles['Team Member'], 'streams.manage', 'deny')
+  assert.equal(rightsFor(other, 'owner@example.com').actions.has('streams.manage'), true, 'the Tool Owner role still allows it')
+  assert.equal(toolOwnerExists(other), true)
+  assert.equal(toolOwnerChange(before, other, 'admin@example.com'), '', 'not a change of who holds it')
+  // A Deny on the Tool Owner role itself (no other role of the person allows it) strips it.
   const after = structuredClone(before)
-  setCell(after.roles['Team Member'], 'streams.manage', 'deny')
+  setCell(after.roles['Tool Owner'], 'streams.manage', 'deny')
   assert.equal(rightsFor(after, 'owner@example.com').actions.has('streams.manage'), false, 'the denial strips it from the Tool Owner')
   assert.equal(toolOwnerExists(after), false, 'nobody holds the stream mapping any more')
   assert.match(toolOwnerChange(before, after, 'admin@example.com'), /Only a Tool Owner/, 'an Admin may not deny it under the Tool Owner')

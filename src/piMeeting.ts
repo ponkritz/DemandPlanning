@@ -85,7 +85,8 @@ export interface MeetingRiskField { key: string; label: string; type: string }
 export const maxRiskSlideFields = 5
 export const risksNotRead = { sample: 'The risks are not read with sample data.', noGit: 'The risks are read from Git storage, which is not connected.', failed: (reason: string) => `The risks could not be read from Git storage (${reason}).` } as const
 // REC-07: risksHidden — the risk fields set up as hidden when the meeting was built: left out of the Risks slide.
-export interface Meeting { risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// REC-16: risksOrdered — the risks are in the order the managers set on the page Risks: the slide keeps it.
+export interface Meeting { risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -511,7 +512,8 @@ export function personThemeSlides(meeting: Meeting): Slide[] {
 // PIR-204: the Risks slide — one table of the open risks that name a Feature of this PI or no Feature (a risk that names
 // only Features of other PIs is left out): Risk, Description, Features (their titles by Feature ID — the title in this
 // PI's data, else the one stored with the risk), Recorded by (display name) and Recorded (the day). Rows by the recorder
-// in the people order of PIR-158, then the day (oldest first), then the risk's id; the table runs on without a limit.
+// in the people order of PIR-158, then the day (oldest first), then the risk's id — REC-16: in the order the managers set
+// on the page Risks when they set one; the table runs on without a limit.
 export const noRisksText = 'No open risks were recorded for the Features of this PI.'
 export function meetingRisks(meeting: Meeting): { title: string; description: string; features: string; by: string; day: string; values: Record<string, string> }[] {
   if (!Array.isArray(meeting.risks)) return []
@@ -519,7 +521,7 @@ export function meetingRisks(meeting: Meeting): { title: string; description: st
   const dayOf = (risk: MeetingRisk) => String(risk.at ?? '').slice(0, 10)
   return meeting.risks.filter((risk) => !risk.features.length || risk.features.some((feature) => titleOf.has(feature.id)))
     .map((risk) => ({ risk, by: displayName(risk.by) }))
-    .sort((a, b) => comparePeople(a.by, b.by) || dayOf(a.risk).localeCompare(dayOf(b.risk)) || (a.risk.id ?? '').localeCompare(b.risk.id ?? ''))
+    .sort((a, b) => meeting.risksOrdered ? 0 : comparePeople(a.by, b.by) || dayOf(a.risk).localeCompare(dayOf(b.risk)) || (a.risk.id ?? '').localeCompare(b.risk.id ?? ''))
     .map(({ risk, by }) => {
       const named = [...new Map(risk.features.map((feature) => [feature.id, feature])).values()].sort((a, b) => a.id - b.id)
       return { title: risk.title.trim(), description: risk.description.trim(), features: named.map((feature) => (titleOf.get(feature.id) ?? feature.title).trim() || `#${feature.id}`).join(', ') || '—', by, day: formatShortDate(dayOf(risk)), values: { ...risk.values } }

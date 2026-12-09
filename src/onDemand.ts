@@ -761,7 +761,7 @@ export function parseInsights(list: unknown): Insight[] {
   }).slice(0, maxInsights)
 }
 // CHT: the options are written only when an insight has any.
-const insightOut = ({ id, title, type, category, second, measure, value, filters, sort, options, narrative, rows2, rows3, second2 }: Insight) => ({ id, title, type, category, ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}) })
+export const insightOut = ({ id, title, type, category, second, measure, value, filters, sort, options, narrative, rows2, rows3, second2 }: Insight) => ({ id, title, type, category, ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}) })
 // Schema 1: the fields (a column's description and currency, a row's seq, addedBy, addedAt and log) are
 // optional, so an older file still reads; an older app version drops them when it saves (LIM-19).
 const logOut = ({ id, at, by, added, action, comment, changes }: LogEntry) => ({ id, at, by, ...(added ? { added } : {}), ...(action ? { action } : {}), ...(comment ? { comment } : {}), changes })
@@ -831,6 +831,19 @@ function mergeRows(base: OnDemandRow[] | null, mine: OnDemandRow[], theirs: OnDe
     taken.add(row.seq); return row
   })
 }
+// The charts and tables of a page with their colour pins and filter row — also those of a records page (REC-11, kept
+// in the kind's own data file). OND-16: insights merged by id like the columns, their order following the save that
+// changed it. CHT-09: the colour pins are one entry, the later save's where both changed them. OND-52: the Insights
+// filter row's setup is one entry, the later save's where both changed it.
+export interface InsightParts { insights: Insight[]; colors?: ColorPins; insightFilters?: InsightFilterSetup }
+export function mergeInsightParts(base: InsightParts | null, mine: InsightParts, theirs: InsightParts, mineLater: boolean): InsightParts {
+  const insights = mergeById(base?.insights ?? null, mine.insights, theirs.insights, mineLater)
+  const insightOrder = later(base?.insights.map((entry) => entry.id), mine.insights.map((entry) => entry.id), theirs.insights.map((entry) => entry.id), mineLater) ?? mine.insights.map((entry) => entry.id)
+  const ordered = [...insightOrder.flatMap((id) => insights.filter((entry) => entry.id === id)), ...insights.filter((entry) => !insightOrder.includes(entry.id))]
+  const colors = later(base?.colors, mine.colors, theirs.colors, mineLater)
+  const insightFilters = later(base?.insightFilters, mine.insightFilters, theirs.insightFilters, mineLater)
+  return { insights: ordered, ...(colors ? { colors } : {}), ...(insightFilters ? { insightFilters } : {}) }
+}
 export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const read = (raw: string | null) => { if (!raw) return null; try { return parseOnDemandPage(raw) } catch { return null } }
   const mine = read(mineText), theirs = read(theirsText), base = read(baseText)
@@ -841,14 +854,7 @@ export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLat
   const order = later(base?.columns.map((column) => column.id), mine.columns.map((column) => column.id), theirs.columns.map((column) => column.id), mineLater) ?? mine.columns.map((column) => column.id)
   const ordered = [...order.flatMap((id) => columns.filter((column) => column.id === id)), ...columns.filter((column) => !order.includes(column.id))]
   const rows = mergeRows(base?.rows ?? null, mine.rows, theirs.rows, mineLater)
-  // OND-16: insights merged by id like the columns, their order following the save that changed it.
-  const insights = mergeById(base?.insights ?? null, mine.insights, theirs.insights, mineLater)
-  const insightOrder = later(base?.insights.map((entry) => entry.id), mine.insights.map((entry) => entry.id), theirs.insights.map((entry) => entry.id), mineLater) ?? mine.insights.map((entry) => entry.id)
-  const orderedInsights = [...insightOrder.flatMap((id) => insights.filter((entry) => entry.id === id)), ...insights.filter((entry) => !insightOrder.includes(entry.id))]
-  // CHT-09: the colour pins are one entry, the later save's where both changed them.
-  const colors = later(base?.colors, mine.colors, theirs.colors, mineLater)
-  // OND-52: the Insights filter row's setup is one entry, the later save's where both changed it.
-  const insightFilters = later(base?.insightFilters, mine.insightFilters, theirs.insightFilters, mineLater)
+  const { insights: orderedInsights, colors, insightFilters } = mergeInsightParts(base, mine, theirs, mineLater)
   // PGB-26, PGB-31: the table's source is set when the page is added; only its query changes (Change query…). It merges as
   // one entry: the side that changed it, the later save's where both did.
   const source = later(base ? pageSourceOut(base.source) : undefined, pageSourceOut(mine.source), pageSourceOut(theirs.source), mineLater) ?? pageSourceOut(mine.source)

@@ -43,11 +43,12 @@ function fakeDp(writes) {
 }
 
 // dev.azure.com: the Time Writing project — the DP Epic, the release's Feature and its milestone User Stories.
-const twRaw = (id, type, title, parent, state = 'Active') => ({ id, rev: 1, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': type, 'System.Title': title, 'System.State': state, 'System.AreaPath': 'Quality\\DP', 'System.IterationPath': 'Quality\\PI 2026.4', ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' } } })
+const twRaw = (id, type, title, parent, state = 'Active', assignee = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': type, 'System.Title': title, 'System.State': state, 'System.AreaPath': 'Quality\\DP', 'System.IterationPath': 'Quality\\PI 2026.4', ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': assignee } })
 const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Quality', path: `\\Quality\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
 const dates = (entry) => ({ startDate: `${entry.start}T00:00:00Z`, finishDate: `${entry.finish}T00:00:00Z` })
 function fakeAzure() {
-  const world = [twRaw(100, 'Epic', 'DP releases'), twRaw(300, 'Feature', 'Imaging | Viewer | 4.2', 100),
+  // The Epic is the signed-in person's (lead@example.com), so the app knows their display name (DMS-22).
+  const world = [twRaw(100, 'Epic', 'DP releases', undefined, 'Active', { displayName: 'Lena Lead', uniqueName: 'lead@example.com' }), twRaw(300, 'Feature', 'Imaging | Viewer | 4.2', 100),
     twRaw(301, 'User Story', 'PRD : Review of Deliverables (V-4.2.0.0)', 300), twRaw(302, 'User Story', 'SFV : Review of Deliverables (V-4.2.0.0)', 300), twRaw(303, 'User Story', 'DT : Review of Deliverables (V-4.2.0.0)', 300, 'New'),
     twRaw(304, 'User Story', 'IQOQ : Review of Deliverables (V-4.2.0.0)', 300), twRaw(305, 'User Story', 'IQOQ : Review of Deliverables (V-4.2.0.0) - China', 300),
     twRaw(306, 'Task', 'Review the checklist', 303, 'Closed')]
@@ -141,6 +142,8 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
   const panel = await milestonePanel(page)
   await panel.getByText('2 User Stories to move and close, 2 IQOQ to move, 1 skipped').waitFor()
   assert.match(await text(panel.locator('.settings-summary')), /Automatic updates Off — preview only, nothing is written Only milestones done on or after Every done milestone Would be done now 2 User Stories to move and close, 2 IQOQ to move, 1 skipped/i)
+  // DMS-22, DMS-23: nothing recorded on this computer yet; Off — it runs on no computer.
+  assert.match(await text(panel.locator('.settings-summary')), /Last run on this computer Not recorded on this computer Next run on this computer Not on this computer: Automatic updates are Off\./i)
   await shot(page, 'dp-milestone-panel-off', panel)
   await panel.getByRole('button', { name: 'Show the list', exact: true }).click()
   const list = page.getByRole('dialog', { name: 'Milestone User Stories of the DP releases' })
@@ -175,6 +178,23 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
   for (const line of [`Viewer 4.2 · PRD ${dayText(prdDay)} · #301: moved to Sprint 2 and closed`, `Viewer 4.2 · DT ${dayText(dtDay)} · #303: moved to Sprint 1 and closed`, `Viewer 4.2 · IQOQ ${dayText(prdDay)} · #304: moved to Sprint 2`, `Viewer 4.2 · IQOQ ${dayText(prdDay)} · #305: moved to Sprint 2`]) assert.ok(result.includes(line), `${line}\n${result}`)
   await shot(page, 'dp-milestone-job', jobs)
   await jobs.getByRole('button', { name: 'Close', exact: true }).click()
+  await jobs.waitFor({ state: 'detached' })
+
+  // (4b) TC-DMS-16: the panel names the last run on this computer — when, who (display name), the totals — and the
+  // next run; Show in Background jobs opens the list at the job's entry. Kept in this browser only.
+  const lastRow = panel.locator('.settings-summary > div', { hasText: 'Last run on this computer' })
+  await lastRow.getByText('Lena Lead · 2 moved and closed, 2 IQOQ moved', { exact: false }).waitFor()
+  await panel.locator('.settings-summary > div', { hasText: 'Next run on this computer' }).getByText('Already checked today on this computer — next at the first fetch tomorrow.').waitFor()
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-dp-milestone-last-run-v1')))
+  assert.deepEqual(Object.keys(kept).sort(), ['at', 'by', 'job', 'result', 'state'])
+  assert.deepEqual([kept.by, kept.state, kept.result], ['Lena Lead', 'done', '2 moved and closed, 2 IQOQ moved'])
+  assert.ok(!JSON.stringify(kept).includes('@'), 'no e-mail address is kept')
+  await shot(page, 'dms-panel', panel)
+  await lastRow.getByRole('button', { name: 'Show in Background jobs →', exact: true }).click()
+  await jobs.locator('li.job[aria-current="true"]', { hasText: 'DP milestone Sprints' }).waitFor()
+  await jobs.getByRole('button', { name: 'Close', exact: true }).click()
+  await jobs.waitFor({ state: 'detached' })
+  assert.ok(!Object.values(gh.files('main') ?? {}).some((file) => String(file).includes('dp-milestone-last-run')), 'never in Git')
   assert.deepEqual(JSON.parse(gh.read('setup/release-sources.json')).releaseSourceSettings.dpMilestoneSprints, { on: true }, 'the switch is in Git')
 
   // What was written to dev.azure.com: only Iteration Path and State, of the four stories; SFV, the Feature and the
