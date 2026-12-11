@@ -32,6 +32,10 @@ export const areas = [
   { key: 'risks', label: 'Risks', since: 14 },
   { key: 'improvements', label: 'Improvements', since: 14 },
   { key: 'initiatives', label: 'AI Initiatives', since: 14 },
+  // PRT-02 (permissions 15): the preview page PI Review Testing under Data Insights — its own area, allowed in the
+  // starting matrix for Tool Owner, Admin and Scrum Master only. A file older than permissions 15 gives it to those of
+  // the three roles it lists; any other role can be given it in Role rights.
+  { key: 'pitesting', label: 'PI Review Testing (preview)', since: 15 },
 ] as const
 export type Area = typeof areas[number]['key']
 
@@ -155,7 +159,7 @@ export function defaultPolicy(adminEmail = ''): AccessPolicy {
       'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'baselines', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text', 'pages.publish', ...recordManage] },
       'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'baselines', 'snapshots', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text'] },
       // CON-150 (permissions 11, D3): the Scrum Master sees all of Team insights, so they open PI Review and conduct there.
-      'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
+      'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas, 'pitesting'], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
       'Team Member': { areas: ['overview', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'data.export'] },
     },
     members: isEmail(adminEmail) ? { [normalEmail(adminEmail)]: ['Admin'] } : {},
@@ -203,7 +207,7 @@ export function parseAccess(text: string): AccessPolicy {
   const starting = defaultPolicy()
   const sinceOf = (key: Permission) => ([...areas, ...actions].find((entry) => entry.key === key) as { since?: number } | undefined)?.since ?? 0
   const added = (key: Permission, role: Role) => sinceOf(key) >= 4 && sinceOf(key) > version && Boolean(rolesIn[role]) && (isArea(key) ? (starting.roles[role].areas as Permission[]) : (starting.roles[role].actions as Permission[])).includes(key)
-  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area))) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
+  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area) && area !== 'pitesting')) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
   // CON-94: a file written before the permissions were split lists only the old actions: each new permission is
   // allowed where its old action was (or for everyone, where the app had no check), so nothing changes for anyone.
   // permissions: 2 or 3 marks a file saved with the split permissions (so a role left with old keys only is not
@@ -231,7 +235,7 @@ export function parseAccess(text: string): AccessPolicy {
 
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
-  return `${JSON.stringify({ schema: 1, permissions: 14, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
+  return `${JSON.stringify({ schema: 1, permissions: 15, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
 }
 
 // CON-94: what one role allows — its allows less its own denials.

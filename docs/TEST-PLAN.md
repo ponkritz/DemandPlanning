@@ -3216,7 +3216,9 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-PIR-25 The next PI from today's PI by the Azure DevOps iteration dates** — Req PIR-25, PIR-13, PIR-18 — L1 `pi-review-form.test.mjs` ("PIR-25: the next PI is the dated PI starting next after today’s PI — whatever PI is reviewed (TC-PIR-25)": today 25 Nov 2026 in PI 26.4 → PI 27.1 with the exact note, for the reviewed PI = today's PI, older (PI 26.3), newer (PI 27.2), without a number and none; the product owner's example — PI 26.4 reviewed on 10 Jan 2027 → PI 27.2; an unsorted tree, other letter case, today in UTC at the boundaries; "PIR-25: dated only by its Sprints — a PI takes the span of the dated iterations under it; its own dates win (TC-PIR-25)"; "PIR-25: overlapping dates — the earliest start after today’s PI’s start, said so (TC-PIR-25)": the overlapping PI 26.5 rather than PI 26.6, the overlap note, the same start by the lower number); E2E `pi-review-form.e2e.mjs` ("TC-PIR-26: a lead chooses another person and a PI in My PI Review and sees only that person’s Features; TC-PIR-25: the review form takes the next PI from the Azure DevOps dates": a tree dated around the real today, listed out of order — with No no Moves to, the Preview naming PI 2027.1; Yes: Moves to PI 2027.1, "From the Azure DevOps dates." under it and "From Azure DevOps iteration dates: today (…) is in PI 2026.4 (… – …); the next PI is PI 2027.1, starting …" in its ⓘ; the earlier scenarios TC-PIR-16…18 keep PI 2026.5, the next PI by number after today's PI in their tree); browser check: the Close pop-up of a Feature (My Tasks [Board]) shows the same line and ⓘ under Moves to with Yes.
 
-**TC-PIR-32 The next PI: the fallbacks without today's PI, PI names in real trees and the year rollover** — Req PIR-25, PIR-13, ATM-30 — L1 `pi-review-form.test.mjs` ("PIR-25: the number fallback — the last PI of a year rolls over to the next year’s first, in both year formats; mid-year adds one (TC-PIR-32)": PI 26.4 → PI 27.1, PI 2026.4 → PI 2027.1, PI 26.2 → PI 26.3, PI 09.4 → PI 10.1, the PIs in a year (at least 4, six when PI 25.6 is known), a single number, no iterations (the reviewed PI's number, said so, a warning), today's PI without a later PI rolled over; "PIR-25: PI names — spaces, dots and decorations around the number; year nodes, two subtrees and Sprint names; left out at most five (TC-PIR-32)": `piPathOf` with a year node, `piText` for PI26.4, PI-26.4, PI.26.4, PI_26.4, Program Increment 27.1, a non-breaking, narrow, thin and zero-width space, full-width digits, another dot, "(Jan–Mar)", "- Q1", "Release PI 25.1", "PI 26.2.1"; not PI Planning, PI Q4 2026, API2, PI 26.4x or 2026; a real-shaped tree (year nodes, PI 25.1 in two subtrees merged, PI.25.2, PI 26.2.1 as a Sprint of PI 26.2, PI 26.4 by its Sprints, PI 27.2 (Apr–Jun)) → nothing left out and PI 27.1 by the dates; seven names without a number → five named "and 1 more"; never a name with a number; PI 26.4 matching PI 2026.4; "PIR-25: today in no PI, today in two PIs, an undated tree — the fallbacks, said so (TC-PIR-32)": the exact notes and warnings — the next undated PI after the latest PI ended before today, its rollover, 2 PIs covering today, an undated tree (the reviewed PI), nothing known, still being read, unreadable dates; "PIR-25: no later PI with dates — the next PI by number among the undated PIs in the tree after today’s PI (TC-PIR-32)": future PI 27.1 without dates, a future PI dated only by its Sprints by the dates); E2E `pi-review-form.e2e.mjs` ("TC-PIR-32: the last PI of the year — no later PI in Azure DevOps, the review form moves to PI 2027.1 and says why": with Yes Moves to PI 2027.1, the warning "No later PI has dates in Azure DevOps — by the PI number; check it." and in its ⓘ "… is in PI 2026.4 (… – …), but no later PI has dates: worked out from the PI number — PI 2026.4 is the last PI of its year (4 a year), so the next is PI 2027.1. Left out (no PI number in the name): PI Planning."; "TC-PIR-32: no PI dated over today — Moves to from the number after the latest PI that ended, with a warning": PI 2026.3 ended 10 days ago → PI 2026.4 with "PI dates missing in Azure DevOps — check this PI." and "The PI dates are missing: … Used instead: PI 2026.3, the latest PI that ended before today …" in its ⓘ; Moves to changed by hand to PI 2026.5 follows in the Preview); browser check: the same line and ⓘ in the Close pop-up of a Feature in the last PI of a year.
+**TC-PIR-32 The next PI: the fallbacks without today's PI, PI names in real trees and the year rollover** — Req PIR-25, PIR-13, ATM-30 — L1 `pi-review-form.test.mjs` ("PIR-25: the number fallback — the last PI of a year rolls over to the next year’s first, in both year formats; mid-year adds one (TC-PIR-32)": PI 26.4 → PI 27.1, PI 2026.4 → PI 2027.1, PI 26.2 → PI 26.3, PI 09.4 → PI 10.1, the PIs in a year (at least 4, six when PI 25.6 is known), a single number, no iterations (the reviewed PI's number, said so, a warning), today's PI without a later PI rolled over; "PIR-25: PI names — spaces, dots and decorations around the number; year nodes, two subtrees and Sprint names; left out at most five (TC-PIR-32)": `piPathOf` with a year node, `piText` for PI26.4, PI-26.4, PI.26.4, PI_26.4, Program Increment 27.1, a non-breaking, narrow, thin and zero-width space, full-width digits, another dot, "(Jan–Mar)", "- Q1", "Release PI 25.1", "PI 26.2.1"; not PI Planning, PI Q4 2026, API2, PI 26.4x or 2026; a real-shaped tree (year nodes, PI 25.1 in two subtrees merged, PI.25.2, PI 26.2.1 as a Sprint of PI 26.2, PI 26.4 by its Sprints, PI 27.2 (Apr–Jun)) → nothing left out and PI 27.1 by the dates; seven names without a number → five named "and 1 more"; never a name with a number; PI 26.4 matching PI 2026.4; "PIR-25: today in no PI, today in two PIs, an undated tree — the fallbacks, said so (TC-PIR-32)": the exact notes and warnings — the next undated PI after the latest PI ended before today, its rollover when no later PI has dates (a later dated PI: TC-PIR-309), 2 PIs covering today, an undated tree (the reviewed PI), nothing known, still being read, unreadable dates; "PIR-25: no later PI with dates — the next PI by number among the undated PIs in the tree after today’s PI (TC-PIR-32)": future PI 27.1 without dates, a future PI dated only by its Sprints by the dates); E2E `pi-review-form.e2e.mjs` ("TC-PIR-32: the last PI of the year — no later PI in Azure DevOps, the review form moves to PI 2027.1 and says why": with Yes Moves to PI 2027.1, the warning "No later PI has dates in Azure DevOps — by the PI number; check it." and in its ⓘ "… is in PI 2026.4 (… – …), but no later PI has dates: worked out from the PI number — PI 2026.4 is the last PI of its year (4 a year), so the next is PI 2027.1. Left out (no PI number in the name): PI Planning."; "TC-PIR-32: no PI dated over today — Moves to from the number after the latest PI that ended, with a warning": PI 2026.3 ended 10 days ago → PI 2026.4 with "PI dates missing in Azure DevOps — check this PI." and "The PI dates are missing: … Used instead: PI 2026.3, the latest PI that ended before today …" in its ⓘ; Moves to changed by hand to PI 2026.5 follows in the Preview); browser check: the same line and ⓘ in the Close pop-up of a Feature in the last PI of a year.
+
+**TC-PIR-309 The next PI between two PIs** — Req PIR-25, PIR-18, PIR-33 — L1 `pi-review-form.test.mjs` ("PIR-25: between two PIs — the dated next PI, no warning; the fallback only without a later dated PI (TC-PIR-309)": PI 26.4 ended 11 Dec 2026, PI 27.1 dated from 10 Jan 2027, today 17 Dec 2026 → PI 27.1 from the dates, the note "From Azure DevOps iteration dates: today (…) is between PIs — PI 26.4 ended on …; the next PI is PI 27.1, starting …" and "Between PIs — from the Azure DevOps dates." without the warning, whatever PI is reviewed; boundaries: 11 Dec still in PI 26.4, 12 Dec and 9 Jan between PIs, 10 Jan in PI 27.1 (→ PI 27.2 by number); the earliest start wins, the same start the lower number; a PI dated by its Sprints; no later dated PI → the "PI dates missing" fallback and warning stay (by number, else the rollover); an undated PI 26.5 between by number → the fallback; two PIs over today → the fallback; inside a PI unchanged; the bulk form and `nextPiFor` (Write review…, the Close pop-up) give PI 27.1 without the warning; "PI Review starts from" after PI 27.1 still empties Moves to (PIR-33); "PIR-25: today in no PI, today in two PIs, an undated tree — the fallbacks, said so (TC-PIR-32)": a dated PI 27.1 after the PI that ended is now taken by the dates); E2E `pi-review-form.e2e.mjs` ("TC-PIR-309: between two PIs — Moves to is the next dated PI, without the warning": PI 2026.3 ended 10 days ago, PI 2026.4 dated from 20 days ahead → Moves to PI 2026.4, "Between PIs — from the Azure DevOps dates." not a warning, the ⓘ "… is between PIs — PI 2026.3 ended on …; the next PI is PI 2026.4, starting …"); browser check: the same line in the Close pop-up and the bulk review between two PIs.
 
 **TC-PIR-26 My PI Review: the Person and PI filters** — Req PIR-24, PIR-17, PIR-02, CON-113 — **UAT** — E2E `pi-review-form.e2e.mjs` ("TC-PIR-26: a lead chooses another person and a PI in My PI Review and sees only that person’s Features; TC-PIR-25: the review form takes the next PI from the Azure DevOps dates": as a People Manager with no Feature of her own, the PI list of PI Review with the current PI chosen, "No Features assigned to you in PI 2026.4."; Person enabled, its list Me then the PI's assignees; Ben Okafor chosen: "Features of Ben Okafor", only Feature 202, Their review Not reviewed; Write review… on his Feature enabled; another PI: "No Features assigned to Ben Okafor in PI 2027.1."; Reset filters back to My Features and the current PI); E2E "TC-PIR-17: …" (a Team Member: Person disabled with the reason); L1 `pi-review-form.test.mjs` ("PIR-24: who may show another person — a lead with “PI Review: post the review of a Feature”; the person matched by email where known (TC-PIR-26)"); UAT (day 4): a lead opens My PI Review, chooses a team member and a PI, sees only that person's Features and their review status; a Feature owner sees Person disabled with the reason.
 
@@ -3668,6 +3670,38 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-PIR-297 Nobody else is reminded** — Req PIR-216 — E2E `pi-review-reminder.e2e.mjs` ("TC-PIR-297: nobody else is reminded — a person with no Feature to review, before the window and after the PI end date: no pop-up, no notice"): Ben (his only Feature reviewed) inside the window; Rita 15 days before the end (default 10 days); Rita on 22 Dec, after the end date — each time after the iterations were read and My PI Review shows the statuses: no pop-up, no notice.
 
 **TC-PIR-298 The Scrum Master sets the reminder days** — Req PIR-217, PIR-214 — **UAT** — E2E `pi-review-reminder.e2e.mjs` ("TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review setup → Review start; 15 days before the end Rita is reminded"): the panel Review reminder shows "10 days (the default)"; Edit reminder… holds 10; 61 disables Save to Git with "Enter a whole number of days from 1 to 60."; 20 saved to Git (`reminderDays` 20, the form's fields kept), the summary "20 days"; 15 days before the end the pop-up comes ("— in 15 days."), Later, the notice stays; a reload asks again.
+
+**TC-PIR-299 The reminder window with a meeting date** — Req PIR-219, PIR-216 — L1 `pi-review-reminder.test.mjs` ("PIR-219: with a meeting date the window goes on until the meeting − 1 — meeting − 1 yes, the meeting day no; it starts N days before the end or the meeting, whichever comes first; without one, as before (TC-PIR-299)"): end 20 Dec, meeting 23 Dec, N 10: 9 Dec no, 10 Dec yes, 20 Dec yes, 21 Dec yes, 22 Dec (meeting − 1) yes, 23 Dec (meeting day) no, 24 Dec no; a meeting before the end (8 Dec, N 3): 4 Dec no, 5 Dec yes, 7 Dec yes, 8 Dec no, 18 Dec no; without a meeting date: as PIR-216; the closing PI carries its meeting and days to it, and after the end date it is closing until meeting − 1.
+
+**TC-PIR-300 The reminder's two lines** — Req PIR-219, PIR-214, PIR-215 — L1 `pi-review-reminder.test.mjs` ("PIR-219: the reminder’s two lines — the PI closes (or closed) and the PI Review meeting (TC-PIR-300)"): "PI 26.4 closes on {11 Dec 2026} — in 2 days.", "PI Review meeting on {15 Dec 2026} — in 6 days.", "in 1 day", and after the end date "PI 26.4 closed on {date}.".
+
+**TC-PIR-301 The meeting dates in the PI Review form setup** — Req PIR-218 — L1 `pi-review-reminder.test.mjs` ("PIR-218: the meeting dates in the PI Review form setup — read strictly (a PI key, a real day), never refusing the file, written, merged PI by PI, matched by the PI number (TC-PIR-301)"): keys "PI 26.4", "PI 2026.4" accepted, "26.4", "PI26.4", "pi 26.4", "PI 26", "Sprint 1" refused; an older file without the key read and written without it; a set date written and read back, found for PI 26.4 and PI 2026.4; a bad day (30 Feb, 15.06.2027, a number), a bad key and a value that is not an object left out with the form still in use; the editor's check names a bad entry; two saves merged PI by PI, the later save winning on the same PI, a cleared date staying cleared.
+
+**TC-PIR-302 Which PI is offered for the move** — Req PIR-220 — L1 `pi-review-move.test.mjs` ("PIR-220: which PI — the latest meeting that has passed (from the day after it, local day), holding my Features (TC-PIR-302)"): the meeting day no, the day after yes; none without a meeting date or without my Features; two meetings held: the later one.
+
+**TC-PIR-303 Which Features move, and where** — Req PIR-220 — L1 `pi-review-move.test.mjs` ("PIR-220: which Features — only mine, only my own latest review for the PI saying Yes, Moves to known, not already moved (TC-PIR-303)"; "PIR-220: where to — the PI node by its number; with several, the one beside the Feature’s own PI; unknown or ambiguous: none (TC-PIR-303)"): of seven Features only the one whose own latest review says Yes is offered — not No, not Partly, not another person's review, not another person's Feature, not when my later review says No, not a Moves to PI that is not known, not a review for another PI, not a Feature already in the PI; Moves to "PI 2027.1" is PI 27.1; the target is the PI node, not a Sprint; with two PI nodes of the number the one beside the Feature's PI, otherwise none; the open User Stories (not Closed, Removed or already moved) whoever they belong to; a Discussion being read: not known; a failed read: left out; a stored review counts; without my name nothing is known.
+
+**TC-PIR-304 The move pop-up's words and one start pop-up at a time** — Req PIR-221, PIR-219 — L1 `pi-review-move.test.mjs` ("PIR-221: the words and the start slot shared with the reminder (TC-PIR-304)"): "Move 1 Feature to PI 27.1", "Move 1 Feature", "Move 2 Features to their next PI"; the slot taken by the reminder refuses the move pop-up until it is freed.
+
+**TC-PIR-305 The move writes only the Iteration Path** — Req PIR-222 — L1 `pi-review-move.test.mjs` ("PIR-222: the write — each Feature then its open User Stories, Iteration Path only, read again first; a failed Feature keeps its stories; the result (TC-PIR-305)"): the writes in order Feature 201, stories 301, 302, Feature 206 — each `{ iterationPath: 'Q\\PI 27.1' }` only; 206 failing is named with "Its User Stories were not moved."; "Moved 1 Feature and 2 User Stories to PI 27.1 (#201, #301, #302)."; a Feature moved meanwhile (read again) and a story Closed meanwhile are left alone, nothing written.
+
+**TC-PIR-306 The Scrum Master sets the PI Review meeting date** — Req PIR-218 — **UAT** — E2E `pi-review-meeting.e2e.mjs` ("TC-PIR-306: the Scrum Master sets the PI Review meeting date of PI 2026.4 in PI Review setup → Review start"): the panel PI Review meeting lists PI 2027.1 and PI 2026.4 "Not set"; Edit meeting dates… shows an empty date per PI with "PI 2026.4 ends on December 20, 2026."; Save to Git disabled with "Nothing changed yet."; 23 Dec 2026 saved to Git (`meetingDates` {"PI 2026.4": "2026-12-23"}, the five form fields kept); the summary shows the date.
+
+**TC-PIR-307 The reminder names the meeting and stops on the meeting day** — Req PIR-219, PIR-214, PIR-215 — **UAT** — E2E `pi-review-meeting.e2e.mjs` ("TC-PIR-307: with the meeting on 23 Dec the reminder shows when the PI closes and when the meeting is, goes on after the end date until the day before the meeting and stops on the meeting day"): the browser's clock fixed; 15 Dec: the pop-up "5 Features to review for PI 2026.4" with exactly "PI 2026.4 closes on December 20, 2026 — in 5 days." and "PI Review meeting on December 23, 2026 — in 8 days.", the notice with both; 22 Dec (after the end date): "PI 2026.4 closed on December 20, 2026." and "— in 1 day."; 23 Dec: no pop-up, no notice, no move pop-up (My PI Review's statuses read).
+
+**TC-PIR-308 The move after the meeting** — Req PIR-220, PIR-221, PIR-222 — **UAT** — E2E `pi-review-meeting.e2e.mjs` ("TC-PIR-308: the day after the meeting Rita is asked to move only her Features her review says Yes for; Later, asked again on the next opening; Move writes the Feature and its open User Stories, then nothing is asked"): 24 Dec, meeting 23 Dec; the pop-up "Move 2 Features to PI 2027.1" lists #201 (2 open User Stories) and #206 (0) — not No, Partly, Ben's review of Rita's Feature nor Ben's Feature; no reminder; Later writes nothing; a reload asks again; Move 2 Features sends four PATCHes to dev.azure.com (201, 401, 402, 206), each only `/fields/System.IterationPath` = `Project\PI 2027.1` (the Closed story 403 and the other Feature's story 404 untouched); Background jobs says "Moved 2 Features and 2 User Stories to PI 2027.1 (#201, #401, #402, #206)."; after a reload and the fetch, nothing is asked.
+
+**TC-PIR-310 One row per person by the shared rule** — Req PIR-223, PIR-224 — L1 `pi-review-summary.test.mjs` ("PIR-223, PIR-224: one row per person by the shared rule — Reviewed, Pending (none or another PI), Not read; the totals (TC-PIR-310)"): Rita's four Features — her own review headed for PI 26.4 (Move Yes), Ben's review of her Feature (Pending: not her own), only a review for PI 26.3 (Pending), not read — and "rita gomez " one row with Rita Gomez; Ben 2 of 2 (Partly is not Yes; the updated date shown); a failed read Not read; rows by name; totals 7 / 3 / 2 / 2, no share while Not read, 1 of 3 people pending; the same Pending as the reminder's count (`pendingReviewsOf`); a stored review counts (DSC-08).
+
+**TC-PIR-311 Edge cases of the Summary** — Req PIR-223 — L1 `pi-review-summary.test.mjs` ("PIR-223: edge cases — no Features, nobody assigned, all reviewed, a read still running (TC-PIR-311)"): no Features: no rows, no share; nobody assigned: one Unassigned row last, Pending, not counted as a person; all reviewed: 100 %, nobody pending; a read under way: Not read, "—"; whole per cent (33, 67).
+
+**TC-PIR-312 Days to the PI Review meeting** — Req PIR-224, PIR-218 — L1 `pi-review-summary.test.mjs` ("PIR-224: the days to the PI Review meeting (TC-PIR-312)"): 13 days, Today, Held, Not set.
+
+**TC-PIR-313 The Summary rows as a chart source and the chart file** — Req PIR-225, PIR-226, PGB-39 — L1 `pi-review-summary.test.mjs` ("PIR-225: the Summary rows as a chart source, its builders and its file — the chart settings only (TC-PIR-313)"): the source `builtin:pireviewsummary` with its eight columns and cells ("" for no share), the file `builtin-pireviewsummary`, built by the Tool Owner and "Build On-Demand Dashboards" only (not in View as); a block over it is kept and the file holds no name.
+
+**TC-PIR-314 The Summary is a read-only tab of PI Review** — Req PIR-223, PIR-226 — L1 `pi-review-summary.test.mjs` ("PIR-223, PIR-226: the Summary is a tab of PI Review, its counts from the shared rule, read only (TC-PIR-314)"): `SectionTabs` with Features first, the Summary loaded on demand; the counts from `reviewStatusOf`, no review logic or write of its own; Metrics / Metric, DataTable in TablePanel and the Insights panel used.
+
+**TC-PIR-315 The Summary of review completion, end to end** — Req PIR-223, PIR-224, PIR-225, PIR-226 — **UAT** — E2E `pi-review-summary.e2e.mjs` ("TC-PIR-315: the Summary tab of PI Review counts each person’s reviews for the PI, ↻ Read all Discussions completes it, the Tool Owner adds a chart that everyone sees"): the clock on 5 Dec 2026, meeting 23 Dec; Features first and selected; on Summary Rita's own row read (3, 1, 2, 0, 33 %, 1 Yes), Ben's 2 Not read with "—" and the warning; ↻ Read all Discussions: Ben 2 of 2 (100 %), Unassigned 1 Pending, Total 6 / 3 / 3 / 0 / 50 %; the tiles "50", "3 of 6", "1 of 2 people", "18 · December 23, 2026"; ＋ Add chart… (Pending by Person, bar) saved to `dashboards/builtin-pireviewsummary.json` with no name in it; after a reload the Summary tab and its chart come back; the Scrum Master sees the chart with ＋ Add chart… disabled and the reason.
 
 
 **TC-PIR-268 The new placeholders in the one list and the upload warning** — Req PIR-196, PIR-197, PIR-195, PIR-111 — L1 `pi-meeting-feature-texts.test.mjs` ("PIR-196, PIR-197: the placeholders are in the one list (the setup’s table, the upload check); a {Field:Name} the form does not have is named in the upload warning (TC-PIR-268)"): the six entries ({ReviewedOffline} of PIR-195 too) are in the list once; a template using {Field:Nope} is warned "Unknown placeholders, left as written: {Field:Nope}." with the form's fields, the others known.
@@ -4717,6 +4751,34 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 
 **TC-RFE-07 A manager creates a Feature from an improvement and closes it once the Feature is Done** — Req RFE-01, RFE-02, RFE-03, RFE-04, RFE-05, RFE-06, RFE-07, RFE-08 — **UAT** — E2E `records-create-feature.e2e.mjs` ("TC-RFE-07: a manager sets the Epic for created Features, creates a Feature with 3 User Stories from an improvement, follows its ID, State and progress in the column Feature, and closes the improvement when the Feature is Done"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4` — the disabled Create Feature… with the reason and the item ⚙; the Epic chosen with the Epic picker and saved (schema 4, audit, commit message); the pop-up with the title pre-filled, nobody assigned and the DoD empty, its reasons, the field **Action items (optional)** with the line "Each action item becomes a User Story under the Feature", the live "3 action items" count and **Create Feature and 3 action items**; the Feature under the Epic in its Area Path and the PI with the Description of RFE-04 and three User Stories in the Sprint, nothing else written to Azure DevOps; the link in Git without an e-mail address; the column "#id · State · n of m closed" with the link; ↻ "Read the created Features again" among the table's actions on the one line of its controls at 1440 px (filters, Search, Reset filters, Filter by column, Group by, ↻, Columns, density, Export: the same top within 3 px, each 36 px tall, in this order; UI-40) and no line above the table; after the Feature is Done ↻ shows the offer, which closes the improvement only after the confirmation, nothing created twice. UAT with TD-RFE.
 
+### 6.47 PI Review Testing (preview)
+
+Test data for this section (TD-PRT): synthetic only — Git storage connected with a write token, `access.json` (Rita Gomez: Scrum Master; Ken Ito: Team Member), `pi-review-form.json` with "PI Review starts from" before PI 2026.4, the team's PowerPoint template in Storage (the synthetic template with its look), no `pi-review-testing/` file yet; the Time Writing connection on a fake dev.azure.com dated around today with the Epic 100 and the Features 201, 202, 203 in PI 2026.4 and their Discussions (201 to Discuss during Meeting); for TC-PRT-02 the synthetic sample. The existing PI Review Meeting tests (`pi-meeting*.test.mjs`, `meeting-writes.test.mjs`, `pi-meeting*.e2e.mjs`, `pi-review*.e2e.mjs`) run unedited and stay green (PRT-21).
+
+**TC-PRT-01 The Scrum Master runs the full PI Review Meeting with the question → action slides and saves the team's Actions** — Req PRT-01, PRT-06, PRT-09, PRT-10, PRT-12, PRT-15, PRT-16, PRT-17, PRT-18, PRT-19, PRT-20, PRT-21 — **UAT** — E2E `pi-review-testing.e2e.mjs` ("TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full PI Review Meeting with the question → action slides in the team template, writes an Action, moves an action slide, writes a focus area and an action, downloads the HTML and the .pptx (not saved to Git) and saves to pi-review-testing/PI-2026.4.json only; a Team Member does not see the page"); browser check: the page right after PI Review with the pill Preview; PI Review → Open PI Meeting and PI Review Testing → Open PI Meeting show the same slides of PI 2026.4 in the team template, the Testing deck with the eight question → action slides added (Focus areas and Action list before the closing slide); the Action typed under "Did we serve the teams, within our capacity?" shows on the slide; Conduct lists eight sections with the pill Action and Move Action list up puts it above Focus areas; a focus area and an action (owner Rita Gomez, due date, #201); Download HTML and Download .pptx are named PI-Review-Testing-PI-2026.4-… and hold the typed texts, the closing slide last, without Record risk / Create Feature, and nothing is written to Git; Save to Git writes only `pi-review-testing/PI-2026.4.json` (Actions, focus, items, arrangement; display names, no e-mail address or token), nothing in `pi-review/meetings/`, nothing to Azure DevOps; the panel shows the Action; Ken Ito (Team Member) has no menu entry.
+
+**TC-PRT-02 The preview with the synthetic sample: the deck on screen, nothing saved** — Req PRT-09, PRT-12, PRT-15, PRT-20 — E2E `pi-review-testing.e2e.mjs` ("TC-PRT-02: PI Review Testing with the synthetic sample — the meeting with its action slides on screen, nothing can be saved (and says why)"); browser check: Open PI Meeting builds the sample PI's meeting (or says why it cannot); an Action typed shows on its slide and in the panel; Save to Git disabled with "Synthetic sample data is loaded. Saving to Git is disabled."; another PI asks Keep editing / Discard changes.
+
+**TC-PRT-03 The question → action slides, their texts and places** — Req PRT-06, PRT-16 — L1 `pi-review-testing.test.mjs` ("PRT-06, PRT-16: the question → action slides — six questions with an Action, Focus areas and the Action list, each near its topic (TC-PRT-03)").
+
+**TC-PRT-04 The meeting stays byte for byte the same without extra slides** — Req PRT-15, PRT-21 — L1 `pi-review-testing.test.mjs` ("PRT-15: the extension point — with no extra slides (left out, undefined or none) the deck, the HTML file, the template look and the .pptx are byte for byte the same (TC-PRT-04)"); the existing meeting tests (`pi-meeting*.test.mjs`, `meeting-writes.test.mjs`) pass unedited.
+
+**TC-PRT-05 The full meeting with the action slides, in HTML and .pptx** — Req PRT-15, PRT-16, PRT-19 — L1 `pi-review-testing.test.mjs` ("PRT-15, PRT-16: the full meeting with the action slides — after their topic in the setup order (hidden kinds too), Focus areas and the Action list last, before the template’s closing slide; in the HTML, on screen and in the .pptx (TC-PRT-05)").
+
+**TC-PRT-06 This page's own arrangement** — Req PRT-11, PRT-17 — L1 `pi-review-testing.test.mjs` ("PRT-17: this page’s own arrangement — the action slides move and hide like any slide, the meeting’s sections too; the setup order by default (TC-PRT-06)").
+
+**TC-PRT-07 Built from the meeting's own build without a read** — *(Retired — see TC-PRT-04)* Req PRT-04, PRT-05, PRT-07, PRT-13, PRT-14 — L1 `pi-review-testing.test.mjs` ("PRT-04, PRT-05, PRT-07, PRT-13, PRT-14: built from the PI Review Meeting’s own build without any read — nothing is fetched (TC-PRT-07)").
+
+**TC-PRT-08 The file of the PI: path, strict read, stable write** — Req PRT-10, PRT-11 — L1 `pi-review-testing.test.mjs` ("PRT-10, PRT-11: the file of the PI — its own path, strict read, stable write, display names only; a file without an arrangement as before (TC-PRT-08)").
+
+**TC-PRT-09 Save: merge, one retry on a conflict, refusals** — Req PRT-12 — L1 `pi-review-testing.test.mjs` ("PRT-12: a save merges with what someone else saved, retries once on a conflict, and refuses where nothing may be saved (TC-PRT-09)").
+
+**TC-PRT-10 The QMS-0025 item link** — Req PRT-09 — L1 `pi-review-testing.test.mjs` ("PRT-09: a QMS-0025 item links to its work item (TC-PRT-10)").
+
+**TC-PRT-11 The menu area and its starting matrix; the meeting files untouched** — Req PRT-01, PRT-21 — L1 `pi-review-testing.test.mjs` ("PRT-01, PRT-21: the menu area — Tool Owner, Admin and Scrum Master by default; the page never writes the real meeting’s files (TC-PRT-11)"); `access.test.mjs`, `format.test.mjs` (the Data Insights order).
+
+**TC-PRT-12 The downloads' names, not saved to Git** — Req PRT-19 — L1 `pi-review-testing.test.mjs` ("PRT-19: the downloads are named apart from the real meeting’s files and are not saved to Git (TC-PRT-12)").
+
 ## 7. Requirements coverage matrix
 
 | Requirement | Test cases |
@@ -5692,14 +5754,14 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | PIR-15 | TC-PIR-15, TC-PIR-16, TC-PIR-260 |
 | PIR-16 | TC-PIR-16 |
 | PIR-17 | TC-PIR-17, TC-PIR-26, TC-PIR-27, TC-PIR-35, TC-PIR-38, TC-PIR-50, TC-PIR-51, TC-PIR-62, TC-PIR-291 |
-| PIR-18 | TC-PIR-14, TC-PIR-18, TC-PIR-25, TC-PIR-28, TC-PIR-33, TC-PIR-48 |
+| PIR-18 | TC-PIR-14, TC-PIR-18, TC-PIR-25, TC-PIR-28, TC-PIR-33, TC-PIR-48, TC-PIR-309 |
 | PIR-19 | TC-PIR-19, TC-PIR-22, TC-PIR-23, TC-PIR-30, TC-PIR-34 |
 | PIR-20 | TC-PIR-20, TC-PIR-23, TC-PIR-24, TC-PIR-33 |
 | PIR-21 | TC-PIR-21, TC-PIR-23, TC-PIR-28, TC-PIR-29 |
 | PIR-22 | TC-PIR-21, TC-PIR-23, TC-PIR-261, TC-PIR-269 |
 | PIR-23 | TC-PIR-24, TC-CON-71 |
 | PIR-24 | TC-PIR-26, TC-PIR-17, TC-PIR-27, TC-PIR-289, TC-PIR-290, TC-PIR-291 |
-| PIR-25 | TC-PIR-25, TC-PIR-32, TC-PIR-34 |
+| PIR-25 | TC-PIR-25, TC-PIR-32, TC-PIR-34, TC-PIR-309 |
 | PIR-26 | TC-PIR-27, TC-PIR-29, TC-PIR-34, TC-PIR-35 |
 | PIR-27 | TC-PIR-28, TC-PIR-141 |
 | PIR-28 | TC-PIR-29, TC-PIR-13 |
@@ -5707,7 +5769,7 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | PIR-30 | TC-PIR-31, TC-PIR-24 |
 | PIR-31 | TC-PIR-24, TC-PIR-30, TC-PIR-31, TC-CON-71 |
 | PIR-32 | TC-PIR-33 |
-| PIR-33 | TC-PIR-34, TC-PIR-50, TC-PIR-62 |
+| PIR-33 | TC-PIR-34, TC-PIR-50, TC-PIR-62, TC-PIR-309 |
 | PIR-34 | TC-PIR-35, TC-PIR-36, TC-PIR-37, TC-PIR-38, TC-PIR-39, TC-PIR-48, TC-PIR-50 |
 | PIR-35 | TC-PIR-37, TC-PIR-62 |
 | PIR-36 | TC-PIR-38, TC-PIR-48, TC-PIR-50, TC-PIR-80, TC-PIR-84, TC-PIR-144 |
@@ -5850,10 +5912,19 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | PIR-211 | TC-PIR-289, TC-PIR-290 |
 | PIR-212 | TC-PIR-290 |
 | PIR-213 | TC-PIR-291 |
-| PIR-214 | TC-PIR-294, TC-PIR-296, TC-PIR-298 |
-| PIR-215 | TC-PIR-294, TC-PIR-296 |
-| PIR-216 | TC-PIR-292, TC-PIR-293, TC-PIR-296, TC-PIR-297 |
+| PIR-214 | TC-PIR-294, TC-PIR-296, TC-PIR-298, TC-PIR-300, TC-PIR-307 |
+| PIR-215 | TC-PIR-294, TC-PIR-296, TC-PIR-300, TC-PIR-307 |
+| PIR-216 | TC-PIR-292, TC-PIR-293, TC-PIR-296, TC-PIR-297, TC-PIR-299 |
 | PIR-217 | TC-PIR-295, TC-PIR-298 |
+| PIR-218 | TC-PIR-301, TC-PIR-306 |
+| PIR-219 | TC-PIR-299, TC-PIR-300, TC-PIR-304, TC-PIR-307 |
+| PIR-220 | TC-PIR-302, TC-PIR-303, TC-PIR-308 |
+| PIR-221 | TC-PIR-304, TC-PIR-308 |
+| PIR-222 | TC-PIR-305, TC-PIR-308 |
+| PIR-223 | TC-PIR-310, TC-PIR-311, TC-PIR-314, TC-PIR-315 |
+| PIR-224 | TC-PIR-310, TC-PIR-312, TC-PIR-315 |
+| PIR-225 | TC-PIR-313, TC-PIR-315 |
+| PIR-226 | TC-PIR-313, TC-PIR-314, TC-PIR-315 |
 | CON-115 | TC-LST-07, TC-LST-10 |
 | CON-116 | TC-CON-72 |
 | CON-117 | TC-CON-73 |
@@ -6131,6 +6202,27 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | RFE-06 | TC-RFE-04, TC-RFE-07 |
 | RFE-07 | TC-RFE-05, TC-RFE-07 |
 | RFE-08 | TC-RFE-02, TC-RFE-07 |
+| PRT-01 | TC-PRT-01, TC-PRT-11 |
+| PRT-02 | retired: see PRT-15, PRT-16 |
+| PRT-03 | retired: see PRT-15 |
+| PRT-04 | retired: see PRT-16 |
+| PRT-05 | retired: see PRT-16 |
+| PRT-06 | TC-PRT-01, TC-PRT-03 |
+| PRT-07 | retired: see PRT-16 |
+| PRT-08 | retired: see PRT-18 |
+| PRT-09 | TC-PRT-01, TC-PRT-02, TC-PRT-10 |
+| PRT-10 | TC-PRT-01, TC-PRT-08 |
+| PRT-11 | TC-PRT-06, TC-PRT-08 |
+| PRT-12 | TC-PRT-01, TC-PRT-02, TC-PRT-09 |
+| PRT-13 | retired: see PRT-15 |
+| PRT-14 | retired: see PRT-21 |
+| PRT-15 | TC-PRT-01, TC-PRT-02, TC-PRT-04, TC-PRT-05 |
+| PRT-16 | TC-PRT-01, TC-PRT-03, TC-PRT-05 |
+| PRT-17 | TC-PRT-01, TC-PRT-06 |
+| PRT-18 | TC-PRT-01 |
+| PRT-19 | TC-PRT-01, TC-PRT-05, TC-PRT-12 |
+| PRT-20 | TC-PRT-01, TC-PRT-02 |
+| PRT-21 | TC-PRT-01, TC-PRT-04, TC-PRT-11 |
 
 ### Use-case coverage
 
@@ -6175,7 +6267,7 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | UC-37 | TC-OND-01…34, TC-OND-40…65, TC-OND-90…103, TC-OND-120…126, TC-OND-128, TC-OND-129, TC-OND-131…145, TC-CHT-01…42, TC-CHT-50…72, TC-UI-20, TC-UI-25 |
 | UC-38 | TC-PGB-01…30, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-DSH-01…23, TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-TVL-12, TC-TVL-23 |
 | UC-39 | TC-TVL-01…33 |
-| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-EPS-10, TC-UI-27, TC-UI-29, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-CON-110, TC-CON-111, TC-PIR-260…298, TC-REC-16 |
+| UC-40 | TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-EPS-10, TC-UI-27, TC-UI-29, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-CON-110, TC-CON-111, TC-PIR-260…315, TC-REC-16 |
 | UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
 | UC-42 | TC-PUB-01…13 |
 | UC-43 | TC-TOUR-01…06 |
@@ -6188,6 +6280,7 @@ Test data for this section (TD-RFE): Git storage connected with a write token an
 | UC-50 | TC-CMR-01…21, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01 |
 | UC-51 | TC-RCF-01…19, TC-REC-01 |
 | UC-52 | TC-RFE-01…07 |
+| UC-53 | TC-PRT-01…12 |
 
 ## 8. Result record
 

@@ -39,7 +39,8 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   const admin = await openFor(app, gh, tom.uniqueName)
   let page = admin.page
   // REC-01: the three pages end Data Insights after PI Review; the three Record buttons on Home.
-  assert.deepEqual((await insights(page)).slice(-4), ['PI Review', 'Risks', 'Improvements', 'AI Initiatives'])
+  // PRT-01: the preview PI Review Testing (Tool Owner) sits between PI Review and the three pages.
+  assert.deepEqual((await insights(page)).slice(-5), ['PI Review', 'PI Review Testing', 'Risks', 'Improvements', 'AI Initiatives'])
   await page.locator('.home-head').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
   assert.deepEqual(await homeRecords(page), ['Record Risk', 'Record Improvement', 'Record AI Initiative'])
 
@@ -82,7 +83,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   await until(() => gh.files()['records-setup.json'] && setupOf(gh).improvements.on === false, 'Improvements off in Git')
   assert.equal(setupOf(gh).initiatives.on, true, 'the other kind is kept')
   await until(async () => !(await insights(page)).includes('Improvements'), 'Improvements out of the menu')
-  assert.deepEqual((await insights(page)).slice(-3), ['PI Review', 'Risks', 'AI Initiatives'])
+  assert.deepEqual((await insights(page)).slice(-4), ['PI Review', 'PI Review Testing', 'Risks', 'AI Initiatives'])
   assert.deepEqual(admin.errors, [])
   await admin.context.close()
 

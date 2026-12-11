@@ -479,6 +479,27 @@ test('TC-PIR-32: no PI dated over today — Moves to from the number after the l
   await context.close()
 })
 
+// PIR-25 (changed 10 Dec 2026, TC-PIR-309): between two PIs — PI 2026.3 ended 10 days ago and PI 2026.4 is dated from
+// 20 days ahead; no PI holds today. Moves to is PI 2026.4 by the dates, the line is not a warning and the ⓘ says so.
+const betweenTree = () => node('', [node('PI 2026.3', [], span(dayFromToday(-100), dayFromToday(-10))), node('PI 2026.4', [], span(dayFromToday(20), dayFromToday(110))), node('PI 2026.5')])
+test('TC-PIR-309: between two PIs — Moves to is the next dated PI, without the warning', async () => {
+  const { page, context, errors, state } = await open({ tree: betweenTree(), team: [] })
+  await navigate(page, 'My PI Review')
+  await page.getByLabel('PI', { exact: true }).selectOption('Project\\PI 2026.4')
+  await page.getByRole('button', { name: 'Review Feature 205' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Review of Feature #205' })
+  await dialog.getByRole('radio', { name: 'Yes', exact: true }).check()
+  await dialog.locator('.pir-next-pi.muted', { hasText: 'Between PIs — from the Azure DevOps dates.' }).waitFor()
+  assert.equal(await dialog.getByRole('textbox', { name: /^Moves to/ }).inputValue(), 'PI 2026.4')
+  assert.equal(await dialog.locator('.pir-next-pi-warn').count(), 0, 'no warning')
+  assert.match(await tipOf(page, dialog.getByRole('button', { name: 'Where the next PI comes from' })), /^The PI after today’s PI \(the Feature’s PI is PI 2026\.4\)\. From Azure DevOps iteration dates: today \(.+\) is between PIs — PI 2026\.3 ended on .+; the next PI is PI 2026\.4, starting .+\. Change it if needed\.$/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.deepEqual(state.posts, [], 'nothing posted')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 // PIR-49, PIR-50 (TC-PIR-27, TC-PIR-51): a review counts for the PI its heading "Feature Review for PI …" names only —
 // not by its date. The iteration tree dated around today, so the scenario does not depend on the clock: PI 2026.3 ended
 // 101 days ago; PI 2026.4 (dated by its Sprints only) runs from 100 days ago to 30 days ahead; PI 2026.5 follows. Rita's

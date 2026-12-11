@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { builtInFormSetup, isReminderDays, mergePiFormText, parsePiFormSetup, reminderDaysDefault, reminderDaysOf, serializePiFormSetup, setupProblems } from '../src/piReviewSetup.ts'
-import { closingPisOf, daysUntil, inReminderWindow, localDay, myReviewFeatures, pendingReviewsOf, reminderTitle, reminderWhen, reviewStatusOf } from '../src/piReviewReminder.ts'
+import { builtInFormSetup, cleanMeetingDates, isMeetingPiKey, isReminderDays, mergePiFormText, parsePiFormSetup, reminderDaysDefault, reminderDaysOf, serializePiFormSetup, setupProblems } from '../src/piReviewSetup.ts'
+import { closingPisOf, daysUntil, inReminderWindow, localDay, meetingDateOf, meetingKeyOf, myReviewFeatures, pendingReviewsOf, reminderMeeting, reminderTitle, reminderWhen, reviewStatusOf } from '../src/piReviewReminder.ts'
 import { piCutoff } from '../src/piReviewStart.ts'
 import { piFeatures, piOptions } from '../src/piReview.ts'
 import { reviewPeriodOf } from '../src/piReviewPost.ts'
@@ -138,4 +138,80 @@ test('PIR-217: the reminder days — 10 by default, a whole number 1–60 read s
   // Both changed: the later save wins.
   const later = parsePiFormSetup(mergePiFormText(base, mine, serializePiFormSetup({ ...builtInFormSetup(), reminderDays: 5 }), true))
   assert.equal(later.reminderDays, 21)
+})
+
+test('PIR-219: with a meeting date the window goes on until the meeting − 1 — meeting − 1 yes, the meeting day no; it starts N days before the end or the meeting, whichever comes first; without one, as before (TC-PIR-299)', () => {
+  const end = '2026-12-20'
+  // The meeting after the end date: the reminder goes on after the end, until the day before the meeting.
+  assert.equal(inReminderWindow('2026-12-09', end, 10, '2026-12-23'), false, 'N + 1 days before the end, the meeting 14 days away: not yet')
+  assert.equal(inReminderWindow('2026-12-10', end, 10, '2026-12-23'), true, 'N days before the end')
+  assert.equal(inReminderWindow('2026-12-20', end, 10, '2026-12-23'), true, 'the end date')
+  assert.equal(inReminderWindow('2026-12-21', end, 10, '2026-12-23'), true, 'after the end, before the meeting')
+  assert.equal(inReminderWindow('2026-12-22', end, 10, '2026-12-23'), true, 'meeting − 1: the last day')
+  assert.equal(inReminderWindow('2026-12-23', end, 10, '2026-12-23'), false, 'the meeting day: stopped')
+  assert.equal(inReminderWindow('2026-12-24', end, 10, '2026-12-23'), false, 'after the meeting')
+  // The meeting before the end date: the reminder stops at meeting − 1, and starts N days before the meeting.
+  assert.equal(inReminderWindow('2026-12-05', end, 3, '2026-12-08'), true, 'the meeting within N days, the end not yet')
+  assert.equal(inReminderWindow('2026-12-04', end, 3, '2026-12-08'), false, 'N + 1 days before the meeting')
+  assert.equal(inReminderWindow('2026-12-07', end, 3, '2026-12-08'), true, 'meeting − 1')
+  assert.equal(inReminderWindow('2026-12-08', end, 3, '2026-12-08'), false, 'the meeting day, before the end date: no')
+  assert.equal(inReminderWindow('2026-12-18', end, 3, '2026-12-08'), false, 'within N days of the end but after the meeting: no')
+  // Without a meeting date: until the end date, as PIR-216.
+  assert.equal(inReminderWindow('2026-12-20', end, 10, undefined), true)
+  assert.equal(inReminderWindow('2026-12-21', end, 10, undefined), false)
+  assert.equal(inReminderWindow('2026-12-21', end, 10, ''), false)
+  // The closing PI carries its meeting; after the end date it is still closing until meeting − 1.
+  const options = piOptions(tree, items)
+  const cutoff = piCutoff('2026-09-21', tree, options)
+  const setup = { ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-23' } }
+  const meetingOf = (pi) => meetingDateOf(setup, pi)
+  assert.deepEqual(closingPisOf(options, cutoff, '2026-12-15', 10, meetingOf), [{ pi: 'Q\\PI 26.4', end: '2026-12-20', daysLeft: 5, meeting: '2026-12-23', daysToMeeting: 8 }])
+  assert.deepEqual(closingPisOf(options, cutoff, '2026-12-22', 10, meetingOf), [{ pi: 'Q\\PI 26.4', end: '2026-12-20', daysLeft: -2, meeting: '2026-12-23', daysToMeeting: 1 }])
+  assert.deepEqual(closingPisOf(options, cutoff, '2026-12-23', 10, meetingOf), [])
+  assert.deepEqual(closingPisOf(options, cutoff, '2026-12-22', 10), [], 'without the meeting date: stopped after the end date')
+})
+
+test('PIR-219: the reminder’s two lines — the PI closes (or closed) and the PI Review meeting (TC-PIR-300)', () => {
+  assert.match(reminderWhen('Q\\PI 26.4', '2026-12-11', 2), /^PI 26\.4 closes on .*11.*2026 — in 2 days\.$/)
+  assert.match(reminderMeeting('2026-12-15', 6), /^PI Review meeting on .*15.*2026 — in 6 days\.$/)
+  assert.match(reminderMeeting('2026-12-15', 1), /— in 1 day\.$/)
+  // After the end date, before the meeting: the PI closed.
+  assert.match(reminderWhen('Q\\PI 26.4', '2026-12-11', -2), /^PI 26\.4 closed on .*11.*2026\.$/)
+})
+
+test('PIR-218: the meeting dates in the PI Review form setup — read strictly (a PI key, a real day), never refusing the file, written, merged PI by PI, matched by the PI number (TC-PIR-301)', () => {
+  for (const good of ['PI 26.4', 'PI 2026.4', 'PI 27.1']) assert.equal(isMeetingPiKey(good), true, good)
+  for (const bad of ['26.4', 'PI26.4', 'pi 26.4', 'PI 26', 'PI 26.4 ', 'Sprint 1', '', 3]) assert.equal(isMeetingPiKey(bad), false, String(bad))
+  // Without the key: none; an older file is written without one.
+  const older = serializePiFormSetup(builtInFormSetup())
+  assert.doesNotMatch(older, /meetingDates/)
+  assert.equal(parsePiFormSetup(older).meetingDates, undefined)
+  // Set: written, read back, matched by the PI number (PI 26.4 = PI 2026.4).
+  const set = serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-15' } })
+  assert.match(set, /"meetingDates": \{\n\s+"PI 26\.4": "2026-12-15"/)
+  const read = parsePiFormSetup(set)
+  assert.deepEqual(read.meetingDates, { 'PI 26.4': '2026-12-15' })
+  assert.equal(meetingDateOf(read, 'Q\\PI 26.4'), '2026-12-15')
+  assert.equal(meetingDateOf(read, 'Project\\PI 2026.4'), '2026-12-15')
+  assert.equal(meetingDateOf(read, 'Q\\PI 26.3'), undefined)
+  assert.equal(meetingKeyOf('Project\\PI 2026.4'), 'PI 2026.4')
+  // Bad entries are left out — the good ones and the form stay in use; a value that is not an object is ignored.
+  const mixed = set.replace('"PI 26.4": "2026-12-15"', '"PI 26.4": "2026-12-15", "PI 27.1": "2027-02-30", "Sprint 3": "2026-12-01", "PI 27.2": 20270615, "PI 27.3": "15.06.2027"')
+  assert.deepEqual(parsePiFormSetup(mixed).meetingDates, { 'PI 26.4': '2026-12-15' })
+  assert.equal(parsePiFormSetup(set.replace(/"meetingDates": \{[^}]*\}/, '"meetingDates": "2026-12-15"')).meetingDates, undefined)
+  assert.equal(parsePiFormSetup(set.replace(/"meetingDates": \{[^}]*\}/, '"meetingDates": ["PI 26.4"]')).fields.length, builtInFormSetup().fields.length)
+  assert.equal(cleanMeetingDates({}), undefined)
+  // The editor's check names a bad entry.
+  assert.equal(setupProblems({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-13-01' } }).filter((problem) => /meeting/i.test(problem)).length, 1)
+  assert.deepEqual(setupProblems({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-15' } }), [])
+  // Two saves meanwhile: each PI's date from the side that changed it; both changed one PI: the later save wins.
+  const base = serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-15' } })
+  const mine = serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-16' } })
+  const theirs = serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-15', 'PI 27.1': '2027-03-30' } })
+  assert.deepEqual(parsePiFormSetup(mergePiFormText(base, mine, theirs, false)).meetingDates, { 'PI 26.4': '2026-12-16', 'PI 27.1': '2027-03-30' })
+  const both = serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 26.4': '2026-12-17' } })
+  assert.deepEqual(parsePiFormSetup(mergePiFormText(base, mine, both, true)).meetingDates, { 'PI 26.4': '2026-12-16' })
+  assert.deepEqual(parsePiFormSetup(mergePiFormText(base, mine, both, false)).meetingDates, { 'PI 26.4': '2026-12-17' })
+  // A date cleared on one side, the other unchanged: cleared.
+  assert.equal(parsePiFormSetup(mergePiFormText(base, serializePiFormSetup(builtInFormSetup()), base, true)).meetingDates, undefined)
 })

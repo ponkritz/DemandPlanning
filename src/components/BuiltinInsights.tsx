@@ -4,7 +4,7 @@ import { ChartGrid } from './ChartSize'
 import { ViewActions } from './ViewActions'
 import { EmptyState, Metrics, Modal, Notice, Panel, SaveQueueStatus, WriteBlocked } from './ui'
 import { recordJob } from '../backgroundJobs'
-import { builtinDashboardId, builtinInsightsReason, builtinPages, type BuiltinPage } from '../builtinInsights'
+import { builtinDashboardId, builtinInsightsReason, builtinPages, builtinRowsText, type BuiltinPage } from '../builtinInsights'
 import { blockChartId, factoryOf, parseGridBox, sizeFromOptions, sizeText, type ChartSize } from '../chartSize'
 import type { Layout } from '../chartGrid'
 import { withBlockBox, withBlockSize } from '../dashboardBlockLayout'
@@ -15,7 +15,7 @@ import { useChartSizes } from '../useChartSize'
 import { useDashboardPage } from '../useDashboardPage'
 import { ToolValidationsContext } from '../useToolValidations'
 
-// PGB-39: the Insights of a built-in page (Team Capacity first) — one panel after the page's table: its KPI tiles and
+// PGB-39: the Insights of a built-in page (Team Capacity; PIR-225: PI Review's Summary tab) — one panel after the page's table: its KPI tiles and
 // charts over the page's own rows (`dataset`, worked out by the page with its period and filters), built with the
 // dashboard block editor (DSH-05) and arranged as an On-Demand Dashboard's (CHT-47: Arrange on the page — drag ⠿ to move,
 // the corner to size, saved for everyone; a viewer's own size otherwise, CHT-15). Saved to Git at once in
@@ -65,7 +65,7 @@ function InsightsPanel({ page, dataset, env }: { page: BuiltinPage; dataset: Dat
   ]} />
   return <>
     <Panel className="builtin-insights" eyebrow={name.toUpperCase()} title="Insights" detail={dashboard.blocks.length ? `${dashboard.blocks.length} chart${dashboard.blocks.length === 1 ? '' : 's'} over the rows of the table above, with its filters — the same for everyone.` : undefined}
-      info={<>KPI tiles, charts, summary tables and narratives over the team members of the month as the table above shows them (its filters apply). The Tool Owner and the roles allowed “Build On-Demand Dashboards” add them with ＋ Add chart… and arrange them with Arrange on the page (drag ⠿ to move, the corner to size); each change is saved to Git at once ({dash.path}). Everyone else sees them read only and may size a chart for themselves.</>}
+      info={<>KPI tiles, charts, summary tables and narratives over {builtinRowsText[page]}. The Tool Owner and the roles allowed “Build On-Demand Dashboards” add them with ＋ Add chart… and arrange them with Arrange on the page (drag ⠿ to move, the corner to size); each change is saved to Git at once ({dash.path}). Everyone else sees them read only and may size a chart for themselves.</>}
       action={<span className="button-row nowrap">
         <button type="button" className="ghost" disabled={Boolean(reason) || !panels.length} title={reason || (panels.length ? 'Drag a chart by ⠿ to move it, or its corner to size it, for everyone' : 'No charts to arrange yet.')} onClick={() => setArranging(!arranging)}>{arrange ? 'Done arranging' : 'Arrange on the page'}</button>
         <button type="button" className="primary" disabled={Boolean(addReason)} title={addReason || undefined} onClick={() => setEditing({ block: blankBlock(dataset, dashId('b'), 'bar'), isNew: true })}>＋ Add chart…</button>

@@ -1,11 +1,16 @@
-import { useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 import { formatDate, formatDateTime } from '../format'
-import { reviewStartOf } from '../piReviewStart'
+import { piCutoff, piOptionsFrom, reviewStartOf } from '../piReviewStart'
+import { ReviewEnvContext } from '../reviewEnv'
+import { usePiIterations } from '../pages/usePiChoice'
+import { meetingDateOf, meetingKeyOf } from '../piReviewReminder'
+import { comparable, comparePiNumbers, piParts } from '../piReviewPost'
+import { piOptions } from '../piReview'
 import { emptyReviewForm, formSetupProblems, reviewBlocks, withFieldValue, type ReviewForm } from '../piReviewPost'
 import { ReviewPreview } from '../pages/PiReviewForm'
 import { headingText, isReviewShow, piPlaceholder, reviewHeadingOf, reviewedPiPlaceholder, reviewShows, showOfValue, type ReviewShow } from '../piReview'
-import { setupOf, defaultReviewStart, isReviewStartDay, isReminderDays, reminderDaysDefault, reminderDaysMax, reminderDaysMin, reminderDaysOf, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, optionShows, piFieldTypes, piFormFile, rekeyShows, reviewShowLabels, setupChanges, setupGearLabel, showProblems, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
+import { setupOf, defaultReviewStart, cleanMeetingDates, isReviewStartDay, isReminderDays, reminderDaysDefault, reminderDaysMax, reminderDaysMin, reminderDaysOf, builtInFields, fieldDrafts, fieldsOf, isBuiltInField, isChoice, maxFormFields, newFieldId, optionShows, piFieldTypes, piFormFile, rekeyShows, reviewShowLabels, setupChanges, setupGearLabel, showProblems, showsSetupGear, type PiFormField, type PiFormSetup } from '../piReviewSetup'
 import { typeLabel, type ColumnDraft } from '../onDemand'
 import { ColumnListEditor } from './ColumnListEditor'
 import type { PiFormStore } from '../usePiFormSetup'
@@ -189,7 +194,7 @@ export function ReviewReminderPanel({ store, block, by }: { store: PiFormStore; 
   const days = reminderDaysOf(setupOf(store))
   const set = isReminderDays(setupOf(store).reminderDays)
   return <Panel className="admin-section pir-reminder-setup" eyebrow="PI REVIEW" title="Review reminder" info={<>
-    <p>When a PI is about to close, everyone who still has Features to review on <strong>My PI Review</strong> for that PI is reminded: a pop-up each time they open the tool, and a notice at the top of every page, until all their reviews for the PI are written. The reminder starts this many calendar days before the PI’s end date in Azure DevOps (the end date itself included) and stops after the end date.</p>
+    <p>When a PI is about to close, everyone who still has Features to review on <strong>My PI Review</strong> for that PI is reminded: a pop-up each time they open the tool, and a notice at the top of every page, until all their reviews for the PI are written. The reminder starts this many calendar days before the PI’s end date in Azure DevOps (the end date itself included) and stops after the end date — or, when the PI has a PI Review meeting date (below), on the day before the meeting.</p>
     <p>Shared with everyone in Git, in {piFormFile}; without a number there, {reminderDaysDefault} days apply.</p>
   </>}>
     <SettingsSummary rows={[['Remind before the PI ends', `${days === 1 ? '1 day' : `${days} days`}${set ? '' : ' (the default)'}`]]} />
@@ -215,6 +220,79 @@ function ReviewReminderEditor({ days, blocked, onSave, onClose }: { days: number
   }
   return <Modal title="Review reminder" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
     <label>Days before the PI ends<input type="number" inputMode="numeric" min={reminderDaysMin} max={reminderDaysMax} step={1} aria-label="Days before the PI ends" required value={text} onChange={(event) => { setText(event.target.value); setFailure('') }} /><small>The reminder starts this many calendar days before the PI’s end date ({reminderDaysMin}–{reminderDaysMax}; {reminderDaysDefault} by default).</small></label>
+    {failure && <Notice tone="error">Not saved: {failure}</Notice>}
+    <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
+  </Modal>
+}
+
+// PIR-218: the PI Review meeting — the day of each PI's PI Review meeting, shared in the PI Review form setup
+// (pi-review-form.json, meetingDates). The reminder goes on until the day before it (PIR-219) and, from the day after it,
+// the Features the review said to move are offered to be moved (PIR-220…PIR-222). The PIs listed are those of the PI
+// picker (the iteration tree and the fetched items, not before "PI Review starts from", PIR-02, PIR-33), newest first,
+// with any PI that already has a date. A summary with Edit… (UI-STANDARDS §3), saved to Git with the form; the same
+// rights and reasons as Edit form… (PIR-31).
+type MeetingPi = { pi: string; key: string; end?: string }
+function useMeetingPis(store: PiFormStore): MeetingPi[] {
+  const env = useContext(ReviewEnvContext)
+  const iterations = usePiIterations({ config: env?.config ?? null, pat: env?.pat ?? '', isSample: env?.isSample ?? true })
+  const items = env?.items
+  const setup = setupOf(store)
+  return useMemo(() => {
+    const all = piOptions(iterations.list ?? [], items ?? [])
+    const cutoff = piCutoff(reviewStartOf(setup), iterations.list, all)
+    const shown = piOptionsFrom(all, cutoff).shown
+    const found = new Map<string, MeetingPi>()
+    for (const pi of shown) {
+      const key = meetingKeyOf(pi), parts = piParts(pi)
+      if (!key || !parts) continue
+      const id = comparable(parts.length > 2 ? parts.slice(0, 2) : parts).join('.')
+      if (!found.has(id)) found.set(id, { pi: key, key, ...(cutoff.periods.get(id) ? { end: cutoff.periods.get(id)!.finish } : {}) })
+    }
+    for (const key of Object.keys(setup.meetingDates ?? {})) {
+      const parts = piParts(key)
+      const id = parts ? comparable(parts).join('.') : key
+      if (!found.has(id)) found.set(id, { pi: key, key })
+    }
+    return [...found.values()].sort((a, b) => comparePiNumbers(piParts(b.key) ?? [], piParts(a.key) ?? []))
+  }, [iterations.list, items, setup])
+}
+export function ReviewMeetingPanel({ store, block, by }: { store: PiFormStore; block: string; by: string }) {
+  const [editing, setEditing] = useState(false)
+  const setup = setupOf(store)
+  const pis = useMeetingPis(store)
+  return <Panel className="admin-section pir-meeting-dates" eyebrow="PI REVIEW" title="PI Review meeting" info={<>
+    <p>The day of each PI’s PI Review meeting. The review reminder goes on until the day before the meeting (also after the PI’s end date). From the day after the meeting, everyone whose own review of a Feature for that PI says <strong>Move to next PI: Yes</strong> is asked, when they open the tool, to move that Feature and its open User Stories to the PI the review names; nothing moves until they confirm.</p>
+    <p>Shared with everyone in Git, in {piFormFile}. A PI without a date: the reminder stops after the PI’s end date and nothing is offered to move.</p>
+  </>}>
+    {pis.length ? <SettingsSummary rows={pis.map((entry) => [entry.pi, meetingDateOf(setup, entry.key) ? formatDate(meetingDateOf(setup, entry.key)) : 'Not set'])} /> : <p className="muted">No PI is known yet: fetch the Time Writing connection to list the PIs.</p>}
+    <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block) || !pis.length} title={block || undefined} onClick={() => setEditing(true)}>Edit meeting dates…</button><WriteBlocked reason={block} /></div>
+    {editing && <ReviewMeetingEditor pis={pis} setup={setup} blocked={block} onSave={async (dates, changes) => {
+      await store.save({ ...setup, meetingDates: dates, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review meeting ${changes.join(', ')}`)
+      setEditing(false)
+    }} onClose={() => setEditing(false)} />}
+  </Panel>
+}
+
+function ReviewMeetingEditor({ pis, setup, blocked, onSave, onClose }: { pis: MeetingPi[]; setup: PiFormSetup; blocked: string; onSave: (dates: Record<string, string> | undefined, changes: string[]) => Promise<void>; onClose: () => void }) {
+  const [days, setDays] = useState<Record<string, string>>(() => Object.fromEntries(pis.map((entry) => [entry.key, meetingDateOf(setup, entry.key) ?? ''])))
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  // The dates of the other PIs in the file (not listed) are kept as they are; a listed PI's entry is replaced by its key.
+  const idOf = (key: string) => { const parts = piParts(key); return parts ? comparable(parts).join('.') : key }
+  const listed = new Set(pis.map((entry) => idOf(entry.key)))
+  const kept = Object.fromEntries(Object.entries(setup.meetingDates ?? {}).filter(([key]) => !listed.has(idOf(key))))
+  const typed = Object.fromEntries(Object.entries(days).filter(([, day]) => day))
+  const bad = pis.filter((entry) => days[entry.key] && !isReviewStartDay(days[entry.key]))
+  const next = cleanMeetingDates({ ...kept, ...typed })
+  const changes = pis.flatMap((entry) => { const was = meetingDateOf(setup, entry.key) ?? '', now = days[entry.key] ?? ''; return was === now ? [] : [`${entry.key} ${now || 'cleared'}`] })
+  const why = blocked || (busy ? 'Saving to Git…' : bad.length ? `${bad.map((entry) => entry.pi).join(', ')}: enter a date (2000–2099) or leave it empty.` : !changes.length ? 'Nothing changed yet.' : '')
+  async function save() {
+    if (why) return
+    setBusy(true); setFailure('')
+    try { await onSave(next, changes) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+  }
+  return <Modal title="PI Review meeting" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
+    {pis.map((entry) => <label key={entry.key}>{entry.pi} (optional)<input type="date" aria-label={`PI Review meeting of ${entry.pi}`} value={days[entry.key] ?? ''} onChange={(event) => { const value = event.target.value; setDays((current) => ({ ...current, [entry.key]: value })); setFailure('') }} /><small>{entry.end ? `${entry.pi} ends on ${formatDate(entry.end)}.` : 'No end date known in Azure DevOps.'}</small></label>)}
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>

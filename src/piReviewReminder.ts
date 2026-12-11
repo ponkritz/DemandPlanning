@@ -1,10 +1,11 @@
 // PI review reminder (PIR-214…PIR-217): when the PI is about to close, the people who still have Features to review on
 // My PI Review are prompted when they open the tool (a pop-up, PIR-214) and reminded on every page (a notice, PIR-215),
-// until all their reviews for that PI are written or the PI has ended. Pure: the iterations, the Features, the
+// until all their reviews for that PI are written or the PI has ended (PIR-219: with a PI Review meeting date, until the
+// day before the meeting). Pure: the iterations, the Features, the
 // Discussions as read, the date and the setup are passed in. The review status is the one My PI Review shows (PIR-17,
 // PIR-49), from the one function both use (reviewStatusOf), so the reminder and the page never disagree.
 import { discussionStuck, discussionStuckAfterMs, piFeatures, type Discussion, type ReviewSplit, type ReviewStatusState } from './piReview.ts'
-import { comparable, myReviewOf, piParts, reviewCountOf, type ReviewCount, type ReviewPeriod } from './piReviewPost.ts'
+import { comparable, comparePiNumbers, myReviewOf, piParts, piText, reviewCountOf, type ReviewCount, type ReviewPeriod } from './piReviewPost.ts'
 import { shownFrom, type PiCutoff } from './piReviewStart.ts'
 import { combinedComments, type StoredComment } from './piReviewStore.ts'
 import { isMine, piName, type Me } from './myWork.ts'
@@ -53,9 +54,25 @@ const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 8
 // The days from today to the PI's end date (0 on the end date, negative after it).
 export const daysUntil = (today: string, end: string) => dayNumber(end) - dayNumber(today)
 // "Within N days": end date − N ≤ today ≤ end date (both days included). N + 1 days before: not yet; after the end: no.
-export function inReminderWindow(today: string, end: string, days: number): boolean {
+// PIR-219: with a PI Review meeting date (PIR-218) the reminder goes on until the day before the meeting — it starts N days
+// before the end date, or N days before the meeting when that comes first, and stops at the end of meeting − 1 (also
+// when that is after the end date; on the meeting day and after it: no). Without a meeting date: as before.
+export function inReminderWindow(today: string, end: string, days: number, meeting?: string): boolean {
   const left = daysUntil(today, end)
-  return Number.isFinite(left) && left >= 0 && left <= days
+  if (!Number.isFinite(left)) return false
+  const toMeeting = meeting ? daysUntil(today, meeting) : NaN
+  if (!Number.isFinite(toMeeting)) return left >= 0 && left <= days
+  return toMeeting >= 1 && (left <= days || toMeeting <= days)
+}
+
+// PIR-218: the meeting date of a PI — the entry of the setup whose PI number is the PI's ("PI 26.4" also for PI 2026.4,
+// as PIR-25 compares PIs); undefined when none is set. The key the tool writes for a PI: "PI" and its number.
+export const meetingKeyOf = (pi: string) => piText(piName(pi))
+export function meetingDateOf(setup: Pick<PiFormSetup, 'meetingDates'> | null | undefined, pi: string): string | undefined {
+  const own = piParts(pi)
+  if (!own) return undefined
+  const found = Object.entries(setup?.meetingDates ?? {}).find(([key]) => { const parts = piParts(key); return parts !== null && comparePiNumbers(parts, own) === 0 })
+  return found?.[1]
 }
 
 // The PI that is closing — the PIs of the PI picker (the iteration tree and the fetched Features, PIR-02) whose end
@@ -63,18 +80,20 @@ export function inReminderWindow(today: string, end: string, days: number): bool
 // in several subtrees merged), puts today inside the window; not a PI before "PI Review starts from" (PIR-33). A PI
 // without an end date is never one. Soonest end first (then the lower number), so the caller takes the first that holds
 // the person's Features.
-export type ClosingPi = { pi: string; end: string; daysLeft: number }
-export function closingPisOf(options: readonly string[], cutoff: PiCutoff, today: string, days: number): ClosingPi[] {
+// PIR-219: meetingOf — the PI's meeting date (PIR-218), which moves the window's stop to the day before the meeting.
+export type ClosingPi = { pi: string; end: string; daysLeft: number; meeting?: string; daysToMeeting?: number }
+export function closingPisOf(options: readonly string[], cutoff: PiCutoff, today: string, days: number, meetingOf: (pi: string) => string | undefined = () => undefined): ClosingPi[] {
   const found: (ClosingPi & { parts: number[] })[] = []
   for (const pi of options) {
     const all = piParts(pi)
     if (!all || !shownFrom(pi, cutoff)) continue
     const parts = all.length > 2 ? all.slice(0, 2) : all
     const period = cutoff.periods.get(comparable(parts).join('.'))
-    if (!period || !inReminderWindow(today, period.finish, days)) continue
-    found.push({ pi, end: period.finish, daysLeft: daysUntil(today, period.finish), parts })
+    const meeting = meetingOf(pi)
+    if (!period || !inReminderWindow(today, period.finish, days, meeting)) continue
+    found.push({ pi, end: period.finish, daysLeft: daysUntil(today, period.finish), ...(meeting ? { meeting, daysToMeeting: daysUntil(today, meeting) } : {}), parts })
   }
-  return found.sort((a, b) => a.end.localeCompare(b.end) || comparable(a.parts).join('.').localeCompare(comparable(b.parts).join('.'), undefined, { numeric: true })).map(({ pi, end, daysLeft }) => ({ pi, end, daysLeft }))
+  return found.sort((a, b) => a.end.localeCompare(b.end) || comparable(a.parts).join('.').localeCompare(comparable(b.parts).join('.'), undefined, { numeric: true })).map(({ pi, end, daysLeft, meeting, daysToMeeting }) => ({ pi, end, daysLeft, ...(meeting ? { meeting, daysToMeeting } : {}) }))
 }
 
 // ---- Open My PI Review (PIR-214, PIR-215) ----
@@ -88,4 +107,8 @@ export function rememberReminderPi(pi: string) {
 
 // ---- the wording (PIR-214, PIR-215) ----
 export const reminderTitle = (pending: number, pi: string) => `${pending === 1 ? '1 Feature' : `${pending} Features`} to review for ${piName(pi)}`
-export const reminderWhen = (pi: string, end: string, daysLeft: number) => `${piName(pi)} closes on ${formatDate(end)} — ${daysLeft === 0 ? 'today' : daysLeft === 1 ? 'in 1 day' : `in ${daysLeft} days`}.`
+const inDays = (days: number) => days === 0 ? 'today' : days === 1 ? 'in 1 day' : `in ${days} days`
+// PIR-219: after the end date (the reminder going on until the meeting) the PI "closed on" its end date.
+export const reminderWhen = (pi: string, end: string, daysLeft: number) => daysLeft < 0 ? `${piName(pi)} closed on ${formatDate(end)}.` : `${piName(pi)} closes on ${formatDate(end)} — ${inDays(daysLeft)}.`
+// PIR-219: the second line when the PI has a meeting date (PIR-218).
+export const reminderMeeting = (meeting: string, daysToMeeting: number) => `PI Review meeting on ${formatDate(meeting)} — ${inDays(daysToMeeting)}.`

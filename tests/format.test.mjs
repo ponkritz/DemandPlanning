@@ -29,7 +29,7 @@ test('page registry has unique ids, known groups and header text for every page'
   for (const page of pages) { assert.ok(pageGroups.includes(page.group) || (page.id === 'home' && page.group === 'Home'), page.id); assert.ok(page.label.trim() && page.detail.trim(), page.id) }
   assert.equal(pageMeta('overview').label, 'Team overview')
   assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['mydash', 'teamcapacity', 'pulse', 'activities', 'baselines', 'windchill', 'snapshots', 'admin'])
-  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['mydash', 'teamcapacity', 'overview', 'pulse', 'pireview', 'risks', 'improvements', 'initiatives', 'kpitracker'], 'REC-01: Risks, Improvements and AI Initiatives right after PI Review')
+  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['mydash', 'teamcapacity', 'overview', 'pulse', 'pireview', 'pitesting', 'risks', 'improvements', 'initiatives', 'kpitracker'], 'REC-01: Risks, Improvements and AI Initiatives right after PI Review (and PRT-01: the preview PI Review Testing between them)')
   assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.label), ['Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review', 'Backlogs'])
 })
 test('NAV-53: QMS-0025 ends My Work, Backlog Health sits before Documentation in Data & governance, I&D Board holds no page and its remembered collapsed state is forgotten (TC-NAV-53)', () => {
