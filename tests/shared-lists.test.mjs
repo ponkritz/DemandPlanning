@@ -200,7 +200,7 @@ test('CON-115, LST-12: who may change the lists — the right (Tool Owner, Admin
   const policy = defaultPolicy()
   for (const role of ['Tool Owner', 'Admin', 'Scrum Master']) assert.ok(policy.roles[role].actions.includes('lists.manage'), role)
   for (const role of ['Product Owner', 'People Manager', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('lists.manage'), role)
-  assert.match(serializeAccess(policy), /"permissions": 14/)
+  assert.match(serializeAccess(policy), /"permissions": 15/)
   // A file written before permissions 9: the starting matrix for the roles it lists; saved again, Not set stays.
   const v8 = JSON.parse(serializeAccess(policy)); v8.permissions = 8
   for (const rights of Object.values(v8.roles)) rights.actions = rights.actions.filter((key) => key !== 'lists.manage')

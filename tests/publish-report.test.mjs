@@ -30,7 +30,7 @@ test('PUB-03: “Publish report pages as interactive HTML” — Tool Owner, Adm
   for (const [role, email] of Object.entries(people)) policy.members[email] = [role]
   const may = Object.fromEntries(Object.entries(people).map(([role, email]) => [role, rightsFor(policy, email).actions.has('pages.publish')]))
   assert.deepEqual(may, { 'Tool Owner': true, Admin: true, 'Product Owner': true, 'People Manager': false, 'Scrum Master': true, 'Team Member': false })
-  assert.match(serializeAccess(policy), /"permissions": 14/)
+  assert.match(serializeAccess(policy), /"permissions": 15/)
   // A file saved with permissions 11: the roles it lists get the right as in the starting matrix; a role it does not list gets nothing.
   const v11 = JSON.parse(serializeAccess(policy))
   v11.permissions = 11

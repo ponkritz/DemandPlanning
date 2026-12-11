@@ -1,0 +1,31 @@
+/* PRT-16…PRT-20: PI Review Testing (preview) — the slides themselves are the PI Review Meeting's (its HTML file in the
+   deck viewer, pir-deck-* of fresh.css); here only what this page adds: the overview of what is typed, and under a
+   question → action slide the editor (the Action box, the focus areas, the action list, the improvements with Create
+   Feature…), with the app's tokens so they follow light and dark. Loaded with the page's own chunk only. */
+.prt-overview{display:grid;gap:8px;margin:0}
+.prt-overview>div{display:grid;grid-template-columns:minmax(180px,320px) minmax(0,1fr);gap:4px 16px;padding:6px 0;border-top:1px solid var(--line)}
+.prt-overview dt{font-size:13px;font-weight:600;color:var(--text)}
+.prt-overview dd{margin:0;font-size:13px;color:var(--text);overflow-wrap:anywhere;white-space:pre-line}
+.prt-overview dd.muted{color:var(--text-3)}
+.prt-editor{display:grid;gap:10px;padding:10px 12px;border:1px solid var(--card-border);border-radius:9px;background:var(--surface-2);min-width:0}
+.prt-editor>h3{margin:0;font-size:14px;color:var(--heading)}
+.prt-subhead{margin:4px 0 6px;font-size:14px;color:var(--text)}
+.prt-table-wrap{overflow:auto;max-width:100%}
+.prt-table{width:100%;border-collapse:collapse;font-size:12px}
+.prt-table thead th{padding:6px 8px;font-size:11px;font-weight:600;color:var(--text-2);background:var(--surface);text-align:left;white-space:nowrap}
+.prt-table td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.prt-table td.prt-row-actions{white-space:nowrap;text-align:right}
+.prt-table td.prt-row-actions .button-row{justify-content:flex-end;flex-wrap:nowrap}
+.prt-focus{display:grid;gap:10px;max-width:760px}
+.prt-focus label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.prt-action{display:grid;gap:4px}
+.prt-action>span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.prt-action textarea{min-height:56px;resize:vertical}
+@media(max-width:760px){.prt-overview>div{grid-template-columns:1fr}}
+.prt-page>.page-toolbar-bar{flex-wrap:wrap;row-gap:8px}.prt-page>.page-toolbar-bar>p{flex:1 1 100%}.prt-page>.page-toolbar-bar>.page-bar{flex:0 0 auto}
+
+/* PRT-17: the deck of this page fills the pop-up (the arrangement list and the slides scroll inside it), and the long
+   question titles shorten with … in the arrangement list instead of pushing its buttons out of view. */
+.modal-full .prt-deck>.pir-deck{flex:1 1 auto}
+.prt-deck .pir-deck-list,.prt-deck .pir-deck-items{grid-template-columns:minmax(0,1fr)}
+.prt-deck .pir-deck-list li{min-width:0}

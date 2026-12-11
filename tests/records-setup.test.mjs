@@ -40,7 +40,7 @@ test('REC-04, REC-05: the three menu areas and the three manage actions are perm
     for (const key of recordKeys) assert.ok(policy.roles[role].areas.includes(key), `${role} sees ${key}`)
     for (const key of manageKeys) assert.equal(policy.roles[role].actions.includes(key), ['Tool Owner', 'Admin', 'Product Owner'].includes(role), `${role} · ${key}`)
   }
-  assert.match(serializeAccess(policy), /"permissions": 14/)
+  assert.match(serializeAccess(policy), /"permissions": 15/)
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'a file of this version is read as written')
 })
 
@@ -75,7 +75,7 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   assert.ok(rightsFor(readDenied, 'pm@example.com').areas.has('risks'), 'the People Manager allows it')
   // Saved again: permissions 14, taken as written — Manage removed from the Product Owner stays removed.
   const again = parseAccess(JSON.stringify(olderFile(policy)))
-  assert.match(serializeAccess(again), /"permissions": 14/)
+  assert.match(serializeAccess(again), /"permissions": 15/)
   setCell(again.roles['Product Owner'], 'risks.manage', 'unset')
   assert.ok(!parseAccess(serializeAccess(again)).roles['Product Owner'].actions.includes('risks.manage'))
   // From 14 on, conduct gives no right on the entries.
@@ -217,7 +217,8 @@ test('REC-06: while Risks are off the monthly question is not asked; the PI Revi
 test('REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)', async () => {
   const { pages } = await import('../src/pages/registry.ts')
   const insights = pages.filter((page) => page.group === 'Data Insights').map((page) => page.id)
-  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 4), ['pireview', 'risks', 'improvements', 'initiatives'])
+  // PRT-01: the preview PI Review Testing sits between PI Review and the three pages.
+  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 5), ['pireview', 'pitesting', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(pages.filter((page) => recordKeys.includes(page.id)).map((page) => page.label), ['Risks', 'Improvements', 'AI Initiatives'])
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.match(app, /const RecordsPage = lazy\(\(\) => import\('\.\/pages\/RecordsPage'\)/, 'NFR-08: loaded on demand')

@@ -39,7 +39,7 @@ import { normalizePackage, resolveAlternateContent, type PartInfo } from './ooxm
 import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
 import { showsLearnings, showsStruggles } from './piReview.ts'
-import { byPersonOrder, reviewedOfflineText, deckKinds, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
+import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
@@ -488,7 +488,10 @@ export function arrangedPlan(meeting: Meeting): { slide: DeckSlide; unit: Unit }
         for (const feature of byPersonOrder({ ...meeting, features: section.features })) { const group = groups.get(feature.id); plan.push({ slide: { from: 'feature', kind: 'team', values: featureValues(meeting, feature, group ? group.team?.name ?? group.label : '') }, unit: { kind, section: key, item: `feature:${feature.id}` } }) }
       }
     } else for (const slide of slideMakers[kind](meeting)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
+    // PRT-15: the extra slides of the meeting after this kind (none by default), as the deck's own slides.
+    for (const slide of extraAfter(meeting, kind)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
   }
+  for (const slide of extraAtEnd(meeting)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
   return arrangeEntries(plan, (entry) => entry.unit, meeting.arrangement, setupHiddenKinds(meeting))
 }
 export const deckPlan = (meeting: Meeting): DeckSlide[] => arrangedPlan(meeting).map((entry) => entry.slide)

@@ -9,8 +9,14 @@ import type { Dataset } from './dashboardPages.ts'
 // from its own model — nothing but the blocks' settings is saved. A new built-in page adds its id and its rows here.
 // Kept free of React so that every rule is tested on its own (tests/page-tabs.test.mjs).
 
-export type BuiltinPage = 'teamcapacity'
-export const builtinPages: Record<BuiltinPage, string> = { teamcapacity: 'Team Capacity' }
+// PIR-225: PI Review's Summary tab ('pireviewsummary') — its charts over the per-person rows of the chosen PI.
+export type BuiltinPage = 'teamcapacity' | 'pireviewsummary'
+export const builtinPages: Record<BuiltinPage, string> = { teamcapacity: 'Team Capacity', pireviewsummary: 'PI Review summary' }
+// What the rows of each page are, for the Insights panel's ⓘ.
+export const builtinRowsText: Record<BuiltinPage, string> = {
+  teamcapacity: 'the team members of the month as the table above shows them (its filters apply)',
+  pireviewsummary: 'the people of the chosen PI as the Summary table above shows them (one row per Assigned To)',
+}
 export const builtinSource = (page: BuiltinPage) => `builtin:${page}`
 export const builtinDashboardId = (page: BuiltinPage) => `builtin-${page}`
 
@@ -58,5 +64,25 @@ export function teamCapacityDataset(rows: readonly TeamCapacityChartRow[], month
     gross: num(row.grossHours), pto: num(row.ptoHours), holiday: num(row.holidayHours), deductions: num(row.sharedHours), available: num(row.capacityHours),
     planned: num(row.plannedHours), gap: num(row.remainingHours), actual: num(row.actualHours),
     planUtil: util(row.plannedHours, row.capacityHours), actualUtil: util(row.actualHours, row.capacityHours),
+  } })))
+}
+
+// ---- PI Review summary (PIR-223…PIR-225): one row per person of the chosen PI ----
+// Only the row figures of the Summary table; the chart file holds the blocks' settings, never these rows.
+export interface PiReviewSummaryChartRow { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string }
+export const piReviewSummaryFields: SourceField[] = [
+  { id: 'person', name: 'Person', type: 'category' },
+  { id: 'features', name: 'Features', type: 'number' },
+  { id: 'reviewed', name: 'Reviewed', type: 'number' },
+  { id: 'pending', name: 'Pending', type: 'number' },
+  { id: 'notRead', name: 'Not read', type: 'number' },
+  { id: 'percent', name: 'Complete (%)', type: 'number' },
+  { id: 'moves', name: 'Moves to next PI (Yes)', type: 'number' },
+  { id: 'lastReview', name: 'Last review', type: 'date' },
+]
+export function piReviewSummaryDataset(rows: readonly PiReviewSummaryChartRow[], piText: string): Dataset {
+  return fieldsDataset(builtinSource('pireviewsummary'), 'PI Review summary', 'this page', `The people of ${piText || 'the chosen PI'} as the Summary table shows them`, piReviewSummaryFields, rows.map((row) => ({ key: row.person, cells: {
+    person: row.person, features: String(row.features), reviewed: String(row.reviewed), pending: String(row.pending), notRead: String(row.notRead),
+    percent: row.percent == null ? '' : String(row.percent), moves: String(row.moves), lastReview: row.lastReview.slice(0, 10),
   } })))
 }

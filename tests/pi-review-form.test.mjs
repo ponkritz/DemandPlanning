@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildReviewComment, emptyReviewForm, escapeHtml, formSetupProblems, myReviewOf, isNoneTicked, noneChoiceOf, noneChoices, otherPiHint, withNoText, withNoneFromTexts, paragraphItems, prefilledOtherPi, reviewCountOf, reviewPeriodOf, withNoTexts, nextPi, nextPiOf, pisPerYear, otherPersonBlock, personOf, piDates, piText, postReview, readBackReview, reviewFormFrom, reviewFormProblems, reviewPageBlock, reviewPostBlock, reviewSummary, piPeriods, leftOutNote } from '../src/piReviewPost.ts'
 import { reviewModeOf, reviewSplit, splitReviewComment, reviewFooter } from '../src/piReview.ts'
 import { piPathOf } from '../src/myWork.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { formatDate } from '../src/format.ts'
+import { nextPiFor, startBulkForm } from '../src/piReviewBulk.ts'
+import { notBeforeStart, piCutoff } from '../src/piReviewStart.ts'
 import { guardAzureWrites, requestAzure, reviewPostAllowed } from '../src/azureDevOps.ts'
 import { safeCommentHtml } from '../src/azureClient.ts'
 import { commentText } from '../src/workItemEdit.ts'
@@ -232,7 +235,7 @@ test('CON-113: “PI Review: post the review of a Feature” (permissions 7) —
   const policy = defaultPolicy()
   for (const role of ['Tool Owner', 'Admin', 'People Manager']) assert.ok(policy.roles[role].actions.includes('pireview.post'), role)
   for (const role of ['Product Owner', 'Scrum Master', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('pireview.post'), role)
-  assert.match(serializeAccess(policy), /"permissions": 14/)
+  assert.match(serializeAccess(policy), /"permissions": 15/)
   const v6 = JSON.parse(serializeAccess(policy)); v6.permissions = 6
   for (const rights of Object.values(v6.roles)) rights.actions = rights.actions.filter((key) => key !== 'pireview.post')
   const read = parseAccess(JSON.stringify(v6))
@@ -301,10 +304,14 @@ test('PIR-25: today in no PI, today in two PIs, an undated tree — the fallback
   const gap = [it('Q\\PI 26.3', '2026-04-01', '2026-06-30'), it('Q\\PI 26.4', '2026-07-01', '2026-09-30'), it('Q\\PI 26.5'), it('Q\\PI 27.1', '2027-01-04', '2027-03-31')]
   const none = nextPiOf('Q\\PI 26.3', gap, [], { today: autumn })
   assert.deepEqual(none, { pi: 'PI 26.5', source: 'number', note: `The PI dates are missing: no PI in Azure DevOps has dates covering today (${formatDate('2026-11-25')}). Used instead: PI 26.4, the latest PI that ended before today (${formatDate('2026-09-30')}) — PI 26.5 is the next PI by number in the Azure DevOps iteration tree (it has no dates).`, short: 'PI dates missing in Azure DevOps — check this PI.', missing: true })
-  // No undated PI after it: the number rollover from it (the dated PI 27.1 is not chosen by number).
+  // No undated PI between them: a gap between PIs, not missing dates — the dated PI 27.1 by the dates (changed 10 Dec
+  // 2026, TC-PIR-309; before, the number rollover with the warning).
   const rolled = nextPiOf('Q\\PI 26.3', gap.filter((entry) => entry.path !== 'Q\\PI 26.5'), [], { today: autumn })
-  assert.equal(rolled.pi, 'PI 27.1')
-  assert.match(rolled.note, /Used instead: PI 26\.4, the latest PI that ended before today \(.+\) — worked out from the PI number — PI 26\.4 is the last PI of its year \(4 a year\), so the next is PI 27\.1\.$/)
+  assert.deepEqual([rolled.pi, rolled.source, rolled.missing], ['PI 27.1', 'dates', false])
+  // No dated PI after it: the number rollover from it, with the warning.
+  const ahead = nextPiOf('Q\\PI 26.3', gap.filter((entry) => entry.path !== 'Q\\PI 26.5' && entry.path !== 'Q\\PI 27.1'), [], { today: autumn })
+  assert.equal(ahead.pi, 'PI 27.1')
+  assert.match(ahead.note, /Used instead: PI 26\.4, the latest PI that ended before today \(.+\) — worked out from the PI number — PI 26\.4 is the last PI of its year \(4 a year\), so the next is PI 27\.1\.$/)
   // Two PIs current today.
   const two = nextPiOf('Q\\PI 26.4', [it('Q\\PI 26.3', '2026-07-06', '2026-10-04'), it('Q\\PI 26.4', '2026-10-05', '2027-01-03'), it('Q\\PI 26.9', '2026-11-01', '2026-11-30'), it('Q\\PI 26.5')], [], { today: autumn })
   assert.deepEqual([two.pi, two.source, two.missing], ['PI 26.5', 'number', true])
@@ -320,6 +327,61 @@ test('PIR-25: today in no PI, today in two PIs, an undated tree — the fallback
   // Unreadable dates count as none; nothing known gives nothing.
   assert.equal(nextPiOf('Q\\PI 26.4', [{ name: 'PI 26.4', path: 'Q\\PI 26.4', attributes: { startDate: 'soon', finishDate: '' } }], [], { today: autumn }).missing, true)
   assert.deepEqual(nextPiOf('', null, [], { today: autumn }), { pi: '', source: 'number', note: 'The PI dates are not read from Azure DevOps here, so today’s PI is not known, and no PI is known to work it out from.', short: 'PI dates missing in Azure DevOps — check this PI.', missing: true })
+})
+
+// PIR-25 (changed 10 Dec 2026): between two PIs — PI 26.4 ended on 11 Dec 2026, PI 27.1 is dated from 10 Jan 2027 and
+// no PI holds today: a normal gap, not missing dates — Moves to is PI 27.1 by the dates, without the warning; in every
+// consumer (Write review…, the bulk form, the Close pop-up: all through nextPiFor) and with "PI Review starts from".
+test('PIR-25: between two PIs — the dated next PI, no warning; the fallback only without a later dated PI (TC-PIR-309)', () => {
+  const tree = [it('Q\\PI 26.3', '2026-06-22', '2026-09-20'), it('Q\\PI 26.4', '2026-09-21', '2026-12-11'), it('Q\\PI 27.1', '2027-01-10', '2027-04-09'), it('Q\\PI 27.2'), it('Q\\PI Planning')]
+  const on = (day) => new Date(`${day}T12:00:00Z`)
+  const gap = nextPiOf('Q\\PI 26.4', tree, [], { today: on('2026-12-17') })
+  assert.deepEqual(gap, { pi: 'PI 27.1', source: 'dates', note: `From Azure DevOps iteration dates: today (${formatDate('2026-12-17')}) is between PIs — PI 26.4 ended on ${formatDate('2026-12-11')}; the next PI is PI 27.1, starting ${formatDate('2027-01-10')}. Left out (no PI number in the name): PI Planning.`, short: 'Between PIs — from the Azure DevOps dates.', missing: false })
+  assert.doesNotMatch(gap.note, /missing|Used instead/)
+  // The reviewed PI does not decide (ALWAYS from today): a Feature of PI 26.3 or none gets the same.
+  assert.deepEqual(nextPiOf('Q\\PI 26.3', tree, [], { today: on('2026-12-17') }), gap)
+  assert.equal(nextPiOf('', tree, [], { today: on('2026-12-17') }).pi, 'PI 27.1')
+  // Boundaries: the PI's last day is still in it; the day after its end and the day before the next start are the gap;
+  // the next PI's start day makes it today's PI.
+  const last = nextPiOf('Q\\PI 26.4', tree, [], { today: on('2026-12-11') })
+  assert.deepEqual([last.pi, last.source, last.missing, last.short], ['PI 27.1', 'dates', false, 'From the Azure DevOps dates.'])
+  assert.match(last.note, /is in PI 26\.4 /)
+  for (const day of ['2026-12-12', '2027-01-09']) {
+    const next = nextPiOf('Q\\PI 26.4', tree, [], { today: on(day) })
+    assert.deepEqual([next.pi, next.source, next.missing, next.short], ['PI 27.1', 'dates', false, 'Between PIs — from the Azure DevOps dates.'], day)
+  }
+  const started = nextPiOf('Q\\PI 26.4', tree, [], { today: on('2027-01-10') })
+  assert.deepEqual([started.pi, started.missing], ['PI 27.2', true], 'in PI 27.1: the next undated PI by number, as before')
+  assert.match(started.note, /is in PI 27\.1 /)
+  // The earliest start wins, whatever the tree's order or the numbers; the same start: the lower number.
+  assert.equal(nextPiOf('Q\\PI 26.4', [it('Q\\PI 27.2', '2027-04-10', '2027-07-09'), ...tree], [], { today: on('2026-12-17') }).pi, 'PI 27.1')
+  assert.equal(nextPiOf('Q\\PI 26.4', [it('Q\\PI 26.4', '2026-09-21', '2026-12-11'), it('Q\\PI 27.2', '2027-01-10', '2027-04-09'), it('Q\\PI 27.1', '2027-01-10', '2027-04-09')], [], { today: on('2026-12-17') }).pi, 'PI 27.1')
+  // A PI dated only by its Sprints counts as dated.
+  assert.equal(nextPiOf('Q\\PI 26.4', [it('Q\\PI 26.4', '2026-09-21', '2026-12-11'), it('Q\\PI 27.1'), it('Q\\PI 27.1\\Sprint 1', '2027-01-10', '2027-01-23')], [], { today: on('2026-12-17') }).source, 'dates')
+  // No later dated PI: the old fallback and its warning stay (number after the PI that ended, else the rollover).
+  const none = nextPiOf('Q\\PI 26.4', tree.filter((entry) => entry.path !== 'Q\\PI 27.1'), [], { today: on('2026-12-17') })
+  assert.deepEqual([none.pi, none.source, none.missing, none.short], ['PI 27.2', 'number', true, 'PI dates missing in Azure DevOps — check this PI.'])
+  assert.match(none.note, /^The PI dates are missing: no PI in Azure DevOps has dates covering today \(.+\)\. Used instead: PI 26\.4, the latest PI that ended before today/)
+  const rolled = nextPiOf('Q\\PI 26.4', [it('Q\\PI 26.4', '2026-09-21', '2026-12-11')], [], { today: on('2026-12-17') })
+  assert.deepEqual([rolled.pi, rolled.missing], ['PI 27.1', true])
+  // An undated PI between the ended PI and the dated one by number: its dates really are missing — the fallback stays.
+  const between = nextPiOf('Q\\PI 26.4', [...tree, it('Q\\PI 26.5')], [], { today: on('2026-12-17') })
+  assert.deepEqual([between.pi, between.missing], ['PI 26.5', true])
+  // Two PIs over today: the dates do not decide, as before.
+  assert.equal(nextPiOf('Q\\PI 26.4', [...tree, it('Q\\PI 26.9', '2026-12-01', '2026-12-31'), it('Q\\PI 26.8', '2026-12-10', '2026-12-20')], [], { today: on('2026-12-17') }).missing, true)
+  // Inside a PI: unchanged.
+  const inside = nextPiOf('Q\\PI 26.4', tree, [], { today: on('2026-11-25') })
+  assert.deepEqual([inside.pi, inside.source, inside.missing, inside.short], ['PI 27.1', 'dates', false, 'From the Azure DevOps dates.'])
+  // Every consumer goes through nextPiFor: the bulk form (and Write review… and the Close pop-up via startForm) —
+  // Moves to PI 27.1, no warning; "PI Review starts from" still applies on top.
+  const items = [{ key: 'q/1', id: 1, title: 'Feature 1', type: 'Feature', state: 'Active', assignedTo: 'Rita Gomez', iterationPath: 'Q\\PI 26.4' }]
+  const bulk = startBulkForm([{ item: items[0] }], 'Q\\PI 26.4', items, builtInFormSetup(), { list: tree }, on('2026-12-17'))
+  assert.deepEqual([bulk.next.pi, bulk.initial.movePi, bulk.moveShort, bulk.moveWarn], ['PI 27.1', 'PI 27.1', 'Between PIs — from the Azure DevOps dates.', false])
+  assert.deepEqual(nextPiFor('Q\\PI 26.4', items, builtInFormSetup(), { list: tree }, on('2026-12-17')), gap)
+  const late = { ...builtInFormSetup(), reviewStart: '2027-05-01' }
+  assert.deepEqual(notBeforeStart(gap, piCutoff('2027-05-01', tree)).pi, '', 'a next PI that ended before PI Review starts is still not suggested')
+  assert.equal(nextPiFor('Q\\PI 26.4', items, late, { list: tree }, on('2026-12-17')).pi, '')
+  assert.match(readFileSync(new URL('../src/piReviewWriter.ts', import.meta.url), 'utf8'), /const next = nextPiFor\(reviewed, items, setup, iterations, today\)[\s\S]*moveWarn: !fromComment && next\.missing/)
 })
 
 // PIR-25: today's PI without a later dated PI — the next undated PI by number in the tree after it.

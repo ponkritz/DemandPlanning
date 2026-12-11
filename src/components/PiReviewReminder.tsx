@@ -9,7 +9,8 @@ import { piCutoff, reviewStartOf } from '../piReviewStart'
 import { reminderDaysOf } from '../piReviewSetup'
 import { formSetupOf, useDiscussionsReadState } from '../piReviewWriter'
 import { usePiReviewStore } from '../piReviewStore'
-import { closingPisOf, localDay, myReviewFeatures, pendingReviewsOf, rememberReminderPi, reminderTitle, reminderWhen, reviewStatusOf } from '../piReviewReminder'
+import { closingPisOf, localDay, meetingDateOf, myReviewFeatures, pendingReviewsOf, rememberReminderPi, reminderMeeting, reminderTitle, reminderWhen, reviewStatusOf } from '../piReviewReminder'
+import { freeStartSlot, startSlotHolder, subscribeStartSlot, takeStartSlot } from '../piReviewMove'
 import type { Me } from '../myWork'
 
 // PIR-214…PIR-217: the PI review reminder — loaded on demand by the app (NFR-08) for a person with the Time Writing
@@ -22,6 +23,9 @@ import type { Me } from '../myWork'
 //  - PIR-215: a notice at the top of every page, not dismissible, while reviews remain.
 // Nothing while the count is not known (Discussions still being read), when a read failed, once every review is written,
 // or after the PI's end date. onShown: whether the pop-up is open (other start pop-ups wait for it).
+// PIR-219: a PI with a PI Review meeting date (PIR-218) is reminded until the day before the meeting, and the pop-up and
+// the notice add the line "PI Review meeting on {date} — in {D} days."; the pop-up never shows together with the move
+// pop-up of PIR-221 (one start slot for both, piReviewMove.ts).
 // The pop-up of this page load: not asked yet, open, or closed (Later, ×, Escape, a click beside it, Open My PI Review) —
 // kept outside the component, so it never opens twice in one page load; a reload starts again.
 type Phase = 'waiting' | 'open' | 'closed'
@@ -43,7 +47,7 @@ export function PiReviewReminder({ email, name: myName, waiting, onOpen, onShown
   const options = useMemo(() => piOptions(iterations.list ?? [], items), [iterations.list, items])
   const cutoff = piCutoff(start, iterations.list, options)
   // PIR-216: the closing PI that holds Features assigned to me (soonest end first).
-  const closing = closingPisOf(options, cutoff, today, days).find((entry) => myReviewFeatures(items, entry.pi, me).length > 0)
+  const closing = closingPisOf(options, cutoff, today, days, (pi) => meetingDateOf(setup, pi)).find((entry) => myReviewFeatures(items, entry.pi, me).length > 0)
   const rows = closing ? myReviewFeatures(items, closing.pi, me) : []
   const name = myName?.trim()
   // The read of My PI Review (the same rules: nothing with the sample or without a PAT); without my name my reviews cannot
@@ -56,18 +60,24 @@ export function PiReviewReminder({ email, name: myName, waiting, onOpen, onShown
   const due = closing && pending?.known && pending.pending > 0 ? { ...closing, pending: pending.pending } : null
   // PIR-214: asked once per opening of the tool, when due and no other start pop-up is open.
   const shown = useSyncExternalStore(subscribePhase, () => phase)
+  const slot = useSyncExternalStore(subscribeStartSlot, startSlotHolder)
   const isDue = Boolean(due)
-  useEffect(() => { if (isDue && !waiting) setPhase('open') }, [isDue, waiting])
-  const open = isDue && shown === 'open'
+  // PIR-219: the start slot shared with the move pop-up (PIR-221) — taken to open, given back once closed (or while the
+  // count is not known again), so the two never show together.
+  useEffect(() => { if (isDue && !waiting && shown !== 'closed' && takeStartSlot('reminder')) setPhase('open') }, [isDue, waiting, shown, slot])
+  useEffect(() => { if (shown === 'closed' || (shown === 'open' && !isDue)) freeStartSlot('reminder') }, [shown, isDue])
+  const open = isDue && shown === 'open' && slot === 'reminder'
   const close = () => setPhase('closed')
   useEffect(() => { onShown?.(open) }, [open, onShown])
   if (!due) return null
   const title = reminderTitle(due.pending, due.pi), when = reminderWhen(due.pi, due.end, due.daysLeft)
+  const meeting = due.meeting && due.daysToMeeting !== undefined ? reminderMeeting(due.meeting, due.daysToMeeting) : ''
   const go = () => { rememberReminderPi(due.pi); close(); onOpen() }
   return <>
-    <Notice tone="warning" className="pir-reminder"><strong>{title}.</strong> {when}{' '}<button type="button" className="text-button" onClick={go}>Open My PI Review →</button></Notice>
+    <Notice tone="warning" className="pir-reminder"><strong>{title}.</strong> {when}{meeting ? ` ${meeting}` : ''}{' '}<button type="button" className="text-button" onClick={go}>Open My PI Review →</button></Notice>
     {open && <Modal eyebrow="PI REVIEW" title={title} form={false} onClose={close}>
       <p>{when}</p>
+      {meeting && <p>{meeting}</p>}
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>Later</button>
         <button type="button" className="primary" autoFocus onClick={go}>Open My PI Review</button>

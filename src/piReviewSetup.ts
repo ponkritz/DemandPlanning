@@ -29,7 +29,10 @@ export interface PiFormField { id: string; label: string; heading: string; type:
 // them stays schema 1 (so an older app still reads it), and a schema 1 file loads with the default settings.
 // PIR-217: reminderDays — how many calendar days before the PI's end date the PI review reminder starts (PIR-214…PIR-216);
 // a whole number 1–60, missing in older files (and without the file), then reminderDaysDefault applies.
-export interface PiFormSetup { schema: 1 | 2; kind: typeof piFormKind; fields: PiFormField[]; reviewStart?: string; reminderDays?: number; meeting?: MeetingSettings; changedAt?: string; changedBy?: string }
+// PIR-218: meetingDates — the day of the PI Review meeting per PI ("PI 26.4" → "2026-12-15"), set on Admin → PI Review
+// setup → Review start; read strictly (an entry whose key is not "PI <number>" or whose day is not a real YYYY-MM-DD is left
+// out, never refusing the file); missing in older files (and without the file): no meeting date is known.
+export interface PiFormSetup { schema: 1 | 2; kind: typeof piFormKind; fields: PiFormField[]; reviewStart?: string; reminderDays?: number; meetingDates?: Record<string, string>; meeting?: MeetingSettings; changedAt?: string; changedBy?: string }
 // PIR-33: the default start (21 Sep 2026), defined with the Discussions it filters.
 export { defaultReviewStart } from './piReview.ts'
 // PIR-33: a calendar day written YYYY-MM-DD (a real day of 2000…2099).
@@ -40,6 +43,16 @@ export const reminderDaysMin = 1
 export const reminderDaysMax = 60
 export const isReminderDays = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= reminderDaysMin && value <= reminderDaysMax
 export const reminderDaysOf = (setup: Pick<PiFormSetup, 'reminderDays'> | null | undefined): number => { const days = setup?.reminderDays; return isReminderDays(days) ? days : reminderDaysDefault }
+// PIR-218: the PI Review meeting dates — a key is a PI written as the tool writes it ("PI 26.4", "PI 2026.4": "PI", one
+// space, numbers with dots), a value a real calendar day (as "PI Review starts from"); at most maxMeetingDates entries.
+export const maxMeetingDates = 40
+export const isMeetingPiKey = (value: unknown): value is string => typeof value === 'string' && /^PI \d{1,4}(?:\.\d{1,3}){1,3}$/.test(value)
+// The valid entries of a value read from the file (anything else left out), sorted by key; undefined when none.
+export function cleanMeetingDates(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const entries = Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => isMeetingPiKey(entry[0]) && isReviewStartDay(entry[1])).slice(0, maxMeetingDates)
+  return entries.length ? Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))) : undefined
+}
 
 // PIR-22: the limits of the setup.
 export const maxFormFields = 15
@@ -114,6 +127,12 @@ export function setupProblems(setup: PiFormSetup): string[] {
   if (fields.length > maxFormFields) problems.push(`The form has ${fields.length} fields; at most ${maxFormFields}.`)
   if (setup.reviewStart !== undefined && !isReviewStartDay(setup.reviewStart)) problems.push(`PI Review starts from: “${setup.reviewStart}” is not a date (YYYY-MM-DD).`)
   if (setup.reminderDays !== undefined && !isReminderDays(setup.reminderDays)) problems.push(`Review reminder: “${String(setup.reminderDays)}” is not a whole number of days from ${reminderDaysMin} to ${reminderDaysMax}.`)
+  // PIR-218: the editor's check of the meeting dates (the reader leaves bad entries out instead).
+  for (const [pi, day] of Object.entries(setup.meetingDates ?? {})) {
+    if (!isMeetingPiKey(pi)) problems.push(`PI Review meeting: “${pi}” is not a PI (PI and its number, e.g. PI 26.4).`)
+    else if (!isReviewStartDay(day)) problems.push(`PI Review meeting of ${pi}: “${day}” is not a date (YYYY-MM-DD).`)
+  }
+  if (Object.keys(setup.meetingDates ?? {}).length > maxMeetingDates) problems.push(`PI Review meeting: at most ${maxMeetingDates} PIs have a meeting date.`)
   if (setup.meeting) problems.push(...meetingSettingsProblems(setup.meeting))
   if (!fields.some((field) => field.id === 'move')) problems.push('Move to next PI cannot be removed: it is the PI decision PI Review filters by.')
   const ids = new Set<string>(), headings = new Map<string, string>()
@@ -199,8 +218,10 @@ export function parsePiFormSetup(source: string): PiFormSetup {
   if (input.reviewStart !== undefined && !isReviewStartDay(input.reviewStart)) throw new Error(`${piFormFile}: reviewStart (PI Review starts from) is not a date written YYYY-MM-DD.`)
   // PIR-217: reminderDays is read strictly but never refuses the file — a value that is not a whole number 1–60 (a text,
   // 10.5, 0, 61) is left out, so the default of 10 days applies and the form stays in use.
+  // PIR-218: meetingDates the same way — the valid entries kept, the others left out (never refusing the file).
+  const meetingDates = cleanMeetingDates(input.meetingDates)
   const meeting = input.meeting === undefined ? undefined : parseMeetingSettings(input.meeting, piFormFile)
-  const setup: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(typeof input.reviewStart === 'string' ? { reviewStart: input.reviewStart } : {}), ...(isReminderDays(input.reminderDays) ? { reminderDays: input.reminderDays } : {}), ...(meeting ? { meeting } : {}), ...(typeof input.changedAt === 'string' && input.changedAt ? { changedAt: input.changedAt } : {}), ...(typeof input.changedBy === 'string' && input.changedBy.trim() ? { changedBy: input.changedBy.trim().slice(0, 200) } : {}) }
+  const setup: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(typeof input.reviewStart === 'string' ? { reviewStart: input.reviewStart } : {}), ...(isReminderDays(input.reminderDays) ? { reminderDays: input.reminderDays } : {}), ...(meetingDates ? { meetingDates } : {}), ...(meeting ? { meeting } : {}), ...(typeof input.changedAt === 'string' && input.changedAt ? { changedAt: input.changedAt } : {}), ...(typeof input.changedBy === 'string' && input.changedBy.trim() ? { changedBy: input.changedBy.trim().slice(0, 200) } : {}) }
   const problems = setupProblems(setup)
   if (problems.length) throw new Error(`${piFormFile} cannot be used: ${problems.join(' ')}`)
   return setup
@@ -209,7 +230,7 @@ export function serializePiFormSetup(setup: PiFormSetup): string {
   const fields = setup.fields.map((field) => ({ id: field.id, label: field.label.trim(), heading: field.heading.trim(), type: field.type, ...(field.type === 'dropdown' ? { options: field.options.map((option) => option.trim()) } : {}), required: field.required, ...(field.defaultValue ? { defaultValue: field.defaultValue } : {}), ...(field.help.trim() ? { help: field.help.trim() } : {}), ...(field.type === 'dropdown' && field.shows && Object.keys(field.shows).length ? { shows: field.shows } : {}) }))
   // PIR-58: schema 2 only when the meeting settings differ from the defaults.
   const meeting = setup.meeting ? serializeMeetingSettings(setup.meeting) : undefined
-  return `${JSON.stringify({ schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(setup.reviewStart ? { reviewStart: setup.reviewStart } : {}), ...(isReminderDays(setup.reminderDays) ? { reminderDays: setup.reminderDays } : {}), ...(meeting ? { meeting } : {}), ...(setup.changedAt ? { changedAt: setup.changedAt } : {}), ...(setup.changedBy ? { changedBy: setup.changedBy } : {}) }, null, 2)}\n`
+  return `${JSON.stringify({ schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(setup.reviewStart ? { reviewStart: setup.reviewStart } : {}), ...(isReminderDays(setup.reminderDays) ? { reminderDays: setup.reminderDays } : {}), ...(cleanMeetingDates(setup.meetingDates) ? { meetingDates: cleanMeetingDates(setup.meetingDates) } : {}), ...(meeting ? { meeting } : {}), ...(setup.changedAt ? { changedAt: setup.changedAt } : {}), ...(setup.changedBy ? { changedBy: setup.changedBy } : {}) }, null, 2)}\n`
 }
 const safeParse = (source: string | null) => { if (!source) return null; try { return parsePiFormSetup(source) } catch { return null } }
 // GIT-17: two saves of the form setup meanwhile — the fields by id (both sides' changes kept; where both changed one
@@ -227,10 +248,12 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
   const reviewStart = mine.reviewStart === theirs.reviewStart ? mine.reviewStart : mine.reviewStart === base?.reviewStart ? theirs.reviewStart : theirs.reviewStart === base?.reviewStart ? mine.reviewStart : later.reviewStart
   // PIR-217: the reminder days of the side that changed them (the later save when both did), as the start date.
   const reminderDays = mine.reminderDays === theirs.reminderDays ? mine.reminderDays : mine.reminderDays === base?.reminderDays ? theirs.reminderDays : theirs.reminderDays === base?.reminderDays ? mine.reminderDays : later.reminderDays
+  // PIR-218: the meeting dates PI by PI — each PI's date of the side that changed it (the later save's when both did).
+  const meetingDates = cleanMeetingDates(mergeKeyed(base?.meetingDates ?? null, mine.meetingDates ?? {}, theirs.meetingDates ?? {}, mineLater))
   // PIR-58 (PM-53): the meeting settings key by key — each key of the side that changed it (the later
   // save's when both did), so Edit groups… and Edit meeting presentation… saved meanwhile both survive.
   const meeting = sameMeetingSettings(mine.meeting, theirs.meeting) ? mine.meeting : mergeMeetingSettings(base?.meeting, mine.meeting, theirs.meeting, mineLater)
-  const merged: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields: ordered.map((id) => fields[id]), ...(reviewStart ? { reviewStart } : {}), ...(reminderDays !== undefined ? { reminderDays } : {}), ...(meeting ? { meeting } : {}), ...(later.changedAt ? { changedAt: later.changedAt } : {}), ...(later.changedBy ? { changedBy: later.changedBy } : {}) }
+  const merged: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields: ordered.map((id) => fields[id]), ...(reviewStart ? { reviewStart } : {}), ...(reminderDays !== undefined ? { reminderDays } : {}), ...(meetingDates ? { meetingDates } : {}), ...(meeting ? { meeting } : {}), ...(later.changedAt ? { changedAt: later.changedAt } : {}), ...(later.changedBy ? { changedBy: later.changedBy } : {}) }
   try { return serializePiFormSetup(parsePiFormSetup(serializePiFormSetup(merged))) } catch { return mineLater ? mineText : theirsText }
 }
 

@@ -182,6 +182,12 @@ export function nextPiOf(reviewed: string, iterations: readonly AzureIteration[]
     : periods.dated.length ? `The PI dates are missing: no PI in Azure DevOps has dates covering today (${formatDate(day)})` : 'The PI dates are missing: no PI in the Azure DevOps iteration tree has dates'
   const ended = periods.dated.filter((entry) => entry.finish < day).sort((a, b) => b.finish.localeCompare(a.finish) || comparePiNumbers(b.parts, a.parts))[0]
   if (!ended) return fromReviewed(why, missingShort)
+  // PIR-25 (changed 10 Dec 2026): between two PIs — no PI holds today, one ended before it and a later PI has dates
+  // (start after today): today's PI is the one that ended, the next PI the dated one starting first — a normal gap, not
+  // missing dates. Still the fallback when an undated PI lies between them by number (its dates are missing).
+  const upcoming = covering.length ? undefined : periods.dated.filter((entry) => entry.start > day).sort((a, b) => a.start.localeCompare(b.start) || comparePiNumbers(a.parts, b.parts))[0]
+  const undatedBetween = upcoming && periods.undated.some((entry) => entry.parts.length <= 2 && comparePiNumbers(entry.parts, ended.parts) > 0 && comparePiNumbers(entry.parts, upcoming.parts) < 0)
+  if (upcoming && !undatedBetween) return { pi: upcoming.pi, source: 'dates', note: `From Azure DevOps iteration dates: today (${formatDate(day)}) is between PIs — ${ended.pi} ended on ${formatDate(ended.finish)}; the next PI is ${upcoming.pi}, starting ${formatDate(upcoming.start)}.${leftOutNote(unnamed)}`, short: 'Between PIs — from the Azure DevOps dates.', missing: false }
   const found = byNumber(ended.pi, undatedInTree, true)!
   return { pi: found.pi, source: 'number', note: `${why}. Used instead: ${ended.pi}, the latest PI that ended before today (${formatDate(ended.finish)}) — ${found.how}.${leftOutNote(unnamed)}`, short: missingShort, missing: true }
 }

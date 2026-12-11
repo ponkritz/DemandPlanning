@@ -84,9 +84,14 @@ export interface MeetingRisk { id?: string; title: string; description: string; 
 export interface MeetingRiskField { key: string; label: string; type: string }
 export const maxRiskSlideFields = 5
 export const risksNotRead = { sample: 'The risks are not read with sample data.', noGit: 'The risks are read from Git storage, which is not connected.', failed: (reason: string) => `The risks could not be read from Git storage (${reason}).` } as const
+// PRT-15: extra — slides another page adds to this deck (the PI Review Testing question → action slides), each placed
+// right after the slides of a kind (after: a kind of the deck), or after the last slide ('end', also when the kind is
+// not in this deck); each slide names its own section (and item) for the arrangement. None by default: without it every
+// deck, file and .pptx is exactly as before.
+export interface ExtraSlide { after: SlideKind | 'end'; slide: Slide }
 // REC-07: risksHidden — the risk fields set up as hidden when the meeting was built: left out of the Risks slide.
 // REC-16: risksOrdered — the risks are in the order the managers set on the page Risks: the slide keeps it.
-export interface Meeting { risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+export interface Meeting { extra?: readonly ExtraSlide[]; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -582,7 +587,11 @@ export const deckKinds = (meeting: Meeting): SlideKind[] => completeOrder(meetin
 // PIR-203: a meeting without settings follows the default (Sections per person hidden).
 export const setupHiddenKinds = (meeting: Meeting): SlideKind[] => hiddenKindsOf(meeting.settings)
 // PIR-183: every slide of every kind in the setup's order, the hidden kinds too (what Conduct arranges).
-export const deckSlides = (meeting: Meeting): Slide[] => deckKinds(meeting).flatMap((kind) => slideMakers[kind](meeting))
+// PRT-15: and the extra slides of the meeting (none by default), each after its kind's slides or at the end.
+export const deckSlides = (meeting: Meeting): Slide[] => [...deckKinds(meeting).flatMap((kind) => [...slideMakers[kind](meeting), ...extraAfter(meeting, kind)]), ...extraAtEnd(meeting)]
+// PRT-15: the extra slides placed after a kind's slides; those for the end or for a kind not in this deck.
+export const extraAfter = (meeting: Meeting, kind: SlideKind): Slide[] => (meeting.extra ?? []).filter((entry) => entry.after === kind).map((entry) => entry.slide)
+export const extraAtEnd = (meeting: Meeting): Slide[] => { if (!meeting.extra?.length) return []; const kinds = deckKinds(meeting); return meeting.extra.filter((entry) => entry.after === 'end' || !kinds.includes(entry.after)).map((entry) => entry.slide) }
 // PIR-106, PIR-185: the slides shown — in this PI's arrangement (sections and single slides moved and hidden), else in
 // the setup's order with the kinds hidden there left out.
 export const meetingSlides = (meeting: Meeting): Slide[] => arrangeEntries(deckSlides(meeting), unitOf, meeting.arrangement, setupHiddenKinds(meeting))
