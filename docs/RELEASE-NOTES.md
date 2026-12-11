@@ -2,6 +2,17 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v12.1.0 — 2026-12-11
+
+**Added**
+- **PI Review meeting date and follow-up** — set the meeting date in PI Review setup. Review reminders continue until the day before the meeting. Afterward, people can move Features they marked Yes in their review, along with their open User Stories, to the PI specified in the review (PIR-218–PIR-222).
+- **PI Review Summary** — see completion totals, pending reviews by person, and time to the meeting. Authorized users can set up shared charts (PIR-223–PIR-226).
+- **PI Review Testing preview** — open the full PI Review Meeting with added question and action slides, focus areas, and an action list. The preview keeps its own arrangement and actions and supports PowerPoint and HTML downloads (PRT-01, PRT-10–PRT-21).
+
+**Fixed**
+- **Moves to between PIs** — suggest the next dated PI when today falls between two dated PIs (PIR-25, KB-270).
+- **Dependencies** — updated compatible build and desktop packages.
+
 ## v12.0.1 — 2026-12-09
 
 **Changed**
