@@ -57,6 +57,8 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'people', label: 'People', scope: 'everyone', needs: ['people.edit'] },
     // SET-30: with "Access for emails not in Azure DevOps".
     { key: 'rights', label: 'Role rights', scope: 'everyone' },
+    // PAL-06, PAL-08: the change log of People and access — only for the managers of people or access.
+    { key: 'log', label: 'Change log', scope: 'everyone', needs: ['people.edit', 'access.manage'] },
   ],
   capacity: [
     // Capacity and absence, with the Capacity roles.

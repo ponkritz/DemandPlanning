@@ -1,6 +1,6 @@
 import { shownDateOf } from '../azureDevOps'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Info, Modal, Notice, WriteBlocked } from '../components/ui'
+import { Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from '../components/ui'
 import { formatDateTime } from '../format'
 import { buildReviewComment, fieldValue, isNoneTicked, moveDefaultNote, noneChoiceOf, noneChoices, reviewBlocks, reviewFormProblems, reviewHeadingFor, reviewSummary, withFieldValue, withNoText, type NoneField, type ReviewBlock, type ReviewForm, type ReviewMove } from '../piReviewPost'
 import { reviewFooter } from '../piReview'
@@ -13,7 +13,7 @@ import type { Writing } from '../piReviewWriter'
 // PIR-13, PIR-14: the review fields (one column, UI-STANDARDS §3) and the Preview of the exact comment. Move to next PI:
 // Yes / No only, No pre-selected; with Yes, the PI it moves to and an optional reason (hidden with No: kept as typed, the
 // reason posted only with Yes). The Review meeting advice has no default.
-// optionalTexts (PIR-18, the Close pop-up): Learnings and Struggles marked (optional).
+// optionalTexts (PIR-18, the Close pop-up): Learnings and Struggles without the red * (UIS §3: not required).
 // PIR-19, PIR-20: the fields, their order, labels, help, required and defaults are those of the form setup in use; a
 // paragraph is a text area, a choice a segmented control (one option to pick), Move to next PI keeps its Moves to and
 // Reason.
@@ -25,7 +25,7 @@ import type { Writing } from '../piReviewWriter'
 // review), in the ⓘ beside it; moveShort — one line under it; moveWarn — a fallback was used, so the line is a warning.
 export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false, idPrefix = 'review', setup = builtInFormSetup(), moveNote = '', moveShort = '', moveWarn = false, about }: { form: ReviewForm; onChange: (form: ReviewForm) => void; pi: string; partly: boolean; optionalTexts?: boolean; idPrefix?: string; setup?: PiFormSetup; moveNote?: string; moveShort?: string; moveWarn?: boolean; about?: ReactNode }) {
   const set = <K extends keyof ReviewForm>(key: K, value: ReviewForm[K]) => onChange({ ...form, [key]: value })
-  const paragraph = (key: string, label: string, required: boolean, value: string, onText: (text: string) => void, rows = 3, disabled = false) =>
+  const paragraph = (key: string, label: ReactNode, required: boolean, value: string, onText: (text: string) => void, rows = 3, disabled = false) =>
     <label key={key}>{label}<textarea rows={rows} required={required} disabled={disabled} value={value} onChange={(event) => onText(event.target.value)} /></label>
   // PIR-27, PIR-131: "No Learnings" and "No Struggles" — one tick box beside the label of each of the two fields, not pre-ticked;
   // ticked it writes "None" in that field and disables its text box (the tick box beside its label says why), unticked it
@@ -35,19 +35,19 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
     <div className="segmented" role="radiogroup" aria-label={name}>{options.map((option) => <label key={option} className={value === option ? 'active' : undefined}><input type="radio" name={`${idPrefix}-${name}`} required={required} checked={value === option} onChange={() => onPick(option)} />{option}</label>)}</div>
   // PIR-18: in the Close pop-up every paragraph is optional.
   const optional = (field: PiFormField) => field.type === 'longtext' ? !field.required || optionalTexts : !field.required
-  const labelOf = (field: PiFormField) => `${field.label}${optional(field) ? ' (optional)' : ''}`
+  const labelOf = (field: PiFormField) => <span className="field-label">{field.label}{!optional(field) && <RequiredMark />}</span>
   const helpOf = (field: PiFormField) => field.help || (field.id === 'learnings' || field.id === 'struggles' ? listHelp : '')
   const fieldNode = (field: PiFormField) => {
     if (field.id === 'move') return <fieldset key="move" className="plain-fieldset pir-review-move">
-      <legend>{field.label}</legend>
+      <legend>{field.label}<RequiredMark /></legend>
       {choice('Move to next PI', ['Yes', 'No'], form.move, true, (value) => set('move', value as ReviewMove))}
       {partly && <small className="muted">The latest review said Partly: choose Yes or No{field.defaultValue ? ` (${field.defaultValue} is pre-selected)` : ''}.</small>}
       {form.move === 'Yes' && <>
         <div className="pir-moves-to">
-          <label>Moves to<input value={form.movePi} required onChange={(event) => set('movePi', event.target.value)} /></label>
+          <label><span className="field-label">Moves to<RequiredMark /></span><input value={form.movePi} required onChange={(event) => set('movePi', event.target.value)} /></label>
           <small className={moveWarn ? 'pir-next-pi pir-next-pi-warn' : 'pir-next-pi muted'}>{moveShort || 'The next PI.'} <Info iconOnly label="Where the next PI comes from"><p>The PI after today’s PI{pi ? ` (the Feature’s PI is ${piLabel(pi)})` : ''}.</p>{moveNote && <p className="pir-next-pi-note">{moveNote}</p>}<p>Change it if needed.</p></Info></small>
         </div>
-        {paragraph('moveReason', 'Reason (optional)', false, form.moveReason, (text) => set('moveReason', text), 2)}
+        {paragraph('moveReason', 'Reason', false, form.moveReason, (text) => set('moveReason', text), 2)}
       </>}
     </fieldset>
     if (field.type === 'dropdown') return <fieldset key={field.id} className="plain-fieldset">
@@ -71,6 +71,7 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
   ]
   return <div className="pir-review-columns">
     <div className="pir-review-fields">
+      <RequiredLegend />
       <div className="pir-review-help"><Info label="How to fill in">{about && <p>{about}</p>}<ul>{helps.map(([label, help]) => <li key={label}><strong>{label}</strong>: {help}</li>)}</ul></Info></div>
       {setup.fields.map(fieldNode)}
     </div>

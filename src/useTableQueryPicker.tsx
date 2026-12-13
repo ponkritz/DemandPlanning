@@ -4,7 +4,7 @@ import { patForServer, queryFailure, queryReadReason, readWiqlQuery, wiqlTestTex
 import { maxWiqlText, newWiqlQuery, wiqlProblem, type WiqlQuery } from './wiqlQuery'
 import { useAzureQueryPicker, type QueryPickerOptions } from './useAzureQueryPicker'
 import type { TableQuery } from './pageType'
-import { Notice } from './components/ui'
+import { Notice, RequiredMark } from './components/ui'
 
 // PGB-23, PGB-28: the query of a Table (Query) page, in ＋ Add page, Tool Validations ＋ Add tab… and Change query… —
 // Query: Saved query | Custom query (WIQL). Saved query (first) is the dashboards' picker (DSH-18). Custom
@@ -56,15 +56,15 @@ export function useTableQueryPicker(azure: QueryPickerOptions, { onEdit, initial
       <small>{mode === 'saved' ? 'A query saved in Azure DevOps, read by its id.' : 'Any work-item query, pasted as WIQL — as a stream connection’s query.'}</small>
     </fieldset>
     {mode === 'saved' ? saved.fields : <>
-      <label>Connection
+      <label><span className="field-label">Connection<RequiredMark /></span>
         <select required value={chosen ? connection : ''} disabled={!options.length} onChange={(event) => { setConnection(event.target.value === '' ? -1 : Number(event.target.value)); edited() }}>
           {!chosen && <option value="" disabled>Choose…</option>}
           {options.map((entry, at) => <option key={`${entry.server}|${entry.project}`} value={at}>{serverLabel(entry.server)} · {entry.project}</option>)}
         </select>
         <small>{options.length ? 'The servers and projects of the app’s connections. The query runs there with each viewer’s own PAT.' : noConnections}</small>
       </label>
-      <label className="query-field">WIQL
-        <textarea rows={6} spellCheck={false} maxLength={maxWiqlText} value={text} placeholder={wiqlExample} onChange={(event) => { setText(event.target.value); edited() }} />
+      <label className="query-field"><span className="field-label">WIQL<RequiredMark /></span>
+        <textarea rows={6} required spellCheck={false} maxLength={maxWiqlText} value={text} placeholder={wiqlExample} onChange={(event) => { setText(event.target.value); edited() }} />
         <small>Paste the query from Azure DevOps: open the query → Edit query → WIQL, and copy all of it. A flat list (SELECT … FROM WorkItems WHERE …) or a tree or direct-links query (SELECT … FROM WorkItemLinks WHERE … MODE (…)); the table’s columns and their order come from its SELECT and ORDER BY. Read only: nothing is written to Azure DevOps.</small>
       </label>
       <div className="button-row">
@@ -72,8 +72,8 @@ export function useTableQueryPicker(azure: QueryPickerOptions, { onEdit, initial
         {testBlocked ? <span className="muted">{testBlocked}</span> : shown?.ok ? <span className="muted" role="status">{shown.ok}</span> : null}
       </div>
       {shown?.error && <Notice tone="error">{shown.error} Check the WIQL and the connection, then test again.</Notice>}
-      <label>Query name
-        <input value={name} maxLength={80} onChange={(event) => { setName(event.target.value); edited() }} />
+      <label><span className="field-label">Query name<RequiredMark /></span>
+        <input value={name} required maxLength={80} onChange={(event) => { setName(event.target.value); edited() }} />
         <small>How the query is named on the page (at most 80 characters).</small>
       </label>
     </>}

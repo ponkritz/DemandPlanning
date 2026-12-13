@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -106,7 +106,7 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
   // Open PI Meeting: the Discussions read, the deck on screen in Review (look only), the whole deck for the Scrum Master.
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
   assert.equal(await dialog.getByRole('radio', { name: 'Review', exact: true }).getAttribute('aria-checked'), 'true', 'Review is the default mode')
@@ -195,7 +195,7 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   // TC-PIR-233 (KB-224): the focus is back on Open PI Meeting.
   await page.locator('button:focus', { hasText: 'Open PI Meeting' }).waitFor()
   // Conduct PI Meeting from the page follows the saved arrangement too.
-  const [again] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [again] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   assert.ok(![...readFileSync(await again.path(), 'utf8').matchAll(/aria-label="\d+ of \d+: ([^"]*)"/g)].some((found) => found[1] === 'Summary'))
   assert.deepEqual(errors, [])
   await context.close()
@@ -225,7 +225,7 @@ test('TC-PIR-187: a stale save keeps the newer arrangement someone else saved me
   const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
   await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
@@ -270,7 +270,7 @@ test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the 
   const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   const counter = dialog.locator('.pir-deck-counter')
   await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()

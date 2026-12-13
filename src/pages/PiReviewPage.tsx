@@ -21,6 +21,7 @@ import { cutoffNote, reviewStartLabel, reviewStartOf, shownFrom } from '../piRev
 import { MeetingButton, MeetingOpenButton, SavedMeetings } from './PiMeeting'
 import { hasFullScope, type MeetingScope } from '../piMeetingArrange'
 import { usePiMeeting, type MeetingContext, type MeetingGit } from '../usePiMeeting'
+import type { PiFormStore } from '../usePiFormSetup'
 import { useEpicSetupFile } from '../useEpicSetup'
 import { ProductOwnerFilter } from '../components/ProductOwnerFilter'
 import { useOwnerFilter } from '../useOwnerFilter'
@@ -97,7 +98,9 @@ const Suggested = ({ text }: { text: string }) => <span className="pir-clip pir-
 // Azure DevOps only, HIS-05).
 // PIR-208: windchill — the Windchill exports (App's useWindchill: the views and the imported exports), for the meeting's
 // Windchill streams.
-export function PiReviewPage({ azure, store, self, git, history, windchill }: { azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null; windchill?: WindchillInput }) {
+// PIR-237: piForm, piFormBlock (formSetupBlock: required, so the confirmation's editors fail closed) and by — the PI Review
+// form setup the confirmation's Edit groups… and Edit meeting presentation… save, as Admin → PI Review setup does.
+export function PiReviewPage({ azure, store, self, git, history, windchill, piForm, piFormBlock, by }: { azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null; windchill?: WindchillInput; piForm: PiFormStore; piFormBlock: string; by: string }) {
   const { config, pat, items, isSample } = azure
   const poster = useReviewViewer()
   // PIR-19, PIR-20: the form setup in use — its headings split the comments, its added fields are columns of their own.
@@ -274,10 +277,11 @@ export function PiReviewPage({ azure, store, self, git, history, windchill }: { 
   const ownEmail = poster.email || me?.email || ''
   const scope: MeetingScope = hasFullScope(poster.can) ? { full: true } : { full: false, email: ownEmail, name: me?.name ?? '', epics: ownedEpics(epicFile, ownEmail) }
   const meeting = usePiMeeting({ pi, rows, setup, start, inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context, scope })
+  const editors = { store: piForm, block: piFormBlock, by }
   const notice = !iterations.done ? null : fallback.why === 'overlap' || ((fallback.why === 'fallback' || fallback.why === 'none') && !remembered) ? fallback.note : ''
 
   return <Page intro="The Features of a PI and their reviews — stored in Git storage, one file per person, and read from Azure DevOps with your PAT for the Discussions you open. Review… posts a Feature’s review to its Discussion as a new comment; Edit review… changes your own review in place."
-    actions={<><MeetingButton meeting={meeting} /><MeetingOpenButton meeting={meeting} /><button type="button" className="ghost" disabled={Boolean(readAllWhy)} title={readAllWhy || undefined} onClick={readAll}>↻ Read all Discussions</button>{readAllWhy && rows.length > 0 && !reading && <WriteBlocked reason={readAllWhy} />}{oldFormatSearch && <button type="button" className="ghost" disabled={!rows.length} title={rows.length ? 'Search the comments of the Discussions read (temporary: finds the reviews written in the old format)' : 'No Features in this PI.'} onClick={() => setSearching(true)}>Search Discussions…</button>}{/* PIR-30: ⚙ PI Review Setup, last (UI-STANDARDS §6), when the page is in the viewer's menu. */}<PiSetupGear /></>}>
+    actions={<><MeetingButton meeting={meeting} editors={editors} /><MeetingOpenButton meeting={meeting} editors={editors} /><button type="button" className="ghost" disabled={Boolean(readAllWhy)} title={readAllWhy || undefined} onClick={readAll}>↻ Read all Discussions</button>{readAllWhy && rows.length > 0 && !reading && <WriteBlocked reason={readAllWhy} />}{oldFormatSearch && <button type="button" className="ghost" disabled={!rows.length} title={rows.length ? 'Search the comments of the Discussions read (temporary: finds the reviews written in the old format)' : 'No Features in this PI.'} onClick={() => setSearching(true)}>Search Discussions…</button>}{/* PIR-30: ⚙ PI Review Setup, last (UI-STANDARDS §6), when the page is in the viewer's menu. */}<PiSetupGear /></>}>
     {!items.length && <EmptyState title="No QMS-0025 data yet." detail="Fetch the Time Writing connection (↻ in the top bar) or load the synthetic sample; the PIs and Features come from that data." />}
     {notice && <Notice tone="warning">{notice}</Notice>}
     {/* PIR-223: Features (the page as it was) and Summary, as SectionTabs (UI-STANDARDS §7: sections of a page). */}

@@ -6,7 +6,9 @@
 export type JobState = 'running' | 'done' | 'error'
 // PIR-84: action — a follow-up the finished job offers in the list (Retry failed), used once.
 export interface JobAction { label: string; run: () => void }
-export interface Job { id: number; key: string; label: string; state: JobState; detail: string; started: number; finished?: number; action?: JobAction }
+// stop (PAL-10): a running job that can be stopped offers Stop; the work sees it through its signal and ends with what
+// it has done so far.
+export interface Job { id: number; key: string; label: string; state: JobState; detail: string; started: number; finished?: number; action?: JobAction; stop?: () => void }
 // What the work reports: the result line, and whether it is a failure (partly done counts as a failure); action: a
 // follow-up offered with the result (PIR-84: Retry failed).
 export interface JobResult { text: string; failed?: boolean; action?: JobAction }
@@ -24,18 +26,19 @@ export const runningCount = () => jobs.filter((job) => job.state === 'running').
 
 // Start a job unless one with the same key is still running (the same write twice); returns whether it started.
 // The work gets a progress callback; its result (or the error it throws) becomes the job's last line.
-export function runInBackground(key: string, label: string, work: (progress: (text: string) => void) => Promise<JobResult>, now = Date.now): boolean {
+export function runInBackground(key: string, label: string, work: (progress: (text: string) => void, signal: AbortSignal) => Promise<JobResult>, now = Date.now, stoppable = false): boolean {
   if (isRunning(key)) return false
   const id = nextId++
-  const job: Job = { id, key, label, state: 'running', detail: 'Starting…', started: now() }
+  const controller = new AbortController()
+  const job: Job = { id, key, label, state: 'running', detail: 'Starting…', started: now(), ...(stoppable ? { stop: () => { controller.abort(); update(id, { stop: undefined, detail: 'Stopping after the current step…' }) } } : {}) }
   jobs = [job, ...jobs].slice(0, 20)
   emit()
   void (async () => {
     try {
-      const result = await work((text) => update(id, { detail: text }))
-      update(id, { state: result.failed ? 'error' : 'done', detail: result.text, finished: now(), ...(result.action ? { action: result.action } : {}) })
+      const result = await work((text) => { if (!controller.signal.aborted) update(id, { detail: text }) }, controller.signal)
+      update(id, { state: result.failed ? 'error' : 'done', detail: result.text, finished: now(), stop: undefined, ...(result.action ? { action: result.action } : {}) })
     } catch (failure) {
-      update(id, { state: 'error', detail: failure instanceof Error ? failure.message : 'The job failed.', finished: now() })
+      update(id, { state: 'error', detail: failure instanceof Error ? failure.message : 'The job failed.', finished: now(), stop: undefined })
     }
   })()
   return true

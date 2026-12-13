@@ -1,7 +1,7 @@
 import { streamLabel } from '../streams'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { collectPage, registerPublishParts, type CollectedPart, type PublishParts } from '../publishCollect'
-import { EmptyState, Info, Metric, Metrics, Notice, Page, Panel, Pill, TablePanel } from '../components/ui'
+import { EmptyState, Info, Metric, Metrics, Notice, Page, Panel, Pill, RequiredLegend, RequiredMark, TablePanel } from '../components/ui'
 import { EpicMixChart, ParetoChart } from '../components/WorkloadCharts'
 import { BuiltInChart, BuiltInGrid } from '../components/ChartSize'
 import { builtInCharts } from '../chartSize'
@@ -631,7 +631,8 @@ function UtilizationTab({ items, months, headerMonth, settings, filter, profiles
       {history.length > 0 && <small className="muted">Unlocked before: {history.map((entry) => `${formatDateTime(entry.unlockedOn!)} by ${entry.unlockedBy} — ${entry.unlockReason}`).join(' · ')}</small>}
     </div>
     {canLock && lock && unlockReason != null && <form className="standard-hours" aria-label="Unlock figures" onSubmit={(event) => { event.preventDefault(); if (unlockReason.trim()) { onUnlock(chosen, unlockReason.trim()); setUnlockReason(null) } }}>
-      <label>Reason for unlocking {monthName(chosen)}<input value={unlockReason} maxLength={500} required onChange={(event) => setUnlockReason(event.target.value)} /></label>
+      <RequiredLegend />
+      <label><span className="field-label">Reason for unlocking {monthName(chosen)}<RequiredMark /></span><input value={unlockReason} maxLength={500} required onChange={(event) => setUnlockReason(event.target.value)} /></label>
       <div className="button-row"><button type="submit" className="primary" disabled={!unlockReason.trim()}>Unlock figures</button><button type="button" className="ghost" onClick={() => setUnlockReason(null)}>Cancel</button></div>
     </form>}
     {!people.length ? <EmptyState title={`No Time Writing data for ${monthName(chosen)}.`} detail="Choose another month or change the filters." /> : <>

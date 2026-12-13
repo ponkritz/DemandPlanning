@@ -1,6 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { isMonthTask, timeWritingMonth, workingDays } from './azureInsights.ts'
 import { isMine, type Me } from './myWork.ts'
+import { isAdhocTagged, isImportedRow } from './adhocFigures.ts'
 import { absenceKindBy, defaultBucketRules, isNpraTaskBy, isTrainingTaggedBy, isTrainingWorkBy, normalizeBucketRules, rulesOf, type BucketRules } from './bucketRules.ts'
 import { normalizeInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
 import { storedSpeedThresholds, type SpeedThresholds } from './connectionSpeed.ts'
@@ -151,7 +152,8 @@ export function employedDays(month: string, profile?: Pick<ResourceProfile, 'joi
   return days
 }
 
-export interface StreamLoad { key: string; epic?: AzureWorkItem; title: string; work: number; planned: number; tasks: number }
+// adhocPlanned / adhocWork (CAP-86): the part of planned / work on month Tasks tagged ad-hoc (absent in figures locked before).
+export interface StreamLoad { key: string; epic?: AzureWorkItem; title: string; work: number; planned: number; tasks: number; adhocPlanned?: number; adhocWork?: number }
 // npra: hours booked on NPRA Tasks; npraAllowance: the per-person allowance; npraOver: hours over it (0 within it);
 // npraDeducted: what comes off the funded hours — the booked NPRA hours.
 export interface PersonLoad {
@@ -169,6 +171,9 @@ export interface PersonLoad {
   // CAP-35 (Old Calculation): every hour of the person — work, absence, holidays, training, NPRA and the shared time
   // that applies to them — planned (Original Estimate) and actual (Completed Work).
   allPlanned: number; allActual: number
+  // MYD-32: the part of utilizedPlanned / utilized (work, trainings, other NPRA) on month Tasks tagged ad-hoc; absent in
+  // figures locked before. imported: the person's hours of the month include imported Historical hours (CAP-79).
+  adhocPlanned?: number; adhocWork?: number; imported?: boolean
   // CAP-37: the shared time ('All' / 'All-<Region>') in allPlanned / allActual, by scope, so the Old Calculation can leave a group out.
   sharedByScope: Partial<Record<SharedTimeScope, { planned: number; actual: number }>>
 }
@@ -438,10 +443,13 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     const days = employedDays(month, employment)
     if (!days) { const entry = outside.get(name) ?? { name, tasks: 0, hours: 0, joinedOn: employment.joinedOn, leftOn: employment.leftOn }; entry.tasks += 1; entry.hours += hours(task.completedWork); outside.set(name, entry); continue }
     const personFunded = days * settings.hoursPerDay
-    const person = people.get(name) ?? { name, employedDays: days, funded: personFunded, absence: 0, absenceByKind: emptyKinds(), available: personFunded, work: 0, planned: 0, utilization: null, plannedUtilization: null, status: 'No bookings' as LoadStatus, tasks: 0, streams: [], npra: 0, npraPlanned: 0, npraTasks: 0, npraAllowance, npraOver: 0, npraDeducted: 0, reserved: 0, allPlanned: 0, allActual: 0, sharedByScope: {}, training: 0, trainingPlanned: 0, npraOther: 0, npraOtherPlanned: 0, reservedPlanned: 0, reservedActual: 0, utilized: 0, utilizedPlanned: 0, streamMap: new Map() }
+    const person = people.get(name) ?? { name, employedDays: days, funded: personFunded, absence: 0, absenceByKind: emptyKinds(), available: personFunded, work: 0, planned: 0, utilization: null, plannedUtilization: null, status: 'No bookings' as LoadStatus, tasks: 0, streams: [], npra: 0, npraPlanned: 0, npraTasks: 0, npraAllowance, npraOver: 0, npraDeducted: 0, reserved: 0, allPlanned: 0, allActual: 0, sharedByScope: {}, training: 0, trainingPlanned: 0, npraOther: 0, npraOtherPlanned: 0, reservedPlanned: 0, reservedActual: 0, utilized: 0, utilizedPlanned: 0, adhocPlanned: 0, adhocWork: 0, imported: false, streamMap: new Map() }
     people.set(name, person)
     const work = hours(task.completedWork), planned = hours(task.originalEstimate)
     person.allPlanned += planned; person.allActual += work
+    if (isImportedRow(task)) person.imported = true
+    // CAP-86, MYD-32: an ad-hoc Task's hours, counted below only where they count as planned / utilized work.
+    const adhoc = isAdhocTagged(task.tags)
     if (ownShare) {
       const own = work || planned
       // CAP-40: a holiday with no Original Estimate counts its Completed Work as planned in the Old Calculation.
@@ -466,15 +474,18 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     }
     if (training || isNpraTask(task, chain, rules)) {
       person.npra += work; person.npraPlanned += planned; person.npraTasks += 1
+      if (adhoc) { person.adhocPlanned! += planned; person.adhocWork! += work }
       // CAP-38: a training (under the absence Epic, or tagged Training on the Task or above it) vs any other NPRA.
       if (training || isTrainingTagged(task, chain, rules)) { person.training += work; person.trainingPlanned += planned; addHours(calcOf(name).own.training, ownTask(work, planned)) } else { person.npraOther += work; person.npraOtherPlanned += planned; addHours(calcOf(name).own.npraOther, ownTask(work, planned)) }
       continue
     }
     person.work += work; person.planned += planned; person.tasks += 1
+    if (adhoc) { person.adhocPlanned! += planned; person.adhocWork! += work }
     addHours(calcOf(name).own.work, ownTask(work, planned))
     const key = epic?.key ?? 'unmapped', title = epic?.title ?? 'No Epic path'
-    const personStream = person.streamMap.get(key) ?? { key, epic, title, work: 0, planned: 0, tasks: 0 }
+    const personStream = person.streamMap.get(key) ?? { key, epic, title, work: 0, planned: 0, tasks: 0, adhocPlanned: 0, adhocWork: 0 }
     personStream.work += work; personStream.planned += planned; personStream.tasks += 1; person.streamMap.set(key, personStream)
+    if (adhoc) { personStream.adhocPlanned = (personStream.adhocPlanned ?? 0) + planned; personStream.adhocWork = (personStream.adhocWork ?? 0) + work }
     const stream = streams.get(key) ?? { key, epic, title, work: 0, planned: 0, tasks: 0, people: 0, features: 0, share: null, names: new Set<string>(), featureKeys: new Set<string>() }
     stream.work += work; stream.planned += planned; stream.tasks += 1; stream.names.add(name); if (feature) stream.featureKeys.add(feature.key); streams.set(key, stream)
   }

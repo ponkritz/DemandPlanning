@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { addUserStory, readAzureIterations, currentIterationPairs, futureIterationPairs, validStoryPoints, storyPriorities, storyRisks, storyValueAreas, type AzureIteration, type AzureConfig } from '../azureDevOps'
-import { Modal } from './ui'
+import { Modal, RequiredLegend, RequiredMark } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
 import { runInBackground } from '../backgroundJobs'
@@ -94,26 +94,27 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
   }
 
   return <Modal title="New User Story" eyebrow="AZURE DEVOPS WRITE" onClose={onClose}><form onSubmit={save} className="nf-form story-form">
+    <RequiredLegend />
     <StoryTemplatePick shared={epicFile} mine={mine.templates} epicId={feature.parentId} featureTitle={feature.title} onPick={(story) => { setTitle(story.title); setDescription(story.description) }} />
     <input className="nf-title" aria-label="User Story title" required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="User Story title" autoFocus />
     <label className="story-parent">Under Feature<select value={feature.key} onChange={(event) => setFeature(features.find((item) => item.key === event.target.value) ?? feature)}>{features.map((item) => <option value={item.key} key={item.key}>#{item.id} · {item.title}</option>)}</select></label>
     <div className="story-row">
       <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Set your work email in Settings'}</span>}</label>
-      <label>Sprint<select aria-label="PI / Sprint schedule" required value={sprintPath} onChange={(event) => setSprintPath(event.target.value)} disabled={iterationLoading}><option value="">{iterationLoading ? 'Loading…' : pairs.length + futurePairs.length ? 'Select a Sprint' : 'Load the schedule ↻'}</option>{pairs.length > 0 && <optgroup label="Current">{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}{futurePairs.length > 0 && <optgroup label="Future">{futurePairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}</select>
+      <label><span className="field-label">Sprint<RequiredMark /></span><select aria-label="PI / Sprint schedule" required value={sprintPath} onChange={(event) => setSprintPath(event.target.value)} disabled={iterationLoading}><option value="">{iterationLoading ? 'Loading…' : pairs.length + futurePairs.length ? 'Select a Sprint' : 'Load the schedule ↻'}</option>{pairs.length > 0 && <optgroup label="Current">{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}{futurePairs.length > 0 && <optgroup label="Future">{futurePairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}</select>
         {!iterationLoading && !sprintPath && <button type="button" className="text-button" onClick={() => void loadIterations()} disabled={!(pat || savedPat)} title="Reload the current and future PI / Sprint schedule">↻ Reload</button>}</label>
       <label>Story Points<input type="number" min="0" max="1000" step="any" value={storyPoints} onChange={(event) => setStoryPoints(event.target.value)} placeholder="—" /></label>
       <label>Priority<select value={priority} onChange={(event) => setPriority(Number(event.target.value))}>{storyPriorities.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
     </div>
     <label>Description<textarea maxLength={100000} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
     <label>Acceptance criteria<textarea maxLength={100000} rows={2} value={acceptance} onChange={(event) => setAcceptance(event.target.value)} /></label>
-    <label>Comment <small className="muted">(optional, added to its Discussion)</small><textarea maxLength={100000} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} /></label>
+    <label>Comment <small className="muted">(added to its Discussion)</small><textarea maxLength={100000} rows={2} value={comment} onChange={(event) => setComment(event.target.value)} /></label>
     <details className="nf-more"><summary>More fields (Risk {risk || 'not set'} · Value area {valueArea})</summary>
       <div className="story-row">
         <label>Risk<select value={risk} onChange={(event) => setRisk(event.target.value)}><option value="">(not set)</option>{storyRisks.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         <label>Value area<select value={valueArea} onChange={(event) => setValueArea(event.target.value)}>{storyValueAreas.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
       </div>
     </details>
-    {showPat && <label>PAT — Work Items: Read &amp; Write<input type="password" required autoComplete="off" value={pat} onChange={(event) => { setPat(event.target.value); setIterationChoices([]); setSprintPath('') }} /><small>Saved in this browser only. Enter it, then ↻ Reload.</small></label>}
+    {showPat && <label><span className="field-label">PAT — Work Items: Read &amp; Write<RequiredMark /></span><input type="password" required autoComplete="off" value={pat} onChange={(event) => { setPat(event.target.value); setIterationChoices([]); setSprintPath('') }} /><small>Saved in this browser only. Enter it, then ↻ Reload.</small></label>}
     {error && <div className="notice error" role="alert">{error}</div>}
     <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={iterationLoading || !title.trim() || !sprintPath}>Save</button></div>
   </form></Modal>

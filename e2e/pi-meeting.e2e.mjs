@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { loadSample, navigate, openPage, startApp, text } from './helpers.mjs'
+import { loadSample, navigate, openPage, startApp, text, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -122,7 +122,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // DSC-13: the meeting first checks its Features changed since their check (here: never checked, so all three, also
   // those the page read already), then builds from the store — no Feature read twice by the build.
   const readBefore = state.reads.length
-  const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(button)])
   const name = download.suggestedFilename()
   assert.match(name, /^PI-Review-Meeting-PI-2026\.4-\d{4}-\d{2}-\d{2}-\d{4}\.html$/)
   assert.deepEqual([...new Set(state.reads)].sort(), [201, 202, 203])
@@ -275,7 +275,7 @@ test('TC-PIR-47: a Team Member does not see Conduct PI Meeting; with the synthet
   await navigate(page, 'PI Review')
   const panel = page.locator('article.table-panel', { has: page.getByRole('heading', { name: 'PI Review Meetings' }) })
   await panel.getByText('Synthetic sample data is loaded: the meeting is downloaded only, not saved to Git.').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   assert.match(download.suggestedFilename(), /^PI-Review-Meeting-PI-.+-\d{4}-\d{2}-\d{2}-\d{4}\.html$/)
   await panel.locator('.notice', { hasText: /^Downloaded PI-Review-Meeting-PI-.+ \(\d+ slides\)\..* Synthetic sample data is loaded: the meeting is downloaded only, not saved to Git\.$/ }).waitFor()
   const html = readFileSync(await download.path(), 'utf8')

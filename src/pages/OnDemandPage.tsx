@@ -8,10 +8,10 @@ import { usePageNameClash } from '../usePageNames'
 import { recordJob, runInBackground } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { ResultTabs } from '../components/ResultTabs'
-import { Drawer, EmptyState, Info, Modal, Notice, Page, Pill, SaveQueueStatus, TablePanel, WriteBlocked } from '../components/ui'
+import { Drawer, EmptyState, Info, Modal, Notice, Page, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText, type QueuedOutcome } from '../gitSaveQueue'
 import { formatDateTime } from '../format'
-import { applyColumns, hasTable, isRowHidden, withoutHidden, hasRowKeys, setKeyPrefix, cellProblem, cellSortValue, cellText, columnDrafts, columnEffects, columnsError, currencyCodes, defaultCurrency, displayText, filterRows, hasOptions, lastUpdate, maxLog, maxLongValue, moneyOf, newId, onDemandPath, pageFileBytes, suggestRowFiles, renamePage, rowError, rowId, rowSave, valuesOf, type ColumnDraft, type OnDemandColumn, type OnDemandPage as PageFile, type OnDemandRow, type OnDemandValue } from '../onDemand'
+import { applyColumns, draftColumns, formulaProblem, hasTable, isRowHidden, withoutHidden, hasRowKeys, setKeyPrefix, cellProblem, cellSortValue, cellText, columnDrafts, columnEffects, columnsError, currencyCodes, defaultCurrency, displayText, filterRows, hasOptions, lastUpdate, maxLog, maxLongValue, moneyOf, newId, onDemandPath, pageFileBytes, suggestRowFiles, renamePage, rowError, rowId, rowSave, valuesOf, type ColumnDraft, type OnDemandColumn, type OnDemandPage as PageFile, type OnDemandRow, type OnDemandValue } from '../onDemand'
 import { useWriteBlock } from '../useCan'
 import type { GitStorage } from '../useGitStorage'
 import type { OnDemandStore } from '../useOnDemand'
@@ -29,6 +29,8 @@ import { ExportNoteContext, sampleExportNote } from '../exportNote'
 import { PublishDialog } from '../components/PublishDialog'
 import { ReplaceDialog } from '../components/ReplaceDialog'
 import { ColumnListEditor } from '../components/ColumnListEditor'
+import { ChangeHistory, type ChangeHistoryItem } from '../components/ChangeHistory'
+import { columnRef, compileFormula, formulaCell, formulaContext, formulaFromStored, formulaToStored, formulaResultType, formulaSortValue, formulaText, localToday, maxFormulaLength, resultTypeLabel, type Evaluated, type FormulaContext } from '../onDemandFormula'
 import { applyOnDemandReplace, distinctValues, onDemandReplaceCommit, onDemandReplacePlan, replaceError, replaceMessage, replaceableColumns } from '../replaceValues'
 import { prepareTable, useSchedules, viewerChoice } from '../publishRun'
 import { TemplateDialog, UploadDialog } from '../components/BulkUploadDialogs'
@@ -126,12 +128,17 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const singleFile = Boolean(page && page.storage !== 'rows' && hasTable(kind))
   const fileBytes = useMemo(() => page && singleFile ? pageFileBytes(page) : 0, [page, singleFile])
   // A lock is shown until it expires (checked every 30 seconds).
-  const now = useNow().getTime()
+  const clock = useNow()
+  const now = clock.getTime()
   // GIT-18: what Load the newer data would drop: the columns or the name being set up (a change kept after a failed
   // save stays: it is applied on top of the page read again).
   useUnsavedEdit(!page ? false : columnsOpen ? `the columns you are setting up on ${page.name}` : starting ? `the columns you are starting from a file on ${page.name}` : pageDialog === 'rename' ? `the new name of ${page.name}` : false)
   // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab… (not on a page shown as a tab).
   const tabsUi = usePageTabs({ page, embedded, onOpen })
+  // OND-150: the Formula columns computed for the rows shown — TODAY() is the viewer's date (checked every 30 seconds).
+  const today = localToday(clock)
+  const pageColumns = page?.columns
+  const formulas = useMemo(() => formulaContext(pageColumns ?? [], today), [pageColumns, today])
   if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
   const placement = placementOf(menu.layout, page.id)
   const groupName = findGroup(menu.layout, placement.group)?.name ?? 'On-Demand'
@@ -250,7 +257,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     { id: 'od-id', label: 'ID', groupable: false, shown: (row) => rowId(page, row), value: (row) => row.seq ?? Number.MAX_SAFE_INTEGER, exportValue: (row) => rowId(page, row), render: (row) => { const lock = holderOf(row); return <>{row.seq ? <code className="od-key">{rowId(page, row)}</code> : onSave}{row.hidden && <>{' '}<Pill tone="neutral">Hidden</Pill></>}{lock && <>{' '}<LockBadge lock={lock} /></>}</> } },
     // OND-18: the row's key, made when the row is added; rows from before keys get theirs on their next save.
     { id: 'od-key', label: 'Key', groupable: false, value: (row) => row.key ?? '', render: (row) => row.key ? <code className="od-key">{row.key}</code> : onSave },
-    ...page.columns.map((column): DataColumn<OnDemandRow> => ({
+    ...page.columns.map((column): DataColumn<OnDemandRow> => column.type === 'formula' ? formulaColumn(column, formulas) : ({
       id: column.id, label: column.name, hint: column.description, align: column.type === 'number' || column.type === 'currency' ? 'right' : undefined,
       value: (row) => cellSortValue(column, row.cells[column.id]),
       // OND-132: a Multi-select row is in the group of each of its values; a Date and a Currency as shown ("1,200.00 EUR").
@@ -324,6 +331,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       info={<>Click a row (or press Enter on it) to open it on the right: its ID, key, who added it and when, every value with its column’s description, and its History; Edit there changes it, and Save to Git saves it for everyone at once. Each column has a type — Text, Long text (a paragraph), Number, Currency (an amount and its currency), Date, Dropdown (one value) or Multi-select with the options of its list — and may have a description (ⓘ on its heading) saying how or what to fill. A value that no longer fits its column (an option removed, the type changed) is kept and marked, e.g. “not in the list”, until it is changed. Every row gets a readable ID such as {page.keyPrefix}-0001 when it is saved to Git, and records who added it and when; every saved change is logged in the row’s History (who, when, what changed — the last {maxLog}). Last updated by / on can be shown with Columns. The export holds the IDs, values, Added by / on and Last updated by / on (in UTC), not the History. Every change — a row, the columns, the name, a chart — is saved to Git {rowFiles ? <>in {path} the moment it is saved: each row is its own file, so two people adding or editing rows at the same time never get in each other’s way. Edit takes the row’s lock — others see who is editing it and cannot edit that row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity (the unsaved values are then kept in that browser as a draft for one day)</> : <>as {path} the moment it is saved (no separate Save to Git); two saves at the same time are merged row by row and column by column, the later one winning where both changed the same</>}.{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners (set up the page and edit its rows): {[...new Set(owners)].join(', ')}.</>}</>}
       action={<span className="button-row">{!page.columns.length && <button type="button" className="ghost" disabled={Boolean(startReason)} title={startReason || 'Make the columns from the header of an Excel or CSV file and add its rows, after a preview'} onClick={() => setStarting({})}>Start from a file…</button>}<button type="button" className="ghost" disabled={!canSetup} title={setupReason || undefined} onClick={() => setColumnsOpen(true)}>Set up columns…</button></span>}>
       {!gitReason && <WriteBlocked reason={block.noteFor('on this page', ...blocked)} />}
+      {/* OND-151: a formula that cannot be computed (a column it uses removed, a file edited by hand) is named with why. */}
+      {page.columns.filter((column) => formulaProblem(page, column)).map((column) => <Notice key={column.id} tone="warning" className="od-formula-problem">The formula of “{column.name}” is not valid: {formulaProblem(page, column)} Its cells show “—”{canSetup ? '; correct it with Set up columns….' : ' until someone allowed to set up the columns corrects it.'}</Notice>)}
       {page.columns.length ? <DataTable id={`on-demand:${page.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={page.name} groupFilter shownRef={shownRef}
         onRowOpen={(row, shown) => open(row, shown)} rowLabel={(row) => `Open row ${rowId(page, row) || row.key || rowLabel(page, row)}`}
         toolbar={<><input className="search" type="search" aria-label={`Search ${page.name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -446,6 +455,8 @@ function RowDrawer({ page, row, isNew, startEditing, canEdit, editReason, queueF
   // A restored draft puts new values into the fields: they start afresh (a Currency field keeps its own state).
   const [restored, setRestored] = useState(0)
   const bodyStart = useRef<HTMLDivElement>(null)
+  // OND-149: a Formula column is computed from the row's values — while editing, from the values in the fields.
+  const computed = (column: OnDemandColumn, cells: OnDemandRow['cells']) => formulaCell(column, { cells }, formulaContext(page.columns, localToday()))
   const editing = form.editing && canEdit
   const dirty = editing && !sameCells(page.columns, form.cells, isNew ? {} : row.cells)
   // GIT-18: a row being edited is dropped by Load the newer data, which asks first.
@@ -565,9 +576,11 @@ function RowDrawer({ page, row, isNew, startEditing, canEdit, editReason, queueF
       {!isNew && <div><dt>Added</dt><dd>{row.addedAt ? `${formatDateTime(row.addedAt)} by ${row.addedBy || 'unknown'}` : <span className="muted">— (before this was recorded)</span>}</dd></div>}
     </dl>
     {editing ? <form id="od-row-form" className="od-row-form" noValidate onSubmit={(event) => { event.preventDefault(); void save() }}>
-      {page.columns.map((column, index) => <Field key={`${column.id}:${restored}`} column={column} value={form.cells[column.id]} first={index === 0} onChange={(value) => set(column.id, value)} />)}
+      {page.columns.some((column) => column.required) && <RequiredLegend />}
+      {page.columns.map((column, index) => column.type === 'formula' ? <FormulaReadOnly key={column.id} column={column} done={computed(column, form.cells)} /> : <Field key={`${column.id}:${restored}`} column={column} value={form.cells[column.id]} first={index === 0} onChange={(value) => set(column.id, value)} />)}
       {!page.columns.length && <EmptyState title="No columns yet." detail="Set up the page’s columns first." />}
-    </form> : <dl className="od-row-values">{page.columns.map((column) => { const value = row.cells[column.id], problem = cellProblem(column, value); return <div key={column.id}>
+    </form> : <dl className="od-row-values">{page.columns.map((column) => { if (column.type === 'formula') return <div key={column.id}><dt>{column.name}{column.description && <small className="od-help">{column.description}</small>}</dt><dd><FormulaShown done={computed(column, row.cells)} /></dd></div>
+      const value = row.cells[column.id], problem = cellProblem(column, value); return <div key={column.id}>
       <dt>{column.name}{column.description && <small className="od-help">{column.description}</small>}</dt>
       <dd className={column.type === 'longtext' ? 'od-long-full' : undefined}>{cellText(value) ? displayText(column, value) : <span className="muted">—</span>}{problem && <>{' '}<small className="od-flag">{problem}</small></>}</dd>
     </div> })}</dl>}
@@ -628,24 +641,47 @@ function RemoveRowDialog({ page, row, path, onCancel, onRemove }: { page: PageFi
 }
 
 // OND-21: the row's update log, newest first — when (the viewer's time zone), who and what changed (old → new). A
-// comment written into an entry by hand (or by an earlier build) is shown as well.
+// comment written into an entry by hand (or by an earlier build) is shown as well. The shared ChangeHistory block.
 function History({ page, row }: { page: PageFile; row: OnDemandRow }) {
   const log = [...(row.log ?? [])].reverse()
   const nameOf = (id: string) => page.columns.find((column) => column.id === id)?.name ?? '(removed column)'
   const shown = (id: string, text: string) => { const column = page.columns.find((entry) => entry.id === id); return text === '' ? '(empty)' : column ? displayText(column, text) : text }
-  return <section className="od-history" aria-label="History">
-    <h3>History</h3>
-    {log.length ? <ol>{log.map((entry) => <li key={entry.id}>
-      <p className="od-history-head"><strong>{entry.added ? 'Added' : entry.action === 'hidden' ? 'Hidden' : entry.action === 'shown' ? 'Shown again' : 'Changed'}</strong> · {formatDateTime(entry.at)} · {entry.by}</p>
-      {entry.changes.length > 0 && <ul>{entry.changes.map((change) => <li key={change.column}><span className="od-history-field">{nameOf(change.column)}</span>: {entry.added ? shown(change.column, change.to) : <><del>{shown(change.column, change.from)}</del> → <ins>{shown(change.column, change.to)}</ins></>}</li>)}</ul>}
-      {entry.comment && <p className="od-history-comment">{entry.comment}</p>}
-    </li>)}</ol> : <p className="muted">No changes recorded yet: the row was added before its History was kept. Its next saved change is the first entry.</p>}
-    <small className="muted">Every saved change is logged on its own. The last {maxLog} changes of a row are kept, each value up to 500 characters; saved with the page in Git.</small>
-  </section>
+  const items: ChangeHistoryItem[] = log.map((entry) => ({
+    id: entry.id, head: entry.added ? 'Added' : entry.action === 'hidden' ? 'Hidden' : entry.action === 'shown' ? 'Shown again' : 'Changed', at: entry.at, by: entry.by,
+    lines: entry.changes.map((change) => entry.added ? { key: change.column, field: nameOf(change.column), text: shown(change.column, change.to) } : { key: change.column, field: nameOf(change.column), old: shown(change.column, change.from), new: shown(change.column, change.to) }),
+    ...(entry.comment ? { comment: entry.comment } : {}),
+  }))
+  return <ChangeHistory items={items} empty="No changes recorded yet: the row was added before its History was kept. Its next saved change is the first entry." footer={`Every saved change is logged on its own. The last ${maxLog} changes of a row are kept, each value up to 500 characters; saved with the page in Git.`} />
+}
+
+// OND-150: a Formula column in the table — its value computed per row (right-aligned when it gives a number), sorted as
+// a number, a date or a text by its result, filtered and grouped as shown, exported as the value; a row that gives no
+// value shows "—" with why on hover. Its ⓘ shows the column's description and the formula.
+function formulaColumn(column: OnDemandColumn, context: FormulaContext): DataColumn<OnDemandRow> {
+  const type = formulaResultType(column, context)
+  const done = (row: OnDemandRow) => formulaCell(column, row, context)
+  const formula = `Formula${type ? ` (${resultTypeLabel[type]})` : ''}: ${formulaFromStored(column.formula ?? '', context.columns)}`
+  return {
+    id: column.id, label: column.name, hint: column.description ? `${column.description} ${formula}` : formula, align: type === 'number' ? 'right' : undefined,
+    value: (row) => formulaSortValue(done(row)), shown: (row) => formulaText(done(row)), exportValue: (row) => formulaSortValue(done(row)),
+    title: (row) => { const result = done(row); return result.error ? `No value: ${result.error}` : formulaText(result).length > 40 ? formulaText(result) : undefined },
+    render: (row) => <FormulaShown done={done(row)} />,
+  }
+}
+function FormulaShown({ done }: { done: Evaluated }) {
+  return done.value ? <>{formulaText(done)}</> : <span className="muted od-formula-none" title={`No value: ${done.error}`} aria-label={`No value: ${done.error}`}>—</span>
+}
+// OND-149: a Formula column in the row drawer's edit: read only, computed from the values in the fields.
+function FormulaReadOnly({ column, done }: { column: OnDemandColumn; done: Evaluated }) {
+  return <div className="od-formula-field"><span className="od-formula-label">{column.name}</span>
+    <output aria-label={column.name}><FormulaShown done={done} /></output>
+    {column.description && <small className="od-help">{column.description}</small>}
+    <small className="muted">Computed by its formula from the other fields; it cannot be typed.{done.error ? ` No value now: ${done.error}.` : ''}</small>
+  </div>
 }
 
 function Field({ column, value, first, onChange }: { column: OnDemandColumn; value: OnDemandValue | undefined; first: boolean; onChange: (value: OnDemandValue) => void }) {
-  const label = `${column.name}${column.required ? '' : ' (optional)'}`
+  const label = <span className="field-label">{column.name}{column.required && <RequiredMark />}</span>
   const problem = cellProblem(column, value)
   const extra = valuesOf(value).filter((entry) => !column.options.includes(entry))
   // OND-25: the column's description under the field, as help (UI-STANDARDS §3).
@@ -673,7 +709,7 @@ function Field({ column, value, first, onChange }: { column: OnDemandColumn; val
 }
 
 // OND-23: an amount and its currency, the column's default currency to start with.
-function CurrencyField({ column, label, value, first, onChange, help, flag }: { column: OnDemandColumn; label: string; value: OnDemandValue | undefined; first: boolean; onChange: (value: OnDemandValue) => void; help: React.ReactNode; flag: React.ReactNode }) {
+function CurrencyField({ column, label, value, first, onChange, help, flag }: { column: OnDemandColumn; label: React.ReactNode; value: OnDemandValue | undefined; first: boolean; onChange: (value: OnDemandValue) => void; help: React.ReactNode; flag: React.ReactNode }) {
   const money = moneyOf(value, column.currency)
   const [amount, setAmount] = useState(money ? String(money.amount) : '')
   const [code, setCode] = useState(money?.currency ?? column.currency ?? defaultCurrency)
@@ -716,18 +752,21 @@ function ColumnsDialog({ page, onCancel, onSave }: { page: PageFile; onCancel: (
   }
   return <Modal eyebrow={eyebrowOf(page)} title="Set up columns" wide onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="od-columns-form">
+      {!effects && <RequiredLegend />}
       {effects ? <div className="od-effects" role="alert">
         <p><strong>Saving the columns changes values already in the rows:</strong></p>
         <ul>{effects.map((line) => <li key={line}>{line}</li>)}</ul>
         <p className="muted">Nothing is lost by a type change or a removed option: those values are kept and marked. Saved to Git for everyone at once.</p>
       </div> : <>
-        <label className="od-prefix">Row key prefix<input aria-label="Row key prefix" required maxLength={8} pattern="[A-Za-z0-9]{1,8}" value={prefix} disabled={prefixFixed} onChange={(event) => { setPrefix(event.target.value.toUpperCase()); setError('') }} />
+        <label className="od-prefix"><span className="field-label">Row key prefix<RequiredMark /></span><input aria-label="Row key prefix" required maxLength={8} pattern="[A-Za-z0-9]{1,8}" value={prefix} disabled={prefixFixed} onChange={(event) => { setPrefix(event.target.value.toUpperCase()); setError('') }} />
           <small>{prefixFixed ? `Fixed: rows already have keys such as ${page.rows.find((row) => row.key)?.key}.` : `Every row gets a key such as ${prefix || page.keyPrefix}-261123-K7Q2 (prefix, date, 4 random characters) the moment it is added. 1 to 8 letters or digits; it cannot change once rows have keys.`}</small></label>
         {/* OND-05, OND-06: the shared column-list editor (also the PI Review form setup's, PIR-22). */}
-        <ColumnListEditor drafts={drafts} lists={lists} onChange={(next, change) => { setDrafts(next); if (change === 'edit' || change === 'remove') setError(''); setEffects(null) }}
+        <ColumnListEditor drafts={drafts} lists={lists} onChange={(next, change) => { setDrafts(followNames(drafts, next)); if (change === 'edit' || change === 'remove') setError(''); setEffects(null) }}
           newDraft={() => ({ id: newId('c'), name: '', type: 'text', required: false, options: [], isNew: true })}
-          extra={(draft, index, edit) => draft.type === 'currency' && <CurrencyDefault index={index} value={draft.currency ?? defaultCurrency} onChange={(currency) => edit({ currency })} />}
-          addNote={<Info label="Types">Text: any text on one line (up to 2,000 characters). Long text: a paragraph (up to 10,000 characters), shown in 3 lines in the table, in full in the row drawer and in the export. Number: a number (right-aligned, sorted as a number). Currency: an amount and its currency, the column’s default currency to start with (shown “1,200.00 EUR”; Insights never add up different currencies). Date: a date. Dropdown (one value): one option of its list. Multi-select: any number of options of its list. Dropdown (built-in list) and Multi-select (built-in list): one or more values of a shared list — the members of an Azure DevOps team or a Value list (Admin → Feature setup → Lists) — as the list is now; a person keeps their rows when renamed, and a value the list no longer has is kept and marked. Changing a type keeps the values: one that does not fit is marked until changed.</Info>} />
+          lock={(draft) => draft.type === 'formula' ? { required: true, why: 'A Formula column is computed: it is never typed, so it is never required.' } : undefined}
+          extra={(draft, index, edit) => draft.type === 'currency' ? <CurrencyDefault index={index} value={draft.currency ?? defaultCurrency} onChange={(currency) => edit({ currency })} />
+            : draft.type === 'formula' ? <FormulaEditor index={index} draft={draft} drafts={drafts} rows={page.rows.filter((row) => !row.hidden).slice(0, 3)} label={(row) => rowId(page, row) || row.key || rowLabel(page, row)} onChange={(formula) => edit({ formula })} /> : null}
+          addNote={<Info label="Types">Text: any text on one line (up to 2,000 characters). Long text: a paragraph (up to 10,000 characters), shown in 3 lines in the table, in full in the row drawer and in the export. Number: a number (right-aligned, sorted as a number). Currency: an amount and its currency, the column’s default currency to start with (shown “1,200.00 EUR”; Insights never add up different currencies). Date: a date. Dropdown (one value): one option of its list. Multi-select: any number of options of its list. Dropdown (built-in list) and Multi-select (built-in list): one or more values of a shared list — the members of an Azure DevOps team or a Value list (Admin → Feature setup → Lists) — as the list is now; a person keeps their rows when renamed, and a value the list no longer has is kept and marked. Formula: a value computed for each row from other columns of the row, typed like in Excel — e.g. [Cost] * [Quantity], [Closed on] - [Opened on] (days), IF([Cost] &gt; 1000, "High", "Low"); it cannot be typed into, and only the formula is saved (the values are computed when the page is shown). Changing a type keeps the values: one that does not fit is marked until changed.</Info>} />
       </>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">
@@ -738,12 +777,48 @@ function ColumnsDialog({ page, onCancel, onSave }: { page: PageFile; onCancel: (
   </Modal>
 }
 
+// OND-147: the drafts after a change — a Formula column is never required and starts with an empty formula; a column
+// renamed here is renamed in every formula that uses it (its [Name] follows the column, by id).
+function followNames(before: ColumnDraft[], next: ColumnDraft[]): ColumnDraft[] {
+  const was = draftColumns(before), now = draftColumns(next)
+  const renamed = next.some((draft) => { const old = before.find((entry) => entry.id === draft.id); return old && old.name !== draft.name })
+  return next.map((draft) => draft.type !== 'formula' ? draft : { ...draft, required: false, formula: renamed && draft.formula ? formulaFromStored(formulaToStored(draft.formula, was), now) : draft.formula ?? '' })
+}
+// OND-147, OND-148: the formula of a Formula column — typed like Excel, the table's columns listed to click into it (at
+// the cursor) and a live preview of the result on the first 3 rows; a formula that is not valid says why at once (and is
+// refused on Save, columnsError).
+function FormulaEditor({ index, draft, drafts, rows, label, onChange }: { index: number; draft: ColumnDraft; drafts: ColumnDraft[]; rows: OnDemandRow[]; label: (row: OnDemandRow) => string; onChange: (formula: string) => void }) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  const text = draft.formula ?? ''
+  const columns = draftColumns(drafts)
+  const compiled = compileFormula(text, columns, draft.id)
+  const context = formulaContext(columns, localToday())
+  const self = columns.find((column) => column.id === draft.id)
+  const others = drafts.filter((entry) => entry.id !== draft.id && entry.name.trim())
+  const insert = (name: string) => {
+    const piece = columnRef(name.trim().replace(/\s+/g, ' ')), input = field.current
+    const from = input ? input.selectionStart : text.length, to = input ? input.selectionEnd : text.length
+    onChange(text.slice(0, from) + piece + text.slice(to))
+    requestAnimationFrame(() => { if (!input) return; input.focus(); input.setSelectionRange(from + piece.length, from + piece.length) })
+  }
+  return <div className="od-formula">
+    <label><span className="field-label">Formula<RequiredMark /></span><textarea ref={field} aria-label={`Column ${index + 1} formula`} rows={2} required maxLength={maxFormulaLength} spellCheck={false} value={text} placeholder="e.g. [Cost] * [Quantity]" onChange={(event) => onChange(event.target.value)} />
+      <small>Like Excel: + − * / and ( ) on Number and Currency columns; [Date] - [Date] gives the days between, [Date] + 7 a date 7 days later, TODAY() today; IF(condition, value if true, value if false) with = &lt;&gt; &lt; &lt;= &gt; &gt;=, AND(…), OR(…), NOT(…); &amp; joins texts, "text" in double quotes. Up to {maxFormulaLength} characters.</small></label>
+    {others.length > 0 && <div className="od-formula-columns" role="group" aria-label={`Columns to insert into the formula of ${draft.name.trim() || `column ${index + 1}`}`}><small>Insert a column:</small>{' '}
+      {others.map((entry) => <button key={entry.id} type="button" className="text-button" aria-label={`Insert ${columnRef(entry.name.trim())}`} onClick={() => insert(entry.name)}>{columnRef(entry.name.trim())}</button>)}</div>}
+    {!text.trim() ? null : !compiled.ok ? <small className="od-flag od-formula-error" role="status">Not valid: {compiled.error}</small>
+      : <div className="od-formula-preview" role="status"><small>Preview — gives {compiled.type === 'text' ? 'text' : `a ${resultTypeLabel[compiled.type].toLowerCase()}`}{rows.length ? `, on the first ${rows.length === 1 ? 'row' : `${rows.length} rows`}:` : ': the page has no rows yet to preview.'}</small>
+        {rows.length > 0 && self && <ul>{rows.map((row) => { const done = formulaCell({ ...self, formula: text }, row, context); return <li key={row.id}><span className="muted">{label(row)}</span>: {done.value ? <strong>{formulaText(done)}</strong> : <>— <span className="muted">({done.error})</span></>}</li> })}</ul>}
+      </div>}
+  </div>
+}
+
 // OND-23: the default currency of a Currency column — a common ISO code from the list, or another 3-letter code typed in.
 function CurrencyDefault({ index, value, onChange }: { index: number; value: string; onChange: (value: string) => void }) {
   const [other, setOther] = useState(!currencyCodes.includes(value))
   return <div className="form-row od-currency-default">
     <label>Default currency<select aria-label={`Column ${index + 1} default currency`} value={other ? 'other' : value} onChange={(event) => { if (event.target.value === 'other') { setOther(true); onChange('') } else { setOther(false); onChange(event.target.value) } }}>{currencyCodes.map((code) => <option key={code} value={code}>{code}</option>)}<option value="other">Other code…</option></select><small>Each row may choose another; Insights show one currency at a time.</small></label>
-    {other && <label>Currency code<input aria-label={`Column ${index + 1} currency code`} required maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. THB" value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} /><small>3 letters (ISO 4217).</small></label>}
+    {other && <label><span className="field-label">Currency code<RequiredMark /></span><input aria-label={`Column ${index + 1} currency code`} required maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. THB" value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} /><small>3 letters (ISO 4217).</small></label>}
   </div>
 }
 
@@ -764,8 +839,9 @@ export function PageNameDialog({ title, action, name = '', description = '', not
   }
   return <Modal eyebrow="ON-DEMAND · PAGES" title={title} onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)}>
+      <RequiredLegend />
       <PageNameField value={value} clash={clash} onChange={(next) => { setValue(next); setError('') }} />
-      <label>Description (optional)<input maxLength={300} value={text} onChange={(event) => setText(event.target.value)} /><small>Shown under the page name, e.g. “Cost of Non-Quality”.</small></label>
+      <label>Description<input maxLength={300} value={text} onChange={(event) => setText(event.target.value)} /><small>Shown under the page name, e.g. “Cost of Non-Quality”.</small></label>
       {note && <p className="muted">{note}</p>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(clash)}>{busy ? 'Saving to Git…' : action}</button></div>

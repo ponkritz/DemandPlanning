@@ -14,6 +14,8 @@ export const GuidedTour = lazy(() => import('./components/GuidedTour').then((mod
 export const RiskCenter = lazy(() => import('./components/RiskCenter').then((module) => ({ default: module.RiskCenter })))
 // PIR-214, PIR-215: the PI review reminder, loaded on demand (NFR-08).
 export const PiReviewReminder = lazy(() => import('./components/PiReviewReminder').then((module) => ({ default: module.PiReviewReminder })))
+// PIR-230…PIR-233: the Scrum Master completion pop-up, loaded on demand (NFR-08).
+export const PiReviewCompletion = lazy(() => import('./components/PiReviewCompletion').then((module) => ({ default: module.PiReviewCompletion })))
 export const PiReviewMove = lazy(() => import('./components/PiReviewMove').then((module) => ({ default: module.PiReviewMove })))
 // IMP-01, AII-01: the Record scope for improvement and Record AI initiative pop-ups, loaded when one is opened (NFR-08).
 export const RecordCenter = lazy(() => import('./components/RecordCenter').then((module) => ({ default: module.RecordCenter })))

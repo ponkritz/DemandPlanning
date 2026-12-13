@@ -77,7 +77,7 @@ function fakeAzure() {
       posts.push(entry)
       if (!await write(entry)) return
       const parent = Number(/\/workItems\/(\d+)$/.exec(body.find((item) => item.path === '/relations/-')?.value?.url ?? '')?.[1])
-      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}) }, 'New')
+      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}), ...(field(planned) != null ? { [planned]: field(planned) } : {}), ...(field(done) != null ? { [done]: field(done) } : {}) }, 'New')
       world.push(item)
       return json(item)
     }
@@ -111,14 +111,19 @@ const hourPatches = (azure) => azure.patches.filter((patch) => patch.body.some((
 const data = { ...seedState, resourceProfiles: { 'Lea Lead': { listed: true, region: 'Netherlands' } }, capacitySettings: { ...defaultCapacitySettings } }
 const cloud = { id: 'tw', url: 'https://dev.azure.com/example/Quality/_backlogs/backlog/Team%20A/Epics', token: 'x'.repeat(52), reason: 'Time Writing', role: 'time-tracking', showInMenu: true, creatorEmail: me }
 
-async function openTimeWriting({ width = 1440, height = 1000 } = {}) {
+// planningOpen (MON-26): the month's planning lock moved to its last day in Settings — a Task added then is created and
+// its hours written by a request of their own (ACT-43's "added, its hours not saved"); after the planning lock a new
+// Task is ad-hoc and gets its hours in the create request itself, so that case cannot happen.
+const lastDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10)
+const openPlanning = { ...data, capacitySettings: { ...data.capacitySettings, monthLocks: { [lastDay.slice(0, 7)]: { planOn: lastDay } } } }
+async function openTimeWriting({ width = 1440, height = 1000, planningOpen = false } = {}) {
   const azure = fakeAzure()
   const opened = await openPage(app, { width, height, scale: shots ? 2 : undefined, roles: true, init: ({ list, email, data }) => {
     localStorage.setItem('demand-planning-theme', 'light')
     localStorage.setItem('demand-planning-work-email-v1', email)
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list))
     if (!sessionStorage.getItem('time-writing-row-lock-fixture')) { localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data)); sessionStorage.setItem('time-writing-row-lock-fixture', 'loaded') }
-  }, initArg: { list: [cloud], email: me, data } })
+  }, initArg: { list: [cloud], email: me, data: planningOpen ? openPlanning : data } })
   const { page, context } = opened
   await context.route('https://dev.azure.com/**', azure.route)
   const failed = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
@@ -270,7 +275,8 @@ test('TC-ACT-32: Time Writing — a changed row is tinted and reads Unsaved, onl
 })
 
 test('TC-ACT-36: a row whose write failed keeps its typed hours and its Unsaved mark, is named in the result and is written by the next Save', async () => {
-  const { page, context, errors, azure, table, rowWith, taskRow, save, saveNamed, tile, marked, states, message } = await openTimeWriting()
+  // Planning open (MON-26): the Task added and its hours written by a second request, which can fail on its own.
+  const { page, context, errors, azure, table, rowWith, taskRow, save, saveNamed, tile, marked, states, message } = await openTimeWriting({ planningOpen: true })
   const a = taskRow(202), b = taskRow(302)
   await saveNamed('Nothing to save').waitFor()
   // Azure DevOps answers 400 for the hours of B (Lab tools) and 200 for A (Core platform).

@@ -407,7 +407,7 @@ function fakeHierarchyServer() {
       if (request.validateOnly) return { id: 0, fields: {} }
       const source = request.feature
       assert.match(String(source.assignedTo ?? ''), /@/, 'every created item is assigned')
-      const item = { id: nextId++, fields: { 'System.Title': source.title, 'System.WorkItemType': request.operation === 'create-feature' ? 'Feature' : request.workItemType, 'System.State': 'New', 'System.Parent': source.parentId, 'System.AreaPath': source.areaPath, 'System.IterationPath': source.iterationPath || config.project, 'System.TeamProject': config.project, ...(source.assignedTo ? { 'System.AssignedTo': { id: source.assignedTo, uniqueName: source.assignedTo, displayName: 'Synthetic Creator' } } : {}), ...(source.adhoc ? { 'System.Tags': 'ad-hoc' } : {}) } }
+      const item = { id: nextId++, fields: { 'System.Title': source.title, 'System.WorkItemType': request.operation === 'create-feature' ? 'Feature' : request.workItemType, 'System.State': 'New', 'System.Parent': source.parentId, 'System.AreaPath': source.areaPath, 'System.IterationPath': source.iterationPath || config.project, 'System.TeamProject': config.project, ...(source.assignedTo ? { 'System.AssignedTo': { id: source.assignedTo, uniqueName: source.assignedTo, displayName: 'Synthetic Creator' } } : {}), ...(source.adhoc ? { 'System.Tags': 'ad-hoc' } : {}), ...(source.taskOriginalEstimate != null ? { 'Microsoft.VSTS.Scheduling.OriginalEstimate': source.taskOriginalEstimate } : {}), ...(source.taskCompletedWork != null ? { 'Microsoft.VSTS.Scheduling.CompletedWork': source.taskCompletedWork } : {}) } }
       records.set(item.id, item); writes.push(item)
       return item
     }
@@ -786,6 +786,40 @@ test('BKL-28: a new month Task gets the Epic setup\'s default hours; an existing
   assert.deepEqual([november.status, november.task.title, november.task.originalEstimate, november.story.title], ['created', 'November 2026 | Example | Service | v1.0', 4, 'Example | Service | v1.0 - Time Writing'])
   const again = await ensure(config, pat, created.feature.id, feature.assignedTo, 'November 2026', server.transport, false, 9)
   assert.deepEqual([again.status, again.task.id, again.task.originalEstimate], ['exists', november.task.id, 4], 'reused, hours unchanged')
+})
+
+test('BKL-66: New Feature — the Time Writing story always, a month Task only for a month with hours, created with the hours typed for it; an emptied month gets no setup default (TC-BKL-55)', async () => {
+  const { createFeatureWithMonthHours, monthHasHours } = await import('../src/azureDevOps.ts')
+  const server = fakeHierarchyServer()
+  const setup = { stories: [], reviewStory: false, task: { title: '', description: '', originalEstimate: 6, assignedTo: '', areaPath: '', iterationPath: '' } }
+  const months = [{ month: 'October 2026', originalEstimate: 6 }, { month: 'November 2026' }, { month: 'December 2026', originalEstimate: 0 }, { month: 'January 2027', completedWork: 3 }, { month: 'February 2027', originalEstimate: 4 }]
+  assert.deepEqual(months.map(monthHasHours), [true, false, false, true, true], 'hours: an Original Estimate above 0 or Completed Work above 0')
+  const result = await createFeatureWithMonthHours(config, pat, { ...feature, iterationPath: 'Current PI' }, setup, months, server.transport)
+  const stories = result.items.filter((item) => item.workItemType === 'User Story'), tasks = result.items.filter((item) => item.workItemType === 'Task')
+  assert.deepEqual(stories.map((item) => item.title), ['Example | Service | v1.0 - Time Writing'], 'one Time Writing story')
+  assert.deepEqual(tasks.map((item) => [item.title.split(' | ')[0], item.parentId, item.originalEstimate, item.completedWork]), [['October 2026', stories[0].id, 6, undefined], ['January 2027', stories[0].id, undefined, 3], ['February 2027', stories[0].id, 4, undefined]], 'only the months with hours, each with its own hours — no default on an emptied month')
+  assert.equal(result.tasks, 3)
+  // No month has hours: the Feature and its Time Writing story, no Task (BKL-14 as changed).
+  const none = await createFeatureWithMonthHours(config, pat, { ...feature, title: 'Other | Service | v2.0', iterationPath: 'Current PI' }, setup, [{ month: 'October 2026' }, { month: 'November 2026', originalEstimate: 0 }], server.transport)
+  assert.deepEqual(none.items.map((item) => [item.workItemType, item.title]), [['Feature', 'Other | Service | v2.0'], ['User Story', 'Other | Service | v2.0 - Time Writing']], 'the Feature and its Time Writing story, always')
+  assert.equal(none.tasks, 0)
+  assert.equal(server.writes.filter((item) => item.fields['System.Title'].endsWith('Other | Service | v2.0') && item.fields['System.WorkItemType'] === 'Task').length, 0, 'no Task written')
+})
+
+test('BKL-66, MON-26: on New Feature a planning-locked month behaves like any other — a Task only with hours, tagged ad-hoc, its Original Estimate in the create request; locked Completed Work is refused before anything is written (TC-BKL-55)', async () => {
+  const { createFeatureWithMonthHours } = await import('../src/azureDevOps.ts')
+  const server = fakeHierarchyServer()
+  const setup = { stories: [], reviewStory: false, task: { title: '', description: '', originalEstimate: 6, assignedTo: '', areaPath: '', iterationPath: '' } }
+  const rules = { planningLocked: (month) => month <= '2026-12', actualsLocked: (month) => month <= '2026-11' }
+  const result = await createFeatureWithMonthHours(config, pat, { ...feature, iterationPath: 'Current PI' }, setup, [{ month: 'December 2026', originalEstimate: 6, adhoc: true }, { month: 'January 2027', originalEstimate: 6 }], server.transport, undefined, rules)
+  const [december, january] = result.items.filter((item) => item.workItemType === 'Task')
+  assert.deepEqual([december.title.split(' | ')[0], december.originalEstimate, /ad-hoc/.test(december.tags ?? '')], ['December 2026', 6, true], 'locked month: tagged ad-hoc, created with its estimate')
+  assert.deepEqual([january.title.split(' | ')[0], january.originalEstimate, /ad-hoc/.test(january.tags ?? '')], ['January 2027', 6, false])
+  const created = server.writes.find((item) => item.id === december.id)
+  assert.equal(created.fields['Microsoft.VSTS.Scheduling.OriginalEstimate'], 6, 'the estimate is in the create request itself')
+  const before = server.writes.length
+  await assert.rejects(createFeatureWithMonthHours(config, pat, { ...feature, title: 'Late | Service | v1.0', iterationPath: 'Current PI' }, setup, [{ month: 'November 2026', completedWork: 2 }], server.transport, undefined, rules), /November 2026:/)
+  assert.equal(server.writes.length, before, 'refused before the Feature is created')
 })
 
 test('CON-100: a connection without a role is read-only, except the one older Time Writing setup (TC-CON-100)', async () => {

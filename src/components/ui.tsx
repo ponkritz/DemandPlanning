@@ -130,6 +130,20 @@ export function WriteBlocked({ reason }: { reason: string }) {
   return reason ? <small className="muted write-blocked" role="note">{reason}</small> : null
 }
 
+// UIS §3 Required fields (approved 2026-12-12): the red * at the end of a required field's label. The * is CSS
+// generated content (.required-mark::before, with an empty alternative text) and the span is aria-hidden, so the field's
+// name stays its label ("Title", not "Title *"); the control itself carries `required` (or `aria-required="true"`) so a
+// screen reader announces it. In a label put it with the label's text in a `field-label` span — labels are grid boxes,
+// and a box of its own would put the * on a line of its own: <label><span className="field-label">Title<RequiredMark /></span><input required /></label>.
+export function RequiredMark() {
+  return <span className="required-mark" aria-hidden="true" />
+}
+
+// UIS §3: the legend "* Required", once at the top of a form that has at least one required field.
+export function RequiredLegend() {
+  return <p className="required-legend"><span className="required-legend-mark" aria-hidden="true">*</span> Required</p>
+}
+
 export function Notice({ children, tone = 'info', className = '' }: { children: ReactNode; tone?: 'info' | 'success' | 'warning' | 'error'; className?: string }) {
   return <div className={`notice ${tone === 'info' ? '' : tone} ${className}`} role={tone === 'error' ? 'alert' : 'status'}>{children}</div>
 }

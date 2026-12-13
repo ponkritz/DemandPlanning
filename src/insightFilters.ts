@@ -14,7 +14,7 @@ export { maxInsightFilters }
 export const filterRowTypes: OnDemandType[] = ['dropdown', 'multi', 'date', 'text', 'number', 'currency']
 export const filterRowColumns = (page: OnDemandPage) => page.columns.filter((column) => filterRowTypes.includes(column.type))
 export const periodColumns = (page: OnDemandPage) => page.columns.filter((column) => column.type === 'date')
-const typeName: Record<OnDemandType, string> = { text: 'Text', longtext: 'Long text', number: 'Number', currency: 'Currency', date: 'Date', dropdown: 'Dropdown', multi: 'Multi-select' }
+const typeName: Record<OnDemandType, string> = { text: 'Text', longtext: 'Long text', number: 'Number', currency: 'Currency', date: 'Date', dropdown: 'Dropdown', multi: 'Multi-select', formula: 'Formula' }
 export const filterKind = (column: OnDemandColumn) => hasOptions(column.type) ? 'values' : column.type === 'date' ? 'months' : column.type === 'number' ? 'range' : column.type === 'currency' ? 'money' : 'contains'
 
 // OND-52: the setup as it can be drawn with the page's columns as they are now. A column removed, or changed to a type

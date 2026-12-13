@@ -36,8 +36,9 @@ function fakeAzure() {
     if (request.operation === 'create-child') {
       if (request.validateOnly) return {}
       const id = ++next, f = request.feature
-      writes.push({ op: 'create', type: request.workItemType, title: f.title, adhoc: Boolean(f.adhoc) })
-      world.set(id, raw(id, { 'System.WorkItemType': request.workItemType, 'System.Title': f.title, 'System.Parent': f.parentId, 'System.AssignedTo': { displayName: 'Ana Costa', uniqueName: f.assignedTo }, ...(f.adhoc ? { 'System.Tags': 'ad-hoc' } : {}) }))
+      // MON-26: a new Task's hours ride in the create request (as Azure DevOps stores them from the JSON patch).
+      writes.push({ op: 'create', type: request.workItemType, title: f.title, adhoc: Boolean(f.adhoc), ...(f.taskOriginalEstimate != null ? { plan: f.taskOriginalEstimate } : {}), ...(f.taskCompletedWork != null ? { actual: f.taskCompletedWork } : {}) })
+      world.set(id, raw(id, { 'System.WorkItemType': request.workItemType, 'System.Title': f.title, 'System.Parent': f.parentId, 'System.AssignedTo': { displayName: 'Ana Costa', uniqueName: f.assignedTo }, ...(f.adhoc ? { 'System.Tags': 'ad-hoc' } : {}), ...(f.taskOriginalEstimate != null ? { 'Microsoft.VSTS.Scheduling.OriginalEstimate': f.taskOriginalEstimate } : {}), ...(f.taskCompletedWork != null ? { 'Microsoft.VSTS.Scheduling.CompletedWork': f.taskCompletedWork } : {}) }))
       return { id }
     }
     if (request.operation === 'update-time-writing-effort') {
@@ -78,6 +79,10 @@ test('MON-25 (M05-004): an emptied hours field — 0 h — into a locked field i
   assert.equal(hoursProblem([{ actual: '' }], locked), 'Actuals for January 2026 are locked.')
   assert.equal(hoursProblem([{ planned: '' }], locked), 'Planning for January 2026 is locked: only actual hours can be entered.')
   assert.equal(hoursProblem([{ planned: undefined, actual: undefined }], locked), '', 'nothing changed: nothing refused')
+  // MON-26 (TC-MON-13): a row to add (its Task not made yet) takes Planned hours after the planning lock; Actual still follows the actuals lock.
+  assert.equal(hoursProblem([{ planned: '6', adding: true }], { planLocked: true, actualLocked: false, label: 'January 2026' }), '', 'a new Task: tagged ad-hoc and created with its estimate')
+  assert.equal(hoursProblem([{ planned: '6', actual: '2', adding: true }], locked), 'Actuals for January 2026 are locked.')
+  assert.equal(hoursProblem([{ planned: '6' }, { planned: '4', adding: true }], { planLocked: true, actualLocked: false, label: 'January 2026' }), 'Planning for January 2026 is locked: only actual hours can be entered.', 'the existing row of the same save is still refused')
   assert.equal(hoursProblem([{ planned: '', actual: '' }], { planLocked: false, actualLocked: false, label: 'December 2026' }), '', 'an open month: emptying is allowed')
   assert.equal(hoursProblem([{ actual: 'x' }], { planLocked: false, actualLocked: false, label: 'December 2026' }), 'Hours must be numbers from 0 to 1,000.')
 })
@@ -89,41 +94,54 @@ test('MON-25: the writers use the app\'s lock settings at the moment of the writ
     // As Time Writing, Close ("Close later months", 0 h), the holiday hours and useAzureWorkspace call it: no rules passed.
     await assert.rejects(updateAzureTimeWritingEffort(config, 'pat', 5, 40, undefined, false, fake.transport), { message: planLockedMessage(false) })
     await assert.rejects(updateAzureTimeWritingEffort(config, 'pat', 5, undefined, 8.5, false, fake.transport), { message: actualsLockedMessage })
-    await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport), /January 2026: Original Estimate of a month Task is locked/)
+    // MON-26: typed Completed Work for the actuals-locked month is refused before anything is made; an Original Estimate for
+    // the existing (pre-lock) January Task is refused by the writer, with the Edit form's reason.
+    await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', completedWork: 8 }], undefined, fake.transport), /January 2026: Completed Work is locked/)
+    await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport), /Original Estimate of a month Task is locked/)
     assert.deepEqual(fake.writes, [])
   } finally { setLockSettings({}) }
 })
 
-test('MON-25 (M05-001, M06-007): ＋ Time Writing Task / New Feature months — typed hours for a locked month are refused before its Task is made (TC-MON-11)', async () => {
+test('MON-25 (M06-007), MON-26: ＋ Time Writing Task / New Feature months — typed Completed Work for an actuals-locked month is refused before its Task is made; a typed Original Estimate makes the new ad-hoc Task with it (TC-MON-11, TC-MON-12)', async () => {
   const fake = fakeAzure()
   fake.world.delete(5)
-  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport, undefined, undefined, rules), (failure) => failure.message === `January 2026: ${planLockedMessage(false)}` && failure.createdItems.length === 0)
-  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', completedWork: 8 }], undefined, fake.transport, undefined, undefined, rules), { message: `January 2026: ${actualsLockedMessage}` })
-  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', completedWork: 8 }], undefined, fake.transport, undefined, 4, rules), { message: `January 2026: ${actualsLockedMessage}` }, 'under a User Story too (BKL-56)')
+  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', completedWork: 8 }], undefined, fake.transport, undefined, undefined, rules), (failure) => failure.message === `January 2026: ${actualsLockedMessage}` && failure.createdItems.length === 0)
+  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 40, completedWork: 8 }], undefined, fake.transport, undefined, 4, rules), { message: `January 2026: ${actualsLockedMessage}` }, 'under a User Story too (BKL-56)')
   assert.deepEqual(fake.writes, [], 'no Task created, no hours written')
-  // The months before the locked one are kept (HierarchyCreationError with what was made), the locked one is not made.
-  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'December 2026', originalEstimate: 6 }, { month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport, undefined, undefined, rules), (failure) => failure.createdItems.some((item) => item.title === 'December 2026 | F'))
-  assert.ok(!fake.writes.some((write) => write.title === 'January 2026 | F'))
+  // MON-26: the Original Estimate typed for the planning-locked month goes on its new Task, tagged ad-hoc, in the create request.
+  const made = await addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'December 2026', originalEstimate: 6 }, { month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport, undefined, undefined, { ...rules, actualsLocked: () => false })
+  const january = made.find((item) => item.title === 'January 2026 | F')
+  assert.equal(january.originalEstimate, 40)
+  assert.ok(january.tags.includes('ad-hoc'))
+  assert.deepEqual(fake.writes.filter((write) => write.title === 'January 2026 | F'), [{ op: 'create', type: 'Task', title: 'January 2026 | F', adhoc: true, plan: 40 }], 'one write: the estimate rides in the create request')
+  assert.ok(!fake.writes.some((write) => write.op === 'hours' && write.id === january.id), 'no second request writes the estimate')
   // The same check for the New Feature form and createAzureReleaseHierarchy (typedHoursProblem: no Task yet).
-  assert.equal(typedHoursProblem('January 2026', { originalEstimate: 40 }, rules), planLockedMessage(false))
+  assert.equal(typedHoursProblem('January 2026', { originalEstimate: 40 }, rules), '', 'MON-26: an estimate for a new Task of a planning-locked month is not refused')
   assert.equal(typedHoursProblem('January 2026', { completedWork: 8 }, rules), actualsLockedMessage)
   assert.equal(typedHoursProblem('January 2026', {}, rules), '', 'no hours typed: the Task may still be made (ad-hoc)')
   assert.equal(typedHoursProblem('December 2026', { originalEstimate: 40, completedWork: 8 }, rules), '', 'an open month')
-  assert.equal(typedHoursProblem('December 2026', { originalEstimate: 40 }, rules, true), planLockedMessage(false), 'the caller already knows planning has locked (ad-hoc month)')
 })
 
-test('MON-25 (M06-006): a Task created in a planning-locked month is tagged ad-hoc and gets no default Original Estimate; in an open month it gets the setup default (TC-MON-11)', async () => {
+test('MON-26: a Task created in a planning-locked month is tagged ad-hoc and created with its Original Estimate — typed, else the setup default — in the create request; in an open month it gets the setup default as before (TC-MON-12)', async () => {
   const fake = fakeAzure()
   fake.world.delete(5)
   // DP / IOCC bulk and Complete children pass the setup's default hours (40) without knowing the lock.
   const late = await ensureMonthTask(config, 'pat', 2, 'ana@x.com', 'January 2026', fake.transport, false, 40, rules)
   assert.equal(late.status, 'created')
-  assert.equal(late.task.originalEstimate, undefined, 'no Original Estimate written into the locked month')
+  assert.equal(late.task.originalEstimate, 40, 'the setup default is the new ad-hoc Task\'s Original Estimate')
   assert.ok(late.task.tags.includes('ad-hoc'), 'tagged ad-hoc by the writer\'s own lock check (MON-20)')
-  assert.deepEqual(fake.writes.filter((write) => write.op === 'hours'), [])
+  assert.deepEqual(fake.writes.filter((write) => write.op === 'hours'), [], 'no second write: the estimate is in the create request')
+  assert.deepEqual(fake.writes.filter((write) => write.op === 'create' && write.type === 'Task'), [{ op: 'create', type: 'Task', title: 'January 2026 | F', adhoc: true, plan: 40 }])
   const story = await ensureStoryMonthTask(config, 'pat', 4, 'ana@x.com', 'January 2026', fake.transport, false, 40, rules)
-  assert.equal(story.task.originalEstimate, undefined)
+  assert.equal(story.task.originalEstimate, 40)
   assert.ok(story.task.tags.includes('ad-hoc'))
+  // Completed Work typed with it follows the actuals lock: January's actuals are locked — refused, nothing more created.
+  const before = fake.writes.length
+  await assert.rejects(ensureStoryMonthTask(config, 'pat', 3, 'bo@x.com', 'January 2026', fake.transport, false, 6, rules, 2), { message: actualsLockedMessage })
+  assert.equal(fake.writes.length, before)
+  // After creation the estimate is locked like every Task's of the month: the writer refuses a change (ad-hoc tag).
+  await assert.rejects(updateAzureTimeWritingEffort(config, 'pat', late.task.id, 12, undefined, false, fake.transport, { planningLocked: () => false, actualsLocked: () => false }), { message: planLockedMessage(true) })
+  await assert.rejects(editWorkItem(config, 'pat', late.task.id, 1, { originalEstimate: 12 }, rules, fake.transport), { message: planLockedMessage(true) })
   // Allowed: an open month (December 2026, its plan lock date moved to the 20th in Settings) gets the default hours.
   fake.world.delete(6)
   const open = await ensureMonthTask(config, 'pat', 2, 'ana@x.com', 'December 2026', fake.transport, false, 40, rules)
@@ -131,6 +149,17 @@ test('MON-25 (M06-006): a Task created in a planning-locked month is tagged ad-h
   assert.ok(!open.task.tags.includes('ad-hoc'))
   const typed = await addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'December 2026', originalEstimate: 12, completedWork: 3 }], undefined, fake.transport, undefined, undefined, rules)
   assert.deepEqual([typed.at(-1).originalEstimate, typed.at(-1).completedWork], [12, 3], 'the existing open-month Task takes the typed hours')
+})
+
+test('MON-26: a month Task that existed before the lock is reused, not tagged, and keeps its locked Original Estimate — a typed estimate for it is refused by the writer (TC-MON-12)', async () => {
+  const fake = fakeAzure()
+  // January 2026 | F (#5, 8 h) exists: + Time Writing Task with 40 h typed reuses it and the writer refuses the change.
+  await assert.rejects(addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 40 }], undefined, fake.transport, undefined, undefined, { ...rules, actualsLocked: () => false }), (failure) => failure.message === planLockedMessage(false) && failure.createdItems.length === 0)
+  assert.ok(!fake.writes.some((write) => write.op === 'create'), 'no second Task')
+  // The same estimate it holds is no change; Completed Work with open actuals is written; it is not tagged.
+  const same = await addMonthTasks(config, 'pat', 2, 'ana@x.com', [{ month: 'January 2026', originalEstimate: 8, completedWork: 9 }], undefined, fake.transport, undefined, undefined, { ...rules, actualsLocked: () => false })
+  assert.deepEqual([same[0].id, same[0].originalEstimate, same[0].completedWork], [5, 8, 9])
+  assert.ok(!same[0].tags.includes('ad-hoc'))
 })
 
 test('MON-25: allowed — an open month is written; the same value is no change; Completed Work after the planning lock on a Task without an estimate is tagged ad-hoc (MON-15) (TC-MON-11)', async () => {

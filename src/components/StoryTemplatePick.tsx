@@ -8,7 +8,7 @@ export function StoryTemplatePick({ shared, mine, epicId, featureTitle = '', dis
   const choices = templateChoices(shared, mine, epicId)
   if (!choices.fitting.length && !choices.other.length && !choices.mine.length) return null
   const options = (source: 'shared' | 'mine', list: StoryTemplateItem[]) => list.map((item) => <option key={item.id} value={choiceKey(source, item.id)}>{item.title}</option>)
-  return <label className="story-template-pick">Start from a template <small className="muted">(optional, fills the title and description)</small>
+  return <label className="story-template-pick">Start from a template <small className="muted">(fills the title and description)</small>
     <select aria-label="Start from a template" value="" disabled={disabled} onChange={(event) => { const item = findChoice(choices, event.target.value); if (item) onPick(fromTemplate(item, featureTitle)) }}>
       <option value="">Choose a template…</option>
       {choices.fitting.length > 0 && <optgroup label={choices.other.length ? 'For this Epic' : 'Shared templates'}>{options('shared', choices.fitting)}</optgroup>}

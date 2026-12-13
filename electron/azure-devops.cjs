@@ -73,7 +73,10 @@ function azureFeatureRequest(input) {
   if (feature.targetDate && !/^\d{4}-\d{2}-\d{2}$/.test(feature.targetDate)) throw new Error('Invalid target date.')
   if (feature.startDate && (type !== 'Feature' || !/^\d{4}-\d{2}-\d{2}$/.test(feature.startDate))) throw new Error('Invalid start date.')
   if (feature.iterationPath != null && (typeof feature.iterationPath !== 'string' || feature.iterationPath.length > 4096)) throw new Error('Invalid iteration path.')
-  for (const field of ['taskOriginalEstimate', 'taskCompletedWork']) if (feature[field] != null && (!Number.isFinite(feature[field]) || feature[field] < 0 || feature[field] > 1000000)) throw new Error('Invalid Task effort.')
+  for (const field of ['taskOriginalEstimate', 'taskCompletedWork']) if (feature[field] != null && (typeof feature[field] !== 'number' || !Number.isFinite(feature[field]) || feature[field] < 0 || feature[field] > 1000000)) throw new Error('Invalid Task effort.')
+  // MON-26 (SM-06): on a create-child request only a new Task carries Original Estimate and Completed Work (an ad-hoc Task
+  // created after the planning lock gets them in this one write); a new Feature's form values are never written.
+  if (input.operation === 'create-child' && type !== 'Task' && (feature.taskOriginalEstimate != null || feature.taskCompletedWork != null)) throw new Error('Only a new Task can carry Original Estimate and Completed Work. Nothing was created.')
   // The only tag a new work item can carry: 'ad-hoc' on a Time Writing Task created after planning has locked.
   if (feature.adhoc != null && (feature.adhoc !== true || type !== 'Task')) throw new Error('Only a new Task can be tagged ad-hoc. Nothing was created.')
   // A new User Story's Planning / Classification fields: fixed values only, on a new User Story only — except the
@@ -98,6 +101,8 @@ function azureFeatureRequest(input) {
   if (feature.startDate) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.StartDate', value: `${feature.startDate}T00:00:00Z` })
   if (feature.targetDate) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.TargetDate', value: `${feature.targetDate}T00:00:00Z` })
   if (feature.adhoc === true) patch.push({ op: 'add', path: '/fields/System.Tags', value: 'ad-hoc' })
+  if (input.operation === 'create-child' && type === 'Task' && feature.taskOriginalEstimate != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: feature.taskOriginalEstimate })
+  if (input.operation === 'create-child' && type === 'Task' && feature.taskCompletedWork != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: feature.taskCompletedWork })
   if (feature.storyPoints != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.StoryPoints', value: feature.storyPoints })
   if (feature.priority != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Common.Priority', value: feature.priority })
   if (feature.risk != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Common.Risk', value: feature.risk })

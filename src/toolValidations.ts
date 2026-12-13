@@ -48,14 +48,14 @@ export const isAzureField = (key: MappingField): key is AzureField => (azureFiel
 export const noField = '@none'
 export const mappingFields: { key: MappingField; label: string; required?: boolean; help: string; azureOnly?: boolean }[] = [
   { key: 'name', label: 'Tool name', required: true, help: 'The tool the row belongs to.' },
-  { key: 'version', label: 'Version (optional)', help: 'Different versions of a tool are separate entries.' },
-  { key: 'validationDate', label: 'Validation date (optional)', help: 'When the tool was validated; the latest of a tool’s rows is kept.' },
-  { key: 'validityPeriod', label: 'Validity period (optional)', help: 'How long a validation stays valid: a number (in the unit below) or a text such as “24 months” or “2 years”.' },
-  { key: 'dueDate', label: 'Due date (optional)', help: 'An explicit due date; it wins over validation date + validity period.' },
-  { key: 'id', label: 'ID (optional)', help: 'The Azure DevOps work item ID of the tool (System.Id): shown as ID and used for the Current Month Status.', azureOnly: true },
-  { key: 'usedBy', label: 'Used by (optional)', help: 'The query’s Source column: who uses the tool.', azureOnly: true },
-  { key: 'validated', label: 'Validated (optional)', help: 'The query’s State column.', azureOnly: true },
-  { key: 'type', label: 'Type (optional)', help: 'The query’s Type column (else the work item type).', azureOnly: true },
+  { key: 'version', label: 'Version', help: 'Different versions of a tool are separate entries.' },
+  { key: 'validationDate', label: 'Validation date', help: 'When the tool was validated; the latest of a tool’s rows is kept.' },
+  { key: 'validityPeriod', label: 'Validity period', help: 'How long a validation stays valid: a number (in the unit below) or a text such as “24 months” or “2 years”.' },
+  { key: 'dueDate', label: 'Due date', help: 'An explicit due date; it wins over validation date + validity period.' },
+  { key: 'id', label: 'ID', help: 'The Azure DevOps work item ID of the tool (System.Id): shown as ID and used for the Current Month Status.', azureOnly: true },
+  { key: 'usedBy', label: 'Used by', help: 'The query’s Source column: who uses the tool.', azureOnly: true },
+  { key: 'validated', label: 'Validated', help: 'The query’s State column.', azureOnly: true },
+  { key: 'type', label: 'Type', help: 'The query’s Type column (else the work item type).', azureOnly: true },
 ]
 export interface ToolMapping { name?: string; version?: string; validationDate?: string; validityPeriod?: string; dueDate?: string; id?: string; usedBy?: string; validated?: string; type?: string; periodUnit: 'months' | 'years'; confirmed: boolean }
 export const specialFields: { key: string; label: string }[] = [

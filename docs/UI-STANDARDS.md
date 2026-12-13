@@ -58,8 +58,18 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
   fields nothing, except a picked dropdown value's **Examples** ("Examples: …"); errors stay visible as everywhere;
   the rules the help lines gave are in **one** ⓘ of the pop-up. A dropdown whose values have examples shows them as a
   second muted line of each option of the shared searchable select (`SearchSelect`, a Fixed dropdown included).
-- **Required and optional**: required fields carry the `required` attribute and no marker; an optional field's label
-  ends with **(optional)**.
+- **Required fields** (approved by the product owner on 2026-12-12: "In general highlight all mandatory Fields.. it is
+  not clear today"; "I want the input boxes to have different colour so that are cleanly indicative"): every
+  **required** field's label ends with a **red \*** — the shared `RequiredMark` (`components/ui.tsx`, class
+  `required-mark`, colour `--danger-text`, hidden from screen readers), kept on the line of the label's text in the
+  label's `field-label` span; the control itself carries `required` (or `aria-required="true"` where the check is in
+  code and the browser must not stop the submit), so a screen reader announces it. A form — pop-up, drawer edit, inline
+  form or settings editor — with at least one required field shows the legend **"\* Required"** once, at its top
+  (`RequiredLegend`: muted, the \* in the same red). A required control is **tinted until it has a value**
+  (`--required-soft`; not when disabled or read-only) and, left empty after the person used it (`:user-invalid`), has a
+  **red border** (`--danger`) and its short reason under it ("Required: fill this in."). There is **no "(optional)"**
+  tag: a field without \* is optional. Not: "— required" or "(required)" in a label, a \* typed into the label text, a
+  hand-built red star.
 - **Buttons**: bottom right, **Cancel** (ghost) first, the **main action** (primary) last — in pop-ups and inline forms
   alike. One primary button per form.
 - **Labels** of the main action: a verb with its object — **Save**, **Save to Git** (when the result is a commit),
@@ -84,7 +94,8 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
   separated by commas, a checkbox list of its own, chips with an "Add Epic…" select, a plain `<select>` without search,
   or another wording of the option ("title (#id)", the title alone).
 
-**Today:** most settings edit inline; three save on every change; five places put the primary first; more than eight
+**Today:** the required fields of the forms carry the \* and each form its legend (UI-41); a title typed in the
+form's header box without a label (New Feature, New User Story, Edit) is tinted but has no \*. Most settings edit inline; three save on every change; five places put the primary first; more than eight
 verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled buttons do not say why. Eleven Epic pickers
 in eight files differ from the Epic picker rule (KNOWN-ISSUES OI-22), and there is no shared searchable select for one
 value yet: the first change that needs one adds it to `src/components` and to the forms skill.
@@ -360,6 +371,8 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
   #fb923c / #fdba74 / #3a2414) — at least 3:1 against the background in both themes (measured 4.30:1 light, 7.69:1 dark
   on `--surface`; 4.01:1 / 8.35:1 on `--bg`; 6.60:1 / 8.63:1 on hover). The orange differs from `--accent` and from the
   amber `--warning` in each theme and is used by `settings-gear` only. Disabled: the muted colour of every disabled button.
+- **Required fields** (approved 2026-12-12, §3): `--required-soft` (light #fff7e0, dark #2b2410) is the tint of a
+  required control until it has a value; the \* and the reason use `--danger-text`, the border of one left empty `--danger`.
 - **Control height** (2026-12-08, UI-40): `--control-height` (36 px, `src/index.css`) is the height of a toolbar's
   fields and buttons — Columns, the density list and Export (KB-241) and the whole line of a `oneLine` table. A size,
   not a colour: it is the same in both themes and set once in `:root`.
@@ -409,6 +422,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-12 | §3 Forms: **Required fields** replaces "Required and optional" — a red \* (`RequiredMark`) at the end of every required field's label, the legend "\* Required" (`RequiredLegend`) once at the top of each form with a required field, no "(optional)" tag any more; a required control tinted (`--required-soft`) until it has a value and, left empty after use (`:user-invalid`), a red border and its reason; §11: the token `--required-soft`. ("In general highlight all mandatory Fields.. it is not clear today.. add this to ui standards" — chose "Red \* + legend" and "Standard + all forms now"; "I want the input boxes to have different colour so that are cleanly indicative" — chose "Required tinted until filled"; UI-41.) | Product owner, 2026-12-12 |
 | 2026-12-09 | §5 Tables: on the one line of a table's controls (UI-40) **the table's own actions** (`DataTable` `actions`) stand first among its actions on the right — first ↻ "Read the created Features again" of Improvements and AI Initiatives, before on a line of its own above the table (RFE-06). | Product owner, 2026-12-09 |
 | 2026-12-08 | §5 Tables: **a table's controls on one line** (`DataTable` `oneLine`, first the records pages) — filters, Search, Reset filters, Filter by column, Group by, then the table's actions on the right, one wrapping line, a filter's label inside its button (`MultiSelect` `inlineLabel`), 12 px fields on that line; §11: **control height** `--control-height` (36 px). ("Fix the sizing, arrange it in 1 row." — UI-40, REC-10.) | Product owner, 2026-12-08 (asked for the one row on Risks; the rule written with it) |
 | 2026-12-08 | §3 Forms: **Record forms — just the field and its count** ("I don't need additional details or wordings here — just the field and the char count"): no help line under the fields of the Record pop-up and Change…, a character count under a text with a limit, a picked value's Examples, one ⓘ for the rules; dropdown values with Examples shown as a second line in the searchable select (RCF-19, RCF-21). | Product owner, 2026-12-08 |

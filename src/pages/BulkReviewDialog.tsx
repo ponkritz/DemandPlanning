@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Info, Modal, Notice, Pill, WriteBlocked } from '../components/ui'
+import { Info, Modal, Notice, Pill, RequiredLegend, RequiredMark, WriteBlocked } from '../components/ui'
 import { formatDateTime } from '../format'
 import { noneChoiceOf, noneChoices, noneText, reviewBlocks, reviewHeadingFor, type NoneField, type ReviewMove } from '../piReviewPost'
 import { piLabel } from '../piReview'
@@ -19,7 +19,7 @@ import { editingNote, ReviewPreview } from './PiReviewForm'
 // confirmation naming them and hands them to the job (PIR-37, PIR-84): unchanged and blocked rows are not written.
 // A deliberate UI-STANDARDS exception (§5): an editable hand-built table — DataTable has no editable cells.
 type Column = 'move' | 'movePi' | 'moveReason' | `choice:${string}` | `text:${string}`
-type ColumnDef = { id: Column; label: string; title?: string; field?: PiFormField }
+type ColumnDef = { id: Column; label: string; title?: string; field?: PiFormField; required?: boolean }
 const isText = (column: Column): column is `text:${string}` => column.startsWith('text:')
 const fieldIdOf = (column: Column) => column.slice(column.indexOf(':') + 1)
 const valueOf = (row: BulkRow, column: Column) => column === 'move' || column === 'movePi' || column === 'moveReason' ? row.values[column] : isText(column) ? row.values.texts[fieldIdOf(column)] ?? '' : row.values.choices[fieldIdOf(column)] ?? ''
@@ -100,14 +100,13 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
       rows.flatMap((row, index): BulkOutcome[] => results[index].kind === 'unchanged' ? [{ item: row.target.item, result: 'unchanged' }] : results[index].kind === 'blocked' ? [{ item: row.target.item, result: 'blocked', reason: results[index].reason }] : []))
   }
 
-  // PIR-130: the columns in the order of the form setup — each paragraph (its label, "(optional)" when it is), Move to
-  // next PI with Moves to and Reason (optional), each choice.
-  const labelOf = (field: PiFormField) => `${field.label}${field.required ? '' : ' (optional)'}`
+  // PIR-130: the columns in the order of the form setup — each paragraph (its label; the heading of a required one ends
+  // with the red *, UIS §3), Move to next PI with Moves to and Reason, each choice.
   const columns: ColumnDef[] = setup.fields.flatMap((field): ColumnDef[] => {
-    if (field.type === 'longtext') return [{ id: `text:${field.id}`, label: labelOf(field), field }]
-    if (field.id === 'move') return [{ id: 'move', label: field.label || 'Move to next PI' }, { id: 'movePi', label: 'Moves to' }, { id: 'moveReason', label: 'Reason (optional)' }]
+    if (field.type === 'longtext') return [{ id: `text:${field.id}`, label: field.label, field, required: field.required }]
+    if (field.id === 'move') return [{ id: 'move', label: field.label || 'Move to next PI', required: true }, { id: 'movePi', label: 'Moves to', required: true }, { id: 'moveReason', label: 'Reason' }]
     if (!choices.includes(field)) return []
-    return [{ id: `choice:${field.id}`, label: field.id === 'review' && field.label === 'Advise to discuss the Feature during the Review meeting?' ? 'Review meeting' : field.label, title: field.label, field }]
+    return [{ id: `choice:${field.id}`, label: field.id === 'review' && field.label === 'Advise to discuss the Feature during the Review meeting?' ? 'Review meeting' : field.label, title: field.label, field, required: field.required }]
   })
   const nameOf = (column: ColumnDef) => column.field?.type === 'longtext' ? column.field.label : column.id === 'moveReason' ? 'Reason' : column.label
   const optionsOf = (column: Column) => column === 'move' ? ['Yes', 'No'] : choices.find((field) => `choice:${field.id}` === column)?.options ?? []
@@ -139,7 +138,7 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
     if ((column.id === 'movePi' || column.id === 'moveReason') && row.values.move !== 'Yes') return <td key={column.id}><span className="muted">{column.id === 'moveReason' && row.values.moveReason.trim() ? 'Kept, not posted with No' : '—'}</span></td>
     if (column.id === 'movePi') return <td key={column.id}><input aria-label={name} value={value} required onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)} /></td>
     if (column.id === 'moveReason') return <td key={column.id}><textarea rows={2} aria-label={name} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)} /></td>
-    return <td key={column.id}><select aria-label={name} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)}>{!value && <option value="">Choose…</option>}{optionsOf(column.id).map((option) => <option key={option}>{option}</option>)}</select></td>
+    return <td key={column.id}><select aria-label={name} required={column.required} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)}>{!value && <option value="">Choose…</option>}{optionsOf(column.id).map((option) => <option key={option}>{option}</option>)}</select></td>
   }
   const current = rows[active], currentResult = results[active]
   const counts = [[pick('post').length, 'new'], [pick('replace').length, 'replaced'], [pick('unchanged').length, 'unchanged (not written)'], [pick('blocked').length, 'blocked']] as const
@@ -147,12 +146,13 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
 
   return <Modal title={`Review of ${features(rows.length)}`} eyebrow="PI REVIEW · AZURE DEVOPS WRITE" full onClose={onClose}>
     <form className="pir-review-form pir-bulk-form" onSubmit={submit} noValidate>
+      <RequiredLegend />
       <div className="modal-scroll pir-bulk-scroll">
         <p className="pir-review-note">Each Feature below gets its own review{pi ? ` (${piLabel(pi)})` : ''}, as you (your PAT): <strong>{counts.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`).join(' · ')}</strong>. <Info iconOnly label="About the review for several Features"><p>{bulkNote}</p><p>{listHelp}</p>{nones.map((none) => <p key={none.field}><strong>{none.label}</strong>: {none.help}</p>)}<p>{editingNote}</p><p>{moveNote}</p></Info></p>
         <small className={moveWarn ? 'pir-next-pi pir-next-pi-warn' : 'pir-next-pi muted'}>Moves to (with Yes): {moveShort || 'the next PI.'}</small>
         <div className="azure-table pir-bulk-grid"><table aria-label="Features to review">
           <thead>
-            <tr><th scope="col">ID</th><th scope="col">Title</th>{columns.map((column) => <th key={column.id} scope="col" title={column.title}>{column.label}</th>)}<th scope="col">Result</th></tr>
+            <tr><th scope="col">ID</th><th scope="col">Title</th>{columns.map((column) => <th key={column.id} scope="col" title={column.title}>{column.label}{column.required && <RequiredMark />}</th>)}<th scope="col">Result</th></tr>
             <tr className="pir-bulk-all" aria-label="All Features"><th scope="row" colSpan={2}>All Features <small className="muted">Ctrl+D in a cell: the value of the row above</small></th>{columns.map(allControl)}<td /></tr>
           </thead>
           <tbody>{rows.map((row, index) => {

@@ -467,8 +467,11 @@ export function usePiReviewStore(pi: string) {
   const record = current ? checked?.record ?? null : null
   const ready = state?.status === 'ready' && !state.tooMany && checked?.status === 'ready'
   const problems = [...(state?.problems ?? []), ...(current && checked?.problem ? [checked.problem] : []), ...(state?.status === 'error' ? [`The PI reviews could not be read from Git storage (${state.error.replace(/\.$/, '')}): they are read from Azure DevOps as before.`] : [])]
+  // PIR-232: settled — the store has said what it covers (ready, not used here, or its read failed / not usable): the
+  // Features it does not cover can then be read from Azure DevOps; false while it is still loading.
+  const settled = Boolean(off) || (Boolean(folder) && current && (ready || state?.status === 'error' || Boolean(state?.tooMany) || checked?.status === 'error'))
   return {
-    off, ready, folder, record, problems, progress: current ? progressNow : null,
+    off, ready, settled, folder, record, problems, progress: current ? progressNow : null,
     stored: (item: Pick<AzureWorkItem, 'id'>, start: string) => ready ? storedFor(folder, item.id, start) : undefined,
     hint: (item: PlanItem) => ready ? changeHint(item, record) : '',
   }

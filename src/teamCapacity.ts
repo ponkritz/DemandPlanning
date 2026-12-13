@@ -8,6 +8,7 @@ import { utcToday } from './businessTime.ts'
 import { actualsLockDate, actualsLocked, type LockSettings } from './planningLock.ts'
 import { defaultProfile, standardDeductionsFor } from './calculationProfiles.ts'
 import type { AzureWorkItem } from './domain.ts'
+import { isImportedRow } from './adhocFigures.ts'
 
 export interface TeamCapacityInput {
   items: readonly AzureWorkItem[]
@@ -108,6 +109,13 @@ export function capacitySums(rows: readonly CapacityFigures[]) {
   }
 }
 export type CapacitySums = ReturnType<typeof capacitySums>
+// CAP-86: the ad-hoc part of the rows' planned and actual work and the totals they are a share of — the Total / team row,
+// the tiles and (CAP-80) a group's subtotal use the same sums, so the groups add up to the Total row.
+type AdhocRow = { plannedHours: number; actualHours: number; adhocPlannedHours: number; adhocActualHours: number }
+export function adhocSums(rows: readonly AdhocRow[]) {
+  const sum = (key: keyof AdhocRow) => rows.reduce((hours, row) => hours + row[key], 0)
+  return { plannedHours: sum('plannedHours'), actualHours: sum('actualHours'), adhocPlannedHours: sum('adhocPlannedHours'), adhocActualHours: sum('adhocActualHours') }
+}
 // CAP-80: the subtotals of a group of one member's Time Writing Tasks — Original estimate and Completed work, each
 // over the Tasks that have a value (undefined when none has, an empty cell as in the rows).
 export function taskSums(tasks: readonly Pick<TeamCapacityTask, 'originalEstimate' | 'completedWork'>[]) {
@@ -211,6 +219,9 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const ptoHours = tasks.reduce((hours, task) => hours + (task.kind === 'pto' ? task.completedWork ?? task.originalEstimate ?? 0 : 0), 0)
     const plannedHours = streams.reduce((hours, stream) => hours + stream.planned, 0)
     const actualHours = streams.reduce((hours, stream) => hours + stream.work, 0)
+    // CAP-86: the ad-hoc part of the planned and actual work shown (the same streams, the Stream filter applied).
+    const adhocPlannedHours = streams.reduce((hours, stream) => hours + (stream.adhocPlanned ?? 0), 0)
+    const adhocActualHours = streams.reduce((hours, stream) => hours + (stream.adhocWork ?? 0), 0)
     // CAP-74: the standard deductions pro-rated by the working days employed, when the default profile takes them off (v3).
     const sharedHours = takesDeductions ? standardDeductionsFor(settings, person.employedDays, base.workingDays) : 0
     const capacityHours = Math.max(0, grossHours - holidayHours - ptoHours - sharedHours)
@@ -226,11 +237,14 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const actualsNotCompleted = actualsBehind(ownPlannedHours, own.reduce((hours, stream) => hours + stream.work, 0), check.open, actualsBelow)
     const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
     const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotCompleted ? 'Actuals not completed' : bandStatus(actualUtil, settings)
-    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks }
+    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks }
   }).filter((row) => matches(filter.planStatuses, row.planStatus) && matches(filter.actualStatuses, row.actualStatus))
   const totals = capacitySums(rows)
   return {
     month, workingDays: base.workingDays, rows, deductions, totals,
+    // CAP-86: the ad-hoc sums of the rows shown; history — the month's hours come from imported Historical hours (CAP-79),
+    // which carry no ad-hoc mark, so its ad-hoc figures are shown as "—".
+    adhocTotals: adhocSums(rows), history: base.monthlyTasks.some(isImportedRow),
     // CAP-82: the window of the check, the threshold, the people flagged, and the team's actual work behind its plan (the Actual work tile).
     actualsWindow: check, actualsBelow, planBelow, actualsNotCompleted: rows.filter((row) => row.actualStatus === 'Actuals not completed').length,
     teamActualsNotCompleted: actualsBehind(totals.plannedHours, totals.actualHours, check.open, actualsBelow),

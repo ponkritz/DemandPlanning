@@ -1,5 +1,5 @@
 import { csvCell, csvSafe } from './csv.ts'
-import { capLog, cellText, hasOptions, isEmpty, maxLongValue, maxRows, maxValue, moneyOf, newId, rowError, rowId, upsertRow, valuesOf, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandValue } from './onDemand.ts'
+import { capLog, cellText, hasOptions, isEmpty, maxLongValue, maxRows, maxValue, moneyOf, newId, rowError, rowId, typedColumns, upsertRow, valuesOf, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandValue } from './onDemand.ts'
 import { columnLetter, inlineList, readCsv, readXlsx, sheetName, sheetRef, type WorkbookSheet, type XlsxCell, type XlsxSheet, type XlsxValidation } from './xlsx.ts'
 import { formatInteger as fmt, pluralGrouped as plural } from './format.ts'
 
@@ -56,7 +56,9 @@ export const templateFileName = (page: Pick<OnDemandPage, 'name'>) => `${printab
 // characters) or an option holds a comma, a hidden sheet "Lists" with those columns' options, referenced as a range.
 // rows: the rows to prefill (with their IDs), or none for an empty template. The validation covers the rows written and
 // at least the 2,000 below the header that one upload may change.
-export function templateWorkbook(page: OnDemandPage, rows: OnDemandRow[] = []): XlsxSheet[] {
+export function templateWorkbook(full: OnDemandPage, rows: OnDemandRow[] = []): XlsxSheet[] {
+  // OND-150: a Formula column is computed, never typed: it is not in the template.
+  const page = typedColumns(full)
   const used = new Set<string>()
   const dataName = sheetName(page.name, used)
   const listsName = sheetName('Lists', used)
@@ -129,7 +131,9 @@ export interface HeaderMatch {
 // OND-105: the header row matched to the page's columns by name (case and spaces ignored); "Row ID" (or "ID") finds the
 // row to update. A header that is no column of the page is ignored and listed; a column named twice is read from its
 // first place; required columns missing from the file are listed (rows added without them have errors).
-export function matchHeader(page: Pick<OnDemandPage, 'columns'>, header: string[]): HeaderMatch {
+export function matchHeader(full: Pick<OnDemandPage, 'columns'>, header: string[]): HeaderMatch {
+  // OND-150: a header named like a Formula column is ignored (its values are computed).
+  const page = typedColumns(full)
   const byKey = new Map(page.columns.map((column) => [headerKey(column.name), column]))
   const match: HeaderMatch = { idIndex: -1, columns: [], ignored: [], duplicates: [], missingRequired: [] }
   const seen = new Set<string>()

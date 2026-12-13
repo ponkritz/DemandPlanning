@@ -2,7 +2,8 @@
 // E2E scenarios (as a Playwright route): one repository with branches of text files, the contents API (read, list with
 // folders, create — refused when the file exists — update with the version id, delete), the Git Data API (refs, commits,
 // trees with folders by their real git object ids, blobs, a commit of many files, a branch made from another), GraphQL
-// blob batches and the commit list of a file. Nothing leaves the process. As GitHub, a file above `largeAbove` bytes (1 MB)
+// blob batches and the commit list of a file or folder (paged: per_page, page; with the author name of each commit — PAL-10).
+// Nothing leaves the process. As GitHub, a file above `largeAbove` bytes (1 MB)
 // is answered in the JSON form with `encoding: "none"` and no content; the raw media type and the blob API give its text.
 import { createHash } from 'node:crypto'
 
@@ -40,9 +41,9 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
   const commits = new Map()
   const history = []
   const heads = {}
-  function commit(branchName, map, message, parent) {
+  function commit(branchName, map, message, parent, author = 'someone') {
     const sha = sha1(`commit ${++counter} ${message}`)
-    commits.set(sha, { map: { ...map }, tree: treeOf(map, ''), parent, message, date: new Date(Date.UTC(2026, 10, 23, 8, 0, counter)).toISOString() })
+    commits.set(sha, { map: { ...map }, tree: treeOf(map, ''), parent, message, author, date: new Date(Date.UTC(2026, 10, 23, 8, 0, counter)).toISOString() })
     return sha
   }
   function setBranch(name, sha, changed) {
@@ -50,12 +51,12 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
     heads[name] = sha
     const after = commits.get(sha).map
     const paths = changed ?? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path])
-    history.unshift({ branch: name, sha, paths, message: commits.get(sha).message, date: commits.get(sha).date })
+    history.unshift({ branch: name, sha, paths, message: commits.get(sha).message, date: commits.get(sha).date, author: commits.get(sha).author ?? 'someone' })
   }
   setBranch(branch, commit(branch, files, 'initial', null), [])
   const state = { calls: [], writes: [], heads, files: (name = branch) => commits.get(heads[name])?.map ?? null }
   const mapOf = (ref) => heads[ref] ? commits.get(heads[ref]).map : commits.get(ref)?.map ?? null
-  const write = (name, map, message, paths) => { setBranch(name, commit(name, map, message, heads[name]), paths); state.writes.push({ branch: name, message, paths }) }
+  const write = (name, map, message, paths, author) => { setBranch(name, commit(name, map, message, heads[name], author), paths); state.writes.push({ branch: name, message, paths }) }
 
   // accept: the request's Accept header — `application/vnd.github.raw+json` answers a file's text itself (readRawFile).
   function handle(method, url, bodyText, accept = '') {
@@ -78,7 +79,8 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
       // A commit as the ref (a read at a commit): the commits that lead to it.
       const ancestors = new Set()
       for (let at = commits.has(ref) ? ref : null; at; at = commits.get(at)?.parent) ancestors.add(at)
-      return json(200, history.filter((entry) => (ancestors.size ? ancestors.has(entry.sha) : entry.branch === ref) && entry.paths.includes(file)).slice(0, Number(target.searchParams.get('per_page') ?? 30)).map((entry) => ({ sha: entry.sha, commit: { message: entry.message, author: { name: 'someone', date: entry.date }, committer: { date: entry.date } } })))
+      const perPage = Number(target.searchParams.get('per_page') ?? 30), page = Math.max(1, Number(target.searchParams.get('page') ?? 1))
+      return json(200, history.filter((entry) => (ancestors.size ? ancestors.has(entry.sha) : entry.branch === ref) && entry.paths.some((changed) => changed === file || changed.startsWith(`${file}/`))).slice((page - 1) * perPage, page * perPage).map((entry) => ({ sha: entry.sha, commit: { message: entry.message, author: { name: entry.author ?? 'someone', date: entry.date }, committer: { date: entry.date } } })))
     }
     const branchRead = /^\/branches\/(.+)$/.exec(rest)
     if (branchRead && method === 'GET') return heads[branchRead[1]] ? json(200, { name: branchRead[1], commit: { sha: heads[branchRead[1]] } }) : json(404, { message: 'Branch not found' })
@@ -168,5 +170,5 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
   }
   // As a Playwright route handler (E2E): every call to api.github.com.
   const route = (route) => { const request = route.request(); const { status, body, raw } = handle(request.method(), request.url(), request.postData(), request.headers().accept ?? ''); return route.fulfill({ status, contentType: raw ? 'text/plain' : 'application/json', body: raw ? body : JSON.stringify(body) }) }
-  return { ...state, handle, fetch: fetchImpl, route, read: (path, name = branch) => state.files(name)?.[path] ?? null, put: (path, text, name = branch, message = `set ${path}`) => { const map = { ...state.files(name) }; if (text == null) delete map[path]; else map[path] = text; write(name, map, message, [path]) } }
+  return { ...state, handle, fetch: fetchImpl, route, read: (path, name = branch) => state.files(name)?.[path] ?? null, put: (path, text, name = branch, message = `set ${path}`, author) => { const map = { ...state.files(name) }; if (text == null) delete map[path]; else map[path] = text; write(name, map, message, [path], author) } }
 }

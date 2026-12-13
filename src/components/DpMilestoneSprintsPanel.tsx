@@ -95,7 +95,7 @@ function DpMilestoneSprintsEditor({ used, totals, onSave, onClose }: { used: DpM
   return <Modal eyebrow="SETTINGS · STREAM OPTIONS" title="DP milestone Sprints" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); onSave({ on, ...(from ? { from } : {}) }) }}>
       <label>Automatic updates<select aria-label="Automatic updates" value={on ? 'on' : 'off'} onChange={(event) => setOn(event.target.value === 'on')}><option value="off">Off — preview only, nothing is written</option><option value="on">On — move and close by itself</option></select></label>
-      <label>Only milestones done on or after (optional)<input type="date" aria-label="Only milestones done on or after" value={from} onChange={(event) => setFrom(event.target.value)} /><small>Empty: every done milestone. A milestone done before this day is left alone.</small></label>
+      <label>Only milestones done on or after<input type="date" aria-label="Only milestones done on or after" value={from} onChange={(event) => setFrom(event.target.value)} /><small>Empty: every done milestone. A milestone done before this day is left alone.</small></label>
       {switchingOn && <Notice tone="warning">From now on the app moves and closes these User Stories by itself, for every release, when an allowed person opens it.{totals ? ` Now: ${totals}.` : ' What is due now is not known on this computer: the DP data and the Time Writing data are not both loaded.'}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="submit" className="primary">{switchingOn ? 'Switch on and save to Git' : 'Save to Git'}</button></div>
     </form>

@@ -242,7 +242,8 @@ test('SET-53: in View as every editor of a ⚙ pop-up is read only — disabled,
   assert.equal(returns.length, 9, 'REC-08: the setup of a kind of records is one more; RCF-06: its fields one more; RFE-02: the Epic for created Features one more')
   for (const line of returns) assert.ok(line.includes('return readOnly(') || (line.includes('{readOnly(gitBar)}') && line.includes('blocked={only.blocked}')), line.trim().slice(0, 80))
   for (const save of ['saveCapacityRoles', 'setLocks', 'saveProfiles', 'saveProfileTerms', 'saveBucketRules', 'saveInsightThresholds', 'saveCapacityPart', 'saveSharedTime']) {
-    const at = admin.indexOf(`  function ${save}(`)
+    // PAL-04: the Capacity roles are saved to Git at once (an async save).
+    const at = Math.max(admin.indexOf(`  function ${save}(`), admin.indexOf(`  async function ${save}(`))
     assert.ok(at > 0, save)
     assert.ok(admin.slice(admin.indexOf('\n', at) + 1).trimStart().startsWith('if (only?.blocked) return'), `${save}: refuses in View as`)
   }

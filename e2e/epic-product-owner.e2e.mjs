@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, text, toggleFilter } from './helpers.mjs'
+import { navigate, openPage, startApp, text, toggleFilter, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -120,7 +120,7 @@ test('TC-PIR-68: the Tool Owner sets an Epic’s Product Owner; PI Review filter
   assert.deepEqual(await rowKeys(owner.page), ['example/project/201', 'example/project/202', 'example/project/203'])
   assert.match(await text(owner.page.locator('.pir-table thead')), /Product Owner/i)
   // The meeting file: the Product Owner's name in the per-Epic tables and the Features not reviewed, never her email.
-  const [download] = await Promise.all([owner.page.waitForEvent('download'), owner.page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([owner.page.waitForEvent('download'), clickMeeting(owner.page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
   assert.match(html, /Product Owner/)
   assert.match(html, /Rita Gomez/)

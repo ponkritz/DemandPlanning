@@ -318,8 +318,6 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 /* New Feature (Azure-like): title, header strip, body with a side column, children folded. */
 .modal:has(.nf-form){width:min(980px,100%)}
 .nf-form{display:grid;gap:14px}
-.nf-head{display:flex;align-items:flex-end;gap:12px;border-left:4px solid #773b93;padding-left:12px}
-.nf-type{font-size:11px;font-weight:700;letter-spacing:.08em;color:#773b93}
 .nf-title{flex:1;font-size:20px;font-weight:600;padding:8px 10px}
 .nf-strip{display:grid;grid-template-columns:1.3fr .6fr 1fr 1.6fr;gap:12px;padding:10px 12px;background:var(--surface-2);border-radius:10px}
 .nf-strip>label{display:grid;gap:4px;font-size:12px;color:var(--muted);align-content:start}
@@ -329,12 +327,35 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .nf-more summary,.nf-children summary{cursor:pointer;font-size:13px}
 .nf-more[open]{display:grid;gap:12px}
 .nf-children{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.nf-children{display:grid;gap:10px}.nf-children>h4{margin:0;font-size:13px;font-weight:400}
-.nf-always,.nf-pat{margin:0;font-size:13px}
+.nf-children{display:grid;gap:10px}.nf-children-head{margin:0;font-size:13px}
 @media(max-width:760px){.nf-strip{grid-template-columns:1fr}}
-.nf-form,.nf-form>*,.nf-strip>*,.nf-head>*,.nf-top>*{min-width:0}.nf-headmain{flex:1;display:grid;gap:8px;min-width:0}.nf-top{display:grid;grid-template-columns:1fr;gap:12px}.nf-top label{display:grid;gap:4px}.story-form{display:grid;gap:12px}.story-parent{display:flex;align-items:center;gap:8px;color:var(--muted)}.story-parent select{flex:1;min-width:0}.story-row{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:12px}.story-row label{display:grid;gap:4px;min-width:0}.story-row select,.story-row input{width:100%}.edit-form .story-row{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.edit-note{margin:0;font-size:12px}.edit-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.edit-discussion{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.edit-discussion h4{margin:0}.edit-comment-add{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.edit-comment{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.edit-comment header{display:flex;gap:8px;align-items:baseline}.edit-comment p{margin:4px 0 0;white-space:pre-wrap}@media(max-width:760px){.story-row{grid-template-columns:1fr 1fr}.edit-comment-add{grid-template-columns:1fr}}.nf-top select{width:100%}.nf-title{width:100%}
-@media(max-width:760px){.nf-head{flex-wrap:wrap}.nf-top{grid-template-columns:1fr}.nf-title{font-size:17px}}
+.nf-form,.nf-form>*,.nf-strip>*{min-width:0}.story-form{display:grid;gap:12px}.story-parent{display:flex;align-items:center;gap:8px;color:var(--muted)}.story-parent select{flex:1;min-width:0}.story-row{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:12px}.story-row label{display:grid;gap:4px;min-width:0}.story-row select,.story-row input{width:100%}.edit-form .story-row{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.edit-note{margin:0;font-size:12px}.edit-move{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.edit-discussion{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.edit-discussion h4{margin:0}.edit-comment-add{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}.edit-comment{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.edit-comment header{display:flex;gap:8px;align-items:baseline}.edit-comment p{margin:4px 0 0;white-space:pre-wrap}@media(max-width:760px){.story-row{grid-template-columns:1fr 1fr}.edit-comment-add{grid-template-columns:1fr}}.nf-title{width:100%}
 .nf-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.nf-fields label{display:grid;gap:4px;min-width:0}.nf-fields input{width:100%}
+/* BKL-63…BKL-67: New Feature on one page — the sections one under the other, divided by a line; Epic first. */
+.nf-section{display:grid;gap:12px;min-width:0}
+.nf-section+.nf-section{border-top:1px solid var(--line);padding-top:14px}
+.nf-section>h3{display:flex;align-items:center;gap:6px;margin:0;font-size:14px}
+.nf-section label{display:grid;gap:4px;min-width:0}
+.nf-section label.checkbox-label{display:flex}
+.nf-hint{margin:0;font-size:13px}
+.nf-title-note,.nf-created-as{margin:0;font-size:12px}
+.nf-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.nf-pair input[type=date]{width:100%}
+.nf-sprint{display:grid;gap:4px;min-width:0;font-size:12px}
+.nf-sprint-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px}
+.nf-other-pat{font-size:12px}
+.nf-pat{display:grid;gap:6px;padding:10px 12px;border-radius:10px;background:var(--accent-soft)}
+.nf-pat p{margin:0;font-size:13px;color:var(--accent-text)}
+.nf-pat-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.nf-months-error{margin:0;font-size:13px}
+.nf-hours-scroll{overflow-x:auto}
+.nf-month-hours .num{text-align:right}
+.nf-month-hours td,.nf-month-hours tbody th{vertical-align:middle}
+.nf-section>small,.nf-section>.adhoc-note{margin:0;font-size:12px}
+.nf-task{white-space:nowrap}
+.modal-actions .nf-missing{margin:0 auto 0 0;align-self:center;font-size:13px;color:var(--text-2)}
+.nf-form .modal-actions{flex-wrap:wrap}
+@media(max-width:600px){.nf-pair,.nf-pat-row{grid-template-columns:1fr}}
 /* Background jobs (§8, QV-63): the panel in the theme's colours, light and dark (tokens only, §11). */
 .jobs-indicator{position:relative}.jobs-button.jobs-running{color:var(--accent)}.jobs-button.jobs-failed{color:var(--danger-text)}
 .jobs-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(380px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px var(--shadow-strong);padding:12px;display:grid;gap:8px}
@@ -470,6 +491,9 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .act-hours{width:68px;text-align:right;padding:7px 8px}
 .act-done{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--success-soft);color:var(--success-text);font-size:12px;font-weight:800}
 .act-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;vertical-align:1px}.act-leave .act-kind,.act-kind.act-leave{background:var(--warning-soft);color:var(--warning-text)}.act-kind.act-training{background:var(--accent-soft);color:var(--accent-text)}
+/* CAP-86, MYD-32, ACT-53: the ad-hoc figures and the Ad-hoc mark in the one ad-hoc colour (--adhoc, light and dark). */
+.adhoc-figure,.metric-grid strong .adhoc-figure{color:var(--adhoc)}.act-kind.act-adhoc{background:var(--adhoc-soft);color:var(--adhoc)}
+.act-adhoc-footer{margin-top:12px}.my-hours-table .num{text-align:right}
 .act-table td strong .act-kind,.act-table td strong+.act-kind{display:inline-block}
 /* ACT-31, ACT-33: the section "Leave and holidays" of Your activities (training stays with the work rows) — a divider row, then the absence rows in
    the table's own columns, drawn as one grouped block in one contrasting colour.
@@ -546,21 +570,6 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .act-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.act-bar-title{font-size:16px;font-weight:700;color:var(--text)}.act-bar .act-save-top{width:auto;margin:0;padding:9px 18px}
 .setup-step-head button[aria-label^="About"]{margin-left:2px}.setup-link{text-decoration:none;display:inline-flex;align-items:center}.setup-links-edit{border-top:1px solid var(--line);padding-top:8px}.setup-links-edit summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--text-2)}.setup-links-grid{display:grid;gap:8px;margin:8px 0}
 /* BKL-29: the New Feature sections (Feature → DoD → User Stories → Estimates for the month), shown one after another. */
-.nf-step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;transition:border-color .2s,box-shadow .2s}
-.nf-section-title{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}.nf-section-title small{font-weight:400;color:#773b93}
-.nf-section-title span{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
-.nf-current{border-color:#773b93;box-shadow:0 0 0 3px color-mix(in srgb,#773b93 18%,transparent)}.nf-current .nf-section-title span{background:#773b93;border-color:#773b93;color:#fff}
-.nf-done .nf-section-title span{background:#2e7d32;border-color:#2e7d32;color:#fff}
-.nf-missing{margin:0;font-size:13px;color:#773b93;font-weight:600}
-.nf-step[hidden]{display:none!important}.nf-step{display:grid;gap:12px;min-width:0}
-.nf-hint{margin:0;font-size:13px}.nf-missing{margin:0;font-size:13px}
-.nf-strip:has(>label:nth-child(5)){grid-template-columns:minmax(0,1.4fr) minmax(0,.5fr) minmax(0,1fr) minmax(0,1.6fr);row-gap:10px}.nf-strip>label:nth-child(5){grid-column:1}
-/* DPF-17: the Target date spans the State and Area columns so a full date (and its picker) fits at 1440 px; both date inputs fill their cell. */
-.nf-strip>label:nth-child(6){grid-column:2 / span 2}.nf-strip input[type=date]{width:100%;min-width:9.5em}
-.nf-estimates{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px}.nf-estimates label{display:grid;gap:4px}
-.nf-summary{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0;padding:10px 12px;background:var(--surface-2);border-radius:10px;font-size:13px}.nf-summary dt{color:var(--muted)}.nf-summary dd{margin:0;min-width:0;overflow-wrap:anywhere}
-@media(max-width:760px){.nf-strip:has(>label:nth-child(5)){grid-template-columns:1fr}.nf-estimates{grid-template-columns:1fr}.nf-strip>label:nth-child(6){grid-column:auto}}
-.nf-step:focus{outline:none}
 /* PCK-10: Monthly pack bullets — every bullet with a + below it, typed bullets edited in place. */
 .pack-bullets{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12.5px}
 .pack-bullets li{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 4px 3px 16px;position:relative;border-radius:6px}
@@ -695,7 +704,19 @@ label.formula-term{justify-content:flex-start}
 .epic-list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:10px}
 .epic-list{display:flex;flex-direction:column;gap:6px}.epic-list-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .epic-list textarea{width:100%;font-size:13px}
-.required-mark{color:var(--danger-text)}
+/* UIS §3 Required fields: the red * after a required field's label — generated content with an empty alternative text,
+   so it is not part of the field's accessible name; in a label it sits in the label's .field-label span (one line). */
+.required-mark{color:var(--danger-text)}.required-mark::before{content:"\a0*" / ""}
+.required-legend-mark{color:var(--danger-text)}
+/* UIS §3 Required fields (2026-12-12): the "* Required" legend at the top of a form, and a required field left empty
+   after the person has used it (:user-invalid) — a red border and its short reason under the field. */
+.required-legend{grid-column:1/-1;margin:0;font-size:12px;font-weight:400;color:var(--text-2)}
+/* UIS §3 (2026-12-12): a required control is tinted until it has a value (an empty required control is :invalid, a
+   select whose value is "" too); disabled and read-only controls are not tinted. The :user-invalid border stays. */
+:is(input:not([type="radio"],[type="checkbox"]),select,textarea)[required]:invalid:not(:disabled,[readonly]){background:var(--required-soft)}
+:is(input:not([type="radio"],[type="checkbox"]),select,textarea)[required]:user-invalid{border-color:var(--danger)}
+:is(input:not([type="radio"],[type="checkbox"]),select,textarea)[required]:user-invalid:focus{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+label:has(> :is(input:not([type="radio"],[type="checkbox"]),select,textarea)[required]:user-invalid)::after{content:"Required: fill this in.";font-size:12px;font-weight:400;color:var(--danger-text)}
 /* FSI: Feature setup inheritance */
 /* ADM: Admin overview, search settings, menu badge */
 .health-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -710,8 +731,6 @@ label.formula-term{justify-content:flex-start}
 .settings-search-results small{color:var(--text-2)}
 kbd{font-size:11px;border:1px solid var(--accent-line);border-radius:4px;padding:0 4px}
 /* BKL-30: Continue at the end of a New Feature section */
-.nf-missing-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.nf-missing-row .nf-missing{margin:0}
-.nf-step:focus{outline:2px solid var(--accent-line);outline-offset:4px}
 /* CON-97: Setup per Epic — one screen per Epic */
 .efe{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;padding-bottom:72px}
 .efe-epics{flex:1 1 240px;max-width:320px;display:flex;flex-direction:column;gap:4px;background:var(--surface,#fff);border:1px solid var(--accent-line);border-radius:12px;padding:12px}
@@ -757,7 +776,6 @@ kbd{font-size:11px;border:1px solid var(--accent-line);border-radius:4px;padding
 .efe-savebar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;padding:10px 24px;background:var(--surface,#fff);border-top:1px solid var(--accent-line);box-shadow:0 -4px 16px rgba(20,20,40,.08)}
 .efe-savebar span{flex:1 1 240px}
 /* BKL-31 / BKL-32: Start date, the months of the Time Writing Tasks, and the hours asked per month. */
-.nf-months{margin:6px 0 0;font-size:13px}.nf-months.error-text{color:var(--danger-text)}
 .nf-month-hours{border-collapse:collapse;width:100%;max-width:560px;font-size:13px}
 .nf-month-hours th,.nf-month-hours td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line-soft)}
 .nf-month-hours input{width:100%;max-width:140px}
@@ -963,12 +981,28 @@ th .info-button{margin-left:4px;padding:0 6px;font-size:10px}
 .od-money-inputs{display:grid;grid-template-columns:minmax(0,1fr) 7rem;gap:8px}.od-money-inputs input{text-align:right}
 .od-multi>.od-help{flex-basis:100%;font-size:11px;color:var(--muted)}
 .od-currency-default{max-width:32rem}.od-description textarea{min-height:2.6em}
+/* OND-147…OND-150: a Formula column — its formula field, the columns to insert, the preview, the read-only value in the row drawer */
+.od-formula{display:grid;gap:6px}
+.od-formula textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;min-height:2.6em}
+.od-formula-columns{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.od-formula-columns small{color:var(--muted)}
+.od-formula-preview small{color:var(--muted)}
+.od-formula-preview ul{margin:4px 0 0;padding-left:18px;font-size:12px}
+.od-formula-error{white-space:normal}
+.od-formula-field{display:grid;gap:4px}
+.od-formula-label{color:var(--text-2);font-weight:600}
+.od-formula-none{cursor:help}
 .od-currency-pick{display:inline-flex;gap:8px;align-items:center;font-size:12px;margin:0 0 6px}.od-currency-pick select{width:auto}
 .od-history{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;display:grid;gap:6px}.od-history h3{margin:0;font-size:14px}
 .od-history ol{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:16rem;overflow:auto}.od-history li{font-size:12px}
 .od-history ol>li{border:1px solid var(--line-soft);border-radius:8px;padding:6px 10px;background:var(--surface-2)}
 .od-history-head{margin:0 0 2px;color:var(--text-2)}.od-history ul{margin:0;padding-left:18px;display:grid;gap:2px;overflow-wrap:anywhere}
 .od-history del{color:var(--danger-text,var(--text-3))}.od-history ins{text-decoration:none;font-weight:600}.od-history-field{font-weight:600}.od-history-comment{margin:2px 0 0;font-style:italic}
+/* PAL-07: an entry filled from Git history; the person's History in the People drawer (not cut to a scroll box). */
+.od-history-note{color:var(--text-3);font-size:11px}
+.person-drawer .od-history ol{max-height:none}
+.change-log-note{display:block;color:var(--text-3);font-size:11px}
+.people-split{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* OND-27: the drawer (components/ui.tsx Drawer) — one record from the right, ~520px, the full width on a phone; an
    overlay beside it; header and footer stay, the body scrolls. A row that opens it shows it can be clicked and focused. */
 .drawer-backdrop{position:fixed;inset:0;background:var(--overlay);z-index:1000;display:flex;justify-content:flex-end;animation:drawer-fade .16s ease-out}
@@ -1289,6 +1323,8 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 /* PIR-100: the discussion colours' preview — the slide text on each background, as in the meeting file. */
 .pir-tone-preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;max-width:480px}.pir-tone-preview span{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#1b2430;font-size:12px}.pir-tone-preview strong{display:block;font-size:11px}
 /* PIR-86…PIR-89, PIR-96, PIR-97: the groups pop-up (General / Misc its last row) and its one-group pop-up. */
+/* PIR-234…PIR-238: the confirmation of the Agenda and the groups before the full PI Review Meeting. */
+.pir-confirm{display:grid;gap:10px;min-width:0}.pir-confirm p,.pir-confirm h3{margin:0}.pir-confirm h3{font-size:14px}.pir-confirm .notice{margin-bottom:0}.pir-confirm-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.pir-confirm-agenda{font-size:13px}.pir-confirm-list{margin:0;padding-left:18px;font-size:12px}.pir-confirm .pir-teams table{min-width:0;width:100%}.pir-confirm .pir-teams td{vertical-align:top;font-size:12px}.pir-confirm .pir-general-row td{border-top:2px solid var(--line)}
 .pir-teams-editor{display:grid;gap:10px;min-width:0}.pir-teams-editor label{display:grid;gap:3px}.pir-teams-editor small{font-size:11px;color:var(--muted)}
 .pir-teams-editor .pir-teams{margin-top:0}.pir-teams-editor .pir-teams table{min-width:0;width:100%}.pir-teams-editor .pir-teams td{vertical-align:top;font-size:12px}.pir-teams-editor .pir-teams td.nowrap{white-space:nowrap}.pir-teams-editor .pir-general-row td{border-top:2px solid var(--line)}
 /* UI-24: a wide table's sticky horizontal scroll bar — fixed at the bottom of the screen above the sticky footer (its
@@ -1364,7 +1400,6 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .dp-bulk-months .check{margin:0;font-size:12px;color:var(--text)}
 .dp-bulk-months small{flex-basis:100%}
 /* DPF-17, EPS-10: the DP Time Writing tick box in New Feature, a story's Sprint (form and bulk row), Sprint from in Setup per Epic. */
-.nf-months-choice{margin-top:6px}
 .nf-story-sprint{margin-left:8px;font-size:12px}
 .dp-story-sprints{display:block;font-size:11px}
 .efe-sprint-from{display:flex;align-items:center;gap:8px;margin:4px 0 0 32px;font-size:12px;color:var(--muted)}.efe-sprint-from select{width:auto;font-size:12px}
@@ -1484,3 +1519,6 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .home-record-improvement{background:#16a34a!important}.home-record-improvement:hover{background:#15803d!important}
 .home-record-initiative{background:linear-gradient(90deg,#e11d48,#d97706,#16a34a,#2563eb,#7c3aed)!important}
 .home-record-initiative:hover{filter:brightness(.92)}
+/* PIR-231: the Scrum Master completion pop-up — the "Not reviewed yet" list scrolls inside the pop-up when long. */
+.pir-completion-people>p{margin:0 0 4px}
+.pir-completion-list{margin:0;padding-left:18px;max-height:240px;overflow:auto}

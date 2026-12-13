@@ -4,7 +4,7 @@ import type { CapacitySettings } from '../capacity'
 import { defaultSpeedThresholds, speedThresholdFields, speedThresholdsOf, storedSpeedThresholds, validSpeedThreshold, type SpeedThresholds } from '../connectionSpeed'
 import { formatInteger } from '../format'
 import { useWriteBlock } from '../useCan'
-import { Modal, Notice, Panel, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SettingsSummary, WriteBlocked } from './ui'
 
 // SPD-07: said by the Connection speed section (My settings) and by this panel, in the same words.
 export const speedInformationOnly = 'For information only: in this version the class and the override do not change how a connection is fetched.'
@@ -61,7 +61,8 @@ function ConnectionSpeedThresholdsEditor({ saved, onSave, onClose }: { saved: Sp
   // noValidate: the range is checked here, so the message names it (the browser's own bubble would not).
   return <Modal eyebrow="SETTINGS · CAPACITY" title="Edit connection speed thresholds" onClose={onClose}>
     <form noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
-      {speedThresholdFields.map((field) => <label key={field.key}>{labelOf(field)}<input aria-label={labelOf(field)} type="number" required min={field.min} max={field.max} step={field.whole ? 1 : 'any'} value={draft[field.key] ?? ''} onChange={(event) => { setError(''); setDraft({ ...draft, [field.key]: event.target.value }) }} /><small>{range(field)}; built-in {shown(field, defaultSpeedThresholds[field.key])}.</small></label>)}
+      <RequiredLegend />
+      {speedThresholdFields.map((field) => <label key={field.key}><span className="field-label">{labelOf(field)}<RequiredMark /></span><input aria-label={labelOf(field)} type="number" required min={field.min} max={field.max} step={field.whole ? 1 : 'any'} value={draft[field.key] ?? ''} onChange={(event) => { setError(''); setDraft({ ...draft, [field.key]: event.target.value }) }} /><small>{range(field)}; built-in {shown(field, defaultSpeedThresholds[field.key])}.</small></label>)}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="submit" className="primary">Save</button></div>
     </form>

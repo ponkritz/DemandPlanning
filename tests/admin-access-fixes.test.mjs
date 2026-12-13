@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { accessChangeProblem, canManagePages, canManageStreams, defaultPolicy, parseAccess, rightsFor, serializeAccess, setCell, toolOwnerChange, toolOwnerExists, withMemberRoles } from '../src/access.ts'
-import { accessConflictText, assertCanManageStreams, saveAccessChecked, setStreamsGuard, streamsBlockedText } from '../src/accessSave.ts'
+import { accessConflictText, assertCanManageStreams, checkAccessSave, setStreamsGuard, streamsBlockedText } from '../src/accessSave.ts'
 import { readTextFile, writeTextFile } from '../src/gitStorage.ts'
+import { commitPeopleChange } from '../src/peopleSave.ts'
 import { setRolesFor } from '../src/people.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 
@@ -17,7 +18,10 @@ const team = () => {
   policy.members['owner@example.com'] = ['Tool Owner', 'Team Member']
   return policy
 }
-const stub = () => { const calls = []; return { calls, write: async (text, sha, message) => { calls.push({ text, sha, message }); return { sha: `sha-${calls.length}`, commitUrl: '' } } } }
+// PAL-04: access.json is saved by the People and access commit (with its log entries), here on a fake GitHub.
+const planning = { owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }
+const accessOn = (gh) => readTextFile({ ...planning, path: 'access.json' }, 't', gh.fetch)
+const saveAccess = (gh, base, after, email, message) => commitPeopleChange(planning, 't', { message, at: '2026-12-13T10:00:00Z', by: email, access: { base, after, email } }, gh.fetch)
 
 test('CON-130: a Deny of “Change the stream mapping” counts — holders come from effective rights (AR-004, TC-CON-90)', () => {
   const before = team()
@@ -63,17 +67,21 @@ test('CON-131: one rule on every save of access.json — the Tool Owner rule and
   assert.match(accessChangeProblem(before, locked, ''), /no email is set/)
   assert.equal(accessChangeProblem(before, withMemberRoles(before, 'sm@example.com', ['Scrum Master']), 'admin@example.com'), '', 'an ordinary change is saved')
 
-  // saveAccessChecked refuses before anything is written.
-  const git = stub()
-  await assert.rejects(saveAccessChecked(git.write, { policy: before, sha: 'v1' }, self, 'admin@example.com', 'x'), /Only a Tool Owner/)
-  assert.equal(git.calls.length, 0, 'nothing written')
-  await saveAccessChecked(git.write, { policy: before, sha: 'v1' }, withMemberRoles(before, 'sm@example.com', ['Scrum Master']), 'admin@example.com', 'Access: sm')
-  assert.equal(git.calls.length, 1)
+  // The rule refuses before anything is read or written (PAL-04: the whole commit).
+  assert.throws(() => checkAccessSave({ policy: before, sha: 'v1' }, self, 'admin@example.com'), /Only a Tool Owner/)
+  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(before) } })
+  const v1 = await accessOn(gh)
+  await assert.rejects(saveAccess(gh, { policy: before, sha: v1.sha }, self, 'admin@example.com', 'x'), /Only a Tool Owner/)
+  assert.equal(gh.writes.length, 0, 'nothing written')
+  await saveAccess(gh, { policy: before, sha: v1.sha }, withMemberRoles(before, 'sm@example.com', ['Scrum Master']), 'admin@example.com', 'Access: sm')
+  assert.equal(gh.writes.length, 1)
 
-  // Every writer of access.json goes through useAccess.save → saveAccessChecked; the copies of the checks are gone.
+  // Every writer of access.json goes through useAccess.save → the People and access commit (checkAccessSave); the
+  // copies of the checks are gone, and no file writes access.json on its own.
   const writers = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((file) => /\.tsx?$/.test(file) && /\bwriteAccess\b/.test(read(`src/${file}`)))
-  assert.deepEqual(writers.map((file) => file.replaceAll('\\', '/')).sort(), ['useAccess.ts', 'useGitStorage.ts'], 'only useAccess (through saveAccessChecked) uses the write')
-  assert.match(read('src/useAccess.ts'), /saveAccessChecked\(git\.writeAccess, base, policy, email, message\)/)
+  assert.deepEqual(writers, [], 'no separate write of access.json')
+  assert.match(read('src/useAccess.ts'), /git\.savePeople\(\{ \.\.\.with_, message: message \|\| 'Update access\.json', access: \{ base, after: policy, email \} \}\)/)
+  assert.match(read('src/peopleSave.ts'), /if \(change\.access\) checkAccessSave\(change\.access\.base, change\.access\.after, change\.access\.email\)/)
   for (const file of ['src/pages/AdminPage.tsx', 'src/components/AccessPanel.tsx']) {
     assert.doesNotMatch(read(file), /keepsManager\(|toolOwnerChange\(/, `${file} has no check of its own`)
     assert.match(read(file), /access\.save\(/)
@@ -90,14 +98,15 @@ test('CON-132: a Role rights draft is written over the version it was made from;
   const draft = withMemberRoles(base.policy, 'pm@example.com', ['People Manager'])
   // B saves a newer access.json; A's app reloads it quietly.
   await write(serializeAccess(withMemberRoles(base.policy, 'po@example.com', ['Product Owner'])), v1.sha, 'B')
-  // A saves the old-based draft: refused with the clear text, B's change stays.
-  await assert.rejects(saveAccessChecked(write, base, draft, 'admin@example.com', 'A'), (failure) => failure.message === accessConflictText)
+  // A saves the old-based draft: refused with the clear text, B's change stays (and no log entry is written, PAL-04).
+  await assert.rejects(saveAccess(gh, base, draft, 'admin@example.com', 'A'), (failure) => failure.message === accessConflictText)
   assert.match(accessConflictText, /Your change is kept here/)
   const now = parseAccess(gh.read('access.json'))
   assert.deepEqual([now.members['po@example.com'], now.members['pm@example.com']], [['Product Owner'], undefined])
+  assert.equal(gh.read('people-access-log/2026.json'), null)
   // From the newer version the same change saves.
   const v2 = await readTextFile(config, 't', gh.fetch)
-  await saveAccessChecked(write, { policy: parseAccess(v2.text), sha: v2.sha }, withMemberRoles(parseAccess(v2.text), 'pm@example.com', ['People Manager']), 'admin@example.com', 'A again')
+  await saveAccess(gh, { policy: parseAccess(v2.text), sha: v2.sha }, withMemberRoles(parseAccess(v2.text), 'pm@example.com', ['People Manager']), 'admin@example.com', 'A again')
   assert.deepEqual(parseAccess(gh.read('access.json')).members['pm@example.com'], ['People Manager'])
   // Role rights keeps the draft's base and passes it; the draft is kept on a failed save.
   const panel = read('src/components/AccessPanel.tsx')
@@ -135,22 +144,23 @@ test('CON-133: the shared stream mapping is guarded inside Git storage and the O
 test('CON-134: app access of emails not in Azure DevOps is listed under Role rights, removed or given through the guarded save (AR-011, TC-CON-94)', async () => {
   const before = team()
   before.members['left@example.com'] = ['Admin']
-  const git = stub()
+  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(before) } })
   // Remove: the leaver's Admin goes; the default role then applies.
   const removed = withMemberRoles(before, 'left@example.com', [])
-  await saveAccessChecked(git.write, { policy: before, sha: 'v1' }, removed, 'admin@example.com', 'Access: remove left@example.com')
-  assert.equal(JSON.parse(git.calls[0].text).members['left@example.com'], undefined)
-  assert.deepEqual(rightsFor(parseAccess(git.calls[0].text), 'left@example.com').roles, ['Team Member'])
+  await saveAccess(gh, { policy: before, sha: (await accessOn(gh)).sha }, removed, 'admin@example.com', 'Access: remove left@example.com')
+  assert.equal(JSON.parse(gh.read('access.json')).members['left@example.com'], undefined)
+  assert.deepEqual(rightsFor(parseAccess(gh.read('access.json')), 'left@example.com').roles, ['Team Member'])
   // Give access by email goes through the same rule: an Admin cannot give Tool Owner.
-  await assert.rejects(saveAccessChecked(git.write, { policy: before, sha: 'v1' }, withMemberRoles(before, 'new@example.com', ['Tool Owner']), 'admin@example.com', 'x'), /Only a Tool Owner/)
-  await saveAccessChecked(git.write, { policy: before, sha: 'v1' }, withMemberRoles(before, 'contractor@example.com', ['Team Member']), 'admin@example.com', 'x')
-  assert.deepEqual(JSON.parse(git.calls[1].text).members['contractor@example.com'], ['Team Member'])
+  const now = parseAccess(gh.read('access.json'))
+  await assert.rejects(saveAccess(gh, { policy: now, sha: (await accessOn(gh)).sha }, withMemberRoles(now, 'new@example.com', ['Tool Owner']), 'admin@example.com', 'x'), /Only a Tool Owner/)
+  await saveAccess(gh, { policy: now, sha: (await accessOn(gh)).sha }, withMemberRoles(now, 'contractor@example.com', ['Team Member']), 'admin@example.com', 'x')
+  assert.deepEqual(JSON.parse(gh.read('access.json')).members['contractor@example.com'], ['Team Member'])
   const panel = read('src/components/AccessPanel.tsx')
   assert.doesNotMatch(panel, /membersInPeople/, 'the dead Members editor is gone')
   assert.match(panel, /<h3>Access for emails not in Azure DevOps<\/h3>/)
   assert.match(panel, /withMemberRoles\(access\.policy!, removing\[0\], \[\]\)/)
   assert.match(panel, /<Modal eyebrow="ROLE RIGHTS · APP ACCESS" title=\{`Remove access of \$\{email\}`\}/)
-  assert.match(read('src/pages/AdminPage.tsx'), /<AccessPanel access=\{access\} git=\{git\} people=\{people\} accessOnly=\{accessOnly\} \/>/)
+  assert.match(read('src/pages/AdminPage.tsx'), /<AccessPanel access=\{access\} git=\{git\} people=\{people\} accessOnly=\{accessOnly\} blocked=\{saveBlocked\(saveState, false\)\} \/>/)
   assert.match(read('src/components/PeoplePanel.tsx'), /Role rights → Access for emails not in Azure DevOps/)
 })
 

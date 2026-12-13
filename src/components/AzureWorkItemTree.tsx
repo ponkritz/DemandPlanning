@@ -2,7 +2,7 @@ import { MonthTasksDialog } from './MonthTasksDialog'
 import { useMemo, useState } from 'react'
 import { isMine, withContext } from '../myWork'
 import { MultiSelect } from './MultiSelect'
-import { WriteBlocked } from './ui'
+import { RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { useWriteBlock } from '../useCan'
 
 // BKL-46: the Assigned to choice is kept for this visit of the app (a new start filters to the person browsing again).
@@ -122,7 +122,8 @@ export function AzureWorkItemTree({ items, config, onCreated, savedPat = '', cre
     {childOf && <AssigneeConfirm title={`Add a ${childType} under #${childOf.id}`} people={people} me={me} initial={childOf.assignedToEmail ?? ''} canChoose={canChoose} busy={childBusy} confirmLabel={`Create ${childType}`}
       summary={<>Creates a {childType} under {childOf.workItemType} #{childOf.id} “{childOf.title}” in {config.organization} / {config.project}, in its Area Path. Project validation runs before saving.</>}
       onCancel={() => setChildOf(null)} onConfirm={(email) => { if (childTitle.trim()) void addChild(email); else setChildError('Enter a title.') }}>
-      <label>{childType} title<input required maxLength={255} value={childTitle} onChange={(event) => setChildTitle(event.target.value)} disabled={childBusy} autoFocus /></label>
+      <RequiredLegend />
+      <label><span className="field-label">{childType} title<RequiredMark /></span><input required maxLength={255} value={childTitle} onChange={(event) => setChildTitle(event.target.value)} disabled={childBusy} autoFocus /></label>
       <label>Iteration Path<input value={childIteration} onChange={(event) => setChildIteration(event.target.value)} disabled={childBusy} /></label>
       {childError && <div className="notice error" role="alert">{childError}</div>}
     </AssigneeConfirm>}

@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -108,7 +108,7 @@ test('TC-PIR-257: the Scrum Master uploads a template saved with other namespace
   // Open PI Meeting: the Title's two lines (20 pt and 48 pt) both in view, the Feature slide's text.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   const counter = dialog.locator('.pir-deck-counter')
   await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()

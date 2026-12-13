@@ -172,7 +172,8 @@ function build<E extends RecordItem, F extends object>(spec: RecordSpec) {
   const ended = endStatus(spec)
   const idPattern = new RegExp(`^${spec.prefix}-[a-z0-9]{12}$`)
   const baseKeys = ['id', 'title', 'description', 'features', ...(withTool ? ['tool', 'benefit'] : []), 'by', 'at', 'status', 'changedAt', 'changedBy', ...(statuses ? [] : ['closedAt', 'closedBy'])]
-  const full = `The ${many} file is full (${thousands(maxRecords)} ${many} or ${thousands(maxRecordsBytes)} bytes): remove ${many} that are no longer needed, then save again.`
+  // M10-040, LIM-445: a removed entry leaves a marker that still counts, so removing entries is no advice — the Tool Owner decides.
+  const full = `The ${many} file is full (${thousands(maxRecords)} entries, removed ones included, or ${thousands(maxRecordsBytes)} bytes): ask the Tool Owner.`
   const entriesOf = (file: F) => (file as Record<string, unknown>)[spec.list] as Entry[]
   // RCF-01: the field setup the file holds (null: none — schema 1, the fields as released).
   const fileSetup = (file: F | null | undefined): FieldSetup | null => (file as { setup?: FieldSetup } | null | undefined)?.setup ?? null

@@ -1,0 +1,247 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { compileFormula, evaluateFormula, formulaCell, formulaContext, formulaCycle, formulaFromStored, formulaRefs, formulaSortValue, formulaText, formulaToStored, localToday, maxFormulaDepth, maxFormulaLength, parseFormula, tokenize } from '../src/onDemandFormula.ts'
+import { applyColumns, columnDrafts, columnEffects, columnsError, conqPage, mergeOnDemandText, onDemandTypes, parseOnDemandPage, serializeOnDemandPage, tableCsv, tableRows, typedColumns, typedTypes, withFormulaValues, formulaProblem } from '../src/onDemand.ts'
+import { matchHeader, templateWorkbook } from '../src/bulkUpload.ts'
+import { categoryColumns, measureColumns, secondColumns, valueColumns, filterColumns } from '../src/onDemandInsights.ts'
+import { cutTablePage } from '../src/publishData.ts'
+import { sampleRows } from '../src/sampleRows.ts'
+import { filterTableRows } from '../src/tableGroups.ts'
+import { compareCells } from '../src/tableDefaults.ts'
+
+// Synthetic data only.
+const columns = [
+  { id: 'c1', name: 'Topic', type: 'text', options: [], required: false },
+  { id: 'c2', name: 'Cost', type: 'currency', options: [], required: false, currency: 'EUR' },
+  { id: 'c3', name: 'Quantity', type: 'number', options: [], required: false },
+  { id: 'c4', name: 'Opened on', type: 'date', options: [], required: false },
+  { id: 'c5', name: 'Closed on', type: 'date', options: [], required: false },
+  { id: 'c6', name: 'Category', type: 'dropdown', options: ['Scrap', 'Rework'], required: false },
+  { id: 'c7', name: 'Sites', type: 'multi', options: ['Berlin', 'Leeds', 'Lyon'], required: false },
+  { id: 'c8', name: 'Notes', type: 'longtext', options: [], required: false },
+]
+const row = { id: 'r1', cells: { c1: 'Label misprint', c2: '12.5 EUR', c3: '4', c4: '2026-11-02', c5: '2026-11-12', c6: 'Rework', c7: ['Berlin', 'Lyon'] } }
+const today = '2026-12-12'
+const value = (text, cells = row.cells, list = columns) => {
+  const compiled = compileFormula(text, list)
+  assert.ok(compiled.ok, `${text}: ${compiled.error}`)
+  const done = evaluateFormula(compiled.ast, { cells }, list, today)
+  return done.error ? { error: done.error } : done.value.value
+}
+const error = (text, list = columns, self) => { const compiled = compileFormula(text, list, self); assert.equal(compiled.ok, false, `${text} should be refused`); return compiled.error }
+
+test('OND-145, OND-146: the parser reads every operator with Excel precedence — + − * / (also − × ÷), unary minus, brackets, & and comparisons (TC-OND-146)', () => {
+  assert.equal(value('[Cost] * [Quantity]'), 50)
+  assert.equal(value('=[Cost] × [Quantity] ÷ 2'), 25, 'a leading = and the signs × ÷ are read')
+  assert.equal(value('[Quantity] − 1'), 3, 'the minus sign −')
+  assert.equal(value('1 + 2 * 3'), 7, '* before +')
+  assert.equal(value('(1 + 2) * 3'), 9, 'brackets first')
+  assert.equal(value('10 - 4 - 3'), 3, 'left to right')
+  assert.equal(value('-[Quantity] * 2'), -8, 'unary minus')
+  assert.equal(value('--2 + .5'), 2.5)
+  assert.equal(value('2 / 3'), 2 / 3)
+  assert.equal(value('[Topic] & " (" & [Quantity] & ")"'), 'Label misprint (4)', '& joins text, a number as shown')
+  assert.equal(value('"a ""quoted"" word"'), 'a "quoted" word', '"" is one " inside the quotes')
+  assert.equal(value('1 + 2 & "x"'), '3x', '+ before &')
+  assert.equal(value('IF([Cost] > 10, "High", "Low")'), 'High')
+  assert.equal(value('IF([Cost] >= 12.5, 1, 0) + IF([Cost] <= 12.5, 1, 0) + IF([Cost] < 12.5, 1, 0) + IF([Cost] <> 12.5, 1, 0) + IF([Cost] = 12.5, 1, 0)'), 3)
+  assert.equal(value('IF(AND([Quantity] > 1, OR([Category] = "Scrap", [Category] = "rework")), "yes", "no")'), 'yes', 'AND / OR, text compared in any case')
+  assert.equal(value('IF(NOT([Quantity] > 10), [Quantity], 0)'), 4)
+})
+
+test('OND-146: dates — [Date] - [Date] is the days between, [Date] ± n a date, TODAY(); a Dropdown compares as its text, a Multi-select as its values joined (TC-OND-147)', () => {
+  assert.equal(value('[Closed on] - [Opened on]'), 10)
+  assert.equal(value('[Opened on] + 30'), '2026-12-02')
+  assert.equal(value('30 + [Opened on]'), '2026-12-02')
+  assert.equal(value('[Closed on] - 12'), '2026-10-31')
+  assert.equal(value('TODAY()'), today)
+  assert.equal(value('TODAY() - [Opened on]'), 40)
+  assert.equal(value('IF([Closed on] > [Opened on], "late", "on time")'), 'late')
+  assert.equal(value('[Opened on] & " to " & [Closed on]'), '2026-11-02 to 2026-11-12')
+  assert.equal(value('IF([Sites] = "Berlin, Lyon", 1, 0)'), 1)
+  assert.equal(value('[Category] & "/" & [Sites]'), 'Rework/Berlin, Lyon')
+  assert.equal(compileFormula('[Opened on] + 1', columns).type, 'date')
+  assert.equal(compileFormula('[Closed on] - [Opened on]', columns).type, 'number')
+  assert.equal(compileFormula('[Topic] & 1', columns).type, 'text')
+})
+
+test('OND-148: a formula that is not valid is refused with a plain reason — syntax, unknown column or function, wrong types, limits (TC-OND-148)', () => {
+  assert.match(error(''), /Type a formula/)
+  assert.match(error('[Cost] *'), /missing at the end/)
+  assert.match(error('([Cost] * 2'), /\( has no closing \)/)
+  assert.match(error('[Cost] * 2)'), /\) has no opening \(/)
+  assert.match(error('[Cost'), /\[ has no closing \]/)
+  assert.match(error('"open'), /no closing "/)
+  assert.match(error('[Cost] @ 2'), /“@” cannot be used/)
+  assert.match(error('[Cost] != 2'), /Write <>/)
+  assert.match(error('[Cots] * 2'), /\[Cots\] is not a column of this table/)
+  assert.match(error('SUM([Cost])'), /SUM is not a function/)
+  assert.match(error('IF([Cost] > 1, 2)'), /IF needs 3 parts/)
+  assert.match(error('TODAY(1)'), /TODAY\(\) takes nothing/)
+  assert.match(error('[Topic] * [Quantity]'), /works on numbers only: “\[Topic\]” is text/)
+  assert.match(error('[Topic] + 1'), /Join texts with &/)
+  assert.match(error('[Opened on] + [Closed on]'), /Two dates cannot be added/)
+  assert.match(error('1 - [Opened on]'), /write the date first/)
+  assert.match(error('[Cost] > "a"'), /cannot be compared with/)
+  assert.match(error('1 < 2 < 3'), /two values at a time/)
+  assert.match(error('IF([Cost], 1, 2)'), /first part of IF must be a condition/)
+  assert.match(error('IF([Cost] > 1, 1, "x")'), /IF gives a number in one case and text in the other/)
+  assert.match(error('AND([Cost], 1 = 1) & ""'), /AND takes conditions/)
+  assert.match(error('NOT(1)'), /NOT takes a condition/)
+  assert.match(error('[Cost] > 1'), /gives a condition \(true \/ false\), not a value/)
+  assert.match(error('2 3'), /Expected an operator before “3”/)
+  assert.match(error(`1${' + 1'.repeat(200)}`), new RegExp(`longer than ${maxFormulaLength} characters`))
+  assert.match(error(`${'('.repeat(maxFormulaDepth + 1)}1${')'.repeat(maxFormulaDepth + 1)}`), /nests more than 30 levels/)
+  assert.equal(compileFormula(`${'('.repeat(10)}1${')'.repeat(10)}`, columns).ok, true)
+  assert.throws(() => parseFormula('1 +'), /missing/)
+  assert.deepEqual(tokenize('[a]]b] & {c1}').slice(0, 1).map((token) => token.v), ['a]b'], ']] inside a name is a ]')
+})
+
+test('OND-149: a row gives “—” with the reason when an input is empty or not valid, or on a division by zero (TC-OND-149)', () => {
+  assert.deepEqual(value('[Cost] * [Quantity]', { c2: '12.5 EUR' }), { error: '“Quantity” is empty' })
+  assert.deepEqual(value('[Cost] * [Quantity]', { c2: 'a lot', c3: '2' }), { error: '“Cost” is not an amount' })
+  assert.deepEqual(value('[Quantity] * 2', { c3: 'four' }), { error: '“Quantity” is not a number' })
+  assert.deepEqual(value('[Closed on] - [Opened on]', { c4: '2026-11-31', c5: '2026-11-12' }), { error: '“Opened on” is not a date' })
+  assert.deepEqual(value('[Cost] / ([Quantity] - 4)'), { error: 'division by zero' })
+  assert.equal(value('IF([Quantity] = 4, 0, [Cost] / ([Quantity] - 4))'), 0, 'IF computes only the part it chooses')
+  assert.equal(value('[Topic] & "!"', {}), '!', 'an empty text is no error')
+  assert.deepEqual(value('[Opened on] + 10000000'), { error: 'the date is out of range' })
+  assert.equal(formulaText({ value: { type: 'number', value: 2 / 3 } }), '0.67', 'up to 2 decimals')
+  assert.equal(formulaText({ value: { type: 'number', value: -0.001 } }), '0')
+  assert.equal(formulaText({ error: 'division by zero' }), '')
+})
+
+test('OND-146: a formula is kept with column ids — [Name] ↔ {id}; a renamed column keeps the formula working (TC-OND-150)', () => {
+  const stored = formulaToStored('IF([cost] > 10, [Cost] * [Quantity], 0) & " " & [Topic]', columns)
+  assert.equal(stored, 'IF({c2} > 10, {c2} * {c3}, 0) & " " & {c1}', 'names in any case become ids; text in quotes kept')
+  assert.equal(formulaToStored('"[Cost]" & [Cost]', columns), '"[Cost]" & {c2}', 'a name inside quotes is text, not a column')
+  const renamed = columns.map((column) => column.id === 'c2' ? { ...column, name: 'Unit cost' } : column)
+  assert.equal(formulaFromStored(stored, renamed), 'IF([Unit cost] > 10, [Unit cost] * [Quantity], 0) & " " & [Topic]')
+  assert.equal(formulaFromStored('{gone} + 1', columns), '[?gone] + 1')
+  assert.deepEqual(formulaRefs(stored, columns), ['c2', 'c3', 'c1'])
+  assert.equal(formulaFromStored(formulaToStored('[A]]B] + 1', [{ id: 'x', name: 'A]B', type: 'number' }]), [{ id: 'x', name: 'A]B', type: 'number' }]), '[A]]B] + 1')
+  // Through the columns pop-up: the drafts show names, saving keeps ids, a rename in the pop-up is followed.
+  const page = { ...conqPage(), columns: [...columns, { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' }], rows: [row] }
+  const drafts = columnDrafts(page.columns)
+  assert.equal(drafts.at(-1).formula, '[Cost] * [Quantity]')
+  const next = drafts.map((draft) => draft.id === 'c2' ? { ...draft, name: 'Unit cost' } : draft.id === 'f1' ? { ...draft, formula: '[Unit cost] * [Quantity]' } : draft)
+  assert.equal(columnsError(next), '')
+  const saved = applyColumns(page, next)
+  assert.equal(saved.columns.at(-1).formula, '{c2} * {c3}')
+  assert.equal(formulaText(formulaCell(saved.columns.at(-1), saved.rows[0], formulaContext(saved.columns, today))), '50')
+  // A new column added in the same save is found by its name and stored by its new id.
+  const added = applyColumns(page, [...drafts, { id: 'tmp', name: 'Extra', type: 'number', required: false, options: [], isNew: true }, { id: 'tmp2', name: 'Plus', type: 'formula', required: true, options: [], isNew: true, formula: '[Extra] + [Total]' }], () => 'cnew')
+  assert.equal(added.columns.at(-1).formula, '{cnew} + {f1}')
+  assert.equal(added.columns.at(-1).required, false, 'a Formula column is never required')
+})
+
+test('OND-148: a formula may use another formula column, never in a cycle; the cycle is refused with the columns named (TC-OND-151)', () => {
+  const list = [...columns,
+    { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' },
+    { id: 'f2', name: 'Total with VAT', type: 'formula', options: [], required: false, formula: '{f1} * 1.2' }]
+  assert.equal(value('[Total with VAT] + 0', row.cells, list), 60)
+  const context = formulaContext(list, today)
+  assert.equal(formulaText(formulaCell(list[9], row, context)), '60')
+  assert.deepEqual(formulaCycle(list), [])
+  const loop = [...columns,
+    { id: 'f1', name: 'A', type: 'formula', options: [], required: false, formula: '{f2} + 1' },
+    { id: 'f2', name: 'B', type: 'formula', options: [], required: false, formula: '{f1} + 1' }]
+  assert.deepEqual(formulaCycle(loop), ['A', 'B'])
+  assert.match(error('{f2} + 1', loop, 'f1'), /“A” and “B” use each other \(a cycle\)/)
+  assert.match(error('[A] * 2', [...columns, { id: 'f1', name: 'A', type: 'formula', options: [], required: false, formula: '' }], 'f1'), /cannot use its own column/)
+  const drafts = columnDrafts(loop)
+  assert.match(columnsError(drafts), /The formula of “A” is not valid: The formula columns “A” and “B” use each other/)
+  // A row computed from a file edited by hand into a cycle gives "—" (never runs forever).
+  const done = formulaCell(loop[8], row, formulaContext(loop, today))
+  assert.ok(done.error)
+})
+
+test('OND-146, OND-151: strict reading of a page file — the Formula type and its formula kept, values of it dropped, a malformed formula refused with the reason; merges keep it (TC-OND-152)', () => {
+  const file = { ...conqPage(), columns: [...columns, { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' }], rows: [{ ...row, key: 'CONQ-261102-AAA2', seq: 1 }] }
+  const text = serializeOnDemandPage(file)
+  const json = JSON.parse(text)
+  assert.deepEqual(json.columns.at(-1), { id: 'f1', name: 'Total', type: 'formula', formula: '{c2} * {c3}' }, 'only the formula with ids is saved')
+  assert.ok(!('f1' in json.rows[0].cells), 'no computed value is saved')
+  assert.deepEqual(parseOnDemandPage(text, 'conq'), file, 'round trip')
+  const raw = JSON.stringify({ kind: 'on-demand-page', columns: [...columns,
+    { id: 'f1', name: 'Total', type: 'formula', formula: '{c2} * {c3}', required: true, options: ['x'] },
+    { id: 'f2', name: 'Odd', type: 'formula', formula: 42 },
+    { id: 'f3', name: 'Broken', type: 'formula', formula: '{c2} *\u0007' },
+    { id: 'f4', name: 'Long', type: 'formula', formula: '1+'.repeat(400) + '1' },
+    { id: 'f5', name: 'Gone', type: 'formula', formula: '{c99} + 1' }],
+  rows: [{ id: 'r1', cells: { ...row.cells, f1: '999', f2: 'typed' } }] })
+  const read = parseOnDemandPage(raw, 'waste')
+  const byId = (id) => read.columns.find((column) => column.id === id)
+  assert.deepEqual(byId('f1'), { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' })
+  assert.equal(byId('f2').formula, '')
+  assert.equal(byId('f3').formula, '{c2} *', 'control characters read as spaces')
+  assert.deepEqual(Object.keys(read.rows[0].cells).filter((id) => id.startsWith('f')), [], 'values of a Formula column are dropped')
+  assert.equal(formulaProblem(read, byId('f1')), '')
+  assert.match(formulaProblem(read, byId('f2')), /Type a formula/)
+  assert.match(formulaProblem(read, byId('f3')), /missing at the end/)
+  assert.match(formulaProblem(read, byId('f4')), /longer than 500 characters/)
+  assert.match(formulaProblem(read, byId('f5')), /no longer on the page/)
+  assert.equal(formulaProblem(read, byId('c2')), '')
+  // Two people saving: one adds the formula column, the other a row — both kept, the formula with its ids.
+  const base = serializeOnDemandPage({ ...conqPage(), columns, rows: [] })
+  const mine = serializeOnDemandPage({ ...conqPage(), columns: file.columns, rows: [] })
+  const theirs = serializeOnDemandPage({ ...conqPage(), columns, rows: [{ ...row, key: 'CONQ-261102-AAA2', seq: 1 }] })
+  const merged = parseOnDemandPage(mergeOnDemandText(base, mine, theirs, true), 'conq')
+  assert.equal(merged.columns.at(-1).formula, '{c2} * {c3}')
+  assert.equal(merged.rows.length, 1)
+  assert.equal(onDemandTypes.at(-1).label, 'Formula')
+})
+
+test('OND-147: setting up a Formula column — refused while not valid, values of a column made Formula said and dropped (TC-OND-153)', () => {
+  const page = { ...conqPage(), columns, rows: [row] }
+  const drafts = columnDrafts(columns)
+  assert.match(columnsError([...drafts, { id: 'n', name: 'Margin', type: 'formula', required: false, options: [], isNew: true, formula: '[Topic] * 2' }]), /The formula of “Margin” is not valid: × \(multiply\) works on numbers only: “\[Topic\]” is text\./)
+  assert.match(columnsError([...drafts, { id: 'n', name: 'Margin', type: 'formula', required: false, options: [], isNew: true }]), /Type a formula/)
+  const made = drafts.map((draft) => draft.id === 'c3' ? { ...draft, type: 'formula', formula: '[Cost] * 2' } : draft)
+  assert.deepEqual(columnEffects(page, made), ['“Quantity” becomes a Formula column: its 1 typed value is removed (a Formula column computes its values).'])
+  const after = applyColumns(page, made)
+  assert.ok(!('c3' in after.rows[0].cells))
+  assert.equal(after.columns[2].formula, '{c2} * 2')
+  // Removing a column a formula uses is refused (the formula would no longer read).
+  const withTotal = [...drafts, { id: 'n', name: 'Total', type: 'formula', required: false, options: [], isNew: true, formula: '[Cost] * [Quantity]' }]
+  assert.match(columnsError(withTotal.filter((draft) => draft.id !== 'c3')), /\[Quantity\] is not a column of this table/)
+})
+
+test('OND-150: the computed values sort, filter and export by their result type; never offered to Insights, uploads or as a typed type (TC-OND-154)', () => {
+  const total = { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' }
+  const due = { id: 'f2', name: 'Due', type: 'formula', options: [], required: false, formula: '{c4} + 30' }
+  const page = { ...conqPage(), columns: [...columns, total, due], rows: [
+    { id: 'r1', cells: { c1: 'A', c2: '10 EUR', c3: '3', c4: '2026-11-02' } },
+    { id: 'r2', cells: { c1: 'B', c2: '2.5 EUR', c3: '4', c4: '2026-10-01' } },
+    { id: 'r3', cells: { c1: 'C', c2: '100 EUR' } },
+  ] }
+  const context = formulaContext(page.columns, today)
+  const sortValue = (entry) => formulaSortValue(formulaCell(total, entry, context))
+  assert.deepEqual(page.rows.map(sortValue), [30, 10, ''])
+  const sorted = [...page.rows].sort((a, b) => compareCells(sortValue(a), sortValue(b)))
+  assert.deepEqual(sorted.slice(0, 2).map((entry) => entry.id), ['r2', 'r1'], 'sorted as numbers (10 before 30)')
+  assert.deepEqual(page.rows.map((entry) => formulaSortValue(formulaCell(due, entry, context))), ['2026-12-02', '2026-10-31', ''])
+  const filtered = filterTableRows(page.rows, { f1: '30' }, (entry, id) => formulaText(formulaCell(page.columns.find((column) => column.id === id), entry, context)))
+  assert.deepEqual(filtered.map((entry) => entry.id), ['r1'])
+  // Export (CSV): the computed values, an empty cell for a row that gives none.
+  assert.deepEqual(tableRows(page, page.rows, today)[0].slice(10, 12), ['Total', 'Due'])
+  assert.deepEqual(tableRows(page, page.rows, today).slice(1).map((line) => line.slice(10, 12)), [['30', '2026-12-02'], ['10', '2026-10-31'], ['', '']])
+  const csv = tableCsv({ ...page, columns: [{ id: 'c1', name: 'Topic', type: 'text', options: [], required: false }, { id: 'f3', name: 'Label', type: 'formula', options: [], required: false, formula: '"=" & {c1}' }] }, page.rows, today)
+  assert.match(csv, /,'=A,/, 'a computed text that starts with = goes through csvCell (formula injection neutralised)')
+  // The published page holds the values as a column of the result type; the formula stays out.
+  const baked = withFormulaValues(page, today)
+  assert.deepEqual(baked.columns.slice(-2).map((column) => [column.type, column.formula]), [['number', undefined], ['date', undefined]])
+  assert.deepEqual(baked.rows.map((entry) => entry.cells.f1 ?? ''), ['30', '10', ''])
+  const published = cutTablePage(page, { kind: 'table', choice: { fields: {} }, publishedBy: 'Ana', now: new Date('2026-12-12T10:00:00Z'), at: '12 Dec 2026' })
+  assert.equal(published.sources[0].columns.at(-2).type, 'number')
+  assert.equal(published.sources[0].rows[0].cells.f1, '30')
+  // Not in Insights (charts, KPI cards), not in the template or upload, not a type of a new column from a file.
+  for (const list of [categoryColumns(page, 'bar'), categoryColumns(page, 'table'), secondColumns(page, 'table'), valueColumns(page), measureColumns(page, 'distinct'), filterColumns(page)]) assert.ok(!list.some((column) => column.type === 'formula'))
+  assert.ok(!typedTypes.some((entry) => entry.key === 'formula'))
+  assert.ok(!typedColumns(page).columns.some((column) => column.type === 'formula'))
+  assert.ok(!templateWorkbook(page)[0].rows[0].includes('Total'))
+  assert.ok(matchHeader(page, ['Topic', 'Total']).ignored.includes('Total'))
+  // Sample rows never fill a Formula column (it is computed from the sample values).
+  assert.ok(sampleRows(page).every((entry) => !('f1' in entry.cells)))
+  assert.match(localToday(new Date(2026, 0, 5)), /^2026-01-05$/)
+})

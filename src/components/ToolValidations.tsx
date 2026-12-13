@@ -16,7 +16,7 @@ import { DataTable, type DataColumn } from './DataTable'
 import { OwnersField, PageNameField } from './PageDialogs'
 import { usePageTypeChoice } from '../usePageTypeChoice'
 import { ResultTabs } from './ResultTabs'
-import { EmptyState, Metric, Metrics, Modal, Notice, Panel, Pill, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from './ui'
+import { EmptyState, Metric, Metrics, Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from './ui'
 
 // TVL-08…TVL-12, TVL-14: the Tool Validations Release page's tabs — Expiry list (what is overdue or due soon in the
 // viewer's own window of N days: the tiles, then the expiry table; the owners set the team default there too), Master
@@ -302,7 +302,7 @@ function SourcesPanel({ env, why, open }: { env: ToolValidationsEnv; why: string
           <td><strong>{source.name}</strong><small>{kindLabel(source.kind)}</small></td>
           <td><Pill tone={feeds ? 'info' : 'neutral'}>{categoryLabel(categoryOf(source))}</Pill></td>
           <td><small className="plain">{read.target || '—'}{read.missing ? ` — ${read.missing}` : ` · ${read.rows} row${read.rows === 1 ? '' : 's'}`}</small></td>
-          <td><small className="plain">{!feeds ? 'Not needed — every column is listed on its tab' : <>{source.mapping.confirmed ? 'Saved' : <Pill tone="warning">Guessed</Pill>} {fieldsOf(source).filter((field) => mapped(mapping, field.key)).map((field) => `${field.label.replace(' (optional)', '')}: ${optionLabel(read.options, mapping[field.key]!)}`).join(' · ') || 'Nothing mapped'}</>}</small></td>
+          <td><small className="plain">{!feeds ? 'Not needed — every column is listed on its tab' : <>{source.mapping.confirmed ? 'Saved' : <Pill tone="warning">Guessed</Pill>} {fieldsOf(source).filter((field) => mapped(mapping, field.key)).map((field) => `${field.label}: ${optionLabel(read.options, mapping[field.key]!)}`).join(' · ') || 'Nothing mapped'}</>}</small></td>
           <td className="num">{feeds ? tools : '—'}</td>
           <td><small className="plain">{!feeds ? 'Never (Validation Documents)' : source.mergedAt ? `${formatDateTime(source.mergedAt)}${source.mergedBy ? ` · ${source.mergedBy}` : ''}` : source.kind === 'stream' ? 'At each fetch' : 'Not yet'}</small></td>
           <td><div className="button-row nowrap">
@@ -419,14 +419,15 @@ function ToolDialog({ env, editing, onClose }: { env: ToolValidationsEnv; editin
   const preview = dueOf({ validationDate: form.validationDate || undefined, validityMonths: Number(form.validityMonths) || undefined, dueDate: form.dueDate || undefined, manual: form.dueDate ? ['dueDate'] : [] })
   return <Modal title={`Edit ${editing.name}`} eyebrow="TOOL VALIDATIONS · MASTER LIST" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
-      <label>Tool name<input required maxLength={200} disabled={locked} value={form.name} onChange={(event) => set({ name: event.target.value })} /><small>{locked ? 'From its source: the name and version are how it is matched, so they are not changed here.' : 'Added by hand, in no source: it is removed at the next fetch or merge unless a source holds it — matched by name (letter case, spaces and punctuation ignored) and version.'}</small></label>
-      <label>Version (optional)<input maxLength={60} disabled={locked} value={form.version} onChange={(event) => set({ version: event.target.value })} /><small>Different versions are separate entries.</small></label>
+      <RequiredLegend />
+      <label><span className="field-label">Tool name<RequiredMark /></span><input required maxLength={200} disabled={locked} value={form.name} onChange={(event) => set({ name: event.target.value })} /><small>{locked ? 'From its source: the name and version are how it is matched, so they are not changed here.' : 'Added by hand, in no source: it is removed at the next fetch or merge unless a source holds it — matched by name (letter case, spaces and punctuation ignored) and version.'}</small></label>
+      <label>Version<input maxLength={60} disabled={locked} value={form.version} onChange={(event) => set({ version: event.target.value })} /><small>Different versions are separate entries.</small></label>
       <div className="form-row">
-        <label>Validation date (optional)<input type="date" value={form.validationDate} onChange={(event) => set({ validationDate: event.target.value })} /><small>Changed here, it is kept when the sources are read again; emptied, the sources fill it.</small></label>
-        <label>Validity period in months (optional)<input type="number" min={1} max={600} step={1} inputMode="numeric" value={form.validityMonths} onChange={(event) => set({ validityMonths: event.target.value })} /><small>E.g. 24 for two years. Leave empty for {defaultValidityMonths} months (default).</small></label>
+        <label>Validation date<input type="date" value={form.validationDate} onChange={(event) => set({ validationDate: event.target.value })} /><small>Changed here, it is kept when the sources are read again; emptied, the sources fill it.</small></label>
+        <label>Validity period in months<input type="number" min={1} max={600} step={1} inputMode="numeric" value={form.validityMonths} onChange={(event) => set({ validityMonths: event.target.value })} /><small>E.g. 24 for two years. Leave empty for {defaultValidityMonths} months (default).</small></label>
       </div>
-      <label>Due date (optional)<input type="date" value={form.dueDate} onChange={(event) => set({ dueDate: event.target.value })} /><small>Leave empty to use validation date + validity period ({defaultValidityMonths} months when none is given). An explicit due date wins. {preview.due ? `Due ${formatDate(preview.due)} (${dueFromLabel[preview.from === 'source' ? 'entered' : preview.from]}).` : 'No due date yet.'}</small></label>
-      <label>Notes (optional)<textarea maxLength={2000} rows={3} value={form.notes} onChange={(event) => set({ notes: event.target.value })} /></label>
+      <label>Due date<input type="date" value={form.dueDate} onChange={(event) => set({ dueDate: event.target.value })} /><small>Leave empty to use validation date + validity period ({defaultValidityMonths} months when none is given). An explicit due date wins. {preview.due ? `Due ${formatDate(preview.due)} (${dueFromLabel[preview.from === 'source' ? 'entered' : preview.from]}).` : 'No due date yet.'}</small></label>
+      <label>Notes<textarea maxLength={2000} rows={3} value={form.notes} onChange={(event) => set({ notes: event.target.value })} /></label>
       {error && <Notice tone="error">{error}</Notice>}
       <Actions busy={busy} onCancel={onClose} label="Save to Git" why={env.store.reason} />
     </form>
@@ -447,7 +448,7 @@ function NotesDialog({ env, entry, onClose }: { env: ToolValidationsEnv; entry: 
   return <Modal title={`Edit notes of ${entry.name}`} eyebrow="TOOL VALIDATIONS · MASTER LIST" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
       <p className="muted">{entry.name}{entry.version ? ` ${entry.version}` : ''} comes from Azure DevOps ({sourceNames(env.store.file, entry)}): its dates are changed there. Only the notes are kept here.</p>
-      <label>Notes (optional)<textarea maxLength={2000} rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+      <label>Notes<textarea maxLength={2000} rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
       {error && <Notice tone="error">{error}</Notice>}
       <Actions busy={busy} onCancel={onClose} label="Save to Git" why={env.store.reason} />
     </form>
@@ -503,8 +504,9 @@ function TeamDialog({ env, onClose }: { env: ToolValidationsEnv; onClose: () => 
   }
   return <Modal title="Team settings" eyebrow="TOOL VALIDATIONS · SETTINGS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
-      <label>Expiry window, team default (days)<input type="number" required min={1} max={maxExpiryDays} step={1} value={days} onChange={(event) => setDays(event.target.value)} /><small>What everyone sees on the Expiry list until they choose their own window. 60 days unless changed.</small></label>
-      <OwnersField label="Co-owners of the list (optional)" value={owners} onChange={setOwners} disabled={env.ownersReason} help={`They may merge sources into the list, correct and remove tools, set the team default and the sources and their mapping — as the Tool Owner does.${file.tabs.length ? ` They are also written as co-owners of the pages of the ${file.tabs.length} tab${file.tabs.length === 1 ? '' : 's'} (menu-layout.json), so they hold the page rights wherever a page is opened; co-owners added to a page by hand stay.` : ''}`} />
+      <RequiredLegend />
+      <label><span className="field-label">Expiry window, team default (days)<RequiredMark /></span><input type="number" required min={1} max={maxExpiryDays} step={1} value={days} onChange={(event) => setDays(event.target.value)} /><small>What everyone sees on the Expiry list until they choose their own window. 60 days unless changed.</small></label>
+      <OwnersField label="Co-owners of the list" value={owners} onChange={setOwners} disabled={env.ownersReason} help={`They may merge sources into the list, correct and remove tools, set the team default and the sources and their mapping — as the Tool Owner does.${file.tabs.length ? ` They are also written as co-owners of the pages of the ${file.tabs.length} tab${file.tabs.length === 1 ? '' : 's'} (menu-layout.json), so they hold the page rights wherever a page is opened; co-owners added to a page by hand stay.` : ''}`} />
       {error && <Notice tone="error">{error}</Notice>}
       <Actions busy={busy} onCancel={onClose} label="Save to Git" why={env.store.reason || pagesWhy} />
     </form>
@@ -554,7 +556,8 @@ function HighlightsDialog({ env, onClose }: { env: ToolValidationsEnv; onClose: 
   return <Modal title="Due date highlights" eyebrow="TOOL VALIDATIONS · SETTINGS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
       <p className="muted">A tool due within a band's days from today (0: overdue or due today) is tinted in its colour on the Master list and the Expiry list, with the band named in its Due date cell. An overdue tool is in the band with the fewest days, and when a tool fits several bands the one with the fewest days wins. Up to {maxHighlights} bands; with none, nothing is highlighted.</p>
-      {bands.length ? <div className="azure-table tool-highlights-edit"><table><thead><tr><th>Due within (days)</th><th>Colour</th><th>Actions</th></tr></thead><tbody>
+      {bands.length > 0 && <RequiredLegend />}
+      {bands.length ? <div className="azure-table tool-highlights-edit"><table><thead><tr><th>Due within (days)<RequiredMark /></th><th>Colour</th><th>Actions</th></tr></thead><tbody>
         {bands.map((band, index) => <tr key={band.id}>
           <td><input type="number" required min={0} max={maxHighlightDays} step={1} inputMode="numeric" aria-label={`Days of band ${index + 1}`} value={band.days} onChange={(event) => change(band.id, { days: event.target.value })} /></td>
           <td><span className="tvl-colour"><Swatch colour={band.colour} /><select aria-label={`Colour of band ${index + 1}`} value={band.colour} onChange={(event) => change(band.id, { colour: event.target.value as HighlightColour })}>{highlightColours.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></span></td>
@@ -574,7 +577,7 @@ function HighlightsDialog({ env, onClose }: { env: ToolValidationsEnv; onClose: 
 
 // TVL-32: the Category question — Tool List or Validation Documents, required; nothing chosen until the person picks.
 function CategoryField({ value, onChange }: { value: SourceCategory | ''; onChange: (category: SourceCategory) => void }) {
-  return <fieldset className="pgb-kinds"><legend>Category</legend>
+  return <fieldset className="pgb-kinds"><legend>Category<RequiredMark /></legend>
     {sourceCategories.map((entry) => <div key={entry.key} className="pgb-kind"><label className="check"><input type="radio" name="source-category" required aria-describedby={`source-category-${entry.key}`} checked={value === entry.key} onChange={() => onChange(entry.key)} />{entry.label}</label><small id={`source-category-${entry.key}`}>{entry.detail}</small></div>)}
   </fieldset>
 }
@@ -628,12 +631,13 @@ function AddSourceDialog({ env, onClose }: { env: ToolValidationsEnv; onClose: (
   </fieldset>
   return <Modal title="Add a source" eyebrow="TOOL VALIDATIONS · SOURCES" onClose={() => { if (!busy && !creating) onClose() }}>
     <form onSubmit={(event) => void submit(event)}>
+      <RequiredLegend />
       <label>Kind<select value={kind} onChange={(event) => { setKind(event.target.value as Exclude<ToolSourceKind, 'stream'>); setRef(''); setName('') }}>{sourceKinds.filter((entry) => entry.key !== 'stream').map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></label>
       {kind === 'ondemand' && pageField}
-      {!creatingPage && <label>{kind === 'azure' ? 'Connection' : kind === 'windchill' ? 'Windchill export' : 'Table page'}<select required value={ref} onChange={(event) => { setRef(event.target.value); setName(choices.find(([key]) => key === event.target.value)?.[1] ?? '') }}><option value="">Choose…</option>{choices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
+      {!creatingPage && <label><span className="field-label">{kind === 'azure' ? 'Connection' : kind === 'windchill' ? 'Windchill export' : 'Table page'}<RequiredMark /></span><select required value={ref} onChange={(event) => { setRef(event.target.value); setName(choices.find(([key]) => key === event.target.value)?.[1] ?? '') }}><option value="">Choose…</option>{choices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
       {creatingPage
         ? <><PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} /><small className="muted">The name of the source, of its tab and of its new page, up to {maxTabName} characters.</small></>
-        : <label>Name<input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /><small>How the source is listed in the master list.</small></label>}
+        : <label><span className="field-label">Name<RequiredMark /></span><input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /><small>How the source is listed in the master list.</small></label>}
       <CategoryField value={category} onChange={(next) => { setCategoryChoice(next); setError('') }} />
       {creatingPage && category === 'tools' && <Notice tone="info">The page starts with the columns Tool, Version, Validation date and Validity (months), mapped to the master list; Set up columns… on its tab changes them.</Notice>}
       {category === 'documents' && <Notice tone="info">No field mapping is needed: its tab lists every column of its rows. It never adds to or changes the master list.</Notice>}
@@ -667,6 +671,7 @@ function MappingDialog({ env, source, onClose }: { env: ToolValidationsEnv; sour
   }
   return <Modal title={`Field mapping of ${source.name}`} eyebrow="TOOL VALIDATIONS · SOURCES" wide onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
+      <RequiredLegend />
       {source.kind === 'stream' ? <p className="muted">Category: <strong>{categoryLabel('tools')}</strong> — the Tool Validations query is always the Tool List; its Validation Documents query is set in Admin → Streams → Stream mapping → Tool Validations queries.</p>
         : <CategoryField value={category} onChange={(next) => { setCategoryChoice(next); setError('') }} />}
       {category === 'documents' ? <>
@@ -675,7 +680,7 @@ function MappingDialog({ env, source, onClose }: { env: ToolValidationsEnv; sour
       </> : <>
       {!source.mapping.confirmed && <Notice tone="warning">These are the app's guesses — check each field against the data, then save the mapping.</Notice>}
       {read.missing && <Notice tone="info">{read.missing} The fields offered are the saved ones only.</Notice>}
-      {fieldsOf(source).map((field) => <label key={field.key}>{field.label}<select required={field.required} value={mapped(mapping, field.key) ?? ''} onChange={(event) => setMappingDraft((current) => ({ ...current, [field.key]: event.target.value || (isAzureField(field.key) ? noField : undefined) }))}><option value="">{field.required ? 'Choose…' : field.key === 'validationDate' && isAzureKind(source.kind) ? 'None — the completion date' : 'None'}</option>{options(mapping[field.key]).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small>{field.help}{field.key === 'validationDate' && isAzureKind(source.kind) ? ' From Azure DevOps: the completion date (Stream mapping → Tool Validations queries) unless another field is chosen.' : ''}</small></label>)}
+      {fieldsOf(source).map((field) => <label key={field.key}><span className="field-label">{field.label}{field.required && <RequiredMark />}</span><select required={field.required} value={mapped(mapping, field.key) ?? ''} onChange={(event) => setMappingDraft((current) => ({ ...current, [field.key]: event.target.value || (isAzureField(field.key) ? noField : undefined) }))}><option value="">{field.required ? 'Choose…' : field.key === 'validationDate' && isAzureKind(source.kind) ? 'None — the completion date' : 'None'}</option>{options(mapping[field.key]).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select><small>{field.help}{field.key === 'validationDate' && isAzureKind(source.kind) ? ' From Azure DevOps: the completion date (Stream mapping → Tool Validations queries) unless another field is chosen.' : ''}</small></label>)}
       <label>Validity period numbers are in<select value={mapping.periodUnit} onChange={(event) => setMappingDraft((current) => ({ ...current, periodUnit: event.target.value === 'years' ? 'years' : 'months' }))}><option value="months">Months</option><option value="years">Years</option></select><small>For a plain number; a text with its unit (“2 years”, “24 months”) is read as written.</small></label>
       <p className="muted" role="status">{read.missing ? '' : `${read.rows} row${read.rows === 1 ? '' : 's'} read here give ${tools} tool${tools === 1 ? '' : 's'} with this mapping.`}</p>
       </>}
@@ -827,10 +832,11 @@ function AddTabDialog({ env, pages, onClose }: { env: ToolValidationsEnv; pages:
   }
   return <Modal title="Add a tab" eyebrow="TOOL VALIDATIONS · TABS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       {choice.field}
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
       <small className="muted">The name of the tab and of its page, up to {maxTabName} characters.</small>
-      <label>Description (optional)<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown at the top of the tab.</small></label>
+      <label>Description<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown at the top of the tab.</small></label>
       <small className="muted">The page is created in Git at once (on-demand/page-id.json{kind === 'dashboard' ? '; its blocks in dashboards/page-id.json when the first one is added' : ''}), placed hidden in menu-layout.json — not in the menu, on Home or in search — and added to {toolValidationsFile} as the last of the added tabs, before Setup. The Tool Owner and the list's co-owners set it up and edit it — the co-owners are written as the page's co-owners; everyone else reads it.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{why && <WriteBlocked reason={why} />}{!why && typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(why) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add tab'}</button></div>
@@ -870,6 +876,7 @@ function AddExistingTabDialog({ env, pages, onClose }: { env: ToolValidationsEnv
   }
   return <Modal title="Add an existing page as a tab" eyebrow="TOOL VALIDATIONS · TABS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       <label>Page<select aria-label="Page" value={pageId} onChange={(event) => pick(event.target.value)} disabled={!choices.length}>
         {!choices.length && <option value="">— No hidden page —</option>}
         {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name} ({pageKindLabel(choice.kind)}{choice.kind === 'dashboard' ? '' : `, ${choice.rows} row${choice.rows === 1 ? '' : 's'}`})</option>)}
@@ -923,6 +930,7 @@ function RenameTabDialog({ env, pages, tab, onClose }: { env: ToolValidationsEnv
   }
   return <Modal title={`Rename the tab ${tab.name}`} eyebrow="TOOL VALIDATIONS · TABS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
       <small className="muted">The tab and its page are renamed for everyone (saved to Git).</small>
       {error && <Notice tone="error">{error}</Notice>}

@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -88,7 +88,7 @@ test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides bef
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
   const opener = page.getByRole('button', { name: 'Open PI Meeting', exact: true })
-  await opener.click()
+  await clickMeeting(opener)
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   const counter = dialog.locator('.pir-deck-counter')
   await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()
@@ -129,14 +129,14 @@ test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides bef
   // Conduct PI Meeting (the HTML file) and Download .pptx hold the slide.
   await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
   await dialog.waitFor({ state: 'hidden' })
-  const [html] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [html] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const file = readFileSync(await html.path(), 'utf8')
   assert.match(file, /TOOL VALIDATIONS · EXPIRY/)
   assert.match(file, /Lab export/)
   assert.match(file, /Climate Chamber/)
   const pptxButton = page.locator('.page-actions').getByRole('button', { name: 'Download .pptx', exact: true })
   await until(() => pptxButton.isEnabled(), 'Download .pptx enabled after the build')
-  const [pptx] = await Promise.all([page.waitForEvent('download'), pptxButton.click()])
+  const [pptx] = await Promise.all([page.waitForEvent('download'), clickMeeting(pptxButton)])
   const parts = await unzip(new Uint8Array(readFileSync(await pptx.path())))
   const slides = [...parts.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map((name) => new TextDecoder().decode(parts.get(name)))
   const overview = slides.find((xml) => xml.includes('Lab export')), expiry = slides.find((xml) => xml.includes('Climate Chamber'))

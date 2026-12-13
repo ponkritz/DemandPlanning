@@ -123,7 +123,7 @@ test('AII-05: two saves made meanwhile are merged by id — one added by someone
   }
   assert.throws(() => mergeInitiativesText(null, mine, '{broken', true), (error) => error.message === 'Not saved: the AI initiatives file in Git storage cannot be used (it is not JSON). Nothing was saved over it.')
   const many = (from) => text(...Array.from({ length: 600 }, (_, n) => item(from + n, 'Draft test cases')))
-  assert.throws(() => mergeInitiativesText(null, many(0), many(600), true), /The AI initiatives file is full \(1,000 AI initiatives or 900,000 bytes\)/)
+  assert.throws(() => mergeInitiativesText(null, many(0), many(600), true), /The AI initiatives file is full \(1,000 entries, removed ones included, or 900,000 bytes\)/)
   assert.throws(() => records.add(fileOf(...Array.from({ length: maxRecords }, (_, n) => item(n, 'Draft test cases'))), [draft('One more')], tia, at(2)), /The AI initiatives file is full/)
   assert.equal(records.commitMessage('recorded', 2, tia), 'AI initiatives: 2 recorded by Tia Member')
   assert.equal(records.commitMessage('changed', 1, 'Ann Lee [by Bob <bob@example.com>]'), 'AI initiatives: 1 changed by Ann Lee by Bob bob@example.com')

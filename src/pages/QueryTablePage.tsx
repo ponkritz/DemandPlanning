@@ -4,7 +4,7 @@ import { ViewActions } from '../components/ViewActions'
 import { runInBackground, recordJob } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { ResultTabs } from '../components/ResultTabs'
-import { EmptyState, Modal, Notice, Page, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from '../components/ui'
+import { EmptyState, Modal, Notice, Page, RequiredLegend, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText } from '../gitSaveQueue'
 import { formatDateTime } from '../format'
 import { cellSortValue, cellText, displayText, filterRows, hasOptions, renamePage, valuesOf, type OnDemandPage as PageFile, type OnDemandRow } from '../onDemand'
@@ -183,6 +183,7 @@ function ChangeQueryDialog({ pageName, source, current, azure, onCancel, onSave 
   const now = current ? `${isWiql(current) ? 'Custom query (WIQL)' : 'Saved query'} “${current.name}” · ${serverLabel(current.server)} · ${current.project}` : sourceProblem(source) || '—'
   return <Modal eyebrow={`ON-DEMAND · ${pageName.toUpperCase()}`} title="Change the query" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       <SettingsSummary rows={[['Query now', now]]} />
       {picker.fields}
       <small className="muted">The table stays a Table (Query) page: its source is fixed, only the query changes. Its charts and tables are kept; one over a column the new query does not have says so. Saved to Git for everyone at once — the query only, never a PAT, never rows.</small>

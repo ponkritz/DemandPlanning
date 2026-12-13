@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { navigate, text } from './helpers.mjs'
+import { navigate, text, clickMeeting } from './helpers.mjs'
 import { startApp } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { openFor, openRecordsPage, policy, tia, tom, until } from './recordFixture.mjs'
@@ -85,7 +85,7 @@ test('TC-REC-11: a manager moves a risk up — the order is saved for everyone a
   // REC-16: the Risks slide of the PI Review Meeting lists the open risks in that order.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/205"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const { file, close } = await openFile(readFileSync(await download.path(), 'utf8'))
   const total = await file.locator('.slide').count()
   await file.keyboard.press('End')

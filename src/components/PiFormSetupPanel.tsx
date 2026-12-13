@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 import { formatDate, formatDateTime } from '../format'
 import { piCutoff, piOptionsFrom, reviewStartOf } from '../piReviewStart'
 import { ReviewEnvContext } from '../reviewEnv'
@@ -114,19 +114,20 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
   }
   const why = blocked || (busy ? 'Saving to Git…' : !changes.length ? 'Nothing changed yet.' : tried && problems.length ? 'Fix the problems above first.' : '')
   return <Modal title="Edit the PI Review form" eyebrow="SETTINGS · PI REVIEW FORM" wide onClose={() => { if (!busy) onClose() }}>
+    <RequiredLegend />
     <div className="pir-setup-editor">
       <section className="pir-setup-list" aria-label="Fields">
         <h3>Fields ({drafts.length} of {maxFormFields})</h3>
         <ColumnListEditor drafts={drafts} onChange={changeDrafts} types={piFieldTypes} words={fieldWords} max={maxFormFields}
           newDraft={() => ({ id: newFieldId(drafts.map((entry) => entry.id)), name: '', type: 'longtext', required: false, options: [], description: '', isNew: true })}
           lock={(entry) => entry.id === 'move' ? { name: true, type: true, remove: true, options: true, required: true, why: 'Move to next PI keeps its special behaviour (Yes / No, the PI it moves to, the reason): its heading, default and help can be changed.' } : isBuiltInField(entry.id) ? { type: true, why: 'A built-in field keeps its type.' } : undefined}
-          description={{ label: 'Help text (optional)', aria: (index) => `Field ${index + 1} help text`, max: 200, help: 'Shown under the field in the review form.' }}
+          description={{ label: 'Help text', aria: (index) => `Field ${index + 1} help text`, max: 200, help: 'Shown under the field in the review form.' }}
           extra={(entry, index) => { const extra = extras[entry.id] ?? { heading: '', defaultValue: '' }; const field = draft.fields.find((item) => item.id === entry.id); return <><div className="form-row pir-setup-extra">
-            <label>Heading in the comment<input aria-label={`Field ${index + 1} heading`} required maxLength={100} value={extra.heading} onChange={(event) => setExtra(entry.id, { heading: event.target.value })} /><small>{entry.id === 'move' ? `Written as “${extra.heading.replace(piPlaceholder, 'PI 26.5')} : Yes - reason”; ${piPlaceholder} is where the PI it moves to is written.` : `Written as “${headingText(extra.heading || '…', 'PI 26.4')}${entry.type === 'dropdown' ? ' : …' : ':'}” at the start of a line; PI Review reads the field by it. ${reviewedPiPlaceholder} (once at most) is where the reviewed PI is written.`}</small></label>
+            <label><span className="field-label">Heading in the comment<RequiredMark /></span><input aria-label={`Field ${index + 1} heading`} required maxLength={100} value={extra.heading} onChange={(event) => setExtra(entry.id, { heading: event.target.value })} /><small>{entry.id === 'move' ? `Written as “${extra.heading.replace(piPlaceholder, 'PI 26.5')} : Yes - reason”; ${piPlaceholder} is where the PI it moves to is written.` : `Written as “${headingText(extra.heading || '…', 'PI 26.4')}${entry.type === 'dropdown' ? ' : …' : ':'}” at the start of a line; PI Review reads the field by it. ${reviewedPiPlaceholder} (once at most) is where the reviewed PI is written.`}</small></label>
             {entry.type === 'dropdown' && <label>Default<select aria-label={`Field ${index + 1} default`} value={field?.defaultValue ?? ''} onChange={(event) => setExtra(entry.id, { defaultValue: event.target.value })}><option value="">None — the person chooses</option>{(field?.options ?? []).filter(Boolean).map((option) => <option key={option} value={option}>{option}</option>)}</select><small>Pre-selected in the form and its Preview (UI-STANDARDS §12).</small></label>}
           </div>
           {entry.id === 'review' && entry.type === 'dropdown' && <fieldset className="pir-setup-shows"><legend>What each value shows in the PI Review Meeting</legend>
-            {(field?.options ?? []).filter(Boolean).map((option) => <label key={option}>{option}<select aria-label={`“${option}” shows in the meeting`} required value={shownAs(option)} onChange={(event) => { const value = event.target.value; if (isReviewShow(value)) { setShows((current) => ({ ...current, [option]: value })); setFailure('') } }}>
+            {(field?.options ?? []).filter(Boolean).map((option) => <label key={option}><span className="field-label">{option}<RequiredMark /></span><select aria-label={`“${option}” shows in the meeting`} required value={shownAs(option)} onChange={(event) => { const value = event.target.value; if (isReviewShow(value)) { setShows((current) => ({ ...current, [option]: value })); setFailure('') } }}>
               {!shownAs(option) && <option value="" disabled>Choose…</option>}
               {reviewShows.map((show) => <option key={show} value={show}>{reviewShowLabels[show]}</option>)}
             </select></label>)}
@@ -180,7 +181,8 @@ function ReviewStartEditor({ start, blocked, onSave, onClose }: { start: string;
     try { await onSave(day) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   return <Modal title="PI Review starts from" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
-    <label>PI Review starts from<input type="date" aria-label="PI Review starts from" required value={day} onChange={(event) => { setDay(event.target.value); setFailure('') }} /><small>PIs that ended before this day are not offered; comments written before it are ignored.</small></label>
+    <RequiredLegend />
+    <label><span className="field-label">PI Review starts from<RequiredMark /></span><input type="date" aria-label="PI Review starts from" required value={day} onChange={(event) => { setDay(event.target.value); setFailure('') }} /><small>PIs that ended before this day are not offered; comments written before it are ignored.</small></label>
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>
@@ -219,7 +221,8 @@ function ReviewReminderEditor({ days, blocked, onSave, onClose }: { days: number
     try { await onSave(value) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   return <Modal title="Review reminder" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
-    <label>Days before the PI ends<input type="number" inputMode="numeric" min={reminderDaysMin} max={reminderDaysMax} step={1} aria-label="Days before the PI ends" required value={text} onChange={(event) => { setText(event.target.value); setFailure('') }} /><small>The reminder starts this many calendar days before the PI’s end date ({reminderDaysMin}–{reminderDaysMax}; {reminderDaysDefault} by default).</small></label>
+    <RequiredLegend />
+    <label><span className="field-label">Days before the PI ends<RequiredMark /></span><input type="number" inputMode="numeric" min={reminderDaysMin} max={reminderDaysMax} step={1} aria-label="Days before the PI ends" required value={text} onChange={(event) => { setText(event.target.value); setFailure('') }} /><small>The reminder starts this many calendar days before the PI’s end date ({reminderDaysMin}–{reminderDaysMax}; {reminderDaysDefault} by default).</small></label>
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>
@@ -292,7 +295,7 @@ function ReviewMeetingEditor({ pis, setup, blocked, onSave, onClose }: { pis: Me
     try { await onSave(next, changes) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   return <Modal title="PI Review meeting" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
-    {pis.map((entry) => <label key={entry.key}>{entry.pi} (optional)<input type="date" aria-label={`PI Review meeting of ${entry.pi}`} value={days[entry.key] ?? ''} onChange={(event) => { const value = event.target.value; setDays((current) => ({ ...current, [entry.key]: value })); setFailure('') }} /><small>{entry.end ? `${entry.pi} ends on ${formatDate(entry.end)}.` : 'No end date known in Azure DevOps.'}</small></label>)}
+    {pis.map((entry) => <label key={entry.key}>{entry.pi}<input type="date" aria-label={`PI Review meeting of ${entry.pi}`} value={days[entry.key] ?? ''} onChange={(event) => { const value = event.target.value; setDays((current) => ({ ...current, [entry.key]: value })); setFailure('') }} /><small>{entry.end ? `${entry.pi} ends on ${formatDate(entry.end)}.` : 'No end date known in Azure DevOps.'}</small></label>)}
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>

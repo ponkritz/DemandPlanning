@@ -472,7 +472,7 @@ test('TC-TVL-11: the Tool Owner adds a Table tab and an On-Demand Dashboard tab,
   assert.deepEqual((await dialog.locator('.pgb-kind label').allInnerTexts()).map((label) => label.trim()), ['Table (Build your own)', 'Table (Query)', 'Insights', 'Dashboard'])
   assert.equal(await dialog.getByRole('checkbox', { name: 'Table (Build your own)' }).isChecked(), true, 'Table (Build your own) ticked first')
   await dialog.getByLabel('Page name', { exact: true }).fill('Open items')
-  await dialog.getByLabel('Description (optional)').fill('Actions on the tools')
+  await dialog.getByLabel(/^Description/).fill('Actions on the tools')
   await shot(page, 'custom-tabs-add-dialog')
   await dialog.getByRole('button', { name: 'Add tab' }).click()
   await dialog.waitFor({ state: 'detached' })

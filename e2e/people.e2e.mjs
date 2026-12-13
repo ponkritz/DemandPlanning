@@ -1,11 +1,10 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadSample, menuOf, navigate, openPage, openPerson, openSection, startApp, text, toggleFilter } from './helpers.mjs'
-import { fakeGitHub } from './fakeGitHub.mjs'
-import { defaultPolicy, serializeAccess } from '../src/access.ts'
+import { loadSample, menuOf, navigate, openPage, openPerson, openSection, peopleRepo, startApp, text, toggleFilter } from './helpers.mjs'
+import { defaultPolicy } from '../src/access.ts'
 
 // Admin → People & access → People (CAP-58…CAP-62; TC-CAP-30…TC-CAP-34, TC-CAP-31 UAT): a read-only list with filters,
-// a drawer to edit a person (profile with the planning data, app access roles in access.json), the bulk edit, the
+// a drawer to edit a person (profile and app access roles saved to Git at once in one commit, PAL-04), the bulk edit, the
 // warnings in one line, Default Time tracking started in the ⋯ menu, the Team tree (PO & Team mapping → Team members, SET-40), and the month's capacity on
 // Capacity & time. Every step waits for what it needs, never for a time.
 let app
@@ -40,24 +39,23 @@ test('TC-CAP-30: the People list is read-only, filtered by Region, Role, Access 
   await page.getByLabel('Search people').fill('chen')
   assert.deepEqual(await rowNames(page), ['Chen Wei'])
   await page.getByRole('button', { name: 'Reset filters' }).click()
-  // Status: a person Not part of the team leaves the default list and is one click away.
+  // PAL-04: with the synthetic sample nothing is saved — the drawer's changes are disabled with the reason (TC-PAL-13).
   const drawer = await openPerson(page, 'Fatima Zahra')
-  await drawer.getByRole('button', { name: 'Not part of the team' }).click()
-  await page.getByRole('form', { name: 'Fatima Zahra not part of the team' }).getByRole('button', { name: 'Remove from the team' }).click()
+  assert.equal(await drawer.getByRole('button', { name: 'Not part of the team' }).isDisabled(), true)
+  assert.match(await text(drawer.locator('.write-blocked')), /Synthetic sample data is loaded: nothing is saved to Git\./)
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
-  assert.equal((await rowNames(page)).includes('Fatima Zahra'), false, 'not in the default list')
   await toggleFilter(page, 'Status', 'Not part of the team')
-  assert.match(await text(page.locator('.people-table tr[data-row-key="Fatima Zahra"]')), /Not part of the team$/, 'shown with the Status filter')
+  assert.ok((await rowNames(page)).length >= all.length, 'the Status filter adds the people not part of the team')
   assert.deepEqual(errors, [])
   await context.close()
 })
 
-test('TC-CAP-31: a person is edited in the drawer — region and app access roles saved in two saves (planning data, access.json), Mark as left removes their access too', async () => {
+test('TC-CAP-31: a person is edited in the drawer — region and app access roles saved to Git in one commit with the log (PAL-04), Mark as left removes their access too', async () => {
   const policy = defaultPolicy()
   policy.defaultRole = 'Team Member'
   policy.members = { 'lead@example.com': ['Tool Owner'], 'omar.haddad@example.com': ['Team Member'] }
-  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy) } })
+  const gh = peopleRepo({ policy })
   const profile = { id: 'tw-people', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'lead@example.com' }
   const { page, context, errors } = await openPage(app, { init: (connection) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -91,25 +89,25 @@ test('TC-CAP-31: a person is edited in the drawer — region and app access role
   const ask = page.getByRole('dialog', { name: 'Discard your changes?' })
   await ask.getByRole('button', { name: 'Keep editing' }).click()
   await ask.waitFor({ state: 'detached' })
+  const writes = gh.writes.length
   await drawer.getByRole('button', { name: 'Save', exact: true }).click()
   await drawer.getByRole('button', { name: 'Edit', exact: true }).waitFor()
-  // Save 1: access.json — Rita's roles, in the matrix order.
+  // PAL-04: ONE commit — access.json (Rita's roles, in the matrix order), setup/people.json and the log.
   const accessFile = () => JSON.parse(gh.read('access.json')).members
+  assert.equal(gh.writes.length, writes + 1, 'one commit')
+  assert.deepEqual([...gh.writes.at(-1).paths].sort(), ['access.json', `people-access-log/${new Date().getUTCFullYear()}.json`, 'setup/people.json'])
   assert.deepEqual(accessFile()['rita.gomez@example.com'], ['Scrum Master', 'Team Member'])
+  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Rita Gomez'].region, 'India')
+  assert.equal(gh.read('planning-data.json'), null, 'the single file is never written')
   assert.match(await text(drawer.getByRole('region', { name: 'Access' })), /Scrum Master\s*Team Member/)
   assert.match(await text(drawer.getByRole('region', { name: 'Profile' })), /Region India/)
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
   const panel = await jobs(page)
-  assert.match(await text(panel.locator('li.job', { hasText: 'Access · Rita Gomez' })), /Rita Gomez: app access roles Scrum Master, Team Member; saved to access\.json\./)
-  assert.match(await text(panel.locator('li.job', { hasText: 'Save Rita Gomez' })), /Rita Gomez: region = India\. Saved with the planning data/)
+  assert.match(await text(panel.locator('li.job', { hasText: 'Save Rita Gomez' })), /Rita Gomez: region = India; app access roles Scrum Master, Team Member\. Saved to Git in one commit with its change log entries\./)
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
-  // Save 2: the planning data, with the Git bar's Save to Git as before.
-  await page.locator('.git-bar-dirty').getByRole('button', { name: 'Save to Git' }).click()
-  await page.locator('.git-bar-synced').waitFor()
-  // GIT-41, GIT-43: the planning data is saved as its part files; the people in setup/people.json.
-  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Rita Gomez'].region, 'India')
-  assert.equal(gh.read('planning-data.json'), null, 'the single file is never written')
+  // No Git bar: nothing waits for Save to Git.
+  assert.equal(await page.locator('.people-panel .git-bar').count(), 0)
   // Mark as left…: Left on and, ticked by default, their app access removed (one more save of access.json).
   const omar = await openPerson(page, 'Omar Haddad')
   await omar.getByRole('button', { name: 'Mark as left…' }).click()
@@ -121,40 +119,64 @@ test('TC-CAP-31: a person is edited in the drawer — region and app access role
   await omar.locator('.od-row-facts', { hasText: /Status\s*Left on/ }).waitFor()
   await omar.getByRole('region', { name: 'Access' }).getByText('Default (Team Member)').waitFor()
   assert.equal('omar.haddad@example.com' in accessFile(), false, 'their app access is removed')
+  assert.deepEqual([...gh.writes.at(-1).paths].sort(), ['access.json', `people-access-log/${new Date().getUTCFullYear()}.json`, 'setup/people.json'], 'Left on and the access in one commit')
+  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Omar Haddad'].leftOn, '2026-11-20')
   await page.keyboard.press('Escape')
+  await omar.waitFor({ state: 'detached' })
+  // CAP-15, PAL-04: Default Time tracking started (⋯ menu) goes to Git at once (capacity.json, that key).
+  const menu = await menuOf(page, 'People')
+  await menu.getByRole('menuitem', { name: 'Default Time tracking started…' }).click()
+  const defaults = page.getByRole('form', { name: 'Default Time tracking started' })
+  await defaults.getByLabel('Default Time tracking started').fill('2026-06-01')
+  await defaults.getByRole('button', { name: 'Save', exact: true }).click()
+  await defaults.waitFor({ state: 'detached' })
+  assert.equal(JSON.parse(gh.read('setup/capacity.json')).capacitySettings.defaultJoinedOn, '2026-06-01')
+  await page.locator('.people-table tr[data-row-key="Rita Gomez"]').getByText(/Active since (?:June 1, 2026|1 June 2026)/).waitFor()
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized|Failed to load resource/.test(entry)), [])
   await context.close()
 })
 
-test('TC-CAP-32: bulk edit — tick two people, Set region… saves both in one change; Set access role… is disabled with the reason without Git storage', async () => {
-  const { page, context, errors } = await openPage(app, { roles: true })
-  await loadSample(page)
-  await navigate(page, 'People & access')
-  await page.locator('.people-table').waitFor()
-  for (const name of ['Chen Wei', 'Diya Sharma']) await page.getByRole('checkbox', { name: `Select ${name}` }).check()
+test('TC-CAP-32: bulk edit — tick two people, Set region… saves both in one commit to Git (PAL-04); with the synthetic sample the bulk saves are disabled with the reason', async () => {
+  // The sample: nothing is saved, so Set region… / Set role… / Set access role… are disabled and say why (CON-102).
+  const sample = await openPage(app, { roles: true })
+  await loadSample(sample.page)
+  await navigate(sample.page, 'People & access')
+  await sample.page.locator('.people-table').waitFor()
+  for (const name of ['Chen Wei', 'Diya Sharma']) await sample.page.getByRole('checkbox', { name: `Select ${name}` }).check()
+  const sampleBar = sample.page.getByRole('region', { name: 'Selected people' })
+  assert.match(await text(sampleBar), /^2 selected Set region… Set role… Set access role… Clear selection/)
+  for (const name of ['Set region…', 'Set role…', 'Set access role…']) assert.equal(await sampleBar.getByRole('button', { name }).isDisabled(), true, `${name} disabled`)
+  assert.match(await text(sampleBar.locator('.write-blocked')), /Synthetic sample data is loaded: nothing is saved to Git\./, 'the reason is a visible line (CON-102)')
+  // The selection stays until cleared; the header box ticks every row shown.
+  await sampleBar.getByRole('button', { name: 'Clear selection' }).click()
+  await sampleBar.waitFor({ state: 'detached' })
+  await sample.page.getByRole('checkbox', { name: 'Select every row shown' }).check()
+  assert.match(await text(sample.page.getByRole('region', { name: 'Selected people' })), new RegExp(`^${(await rowNames(sample.page)).length} selected`))
+  assert.deepEqual(sample.errors, [])
+  await sample.context.close()
+  // On Git: one commit for both people, with one log entry per person and field, and one History entry (ADM-04).
+  const { page, context, errors, gh } = await adminScenario()
+  for (const name of ['Rita Gomez', 'Omar Haddad']) await page.getByRole('checkbox', { name: `Select ${name}` }).check()
   const bar = page.getByRole('region', { name: 'Selected people' })
-  assert.match(await text(bar), /^2 selected Set region… Set role… Set access role… Clear selection/)
-  assert.equal(await bar.getByRole('button', { name: 'Set access role…' }).isDisabled(), true)
-  assert.match(await text(bar.locator('.write-blocked')), /needs Git storage with a token that can write/, 'the reason is a visible line (CON-102)')
   await bar.getByRole('button', { name: 'Set region…' }).click()
   const dialog = page.getByRole('form', { name: 'Set region for 2 people' })
-  assert.match(await text(dialog), /Chen Wei, Diya Sharma/)
+  assert.match(await text(dialog), /Rita Gomez, Omar Haddad|Omar Haddad, Rita Gomez/)
   await dialog.getByLabel('Region', { exact: true }).selectOption('US')
+  const writes = gh.writes.length
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
-  for (const name of ['Chen Wei', 'Diya Sharma']) assert.match(await text(page.locator(`.people-table tr[data-row-key="${name}"]`)), / US /, `${name} in US`)
+  for (const name of ['Rita Gomez', 'Omar Haddad']) await rowOf(page, name).filter({ hasText: ' US ' }).waitFor()
+  assert.equal(gh.writes.length, writes + 1, 'one commit')
+  const profiles = JSON.parse(gh.read('setup/people.json')).resourceProfiles
+  assert.deepEqual([profiles['Rita Gomez'].region, profiles['Omar Haddad'].region], ['US', 'US'])
+  const log = JSON.parse(gh.read(`people-access-log/${new Date().getUTCFullYear()}.json`)).entries
+  assert.deepEqual(log.map((entry) => `${entry.target}|${entry.field}|${entry.new}`).sort(), ['Omar Haddad|region|US', 'Rita Gomez|region|US'])
   const panel = await jobs(page)
-  assert.match(await text(panel.locator('li.job', { hasText: 'Set region · 2 people' })), /2 people: region = US\. Saved with the planning data/)
+  assert.match(await text(panel.locator('li.job', { hasText: 'Set region · 2 people' })), /2 people: region = US\. Saved to Git with its change log entries\./)
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
-  // The selection stays until cleared; the header box ticks every row shown.
-  await bar.getByRole('button', { name: 'Clear selection' }).click()
-  await bar.waitFor({ state: 'detached' })
-  await page.getByRole('checkbox', { name: 'Select every row shown' }).check()
-  assert.match(await text(page.getByRole('region', { name: 'Selected people' })), new RegExp(`^${(await rowNames(page)).length} selected`))
-  // One History entry for the bulk change.
   await openSection(page, 'Data & history', 'Changes')
-  assert.equal(await page.locator('.audit-row', { hasText: /2 people \(Chen Wei, Diya Sharma\): region = US/ }).count(), 1)
-  assert.deepEqual(errors, [])
+  assert.equal(await page.locator('.audit-row', { hasText: /2 people \((?:Rita Gomez, Omar Haddad|Omar Haddad, Rita Gomez)\): region = US/ }).count(), 1)
+  assert.deepEqual(errors.filter((entry) => !/401|Unauthorized|Failed to load resource/.test(entry)), [])
   await context.close()
 })
 
@@ -166,18 +188,18 @@ test('TC-CAP-33 / TC-CAP-34: fewer boxes — one warning line, Default Time trac
   await panel.waitFor()
   assert.equal(await panel.locator('.notice', { hasText: /^Capacity in / }).count(), 0, 'the capacity of the month is not on People')
   assert.equal(await panel.locator('.notice', { hasText: /Regional holidays in|No regional holidays in/ }).count(), 0, 'nor the regional holidays')
-  assert.equal(await panel.locator('.notice:not(.git-bar)').count(), 1, 'one warning line besides the Git bar')
+  assert.equal(await panel.locator('.notice').count(), 1, 'one warning line (no Git bar: every save goes to Git at once, PAL-04)')
   assert.equal(await panel.locator('.people-warnings details').getAttribute('open'), null, 'folded')
   assert.equal(await panel.getByLabel('Default Time tracking started').count(), 0, 'not a field on the page')
-  // ⋯ → Default Time tracking started… (a pop-up).
+  // ⋯ → Default Time tracking started… (a pop-up); with the sample its Save is disabled with the reason (PAL-04).
   const menu = await menuOf(page, 'People')
   await menu.getByRole('menuitem', { name: 'Default Time tracking started…' }).click()
   const dialog = page.getByRole('form', { name: 'Default Time tracking started' })
   assert.equal(await dialog.getByLabel('Default Time tracking started').inputValue(), '2026-05-01', 'the saved default')
-  await dialog.getByLabel('Default Time tracking started').fill('2026-06-01')
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  assert.equal(await dialog.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true)
+  assert.match(await text(dialog.locator('.write-blocked')), /Synthetic sample data is loaded/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })
-  assert.match(await text(page.locator('.people-table tr[data-row-key="Chen Wei"]')), /Active since (?:June 1, 2026|1 June 2026)$/, 'the Status follows the default')
   // CAP-62, SET-40: the Team tree — no longer a tab of People & access, but PO & Team mapping → Team members.
   assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Team tree' }).count(), 0)
   await navigate(page, 'PO & Team mapping')
@@ -201,7 +223,7 @@ async function adminScenario() {
   const policy = defaultPolicy()
   policy.defaultRole = 'Team Member'
   policy.members = { 'lead@example.com': ['Admin'], 'owner@example.com': ['Tool Owner'], 'omar.haddad@example.com': ['Scrum Master'], 'rita.gomez@example.com': ['Product Owner'], 'left@example.com': ['Admin'] }
-  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy) } })
+  const gh = peopleRepo({ policy })
   const profile = { id: 'tw-people', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'lead@example.com' }
   const { page, context, errors } = await openPage(app, { init: (connection) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -218,7 +240,7 @@ async function adminScenario() {
   await page.reload()
   await navigate(page, 'People & access')
   await page.locator('.people-table tr[data-row-key="Lea Lead"]').waitFor()
-  return { page, context, errors, members: () => JSON.parse(gh.read('access.json')).members }
+  return { page, context, errors, gh, members: () => JSON.parse(gh.read('access.json')).members }
 }
 const rowOf = (page, name) => page.locator(`.people-table tr[data-row-key="${name}"]`)
 
@@ -278,7 +300,7 @@ test('TC-CON-91 / TC-CON-94: an Admin (not the Tool Owner) is refused making the
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
   await drawer.getByRole('button', { name: 'Save', exact: true }).click()
-  assert.match(await text(drawer.locator('.drawer-error')), /App access roles not saved: Not saved: Only a Tool Owner can change who holds the stream mapping/)
+  assert.match(await text(drawer.locator('.drawer-error')), /^Not saved: Only a Tool Owner can change who holds the stream mapping/)
   assert.equal(JSON.stringify(members()), before, 'access.json unchanged')
   await drawer.getByRole('button', { name: 'Cancel', exact: true }).click()
   await drawer.getByRole('button', { name: 'Edit', exact: true }).waitFor()

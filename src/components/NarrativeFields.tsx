@@ -3,7 +3,7 @@ import { categoryColumns } from '../onDemandInsights'
 import { autoLabels, grainLabels, metricLabels, opLabels, toneLabels } from '../narratives'
 import { factoryOf, sizeFromOptions, withSizeOptions } from '../chartSize'
 import { SizeFields } from './ChartSize'
-import { Info } from './ui'
+import { Info, RequiredMark } from './ui'
 
 // CHT-66 The Narrative part of the chart pop-up (Insights) and the block pop-up (Dashboard) — Group by on the Data tab,
 // the rest on the Narrative tab (CHT-70): Group by, the period's
@@ -29,7 +29,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
   const size = { ...factoryOf(kind), ...sizeFromOptions(options, kind) }
   const addReason = narrative.rules.length >= maxNarrativeRules ? `At most ${maxNarrativeRules} rules.` : ''
   // CHT-70: Group by is on the Data tab; the period, the sentences, the rules and the width on the Narrative tab.
-  if (part === 'data') return <label>Group by (optional)
+  if (part === 'data') return <label>Group by
     <select aria-label="Group by" value={insight.category} onChange={(event) => onChange({ ...insight, category: event.target.value })}>
       <option value="">— None —</option>
       {insight.category && !groups.some((column) => column.id === insight.category) && <option value={insight.category}>(not available)</option>}
@@ -39,7 +39,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
   </label>
   return <fieldset className="narrative-fields"><legend>Narrative <Info label="Narrative">Sentences in plain text about the measure (on the Data tab), over the rows the narrative counts — the filter row or the dashboard’s period and filters, then its own filters, as for a chart. Tick the automatic sentences to show; add rules of your own: If a number compares with a value, then show your sentence, with a tone (Info, Good, Warning, Bad). Placeholders in a sentence are replaced by the numbers: {narrativePlaceholders.map((key) => `{${key}}`).join(' ')}. No AI and no request: the same rows always give the same sentences.</Info></legend>
     <div className="form-row">
-      <label>Period on (optional)
+      <label>Period on
         <select aria-label="Period on" value={narrative.period ?? ''} onChange={(event) => { const { period: _old, ...rest } = narrative; onChange({ ...insight, narrative: event.target.value ? { ...rest, period: event.target.value } : rest }) }}>
           <option value="">— None —</option>
           {narrative.period && !dates.some((column) => column.id === narrative.period) && <option value={narrative.period}>(not available)</option>}
@@ -62,9 +62,9 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
           <option value="above">Above</option><option value="below">Below</option>
         </select>
       </label>
-      <label>Threshold value<input type="number" inputMode="decimal" aria-label="Threshold value" value={Number.isFinite(narrative.threshold?.value) ? narrative.threshold!.value : ''} onChange={(event) => set({ threshold: { op: narrative.threshold?.op ?? 'above', value: event.target.value === '' ? Number.NaN : Number(event.target.value) } })} /></label>
+      <label><span className="field-label">Threshold value<RequiredMark /></span><input type="number" inputMode="decimal" aria-label="Threshold value" required value={Number.isFinite(narrative.threshold?.value) ? narrative.threshold!.value : ''} onChange={(event) => set({ threshold: { op: narrative.threshold?.op ?? 'above', value: event.target.value === '' ? Number.NaN : Number(event.target.value) } })} /></label>
     </div>}
-    <fieldset className="narrative-checks narrative-rules" aria-label="Rules"><legend>Rules (optional, in order)</legend>
+    <fieldset className="narrative-checks narrative-rules" aria-label="Rules"><legend>Rules (in order)</legend>
       {narrative.rules.map((rule, index) => <div key={index} className="narrative-rule" role="group" aria-label={`Rule ${index + 1}`}>
         <div className="narrative-rule-head">
           <label>If<select aria-label={`Rule ${index + 1} metric`} value={rule.metric} onChange={(event) => { const metric = event.target.value as NarrativeMetric; const ops = opsFor(metric); setRule(index, { metric, op: ops.includes(rule.op) ? rule.op : ops[0], value: metric === 'top' || rule.op === 'is_top' ? '' : rule.value }) }}>
@@ -73,7 +73,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
           <label>Is<select aria-label={`Rule ${index + 1} operator`} value={rule.op} onChange={(event) => setRule(index, { op: event.target.value as NarrativeOp })}>
             {opsFor(rule.metric).map((op) => <option key={op} value={op}>{op === 'is_top' ? 'is' : opLabels[op]}</option>)}
           </select></label>
-          <label>Value<input aria-label={`Rule ${index + 1} value`} type={rule.op === 'is_top' ? 'text' : 'number'} inputMode={rule.op === 'is_top' ? undefined : 'decimal'} maxLength={120} value={String(rule.value)} onChange={(event) => setRule(index, { value: event.target.value })} /></label>
+          <label><span className="field-label">Value<RequiredMark /></span><input aria-label={`Rule ${index + 1} value`} required type={rule.op === 'is_top' ? 'text' : 'number'} inputMode={rule.op === 'is_top' ? undefined : 'decimal'} maxLength={120} value={String(rule.value)} onChange={(event) => setRule(index, { value: event.target.value })} /></label>
           <label>Tone<select aria-label={`Rule ${index + 1} tone`} value={rule.tone} onChange={(event) => setRule(index, { tone: event.target.value as NarrativeTone })}>
             {narrativeToneKeys.map((tone) => <option key={tone} value={tone}>{toneLabels[tone]}</option>)}
           </select></label>
@@ -83,7 +83,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
             <button type="button" className="text-button danger-text" aria-label={`Remove rule ${index + 1}`} onClick={() => set({ rules: narrative.rules.filter((_, at) => at !== index) })}>✕</button>
           </span>
         </div>
-        <label>Then show<textarea aria-label={`Rule ${index + 1} sentence`} maxLength={maxTemplate} rows={2} value={rule.template} placeholder="e.g. CoNQ cost above budget: {value}" onChange={(event) => setRule(index, { template: event.target.value })} /></label>
+        <label><span className="field-label">Then show<RequiredMark /></span><textarea aria-label={`Rule ${index + 1} sentence`} required maxLength={maxTemplate} rows={2} value={rule.template} placeholder="e.g. CoNQ cost above budget: {value}" onChange={(event) => setRule(index, { template: event.target.value })} /></label>
       </div>)}
       <button type="button" className="text-button" disabled={Boolean(addReason)} title={addReason || undefined} onClick={() => set({ rules: [...narrative.rules, blankRule()] })}>＋ Add rule</button>
       {addReason && <small>{addReason}</small>}
@@ -91,7 +91,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
         <label className="check"><input type="radio" name="narrative-mode" checked={narrative.mode !== 'first'} onChange={() => { const { mode: _old, ...rest } = narrative; onChange({ ...insight, narrative: rest }) }} />Every rule that matches</label>
         <label className="check"><input type="radio" name="narrative-mode" checked={narrative.mode === 'first'} onChange={() => set({ mode: 'first' })} />Only the first rule that matches</label>
       </div>}
-      {narrative.rules.length > 0 && <label>Else (optional)<input aria-label="Else sentence" maxLength={maxTemplate} value={narrative.otherwise ?? ''} placeholder="e.g. Nothing unusual in {period}." onChange={(event) => { const { otherwise: _old, ...rest } = narrative; onChange({ ...insight, narrative: event.target.value ? { ...rest, otherwise: event.target.value } : rest }) }} /><small>Shown when no rule matches.</small></label>}
+      {narrative.rules.length > 0 && <label>Else<input aria-label="Else sentence" maxLength={maxTemplate} value={narrative.otherwise ?? ''} placeholder="e.g. Nothing unusual in {period}." onChange={(event) => { const { otherwise: _old, ...rest } = narrative; onChange({ ...insight, narrative: event.target.value ? { ...rest, otherwise: event.target.value } : rest }) }} /><small>Shown when no rule matches.</small></label>}
     </fieldset>
     <SizeFields size={size} kind={kind} heightReason="A narrative takes the height of its sentences." onChange={(next) => { const out = cleanOptions('narrative', insight.measure, withSizeOptions(options, next, factoryOf(kind), true, kind)); const nextInsight = { ...insight }; if (out) nextInsight.options = out; else delete nextInsight.options; onChange(nextInsight) }} />
   </fieldset>

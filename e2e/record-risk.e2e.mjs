@@ -125,14 +125,14 @@ test('TC-RSK-01: the monthly question — Not now returns at the next load, No r
   await dialog.getByRole('textbox', { name: 'Risk 1: title' }).fill('Supplier delivers the lab rig late')
   await dialog.getByRole('textbox', { name: 'Risk 1: description' }).fill('The supplier announced two more weeks; the rig is needed for the verification.')
   // RSK-04: the Features as "#id title", those assigned to the person first; nothing chosen at the start.
-  await dialog.getByRole('button', { name: 'Risk 1: Features (optional): None' }).click()
-  const features = dialog.getByRole('listbox', { name: 'Risk 1: Features (optional)' })
+  await dialog.getByRole('button', { name: 'Risk 1: Features: None' }).click()
+  const features = dialog.getByRole('listbox', { name: 'Risk 1: Features' })
   assert.deepEqual((await features.locator('label').allInnerTexts()).map((line) => line.trim()), ['#205 Lab rig upgrade', '#207 Sample tracking labels', '#206 Fixture library refresh'])
   assert.equal(await features.getByRole('checkbox', { checked: true }).count(), 0)
   await features.getByLabel('#205 Lab rig upgrade').check()
   await features.getByLabel('#206 Fixture library refresh').check()
   await page.keyboard.press('Escape')
-  await dialog.getByRole('button', { name: 'Risk 1: Features (optional): 2 selected' }).waitFor()
+  await dialog.getByRole('button', { name: 'Risk 1: Features: 2 selected' }).waitFor()
   // ＋ Add another risk: a second block, which keeps Save to Git disabled until it has a title or is removed.
   await dialog.getByRole('button', { name: '＋ Add another risk' }).click()
   assert.equal(await text(dialog.locator('.risk-actions .write-blocked')), 'Risk 2 has no title.')

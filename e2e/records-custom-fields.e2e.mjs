@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { navigate, startApp, text } from './helpers.mjs'
+import { navigate, startApp, text, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { openFor, openRecord, openRecordsPage, policy, tom, until } from './recordFixture.mjs'
 
@@ -136,7 +136,7 @@ test('TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Dat
     const dialog = await openRecord(page, 'Record Risk', 'Record risk', 'The risk has no title.')
     // The custom fields are drawn once the setup is read: wait for them, never one read right after the pop-up opens.
     const firstLabels = async () => (await dialog.locator('.risk-block > label').allInnerTexts()).map((label) => label.split('\n')[0].trim()).slice(0, 2)
-    await until(async () => (await firstLabels()).join('|') === 'Risk category|Severity (optional)', 'the risk fields in the order set up')
+    await until(async () => (await firstLabels()).join('|') === 'Risk category|Severity', 'the risk fields in the order set up')
     const { list, lines } = await titleOptions(dialog)
     if (severity === 'High') {
       assert.deepEqual(lines, ['Supplier delay', 'Calibration gap', 'Other — type your own'])
@@ -233,7 +233,7 @@ test('TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Dat
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/205"]').waitFor()
   const button = page.getByRole('button', { name: 'Conduct PI Meeting', exact: true })
-  const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(button)])
   const html = readFileSync(await download.path(), 'utf8')
   const { file, close } = await openFile(html)
   const total = await file.locator('.slide').count()

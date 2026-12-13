@@ -9,7 +9,7 @@ import { recordReason, recordStamp, type AnyRecords, type RecordItem } from '../
 import type { RecordsStore } from '../useRecords'
 import type { RecordsAzure } from './RecordFeatures'
 import { PersonPicker } from './PersonPicker'
-import { Modal, Notice, WriteBlocked } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // RFE-03…RFE-05, RFE-07: the pop-ups of Create Feature (useRecordFeatures, RecordFeatures.tsx) — part of the lazy Records chunk.
 // RFE-03, RFE-04: the pop-up — Feature title (the entry's), Assigned To (the entry's when the board knows the person),
@@ -84,19 +84,20 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
   }
   return <Modal eyebrow={createFeatureEyebrow(featureKind)} title="Create Feature" onClose={onClose}>
     <form className="risk-form record-feature-form" onSubmit={(event) => { event.preventDefault(); create() }}>
+      <RequiredLegend />
       <p className="muted">Under Epic #{epicId}{epicItem ? ` “${epicItem.title}”` : ''}, in its Area Path. The Description holds the Feature DoD, the description of the {spec.one} and “{featureBackReference(featureKind, entry.id)}”.</p>
-      <label>Feature title<input required maxLength={maxWorkItemTitle} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
-      <label>Assigned To<PersonPicker label="Assigned To" value={person} people={people.map((entry) => entry.name)} meLabel="Choose…" onChange={setPerson} /></label>
+      <label><span className="field-label">Feature title<RequiredMark /></span><input required maxLength={maxWorkItemTitle} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+      <label><span className="field-label">Assigned To<RequiredMark /></span><PersonPicker label="Assigned To" required value={person} people={people.map((entry) => entry.name)} meLabel="Choose…" onChange={setPerson} /></label>
       <small className="muted">The Feature and its User Stories. {people.length ? 'The people of the loaded Time Writing data.' : 'Fetch the Time Writing data to choose a person.'}</small>
-      <label>Acceptance Criteria (Feature DoD)<textarea required rows={3} value={dod} onChange={(event) => setDod(event.target.value)} /></label>
+      <label><span className="field-label">Acceptance Criteria (Feature DoD)<RequiredMark /></span><textarea required rows={3} value={dod} onChange={(event) => setDod(event.target.value)} /></label>
       <small className="muted">Written at the top of the Feature’s Description as “Feature DoD: …”.</small>
-      {pairs && pairs.length > 1 && <label>PI / Sprint<select required aria-label="PI / Sprint" value={choice} onChange={(event) => setChoice(event.target.value)}>
+      {pairs && pairs.length > 1 && <label><span className="field-label">PI / Sprint<RequiredMark /></span><select required aria-label="PI / Sprint" value={choice} onChange={(event) => setChoice(event.target.value)}>
         <option value="" disabled>Choose…</option>
         {pairs.map((entry) => <option key={entry.sprint.path} value={entry.sprint.path}>{entry.pi.name} / {entry.sprint.name}</option>)}
       </select></label>}
       {pairs && pairs.length === 1 && <p className="muted">PI / Sprint: {pairs[0].pi.name} / {pairs[0].sprint.name} — the Feature in the PI, its User Stories in the Sprint.</p>}
       {!pairs && !error && <p className="muted" role="status">Loading the PI / Sprint…</p>}
-      <label>Action items (optional)<textarea rows={5} value={stories} placeholder={'Draft the checklist\nReview it with the team'} onChange={(event) => setStories(event.target.value)} /></label>
+      <label>Action items<textarea rows={5} value={stories} placeholder={'Draft the checklist\nReview it with the team'} onChange={(event) => setStories(event.target.value)} /></label>
       <small className="muted">Each action item becomes a User Story under the Feature, assigned like the Feature.</small>
       <small className="muted" aria-live="polite">{actionItemsText(lines.length)} — one per line, at most {maxFeatureStories}, each up to {maxWorkItemTitle} characters.</small>
       {error && <Notice tone="error">{error}</Notice>}

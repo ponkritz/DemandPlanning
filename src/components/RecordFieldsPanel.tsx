@@ -9,7 +9,7 @@ import { kindMany, kindSection, type RecordKindKey } from '../recordsSetup'
 import { riskRecords } from '../risks'
 import { useRecords } from '../useRecords'
 import type { RecordsSetupEnv } from '../useRecordsSetup'
-import { Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 
 // RCF-06…RCF-08 The fields of one kind of shared record — Admin → Pages & reports → Risks, improvements, AI initiatives →
 // the kind, and the page ⚙ of its page (SET-47, the setting "Fields of risks" …): the fields in their order as a summary
@@ -163,7 +163,8 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
   return <>
   <Modal eyebrow={area} title={isNew ? 'Add a field' : `Edit ${field.label}`} onClose={onClose}>
     <form className="records-setup-fields" onSubmit={(event) => { event.preventDefault(); if (!why) onDone({ ...draft, label, ...(draft.values ? { values: draft.values.map((value) => ({ key: value.key, label: value.label.replace(/\s+/g, ' ').trim(), ...(examplesText(value.examples) ? { examples: examplesText(value.examples) } : {}) })) } : {}) }) }}>
-      <label>Name
+      <RequiredLegend />
+      <label><span className="field-label">Name<RequiredMark /></span>
         <input type="text" required maxLength={maxFieldLabel} value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
       </label>
       <small>Shown in the form, as the column heading and in the export, up to {maxFieldLabel} characters. Renaming keeps every value recorded.</small>
@@ -189,16 +190,16 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
       </label>
       <small>{isCore(draft.key) ? 'A core field is always shown and required.' : 'Optional: shown, may stay empty. Required: must be filled to save (entries recorded before are listed until filled). Hidden: not in the form, the page, its export or the Risks slide; values recorded before are kept.'}</small>
       {isDropdown(draft.type) && <fieldset className="plain-fieldset records-setup-fields">
-        <legend>Values{draft.type === 'adaptive' ? ' (starting values)' : ''}</legend>
+        <legend>Values{draft.type === 'adaptive' ? ' (starting values)' : <RequiredMark />}</legend>
         {values.map((value, at) => <div key={value.key} className="record-value">
           <div className="button-row">
-            <input type="text" aria-label={`Value ${at + 1} of ${label || 'the field'}`} maxLength={maxValueLabel} value={value.label} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, label: event.target.value } : entry))} />
+            <input type="text" aria-label={`Value ${at + 1} of ${label || 'the field'}`} required maxLength={maxValueLabel} value={value.label} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, label: event.target.value } : entry))} />
             <button type="button" id={`rcv-${value.key}-up`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} up`} disabled={at === 0} onClick={() => moveValue(at, -1)}>↑</button>
             <button type="button" id={`rcv-${value.key}-down`} className="text-button" aria-label={`Move ${value.label || `value ${at + 1}`} down`} disabled={at === values.length - 1} onClick={() => moveValue(at, 1)}>↓</button>
             <button type="button" className="text-button danger-text" aria-label={`Remove ${value.label || `value ${at + 1}`}`} disabled={locked.includes(value.key)} title={locked.includes(value.key) ? 'The app depends on this value: rename it, it cannot be removed.' : undefined} onClick={() => setValues(values.filter((_, index) => index !== at))}>Remove</button>
             {locked.includes(value.key) && <small className="muted">Kept: the app depends on it.</small>}
           </div>
-          <textarea aria-label={`Examples for ${value.label.trim() || `value ${at + 1}`}`} placeholder="Examples (optional)" rows={2} maxLength={maxValueExamples} value={value.examples ?? ''} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, examples: event.target.value } : entry))} />
+          <textarea aria-label={`Examples for ${value.label.trim() || `value ${at + 1}`}`} placeholder="Examples" rows={2} maxLength={maxValueExamples} value={value.examples ?? ''} onChange={(event) => setValues(values.map((entry, index) => index === at ? { ...entry, examples: event.target.value } : entry))} />
         </div>)}
         <div className="button-row"><button type="button" className="ghost" disabled={values.length >= maxFieldValues} onClick={() => setValues([...values, { key: newRecordId('v'), label: '' }])}>＋ Add value</button><button type="button" className="ghost" onClick={() => setPasting(true)}>Paste values…</button></div>
         <small>Up to {maxFieldValues} values of up to {maxValueLabel} characters, each with optional examples of up to {maxValueExamples} characters, shown under it in the list and under the field once picked. Paste values… takes a table copied from Excel, Word or Markdown. {typeChangeable(draft.key) ? `They are offered with the titles recorded before. Renaming or removing a value never changes the title of ${spec.a}: it is only no longer offered.` : <>A renamed value keeps its meaning on every entry{draft.type === 'adaptive' ? ' (entries that use it get the new text)' : ''}; removing a value that entries use deletes it from them, after a question at Save to Git.</>}</small>
@@ -239,8 +240,9 @@ function PasteValues({ area, field, values, onClose, onDone }: { area: string; f
     : !merged.added && !merged.updated ? 'Every value pasted is in the list with these examples.' : ''
   return <Modal eyebrow={area} title={`Paste values of ${field}`} onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (!why) onDone(merged.values) }}>
-      <label>Values and examples
-        <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
+      <RequiredLegend />
+      <label><span className="field-label">Values and examples<RequiredMark /></span>
+        <textarea rows={10} required value={text} onChange={(event) => setText(event.target.value)} />
       </label>
       <small>One value per line: a table copied from Excel or Word, a Markdown table (its header and number column are skipped), or “Value — Examples”. A value already in the list gets the examples pasted; nothing is removed.</small>
       {pasted.length > 0 && <p role="status" className="muted">{pasted.length} value{pasted.length === 1 ? '' : 's'}: {merged.added} new, {merged.updated} examples updated</p>}

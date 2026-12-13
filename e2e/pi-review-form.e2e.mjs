@@ -1087,7 +1087,9 @@ test('TC-PIR-84, TC-PIR-140: Update review for 5 — the per-Feature table prelo
   const list = dialog.getByRole('table', { name: 'Features to review' })
   const rowById = (id) => list.locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^#${id}$`) }) })
   // PIR-130: every field per Feature, in the form's order; no Starts from.
-  assert.deepEqual((await list.locator('thead tr').first().locator('th').allTextContents()).map((label) => label.trim()), ['ID', 'Title', 'Learnings', 'Struggles', 'Move to next PI', 'Moves to', 'Reason (optional)', 'Review meeting', 'Additional Remarks (optional)', 'Result'])
+  assert.deepEqual((await list.locator('thead tr').first().locator('th').allTextContents()).map((label) => label.trim()), ['ID', 'Title', 'Learnings', 'Struggles', 'Move to next PI', 'Moves to', 'Reason', 'Review meeting', 'Additional Remarks', 'Result'])
+  // UI-41: the headings of the required columns end with the red *; Reason and Additional Remarks are optional.
+  assert.deepEqual((await list.locator('thead tr').first().locator('th:has(.required-mark)').allTextContents()).map((label) => label.trim()), ['Learnings', 'Struggles', 'Move to next PI', 'Moves to', 'Review meeting'])
   // PIR-83, PIR-132: each row preloaded from that Feature's review — mine, my old-format comment, Ben's, or the defaults.
   const texts = (label) => list.getByRole('textbox', { name: new RegExp(`^${label} of #`) }).evaluateAll((boxes) => boxes.map((box) => box.value))
   assert.deepEqual(await texts('Learnings'), ['Calibrate first', 'Calibrate first', 'calibrate the rig', 'Calibrate first', ''])

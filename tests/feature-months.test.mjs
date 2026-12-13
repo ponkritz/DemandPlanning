@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { featureMonths, isFutureMonth, monthKeyOfDate, monthKeyOfLabel, monthLabelOfKey } from '../src/featureMonths.ts'
+import { readFileSync } from 'node:fs'
+import { featureMonths, isFutureMonth, monthKeyOfDate, monthKeyOfLabel, monthLabelOfKey, monthRows } from '../src/featureMonths.ts'
 import { addMonthTasks, featurePatch, createAzureFeature, HierarchyCreationError } from '../src/azureDevOps.ts'
 import { appLockRules } from '../src/planningLock.ts'
 // These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
@@ -39,6 +40,75 @@ test('Target date: one Task for every month from the start up to it, no limit (T
   assert.deepEqual(featureMonths({ ...now, targetDate: '2026-10-01' }), ['November 2026'], 'a Target date already past: the start month only')
   assert.equal(featureMonths({ ...now, targetDate: '2029-10-01' }).length, 36, 'no limit on the number of months')
   assert.throws(() => featureMonths({ ...now, startDate: '2027-01-10', targetDate: '2026-12-01' }), /before the Start Date/)
+})
+
+test('BKL-66: the Time Writing rows of New Feature — the default pre-filled and counting, a cleared month without a Task, Completed Work only for a month not in the future (TC-BKL-55)', () => {
+  const months = ['November 2026', 'December 2026', 'January 2027']
+  const prefill = () => '8'
+  const rows = (typed, fill = prefill) => monthRows(months, typed, fill, 'November 2026').map((row) => [row.month, row.plan, row.done, row.future, row.task])
+  assert.deepEqual(rows({}), [['November 2026', '8', '', false, true], ['December 2026', '8', '', true, true], ['January 2027', '8', '', true, true]], 'the default in every month counts as hours')
+  assert.deepEqual(rows({ 'December 2026': { plan: '' } })[1], ['December 2026', '', '', true, false], 'cleared: no Task, the default is not applied again')
+  assert.deepEqual(rows({ 'January 2027': { plan: '0', done: '5' } })[2], ['January 2027', '0', '', true, false], 'a future month: its Completed Work is never counted')
+  assert.deepEqual(rows({ 'November 2026': { plan: '', done: '3' } })[0], ['November 2026', '', '3', false, true], 'this month: Completed Work alone makes a Task')
+  // DPF-17 as changed (product owner, 12 Dec 2026): on a DP release only the first month is pre-filled; no default: none.
+  assert.deepEqual(rows({}, (_, index) => index === 0 ? '8' : '').map((row) => row[4]), [true, false, false])
+  assert.deepEqual(rows({}, () => '').map((row) => row[4]), [false, false, false], 'an Epic without a default: no Task until hours are typed')
+})
+
+// The New Feature form itself (BKL-63…BKL-67): its source, from the new form's return (Complete children keeps its own).
+const editor = readFileSync(new URL('../src/components/FeatureEditor.tsx', import.meta.url), 'utf8')
+const newForm = editor.slice(editor.indexOf('<Modal title="New Feature"'))
+const resumeForm = editor.slice(editor.indexOf('<Modal title="Complete Feature children"'), editor.indexOf('<Modal title="New Feature"'))
+
+test('BKL-63: New Feature on one page, Epic first — no steps or Continue, Cancel then Create Feature with one line saying what is missing, Enter never creates; Complete children keeps its form (TC-BKL-52)', () => {
+  assert.doesNotMatch(editor, /Continue|fill this in next|To go on|nf-step|Section \d|fromStart/, 'no steps, numbers, highlight or tick box')
+  assert.match(newForm, /\{parent && <>/, 'the sections appear once an Epic is chosen')
+  assert.deepEqual([...newForm.matchAll(/<h3>(Feature|Acceptance Criteria \(Feature DoD\)|User Stories|Time Writing)[< ]/g)].map((match) => match[1]), ['Feature', 'Acceptance Criteria (Feature DoD)', 'User Stories', 'Time Writing'], 'the four sections, in this order')
+  assert.match(editor, /To create it, choose the Parent Epic first\./)
+  assert.match(editor, /`To create it, fill in \$\{missingItems\.join\(', '\)\}\.`/)
+  assert.match(newForm, /<div className="modal-actions">\{missingText && <p className="nf-missing" role="status">\{missingText\}<\/p>\}<button type="button" className="ghost"[^>]*>Cancel<\/button>\s*<button className="primary" disabled=\{creating \|\| iterationLoading \|\| Boolean\(missingText\)\}>\{creating \? 'Creating and verifying…' : 'Create Feature'\}/, 'Cancel first, Create Feature disabled with the missing line')
+  assert.match(newForm, /onKeyDown=\{noEnter\}/, 'Enter in a field never submits')
+  assert.match(editor, /const chooseEpic = \(epic: AzureWorkItem \| null\) => \{\s*setParent\(epic\); setTypedFields\(\{\}\); setTitleText\(initialTitle\); setTitleTyped\(false\); setDodText\(null\)\s*setSkipStories\(\[\]\); setReviewChoice\(dp \? false : null\); setMonthHours\(\{\}\)/, 'a new Epic resets what depends on it')
+  assert.match(resumeForm, /Complete missing children/, 'Complete children keeps its own form')
+})
+
+test('BKL-64: the Feature section top-down — the Epic setup’s title fields, then the title built from them (hand edits stop the following), Assigned to | Priority, PI → Sprint, Start | Target, the Area line; no State or Area field (TC-BKL-53)', () => {
+  const order = ['aria-label="Parent Epic"', 'className="nf-fields"', 'aria-label="Feature title"', '>Assigned to{assignedTo}', 'aria-label="Priority"', 'id="nf-sprint-label"', 'aria-label="Start date"', 'aria-label="Target date"', 'Created as New, in the Area of the Parent Epic.']
+  const at = order.map((part) => newForm.indexOf(part))
+  assert.ok(at.every((index) => index >= 0), `all parts present: ${order.filter((_, index) => at[index] < 0)}`)
+  assert.deepEqual([...at].sort((a, b) => a - b), at, 'in this order')
+  assert.match(newForm, /Built from the fields above\$\{titleTyped \? ' — changed by hand; it no longer follows them' : ''\}\./)
+  assert.match(newForm, /This Epic has no title fields set up: type the title\./)
+  assert.doesNotMatch(newForm, />State<|>Area<|nf-type|FEATURE<|className="nf-title"/, 'no State / Area fields, no FEATURE marker, a normal title field')
+  assert.doesNotMatch(editor, /const set = \(value: string\) => \{[^}]*setTitleTyped\(false\)/, 'a title field changed does not undo a hand edit')
+})
+
+test('BKL-65: the PAT out of the form — the Sprints load by themselves with a saved PAT, no ↻ Reload; else one line with a password PAT and Load Sprints in place of the Sprint select; “Use another PAT” beside PI → Sprint (TC-BKL-54)', () => {
+  assert.match(editor, /useEffect\(\(\) => \{ if \(savedPat\) void loadIterations\(savedPat\) \}, \[\]\)/, 'loads by itself with a saved PAT')
+  assert.doesNotMatch(newForm, /↻ Reload|PAT — Work Items/, 'no Reload button, no PAT field of its own')
+  assert.match(newForm, /\{patLine \? <div className="nf-pat"[^]*Enter your PAT \(Work Items: Read &amp; Write\) to load the Sprints\. It is saved in this browser only\.[^]*<input type="password" aria-label="PAT" autoComplete="off"[^]*>\{iterationLoading \? 'Loading the Sprints…' : 'Load Sprints'\}<\/button><\/div>\s*<\/div> : sprintSelect\('PI → Sprint'\)\}/, 'the PAT line in place of the Sprint select')
+  assert.match(newForm, /Use another PAT<\/button>/)
+  assert.match(editor, /if \(isNew\) \{ setPatLine\(true\); setPatReason\(reason\)/, 'a saved PAT that cannot read the Sprints brings the line, with the reason')
+  assert.equal((editor.match(/type="password"/g) ?? []).length, 2, 'one PAT input per form (New Feature, Complete children)')
+})
+
+test('BKL-67: the User Stories section — one ⓘ beside the heading instead of the “Always: …” sentence and the Paths and assignment chip (TC-BKL-56)', () => {
+  const section = newForm.slice(newForm.indexOf('<h3>User Stories'), newForm.indexOf('<h3>Time Writing'))
+  assert.match(section, /<h3>User Stories <Info iconOnly label="About the User Stories">/)
+  assert.equal((section.match(/<Info /g) ?? []).length, 1, 'one ⓘ')
+  assert.doesNotMatch(newForm, /Always: |label="Paths and assignment"/)
+  assert.match(section, /\{stories\}[^]*Track hours per User Story[^]*\{ownStoryFold\}/, 'tick boxes, Track hours per User Story, Your own User Story')
+})
+
+test('BKL-66: the Time Writing section — no tick box, one row per month with Original Estimate, Completed Work, Task and a Total; the Time Writing story always (TC-BKL-55)', () => {
+  const section = newForm.slice(newForm.indexOf('<h3>Time Writing'))
+  assert.match(section, /<th scope="col">Month<\/th><th scope="col" className="num">Original Estimate \(h\)<\/th><th scope="col" className="num">Completed Work \(h\)<\/th><th scope="col">Task<\/th>/)
+  assert.match(section, /\{row\.task \? 'Created' : 'No Task'\}/)
+  assert.match(section, /<th scope="row">Total<\/th>[^]*\{taskCount\} \{taskCount === 1 \? 'Task' : 'Tasks'\}/)
+  assert.match(section, /disabled=\{creating \|\| row\.future\}/, 'no Completed Work for a future month')
+  assert.match(section, /is always created, so month Tasks can be added later\./)
+  assert.doesNotMatch(editor, /type="checkbox"[^>]*fromStart|createFeatureFromSetup\(config, token, feature/, 'no tick box; the one New Feature path is createFeatureWithMonthHours')
+  assert.match(editor, /await createFeatureWithMonthHours\(config, token, feature, children, monthEntries, undefined, progress\)/)
 })
 
 test('the Start Date goes to the Feature’s Start Date field, the same on web and desktop (TC-BKL-20)', () => {

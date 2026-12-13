@@ -59,3 +59,17 @@ export function isFutureMonth(label: string, currentMonth: string) {
   const key = monthKeyOfLabel(label), current = monthKeyOfLabel(currentMonth)
   return Boolean(key && current && key > current)
 }
+
+// BKL-66: the Time Writing rows of New Feature — one per month, with the hours shown in it (typed, else the pre-filled
+// default) and whether that month gets its Task: only with hours — an Original Estimate above 0, or a Completed Work above
+// 0 in a month not in the future (a future month's Completed Work is never counted). An emptied field stays empty: the
+// default is not applied to it again.
+export interface MonthRowInput { plan?: string; done?: string }
+export interface MonthRow { month: string; plan: string; done: string; future: boolean; task: boolean }
+export function monthRows(months: string[], typed: Record<string, MonthRowInput>, prefill: (month: string, index: number) => string, currentMonth: string): MonthRow[] {
+  return months.map((month, index) => {
+    const future = isFutureMonth(month, currentMonth)
+    const plan = typed[month]?.plan ?? prefill(month, index), done = future ? '' : typed[month]?.done ?? ''
+    return { month, plan, done, future, task: Number(plan) > 0 || (!future && Number(done) > 0) }
+  })
+}

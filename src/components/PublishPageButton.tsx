@@ -8,7 +8,7 @@ import { readSchedules, runPublish, useSchedules, writeSchedule } from '../publi
 import { dayNames, isDue, offSchedule, scheduleText, type PublishSchedule, type ScheduleMode } from '../publishSchedule'
 import { chooseTarget, currentTarget, targetKind } from '../publishTarget'
 import { publishFileName } from '../standaloneHtml'
-import { Modal, Notice, WriteBlocked } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // PUB-01, PUB-02, PUB-12…PUB-14 Publish interactive HTML… of a report page: a ghost button in the page actions (Page draws
 // it first), disabled with the reason when the person may not publish the page (UI-STANDARDS §6: a disabled button says
@@ -171,10 +171,11 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
           : <p><code>{publishFileName(page.name)}</code> — chosen on Publish now.</p>}
       </div>
       <fieldset className="publish-schedule publish-report-schedule" disabled={Boolean(scheduleReason) || target === undefined}><legend>Schedule</legend>
+        {draft.mode !== 'off' && <RequiredLegend />}
         <div className="publish-modes">{(['off', 'daily', 'weekly'] as ScheduleMode[]).map((mode) => <label key={mode} className="check"><input type="radio" name="publish-report-mode" checked={draft.mode === mode} onChange={() => set({ mode })} />{mode === 'off' ? 'Off' : mode === 'daily' ? 'Daily' : 'Weekly'}</label>)}</div>
         {draft.mode !== 'off' && <div className="form-row">
           {draft.mode === 'weekly' && <label>Day<select aria-label="Day" value={draft.day} onChange={(event) => set({ day: Number(event.target.value) })}>{dayNames.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>}
-          <label>At<input type="time" aria-label="Time" required value={draft.time} onChange={(event) => { if (/^\d{2}:\d{2}$/.test(event.target.value)) set({ time: event.target.value }) }} /></label>
+          <label><span className="field-label">At<RequiredMark /></span><input type="time" aria-label="Time" required value={draft.time} onChange={(event) => { if (/^\d{2}:\d{2}$/.test(event.target.value)) set({ time: event.target.value }) }} /></label>
         </div>}
         <small className="muted">Runs when you open {page.name} here after that time, with the filters on screen then.</small>
         {savedNow && <small role="status">{draft.mode === 'off' ? 'No schedule.' : `Saved: ${scheduleText(draft)}${saved?.people?.names ? ', by team member, with names' : ''}.`}</small>}

@@ -9,6 +9,7 @@ import { existingMonthNotice, existingMonthTasks, overrideConfirmText, startMont
 import { useStoryHoursStore } from '../useStoryHours'
 import { assignablePeople, featureOf } from '../myWork'
 import { adhocAfterLock } from '../planningLock'
+import { isAdhocTask } from '../workItemEdit'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { PersonPicker } from './PersonPicker'
 
@@ -60,7 +61,9 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
     if (!assignee) { setError('Choose who the Time Writing Tasks are assigned to.'); return }
     const hours = (value: string, what: string) => { if (!value.trim()) return undefined; const number = Number(value); if (!Number.isFinite(number) || number < 0 || number > 1000000) throw new Error(`${what} must be a number from 0 to 1,000,000.`); return number }
     let entries
-    try { entries = [...rows].sort((a, b) => a.key.localeCompare(b.key)).map((row) => { const label = monthLabelOfKey(row.key); return { month: label, originalEstimate: hours(row.plan, `Original Estimate of ${label}`), completedWork: isFutureMonth(label, todayLabel) ? undefined : hours(row.done, `Completed Work of ${label}`) } }) }
+    // MON-26: an estimate typed before a month's existing Task was found locked is not sent (the field is disabled).
+    const planOf = (row: Row) => { const task = mine.get(row.key); return task && (adhocAfterLock(monthLabelOfKey(row.key)) || isAdhocTask(task.tags)) ? '' : row.plan }
+    try { entries = [...rows].sort((a, b) => a.key.localeCompare(b.key)).map((row) => { const label = monthLabelOfKey(row.key); return { month: label, originalEstimate: hours(planOf(row), `Original Estimate of ${label}`), completedWork: isFutureMonth(label, todayLabel) ? undefined : hours(row.done, `Completed Work of ${label}`) } }) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Check the hours.'); return }
     const existing = rows.flatMap((row) => { const task = mine.get(row.key); return task ? [{ label: monthLabelOfKey(row.key), task, typed: Boolean(row.plan.trim() || row.done.trim()) }] : [] })
     if (existing.length && !window.confirm(overrideConfirmText(existing))) return
@@ -80,11 +83,16 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
       {assignee && <small className="muted">Assigned To of the Task{story ? '' : ' and its Time Writing story'} in Azure DevOps: {assignee}</small>}
       {hoursReason && <WriteBlocked reason={`${hoursReason} The month Tasks are created without hours.`} />}
       <table className="nf-month-hours"><thead><tr><th scope="col">Month</th><th scope="col">Original Estimate (h)</th><th scope="col">Completed Work (h)</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
-        <tbody>{rows.map((row, index) => { const label = row.key ? monthLabelOfKey(row.key) : '', future = Boolean(label) && isFutureMonth(label, todayLabel), existing = mine.get(row.key); return <tr key={index}>
+        <tbody>{rows.map((row, index) => { const label = row.key ? monthLabelOfKey(row.key) : '', future = Boolean(label) && isFutureMonth(label, todayLabel), existing = mine.get(row.key)
+          // MON-26: a month whose planning has locked and that has no Task yet gets a new ad-hoc Task with the Original
+          // Estimate typed (else the setup's default); an existing Task keeps its estimate locked (or when tagged ad-hoc).
+          const late = Boolean(label) && adhocAfterLock(label), estimateLocked = existing ? late || isAdhocTask(existing.tags) : false
+          return <tr key={index}>
           <th scope="row"><input type="month" aria-label={`Month ${index + 1}`} value={row.key} onChange={(event) => set(index, { key: event.target.value })} />
             {existing && <small className="month-tasks-note month-tasks-exists" role="note">{existingMonthNotice(monthLabelOfKey(row.key), existing, forOther)}</small>}
-            {label && adhocAfterLock(label) && !existing && <small className="muted month-tasks-note">Planning is locked: tagged ad-hoc</small>}</th>
-          <td><input type="number" aria-label={`Original Estimate (h) ${label || index + 1}`} min="0" max="1000000" step="0.25" value={row.plan} disabled={Boolean(hoursReason)} title={hoursReason || undefined} placeholder={existing?.originalEstimate != null ? String(existing.originalEstimate) : defaultHours != null ? `${defaultHours} (setup)` : 'Optional'} onChange={(event) => set(index, { plan: event.target.value })} /></td>
+            {late && !existing && <small className="muted month-tasks-note">Planning is locked: tagged ad-hoc, with its Original Estimate</small>}
+            {estimateLocked && <small className="muted month-tasks-note">Original Estimate locked{late ? ' (planning has locked)' : ' (tagged ad-hoc)'}</small>}</th>
+          <td><input type="number" aria-label={`Original Estimate (h) ${label || index + 1}`} min="0" max="1000000" step="0.25" value={estimateLocked ? '' : row.plan} disabled={Boolean(hoursReason) || estimateLocked} title={hoursReason || (estimateLocked ? 'The Original Estimate of an existing Task is locked in this month' : undefined)} placeholder={existing?.originalEstimate != null ? String(existing.originalEstimate) : defaultHours != null ? `${defaultHours} (setup)` : 'Optional'} onChange={(event) => set(index, { plan: event.target.value })} /></td>
           <td><input type="number" aria-label={`Completed Work (h) ${label || index + 1}`} min="0" max="1000000" step="0.25" value={future ? '' : row.done} disabled={future || Boolean(hoursReason)} title={hoursReason || undefined} placeholder={future ? '—' : existing?.completedWork != null ? String(existing.completedWork) : 'Optional'} onChange={(event) => set(index, { done: event.target.value })} /></td>
           <td>{rows.length > 1 && <button type="button" className="text-button danger-text" aria-label={`Remove ${label || `month ${index + 1}`}`} onClick={() => setRows((now) => now.filter((_, at) => at !== index))}>✕</button>}</td>
         </tr> })}</tbody>

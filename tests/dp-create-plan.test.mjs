@@ -46,12 +46,18 @@ test('DPF-17: the New Feature form from a DP release is prefilled by the bulk pl
   assert.match(dpFormPrefill(dpCreateLines([both], context, { ...options, featureMatch: () => hit })[0], context, board).warning, /Feature #700 on QMS-0025 matches this release 100%: bulk creation skips it/)
 })
 
-test('DPF-18: one set of rules — bulk and the single form use the same plan module, and no second copy of the date rules exists (TC-DPF-18)', () => {
+test('DPF-18: one set of rules — bulk and the single form use the same plan module, and no second copy of the date rules exists; the month Tasks: the default in the first month only (TC-DPF-18)', () => {
   const bulk = readFileSync(new URL('../src/components/DpBulkCreate.tsx', import.meta.url), 'utf8')
   const single = readFileSync(new URL('../src/components/ReleaseFeatureEditor.tsx', import.meta.url), 'utf8')
   const form = readFileSync(new URL('../src/components/FeatureEditor.tsx', import.meta.url), 'utf8')
   for (const source of [bulk, single]) { assert.match(source, /useDpCreateContext\(/); assert.match(source, /dpCreateLines\(/) }
-  assert.match(form, /dpTaskMonths\(fromStart/, 'the form’s months by the bulk rule')
+  // DPF-18 as changed 12 Dec 2026 (BKL-66): bulk keeps its months rule (dpTaskMonths(options.fromStart …) in the plan);
+  // the single form lists the BKL-66 rows — the Epic default pre-filled only in the first month on a DP release — and
+  // shows bulk's notes on the months; it has no month Tasks tick box.
+  assert.match(readFileSync(new URL('../src/dpCreatePlan.ts', import.meta.url), 'utf8'), /dpTaskMonths\(options\.fromStart/, 'bulk: the months by its tick box')
+  assert.match(form, /monthRows\(months, monthHours, \(_, index\) => defaultEstimate != null && \(!dp \|\| index === 0\)/, 'DP release: the default in the first month only')
+  assert.match(form, /dpTaskMonths\(true, /, 'bulk’s notes on the months')
+  assert.doesNotMatch(form, /fromStart|Create Time Writing month Tasks from the Start date/, 'no tick box in the form')
   assert.match(form, /dpStorySprints\(/)
   assert.doesNotMatch(form + single, /utcDay\(|Date\.UTC\(/, 'the dates are parsed only by dpBulkDates')
   const column = readFileSync(new URL('../src/components/DpBoardColumn.tsx', import.meta.url), 'utf8')

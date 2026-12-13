@@ -138,6 +138,16 @@ export function usesTitlePage(settings: Partial<Pick<MeetingSettings, TitlePageK
     || (filled(settings.piTitle) && settings.piTitle!.trim() !== defaultPiTitle) || (filled(settings.titleDate) && settings.titleDate!.trim() !== defaultTitleDate)
 }
 // PIR-86: how a group is named on the Agenda slide and its divider: "Name (SHORT)" with a short name, else the name.
+// PIR-86, PIR-88, PIR-97 (PIR-235): the one rule that puts a Feature in a group — by the group of its Epic (an Epic counts
+// in the first group that lists it); the rest (an Epic ticked for General / Misc, an Epic in no group, no Epic) goes to
+// General / Misc. Shared by the deck (groupSections) and the confirmation before the build (piMeetingConfirm.ts).
+export function groupedBy<T>(groups: readonly MeetingGroup[], list: readonly T[], epicOf: (entry: T) => number | undefined): { groups: T[][]; rest: T[] } {
+  const groupOf = new Map<number, number>()
+  groups.forEach((group, at) => { for (const epic of group.epics) if (!groupOf.has(epic)) groupOf.set(epic, at) })
+  const out: T[][] = groups.map(() => []), rest: T[] = []
+  for (const entry of list) { const epic = epicOf(entry), at = epic != null ? groupOf.get(epic) : undefined; if (at === undefined) rest.push(entry); else out[at].push(entry) }
+  return { groups: out, rest }
+}
 export const groupLabel = (group: Pick<MeetingGroup, 'name' | 'short'>) => group.short ? `${group.name} (${group.short})` : group.name
 export const epicOrderLabel: Record<EpicOrder, string> = { id: 'Epic ID (ascending)', features: 'Number of Features (most first)' }
 

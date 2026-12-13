@@ -202,7 +202,10 @@ test('ACT-41: MyActivitiesPage disables the hour fields and the tick box per row
   assert.doesNotMatch(part('const hourInput', '// ACT-33'), /\bsaving\b/)
   const reasons = [...columns.matchAll(/hourInput\(row, '(planned|actual)', ([^\n]*?)\) \},?\n/g)].map((match) => match[2])
   assert.equal(reasons.length, 2, 'Planned (h) and Actual (h)')
-  for (const reason of reasons) assert.match(reason, /^row\.task \? (planLocked|actualLocked) \|\| .*closedTask\(row\) \|\| Boolean\(row\.holiday\) : (planLocked|actualLocked) \|\| !isTicked\(row\)$/, 'the month lock, a closed Task, a holiday, a row not ticked — as before')
+  // MON-26 (TC-MON-13): a row to add keeps its Planned field after the planning lock (its new Task is tagged ad-hoc and
+  // created with the hours); its Actual field follows the actuals lock; an existing Task follows the locks as before.
+  assert.match(reasons[0], /^row\.task \? planLocked \|\| adhocTask\(row\.task\) \|\| closedTask\(row\) \|\| Boolean\(row\.holiday\) : !isTicked\(row\)$/, 'Planned: locked on an existing Task, open on a ticked row to add')
+  assert.match(reasons[1], /^row\.task \? actualLocked \|\| .*closedTask\(row\) \|\| Boolean\(row\.holiday\) : actualLocked \|\| !isTicked\(row\)$/, 'Actual: the actuals lock, a closed Task, a holiday, a row not ticked — as before')
   // The reason in the row: Saving… in place of Unsaved for a held row.
   assert.match(page, /const rowState = \(row: Row\) => rowSave\.keys\.has\(row\.key\) \? <> · <b className="act-row-state">Saving…<\/b><\/> : pendingKeys\.has/)
   // What stays usable while a save runs is not tied to the flag: Add of a suggestion, Add all, the fold of Leave to add.
@@ -321,7 +324,8 @@ test('ACT-43: a new row whose Task was added but whose hours were not saved carr
   // The page: Task added and hours written → saved; Task added, hours not written → moved to "task:<id>" and unticked;
   // no Task → failed (stays ticked with its hours).
   assert.match(saveAll, /taskId = result\.task\.id/)
-  assert.match(saveAll, /const updated = await updateAzureTimeWritingEffort\(config, pat, result\.task\.id, effort\.plan, effort\.actual\)\s+written = true/)
+  // MON-26: a new Task is created with its hours (one write); a Task that existed meanwhile takes them through the writer.
+  assert.match(saveAll, /const updated = result\.status === 'exists' \? await updateAzureTimeWritingEffort\(config, pat, result\.task\.id, effort\.plan, effort\.actual\) : result\.task\s+written = true/)
   assert.match(saveAll, /else \{ createdKeys\.push\(row\.key\); if \(written\) savedKeys\.push\(row\.key\); else moved\[row\.key\] = `task:\$\{taskId\}` \}/)
   // The key of a month Task's row is "task:<id>" — the key the hours are moved to.
   assert.match(page, /return \{ key: `task:\$\{task\.id\}`,/)

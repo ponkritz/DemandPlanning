@@ -7,7 +7,7 @@ import type { RecordsStore } from '../useRecords'
 import { MultiSelect } from './MultiSelect'
 import { PersonPicker } from './PersonPicker'
 import { SearchSelect } from './SearchSelect'
-import { Info, Modal, Notice, WriteBlocked } from './ui'
+import { Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // RSK-02…RSK-07, IMP-02…IMP-04, AII-02…AII-05, REC-03, REC-07: the Record pop-up of the shared records for one kind
 // (risks, scopes for improvement, AI initiatives) — the Record form only, no tabs: one form, one pop-up and one save for
@@ -54,7 +54,7 @@ export function FieldsInfo({ kind, setup }: { kind: AnyRecords; setup: FieldSetu
 
 // One record's fields in the order set up for the kind (RCF-02; as released: the title, for a kind with a tool the Tool,
 // the Status and the Benefit (AII-02), then Description and Features (RSK-02…RSK-04)), each shown, required or hidden as
-// set up (REC-07, RCF-04; a hidden field is not in the form, a required one has no "(optional)"). A risk's and an
+// set up (REC-07, RCF-04; a hidden field is not in the form, a required one ends with the red *, UIS §3). A risk's and an
 // improvement's Status is in the form only when it has values besides Open and Closed (RCF-05). RCF-19: a dropdown value's
 // Examples under it in the open list and under the field once picked; a Fixed dropdown (the Status included) with
 // examples is the shared searchable select, since a native list cannot show them.
@@ -64,7 +64,7 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
   const options = useMemo(() => lists.choices.map((feature): [string, string] => [String(feature.id), featureLabel(feature)]), [lists.choices])
   const chosen = draft.features.map((feature) => String(feature.id))
   const setFeatures = (keys: string[]) => onChange({ ...draft, features: keys.flatMap((key) => lists.choices.find((feature) => String(feature.id) === key) ?? []) })
-  const optional = (field: FieldDef) => field.mode === 'optional' ? ' (optional)' : ''
+  const named = (field: FieldDef) => <span className="field-label">{field.label}{field.mode === 'required' && <RequiredMark />}</span>
   const valueOf = (key: string) => draft.values?.[key] ?? ''
   const setValue = (key: string, value: string) => onChange({ ...draft, values: { ...draft.values, [key]: value } })
   const idOf = (field: FieldDef) => `${base}-${field.key}`
@@ -92,7 +92,7 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
         const titles = listed ? lists.adaptive.title ?? [] : lists.titles
         const examples = listed ? valueExamples(field, draft.title) : ''
         return <>
-          <label>{field.label}
+          <label><span className="field-label">{field.label}<RequiredMark /></span>
             {titles.length
               ? <SearchSelect own={own} label={`${label}: title`} listLabel={listed ? `${field.label} values` : `Recorded ${spec.one} titles`} placeholder={listed ? 'Choose a value or type your own' : 'Choose a recorded title or type your own'} maxLength={maxRecordTitle} required value={draft.title} onChange={(title) => onChange({ ...draft, title })}
                 describedBy={describedBy(id, examples, true)} options={suggestions(field, titles)} />
@@ -104,7 +104,7 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
       case 'tool': {
         const examples = valueExamples(field, draft.tool ?? '')
         return <>
-          <label>{field.label}{optional(field)}{adaptive(field, draft.tool ?? '', (tool) => onChange({ ...draft, tool }), maxRecordTool, examples)}</label>
+          <label>{named(field)}{adaptive(field, draft.tool ?? '', (tool) => onChange({ ...draft, tool }), maxRecordTool, examples)}</label>
           <Foot id={id} examples={examples} />
         </>
       }
@@ -114,24 +114,24 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
         const value = draft.status ?? kind.startStatus(null, setup)
         const examples = valueExamples(field, value)
         return <>
-          <label>{field.label}{fixed(field, `${label}: status`, value, (status) => onChange({ ...draft, status }), values, null, examples)}</label>
+          <label><span className="field-label">{field.label}<RequiredMark /></span>{fixed(field, `${label}: status`, value, (status) => onChange({ ...draft, status }), values, null, examples)}</label>
           <Foot id={id} examples={examples} />
         </>
       }
       case 'benefit': return <>
-        <label>{field.label}{optional(field)}
+        <label>{named(field)}
           <input type="text" aria-label={`${label}: benefit`} aria-describedby={describedBy(id, '', true)} required={required} maxLength={maxRecordBenefit} value={draft.benefit ?? ''} onChange={(event) => onChange({ ...draft, benefit: event.target.value })} />
         </label>
         <Foot id={id} examples="" count={{ value: draft.benefit ?? '', max: maxRecordBenefit }} />
       </>
       case 'description': return <>
-        <label>{field.label}{optional(field)}
+        <label>{named(field)}
           <textarea aria-label={`${label}: description`} aria-describedby={describedBy(id, '', true)} required={required} rows={4} maxLength={maxRecordDescription} value={draft.description} onChange={(event) => onChange({ ...draft, description: event.target.value })} />
         </label>
         <Foot id={id} examples="" count={{ value: draft.description, max: maxRecordDescription }} />
       </>
       case 'features': return options.length
-        ? <MultiSelect label={`${label}: ${field.label}${optional(field)}`} search selectAll={false} emptyLabel="None" options={options} value={chosen} onChange={setFeatures}
+        ? <MultiSelect label={`${label}: ${field.label}`} required={required} search selectAll={false} emptyLabel="None" options={options} value={chosen} onChange={setFeatures}
           disabledReason={(key) => chosen.length >= maxRecordFeatures && !chosen.includes(key) ? `At most ${maxRecordFeatures} Features per ${spec.one}.` : ''} />
         : <p className="muted">{kind.featuresMissing(setup, 0) || `No Features are loaded: the ${spec.one} is saved without Features.`}</p>
     }
@@ -142,10 +142,10 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
     const input = field.type === 'longtext' ? <textarea aria-label={aria} aria-describedby={describedBy(id, '', true)} required={required} rows={4} maxLength={maxFieldLongText} value={value} onChange={(event) => set(event.target.value)} />
       : field.type === 'fixed' ? fixed(field, aria, value, set, field.values ?? [], required ? 'Choose…' : 'None', examples)
       : field.type === 'adaptive' ? adaptive(field, value, set, maxValueLabel, examples)
-      : field.type === 'person' ? <PersonPicker label={aria} value={value} people={[...new Set([...lists.people, ...(value ? [value] : [])])].sort((x, y) => x.localeCompare(y))} onChange={set} meLabel="Choose a person…" />
+      : field.type === 'person' ? <PersonPicker label={aria} required={required} value={value} people={[...new Set([...lists.people, ...(value ? [value] : [])])].sort((x, y) => x.localeCompare(y))} onChange={set} meLabel="Choose a person…" />
       : <input type={field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined} aria-label={aria} aria-describedby={limit ? describedBy(id, '', true) : undefined} required={required} maxLength={field.type === 'text' ? maxFieldText : undefined} value={value} onChange={(event) => set(event.target.value)} />
     return <>
-      <label>{field.label}{optional(field)}{input}</label>
+      <label>{named(field)}{input}</label>
       <Foot id={id} examples={examples} count={limit ? { value, max: limit } : undefined} />
     </>
   }
@@ -202,6 +202,7 @@ export function RecordDialog({ kind, store, name, email, items, fields, people =
     <Modal eyebrow={`${area} · RECORD`} title={spec.record} full onClose={close}>
       <div className="risk-popup"><form className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
         {unusable && <Notice tone="warning">{store.blocked}{link && <> {link}</>}</Notice>}
+        <RequiredLegend />
         <FieldsInfo kind={kind} setup={setup} />
         <div className="risk-blocks modal-scroll">
           {drafts.map((draft, index) => <fieldset key={index} className="risk-block" disabled={saving || unusable}>

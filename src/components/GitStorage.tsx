@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { confirmReplace, defaultGitPath, defaultGitRepository } from '../gitStorage'
 import type { GitStorage } from '../useGitStorage'
-import { Modal, Notice, Panel, Pill, SettingsSummary, type Tone } from './ui'
+import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, SettingsSummary, type Tone } from './ui'
 
 const tone: Record<GitStorage['status'], Tone> = { off: 'neutral', loading: 'info', synced: 'open', empty: 'warning', saving: 'info', error: 'danger', conflict: 'danger' }
 const label: Record<GitStorage['status'], string> = { off: 'Not connected', loading: 'Loading', synced: 'Synced', empty: 'File not created', saving: 'Saving', error: 'Error', conflict: 'Conflict' }
@@ -34,11 +34,12 @@ export function GitConnectionForm({ git, onDone, onCancel }: { git: GitStorage; 
   const [remember, setRemember] = useState(true)
   const field = (key: keyof typeof form) => ({ value: form[key], onChange: (event: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: event.target.value }) })
   return <form className="connection-form" onSubmit={(event) => { event.preventDefault(); if (!confirmReplace(git.dirty)) return; void git.connect(form, token, remember).then(() => { setToken(''); onDone() }) }}>
-    <label>Owner (user or organisation)<input required {...field('owner')} placeholder={defaultGitRepository.owner} /></label>
-    <label>Repository<input required {...field('repo')} placeholder={defaultGitRepository.repo} /></label>
+    <RequiredLegend />
+    <label><span className="field-label">Owner (user or organisation)<RequiredMark /></span><input required {...field('owner')} placeholder={defaultGitRepository.owner} /></label>
+    <label><span className="field-label">Repository<RequiredMark /></span><input required {...field('repo')} placeholder={defaultGitRepository.repo} /></label>
     <label>Branch<input {...field('branch')} placeholder="main" /></label>
     <label>Data file<input {...field('path')} placeholder={defaultGitPath} /></label>
-    <label className="wide-field">GitHub token<input type="password" autoComplete="off" required={!git.connected} value={token} onChange={(event) => setToken(event.target.value)} placeholder={git.connected ? 'Saved in this browser — enter a new one to replace it' : 'github_pat_…'} /><small>Fine-grained token limited to this repository: Contents Read (to use the app) or Read and write (to save).</small></label>
+    <label className="wide-field"><span className="field-label">GitHub token{!git.connected && <RequiredMark />}</span><input type="password" autoComplete="off" required={!git.connected} value={token} onChange={(event) => setToken(event.target.value)} placeholder={git.connected ? 'Saved in this browser — enter a new one to replace it' : 'github_pat_…'} /><small>Fine-grained token limited to this repository: Contents Read (to use the app) or Read and write (to save).</small></label>
     <label className="check"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />Remember token in this browser</label>
     <div className="connection-actions"><button className="primary" disabled={git.status === 'loading' || git.status === 'saving'}>{git.connected ? 'Update & load' : 'Connect & load'}</button>{onCancel && <button type="button" className="ghost" onClick={onCancel}>Cancel</button>}</div>
   </form>

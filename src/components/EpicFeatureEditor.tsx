@@ -9,7 +9,7 @@ import type { GitStorage } from '../useGitStorage'
 import { QePageFields } from './QePageFields'
 import { useBulkEpic } from '../useStreamEpics'
 import { dpDateColumns, dpDateLabel } from '../dpBulkDates'
-import { Notice } from './ui'
+import { Notice, RequiredLegend, RequiredMark } from './ui'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
 
 // CON-97 Admin → Feature setup → Setup per Epic: one screen per Epic. The Epic list (All Epics first) on the
@@ -194,6 +194,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
     </nav>
 
     <div className="efe-main">
+      {!value && !isAll && custom.dod && <RequiredLegend />}
       <div className="efe-head">
         <h2>{title}</h2>
         {!isAll && <button type="button" role="switch" aria-checked={useMine} className="efe-switch" disabled={!setup.email} title={setup.email ? undefined : 'Set your work email (My settings) to keep your own version'} onClick={() => setMine(!mine)}><span className="efe-track" data-on={useMine}><span /></span>Use my own version (only me)</button>}
@@ -232,7 +233,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
         <header><span className="efe-n">{isAll ? 1 : 2}</span><div><h3>Acceptance Criteria (Feature DoD){value && ` — ${value}`}</h3><small>Written at the top of the Feature’s Description as “Feature DoD: …”</small></div>{!value && switchView('dod', 'Acceptance Criteria (Feature DoD)')}</header>
         {value ? own ? <label className="efe-field">Acceptance Criteria (Feature DoD) for {value}<textarea rows={2} value={own.featureDoD} disabled={!editable} placeholder={`Empty: the Epic’s DoD (${resolved?.featureDoD || 'none'})`} onChange={(event) => changeEntry((item) => { item.classSets![ownKey!].featureDoD = event.target.value })} /></label>
           : <div className="efe-inherited"><small>FROM THE EPIC’S DEFAULT</small><span>{dod || '—'}</span></div>
-        : !isAll && !custom.dod ? fromDefaults(defaults.featureDoD || 'None set: typed in New Feature') : <label className="efe-field">Acceptance Criteria (Feature DoD){!isAll && ' — required'}<textarea rows={2} value={isAll ? defaults.featureDoD ?? '' : entry?.featureDoD ?? ''} disabled={!editable} onChange={(event) => isAll ? changeDefaults((value) => { if (event.target.value.trim()) value.featureDoD = event.target.value; else delete value.featureDoD }) : changeEntry((value) => { value.featureDoD = event.target.value })} placeholder={isAll ? 'Empty: typed in New Feature' : ''} /></label>}
+        : !isAll && !custom.dod ? fromDefaults(defaults.featureDoD || 'None set: typed in New Feature') : <label className="efe-field"><span className="field-label">Acceptance Criteria (Feature DoD){!isAll && <RequiredMark />}</span><textarea rows={2} aria-required={!isAll} value={isAll ? defaults.featureDoD ?? '' : entry?.featureDoD ?? ''} disabled={!editable} onChange={(event) => isAll ? changeDefaults((value) => { if (event.target.value.trim()) value.featureDoD = event.target.value; else delete value.featureDoD }) : changeEntry((value) => { value.featureDoD = event.target.value })} placeholder={isAll ? 'Empty: typed in New Feature' : ''} /></label>}
       </section>
 
       <section className="efe-section" aria-label="User Stories">

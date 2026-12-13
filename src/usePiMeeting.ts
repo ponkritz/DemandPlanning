@@ -19,6 +19,7 @@ import type { ReviewEnv } from './reviewEnv'
 import { rateLimitWait } from './azureClient'
 import { readDiscussionInto } from './piReviewPost'
 import { discussionOf } from './piReview'
+import type { ConfirmSource } from './piMeetingConfirm'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
 // (read the Discussions not read yet, build the slides, download the file, then keep a copy in the Git data repository
@@ -290,7 +291,10 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
     }
   }
   const build = () => run('html'), buildPptx = () => run('pptx')
-  return { shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload }
+  // PIR-234…PIR-238: what the confirmation before the full deck counts from — the build's own inputs (the moved Features
+  // read with the build's step, which the build then does not repeat).
+  const source: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: viewer.env?.name?.trim() || 'Unknown', team: context?.team ?? '' }
+  return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload }
 }
 export type PiMeeting = ReturnType<typeof usePiMeeting>
 

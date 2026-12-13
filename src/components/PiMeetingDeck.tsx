@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Modal, Notice, Pill, Segmented, WriteBlocked } from './ui'
+import { useArrowRefocus } from './useArrowRefocus'
 import { buildMeetingHtml, deckSlides, meetingSlides, meetingStageStyle, meetingTitle, setupHiddenKinds } from '../piMeeting'
 import { arrangeRows, deckModel, gitCopyChoice, gitCopyLabel, isEmptyArrangement, moveItem, moveSection, scopeText, showItem, showSection, unitOf, emptyArrangement, type ArrangeRow, type MeetingArrangement, type Unit } from '../piMeetingArrange'
 import type { PiMeeting } from '../usePiMeeting'
 import { arrangedPlan } from '../piMeetingPptx'
 import { meetingLook } from '../piMeetingHtmlTemplate'
+import { showSlide } from '../slideHtml'
 
 // PIR-180…PIR-189 The PI Review Meeting on screen, in two modes: Review — everyone, look only,
 // the slides in the person's scope — and Conduct — the holders of "PI Review Meeting: conduct": the whole deck with the
@@ -16,7 +18,9 @@ type Mode = 'review' | 'conduct'
 type Size = 'fit' | 'actual'
 // PIR-189: the slides on screen are the slides of the HTML file itself (buildMeetingHtml), each shown alone in a shadow
 // root with the file's own styles — the app's styles cannot reach them and theirs cannot reach the app. No script of
-// the file runs here (markup set as HTML never runs scripts, and the app's policy allows only its own scripts).
+// the file runs here: each slide goes through the one slide sanitiser first (src/slideHtml.ts, M10-036; KB-294) — only
+// the elements and attributes the slide writers produce are kept (no script, frame, link or on* handler, no URL but a
+// data:image picture in the style sheet) — and the app's policy allows only its own scripts.
 interface Shown { style: string; slides: { html: string; label: string }[]; units: Unit[] }
 // PIR-172, PIR-185: in the team template's look when there is one (its pages follow the arrangement too, deckPlan).
 async function shownOf(meeting: Parameters<typeof buildMeetingHtml>[0], template: Uint8Array | null): Promise<Shown> {
@@ -33,7 +37,8 @@ function SlideFrame({ style, html, label, actual }: { style: string; html: strin
     const element = host.current
     if (!element) return
     const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' })
-    root.innerHTML = `<style>${style}${frameStyle}</style><div class="stage">${html}</div>`
+    // M10-036 (KB-294): through the one slide sanitiser (src/slideHtml.ts), never set as HTML.
+    showSlide(root, `${style}${frameStyle}`, html)
   }, [style, html])
   // The 1280 × 720 slide scaled to the width shown (16:9 kept by the frame's class).
   useEffect(() => {
@@ -59,18 +64,8 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
   const [base, setBase] = useState(deck?.arrangement)
   // A newer arrangement read or saved (Save, or kept from someone else) replaces the draft.
   if (deck && base !== deck.arrangement) { setBase(deck.arrangement); setDraft(deck.arrangement) }
-  // KB-223: after ↑ / ↓ the focus stays on the moved row's button (React may re-insert the row, which drops the focus),
-  // or on its other button when this one is now disabled (first or last).
-  const arrangeBox = useRef<HTMLElement>(null)
-  const refocus = useRef<[string, string] | null>(null)
-  const setRefocus = (names: [string, string]) => { refocus.current = names }
-  useEffect(() => {
-    const names = refocus.current
-    if (!names) return
-    refocus.current = null
-    const find = (name: string) => [...(arrangeBox.current?.querySelectorAll<HTMLButtonElement>('button[aria-label]') ?? [])].find((button) => button.getAttribute('aria-label') === name && !button.disabled)
-    ;(find(names[0]) ?? find(names[1]))?.focus()
-  }, [draft])
+  // KB-223: after ↑ / ↓ the focus stays on the moved row's button, or on its other button when this one is now disabled.
+  const { box: arrangeBox, refocus: setRefocus } = useArrowRefocus(draft)
   const [at, setAt] = useState(0)
   const [open, setOpen] = useState<string[]>([])
   const [saving, setSaving] = useState(false)

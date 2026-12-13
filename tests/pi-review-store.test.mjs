@@ -389,15 +389,51 @@ test('DSC-08, DSC-12: the pages\' hints and lines — changed since the check, n
   assert.match(checkResultText({ planned: 2, read: 1, empty: 1, stored: 1, markers: 0, failed: 0, notStored: [], stopped: '', error: '', commits: 1, lastCheck: true }), /^2 Features changed since the last check · 1 Discussion read · 1 review stored · 0 removals marked · 1 Feature without comments recorded\.$/)
 })
 
-test('DSC-14: the store is loaded on demand — the modules of the main script import it only with import() or as a type; the pages that use it are lazy (TC-DSC-14)', async () => {
-  const { readFileSync } = await import('node:fs')
-  const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
-  for (const path of [...appShellFiles, 'useGitStorage.ts', 'useGitTracking.ts', 'useGitSaveQueue.ts', 'useGitPlanning.ts', 'useGitUpdateWatch.ts', 'useGitSharedFiles.ts', 'useGitViews.ts', 'useGitRecords.ts', 'useGitMeetings.ts', 'useGitPageFiles.ts', 'useGitRowPages.ts', 'useGitSnapshots.ts', 'piReviewWriter.ts', 'usePiMeeting.ts', 'piMeetingPrepare.ts', 'reviewEnv.ts', 'components/CloseItemsDialog.tsx']) {
-    const text = source(path)
-    assert.doesNotMatch(text, /^\s*import\s+(?!type\b)[^;]*from\s+'\.{1,2}\/(?:\.\.\/)?piReviewStore'/m, `${path} imports the store statically`)
-  }
+// M10-032: every .ts / .tsx file under src/ is scanned (not a fixed list), with or without the .ts extension in the
+// specifier; `import type` / `export type … from` are erased, every other import or re-export is a runtime import
+// (verbatimModuleSyntax keeps `import { type X }` as an import of the module).
+async function staticImportGraph() {
+  const { readFileSync, readdirSync, statSync } = await import('node:fs')
+  const { fileURLToPath } = await import('node:url')
+  const { dirname, join, relative, resolve } = await import('node:path')
+  const src = fileURLToPath(new URL('../src/', import.meta.url))
+  const files = [...readdirSync(src, { recursive: true })].map(String).filter((file) => /\.tsx?$/.test(file) && !file.endsWith('.d.ts')).map((file) => join(src, file))
+  const isFile = (path) => { try { return statSync(path).isFile() } catch { return false } }
+  const resolveFrom = (from, specifier) => { const base = resolve(dirname(from), specifier); return [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find(isFile) }
+  const graph = new Map(files.map((file) => {
+    const targets = [...readFileSync(file, 'utf8').matchAll(/^\s*(import|export)\s+(?!type\b)([^;'"]*?\bfrom\s*)?['"](\.{1,2}\/[^'"]+)['"]/gm)].filter((found) => found[1] === 'import' || found[2]).map((found) => resolveFrom(file, found[3])).filter(Boolean)
+    return [file, targets]
+  }))
+  const name = (file) => relative(src, file).replaceAll('\\', '/')
+  return { graph, name, path: (file) => join(src, file) }
+}
+
+test('DSC-14: the store is loaded on demand — no module reachable from the main script by static imports imports it; its static importers are the known list; the pages that use it are lazy (TC-DSC-14)', async () => {
+  const { graph, name, path } = await staticImportGraph()
+  const store = path('piReviewStore.ts')
+  // The scan sees `.ts` imports and multi-line imports (the files below use both).
+  const importers = [...graph].filter(([, targets]) => targets.includes(store)).map(([file]) => name(file)).sort()
+  // The allow-list as it is today (M10-032, M10-067):
+  //  - pages/PiReviewPage.tsx, pages/MyPiReviewPage.tsx: lazy pages (checked below);
+  //  - components/PiReviewCompletion.tsx (PIR-230…PIR-233), components/PiReviewMove.tsx, components/PiReviewReminder.tsx: the
+  //    app-wide pop-ups, loaded with lazy() in appModules.ts;
+  //  - piReviewMove.ts and piReviewReminder.ts: KNOWN EXCEPTIONS TO DECIDE ON (M10-032 / M10-067). These helpers import
+  //    combinedComments from the store statically, so every chunk that loads them (the pop-ups, PiFormSetupPanel,
+  //    PiReviewSummary, My PI Review) loads the store as well, against the store header's "loaded on demand" claim.
+  //    A new static importer fails here; removing one of the two exceptions means removing it from this list.
+  assert.deepEqual(importers, ['components/PiReviewCompletion.tsx', 'components/PiReviewMove.tsx', 'components/PiReviewReminder.tsx', 'pages/MyPiReviewPage.tsx', 'pages/PiReviewPage.tsx', 'piReviewMove.ts', 'piReviewReminder.ts'])
+  // NFR-08: nothing the main script (src/main.tsx) reaches by static imports — the shell and all it imports — imports the
+  // store, so it is never in the main chunk.
+  const reached = new Map([[path('main.tsx'), null]]), queue = [path('main.tsx')]
+  while (queue.length) { const file = queue.shift(); for (const target of graph.get(file) ?? []) if (!reached.has(target)) { reached.set(target, file); queue.push(target) } }
+  const chain = []
+  for (let file = reached.has(store) ? store : null; file; file = reached.get(file)) chain.unshift(name(file))
+  assert.deepEqual(chain, [], 'a static import chain from the main script to the store')
+  assert.ok(reached.has(path('App.tsx')) && reached.size > 50, 'the main script’s graph was followed')
+  for (const file of appShellFiles) assert.ok(reached.has(path(file)), `${file} is in the main script’s graph`)
   const app = appShellSource()
   for (const page of ['PiReviewPage', 'MyPiReviewPage']) assert.match(app, new RegExp(`lazy\\(\\(\\) => import\\('\\./pages/${page}'\\)`), `${page} is a lazy page`)
+  for (const component of ['PiReviewReminder', 'PiReviewMove', 'PiReviewCompletion']) assert.match(app, new RegExp(`${component} = lazy\\(\\(\\) => import\\('\\./components/${component}'\\)`), `${component} is a lazy pop-up`)
 })
 
 test('DSC-08: a change to a file of the PI review store in Git never raises a "newer file" notice — the pages read the store again when they show the PI (TC-DSC-08)', async () => {

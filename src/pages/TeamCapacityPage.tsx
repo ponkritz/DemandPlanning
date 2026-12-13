@@ -1,22 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { azureEmailsVersion, capacityContext, normalizeProfiles, profileKeyOf, profileOf, type Region, type ResourceRole } from '../capacity'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { SamePersonDialog } from '../components/SamePersonDialog'
-import { GitSyncBar } from '../components/GitStorage'
 import { EmptyState, Metric, MetricPair, Metrics, Notice, Page, Pill, TablePanel, WriteBlocked, type BandTint, type Tone } from '../components/ui'
 import { Util } from '../components/Util'
 import { bandOf, type Bands } from '../dashboard'
 import { recordJob } from '../backgroundJobs'
 import { formatDate, formatHours, monthName } from '../format'
 import { linkProfile } from '../people'
-import { capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityStatus, type TeamCapacityTask } from '../teamCapacity'
+import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityStatus, type TeamCapacityTask } from '../teamCapacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
-import { useWriteBlock } from '../useCan'
+import { ReadOnlyContext, useWriteBlock } from '../useCan'
+import { saveBlocked } from '../peopleLog'
+import { viewingAs } from '../viewAs'
 import type { PageProps } from './types'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { teamCapacityDataset } from '../builtinInsights'
+import { adhocFigures, adhocHoursText, adhocShareHint, adhocShareText, type AdhocFigures } from '../adhocFigures'
 // PGB-39: the page's Insights (charts the team adds over the table's rows), in the page's own chunk (NFR-08).
 import { BuiltinInsights } from '../components/BuiltinInsights'
 
@@ -54,9 +56,11 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const settingsGear = usePageSettingsGear(), gear = useSettingGear()
   const [filter, setFilter] = useState<TeamCapacityFilter>({})
   const [linking, setLinking] = useState<string | null>(null)
-  const [linked, setLinked] = useState(false)
-  // CAP-70: linking changes the People profiles, as the People drawer does (Edit people).
-  const blocked = useWriteBlock().noteFor('in People', 'people.edit')
+  // CAP-70: linking changes the People profiles, as the People drawer does (Edit people); PAL-04: saved to Git at once,
+  // so it is disabled with the reason wherever such a save cannot be made (no writable Git token, sample, View as, the
+  // roles not loaded, the planning data still one file).
+  const rolesRead = !useContext(ReadOnlyContext)
+  const blocked = useWriteBlock().noteFor('in People', 'people.edit') || saveBlocked({ connected: Boolean(git?.connected), isSample: azure.isSample || Boolean(git?.isSample), readOnly: Boolean(git?.readOnly), viewingAs: Boolean(viewingAs()), rolesLoaded: rolesRead, planningMode: git?.planningMode ?? 'none' }, true).replace('choose Move to one file per part (above the list)', 'choose Move to one file per part in Admin → People & access → People')
   // KB-237: recomputed when the Azure DevOps e-mails change (the team's members are read after the start fetch).
   const emailsVersion = azureEmailsVersion()
   const settings = useMemo(() => capacityContext(store.state), [store.state, emailsVersion]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,6 +86,12 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const statusValue = [...(filter.planStatuses ?? []).map(status => `plan:${status}`), ...(filter.actualStatuses ?? []).map(status => `actual:${status}`)]
   const model = useMemo(() => teamCapacity({ items: azure.items, month, settings, people }, filter), [azure.items, month, settings, people, filter])
   const check = model.actualsWindow
+  // CAP-86: the ad-hoc planned and actual work of a row, a group or the team, with their share of all planned / actual
+  // work ("—" when that total is 0 h, and for a month of imported Historical hours, CAP-79) — highlighted in the ad-hoc colour.
+  const adhocOf = (sums: { plannedHours: number; actualHours: number; adhocPlannedHours: number; adhocActualHours: number }): AdhocFigures => adhocFigures({ planned: sums.plannedHours, actual: sums.actualHours, adhocPlanned: sums.adhocPlannedHours, adhocActual: sums.adhocActualHours, history: model.history })
+  const adhocCell = (text: string) => <span className="adhoc-figure">{text}</span>
+  const adhocValues = (figures: AdhocFigures) => ({ adhocPlanned: adhocCell(adhocHoursText(figures.plannedHours)), adhocPlanShare: adhocCell(adhocShareText(figures.planShare)), adhocActual: adhocCell(adhocHoursText(figures.actualHours)), adhocActualShare: adhocCell(adhocShareText(figures.actualShare)) })
+  const adhocExport = (figures: AdhocFigures) => ({ adhocPlanned: figures.plannedHours ?? '—', adhocPlanShare: figures.planShare ?? '—', adhocActual: figures.actualHours ?? '—', adhocActualShare: figures.actualShare ?? '—' })
   // CAP-84: the ⓘ of the Plan status and Actual status columns, with this month's window and thresholds.
   const bandsText = `the Utilization bands (Admin → Capacity & time): Overloaded above ${settings.overloadedAt}%, Capacity below ${settings.availableBelow}%, Balanced between`
   const planStatusHint = `Planning not completed: planned work below ${model.planBelow}% of the available hours, no planned work included (set in Utilization bands). Otherwise the plan utilization against ${bandsText}; No capacity without available hours.`
@@ -103,11 +113,17 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     // CAP-84: Plan status after the plan figures (the id 'status' kept, so a saved view grouped by Status keeps working);
     // CAP-72, CAP-85: "Planning not completed" in the warning pill (the row is highlighted too).
     { id: 'status', label: 'Plan status', hint: planStatusHint, value: row => row.planStatus, render: row => <Pill tone={statusTone[row.planStatus]}>{row.planStatus}</Pill> },
+    // CAP-86: the member's ad-hoc planned work and its share, after Plan status (CAP-84 keeps Plan status right after the plan figures) of their planned work (also in the CSV export, neutralised as every cell).
+    { id: 'adhocPlanned', label: 'Ad-hoc plan (h)', hint: 'Original Estimate of the month Tasks tagged ad-hoc (created after the planning lock), inside Planned work', value: row => adhocOf(row).plannedHours, render: row => adhocCell(adhocHoursText(adhocOf(row).plannedHours)), exportValue: row => adhocOf(row).plannedHours ?? '—', align: 'right', groupable: false },
+    { id: 'adhocPlanShare', label: 'Ad-hoc plan (%)', hint: 'Ad-hoc plan ÷ Planned work; — when no work is planned', value: row => adhocOf(row).planShare, render: row => adhocCell(adhocShareText(adhocOf(row).planShare)), exportValue: row => adhocOf(row).planShare ?? '—', align: 'right', groupable: false },
     { id: 'actual', label: 'Actual work (h)', value: row => row.actualHours, align: 'right', groupable: false, cellClassName: actualBlock },
     { id: 'actualUtil', label: 'Actual utilization (%)', value: row => share(row.actualHours, row.capacityHours), render: row => utilCell(row.actualHours, row.capacityHours), align: 'right', groupable: false, cellClassName: actualBlock },
     { id: 'actualFree', label: 'Actual free (h)', value: row => row.capacityHours - row.actualHours, align: 'right', groupable: false, cellClassName: actualBlock },
     // CAP-84: Actual status after the actual figures (Plan status after Free / gap). KB-241: every status in its Pill tone.
     { id: 'actualStatus', label: 'Actual status', hint: actualStatusHint, value: row => row.actualStatus, render: row => <Pill tone={statusTone[row.actualStatus]}>{row.actualStatus}</Pill>, cellClassName: actualBlock },
+    // CAP-86: the member's ad-hoc actual work and its share of their actual work.
+    { id: 'adhocActual', label: 'Ad-hoc actual (h)', hint: 'Completed Work of the month Tasks tagged ad-hoc, inside Actual work', value: row => adhocOf(row).actualHours, render: row => adhocCell(adhocHoursText(adhocOf(row).actualHours)), exportValue: row => adhocOf(row).actualHours ?? '—', align: 'right', groupable: false },
+    { id: 'adhocActualShare', label: 'Ad-hoc actual (%)', hint: 'Ad-hoc actual ÷ Actual work; — when no work is recorded', value: row => adhocOf(row).actualShare, render: row => adhocCell(adhocShareText(adhocOf(row).actualShare)), exportValue: row => adhocOf(row).actualShare ?? '—', align: 'right', groupable: false },
   ]
   const taskColumns: DataColumn<TeamCapacityTask>[] = [
     // CAP-79: an imported row is plain text marked (Historical hours) — it is not in Azure DevOps.
@@ -125,27 +141,26 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const options = (values: readonly string[]): [string, string][] => values.map(value => [value, value])
   const selected = filter.people?.length === 1 ? model.rows.find(row => row.name === filter.people?.[0]) : undefined
   const { totals } = model
+  const teamAdhoc = adhocOf(model.adhocTotals)
   // CAP-79: the months before the cut-off of the Historical hours count the imported hours (HIS-05).
   const historicalUntil = historyCutoff && month < historyCutoff ? monthName(historyCutoff) : ''
   const historyInfo = historyCutoff ? ` Hours before ${monthName(historyCutoff)} from Historical hours (Admin → Data & history → Historical hours); from ${monthName(historyCutoff)} on, Azure DevOps — never both for a month.` : ''
   const source = linking ? settings.profiles?.[linking] : undefined
-  // CAP-70: the same change of the profiles as Admin's People drawer — one change of the planning data, one History entry;
-  // Save to Git shares it with everyone.
-  function link(from: string, to: string) {
+  // CAP-70, PAL-04: the same change of the profiles as Admin's People drawer — one commit to Git at once with its
+  // entries of the People and access log (the work email of each name for the entries, CAP-68's emails).
+  async function link(from: string, to: string) {
     try {
+      if (!git || blocked) throw new Error(blocked || 'Connect Git storage first.')
       const targetKey = profileKeyOf(to, settings) ?? to
-      const { detail } = linkProfile(normalizeProfiles(store.state.resourceProfiles), from, to, targetKey)
-      store.update((draft) => {
-        draft.resourceProfiles = linkProfile(normalizeProfiles(draft.resourceProfiles), from, to, targetKey).profiles
-        draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: to, detail: detail.slice(0, 2000) })
-        return draft
-      })
-      recordJob('people-profile', `Same person · ${to}`, { text: `${detail} Saved with the planning data; Save to Git shares it with everyone.` })
-      setLinked(true)
+      const base = normalizeProfiles(store.state.resourceProfiles)
+      const { detail, profiles } = linkProfile(base, from, to, targetKey)
+      await git.savePeople({ message: `People & access: Same person as… ${from} → ${to}`, profiles: { base, mine: profiles, link: { from, to } }, emailOf: (name) => settings.azureEmails?.[name] })
+      store.update((draft) => { draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: to, detail: detail.slice(0, 2000) }); return draft })
+      recordJob('people-profile', `Same person · ${to}`, { text: `${detail} Saved to Git with its change log entries.` })
+      setLinking(null)
     } catch (failure) {
       recordJob('people-profile', `Same person · ${to}`, { text: `Not linked: ${failure instanceof Error ? failure.message : String(failure)}`, failed: true })
     }
-    setLinking(null)
   }
   // PUB-11: the filters as set, for a published file (Team member: names — PUB-09).
   const publishFilters = [{ label: 'Region', values: [...(filter.regions ?? [])] }, { label: 'Role', values: [...(filter.roles ?? [])] }, { label: 'Team member', values: [...(filter.people ?? [])], person: true }, { label: 'Stream', values: [...(filter.streams ?? [])] }, { label: 'Status', values: [...statusValue] }]
@@ -157,9 +172,12 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
       <Metric label="Standard deductions (h)" setting={gear('deductions')} value={hours(totals.sharedHours)} />
       <Metric label="Available (h)" value={hours(totals.capacityHours)} />
       <Metric label="Planned work (h)" value={hours(totals.plannedHours)} hint={<Util value={utilOf(totals.plannedHours, totals.capacityHours)} bands={bands} />} />
+      {/* CAP-86: the ad-hoc part of the planned work and its share, in the ad-hoc colour. */}
+      <Metric label="Ad-hoc plan (h)" value={adhocCell(adhocHoursText(teamAdhoc.plannedHours))} hint={model.history ? 'Historical hours carry no ad-hoc mark' : adhocShareHint(teamAdhoc.planShare, 'planned work')} />
       {/* CAP-83: the tile tinted by the team's actual side; CAP-82's threshold is behind its ⚙ (with the bands). */}
       <Metric label="Actual work (h)" setting={gear('actual')} value={hours(totals.actualHours)} band={actualTint(model.teamActualsNotCompleted, totals.actualHours, totals.capacityHours, true)}
         hint={<>{model.teamActualsNotCompleted ? 'Actuals not completed · ' : ''}<Util value={utilOf(totals.actualHours, totals.capacityHours)} bands={bands} /></>} />
+      <Metric label="Ad-hoc actual (h)" value={adhocCell(adhocHoursText(teamAdhoc.actualHours))} hint={model.history ? 'Historical hours carry no ad-hoc mark' : adhocShareHint(teamAdhoc.actualShare, 'actual work')} />
       {/* CAP-83, CAP-85: one tile, two counts — Planning not completed | Actuals not completed (CAP-82, only in its window). */}
       <MetricPair label="Not completed (people)" parts={[
         { label: 'Planning', value: String(totals.planningNotCompleted), note: `Planning not completed: ${totals.planningNotCompleted} of ${totals.people} people — planned work below ${model.planBelow}% of the available hours, none planned included` },
@@ -173,7 +191,6 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
         <ul className="team-capacity-unmatched-list">{model.unmatchedProfiles.map(entry => <li key={entry.name}><strong>{entry.name}</strong> ({datesText(entry)}){' '}
           <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Same person as… ${entry.name}`} onClick={() => setLinking(entry.name)}>Same person as…</button></li>)}</ul>
       </Notice>}
-      {linked && git?.connected && git.dirty && <GitSyncBar git={git} />}
       <DataTable className="team-capacity-striped" id="team-capacity" columns={columns} rows={model.rows} rowKey={row => row.name} exportName="Team capacity" publishPeople={{ kind: 'rows' }}
         rowClassName={row => row.planningNotCompleted ? 'tvl-hl tvl-hl-amber' : undefined}
         // CAP-66, CAP-80, UI-37: the page's one filter (the tiles and the Total / team row follow it) as the table's
@@ -186,8 +203,8 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
           <MultiSelect label="Status" options={statusOptions} value={statusValue} onChange={values => setFilter(current => ({ ...current, ...statusFilterOf(values) }))} />
           <button type="button" className="ghost" onClick={() => setFilter({})}>Reset filters</button>
         </div>}
-        groupFilter filterByColumn={false} defaultGroupBy={['role', 'region']} groupTotals={rows => figures(capacitySums(rows))}
-        totals={{ label: 'Total / team', values: figures(totals), exportValues: {
+        groupFilter filterByColumn={false} defaultGroupBy={['role', 'region']} groupTotals={rows => ({ ...figures(capacitySums(rows)), ...adhocValues(adhocOf(adhocSums(rows))) })}
+        totals={{ label: 'Total / team', values: { ...figures(totals), ...adhocValues(teamAdhoc) }, exportValues: { ...adhocExport(teamAdhoc),
         gross: totals.grossHours, pto: totals.ptoHours, holiday: totals.holidayHours, deductions: totals.sharedHours,
         available: totals.capacityHours, planned: totals.plannedHours, planUtil: share(totals.plannedHours, totals.capacityHours),
         gap: totals.remainingHours, actual: totals.actualHours, actualUtil: share(totals.actualHours, totals.capacityHours),
@@ -202,6 +219,6 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     </TablePanel>}
     {linking && source && <SamePersonDialog eyebrow="TEAM CAPACITY · SAME PERSON" from={linking} profile={source} blocked={blocked}
       targets={model.linkTargets.filter(name => name !== linking).map(name => ({ name, profile: profileOf(name, settings) }))}
-      onClose={() => setLinking(null)} onLink={to => link(linking, to)} />}
+      onClose={() => setLinking(null)} onLink={to => { void link(linking, to) }} />}
   </Page>
 }

@@ -74,7 +74,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'PO & Team mapping')
   assert.deepEqual(await tabs(page), ['Product Owners', 'Team members'])
   await openAdmin(page, 'People & access')
-  assert.deepEqual(await tabs(page), ['People', 'Role rights'], 'the Team tree is PO & Team mapping → Team members (SET-40)')
+  assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'], 'the Team tree is PO & Team mapping → Team members (SET-40); PAL-08: the Change log after Role rights')
   await openAdmin(page, 'Pages & reports')
   assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Risks, improvements, AI initiatives'])
   await openAdmin(page, 'Data & history')
@@ -236,7 +236,7 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await page.locator('header.topbar h1', { hasText: 'PI Review setup' }).waitFor()
   await page.getByRole('tab', { name: 'Groups', selected: true }).waitFor()
   await openAdmin(page, 'People & access')
-  assert.deepEqual(await tabs(page), ['People', 'Role rights'])
+  assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'])
   // Search settings (Ctrl K) finds each by its former words.
   for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Groups', 'PI Review setup']]) {
     await page.keyboard.press('Control+k')
