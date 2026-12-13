@@ -15,6 +15,9 @@ importers:
 
   .:
     dependencies:
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -23,8 +26,8 @@ importers:
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/node':
-        specifier: ^24.19.4
-        version: 24.19.4
+        specifier: ^24.19.5
+        version: 24.19.5
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
@@ -33,7 +36,7 @@ importers:
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: ^6.3.1
-        version: 6.3.1(vite@8.4.2(@types/node@24.19.4)(jiti@2.7.0))
+        version: 6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       concurrently:
         specifier: ^10.1.0
         version: 10.1.0
@@ -60,7 +63,7 @@ importers:
         version: 6.0.3
       vite:
         specifier: ^8.4.2
-        version: 8.4.2(@types/node@24.19.4)(jiti@2.7.0)
+        version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
       wait-on:
         specifier: ^9.5.1
         version: 9.5.1(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
@@ -390,8 +393,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@rolldown/pluginutils@1.1.1':
-    resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+  '@rolldown/pluginutils@1.1.2':
+    resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
   '@sindresorhus/is@4.6.0':
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
@@ -422,8 +425,8 @@ packages:
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
 
-  '@types/node@24.19.4':
-    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
+  '@types/node@24.19.5':
+    resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
 
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
@@ -816,10 +819,6 @@ packages:
     peerDependenciesMeta:
       debug:
         optional: true
-
-  form-data@4.0.6:
-    resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
-    engines: {node: '>= 6'}
 
   form-data@4.0.7:
     resolution: {integrity: sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==}
@@ -1261,14 +1260,22 @@ packages:
     resolution: {integrity: sha512-uysumyrvkUX0rX/dEVqt8gC3sTBzd4zoWfLeS29nb53imdaXVvLINYXTI2GNqzaMuvacNx4uJQ8+b3zXR0pkgQ==}
     engines: {node: '>=10.4.0'}
 
-  postcss@8.5.34:
-    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
   postject@1.0.0-alpha.6:
     resolution: {integrity: sha512-b9Eb8h2eVqNE8edvKdwqkrY6O7kAwmI8kcnBv1NScolYJbo59XUF0noFq+lxbC1yN20bmC0WBEbDC5H/7ASb0A==}
     engines: {node: '>=14.0.0'}
     hasBin: true
+
+  preact@11.3.0:
+    resolution: {integrity: sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==}
+    peerDependencies:
+      preact-render-to-string: '>=6.7.0'
+    peerDependenciesMeta:
+      preact-render-to-string:
+        optional: true
 
   proc-log@6.1.0:
     resolution: {integrity: sha512-iG+GYldRf2BQ0UDUAd6JQ/RwzaQy6mXmsk/IzlYyal4A4SNFw54MeH4/tLkF4I5WoWG9SQwuqWzS99jaFQHBuQ==}
@@ -1909,7 +1916,7 @@ snapshots:
   '@rolldown/binding-win32-x64-msvc@1.4.0':
     optional: true
 
-  '@rolldown/pluginutils@1.1.1': {}
+  '@rolldown/pluginutils@1.1.2': {}
 
   '@sindresorhus/is@4.6.0': {}
 
@@ -1923,7 +1930,7 @@ snapshots:
     dependencies:
       '@types/http-cache-semantics': 4.2.0
       '@types/keyv': 3.1.4
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
       '@types/responselike': 1.0.3
 
   '@types/debug@4.1.13':
@@ -1932,17 +1939,17 @@ snapshots:
 
   '@types/fs-extra@9.0.13':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
 
   '@types/http-cache-semantics@4.2.0': {}
 
   '@types/keyv@3.1.4':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
 
   '@types/ms@2.1.0': {}
 
-  '@types/node@24.19.4':
+  '@types/node@24.19.5':
     dependencies:
       undici-types: 7.24.6
 
@@ -1956,12 +1963,12 @@ snapshots:
 
   '@types/responselike@1.0.3':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
 
-  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.4)(jiti@2.7.0))':
+  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
-      '@rolldown/pluginutils': 1.1.1
-      vite: 8.4.2(@types/node@24.19.4)(jiti@2.7.0)
+      '@rolldown/pluginutils': 1.1.2
+      vite: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
 
   '@xmldom/xmldom@0.8.15': {}
 
@@ -2313,7 +2320,7 @@ snapshots:
       builder-util: 26.16.0(supports-color@11.0.0)
       builder-util-runtime: 9.7.0(supports-color@11.0.0)
       chalk: 4.1.2
-      form-data: 4.0.6
+      form-data: 4.0.7
       fs-extra: 10.1.0
       lazy-val: 1.0.5
       mime: 2.6.0
@@ -2336,7 +2343,7 @@ snapshots:
     dependencies:
       '@electron-internal/extract-zip': 1.0.11
       '@electron/get': 5.1.0(supports-color@11.0.0)
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
     transitivePeerDependencies:
       - supports-color
 
@@ -2396,14 +2403,6 @@ snapshots:
   follow-redirects@1.16.3(debug@4.4.3(supports-color@11.0.0)):
     optionalDependencies:
       debug: 4.4.3(supports-color@11.0.0)
-
-  form-data@4.0.6:
-    dependencies:
-      asynckit: 0.4.0
-      combined-stream: 1.0.8
-      es-set-tostringtag: 2.1.0
-      hasown: 2.0.4
-      mime-types: 2.1.35
 
   form-data@4.0.7:
     dependencies:
@@ -2845,7 +2844,7 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  postcss@8.5.34:
+  postcss@8.5.35:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -2855,6 +2854,8 @@ snapshots:
     dependencies:
       commander: 9.5.0
     optional: true
+
+  preact@11.3.0: {}
 
   proc-log@6.1.0: {}
 
@@ -2942,7 +2943,7 @@ snapshots:
   rolldown@1.4.0:
     dependencies:
       '@oxc-project/types': 0.161.0
-      '@rolldown/pluginutils': 1.1.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.4.0
       '@rolldown/binding-android-arm64': 1.4.0
@@ -3123,15 +3124,15 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vite@8.4.2(@types/node@24.19.4)(jiti@2.7.0):
+  vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       rolldown: 1.4.0
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
       fsevents: 2.3.3
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0

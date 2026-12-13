@@ -58,8 +58,11 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   // CON-133: Git storage writes the shared stream mapping only for those who may change it (CON-93).
   const streamsAllowed = canManageStreams(current.policy, rights)
   useEffect(() => { setStreamsGuard(streamsAllowed) }, [streamsAllowed])
-  // PM-49 (KB-190): the PI Review Meeting writers in Git storage check the viewer's rights themselves (meetingWrites.ts).
-  useEffect(() => { setMeetingWriteGuard((right) => !readOnly && rights.actions.has(right as Action)) })
+  // PM-49 (KB-190): the PI Review Meeting writers in Git storage check the viewer's rights themselves (meetingWrites.ts),
+  // and only once this scope's access.json was read — not from the copy cached in this browser, not after a failed read
+  // (fail closed, M08-101, KB-271).
+  const rolesRead = Boolean(scope) && state.scope === scope && state.loaded && !state.error && Boolean(state.policy)
+  useEffect(() => { setMeetingWriteGuard((right) => rolesRead && rights.actions.has(right as Action), rolesRead) })
 
   // CON-131, CON-132: every save of access.json passes the same rule and is written over the version it was made from
   // (base: the policy and sha a draft started from; by default the policy loaded now), so a newer file is never lost.

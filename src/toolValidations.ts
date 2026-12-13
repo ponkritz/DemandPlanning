@@ -11,8 +11,8 @@ import type { PageKind } from './menuLayout.ts'
 import type { AzureWorkItem } from './domain'
 
 // TVL-01…TVL-14 Tool Validations master list: every tool the team has validated, kept in the Git data repository next to
-// the planning data (tool-validations.json), so that a tool stays listed — with its dates, notes and hand corrections —
-// after it leaves the source it came from. Tools come from several sources: the Tool Validations stream's own Azure
+// the planning data (tool-validations.json), with its dates, notes and hand corrections, while a source holds it (TVL-39).
+// Tools come from the sources only — never added by hand (TVL-40): the Tool Validations stream's own Azure
 // DevOps query (appended automatically whenever its data is fetched, TVL-04), another Azure DevOps query, an imported
 // Windchill export and a manual list kept as an On-Demand table page (each merged with "Merge into master list", TVL-05).
 // The same tool from two sources is one entry: the same name (letter case, spaces and punctuation ignored) and version
@@ -251,6 +251,8 @@ export function highlightsProblem(bands: { days: string | number; colour: string
 export const setHighlights = (file: ToolValidationsFile, bands: HighlightBand[]): ToolValidationsFile => ({ ...file, highlights: sortBands(bands.map((band) => ({ days: band.days, colour: band.colour }))) })
 
 // ---- the status of an entry (TVL-04) ----
+// TVL-40: 'manual' — linked to no source — is a legacy entry added by hand before tools came from the sources only; it is
+// removed at the next fetch or merge (inNoSource), so the Master list shows the state only while such entries remain.
 export type EntryState = 'in-source' | 'gone' | 'manual'
 export const entryState = (entry: Pick<ToolEntry, 'sources'>): EntryState => { const links = Object.values(entry.sources); return !links.length ? 'manual' : links.some((link) => link.inSource) ? 'in-source' : 'gone' }
 export const entryStateLabel: Record<EntryState, string> = { 'in-source': 'In source', gone: 'Not in source now', manual: 'Added by hand' }
@@ -534,11 +536,19 @@ export function completionDated(file: Pick<ToolValidationsFile, 'sources'>, entr
 // ---- merging a source into the master list (TVL-04, TVL-05) ----
 // The values of a tool read from a source replace the entry's — except fields corrected by hand (manual), which stay —
 // and only when the source gives one (a blank never clears a date). The entry is linked to the source (in source now);
-// an entry linked to it that the source no longer holds is marked "not in source now" and stays. A new tool is added.
+// an entry linked to it that the source no longer holds is marked "not in source now" for it. A new tool is added.
+// TVL-39: an entry that is then in no source at all (every link "not in source now") is removed from the master list,
+// with its dates and notes — a tool another source still holds stays. Entries left "not in source now" by an older
+// version are removed the same way at the next merge. TVL-40: so is an entry linked to no source at all (a tool added
+// by hand before tools came from the sources only, or whose sources were all removed): every entry, not only this
+// source's, is checked.
 // `inputs` is the whole of the source as last read. Returns the same file object when nothing changes.
 // TVL-32: a Validation Documents source never adds or updates a tool: it is read as holding none, so the tools it fed
-// while it was a Tool List are marked "not in source now" for it (kept, as by the rule above).
-export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[] }
+// while it was a Tool List are "not in source now" for it — and removed when no other source holds them (TVL-39).
+// `gone`: the tools this source no longer holds; `removed`: those taken off the master list (in no source any more).
+export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[]; removed: string[] }
+// TVL-39: in no source any more — linked to sources, none of which holds it now; TVL-40: or linked to no source at all.
+export const inNoSource = (entry: Pick<ToolEntry, 'sources'>) => !Object.values(entry.sources).some((link) => link.inSource)
 export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs: ToolInput[], at: string, by?: string): MergeResult {
   const source = file.sources.find((entry) => entry.id === sourceId)
   const incoming = aggregate(source && !feedsMasterList(source) ? [] : inputs)
@@ -574,16 +584,23 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
     added.push(input.name)
     tools.push({ key, name: input.name, version: input.version, ...(input.validationDate ? { validationDate: input.validationDate } : {}), ...(input.validityMonths ? { validityMonths: input.validityMonths } : {}), ...(input.dueDate ? { dueDate: input.dueDate } : {}), ...(fromAzure ? azureValuesOf(input as unknown as Loose) : {}), manual: [], sources: { [sourceId]: { inSource: true } }, addedAt: at, ...(by ? { addedBy: by } : {}) })
   }
-  if (!added.length && !updated.length && !gone.length) return { file, added, updated, gone }
-  return { file: { ...file, tools: sortTools(tools) }, added, updated, gone }
+  const removed = tools.filter(inNoSource).map((entry) => entry.name)
+  const kept = removed.length ? tools.filter((entry) => !inNoSource(entry)) : tools
+  if (!added.length && !updated.length && !gone.length && !removed.length) return { file, added, updated, gone, removed }
+  return { file: { ...file, tools: sortTools(kept) }, added, updated, gone, removed }
 }
 export const markMerged = (file: ToolValidationsFile, sourceId: string, at: string, by?: string): ToolValidationsFile => ({ ...file, sources: file.sources.map((source) => source.id === sourceId ? { ...source, mergedAt: at, ...(by ? { mergedBy: by } : {}) } : source) })
-export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'>) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source`
+export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[] }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}`
 
 // ---- changes by hand (TVL-10) ----
 export interface ToolEdit { name: string; version: string; validationDate: string; validityMonths: string; dueDate: string; notes: string }
-// The problems of a form (empty: none). A new tool or a renamed one must not be the same tool as another entry.
+// TVL-40: no tool is added to the master list by hand — tools come from the sources only (decided by the product owner
+// on 11 Dec 2026). Editing an entry already listed is unchanged.
+export const noHandAddReason = 'Tools come from the sources only: add it to a source, e.g. a manual list (Setup → Sources).'
+// The problems of a form (empty: none). Only an entry already listed is edited (TVL-40); a renamed one must not be the
+// same tool as another entry.
 export function editProblem(file: ToolValidationsFile, edit: ToolEdit, editing?: string): string {
+  if (!editing || !file.tools.some((entry) => entry.key === editing)) return noHandAddReason
   // TVL-30: a tool from Azure DevOps — only its notes are changed here.
   const locked = editing ? file.tools.find((entry) => entry.key === editing) : undefined
   const lock = azureLock(file, locked).edit
@@ -601,11 +618,12 @@ export function editProblem(file: ToolValidationsFile, edit: ToolEdit, editing?:
   return ''
 }
 // A field changed by hand is kept from then on (a later merge does not replace it); emptied, it follows the sources again.
+// TVL-40: only an entry already listed is saved — a new tool (no `editing`, or a key not in the list) is refused: the same file.
 export function saveTool(file: ToolValidationsFile, edit: ToolEdit, at: string, by: string, editing?: string): ToolValidationsFile {
   const current = editing ? file.tools.find((entry) => entry.key === editing) : undefined
-  // TVL-30: of a tool from Azure DevOps only the notes are changed here (any other field: the same file); nor is a new
-  // tool added over one already listed (TVL-03).
-  if (current && azureLock(file, current).edit) {
+  if (!current) return file
+  // TVL-30: of a tool from Azure DevOps only the notes are changed here (any other field: the same file).
+  if (azureLock(file, current).edit) {
     if (!notesOnly(current, edit) || edit.notes.length > 2000) return file
     const notes = edit.notes.trim()
     if (notes === (current.notes ?? '')) return file
@@ -613,24 +631,21 @@ export function saveTool(file: ToolValidationsFile, edit: ToolEdit, at: string, 
     if (notes) next.notes = notes; else delete next.notes
     return { ...file, tools: file.tools.map((tool) => tool.key === current.key ? next : tool) }
   }
-  if (!current && file.tools.some((entry) => entry.key === toolKey(edit.name, edit.version))) return file
   const name = edit.name.replace(/\s+/g, ' ').trim(), version = edit.version.trim()
   const values = { validationDate: edit.validationDate || undefined, validityMonths: monthsOf(edit.validityMonths.trim()), dueDate: edit.dueDate || undefined }
-  const manual = new Set<ManualField>(current?.manual ?? [])
+  const manual = new Set<ManualField>(current.manual)
   const fields = ['validationDate', 'validityMonths', 'dueDate'] as const
   for (const field of fields) {
-    if (!current) { if (values[field] !== undefined) manual.add(field); continue }
     if (values[field] === current[field]) continue
     if (values[field] === undefined) manual.delete(field); else manual.add(field)
   }
-  const sourced = current && Object.keys(current.sources).length > 0
-  if (current && sourced && name !== current.name) manual.add('name')
+  if (Object.keys(current.sources).length > 0 && name !== current.name) manual.add('name')
   const entry: ToolEntry = {
     key: toolKey(name, version), name, version,
     ...(values.validationDate ? { validationDate: values.validationDate } : {}), ...(values.validityMonths ? { validityMonths: values.validityMonths } : {}), ...(values.dueDate ? { dueDate: values.dueDate } : {}),
-    ...(current ? azureValuesOf(current as unknown as Loose) : {}),
+    ...azureValuesOf(current as unknown as Loose),
     manual: manualFields.filter((field) => manual.has(field)), ...(edit.notes.trim() ? { notes: edit.notes.trim() } : {}),
-    sources: current?.sources ?? {}, addedAt: current?.addedAt ?? at, ...(current?.addedBy || !current ? { addedBy: current?.addedBy ?? by } : {}), ...(current ? { changedAt: at, changedBy: by } : {}),
+    sources: current.sources, addedAt: current.addedAt, ...(current.addedBy ? { addedBy: current.addedBy } : {}), changedAt: at, changedBy: by,
   }
   return { ...file, tools: sortTools([...file.tools.filter((tool) => tool.key !== editing), entry]) }
 }
@@ -645,8 +660,8 @@ export const removeTool = (file: ToolValidationsFile, key: string): ToolValidati
 // ---- TVL-30: tools from Azure DevOps are changed there ----
 // An entry linked to an Azure DevOps source (the Tool Validations query or another query) cannot be edited here — its
 // dates, period and due date come from the work item; it can be removed only once no Azure DevOps source returns it any
-// more ("not in it now" for each of them). Entries added by hand, or only from a Windchill export or a manual list, are
-// unchanged. '' when allowed.
+// more ("not in it now" for each of them). Entries only from a Windchill export or a manual list (or legacy entries added
+// by hand, TVL-40) are unchanged. '' when allowed.
 export const azureSourceLabel = (source: Pick<ToolSource, 'kind' | 'name'>) => source.kind === 'stream' ? 'Tool Validations query' : source.name
 export function azureLock(file: Pick<ToolValidationsFile, 'sources'>, entry?: Pick<ToolEntry, 'sources'>): { edit: string; remove: string } {
   if (!entry) return { edit: '', remove: '' }
@@ -656,8 +671,8 @@ export function azureLock(file: Pick<ToolValidationsFile, 'sources'>, entry?: Pi
   const holding = linked.filter(({ link }) => link.inSource).map(({ source }) => azureSourceLabel(source)).join(', ')
   return { edit, remove: holding ? `Comes from Azure DevOps (${holding}): change it there; it can be removed here once Azure DevOps no longer returns it.` : '' }
 }
-// A tool from a source keeps its name and version as the source gives them (they are how it is matched); a tool added
-// by hand can be renamed.
+// A tool from a source keeps its name and version as the source gives them (they are how it is matched); a legacy entry
+// added by hand (TVL-40: removed at the next fetch or merge) can be renamed.
 export const nameLocked = (entry?: ToolEntry) => Boolean(entry && Object.keys(entry.sources).length > 0)
 
 // ---- sources (TVL-07) ----
@@ -675,16 +690,22 @@ export const categoryProblem = (category: string) => sourceCategories.some((entr
 // deleted); back to Tool List: they are linked again at its next merge. The Tool Validations query stays a Tool List.
 export function setCategory(file: ToolValidationsFile, id: string, category: SourceCategory, at: string, by?: string): MergeResult {
   const source = file.sources.find((entry) => entry.id === id)
-  if (!source || id === streamSourceId || categoryOf(source) === category) return { file, added: [], updated: [], gone: [] }
+  if (!source || id === streamSourceId || categoryOf(source) === category) return { file, added: [], updated: [], gone: [], removed: [] }
   const next = { ...file, sources: file.sources.map((entry) => entry.id === id ? { ...entry, category } : entry) }
-  if (category === 'tools') return { file: next, added: [], updated: [], gone: [] }
+  if (category === 'tools') return { file: next, added: [], updated: [], gone: [], removed: [] }
   return mergeSource(next, id, [], at, by)
 }
 export const setMapping = (file: ToolValidationsFile, id: string, mapping: ToolMapping): ToolValidationsFile => ({ ...file, sources: file.sources.map((source) => source.id === id ? { ...source, mapping: { ...mapping, confirmed: true } } : source) })
-// A removed source's links go with it; its tools stay (added by hand when no other source has them).
+// A removed source's links go with it. TVL-40: the tools only it held — no other source holds them now — are removed from
+// the master list in the same save, with their dates and notes (they would be in no source, TVL-39); a tool another
+// source holds stays.
+const withoutLink = (entry: ToolEntry, id: string): ToolEntry => { const sources = { ...entry.sources }; delete sources[id]; return { ...entry, sources } }
+// TVL-40: the names of the tools removed with a source (for its pop-up and commit message).
+export const toolsOnlyIn = (file: ToolValidationsFile, id: string): string[] => id === streamSourceId ? [] : file.tools.filter((entry) => entry.sources[id] && inNoSource(withoutLink(entry, id))).map((entry) => entry.name)
 export function removeSource(file: ToolValidationsFile, id: string): ToolValidationsFile {
   if (id === streamSourceId) return file
-  return { ...file, sources: file.sources.filter((source) => source.id !== id), tools: file.tools.map((entry) => { if (!entry.sources[id]) return entry; const sources = { ...entry.sources }; delete sources[id]; return { ...entry, sources } }) }
+  const tools = file.tools.flatMap((entry) => { if (!entry.sources[id]) return [entry]; const next = withoutLink(entry, id); return inNoSource(next) ? [] : [next] })
+  return { ...file, sources: file.sources.filter((source) => source.id !== id), tools }
 }
 // ---- TVL-14: the tabs of the Tool Validations page ----
 // Expiry list (opens first: the tiles and the expiry table), Master list (only the master list table), Tool List [TFS]
@@ -699,13 +720,20 @@ export const customTabKey = (pageId: string) => `tool-tab:${pageId}`
 export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab }
 // TVL-15: the owners' tabs in their order — passed to toolTabs as `between`.
 export const customToolTabs = (file: Pick<ToolValidationsFile, 'tabs'>): ToolTab[] => (file.tabs ?? []).map((tab) => ({ key: customTabKey(tab.pageId), label: tab.name, custom: tab }))
-export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: ToolTab[] = [], documents = true): ToolTab[] => [
-  { key: toolTabExpiry, label: 'Expiry list' }, { key: toolTabMaster, label: 'Master list' }, { key: toolTabTools, label: toolListTabLabel },
-  ...(documents ? [{ key: toolTabDocuments, label: documentsTabLabel }] : []),
-  ...file.sources.filter((source) => source.id !== streamSourceId).map((source) => ({ key: toolSourceTab(source.id), label: source.name, source })),
-  ...between,
-  { key: toolTabSetup, label: 'Setup' },
-]
+// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE tab — the source's tab, which
+// also shows the page (`custom`) to enter its rows; the owners' tab of that page is left out.
+export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: ToolTab[] = [], documents = true): ToolTab[] => {
+  const pageOf = (source: ToolSource) => source.kind === 'ondemand' && source.ref ? between.find((tab) => tab.custom?.pageId === source.ref)?.custom : undefined
+  const sources = file.sources.filter((source) => source.id !== streamSourceId)
+  const joined = new Set(sources.map((source) => pageOf(source)?.pageId).filter(Boolean))
+  return [
+    { key: toolTabExpiry, label: 'Expiry list' }, { key: toolTabMaster, label: 'Master list' }, { key: toolTabTools, label: toolListTabLabel },
+    ...(documents ? [{ key: toolTabDocuments, label: documentsTabLabel }] : []),
+    ...sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }),
+    ...between.filter((tab) => !tab.custom || !joined.has(tab.custom.pageId)),
+    { key: toolTabSetup, label: 'Setup' },
+  ]
+}
 // The tabs remembered before v10.13 (Releases "main", Source data "raw") and the Azure tab of v10.13…v10.22
 // ("tool-azure") open Tool List [TFS]; every other kept key that still exists opens its tab ("tool-expiry" the Expiry
 // list, "tool-master" the Master list, "tool-setup" Setup); a tab that no longer exists (a removed source, Validation
@@ -725,6 +753,14 @@ export function tabNameProblem(file: Pick<ToolValidationsFile, 'tabs' | 'sources
   if (fixedTabNames.includes(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.toLowerCase() === lower) || file.tabs.some((tab) => tab.pageId !== except && tab.name.toLowerCase() === lower)) return `The page already has a tab named “${clean}”.`
   return ''
 }
+// TVL-38: the columns a new manual list starts with when ＋ Add source… creates its page as a Tool List — named so that
+// the field mapping is guessed from them (guessMapping): Tool, Version, Validation date, Validity (months).
+export const toolListColumns = (): { id: string; name: string; type: 'text' | 'date' | 'number'; options: string[]; required: boolean }[] => [
+  { id: 'c-tool', name: 'Tool', type: 'text', options: [], required: true },
+  { id: 'c-version', name: 'Version', type: 'text', options: [], required: false },
+  { id: 'c-validated', name: 'Validation date', type: 'date', options: [], required: false },
+  { id: 'c-validity', name: 'Validity (months)', type: 'number', options: [], required: false },
+]
 export const addTabReason = (file: Pick<ToolValidationsFile, 'tabs'>) => file.tabs.length >= maxCustomTabs ? `At most ${maxCustomTabs} tabs: remove one first.` : ''
 export const addTab = (file: ToolValidationsFile, tab: CustomTab): ToolValidationsFile => ({ ...file, tabs: [...file.tabs.filter((entry) => entry.pageId !== tab.pageId), { pageId: tab.pageId, name: tab.name.replace(/\s+/g, ' ').trim(), kind: tab.kind }] })
 export const renameTab = (file: ToolValidationsFile, pageId: string, name: string): ToolValidationsFile => ({ ...file, tabs: file.tabs.map((tab) => tab.pageId === pageId ? { ...tab, name: name.replace(/\s+/g, ' ').trim() } : tab) })

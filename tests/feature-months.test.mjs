@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { featureMonths, isFutureMonth, monthKeyOfDate, monthKeyOfLabel, monthLabelOfKey } from '../src/featureMonths.ts'
 import { addMonthTasks, featurePatch, createAzureFeature, HierarchyCreationError } from '../src/azureDevOps.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 
 const require = createRequire(import.meta.url)
 const { azureFeatureRequest } = require('../electron/azure-devops.cjs')

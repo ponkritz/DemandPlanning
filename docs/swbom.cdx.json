@@ -1848,8 +1848,8 @@
     {
       "type": "library",
       "name": "@rolldown/pluginutils",
-      "version": "1.1.1",
-      "purl": "pkg:npm/%40rolldown/pluginutils@1.1.1",
+      "version": "1.1.2",
+      "purl": "pkg:npm/%40rolldown/pluginutils@1.1.2",
       "scope": "excluded",
       "licenses": [
         {
@@ -1861,7 +1861,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "825148243bcb343b49853f6aacc1562cf6ef4beb24c60b782f42bc122d98b6784fcac0099ec23b9f2c522712a3e000de297d0e2e30b89ed464c292cea12debc0"
+          "content": "f6bd5c0ed0f44f134117d955a16dd78f6f71cbe2beeb9f35c3848dfbec29a820e9f8f1bb8ba84bd6253a1f7a71cb450b900a402da867e2cf2ebcdfc0b0a00858"
         }
       ],
       "properties": [
@@ -2148,8 +2148,8 @@
     {
       "type": "library",
       "name": "@types/node",
-      "version": "24.19.4",
-      "purl": "pkg:npm/%40types/node@24.19.4",
+      "version": "24.19.5",
+      "purl": "pkg:npm/%40types/node@24.19.5",
       "scope": "excluded",
       "licenses": [
         {
@@ -2161,7 +2161,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b34e2876547792c26b2eeed02e2fa975d9162c3d119926dc3fd2ae5a7dbfa3340a029fd8830042ffac7d9098fcc80cd99c63dfc5e3e6ef39bb9f2b153c245a83"
+          "content": "79cfeb159a805198bf102ed42e50b3fb93c0d4b855c8946e2a8b0d5b1230c6a993065dacdc7acd7c778fc496e83cacf38cf9783cea12a756f46d2cab8f3dac45"
         }
       ],
       "properties": [
@@ -5102,36 +5102,6 @@
         {
           "alg": "SHA-512",
           "content": "b68392a2a37a779d568dfd5a38525872856fd5a343f6b8ff0b08cb534573e34a03b92a560dac8278a7b82692f934bd16745be838e088dc1468ebd1da8636d1d4"
-        }
-      ],
-      "properties": [
-        {
-          "name": "swbom:scope",
-          "value": "build / test"
-        },
-        {
-          "name": "swbom:direct",
-          "value": "false"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "form-data",
-      "version": "4.0.6",
-      "purl": "pkg:npm/form-data@4.0.6",
-      "scope": "excluded",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "bca6ad021e129557e06eff98b66862463844309b18a6c1b5636acc42d47e49549bcadb120f5606cc321cac026674579cf3cbbff95a069b19e5fbcd202f5b5109"
         }
       ],
       "properties": [
@@ -8268,8 +8238,8 @@
     {
       "type": "library",
       "name": "postcss",
-      "version": "8.5.34",
-      "purl": "pkg:npm/postcss@8.5.34",
+      "version": "8.5.35",
+      "purl": "pkg:npm/postcss@8.5.35",
       "scope": "excluded",
       "licenses": [
         {
@@ -8281,7 +8251,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3f54338f45d766331d6bbe02eea8959c11bdd1428d6f235400e7904415bc5fadd1b08315e7b81ebd1aa39e410b770b59fd2dbfb90164b09866c2e37cc5284b3f"
+          "content": "05c3b60084eb99c2cc4fd13a78f31e3c5d9bf3320eddb0d0af07288e7099167709d15e5c7484d2d3d4ce493ee68f5c26fe508230f9b0918517de4639cdd2e27c"
         }
       ],
       "properties": [
@@ -8322,6 +8292,36 @@
         {
           "name": "swbom:direct",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "preact",
+      "version": "11.3.0",
+      "purl": "pkg:npm/preact@11.3.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c15ae4f0981883aa6b445bdd1acb0f23e64314d29ce6c0258a1b68bd0ffd6622d882a72d40c182ce55ee3d4798b803bb5b08d33cb86fb2b0fec4cac766a74a7e"
+        }
+      ],
+      "properties": [
+        {
+          "name": "swbom:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "swbom:direct",
+          "value": "true"
         }
       ]
     },

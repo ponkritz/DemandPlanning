@@ -1,0 +1,248 @@
+/* eslint-disable react-hooks/exhaustive-deps, react/immutability -- the refs and functions passed in are
+   useGitStorage's own (one hook split into parts): the linter cannot see that and reports what it did not in one hook. */
+import { assertCanManageStreams } from './accessSave'
+import { useCallback } from 'react'
+import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, type GitConfig } from './gitStorage'
+import { historyPath } from './history'
+import { isRetiredFile } from './retiredData'
+import { personalSetupPath } from './featureSetup'
+import { personalViewsPath, viewsDefaultsPath } from './personalViews'
+import { roleStartersPath } from './roleStarters'
+import { kpiTrackerFile } from './kpiTracker'
+import { customStreamsFile } from './customStreams'
+import { toolValidationsFile } from './toolValidationsBasics'
+import { piFormFile } from './fileNames'
+import { mergeSharedListsText, sharedListsFile } from './sharedLists'
+import { menuLayoutFile, mergeMenuLayoutText } from './menuLayout'
+import { mergeStoryHoursText, storyHoursFile } from './storyHours'
+import { mergeHistoryText, mergeKpiTrackerText, mergeViewsDefaultsText } from './gitSaveQueue'
+import type { GitTracking } from './useGitTracking'
+import type { GitSaveQueue } from './useGitSaveQueue'
+
+type SharedFilesNeeds = Pick<GitTracking, 'trackRead' | 'trackWrite' | 'saving' | 'rememberSaved' | 'watch' | 'seenText'> & Pick<GitSaveQueue, 'queueText'> & {
+  isSample: boolean
+  config: GitConfig | null
+  token: string
+  readOnly: boolean
+}
+
+// Part of useGitStorage: the shared setup files next to the planning data (each read with its version and written
+// over it, or queued and merged, GIT-17), the retired files, the history and workbooks, the Monthly pack and the
+// personal files.
+export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead, trackWrite, saving, rememberSaved, watch, seenText, queueText }: SharedFilesNeeds) {
+  // The per-Epic Feature setup (feature-setup.json): the same rules as the access file.
+  const readFeatureSetup = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, 'feature-setup.json'), token)
+  }, [config, token])
+  async function writeFeatureSetup(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return trackWrite(siblingConfig(config, 'feature-setup.json'), token, text, sha, commitMessage)
+  }
+  // EPS-01: the Epic setup (epic-setup.json): the same rules as the shared Feature setup.
+  const readEpicSetup = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, 'epic-setup.json'), token)
+  }, [config, token])
+  async function writeEpicSetup(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return trackWrite(siblingConfig(config, 'epic-setup.json'), token, text, sha, commitMessage)
+  }
+  // GIT-28: a shared file the app no longer uses (retiredData.ts — qe-mapping.json): whether it is there (its version
+  // id), its text for Download a copy — neither tracked, so the open-app check never watches it — and its delete at the
+  // version downloaded, as one commit (refused when it changed since: false). Only the listed names.
+  const retiredTarget = (name: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (!isRetiredFile(name)) throw new Error(`${name} is not a file the app has retired.`)
+    return { target: siblingConfig(config, name), key: token }
+  }
+  const retiredFileSha = useCallback(async (name: string) => { if (!config || !token) return null; const { target, key } = retiredTarget(name); return fileSha(target, key) },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, token])
+  const readRetiredFile = useCallback(async (name: string) => { const { target, key } = retiredTarget(name); return readTextFile(target, key) },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, token])
+  async function deleteRetiredFile(name: string, sha: string, commitMessage: string) {
+    const { target, key } = retiredTarget(name)
+    if (isSample) throw new Error('Synthetic sample data is loaded. Deleting from Git is disabled.')
+    if (readOnly) throw new Error('Your Git token is read-only: it cannot delete files.')
+    return saving(target.path, () => deleteFileAt(target, key, sha, commitMessage))
+  }
+  // STR-01: the custom streams (custom-streams.json, next to the stream mapping): read by everyone with Git storage,
+  // saved by the Tool Owner with a token that can write; the version read is required, so a concurrent change is refused.
+  const readCustomStreams = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, customStreamsFile), token)
+  }, [config, token])
+  async function writeCustomStreams(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    // STR-07, CON-133 (SE-94): CON-93 here too, not only in the page.
+    assertCanManageStreams()
+    return trackWrite(siblingConfig(config, customStreamsFile), token, text, sha, commitMessage)
+  }
+  // KPT-03: the KPI tracker's copy (kpi-tracker.json), read by everyone with Git storage, saved with a token that can write.
+  const readKpiTracker = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, kpiTrackerFile), token)
+  }, [config, token])
+  async function writeKpiTracker(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, kpiTrackerFile), token, text, commitMessage, mergeKpiTrackerText)
+  }
+  // TVL-02: the Tool Validations master list (tool-validations.json next to the planning data), read by everyone with
+  // Git storage; saved with a token that can write, queued and merged with what others saved meanwhile (GIT-17).
+  const readToolValidations = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, toolValidationsFile), token)
+  }, [config, token])
+  async function writeToolValidations(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, toolValidationsFile), token, text, commitMessage, { load: async () => (await import('./toolValidations')).mergeToolValidationsText })
+  }
+  // PIR-19: the PI Review form setup (pi-review-form.json next to the planning data), read by everyone with Git storage;
+  // saved with a token that can write, queued and merged with what others saved meanwhile (GIT-17). Never with the sample.
+  const readPiForm = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, piFormFile), token)
+  }, [config, token])
+  async function writePiForm(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, piFormFile), token, text, commitMessage, { load: async () => (await import('./piReviewSetup')).mergePiFormText })
+  }
+  // LST-02: the built-in lists (shared-lists.json next to the planning data), read by everyone with Git storage; saved
+  // with a token that can write, queued and merged with what others saved meanwhile (GIT-17). Never with the sample.
+  const readSharedLists = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, sharedListsFile), token)
+  }, [config, token])
+  async function writeSharedLists(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, sharedListsFile), token, text, commitMessage, mergeSharedListsText)
+  }
+  // BKL-55, BKL-57: the Features that track hours per User Story (story-hours.json next to the planning data). Read by
+  // everyone with Git storage; saved queued and merged by Feature (GIT-17). Never with the sample.
+  const readStoryHours = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, storyHoursFile), token)
+  }, [config, token])
+  async function writeStoryHours(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, storyHoursFile), token, text, commitMessage, mergeStoryHoursText)
+  }
+  // PGB-03: the menu layout (menu-layout.json next to the planning data): custom groups, group settings and the added
+  // pages' placement. Read by everyone with Git storage; saved queued and merged by group and page (GIT-17).
+  const readMenuLayout = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, menuLayoutFile), token)
+  }, [config, token])
+  async function writeMenuLayout(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, menuLayoutFile), token, text, commitMessage, mergeMenuLayoutText)
+  }
+  // Historical hours (HIS-04): the imported history (history-hours.json), read by everyone, saved or removed by roles
+  // with Manage shared settings (checked on the page).
+  const readHistory = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, historyPath), token)
+  }, [config, token])
+  async function writeHistory(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, historyPath), token, text, commitMessage, mergeHistoryText)
+  }
+  // The planning workbooks kept in the data repository (HIS-11): .xlsx files in its folder and in history/, read for the
+  // import without downloading them first.
+  const dataFolder = () => config ? siblingConfig(config, '').path.replace(/\/$/, '') : ''
+  async function listWorkbooks() {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const base = dataFolder()
+    const folders = [base, base ? `${base}/history` : 'history']
+    const found = (await Promise.all(folders.map((path) => listFolder({ ...config, path }, token)))).flat()
+    return found.filter((entry) => /\.xlsx$/i.test(entry.name)).map((entry) => ({ name: entry.name, path: entry.path }))
+  }
+  async function readWorkbook(path: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const base = dataFolder()
+    if (!/\.xlsx$/i.test(path) || path.includes('..') || (base && !path.startsWith(`${base}/`))) throw new Error('Not a workbook of the data repository.')
+    const bytes = await readBinaryFile({ ...config, path }, token)
+    if (!bytes) throw new Error(`${path} was not found in the data repository.`)
+    return bytes
+  }
+  async function removeHistory(commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    const path = siblingConfig(config, historyPath).path, replaced = watch.current.seen[path]
+    const removed = await saving(path, () => deleteFile(siblingConfig(config, historyPath), token, commitMessage)); rememberSaved(path, null, replaced); seenText.current[path] = null; return removed
+  }
+  // The Monthly pack: its shared setup (monthly-pack-setup.json) and a month's text (monthly-pack/<YYYY-MM>.json),
+  // read and saved like the shared Feature setup.
+  const packPath = (name: string) => { if (!/^(?:monthly-pack-setup\.json|monthly-pack\/\d{4}-(?:0[1-9]|1[0-2])\.json)$/.test(name)) throw new Error('Not a Monthly pack file.'); return name }
+  const readMonthlyPack = useCallback(async (name: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, packPath(name)), token)
+  }, [config, token])
+  async function writeMonthlyPack(name: string, text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return trackWrite(siblingConfig(config, packPath(name)), token, text, sha, commitMessage)
+  }
+  // A person's own Feature setup (feature-setup/<email>.json): read and saved like the shared one.
+  const readPersonalFeatureSetup = useCallback(async (email: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const path = personalSetupPath(email)
+    if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
+    return trackRead(siblingConfig(config, path), token)
+  }, [config, token])
+  // Personal views (MYD-06…MYD-09): personal-views/<email>.json per person, personal-views-defaults.json for everyone.
+  // SET-21…SET-25: the starter views per access role (other-views/role-starters.json): read by everyone with Git storage,
+  // saved by an admin with a token that can write; the version read is required, so a concurrent change is refused.
+  const readRoleStarters = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, roleStartersPath), token)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, token])
+  async function writeRoleStarters(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return trackWrite(siblingConfig(config, roleStartersPath), token, text, sha, commitMessage)
+  }
+  const readPersonalViews = useCallback(async (email: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const path = personalViewsPath(email)
+    if (!path) throw new Error('Set your work email to keep your own views.')
+    return trackRead(siblingConfig(config, path), token)
+  }, [config, token])
+  async function writePersonalViews(email: string, text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    const path = personalViewsPath(email)
+    if (!path) throw new Error('Set your work email to keep your own views.')
+    return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
+  }
+  const readViewsDefaults = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, viewsDefaultsPath), token)
+  }, [config, token])
+  async function writeViewsDefaults(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, viewsDefaultsPath), token, text, commitMessage, mergeViewsDefaultsText)
+  }
+  async function writePersonalFeatureSetup(email: string, text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    const path = personalSetupPath(email)
+    if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
+    return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
+  }
+  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readStoryHours, writeStoryHours, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+}

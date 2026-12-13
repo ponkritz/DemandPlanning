@@ -121,6 +121,24 @@ export const adhocTag = 'ad-hoc'
 export const isAdhocTask = (tags: string) => hasTag(tags, adhocTag)
 export const withAdhocTag = (tags: string) => [...tags.split(';').map((tag) => tag.trim()).filter(Boolean), adhocTag].join('; ')
 
+// MON-25 (Changed 12 Dec 2026, review T3): the one month-lock check of every writer of a month Task's hours — the Edit
+// form (editWorkItem), Monthly Time Writing and Close (updateAzureTimeWritingEffort) and the Task creation paths
+// (ensureMonthTask, ensureStoryMonthTask, addMonthTasks). Original Estimate is locked once planning has locked for the
+// month (or when the Task is tagged ad-hoc), Completed Work once actuals have locked. Any value other than the one
+// held counts as a change — also 0 h from an emptied field (M05-004). Completed Work entered after the planning lock
+// on a Task without an estimate tags it ad-hoc (tags: the new Tags value). rules are asked at the time of the write.
+export interface EditLockRules { planningLocked: (month: string) => boolean; actualsLocked: (month: string) => boolean }
+export const planLockedMessage = (adhoc: boolean) => `Original Estimate of a ${adhoc ? 'Task tagged ad-hoc' : 'month Task'} is locked${adhoc ? '' : ' (planning has locked for the month)'}. Unlock the period in Settings to change it.`
+export const actualsLockedMessage = 'Completed Work is locked (actuals have locked for the month). Unlock the period in Settings to change it.'
+export function monthHoursLock(task: { originalEstimate?: number; completedWork?: number; tags: string }, month: string, change: { originalEstimate?: number; completedWork?: number }, rules: EditLockRules): { problem: string; tags?: string } {
+  const planChanged = change.originalEstimate != null && change.originalEstimate !== task.originalEstimate
+  const actualChanged = change.completedWork != null && change.completedWork !== task.completedWork
+  const adhoc = isAdhocTask(task.tags)
+  if (planChanged && (adhoc || rules.planningLocked(month))) return { problem: planLockedMessage(adhoc) }
+  if (actualChanged && rules.actualsLocked(month)) return { problem: actualsLockedMessage }
+  return { problem: '', ...(actualChanged && !adhoc && task.originalEstimate == null && rules.planningLocked(month) ? { tags: withAdhocTag(task.tags) } : {}) }
+}
+
 // BKL-44: who Save assigns the item to — '' means Assigned to is not sent (it stays as it is). Assigned to starts blank:
 // only a person picked in the form (with the right to assign others), or "Assign to me" on an unassigned item (without
 // it), is written. An unassigned item is never assigned to the editor by default.

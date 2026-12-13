@@ -2,6 +2,7 @@ import type { MonthLock } from './capacity.ts'
 import { timeWritingMonth } from './azureInsights.ts'
 import { endOfUtcDay } from './businessTime.ts'
 import { pad2 } from './format.ts'
+import type { EditLockRules } from './workItemEdit.ts'
 
 // Month locks (MON-06, MON-07, MON-21…MON-24): every month M has its own plan lock date and actuals lock date — by
 // default the plan lock day of M (5th) and the actuals lock day of M+1 (4th), both set in Admin → Capacity & time &
@@ -29,6 +30,10 @@ export function actualsLocked(settings: LockSettings, month: string, now = new D
 let current: LockSettings = {}
 export const setLockSettings = (next: LockSettings) => { current = next }
 export const planningLockedNow = (month: string, now = new Date()) => planningLocked(current, month, now)
-// A month Task title's month ("October 2026") is locked for planning now: a new Task for it is tagged ad-hoc.
-export const adhocAfterLock = (monthLabel: string, now = new Date()) => { const month = timeWritingMonth(monthLabel); return Boolean(month && planningLockedNow(month, now)) }
 export const actualsLockedNow = (month: string, now = new Date()) => actualsLocked(current, month, now)
+// MON-25: the lock rules the writers of a month Task's hours use unless given others — the app's lock settings, asked
+// at the moment of each write (not when a page was drawn or a save started, M05-003).
+export const appLockRules: EditLockRules = { planningLocked: (month) => planningLockedNow(month), actualsLocked: (month) => actualsLockedNow(month) }
+// A month Task title's month ("October 2026") is locked for planning now: a new Task for it is tagged ad-hoc. Asked of
+// the same rules as the writers (MON-25), so a page and the writer agree.
+export const adhocAfterLock = (monthLabel: string, now?: Date) => { const month = timeWritingMonth(monthLabel); return Boolean(month && (now ? planningLockedNow(month, now) : appLockRules.planningLocked(month))) }

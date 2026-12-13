@@ -10,7 +10,7 @@ Verification is defined in [TEST-PLAN.md](TEST-PLAN.md) (TP-DPH-001), against th
 - `pnpm test:e2e` (job "End-to-end tests"): the Playwright suite over the built web app, automating the repeatable UAT scenarios.
 - `E2E_CPU_SLOWDOWN=4 pnpm test:e2e` (job "End-to-end tests (slow machine)"): the same suite with the page on a CPU four times slower, to catch timing races (CI-12).
 - `pnpm build:web` (`tsc -b && vite build`), which emits `build-info.json`.
-- The Windows installer (NSIS) and the macOS universal disk image, each with SHA-256 sums, where CI builds them (Actions variable `BUILD_INSTALLERS` is `true`, CI-14; not in this repository).
+- The Windows installer (NSIS) and the macOS universal disk image, each with SHA-256 sums, where CI builds them (Actions variables `BUILD_WINDOWS_INSTALLER` and `BUILD_MACOS_INSTALLER`, each `true` for its installer, CI-14).
 
 ## Manual verification
 

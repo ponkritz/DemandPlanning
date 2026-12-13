@@ -193,7 +193,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   // PIR-203: the default deck — where the sections per person were, one Learnings and Struggles table per person with a
   // review (all three reviewed Features are Rita Gomez's); no divider and no Feature slide; then Releases per Epic (one
   // slide per Epic, most Features first), Features not reviewed, the Themes and the Risks last (PIR-204).
-  assert.deepEqual(titles.slice(15), ['Rita Gomez', 'Audits (#110)', 'Tools (#100)', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
+  assert.deepEqual(titles.slice(15), ['Rita Gomez', 'Audits (#110)', 'Tools (#100)', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
   assert.equal(await file.locator('.slide').nth(15).locator('.eyebrow').innerText(), 'LEARNINGS AND STRUGGLES · 1 OF 1')
   // PIR-201: one table — Point | Features (the Feature's title), a heading row for each list.
   assert.deepEqual(await file.locator('.slide').nth(15).locator('table.person-themes tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | '))), [
@@ -372,7 +372,7 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
     'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan',
     // PIR-203, PIR-204: her Learnings and Struggles table right after the sections; the Risks last.
     'Rita Gomez',
-    'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks',
+    'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks',
   ])
   // The Agenda: the sentence for this PI and the teams in their order, "Name (SHORT)".
   await file.keyboard.press('ArrowRight')
@@ -561,7 +561,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
+  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
   const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
   // Features per group: the chart left, the table right, the four numbers and the totals; within the 16:9 slide.

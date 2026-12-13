@@ -7,6 +7,7 @@ import { improvementRecords } from '../src/improvements.ts'
 import { slideMakers } from '../src/piMeeting.ts'
 import { adaptiveSuggestions, applySetup, builtInFieldSetup, deletesData, filterOptions, foldKey, maxFields, mergePasted, mergeSetups, noValueKey, parseFieldSetup, passesFilter, pastedValues, reportLines, setupForFile, setupProblem, valueExamples, valueText } from '../src/recordFields.ts'
 import { riskRecords, risksForMeeting } from '../src/risks.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // RCF-01…RCF-17 Fields of risks, improvements and AI initiatives set up by their managers. Synthetic names and data only.
 const tia = 'Tia Member', tom = 'Tom Owner', ada = 'Ada Admin'
@@ -85,12 +86,18 @@ test('RCF-09: the setup and the values are read strictly — limits, keys, types
   assert.throws(() => risks.parse(broken({ title: 'x' })), /a field that is not set up/, 'a built-in field is never a custom value')
 })
 
-test('RCF-04: each field type is checked at the save — number, date, Fixed value, person, text limits, e-mail and secrets (TC-RCF-03)', () => {
+test('RCF-04: each field type is checked at the save — number (plain decimals only), date, Fixed value, person, text limits, e-mail and secrets (TC-RCF-03)', () => {
   const setup = withFields({ ...severity, mode: 'required' }, area, due, cost, owner, notes)
   const problem = (values) => risks.draftsProblem([draft('One', { values: { [fk(1)]: vk(1), ...values } })], setup)
   assert.equal(problem({}), '')
   assert.equal(risks.draftsProblem([draft('One')], setup), 'The risk has no Severity.')
-  assert.equal(problem({ [fk(4)]: 'twelve' }), 'The risk: Cost is not a number between −1,000,000,000,000 and 1,000,000,000,000.')
+  assert.equal(problem({ [fk(4)]: 'twelve' }), 'The risk: Cost is not a number: write it with digits, a dot for decimals and commas only between thousands (1,500.25).')
+  // KB-282: only plain decimals — never another number than the one typed.
+  assert.equal(problem({ [fk(4)]: '1,5' }), 'The risk: Cost: use a dot for decimals (1.5).')
+  for (const typed of ['0x1F', '1e3', '0b11', '1,50,0', '12.', '.5', '1 000']) assert.match(problem({ [fk(4)]: typed }), /Cost is not a number: write it with digits/, typed)
+  assert.equal(problem({ [fk(4)]: '1e13' }).includes('is not a number'), true)
+  for (const typed of ['1500', '1,500.25', '-3', '−3', '0.5', '1,000,000']) assert.equal(problem({ [fk(4)]: typed }), '', typed)
+  assert.equal(problem({ [fk(4)]: '2,000,000,000,000' }), 'The risk: Cost is not a number between −1,000,000,000,000 and 1,000,000,000,000.')
   assert.equal(problem({ [fk(3)]: '15/01/2027' }), 'The risk: Due is not a date.')
   assert.equal(problem({ [fk(1)]: 'v-unknown00000' }), 'The risk: Severity is not one of its values.')
   assert.equal(problem({ [fk(2)]: 'x'.repeat(81) }), 'The risk: Area may be up to 80 characters (it has 81).')
@@ -226,7 +233,7 @@ test('RCF-11, RCF-12: CSV cells of the fields are formula-neutralised; the page 
   assert.match(page, /setSearch\(''\); setChosen\(\{\}\)/, 'Reset filters resets them all')
   const dialog = readFileSync(new URL('../src/components/RecordDialog.tsx', import.meta.url), 'utf8')
   assert.match(dialog, /<PersonPicker label=\{aria\} value=\{value\} people=/, 'Assigned To: the shared person picker of display names')
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /people=\{my\.people\}/, 'the team people (display names) as the person lists get them')
 })
 
@@ -277,7 +284,7 @@ test('RCF-06, RCF-14: the fields are changed by the kind\'s manage permission, i
   assert.deepEqual(pageSettingRows.risks.map((row) => row.id), ['records:risks', 'fields:risks'])
   const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')
   assert.match(admin, /const RecordFieldsPanel = lazy\(\(\) => import\('\.\.\/components\/RecordFieldsPanel'\)/)
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.doesNotMatch(app, /recordFields|RecordFieldsPanel/, 'NFR-08: nothing of the fields in the main script')
   const panel = readFileSync(new URL('../src/components/RecordFieldsPanel.tsx', import.meta.url), 'utf8')
   assert.match(panel, /const why = viewBlocked \|\| store\.blocked \|\| env\.manageBlocked\(key\)/)

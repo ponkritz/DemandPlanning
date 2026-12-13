@@ -10,6 +10,19 @@ export type SavedHours = { originalEstimate?: number | null; completedWork?: num
 // The text an hour field shows for a saved value (nothing saved: empty).
 export const hoursText = (value?: number | null) => value == null ? '' : String(value)
 
+// MON-25 (12 Dec 2026, M05-004): the hours a Save sends, checked against the month's locks before the
+// save starts — present (not undefined) means changed. Any change of a locked field is refused, also an emptied one (it
+// would be saved as 0 h); the writer checks the locks again at the moment of each write. '' when allowed.
+const validHoursText = (text: string) => text.trim() === '' || (Number.isFinite(Number(text)) && Number(text) >= 0 && Number(text) <= 1000)
+export function hoursProblem(entries: readonly HoursDraft[], locks: { planLocked: boolean; actualLocked: boolean; label: string }) {
+  for (const entry of entries) {
+    if (!validHoursText(entry.planned ?? '') || !validHoursText(entry.actual ?? '')) return 'Hours must be numbers from 0 to 1,000.'
+    if (locks.planLocked && entry.planned != null) return `Planning for ${locks.label} is locked: only actual hours can be entered.`
+    if (locks.actualLocked && entry.actual != null) return `Actuals for ${locks.label} are locked.`
+  }
+  return ''
+}
+
 // ACT-39: a month Task's row counts as unsaved when a typed Planned or Actual text differs from the saved value's text
 // (typed back to the saved value: not changed any more, ACT-40). The comparison of the Save count, unchanged.
 export const isChanged = (draft: HoursDraft | undefined, saved: SavedHours) =>

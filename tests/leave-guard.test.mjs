@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { leaveAsks, leaveDiscard, leaveEyebrow, leaveGuardSnapshot, leaveKeep, leaveQuestion, leaveReason, leaveSavingNote, leaveTitle, setLeaveGuard, subscribeLeaveGuard } from '../src/leaveGuard.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // Time Writing (ACT-45…ACT-51; TC-ACT-39…TC-ACT-45): what would be lost by leaving the page, the month or the person,
 // and the one question asked first. The rule and the texts are the shared module's (src/leaveGuard.ts) and are run here;
@@ -9,7 +10,7 @@ import { leaveAsks, leaveDiscard, leaveEyebrow, leaveGuardSnapshot, leaveKeep, l
 // Unsaved changes tile; every way of leaving that the person asks for passes the guard, the tour's own steps and the
 // app's own page changes do not; the page is mounted anew for each month and person; the browser's leave warning is
 // registered in the browser only. The scenarios themselves run in e2e/time-writing-leave.e2e.mjs.
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const app = appShellSource().replace(/\r\n/g, '\n')
 const page = readFileSync(new URL('../src/pages/MyActivitiesPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const count = (text, piece) => text.split(piece).length - 1
 const lineWith = (text, piece) => { const lines = text.split('\n').filter((line) => line.includes(piece)); assert.equal(lines.length, 1, `one line has "${piece}" (${lines.length})`); return lines[0] }
@@ -169,7 +170,7 @@ test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person
 })
 
 test('ACT-46, ACT-51: no page, month, person or View-as change in App goes around the leave guard except the tour\'s own steps and navigation by the app itself (TC-ACT-40)', () => {
-  // Every call of a raw setter in src/App.tsx (comments left out), as [setter, how it is reached]. A call is "guarded"
+  // Every call of a raw setter in the app shell (src/App.tsx and its modules, comments left out), as [setter, how it is reached]. A call is "guarded"
   // when it stands inside the action given to guarded(…) on its line; every other call must be one of the places
   // named below, each exactly once. A new caller outside the guard changes this list and fails here: decide then
   // whether it is asked for by the person (→ guarded) or is the app's own (→ name it here, with the requirement).

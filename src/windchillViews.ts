@@ -64,6 +64,12 @@ export function windchillSearchUrl(serviceUrl: string, view: WindchillView) {
   return `${serviceUrl.replace(/\/+$/, '')}/${buildWindchillQuery(view)}`
 }
 
+// PT-17: a next-page link read back from Git or a backup is drawn as a link only when it is https (the renderer, Preact,
+// does not neutralise a javascript: address, NFR-10); anything else gets no link.
+export function windchillNextLink(next: unknown): string {
+  return typeof next === 'string' && /^https:\/\//i.test(next) ? next : ''
+}
+
 // One page of results saved (or copied) from the browser: {"value": [...]} with the server's next-page link, kept
 // only when it stays on the same https service.
 export function parseWindchillPage(text: string, serviceUrl: string): { rows: Record<string, unknown>[]; next: string } {

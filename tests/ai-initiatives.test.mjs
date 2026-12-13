@@ -62,7 +62,9 @@ test('AII-04: read strictly — the rules of the risks file, a tool of 1 to 80 c
   // Each file is read for itself: it is neither a risks nor an improvements file.
   assert.throws(() => parseRisks(JSON.stringify(good)), /not of the kind "project-risks"/)
   assert.throws(() => improvementRecords.parse(JSON.stringify(good)), /not of the kind "scope-for-improvements"/)
-  const git = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const git = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   assert.match(git, /initiatives: \{ path: 'ai-initiatives\/ai-initiatives\.json', name: 'AI initiatives', merge: async \(\) => \(await import\('\.\/aiInitiatives'\)\)\.mergeInitiativesText \}/)
 })
 

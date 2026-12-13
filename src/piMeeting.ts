@@ -34,6 +34,8 @@ import { movedLabel } from './piMeetingMoved.ts'
 import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGroupSlides, featureTitleCell, groupTiles, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, topicSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
 import type { MeetingExec } from './piMeetingData.ts'
 import { epicReleaseSlides } from './piMeetingEpicReleases.ts'
+import { toolSlides, type MeetingTools } from './piMeetingTools.ts'
+export { maxToolRows, moreToolsText, noToolsText, nothingExpiringText, toolSlides, toolsNotRead, type MeetingCompleted, type MeetingTool, type MeetingTools } from './piMeetingTools.ts'
 export { displayName, scrub, text } from './piMeetingText.ts'
 export { isMeetingPath, maxMeetingBytes, meetingBuiltOf, meetingBytes, meetingFileName, meetingFolder, meetingPath, meetingsFolder, meetingStamp, piSlug, savedMeetingsKey } from './piMeetingFile.ts'
 
@@ -91,7 +93,9 @@ export const risksNotRead = { sample: 'The risks are not read with sample data.'
 export interface ExtraSlide { after: SlideKind | 'end'; slide: Slide }
 // REC-07: risksHidden — the risk fields set up as hidden when the meeting was built: left out of the Risks slide.
 // REC-16: risksOrdered — the risks are in the order the managers set on the page Risks: the slide keeps it.
-export interface Meeting { extra?: readonly ExtraSlide[]; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// PIR-228: tools — the Tool Validations master list as read when the meeting was built (piMeetingTools.ts): its counts
+// with the team default window and the expiring tools; 'not-read': not read — toolsNote says why; undefined: no read.
+export interface Meeting { extra?: readonly ExtraSlide[]; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -579,7 +583,7 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   // or without groups; 'discuss' and 'reviewed' are not kinds of the list (each Feature slide once).
   team: teamSlides, discuss: () => [], reviewed: () => [], 'epic-releases': epicReleasesOf,
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
-  'person-themes': personThemeSlides, risks: riskSlides,
+  'person-themes': personThemeSlides, tools: toolSlides, risks: riskSlides,
 }
 // PIR-106: the kinds in the setup's order (the Title always first); PIR-181: a scoped Review only its kinds.
 export const deckKinds = (meeting: Meeting): SlideKind[] => completeOrder(meeting.settings?.slideOrder ?? defaultSlideOrder).filter((kind) => !meeting.only || meeting.only.includes(kind))
@@ -717,6 +721,9 @@ p{margin:0}
 .rule{font-weight:600}
 .byline{font-size:14px;--lh:20px;color:#56657a}
 .moved{align-self:flex-start;padding:2px 10px;border:1px solid #c27c0e;border-radius:12px;background:#fff6e5;font-size:14px;--lh:20px;font-weight:600;color:#7a4b00}
+.pill{display:inline-block;padding:0 8px;border:1px solid #8a96a8;border-radius:8px;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap}
+.pill.overdue{border-color:#b3261e;background:#fdecea;color:#8c1d18}
+.pill.due{border-color:#c27c0e;background:#fff6e5;color:#7a4b00}
 td .moved,p .moved{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;font-size:12px;--lh:16px;line-height:16px;vertical-align:baseline}
 .tiles{display:grid;grid-auto-rows:${tileHeight}px;gap:${gap}px;margin:0}
 .tiles.n1{grid-template-columns:minmax(0,1fr)}.tiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.tiles.n4{grid-template-columns:repeat(4,minmax(0,1fr))}

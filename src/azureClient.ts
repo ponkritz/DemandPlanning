@@ -219,10 +219,21 @@ export function reviewPostAllowed(reviewOf: string, allowed: (permission: AzureW
 let sampleLoaded = () => false
 export function guardSampleWrites(isSample: () => boolean) { sampleLoaded = isSample }
 export type AzureWritePermission = 'azure.write' | 'work.edit' | 'work.state' | 'work.move' | 'work.hours' | 'work.comment' | 'pireview.post'
-export function writePermissions(request: Pick<AzureRequest, 'operation' | 'state' | 'iterationPath'>): AzureWritePermission[] {
+// CON-94 (changed 12 Dec 2026, M01-005): an edit needs the right of each field it changes — State "Change the state"
+// (work.state), Iteration "Move to another Sprint or PI" (work.move), Original Estimate / Completed Work and the ad-hoc
+// tag written with them "Enter planned and actual hours" (work.hours), every other field "Edit the fields" (work.edit).
+// A field not listed, or an edit with no field, needs work.edit (fail closed; editProblem refuses it later anyway).
+const editFieldRights: Partial<Record<keyof WorkItemEdit, AzureWritePermission>> = { state: 'work.state', iterationPath: 'work.move', originalEstimate: 'work.hours', completedWork: 'work.hours', tags: 'work.hours' }
+export function editPermissions(edit: WorkItemEdit | undefined): AzureWritePermission[] {
+  const fields = Object.keys(edit ?? {}).filter((key) => edit![key as keyof WorkItemEdit] !== undefined) as (keyof WorkItemEdit)[]
+  const needed = new Set(fields.map((field) => editFieldRights[field] ?? 'work.edit'))
+  if (!needed.size) needed.add('work.edit')
+  return (['work.edit', 'work.state', 'work.move', 'work.hours'] as const).filter((permission) => needed.has(permission))
+}
+export function writePermissions(request: Pick<AzureRequest, 'operation' | 'state' | 'iterationPath' | 'edit'>): AzureWritePermission[] {
   switch (request.operation) {
     case 'create-feature': case 'create-child': return ['azure.write']
-    case 'edit-work-item': return ['work.edit']
+    case 'edit-work-item': return editPermissions(request.edit)
     case 'update-time-writing-effort': return ['work.hours']
     case 'add-comment': case 'update-comment': return ['work.comment']
     case 'update-work-item': return [...(request.state ? ['work.state' as const] : []), ...(request.iterationPath || !request.state ? ['work.move' as const] : [])]

@@ -215,7 +215,12 @@ test('CON-94: every permission is Allow, Deny or Not set per role; the highest a
   assert.deepEqual(writePermissions({ operation: 'update-work-item', state: 'Active', iterationPath: 'P\\S1' }), ['work.state', 'work.move'])
   assert.deepEqual(writePermissions({ operation: 'update-time-writing-effort' }), ['work.hours'])
   assert.deepEqual(writePermissions({ operation: 'add-comment' }), ['work.comment'])
-  assert.deepEqual(writePermissions({ operation: 'edit-work-item' }), ['work.edit'])
+  // CON-94 (changed 12 Dec 2026, M01-005): an edit needs the right of each field it changes (TC-CON-113).
+  assert.deepEqual(writePermissions({ operation: 'edit-work-item', edit: { title: 'T' } }), ['work.edit'])
+  assert.deepEqual(writePermissions({ operation: 'edit-work-item', edit: { state: 'Closed' } }), ['work.state'])
+  assert.deepEqual(writePermissions({ operation: 'edit-work-item', edit: { iterationPath: 'P\\S1' } }), ['work.move'])
+  assert.deepEqual(writePermissions({ operation: 'edit-work-item', edit: { title: 'T', state: 'Closed', iterationPath: 'P\\S1', completedWork: 40 } }), ['work.edit', 'work.state', 'work.move', 'work.hours'])
+  assert.deepEqual(writePermissions({ operation: 'edit-work-item' }), ['work.edit'], 'an edit with no field needs Edit the fields (fail closed)')
   assert.deepEqual(writePermissions({ operation: 'create-child' }), ['azure.write'])
   assert.deepEqual(writePermissions({ operation: 'items' }), [])
   const sent = []
@@ -292,6 +297,35 @@ test('EPS-04: Edit Epic setup and its value lists — Tool Owner, Admin (and Scr
   const old = parseAccess(JSON.stringify({ schema: 1, defaultRole: null, roles: { Admin: { areas: [], actions: ['settings.manage'] }, 'Scrum Master': { areas: [], actions: [] } }, members: {} }))
   assert.ok(old.roles.Admin.actions.includes('setup.epic') && old.roles.Admin.actions.includes('setup.values'))
   assert.ok(!old.roles['Scrum Master'].actions.includes('setup.epic'))
+})
+
+test('CON-94 (M01-005): the write guard refuses an edit that changes State, Iteration or hours without their rights; a title-only edit needs only Edit the fields (TC-CON-113)', async () => {
+  const sent = []
+  const original = globalThis.fetch
+  globalThis.window = {}
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) }
+  const edit = (change) => requestAzure({ organization: 'o', project: 'p', team: 't', pat: 'x', operation: 'edit-work-item', workItemId: 1, rev: 3, edit: change })
+  try {
+    // Only "Edit the fields": State, Sprint and hours are refused before anything is sent (the reviewed bypass).
+    guardAzureWrites((permission) => permission === 'work.edit')
+    await assert.rejects(edit({ state: 'Closed' }), /does not allow this change/)
+    await assert.rejects(edit({ iterationPath: 'P\\S2' }), /does not allow this change/)
+    await assert.rejects(edit({ completedWork: 40 }), /does not allow this change/)
+    await assert.rejects(edit({ title: 'T', state: 'Closed', iterationPath: 'P\\S2', completedWork: 40 }), /does not allow this change/, 'a mixed edit is refused whole')
+    assert.equal(sent.length, 0, 'nothing was sent')
+    await edit({ title: 'New title', description: 'd', assignedTo: 'a@b.com' })
+    assert.equal(sent.length, 1, 'a title-only edit is sent with Edit the fields alone')
+    assert.deepEqual(sent[0].map((op) => op.path), ['/rev', '/fields/System.Title', '/fields/System.Description', '/fields/System.AssignedTo'])
+    // Each right lets its own field through, and only with the others its edit needs.
+    guardAzureWrites((permission) => permission === 'work.state')
+    await edit({ state: 'Active' })
+    await assert.rejects(edit({ state: 'Active', title: 'T' }), /does not allow this change/, 'State alone does not edit the title')
+    guardAzureWrites((permission) => permission === 'work.move')
+    await edit({ iterationPath: 'P\\S2' })
+    guardAzureWrites((permission) => ['work.edit', 'work.state', 'work.move', 'work.hours'].includes(permission))
+    await edit({ title: 'T', state: 'Closed', iterationPath: 'P\\S2', completedWork: 40 })
+    assert.equal(sent.length, 4)
+  } finally { guardAzureWrites(() => true); delete globalThis.window; globalThis.fetch = original }
 })
 
 test('CON-101: until a roles file is loaded the app is read-only (every menu area, no action, Azure writes refused); only the confirmed absence of access.json lets the viewer set up the first one (TC-CON-63)', async () => {

@@ -20,7 +20,7 @@ export function HomePage({ tiles, name, records }: { tiles: HomeTile[]; name?: s
         <p className="home-hello">{name ? `Hello ${name.split(' ')[0]} — where to?` : 'Where to?'}</p>
         <div className="home-head-actions">
           <label className="home-search"><span className="sr-only">Search pages</span><input type="search" aria-label="Search pages" placeholder="Search pages, streams and settings…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-          <div className="home-records">{records.map((record) => <button key={record.key} type="button" className="ghost" title={record.detail} onClick={record.onClick}>{record.label}</button>)}</div>
+          <div className="home-records">{records.map((record) => <button key={record.key} type="button" className={`ghost home-record home-record-${record.key}`} title={record.detail} aria-label={record.label} onClick={record.onClick}>{record.label.replace(/^Record /, '')}</button>)}</div>
         </div>
       </div>
       {shown.length ? <div className="home-grid" role="list">{shown.map((tile) => <article key={tile.key} role="listitem" className={`home-tile home-tone-${tile.tone}`} aria-label={tile.title}>

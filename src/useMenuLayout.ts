@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { addGroup, emptyLayout, findGroup, kindLabel, menuLayoutFile, parseMenuLayout, placePage, serializeMenuLayout, type MenuLayout, type PageKind } from './menuLayout'
-import { emptyPage, pageIdFor } from './onDemand'
+import { emptyPage, pageIdFor, type OnDemandColumn } from './onDemand'
 import type { PageSource } from './pageType'
 import { updateMarkerStem } from './pageFiles'
 import type { GitStorage } from './useGitStorage'
@@ -56,7 +56,8 @@ export type MenuLayoutStore = ReturnType<typeof useMenuLayout>
 // TVL-15: hidden — the page is placed hidden from the menu (a page that lives as a tab of Tool Validations).
 // TVL-25: ownersFromList — the owners that come from the Tool Validations list's co-owners (a tab's page).
 // PGB-23: source — a Table (Query) page's saved query reference, kept in its page file (absent: Build your own).
-export interface NewPage { kind: PageKind; name: string; description: string; icon: string; group: string; newGroup: string | null; owners: string[]; hidden?: boolean; ownersFromList?: string[]; source?: PageSource; tabOf?: string }
+export interface NewPage { kind: PageKind; name: string; description: string; icon: string; group: string; newGroup: string | null; owners: string[]; hidden?: boolean; ownersFromList?: string[]; source?: PageSource; tabOf?: string; columns?: OnDemandColumn[] }
+// TVL-38: columns — the columns the new page starts with (a Tool Validations manual list made from ＋ Add source…).
 // PGB-34: tabOf — the new page is a tab of that page (its file names the host; it is placed hidden in the host's group).
 
 // PGB-05: the blank page file is saved to Git at once (on-demand/<name>--<id>.json, OND-120; its id made from the name), then its place in
@@ -68,7 +69,7 @@ export async function createPage(store: OnDemandStore, menu: MenuLayoutStore, in
   const id = pageIdFor(input.name, [...store.pages.map((page) => page.id), ...Object.keys(layout.pages), updateMarkerStem])
   // PGB-22: only a table page has a source (pageType.newPageType never makes another combination).
   if (input.source && input.kind === 'dashboard') throw new Error('A Dashboard has no table source: untick Table (Query).')
-  const created = { ...emptyPage(id, input.name, input.description, input.source), ...(input.tabOf ? { tabOf: input.tabOf } : {}) }
+  const created = { ...emptyPage(id, input.name, input.description, input.source), ...(input.tabOf ? { tabOf: input.tabOf } : {}), ...(input.columns?.length && !input.source ? { columns: input.columns } : {}) }
   const saved = await store.save(created, `Pages & menu: add the ${kindLabel(input.kind)}${input.source ? ' (Query)' : ''} page ${created.name} to ${groupName}`)
   layout = placePage(layout, id, { type: input.kind, group, icon: input.icon, owners: input.owners, ...(input.hidden ? { hidden: true } : {}), ...(input.ownersFromList?.length ? { ownersFromList: input.ownersFromList } : {}) }, store.pages.map((page) => page.id))
   const placed = await menu.save(layout, input.hidden ? `Pages & menu: place ${created.name} (${input.tabOf ? `a tab of the page ${input.tabOf}` : 'a tab of Tool Validations'}, hidden from the menu)` : `Pages & menu: place ${created.name} in ${groupName}${input.newGroup != null ? ' (new group)' : ''}`)

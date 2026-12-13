@@ -25,7 +25,7 @@ test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a F
   // IMP-01, AII-01, RSK-01: the three buttons in the head of Home, in this order, as ghost buttons.
   const head = page.locator('.home-head')
   await head.getByRole('button', { name: 'Record Improvement', exact: true }).waitFor()
-  assert.deepEqual(await head.locator('.home-records button').allInnerTexts(), ['Record Risk', 'Record Improvement', 'Record AI Initiative'])
+  assert.deepEqual(await head.locator('.home-records button').allInnerTexts(), ['Risk', 'Improvement', 'AI Initiative'], 'shown without "Record"; the name read out keeps it (aria-label)')
   assert.equal(await head.locator('.home-records button.ghost').count(), 3)
   // …always: with any search text.
   await head.getByRole('searchbox', { name: 'Search pages' }).fill('nothing matches this')

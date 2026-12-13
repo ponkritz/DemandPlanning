@@ -139,14 +139,14 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   assert.deepEqual(moveKind(defaultSlideOrder, 'agenda', -1), [...defaultSlideOrder])
   assert.deepEqual(moveKind(defaultSlideOrder, 'risks', 1), [...defaultSlideOrder])
   const moved = moveKind(defaultSlideOrder, 'learnings', -1)
-  assert.deepEqual(moved.slice(-4), ['learnings', 'not-reviewed', 'struggles', 'risks'])
+  assert.deepEqual(moved.slice(-5), ['learnings', 'not-reviewed', 'struggles', 'tools', 'risks'])
   // The deck follows the order; a hidden kind is left out; the Title cannot be hidden.
   const order = ['title', 'struggles', 'summary', 'executive', 'not-reviewed']
   const settings = { ...defaults, slideOrder: completeOrder(order), hiddenSlides: completeHidden(['title', 'completion', 'learnings']) }
   assert.deepEqual(settings.hiddenSlides, ['completion', 'learnings'], 'never the Title')
   const deck = kinds(meetingSlides(meetingOf(settings)))
   // The kinds the list does not name keep their default place (Summary by Epic after the Summary, …).
-  assert.deepEqual(deck.slice(0, 6), ['title', 'struggles', 'risks', 'summary', 'summary-epics', 'executive'], 'a kind the order does not name after its default predecessor')
+  assert.deepEqual(deck.slice(0, 7), ['title', 'struggles', 'tools', 'risks', 'summary', 'summary-epics', 'executive'], 'a kind the order does not name after its default predecessor')
   assert.equal(deck.at(-1), 'not-reviewed')
   assert.ok(!deck.includes('completion') && !deck.includes('learnings'))
   assert.equal(shownKinds({ hiddenSlides: ['title'] })[0], 'title')
@@ -173,7 +173,7 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   const missing = completeOrder(defaultSlideOrder.filter((kind) => kind !== 'groups' && kind !== 'learnings'))
   assert.deepEqual(missing, [...defaultSlideOrder])
   const shuffled = completeOrder(['title', 'struggles', 'summary'])
-  assert.deepEqual(shuffled.slice(0, 7), ['title', 'agenda', 'groups', 'struggles', 'risks', 'summary', 'summary-epics'])
+  assert.deepEqual(shuffled.slice(0, 8), ['title', 'agenda', 'groups', 'struggles', 'tools', 'risks', 'summary', 'summary-epics'])
   assert.equal(shuffled.indexOf('learnings'), shuffled.indexOf('not-reviewed') + 1)
   // Not a list: the default, with a note (shown until saved again); a file that names them reads the same back.
   const bad = parseMeetingSettings({ slideOrder: 'summary', hiddenSlides: { learnings: true } })

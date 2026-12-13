@@ -230,8 +230,8 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
 // TVL-29, TVL-30 (TC-TVL-26, TC-TVL-27, UAT): the tools of the Tools query are validated on their completion date
 // (Changed Date by default) and due 24 months later; Edit and Remove are disabled for them with the reason, Edit notes…
 // saves their notes; a tool the
-// query no longer returns can be removed; a tool added by hand stays editable, and one added with the name and version of
-// an Azure DevOps tool is refused. Synthetic rows; GitHub (e2e/fakeGitHub.mjs) and Azure DevOps faked.
+// query no longer returns is removed; a tool of a Windchill export stays editable; there is no ＋ Add tool… and a legacy
+// tool added by hand (no source) is removed at the fetch (TVL-40, TC-TVL-37). Synthetic rows; GitHub (e2e/fakeGitHub.mjs) and Azure DevOps faked.
 const day = (offset) => { const at = new Date(); at.setUTCHours(0, 0, 0, 0); at.setUTCDate(at.getUTCDate() + offset); return at.toISOString().slice(0, 10) }
 const plusMonths = (date, months) => { const [y, m, d] = date.split('-').map(Number); const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10) }
 const longDate = (page, date) => page.evaluate((value) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`)), date)
@@ -239,14 +239,16 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // Minitab 21 completed 700 days ago (due in about a month), LabVIEW 2020 completed 20 days ago (due later).
 const azureTool = (id, title, tool, release, changed) => base(id, 'Tool', title, { 'System.ChangedDate': `${changed}T10:00:00Z`, 'System.AreaPath': `DHP\\Tool Validations\\${tool}`, 'System.IterationPath': `DHP\\Release ${release}` })
 const azureTools = () => [azureTool(701, 'Minitab 21 Validation', 'Minitab', '21', day(-700)), azureTool(702, 'LabVIEW 2020 Validation', 'LabVIEW', '2020', day(-20))]
-// In Git before the fetch: Polyspace from the query (no longer returned by it) and Excel Validator added by hand.
-const lockedList = () => JSON.stringify({ schema: 1, kind: 'tool-validations', defaultDays: 60, owners: [], sources: [{ id: 'stream', kind: 'stream', name: 'Tool Validations', mapping: { periodUnit: 'months', confirmed: false } }],
+// In Git before the fetch: Polyspace from the query (no longer returned by it), JMP from a Windchill export and Excel
+// Validator added by hand by an older version (no source, TVL-40).
+const lockedList = () => JSON.stringify({ schema: 1, kind: 'tool-validations', defaultDays: 60, owners: [], sources: [{ id: 'stream', kind: 'stream', name: 'Tool Validations', mapping: { periodUnit: 'months', confirmed: false } }, { id: 'windchill-tools', kind: 'windchill', name: 'Windchill tools', ref: 'wc-tools', mapping: { periodUnit: 'months', confirmed: true, name: 'Name' } }],
   tools: [
     { name: 'Polyspace', version: 'R2024a', validationDate: day(-300), sources: { stream: { inSource: true } }, addedAt: '2026-01-05T10:00:00Z' },
-    { name: 'Excel Validator', version: '2.0', dueDate: day(40), manual: ['dueDate'], sources: {}, addedAt: '2026-01-05T10:00:00Z' },
+    { name: 'JMP', version: '17', dueDate: day(400), sources: { 'windchill-tools': { inSource: true } }, addedAt: '2026-01-05T10:00:00Z' },
+    { name: 'Excel Validator', version: '2.0', dueDate: day(40), manual: ['dueDate'], notes: 'typed in by hand', sources: {}, addedAt: '2026-01-05T10:00:00Z' },
   ] })
 
-test('TC-TVL-27: tools from Azure DevOps are validated on their completion date (TC-TVL-26) and locked — Edit and Remove disabled with the reason, Edit notes… saved; a tool gone from the query removed; a tool added by hand edited; a hand-added twin refused', async () => {
+test('TC-TVL-27: tools from Azure DevOps are validated on their completion date (TC-TVL-26) and locked — Edit and Remove disabled with the reason, Edit notes… saved; a tool gone from the query removed; a Windchill tool edited; no ＋ Add tool…, a legacy tool added by hand removed at the fetch (TC-TVL-37)', async () => {
   const gh = fakeGitHub({ files: { 'access.json': cachedRoles('Tool Owner'), 'tool-validations.json': lockedList() } })
   const { page, context, errors } = await openPage(app, { init: setup, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
@@ -262,7 +264,12 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   const appended = await until(() => { const data = saved(); return data?.tools.some((entry) => entry.name === 'Minitab') ? data : null }, 'the tools of the query appended')
   const minitab = appended.tools.find((entry) => entry.name === 'Minitab')
   assert.deepEqual([minitab.version, minitab.validationDate, minitab.validityMonths, minitab.dueDate, minitab.sources], ['21', day(-700), undefined, undefined, { stream: { inSource: true } }], 'the completion date written as a source value; the default period never written')
-  assert.deepEqual(appended.tools.find((entry) => entry.name === 'Polyspace').sources, { stream: { inSource: false } }, 'no longer returned by the query')
+  assert.equal(appended.tools.some((entry) => entry.name === 'Polyspace'), false, 'no longer returned by the query and in no other source: removed (TVL-39)')
+  // TVL-40: the legacy tool added by hand (no source) is removed at that fetch, with its dates and notes; JMP, held by the
+  // Windchill export, stays.
+  assert.deepEqual(appended.tools.map((entry) => entry.name), ['JMP', 'LabVIEW', 'Minitab'])
+  const fetchCommit = [...gh.writes].reverse().find((entry) => entry.paths.includes('tool-validations.json') && /from the Tool Validations query/.test(entry.message))
+  assert.match(fetchCommit.message, /^Tool Validations: 2 new, 0 updated, 1 no longer in the source \(2 removed from the master list: in no source any more\) from the Tool Validations query/)
 
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
@@ -296,35 +303,25 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   await row('Minitab').getByText('Re-check the macro library').waitFor()
   assert.equal(await row('Minitab').getByRole('button', { name: 'Edit', exact: true }).isDisabled(), true)
 
-  // A hand-added twin of an Azure DevOps tool (the TVL-03 match) is refused with the reason, in the pop-up.
-  await master.getByRole('button', { name: '＋ Add tool…' }).click()
-  const add = page.getByRole('dialog', { name: 'Add a tool' })
-  await add.getByLabel('Tool name').fill('mini-tab')
-  await add.getByLabel('Version (optional)').fill('v21.0')
-  await add.getByLabel('Due date (optional)').fill(day(900))
-  await add.getByRole('button', { name: 'Add tool' }).click()
-  await add.getByText(`This tool and version is already in the master list. ${lock}`).waitFor()
-  await add.getByRole('button', { name: 'Cancel' }).click()
-  await add.waitFor({ state: 'detached' })
+  // TVL-40: no ＋ Add tool… — not even a twin of an Azure DevOps tool can be typed in; the legacy entry is not listed.
+  assert.equal(await page.getByRole('button', { name: /Add tool/ }).count(), 0, 'no ＋ Add tool…')
+  assert.equal(await row('Excel Validator').count(), 0, 'the legacy tool added by hand: removed at the fetch')
+  assert.equal(await page.getByText(/added by hand and (is|are) in no source/).count(), 0, 'no legacy entry left: no notice')
+  assert.equal(await master.getByRole('group', { name: 'Status' }).getByRole('button', { name: /Added by hand/ }).count(), 0, 'no "Added by hand" filter')
 
-  // Not in source now: Remove allowed (TVL-11 rights), Edit still locked.
-  assert.match(await text(row('Polyspace')), /Not in source now/)
-  assert.deepEqual([await row('Polyspace').getByRole('button', { name: 'Edit', exact: true }).isDisabled(), await row('Polyspace').getByRole('button', { name: 'Edit', exact: true }).getAttribute('title')], [true, lock])
-  await row('Polyspace').getByRole('button', { name: 'Remove' }).click()
-  const remove = page.getByRole('dialog', { name: 'Remove Polyspace' })
-  await remove.getByRole('button', { name: 'Remove Polyspace' }).click()
-  await remove.waitFor({ state: 'detached' })
-  await until(() => saved() && !saved().tools.some((entry) => entry.name === 'Polyspace'), 'Polyspace removed')
-  await row('Polyspace').waitFor({ state: 'detached' })
+  // TVL-39: gone from the query and in no other source, it was removed at the fetch — not listed.
+  assert.equal(await row('Polyspace').count(), 0)
 
-  // A tool added by hand stays editable.
-  assert.equal(await row('Excel Validator').getByRole('button', { name: 'Edit notes…' }).count(), 0, 'a tool added by hand has Edit itself')
-  await row('Excel Validator').getByRole('button', { name: 'Edit', exact: true }).click()
-  const edit = page.getByRole('dialog', { name: 'Edit Excel Validator' })
+  // A tool of a Windchill export stays editable (TVL-10: Edit of a listed tool unchanged).
+  assert.equal(await row('JMP').getByRole('button', { name: 'Edit notes…' }).count(), 0, 'a Windchill tool has Edit itself')
+  await row('JMP').getByRole('button', { name: 'Edit', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit JMP' })
+  assert.equal(await edit.getByRole('button', { name: 'Add tool' }).count(), 0, 'the pop-up only edits')
   await edit.getByLabel('Notes (optional)').fill('Checked by hand')
   await edit.getByRole('button', { name: 'Save to Git' }).click()
   await edit.waitFor({ state: 'detached' })
-  await until(() => saved()?.tools.find((entry) => entry.name === 'Excel Validator')?.notes === 'Checked by hand', 'the note saved')
+  const jmp = await until(() => saved()?.tools.find((entry) => entry.name === 'JMP' && entry.notes === 'Checked by hand'), 'the note saved')
+  assert.deepEqual(jmp.sources, { 'windchill-tools': { inSource: true } })
 
   // TVL-08, TVL-29: the Expiry list — Minitab due 24 months after its completion date, said so.
   await tabs.getByRole('tab', { name: 'Expiry list' }).click()

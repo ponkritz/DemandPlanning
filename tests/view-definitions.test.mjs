@@ -313,7 +313,9 @@ test('GIT-26: the first sync from another repository removes no connection or PA
   assert.deepEqual(syncViewsFromGit([qms], empty).removed, [], 'the old baseline does not remove cp later')
 })
 test('GIT-26: the start sync checks for a repository change before any clean-up marker is applied; a failed sync is shown (TC-GIT-19)', () => {
-  const hook = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const hook = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n').replace(/\r\n/g, '\n')
   const sync = hook.slice(hook.indexOf('async function syncViewsNow'), hook.indexOf('async function shareViews'))
   assert.ok(sync.indexOf('repositoryChanged(repository)') > 0 && sync.indexOf('repositoryChanged(repository)') < sync.indexOf('applyViewsReset('), 'the change is checked before the clean-up')
   assert.match(sync, /compareViewsWithGit\(views\)/)

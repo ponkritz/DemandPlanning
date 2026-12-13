@@ -161,7 +161,8 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   // PRT-15: PI Review Testing → Open PI Meeting builds the same meeting, with the question → action slides added.
   await go(page, 'PI Review Testing')
   assert.match(await text(page.locator('header.topbar h1')), /^PI Review Testing Preview$/)
-  assert.equal(await page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), true)
+  // The PI is chosen once the iterations are read (usePiChoice): wait for it rather than read it at once.
+  await until(() => page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), 'PI 2026.4 chosen')
   const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
   await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
   await opener.click()
@@ -261,6 +262,8 @@ test('TC-PRT-02: PI Review Testing with the synthetic sample — the meeting wit
   await page.emulateMedia({ colorScheme: 'light' })
   await loadSample(page)
   await go(page, 'PI Review Testing')
+  // KB-284: with the sample nothing is read from Git, and the overview says so (never a bare "No action written yet.").
+  await page.getByText('Synthetic sample data is loaded: the file of this PI is not read from Git', { exact: false }).waitFor()
   const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
   await until(async () => (await opener.isEnabled()) || (await page.locator('.page-actions .write-blocked').count()) > 0, 'Open PI Meeting enabled or why not')
   if (!(await opener.isEnabled())) {
@@ -280,6 +283,46 @@ test('TC-PRT-02: PI Review Testing with the synthetic sample — the meeting wit
     await dialog.waitFor({ state: 'detached' })
     await page.locator('.prt-overview', { hasText: 'Try it out' }).waitFor()
   }
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-PRT-13: PI Review Testing — an Action typed while the file of the PI is still being read is saved merged onto the team’s file, which keeps its other Actions, focus areas and action list', async () => {
+  // The team's file of PI 2026.4 is in Git; its read is held until an Action has been typed in the deck.
+  const team = { schema: 1, kind: 'pi-review-testing', pi: 'PI 2026.4', actions: { risks: 'Decide on the vendor by 15 Jan' }, focus: ['Shorter rig bookings'], items: [{ id: 't-aaaaaaaaaaaa', action: 'Book the rig for PI 2027.1', owner: 'Ken Ito' }] }
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }), [path]: `${JSON.stringify(team, null, 1)}\n` } })
+  const { page, context, errors, state } = await open(gh, rita.uniqueName)
+  let release, held = 0
+  const gate = new Promise((resolve) => { release = resolve })
+  await context.route(/^https:\/\/api\.github\.com\/repos\/example\/storage\/contents\/pi-review-testing\//, async (route) => {
+    if (route.request().method() === 'GET' && !release.done) { held += 1; await gate }
+    await route.fallback()
+  })
+  await go(page, 'PI Review Testing')
+  await until(() => page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), 'PI 2026.4 chosen')
+  await until(() => held > 0, 'the read of the PI’s file started (and held)')
+  const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
+  await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  await dialog.locator('.pir-deck-slide').waitFor()
+  await slideTo(dialog, 'Did we serve the teams, within our capacity?')
+  await dialog.getByRole('textbox', { name: 'Action of service and capacity' }).fill('Ask for two more testers')
+  const save = dialog.locator('.modal-actions').getByRole('button', { name: 'Save to Git', exact: true })
+  assert.equal(await save.isDisabled(), true, 'not saved while the file is being read')
+  // The file arrives: the draft is shown merged onto it (the team's Action of the risks slide is there too).
+  release.done = true
+  release()
+  await until(() => save.isEnabled(), 'Save to Git enabled once the file is read')
+  await slideTo(dialog, 'Which risks need a decision?')
+  assert.equal(await dialog.getByRole('textbox', { name: 'Action of risks' }).inputValue(), 'Decide on the vendor by 15 Jan')
+  await save.click()
+  await until(() => JSON.parse(gh.files()[path]).actions.service === 'Ask for two more testers', `${path} saved`)
+  const file = JSON.parse(gh.files()[path])
+  assert.deepEqual(file.actions, { service: 'Ask for two more testers', risks: 'Decide on the vendor by 15 Jan' })
+  assert.deepEqual(file.focus, ['Shorter rig bookings'])
+  assert.deepEqual(file.items, team.items)
+  assert.deepEqual(state.writes, [])
   assert.deepEqual(errors, [])
   await context.close()
 })

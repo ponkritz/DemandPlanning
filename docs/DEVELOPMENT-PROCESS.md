@@ -45,7 +45,7 @@ The process is **incremental**: every change goes through the whole life cycle i
 | Integration and integration testing | 5.6 | 7.3.6 | The web build (`vite build`) and the desktop package (electron-builder) in CI; the end-to-end suite (`pnpm test:e2e`) drives the built app in Chromium | CI log; E2E results |
 | System testing | 5.7 | 7.3.6 (verification) | [TEST-PLAN.md](TEST-PLAN.md) §6: L1 automated, L2 static, L3 manual system cases with steps and expected results; coverage matrix §7 | Result record TEST-PLAN.md §8; CI log |
 | Validation | — | 7.3.7, 4.1.6 | [UAT-PLAN.md](UAT-PLAN.md): the UAT cases performed by non-developer users against the intended use, with sign-off; the E2E suite automates the repeatable UAT scenarios | Signed UAT record; feedback log |
-| Release | 5.8 | 7.3.7, 7.3.8 (transfer) | CI deploys the web app and, where the Actions variable `BUILD_INSTALLERS` is `true` (CI-14; not in this repository), publishes the installers with SHA-256 sums and `latest.json`; the build number and revision are in the app; [VERIFICATION-PLAN.md](VERIFICATION-PLAN.md) lists the evidence to keep | `desktop-latest` release; Pages deployment; VERIFICATION-PLAN.md evidence list |
+| Release | 5.8 | 7.3.7, 7.3.8 (transfer) | CI deploys the web app and, where its Actions variable is `true` (`BUILD_WINDOWS_INSTALLER`, `BUILD_MACOS_INSTALLER`, CI-14), publishes each installer with SHA-256 sums and `latest.json`; the build number and revision are in the app; [VERIFICATION-PLAN.md](VERIFICATION-PLAN.md) lists the evidence to keep | `desktop-latest` release; Pages deployment; VERIFICATION-PLAN.md evidence list |
 | Maintenance | 6 | 7.3.9 (changes) | Every change is a pull request with its documents; the daily dependency check; [KNOWN-ISSUES.md](KNOWN-ISSUES.md) as the problem log | Pull request history; KNOWN-ISSUES.md |
 | Risk management | 7 | 7.3.3 (inputs), 7.1 | [DFMEA.md](DFMEA.md) (design failures) and [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md) (threats, risks, mitigations), each control traced to requirements and tests | The two documents, reviewed per pull request |
 | Configuration management | 8 | 4.2.4, 7.3.10 (file) | Git (`main` protected by CI), semantic version in `package.json`, frozen lockfile, build number and revision in every build, tagged releases | Repository; `build-info.json` |
@@ -108,7 +108,7 @@ The CSA guidance asks for a **risk-based** choice of assurance activities, for u
 | Determine the risk-based approach | Per feature: features that **write to the controlled record** (Time Writing saves (formerly Monthly Time Writing), state and iteration changes, work-item creation) and that **handle credentials** are high process risk; reading, dashboards, documents and exports are not |
 | Assurance activities for high process risk features | Scripted testing with expected results (TEST-PLAN.md §6 MON, ATM, BKL, CON-50…56, CON-68, NFR-04, NFR-05 cases), automated L1 tests of the write set, read-back confirmation of every write (NFR-04), and UAT by users on the Azure DevOps test project (TD-02) |
 | Assurance activities for the other features | Automated L1 tests, the E2E suite and **unscripted / exploratory** testing during UAT (UAT-PLAN.md feedback record), with ad-hoc testing by the developer recorded in the pull request |
-| Leverage of existing evidence | SOUP vendors' own release testing (React, Electron, Vite) is leveraged; the project adds the `pnpm audit` check and version pinning (SOFTWARE-COMPONENTS.md §2, §4); GitHub Actions and Pages are used as infrastructure with their vendor's assurance |
+| Leverage of existing evidence | SOUP vendors' own release testing (Preact — the UI library since NFR-10, Electron, Vite) is leveraged; the project adds the `pnpm audit` check and version pinning (SOFTWARE-COMPONENTS.md §2, §4); GitHub Actions and Pages are used as infrastructure with their vendor's assurance |
 | Record | The CI log of the build, the TEST-PLAN.md §8 result record, the UAT sign-off and the Validation Package of the build, as listed in VERIFICATION-PLAN.md; the record states what was tested, by whom, with which result, and the build number |
 
 ## 7. Risk management file
@@ -122,7 +122,7 @@ The full plan is [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md); the
 - **Source:** GitHub repository, `main` protected by the CI checks; changes by pull request only.
 - **Identification:** semantic version `x.y.z` in `package.json`, set by CI from each pull request's change note in `docs/changes/`, with its release-notes entry, in the release commit after the merge (CI-09, CI-11; `scripts/release-changes.mjs`, checked by `scripts/verify-version.mjs`, `tests/release-notes.test.mjs` and `tests/release-changes.test.mjs`), CI build number and Git revision in `build-info.json`, in the app footer and in the Force Update dialog; `latest.json` carries the build number per platform.
 - **Dependencies:** `pnpm-lock.yaml` pins every package; CI installs with `--frozen-lockfile`; updates come through the daily check as pull requests.
-- **Releases:** `desktop-latest` (installers, SHA256SUMS, `latest.json`; updated only where `BUILD_INSTALLERS` is `true`, CI-14) and tagged releases `vX.Y.Z`, created by CI on the release commit of every version merged to main (CI-10, CI-11); GitHub Pages for the web app.
+- **Releases:** `desktop-latest` (installers, SHA256SUMS, `latest.json`; each installer updated only where its variable `BUILD_WINDOWS_INSTALLER` or `BUILD_MACOS_INSTALLER` is `true`, CI-14) and tagged releases `vX.Y.Z`, created by CI on the release commit of every version merged to main (CI-10, CI-11); GitHub Pages for the web app.
 - **Documents:** in `docs/`, versioned with the code, bundled into the build, shown on the Documentation page; the traceability matrix is generated and checked.
 
 ## 9. Problem resolution
@@ -131,7 +131,7 @@ Problems are recorded in KNOWN-ISSUES.md: **KB** known bugs (behaviour against a
 
 ## 10. Training and competence
 
-The developer and reviewers know this process, the CLAUDE.md working rules, TypeScript/React and the Azure DevOps REST API; UAT participants are the intended users with a short walkthrough (UAT-PLAN.md participants). Where an AI coding assistant is used, its output is reviewed by a human before merge like any other change, and it does not hold credentials or approve releases.
+The developer and reviewers know this process, the CLAUDE.md working rules, TypeScript/React (the app is written against the React API and rendered with Preact, NFR-10) and the Azure DevOps REST API; UAT participants are the intended users with a short walkthrough (UAT-PLAN.md participants). Where an AI coding assistant is used, its output is reviewed by a human before merge like any other change, and it does not hold credentials or approve releases.
 
 ## 11. Gaps against the standards (as of this revision)
 

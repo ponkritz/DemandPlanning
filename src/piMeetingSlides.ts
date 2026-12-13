@@ -6,7 +6,7 @@
 // later version — takes its default place, a repeated one counts once, the Title is put first. Pure: no DOM, Git or
 // network.
 
-export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'epic-releases' | 'not-reviewed' | 'learnings' | 'struggles' | 'person-themes' | 'risks'
+export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epics' | 'executive' | 'completion' | 'pi-trend' | 'repeat' | 'topics' | 'releases' | 'hours' | 'utilization' | 'trends' | 'long-running' | 'team' | 'discuss' | 'reviewed' | 'epic-releases' | 'not-reviewed' | 'learnings' | 'struggles' | 'person-themes' | 'tools' | 'risks'
 // PIR-41: the default order — one list (Summary first, then the Features to discuss in the
 // meeting, then all other Features, then the Themes). PIR-51…PIR-57: the executive slides after the Summary
 // and before Discuss during Meeting. PIR-86…PIR-89: the Agenda after the Title, the group sections ('team')
@@ -17,7 +17,8 @@ export type SlideKind = 'title' | 'agenda' | 'groups' | 'summary' | 'summary-epi
 // kind of each Feature slide inside the sections); a saved order or hidden list naming them is read without them.
 // PIR-203, PIR-204: Learnings and Struggles per person ('person-themes') right after the sections per person — which are
 // hidden by default, so the deck has one or two slides per person where the Feature slides were — and Risks last.
-export const defaultSlideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks']
+// PIR-227: the Tools slide (the Tool Validations master list) right before the Risks.
+export const defaultSlideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks']
 // PIR-203: the kinds hidden by default — only for a setup whose Meeting presentation was never saved (a saved setup
 // keeps its own list, PIR-200; a file saved before PIR-200 that names no hidden kinds hides none).
 export const defaultHiddenSlides: readonly SlideKind[] = ['team']
@@ -28,13 +29,14 @@ export const slideKindLabel: Record<SlideKind, string> = {
   topics: 'Topics for discussion', releases: 'Releases in the PI', hours: 'Hours per Epic', utilization: 'Utilization',
   trends: 'Trends, peaks and spikes', 'long-running': 'Long-running Features', team: 'Sections per person', discuss: 'Discuss during Meeting',
   reviewed: 'Reviewed Features', 'epic-releases': 'Releases per Epic', 'not-reviewed': 'Features not reviewed', learnings: 'Learnings', struggles: 'Struggles',
-  'person-themes': 'Learnings and Struggles per person', risks: 'Risks',
+  'person-themes': 'Learnings and Struggles per person', tools: 'Tools', risks: 'Risks',
 }
 // When a kind gives slides at all (shown in the Slides list under its name).
 export const slideKindNote: Partial<Record<SlideKind, string>> = {
   title: 'always first and shown', agenda: 'with groups only', groups: 'with groups only', 'summary-epics': 'with two or more Epics',
   team: 'one divider per Assigned To and their Features, as one block — hidden by default', 'epic-releases': 'one slide per Epic of the PI (with release-based streams)',
   'person-themes': 'one table per person with Learnings or Struggles (at most 2 slides), the same and similar points grouped',
+  tools: 'the Tool Validations master list: total, tools per source, completed in the PI and at most 8 tools that are overdue or due soon — at most 2 slides, as one block',
   risks: 'the open risks recorded for the Features of the PI',
 }
 export const isSlideKind = (value: unknown): value is SlideKind => typeof value === 'string' && (defaultSlideOrder as readonly string[]).includes(value)

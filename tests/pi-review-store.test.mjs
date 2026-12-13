@@ -10,8 +10,9 @@ import { formatDate } from '../src/format.ts'
 import {
   asComment, batchesOf, changeHint, checkBlock, checkedPath, checkFeatures, checkPlan, checkResultText, combineFiles, combinedComments, emailMask, entryFromComment, folderState, isMarker, lastCheckedText,
   maskEmails, maxEntries, maxFileBytes, maxText, mergeChecked, mergeCheckedText, mergeEntries, mergeStoreText, parseChecked, parsePersonFile, personFileName, personPath, piFolderOf, planStep, resetStore,
-  runCheck, saveAfterPost, serializeChecked, serializePersonFile, storedFor, storeOffReason, storeStatusLine, weeklyDue, weeklyFeatures, loadFolder, loadChecked, backfillText,
+  capUnits, runCheck, saveAfterPost, serializeChecked, serializePersonFile, storedFor, storeOffReason, storeStatusLine, weeklyDue, weeklyFeatures, startWeeklyCheck, loadFolder, loadChecked, backfillText,
 } from '../src/piReviewStore.ts'
+import { appShellFiles, appShellSource } from './app-shell-source.mjs'
 
 // DSC-01…DSC-14 (TC-DSC-01…TC-DSC-14): the PI review store's pure rules and its check against a fake GitHub (e2e/fakeGitHub.mjs)
 // and a fake Discussion reader. Synthetic names and data only.
@@ -273,7 +274,7 @@ test('DSC-09: a stopped check keeps the batches written and the next one goes on
   assert.match(gh.writes.at(-1).message, /by Ben Okafor/, 'the check writes other people\'s files with the runner\'s name')
 })
 
-test('DSC-09, DSC-03: the check never writes over a file that cannot be used, and a write made meanwhile is merged at the commit (TC-DSC-09)', async () => {
+test('DSC-09, DSC-03, DSC-08: the check never writes over a file that cannot be used, and a write made meanwhile is merged at the commit; while a file of the PI is not used the store covers none of its Features; a Feature whose review was not written is not recorded as checked (TC-DSC-09, TC-DSC-17, TC-DSC-18)', async () => {
   resetStore()
   const gh = fakeGitHub({ files: { 'pi-review/discussions/PI-26.4/ana-silva.json': '{"not":"a review file"}' } })
   const git = storeGit(gh)
@@ -284,12 +285,32 @@ test('DSC-09, DSC-03: the check never writes over a file that cannot be used, an
   const result = await runCheck({ git: racing, features: [feature(3000), feature(3001)], by: ana, start: '2026-09-21', read, rateWait: noWait })
   assert.equal(gh.read('pi-review/discussions/PI-26.4/ana-silva.json'), '{"not":"a review file"}', 'not written over')
   assert.match(result.text, /#3000 \(pi-review\/discussions\/PI-26.4\/ana-silva.json is not used/)
+  // KB-280: #3000's review could not be written — it is not recorded as checked, so the next check reads it again. KB-287:
+  // nor is #3001, though its review was written: Ana's file, not used, may hold entries of it that need a marker.
+  const record = parseChecked(gh.read(checkedPath))
+  assert.equal(record.features[3000], undefined, 'not recorded: its review was not written')
+  assert.equal(record.features[3001], undefined, 'not recorded: a file of the store is not used (KB-287)')
+  assert.match(result.text, /#3001 \(not recorded as checked: 1 file of pi-review\/discussions\/PI-26.4 not used\)/)
+  assert.equal(result.notStored.filter((entry) => entry.id === 3000 && entry.why.includes('ana-silva.json is not used')).length, 1, 'named once for its file, even when the commit was built twice')
   const ben2 = parsePersonFile(gh.read('pi-review/discussions/PI-26.4/ben-okafor.json'), 'PI-26.4')
   assert.deepEqual(ben2.reviews.map((entry) => entry.featureId).sort(), [3001, 9999], 'the concurrent save is kept')
   // The pages name the file and its reason, and do not use it.
   const state = await loadFolder(git, 'PI-26.4', { fresh: true })
   assert.equal(state.unusable, 1)
   assert.match(state.problems[0], /^pi-review\/discussions\/PI-26.4\/ana-silva.json is not used: it is not a PI review file/)
+  // KB-279: Ben's usable file holds a review of #3001, but Ana's file — which may hold hers — is not used: the store does
+  // not cover #3001 (nor any Feature of the PI) and the pages read it from Azure DevOps as before, so no review goes missing.
+  assert.ok(state.byFeature.get(3001)?.length, 'a usable file holds a review of #3001')
+  assert.equal(storedFor('PI-26.4', 3001, '2026-09-21'), undefined, 'not covered while a file of the PI is not used')
+  assert.equal(storedFor('PI-26.4', 3000, '2026-09-21'), undefined)
+  // The file repaired, the next check reads #3000 and #3001 again, stores #3000's review and records both.
+  gh.put('pi-review/discussions/PI-26.4/ana-silva.json', textOf([], { person: ana }))
+  const reads = []
+  const again = await runCheck({ git, features: [feature(3000), feature(3001)], by: ana, start: '2026-09-21', read: async (id) => { reads.push(id); return read(id) }, rateWait: noWait })
+  assert.deepEqual(reads, [3000, 3001], 'only the Features not recorded')
+  assert.equal(again.stored, 1)
+  assert.ok(parseChecked(gh.read(checkedPath)).features[3000])
+  assert.ok(parseChecked(gh.read(checkedPath)).features[3001])
 })
 
 test('DSC-11: Check now checks only the Features given and never changes lastCheck.at; it cannot run with sample data, in View as, without the PAT, without Git or with a read-only token (TC-DSC-11)', async () => {
@@ -314,7 +335,7 @@ test('DSC-11: Check now checks only the Features given and never changes lastChe
   assert.match(storeOffReason({ isSample: false }), /not connected/)
 })
 
-test('DSC-05, DSC-06: after a post the poster\'s own file gets the review (as read back), never "You"; a failed Git save does not throw and says the review is in Azure DevOps; nothing with a read-only token (TC-DSC-05, TC-DSC-06)', async () => {
+test('DSC-05, DSC-06: after a post the poster\'s own file gets the review (as read back; a read-back comment without a display name under the known name), never "You"; a failed Git save does not throw and says the review is in Azure DevOps; nothing with a read-only token (TC-DSC-05, TC-DSC-06)', async () => {
   resetStore(); clearDiscussions()
   const gh = fakeGitHub()
   const git = storeGit(gh)
@@ -329,6 +350,12 @@ test('DSC-05, DSC-06: after a post the poster\'s own file gets the review (as re
   const posted = await saveAfterPost({ ...env, name: 'Ben Okafor' }, [{ item: { id: 502, key: 'k502', title: 'X' }, commentId: 78, text: reviewText() }, { item: { id: 503, key: 'k503', title: 'Y' }, commentId: 79, text: reviewText() }])
   assert.match(posted.text, /ben-okafor\.json/)
   assert.match(gh.writes.at(-1).message, /^PI reviews: 2 by Ben Okafor/)
+  // KB-285: a comment read back with no author display name ("Unknown") is stored under the poster's known name.
+  setDiscussion('k505', { state: 'done', comments: [{ id: 81, text: reviewText(), author: 'Unknown', date: '2026-12-08T10:00:00Z' }], capped: false, readAt: '' })
+  const unnamed = await saveAfterPost({ ...env, name: 'Cara Diaz' }, [{ item: { id: 505, key: 'k505', title: 'W' }, commentId: 81, text: '' }])
+  assert.equal(unnamed.failed, false)
+  assert.match(unnamed.text, /Stored in Git \(pi-review\/discussions\/PI-26.4\/cara-diaz.json\)/)
+  assert.equal(gh.writes.at(-1).message.replace(/ \[saved .*$/, ''), 'PI review: #505 by Cara Diaz')
   const noName = await saveAfterPost({ ...env, name: '' }, [{ item: { id: 504, key: 'k504', title: 'Z' }, commentId: 80, text: reviewText() }])
   assert.match(noName.text, /no display name/)
   assert.ok(!Object.keys(gh.files()).some((path) => /you\.json|unknown\.json/.test(path)))
@@ -365,11 +392,11 @@ test('DSC-08, DSC-12: the pages\' hints and lines — changed since the check, n
 test('DSC-14: the store is loaded on demand — the modules of the main script import it only with import() or as a type; the pages that use it are lazy (TC-DSC-14)', async () => {
   const { readFileSync } = await import('node:fs')
   const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
-  for (const path of ['App.tsx', 'useGitStorage.ts', 'piReviewWriter.ts', 'usePiMeeting.ts', 'piMeetingPrepare.ts', 'reviewEnv.ts', 'components/CloseItemsDialog.tsx']) {
+  for (const path of [...appShellFiles, 'useGitStorage.ts', 'useGitTracking.ts', 'useGitSaveQueue.ts', 'useGitPlanning.ts', 'useGitUpdateWatch.ts', 'useGitSharedFiles.ts', 'useGitViews.ts', 'useGitRecords.ts', 'useGitMeetings.ts', 'useGitPageFiles.ts', 'useGitRowPages.ts', 'useGitSnapshots.ts', 'piReviewWriter.ts', 'usePiMeeting.ts', 'piMeetingPrepare.ts', 'reviewEnv.ts', 'components/CloseItemsDialog.tsx']) {
     const text = source(path)
     assert.doesNotMatch(text, /^\s*import\s+(?!type\b)[^;]*from\s+'\.{1,2}\/(?:\.\.\/)?piReviewStore'/m, `${path} imports the store statically`)
   }
-  const app = source('App.tsx')
+  const app = appShellSource()
   for (const page of ['PiReviewPage', 'MyPiReviewPage']) assert.match(app, new RegExp(`lazy\\(\\(\\) => import\\('\\./pages/${page}'\\)`), `${page} is a lazy page`)
 })
 
@@ -378,4 +405,228 @@ test('DSC-08: a change to a file of the PI review store in Git never raises a "n
   const plan = 'data/planning-data.json'
   assert.deepEqual(pagesOfFile('data/pi-review/discussions/PI-26.4/rita-gomez.json', plan), { pages: [], loader: 'none' })
   assert.deepEqual(pagesOfFile('data/pi-review/discussions/checked.json', plan), { pages: [], loader: 'none' })
+})
+
+test('DSC-09: a check never writes a removal marker from an out-of-date count of 0 or a Discussion not read in full, and an entry read from Azure DevOps undoes a wrong marker (TC-DSC-16)', async () => {
+  const path = 'pi-review/discussions/PI-26.4/ana-silva.json'
+  const stored = { featureId: 3000, commentId: 30001, featureTitle: 'Feature 3000', pi: 'PI 26.4', by: ana, written: '2026-11-10T10:00:00Z', text: 'Feature Review for PI 26.4', learnings: 'Calibrate first' }
+  const theComment = { id: 30001, text: reviewText(), author: ana, date: '2026-11-10T10:00:00Z' }
+  const run = (git, features, read, extra = {}) => runCheck({ git, features, by: ben, start: '2026-09-21', read, rateWait: noWait, now: () => new Date('2026-12-12T09:00:00Z'), ...extra })
+
+  // 1. The review was posted and stored (saveAfterPost) after the last fetch, which still says 0 comments; no record yet.
+  resetStore()
+  let gh = fakeGitHub({ files: { [path]: serializePersonFile(fileOf([stored])) } })
+  let reads = []
+  let result = await run(storeGit(gh), [feature(3000, 0)], async (id) => { reads.push(id); return { capped: false, comments: [theComment] } })
+  assert.deepEqual(reads, [3000], 'a count of 0 with a stored review is read, not trusted')
+  assert.equal(result.markers, 0)
+  assert.equal(result.empty, 0, 'not counted as "without comments"')
+  let file = parsePersonFile(gh.read(path), 'PI-26.4')
+  assert.ok(!file.reviews.some(isMarker), 'no marker: the review is kept')
+  assert.equal(storedFor('PI-26.4', 3000, '2026-09-21')?.length, 1)
+  assert.equal(parseChecked(gh.read(checkedPath)).features[3000].count, 0)
+
+  // 2. Truly removed in Azure DevOps (read, and the comment is gone): the marker is still written.
+  resetStore()
+  gh = fakeGitHub({ files: { [path]: serializePersonFile(fileOf([stored])) } })
+  result = await run(storeGit(gh), [feature(3000, 0)], async () => ({ capped: false, comments: [] }))
+  assert.equal(result.markers, 1)
+  assert.ok(isMarker(parsePersonFile(gh.read(path), 'PI-26.4').reviews[0]))
+
+  // 3. A capped Discussion (not read in full) writes no marker; a Discussion that could not be read neither marks nor records.
+  resetStore()
+  gh = fakeGitHub({ files: { [path]: serializePersonFile(fileOf([stored])) } })
+  result = await run(storeGit(gh), [feature(3000, 5)], async () => ({ capped: true, comments: [] }))
+  assert.equal(result.markers, 0)
+  assert.ok(!parsePersonFile(gh.read(path), 'PI-26.4').reviews.some(isMarker))
+  resetStore()
+  gh = fakeGitHub({ files: { [path]: serializePersonFile(fileOf([stored])) } })
+  result = await run(storeGit(gh), [feature(3000, 5)], async () => { throw new Error('500') })
+  assert.equal(result.failed, 1)
+  assert.equal(result.markers, 0)
+  assert.equal(result.isFailed, true)
+  assert.ok(!parsePersonFile(gh.read(path), 'PI-26.4').reviews.some(isMarker))
+  assert.ok(!gh.files()[checkedPath] || !parseChecked(gh.read(checkedPath)).features[3000], 'not recorded as checked: the next check reads it again')
+
+  // 4. A wrong marker already in the store (written by an older version): the comment is read again — the entry replaces it.
+  resetStore()
+  const marker = { featureId: 3000, commentId: 30001, removedAt: '2026-12-01T00:00:00Z' }
+  gh = fakeGitHub({ files: { [path]: serializePersonFile(fileOf([marker])), [checkedPath]: serializeChecked({ schema: 1, kind: 'pi-review-checked', features: { 3000: { count: 0, changed: '2026-11-20T00:00:00Z', at: '2026-12-01T00:00:00Z' } } }) } })
+  reads = []
+  result = await run(storeGit(gh), [feature(3000, 1, '2026-12-05T00:00:00Z')], async (id) => { reads.push(id); return { capped: false, comments: [theComment] } })
+  assert.deepEqual(reads, [3000])
+  assert.equal(result.stored, 1)
+  file = parsePersonFile(gh.read(path), 'PI-26.4')
+  assert.equal(file.reviews.length, 1)
+  assert.ok(!isMarker(file.reviews[0]), 'the marker is replaced by the review read from Azure DevOps')
+  assert.equal(file.reviews[0].commentId, 30001)
+  assert.equal(storedFor('PI-26.4', 3000, '2026-09-21')?.length, 1)
+  // Outside the check a marker still wins (DSC-05): a queued save cannot bring a removed review back.
+  assert.ok(isMarker(mergeEntries([marker], [stored])[0]))
+})
+
+test('DSC-10: the weekly check does not start by itself while the check record cannot be used, and says why; it starts when due with a usable record (TC-DSC-19)', async () => {
+  const deps = (runs) => ({ iterations: async () => [], read: async () => ({ capped: false, comments: [] }), rateWait: noWait, now: () => new Date('2026-12-12T09:00:00Z'), run: async (key) => { runs.push(key); return true } })
+  const envOf = (git) => ({ email: '', name: ana, viewingAs: '', isSample: false, config: { organization: 'o', project: 'p', team: 't' }, pat: 'x', items: [], addAudit: () => undefined, reviewGit: git })
+  // A broken checked.json: no start (KB-281), the problem names the file and that the weekly check waits.
+  resetStore()
+  let gh = fakeGitHub({ files: { [checkedPath]: '{"kind":"something else"}' } })
+  let runs = []
+  assert.equal(await startWeeklyCheck(envOf(storeGit(gh)), deps(runs)), false)
+  assert.deepEqual(runs, [], 'nothing started')
+  const state = await loadChecked(storeGit(gh), { fresh: true })
+  assert.match(state.problem, /^pi-review\/discussions\/checked\.json is not used: .*The weekly check does not start until it is repaired; Check now still works\.$/)
+  // A usable record 8 days old: the weekly check starts; 6 days old: it does not.
+  for (const [days, started] of [[8, true], [6, false]]) {
+    resetStore()
+    gh = fakeGitHub({ files: { [checkedPath]: serializeChecked({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date(Date.parse('2026-12-12T09:00:00Z') - days * 86400000).toISOString(), by: ben }, features: {} }) } })
+    runs = []
+    assert.equal(await startWeeklyCheck(envOf(storeGit(gh)), deps(runs)), started, `${days} days`)
+    assert.equal(runs.length, started ? 1 : 0)
+  }
+})
+
+// M10-017: the rules that leave a Feature to be read from Azure DevOps (storedFor → undefined) when the PI's folder cannot
+// be used as a whole. Each test first shows the same Feature covered by the store, then the rule taking it away.
+const recordOf = (ids) => serializeChecked({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: '2026-12-01T00:00:00Z', by: ben }, features: Object.fromEntries(ids.map((id) => [id, { count: 1, changed: '2026-11-20T00:00:00Z', at: '2026-12-01T00:00:00Z' }])) })
+const anaPath = 'pi-review/discussions/PI-26.4/ana-silva.json'
+
+test('DSC-03, DSC-08: a PI folder of more than 1,000 files is not used — the page names the folder and every Feature of the PI is read from Azure DevOps; 1,000 files are used (TC-DSC-20)', async () => {
+  const others = (count) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`pi-review/discussions/PI-26.4/person-${index}.json`, textOf([], { person: `Person ${index}` })]))
+  // 1,000 .json files (Ana's among them) and a file that is not .json: the store is used and covers #1.
+  resetStore()
+  let gh = fakeGitHub({ files: { [checkedPath]: recordOf([1, 2]), [anaPath]: textOf([review(1, 11)]), 'pi-review/discussions/PI-26.4/README.md': 'not counted', ...others(999) } })
+  let git = storeGit(gh)
+  await loadChecked(git)
+  let state = await loadFolder(git, 'PI-26.4')
+  assert.equal(state.status, 'ready')
+  assert.equal(state.tooMany, false, 'exactly 1,000 files: used')
+  assert.equal(state.files.size, 1000)
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21')?.length, 1, 'covered while the folder is used')
+  // One more .json file: the PI's store is not used.
+  resetStore()
+  gh = fakeGitHub({ files: { [checkedPath]: recordOf([1, 2]), [anaPath]: textOf([review(1, 11)]), ...others(1000) } })
+  git = storeGit(gh)
+  await loadChecked(git)
+  state = await loadFolder(git, 'PI-26.4')
+  assert.equal(state.status, 'ready')
+  assert.equal(state.tooMany, true)
+  assert.equal(state.files.size, 0, 'no file is read')
+  assert.equal(state.byFeature.size, 0)
+  assert.deepEqual(state.problems, ['pi-review/discussions/PI-26.4 holds more than 1,000 files: the PI review store of PI 26.4 is not used.'])
+  assert.deepEqual(folderState('PI-26.4'), state, 'the state the pages show')
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21'), undefined, 'a stored and checked Feature: read from Azure DevOps')
+  assert.equal(storedFor('PI-26.4', 2, '2026-09-21'), undefined, 'a checked Feature without a review: read from Azure DevOps, not "Not reviewed"')
+})
+
+test('DSC-03, DSC-08: a file of the PI whose blob cannot be read is named as not used and every Feature of the PI is read from Azure DevOps (TC-DSC-21)', async () => {
+  const files = { [checkedPath]: recordOf([1, 2]), [anaPath]: textOf([review(1, 11)]), 'pi-review/discussions/PI-26.4/ben-okafor.json': textOf([review(2, 21, { by: ben })], { person: ben }) }
+  // Every blob read: both Features covered.
+  resetStore()
+  const gh = fakeGitHub({ files })
+  const git = storeGit(gh)
+  await loadChecked(git)
+  let state = await loadFolder(git, 'PI-26.4')
+  assert.equal(state.unusable, 0)
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21')?.length, 1)
+  assert.equal(storedFor('PI-26.4', 2, '2026-09-21')?.length, 1)
+  // Ana's blob does not come back from the batched read (GitHub answered without it).
+  const anaSha = (await git.list('pi-review/discussions/PI-26.4')).find((entry) => entry.name === 'ana-silva.json').sha
+  const losing = { ...git, readBlobs: async (shas) => { const texts = await git.readBlobs(shas); texts.delete(anaSha); return texts } }
+  state = await loadFolder(losing, 'PI-26.4', { fresh: true })
+  assert.equal(state.status, 'ready')
+  assert.equal(state.tooMany, false)
+  assert.equal(state.unusable, 1)
+  assert.deepEqual(state.problems, ['pi-review/discussions/PI-26.4/ana-silva.json is not used: it could not be read.'])
+  assert.deepEqual([...state.files.keys()], ['pi-review/discussions/PI-26.4/ben-okafor.json'], 'the file read is still listed')
+  assert.deepEqual(folderState('PI-26.4'), state, 'the state the pages show')
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21'), undefined, 'its reviews may be in the file not read: read from Azure DevOps')
+  assert.equal(storedFor('PI-26.4', 2, '2026-09-21'), undefined, 'also a Feature of a file that was read (KB-279)')
+})
+
+test('DSC-08: when the PI\'s folder cannot be listed the store reports the error and every Feature of the PI is read from Azure DevOps; the next read that works uses the store again (TC-DSC-22)', async () => {
+  resetStore()
+  const gh = fakeGitHub({ files: { [checkedPath]: recordOf([1, 2]), [anaPath]: textOf([review(1, 11)]) } })
+  const git = storeGit(gh)
+  const failing = { ...git, list: async () => { throw new Error('GitHub could not be reached.') } }
+  await loadChecked(git)
+  const state = await loadFolder(failing, 'PI-26.4')
+  assert.equal(state.status, 'error')
+  assert.equal(state.error, 'GitHub could not be reached.')
+  assert.deepEqual(state.problems, [])
+  assert.equal(state.byFeature.size, 0)
+  assert.equal(folderState('PI-26.4').status, 'error', 'the state the pages show')
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21'), undefined, 'a stored and checked Feature: read from Azure DevOps')
+  assert.equal(storedFor('PI-26.4', 2, '2026-09-21'), undefined, 'a checked Feature without a review: read from Azure DevOps, not "Not reviewed"')
+  // A folder whose read failed is read again on the next load (not kept as failed).
+  const again = await loadFolder(git, 'PI-26.4')
+  assert.equal(again.status, 'ready')
+  assert.equal(storedFor('PI-26.4', 1, '2026-09-21')?.length, 1)
+  assert.deepEqual(storedFor('PI-26.4', 2, '2026-09-21'), [])
+})
+
+test('DSC-09: the check reads the PI folders fresh — an entry stored by someone else since the folder was read gets its removal marker — and never records a Feature it could not compare while a folder or file of the store cannot be used (TC-DSC-44)', async () => {
+  const benPath = 'pi-review/discussions/PI-26.4/ben-okafor.json'
+  const run = (git, features, read) => runCheck({ git, features, by: ana, start: '2026-09-21', read, rateWait: noWait, now: () => new Date('2026-12-12T09:00:00Z') })
+  const gone = async () => ({ capped: false, comments: [] })
+  // (a) The folder is in memory (a page read it); Ben then stores a review of #4400 (another browser). Its comment is gone
+  // from Azure DevOps: the check, reading the folder fresh, writes the marker and records the Feature.
+  resetStore()
+  let gh = fakeGitHub({ files: { [anaPath]: textOf([review(4401, 44011)]) } })
+  let git = storeGit(gh)
+  assert.equal((await loadFolder(git, 'PI-26.4')).files.size, 1)
+  await git.commit(async () => ({ files: { [benPath]: textOf([review(4400, 44001, { by: ben })], { person: ben }) }, message: 'PI review: #4400 by Ben Okafor' }))
+  let result = await run(git, [feature(4400)], gone)
+  assert.equal(result.markers, 1, 'the entry stored after the folder was read is marked')
+  assert.ok(isMarker(parsePersonFile(gh.read(benPath), 'PI-26.4').reviews[0]))
+  assert.ok(parseChecked(gh.read(checkedPath)).features[4400], 'recorded as checked')
+  assert.deepEqual(result.notStored, [])
+
+  // (b) A folder of the store whose read fails: no record for the Features compared, named in the result; the next check
+  // (the folder readable again) reads them again and records them.
+  resetStore()
+  gh = fakeGitHub({ files: { [anaPath]: textOf([review(4400, 44001)]), 'pi-review/discussions/PI-26.3/ben-okafor.json': textOf([review(4402, 44021, { by: ben, pi: 'PI 26.3' })], { person: ben, pi: 'PI 26.3' }) } })
+  git = storeGit(gh)
+  const failing = { ...git, list: async (folder) => { if (folder === 'pi-review/discussions/PI-26.3') throw new Error('GitHub could not be reached.'); return git.list(folder) } }
+  result = await run(failing, [feature(4400), feature(4402), feature(4403, 0)], gone)
+  assert.equal(result.markers, 1, 'the usable folder is still compared')
+  assert.ok(!gh.files()[checkedPath] || Object.keys(parseChecked(gh.read(checkedPath)).features).length === 0, 'no Feature recorded as checked')
+  assert.deepEqual(result.notStored.map((entry) => entry.id), [4400, 4402, 4403])
+  assert.match(result.text, /Not stored: #4400 \(not recorded as checked: pi-review\/discussions\/PI-26\.3 could not be read\)/)
+  const reads = []
+  result = await run(git, [feature(4400), feature(4402), feature(4403, 0)], async (id) => { reads.push(id); return gone() })
+  assert.deepEqual(reads, [4400, 4402], 'read again: never recorded')
+  assert.deepEqual(Object.keys(parseChecked(gh.read(checkedPath)).features), ['4400', '4402', '4403'])
+  assert.deepEqual(result.notStored, [])
+
+  // (b) A person file that cannot be used: the same — not recorded, and the result says why.
+  resetStore()
+  gh = fakeGitHub({ files: { [anaPath]: textOf([review(4400, 44001)]), 'pi-review/discussions/PI-26.3/ben-okafor.json': '{"not":"a review file"}' } })
+  result = await run(storeGit(gh), [feature(4400)], gone)
+  assert.ok(!gh.files()[checkedPath] || !parseChecked(gh.read(checkedPath)).features[4400], 'not recorded as checked')
+  assert.match(result.text, /#4400 \(not recorded as checked: 1 file of pi-review\/discussions\/PI-26\.3 not used\)/)
+})
+
+test('DSC-02, DSC-03, DSC-09: a Feature title is capped like the strict read (300 UTF-16 units), never inside an emoji, and the check reads each file back before the commit — an emoji-heavy title is stored in a file that stays usable (TC-DSC-45)', async () => {
+  const lone = (text) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text)
+  // The shared cap: UTF-16 units, a pair never split.
+  assert.equal(capUnits('abc', 3), 'abc')
+  assert.equal(capUnits('ab🙂', 3), 'ab', 'the cut would split the emoji: it ends before it')
+  assert.equal(capUnits('ab🙂', 4), 'ab🙂')
+  assert.equal(capUnits('a🙂b', 3), 'a🙂')
+  // 200 × "🙂" (400 units) and text: stored, the title at most 300 units, no half emoji, the file read back by the strict read.
+  const title = `${'🙂'.repeat(200)} Calibrate the rig`
+  const made = entryFromComment({ id: 45001, text: reviewText(), author: ana, date: '2026-11-10T10:00:00Z' }, { id: 4500, title })
+  assert.ok(made && 'entry' in made)
+  assert.equal(made.entry.featureTitle.length, 300)
+  assert.equal(made.entry.featureTitle, '🙂'.repeat(150))
+  assert.ok(!lone(made.entry.featureTitle), 'no surrogate pair split')
+  resetStore()
+  const gh = fakeGitHub()
+  const result = await runCheck({ git: storeGit(gh), features: [{ ...feature(4500), title }], by: ana, start: '2026-09-21', read: async () => ({ capped: false, comments: [{ id: 45001, text: reviewText(), author: ana, date: '2026-11-10T10:00:00Z' }] }), rateWait: noWait })
+  assert.equal(result.stored, 1)
+  assert.deepEqual(result.notStored, [])
+  const file = parsePersonFile(gh.read(anaPath), 'PI-26.4')
+  assert.ok(file.reviews[0].featureTitle.length <= 300 && !lone(file.reviews[0].featureTitle))
+  assert.ok(parseChecked(gh.read(checkedPath)).features[4500], 'recorded as checked')
 })

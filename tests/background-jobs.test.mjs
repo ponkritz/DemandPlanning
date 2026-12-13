@@ -76,3 +76,23 @@ test('PIR-84: a finished job offers its follow-up (Retry failed) once — taken 
   assert.equal(listJobs()[0].action, undefined)
   resetJobs()
 })
+
+// KB-283 (M10-011): a page that subscribes to whether its own job runs gets the same snapshot while other jobs report
+// progress, so it does not re-render (useSyncExternalStore compares snapshots); the whole job list changes every tick.
+test('PRT-15: a page watching its own job is not woken by the progress of other jobs (TC-PRT-14)', async () => {
+  resetJobs()
+  let finish
+  const own = () => isRunning('pitesting:save:PI 1')
+  const before = own(), list = listJobs()
+  runInBackground('bulk:tasks', 'Create tasks', (progress) => new Promise((resolve) => { progress('Feature 1 of 9…'); progress('Feature 2 of 9…'); finish = resolve }))
+  assert.notEqual(listJobs(), list, 'the job list is a new array on every update')
+  assert.equal(own(), before, 'the own running state is unchanged')
+  finish({ text: 'Done.' })
+  await settle()
+  assert.equal(own(), false)
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/pages/PiReviewTestingPage.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /useSyncExternalStore\(subscribeJobs, listJobs\)/, 'PI Review Testing does not re-render on every job tick')
+  assert.match(page, /const lists = useMemo\(/, 'the deck lists are the same object until a list changes')
+  resetJobs()
+})

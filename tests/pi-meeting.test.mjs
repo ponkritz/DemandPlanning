@@ -69,7 +69,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
   // PIR-86…PIR-89: 'agenda' and 'groups' are empty without groups (TC-PIR-91). PIR-166: 'discuss' and 'reviewed' are no
   // longer kinds of the list — the Feature slides are in the sections per person ('team'), with or without groups.
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks'])
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
   assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder, 'discuss', 'reviewed'].sort(), 'each slide type is one function')
   assert.deepEqual([slideMakers.discuss(meetingOf()), slideMakers.reviewed(meetingOf())], [[], []], 'the retired kinds give no slides: each Feature slide once')
   const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
@@ -80,7 +80,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
     'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #203 Fixture library', 'reviewed: #204 Calibration plan',
     // PIR-203, PIR-204: Learnings and Struggles per person right after the sections; Risks last.
     'person-themes: Ken Ito', 'person-themes: Rita Gomez',
-    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles', 'risks: Risks',
+    'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles', 'tools: Tools', 'risks: Risks',
   ])
   assert.match(slides[3].body, /Reviewed offline \(no Feature slide\): #202 Supplier audit pack/)
   // Within a person: Discuss during Meeting first, then by Epic in the chosen order (PIR-62), counted within the person;
@@ -106,7 +106,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   // Without any review: the title, the summary, one Not reviewed list and the empty Themes — still in order.
   const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') }))
   // PIR-166: each person still has a divider (their Features counted, none reviewed); no Feature slide.
-  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'risks'])
+  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
   assert.match(none[0].body, /7 Discussions were not read when it was built/)
 })
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { actionKeys, actionPlace, actionTopics, addedKind, emptyNotes, isNotesPath, isTestingSection, itemLink, maxEntries, maxFocus, maxItems, mergeNotes, newItemId, noActionYet, notInGit, notesPath, notesProblem, notesSaveBlock, parseNotes, qualityNote, sameNotes, saveNotes, serializeNotes, slideKeys, slideTitles, testingFileName, testingKeyOf, testingSection, testingSlides } from '../src/piReviewTesting.ts'
+import { actionKeys, actionPlace, actionTopics, addedKind, emptyNotes, isNotesPath, isTestingSection, itemLink, maxEntries, maxFocus, maxItems, mergeNotes, draftNotes, newItemId, noActionYet, notInGit, notesPath, notesProblem, notesReadNote, notesSaveBlock, parseNotes, qualityNote, sameNotes, saveNotes, serializeNotes, slideKeys, slideTitles, testingFileName, testingKeyOf, testingSection, testingSlides } from '../src/piReviewTesting.ts'
 import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSlides, setupHiddenKinds } from '../src/piMeeting.ts'
 import { arrangedPlan, buildMeetingPptx, deckPlan } from '../src/piMeetingPptx.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
@@ -240,4 +240,55 @@ test('PRT-01, PRT-21: the menu area — Tool Owner, Admin and Scrum Master by de
   // PRT-15: the one extension point of the meeting modules is additive (an optional field, none by default).
   const meeting = readFileSync(new URL('../src/piMeeting.ts', import.meta.url), 'utf8')
   assert.match(meeting, /export interface Meeting \{ extra\?: readonly ExtraSlide\[\];/)
+})
+
+test('PRT-12: a draft typed before the file was read is merged onto it, never saved over it (TC-PRT-13)', async () => {
+  // The team's file, as Git holds it; the draft was typed while the page still showed empty notes (the file not read
+  // yet, or Git storage connected later), then the file arrived.
+  const team = { ...emptyNotes('PI 26.4'), actions: { service: 'Ask for two more testers', risks: 'Decide on the vendor' }, focus: ['Shorter rig bookings'], items: [{ id: 't-aaaaaaaaaaaa', action: 'Book the rig', owner: 'Rita Gomez' }, { id: 't-bbbbbbbbbbbb', action: 'Audit plan', owner: 'Ken Ito' }], arrangement: { sections: ['risks'], items: {}, hidden: [], shown: [] } }
+  const empty = emptyNotes('PI 26.4')
+  const draft = { notes: { ...empty, actions: { objectives: 'Finish the audit pack' } }, from: empty }
+  // Without the draft's own base the old page merged (base = the file read, mine = the draft on empty notes): everything
+  // of the team's file that was not typed was taken as removed.
+  const wiped = mergeNotes(team, draft.notes, team)
+  assert.deepEqual(wiped.items, [], 'the bug this test guards against: the merge on the wrong base empties the action list')
+  // Shown merged onto the file as read: the team's Actions, focus areas, action list and arrangement kept, the typed Action added.
+  const shown = draftNotes(draft, team)
+  assert.deepEqual(shown.actions, { service: 'Ask for two more testers', objectives: 'Finish the audit pack', risks: 'Decide on the vendor' })
+  assert.deepEqual(shown.focus, ['Shorter rig bookings'])
+  assert.deepEqual(shown.items.map((item) => item.action), ['Book the rig', 'Audit plan'])
+  assert.deepEqual(shown.arrangement, team.arrangement)
+  assert.equal(draftNotes({ notes: shown, from: team }, team), shown, 'a draft on the file as read is shown as typed')
+  // Saved as the page does (base = the file as read, mine = what is shown): the file keeps all of the team's notes.
+  const writes = []
+  const io = { read: async () => ({ text: serializeNotes(team), sha: 's1' }), write: async (text) => { writes.push(text) }, isConflict: () => false }
+  const saved = await saveNotes(io, team, shown, 'Ken Ito', '2026-12-12T09:00:00Z')
+  const file = parseNotes(writes[0], 'PI 26.4')
+  assert.deepEqual(file.actions, shown.actions)
+  assert.deepEqual(file.focus, team.focus)
+  assert.deepEqual(file.items, team.items)
+  assert.deepEqual(file.arrangement, team.arrangement)
+  // After the save the draft is cleared: merged onto the saved file it is the saved file.
+  assert.ok(sameNotes(draftNotes(draft, saved), saved))
+  // A change made after the file arrived starts from what is shown, so the team's notes stay in the draft.
+  const next = { notes: { ...shown, focus: [...shown.focus, 'Fewer handovers'] }, from: team }
+  assert.deepEqual(draftNotes(next, team).items, team.items)
+  assert.deepEqual(draftNotes(next, team).focus, ['Shorter rig bookings', 'Fewer handovers'])
+  // The page holds the draft with the notes it was typed on, and saves what is shown.
+  const page = readFileSync(new URL('../src/pages/PiReviewTestingPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /setDraft\(\{ notes: next\(notes\), from: base \}\)/)
+  assert.match(page, /const notes = mine \? draftNotes\(mine, base\) : base/)
+})
+
+// KB-284 (M10-015): the overview shows loading or why the file is not read — never "No action written yet." for it.
+test('PRT-20: the overview says loading, or why the file of the PI is not read, until it is read (TC-PRT-15)', () => {
+  assert.deepEqual(notesReadNote({ isSample: false, connected: true, loaded: false }), { loading: true, text: 'Loading the file of this PI from Git…' })
+  assert.equal(notesReadNote({ isSample: false, connected: true, loaded: true }), null)
+  const noGit = notesReadNote({ isSample: false, connected: false, loaded: false })
+  assert.equal(noGit.loading, false)
+  assert.match(noGit.text, /^Git storage is not connected: the file of this PI is not read/)
+  const sample = notesReadNote({ isSample: true, connected: true, loaded: false })
+  assert.equal(sample.loading, false)
+  assert.match(sample.text, /^Synthetic sample data is loaded: the file of this PI is not read/)
+  assert.notEqual(sample.text, noActionYet)
 })

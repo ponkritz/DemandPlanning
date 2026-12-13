@@ -149,7 +149,9 @@ test('TC-OND-144: a dashboard over the Time Writing hours is published as totals
   for (const name of people) assert.ok(!html.includes(name), `${name} is not in the file`)
   const data = dataOf(html)
   // CP's hours (one person) and every total including them are not in the file.
-  for (const value of ['37.83', '13.27', '57.27', '63.83']) assert.ok(!html.includes(value), `${value} is not in the file`)
+  // The publish time (atIso, with milliseconds) is taken out first: "…:57.271Z" would contain "57.27" by chance.
+  const figures = html.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '')
+  for (const value of ['37.83', '13.27', '57.27', '63.83']) assert.ok(!figures.includes(value), `${value} is not in the file`)
   assert.deepEqual(data.dashboard.blocks.map((block) => block.title), ['Planned hours', 'DP planned hours', 'Booked by month and stream', 'Booked by stream'])
   assert.deepEqual(data.sources.map((source) => [source.name, source.columns.map((column) => column.name)]), [['Time Writing hours', ['Stream', 'Month', 'Planned hours', 'Booked hours']]])
   assert.deepEqual(data.sources[0].rows.map((row) => [row.cells['tw-stream'], row.cells['tw-planned'], row.cells['tw-booked']]).sort(), [['CP stream', hidden, hidden], ['DP stream', '44', '26']])

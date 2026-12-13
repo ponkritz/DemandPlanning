@@ -43,6 +43,13 @@ const emailPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/
 const emailsPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/g
 const bytesOf = (text: string) => new TextEncoder().encode(text).length
 const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? word : many}`
+// DSC-02, DSC-03: a text cut to at most `max` UTF-16 units — the measure of the strict read (`.length`) — never between
+// the two halves of a surrogate pair (an emoji): a cut that would split one ends before it (KB-288).
+export function capUnits(text: string, max: number): string {
+  if (text.length <= max) return text
+  const code = text.charCodeAt(max - 1)
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max)
+}
 
 // DSC-01: the person's display name as a file name — Unicode NFC, lower case, every run of characters other than letters
 // and digits (any script; a letter's combining marks count with it) replaced by one "-", "-" removed at both ends, cut to
@@ -167,12 +174,12 @@ export function entryFromComment(comment: Pick<WorkItemComment, 'id' | 'text' | 
   if (!isDate(comment.date) || (comment.updated && !isDate(comment.updated))) return { notStored: 'no-date' }
   const masked = maskEmails(comment.text)
   const split = reviewSplit(masked, setup)
-  const cap = (text: string | undefined) => text === undefined ? undefined : text.slice(0, maxText)
-  const extra = split.extra && Object.keys(split.extra).length ? Object.fromEntries(Object.entries(split.extra).map(([key, text]) => [key.slice(0, 100), text.slice(0, maxText)])) : undefined
+  const cap = (text: string | undefined) => text === undefined ? undefined : capUnits(text, maxText)
+  const extra = split.extra && Object.keys(split.extra).length ? Object.fromEntries(Object.entries(split.extra).map(([key, text]) => [capUnits(key, 100), capUnits(text, maxText)])) : undefined
   const review = split.reviewMode ?? split.review
   const entry: StoredReview = {
-    featureId: feature.id, commentId: comment.id, featureTitle: Array.from(maskEmails(feature.title)).slice(0, maxFeatureTitle).join(''), pi: piOfFolder(folder), by, written: comment.date,
-    ...(comment.updated ? { updated: comment.updated } : {}), text: masked.slice(0, maxText),
+    featureId: feature.id, commentId: comment.id, featureTitle: capUnits(maskEmails(feature.title), maxFeatureTitle), pi: piOfFolder(folder), by, written: comment.date,
+    ...(comment.updated ? { updated: comment.updated } : {}), text: capUnits(masked, maxText),
     ...(split.learnings ? { learnings: cap(split.learnings) } : {}), ...(split.struggles ? { struggles: cap(split.struggles) } : {}), ...(split.move ? { move: cap(split.move) } : {}),
     ...(split.moveValue ? { moveValue: split.moveValue } : {}), ...(split.movePi ? { movePi: split.movePi } : {}), ...(review ? { reviewMode: cap(review) } : {}), ...(split.remarks ? { remarks: cap(split.remarks) } : {}),
     ...(extra ? { extra } : {}), ...(masked.length > maxText ? { cut: true as const } : {}),
@@ -362,7 +369,7 @@ async function readChecked(git: PiReviewGit): Promise<CheckedState> {
   try {
     const { text } = await git.read(checkedPath)
     try { next = { status: 'ready', record: text ? parseChecked(text) : null, problem: '' } }
-    catch (failure) { next = { status: 'ready', record: null, problem: `${checkedPath} is not used: ${failure instanceof Error ? failure.message : String(failure)}.` } }
+    catch (failure) { next = { status: 'ready', record: null, problem: `${checkedPath} is not used: ${failure instanceof Error ? failure.message : String(failure)}. The weekly check does not start until it is repaired; Check now still works.` } }
   } catch (failure) { next = { status: 'error', record: null, problem: `${checkedPath} could not be read: ${failure instanceof Error ? failure.message : String(failure)}` } }
   if (at === scope) { checked = next; emit() }
   return next
@@ -388,13 +395,14 @@ export function asComment(entry: StoredReview): StoredComment {
   return made
 }
 // DSC-08: a Feature's review comments in the store, on or after "PI Review starts from"; undefined when the store does
-// not cover it — not ready, not used (more than 1,000 files), or neither a stored review nor a check record for it (a
-// Feature never checked, or one whose reviews may be in a file that is not used, is read from Azure DevOps as before).
+// not cover it — not ready, not used (more than 1,000 files), a file of the PI that is not used (its reviews of this
+// Feature may be in it: the stored list would be short, KB-279), or neither a stored review nor a check record for it (a
+// Feature never checked) — such a Feature is read from Azure DevOps as before.
 export function storedFor(folder: string, featureId: number, start: string): StoredComment[] | undefined {
   const state = folders.get(folder)
-  if (!state || state.status !== 'ready' || state.tooMany) return undefined
+  if (!state || state.status !== 'ready' || state.tooMany || state.unusable > 0) return undefined
   const list = state.byFeature.get(featureId)
-  if (!list && (state.unusable > 0 || !checked?.record?.features[String(featureId)])) return undefined
+  if (!list && !checked?.record?.features[String(featureId)]) return undefined
   return commentsFrom((list ?? []).map(asComment), start).comments as StoredComment[]
 }
 // DSC-08: the comments a page uses for a Feature — the Discussion read in this page load when there is one (it is newer
@@ -476,6 +484,11 @@ export interface CheckInput {
   progress?: (text: string) => void; now?: () => Date; sleep?: (ms: number) => Promise<void>; concurrency?: number
 }
 export interface CheckResult { planned: number; read: number; empty: number; stored: number; markers: number; failed: number; notStored: { id: number; why: string }[]; stopped: '' | 'rate-limit' | 'access' | 'git'; error: string; commits: number; lastCheck: boolean; text: string; isFailed: boolean }
+// DSC-09: an entry the check made from a comment of a Discussion read in full, over a marker of the same comment: the
+// comment is in Azure DevOps, so the marker was written by mistake (e.g. from an out-of-date count of 0).
+const revives = (current: StoreEntry | undefined, entry: StoreEntry) => Boolean(current) && isMarker(current!) && !isMarker(entry)
+// The store holds a review (not a marker) of this Feature in a PI folder in memory.
+const hasStoredReview = (id: number) => [...folders.values()].some((state) => state.status === 'ready' && state.byFeature.has(id))
 const sameEntry = (a: StoreEntry | undefined, b: StoreEntry) => Boolean(a) && JSON.stringify(ordered(a!)) === JSON.stringify(ordered(b))
 // DSC-09: one check — the plan against the record, then per batch of at most 50 Features: their Discussions read (6 at a
 // time, the wait and stop of PIR-06), each headed review on or after the start filed under its author's file of its
@@ -494,7 +507,13 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
   const result: CheckResult = { planned: todo.length, read: 0, empty: plan.empty.length, stored: 0, markers: 0, failed: 0, notStored: [], stopped: '', error: '', commits: 0, lastCheck: false, text: '', isFailed: false }
   // The stored entries of the Features to check, wherever they are filed (every PI folder of the store).
   const folderNames = todo.length ? (await git.list(storeRoot)).filter((entry) => entry.type === 'dir' && /^PI-\d+(?:\.\d+)*$/.test(entry.name)).map((entry) => entry.name) : []
-  for (const folder of folderNames) await loadFolder(git, folder)
+  // DSC-09: read fresh (never the copy in memory, which may miss entries stored since by others); a folder that cannot
+  // be compared — its read failed, more than 1,000 files, or a file not used — may hold entries of any Feature, so a
+  // Feature whose stored entries would be compared is not recorded as checked while one exists (KB-287).
+  const stores = new Map<string, FolderState>()
+  for (const folder of folderNames) stores.set(folder, await loadFolder(git, folder, { fresh: true }))
+  const notCompared = [...stores].flatMap(([folder, state]) => state.status !== 'ready' ? [`${folderPath(folder)} could not be read`] : state.tooMany ? [`${folderPath(folder)} holds more than ${maxFolderFiles.toLocaleString('en-US')} files`] : state.unusable ? [`${plural(state.unusable, 'file')} of ${folderPath(folder)} not used`] : [])
+  const notComparedWhy = notCompared.length ? `not recorded as checked: ${notCompared.join(', ')}` : ''
   progressNow = { done: 0, total: todo.length, firstTime }
   emit()
   const total = todo.length, touched = new Set<string>()
@@ -504,7 +523,10 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
     for (let index = 0; index < batches.length || (index === 0 && weekly); index++) {
       const batch = batches[index] ?? []
       const comments = new Map<number, { comments: WorkItemComment[]; capped: boolean }>()
-      const toRead = batch.filter((item) => item.commentCount !== 0)
+      // DSC-09: a Feature fetched with a count of 0 is not read — unless the store holds reviews of it: then the count
+      // of the last fetch is out of date (a review posted since), and only a read may say they were removed.
+      const toRead = batch.filter((item) => item.commentCount !== 0 || hasStoredReview(item.id))
+      result.empty -= toRead.filter((item) => item.commentCount === 0).length
       let bulk: BulkReadResult = { read: 0, failed: 0, unread: [], stopped: '' }
       if (toRead.length) {
         progress(`Checking PI reviews · ${done} of ${total}`)
@@ -515,7 +537,7 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
       const writes = new Map<string, { folder: string; person: string; entries: StoreEntry[]; features: Set<number> }>()
       const add = (path: string, folder: string, person: string, entry: StoreEntry) => { const target = writes.get(path) ?? { folder, person, entries: [], features: new Set<number>() }; target.entries.push(entry); target.features.add(entry.featureId); writes.set(path, target) }
       const records: Record<string, CheckedRecord> = {}, stamp = now().toISOString()
-      const checkedItems = batch.filter((item) => item.commentCount === 0 || comments.has(item.id))
+      const checkedItems = batch.filter((item) => comments.has(item.id) || (item.commentCount === 0 && !toRead.includes(item)))
       for (const item of checkedItems) {
         const discussion = comments.get(item.id) ?? { comments: [], capped: false }
         let skipped = 0
@@ -528,17 +550,21 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
           if (!path) { skipped += 1; result.notStored.push({ id: item.id, why: notStoredText['no-name'] }); continue }
           add(path, folder, made.entry.by, made.entry)
         }
-        // Markers: a stored entry of this Feature (on or after the start) whose comment is no longer in the Discussion.
-        if (!discussion.capped) {
+        // Markers: a stored entry of this Feature (on or after the start) whose comment is no longer in the Discussion —
+        // only from a Discussion read here in full, never from a count of 0 (a marker is permanent, DSC-05).
+        if (comments.has(item.id) && !discussion.capped) {
           const present = new Set(discussion.comments.map((comment) => comment.id))
-          for (const [folder, state] of folders) {
-            if (state.status !== 'ready') continue
+          for (const [folder, state] of stores) {
+            if (state.status !== 'ready' || state.tooMany) continue
             for (const [path, file] of state.files) for (const entry of file.reviews) {
               if (entry.featureId !== item.id || isMarker(entry) || present.has(entry.commentId) || (start && entry.written.slice(0, 10) < start)) continue
               add(path, folder, file.person, { featureId: entry.featureId, commentId: entry.commentId, removedAt: stamp })
             }
           }
         }
+        // DSC-09: compared against the store (a Discussion read in full, or a count of 0 not read) while a folder or file
+        // of the store cannot be used: named, and left unchecked so the next check tries again (KB-287).
+        if (notComparedWhy && !discussion.capped) { result.notStored.push({ id: item.id, why: notComparedWhy }); continue }
         records[String(item.id)] = { ...(item.commentCount !== undefined ? { count: item.commentCount } : {}), changed: item.changedDate ?? '', at: stamp, ...(skipped ? { notStored: skipped } : {}) }
       }
       const last = index >= batches.length - 1
@@ -546,18 +572,25 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
       if (writes.size || (recordUsable && (Object.keys(records).length || setLast))) {
         const message = `PI reviews: ${plural(checkedItems.length, 'Feature')} checked against Azure DevOps by ${messageName(by) || 'someone'}`
         let written: Record<string, string> = {}, counted = { stored: 0, markers: 0 }
+        // DSC-09: the Features whose reviews could not be written at this commit (their file not used, or past its limits)
+        // are not recorded as checked, so the next check reads them again (KB-280); kept per attempt, as a retry runs again.
+        let lost: { id: number; why: string }[] = []
         await git.commit(async (commit) => {
-          written = {}; counted = { stored: 0, markers: 0 }
+          written = {}; counted = { stored: 0, markers: 0 }; lost = []
           for (const [path, target] of writes) {
             const before = await git.readAt(path, commit)
             let file: PersonFile
             try { file = before ? parsePersonFile(before, target.folder) : { schema: 1, kind: personKind, person: target.person, pi: piOfFolder(target.folder), reviews: [] } }
-            catch (failure) { for (const id of target.features) result.notStored.push({ id, why: `${path} is not used (${failure instanceof Error ? failure.message : String(failure)})` }); continue }
+            catch (failure) { for (const id of target.features) lost.push({ id, why: `${path} is not used (${failure instanceof Error ? failure.message : String(failure)})` }); continue }
             const current = new Map(file.reviews.map((entry) => [pairKey(entry), entry]))
-            const changes = target.entries.filter((entry) => { const merged = pickEntry(current.get(pairKey(entry)), entry); return merged === entry && !sameEntry(current.get(pairKey(entry)), entry) })
+            const changes = target.entries.filter((entry) => { const now = current.get(pairKey(entry)); const merged = revives(now, entry) ? entry : pickEntry(now, entry); return merged === entry && !sameEntry(now, entry) })
             if (!changes.length) continue
+            // DSC-09: the comment of a marker is in the Discussion just read — the marker was wrong and the entry replaces it.
+            const revived = new Set(changes.filter((entry) => revives(current.get(pairKey(entry)), entry)).map(pairKey))
             let text: string
-            try { text = checkLimits({ ...file, reviews: mergeEntries(file.reviews, changes) }, path) } catch (failure) { for (const id of target.features) result.notStored.push({ id, why: failure instanceof Error ? failure.message : String(failure) }); continue }
+            try { text = checkLimits({ ...file, reviews: mergeEntries(file.reviews.filter((entry) => !revived.has(pairKey(entry))), changes) }, path) } catch (failure) { for (const id of target.features) lost.push({ id, why: failure instanceof Error ? failure.message : String(failure) }); continue }
+            // DSC-03: read back as the pages read it — a file the strict read would refuse is not written (KB-288).
+            try { parsePersonFile(text, target.folder) } catch (failure) { for (const id of target.features) lost.push({ id, why: `${path} would not be usable (${failure instanceof Error ? failure.message : String(failure)}): nothing was written to it` }); continue }
             written[path] = text
             for (const entry of changes) counted[isMarker(entry) ? 'markers' : 'stored'] += 1
           }
@@ -565,12 +598,14 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
             const before = await git.readAt(checkedPath, commit)
             let theirs = emptyChecked()
             if (before) { try { theirs = parseChecked(before) } catch (failure) { throw new Error(`${checkedPath} is not used (${failure instanceof Error ? failure.message : String(failure)}): nothing was written to it.`) } }
-            const mine: CheckedFile = { schema: 1, kind: checkedKind, features: records, ...(setLast ? { lastCheck: { at: stamp, ...(isStoreName(by) ? { by } : {}) } } : {}) }
+            const notWritten = new Set(lost.map((entry) => String(entry.id)))
+            const mine: CheckedFile = { schema: 1, kind: checkedKind, features: Object.fromEntries(Object.entries(records).filter(([id]) => !notWritten.has(id))), ...(setLast ? { lastCheck: { at: stamp, ...(isStoreName(by) ? { by } : {}) } } : {}) }
             written[checkedPath] = serializeChecked(mergeChecked(theirs, mine))
           }
           return { files: written, message }
         })
         result.commits += 1
+        result.notStored.push(...lost)
         result.stored += counted.stored; result.markers += counted.markers
         for (const [path, text] of Object.entries(written)) { const folder = /^pi-review\/discussions\/(PI-[\d.]+)\//.exec(path)?.[1]; if (!takeWritten(path, text) && folder) touched.add(folder) }
         if (setLast) result.lastCheck = true
@@ -632,7 +667,8 @@ export async function saveAfterPost(env: ReviewEnv, posted: readonly PostedRevie
     let comment = commentIn(one)
     if (!comment && readBack) { try { await readBack(one.item) } catch { /* built from the text below */ } comment = commentIn(one) }
     const name = (comment?.author && usableAuthor(comment.author) ? comment.author : env.name ?? '').trim()
-    const made = entryFromComment(comment ?? { id: one.commentId, text: commentText(one.text), author: name, date: new Date().toISOString() }, { id: one.item.id, title: one.item.title }, env.formSetup)
+    // DSC-05 (KB-285): a comment read back without a usable author name is stored under the poster's known display name.
+    const made = entryFromComment(comment ? { ...comment, author: name } : { id: one.commentId, text: commentText(one.text), author: name, date: new Date().toISOString() }, { id: one.item.id, title: one.item.title }, env.formSetup)
     if (!made) { skipped.push(`#${one.item.id}: the review has no heading`); continue }
     if ('notStored' in made) { skipped.push(`#${one.item.id}: ${notStoredText[made.notStored]}`); continue }
     const entry = comment ? made.entry : { ...made.entry, by: name }
@@ -674,12 +710,14 @@ function commentIn(one: PostedReview): WorkItemComment | undefined {
 export const checkJobKey = 'pireview:store-check'
 export const checkJobLabel = 'Checking PI reviews'
 // DSC-10: started by the app, once per page load, on any page — reads the record and starts the check in the background
-// when the last one is 7 days old or more (or there is none). Returns whether it started.
+// when the last one is 7 days old or more (or there is none). Not while the record cannot be used: a check could never
+// write its lastCheck, so every start would read every Discussion again (KB-281); the pages name the file and why.
+// Returns whether it started.
 export async function startWeeklyCheck(env: ReviewEnv, deps: { absenceEpicId?: number; iterations: () => Promise<AzureIteration[] | null>; read: ReadOne; rateWait: (failure: unknown) => number | null; run: (key: string, label: string, work: (progress: (text: string) => void) => Promise<{ text: string; failed?: boolean }>) => boolean; now?: () => Date }): Promise<boolean> {
   if (checkBlock(env) || !env.reviewGit) return false
   const git = env.reviewGit
   const state = await loadChecked(git, { fresh: true })
-  if (state.status !== 'ready' || !weeklyDue(state.record, deps.now?.() ?? new Date())) return false
+  if (state.status !== 'ready' || state.problem || !weeklyDue(state.record, deps.now?.() ?? new Date())) return false
   return deps.run(checkJobKey, checkJobLabel, async (progress) => {
     progress('Checking PI reviews · reading the PIs…')
     const iterations = await deps.iterations().catch(() => null)

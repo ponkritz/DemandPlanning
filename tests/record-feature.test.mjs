@@ -6,6 +6,7 @@ import { initiativeRecords as initiatives } from '../src/aiInitiatives.ts'
 import { riskRecords as risks } from '../src/risks.ts'
 import { builtInFieldSetup } from '../src/recordFields.ts'
 import { actionItemsText, assigneeOf, closeOffer, createBlocked, createButtonText, createFeatureEyebrow, featureBackReference, featurePlan, formProblem, maxFeatureStories, offersCreateFeature, storiesCountText, storyProgress, storyTitles } from '../src/recordFeature.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // Create Feature from an improvement or an AI initiative (RFE-01…RFE-08): the create plan, the Epic and the created
 // Feature in the kind's file (schema 4, read strictly, merged), the progress text and the close offer. Synthetic names
@@ -199,7 +200,7 @@ test('RFE-01, RFE-02: why Create Feature is disabled — the right first, then t
   assert.match(dialogs, /createAzureFeature\(config, pat, plan\.feature\)/)
   assert.match(dialogs, /createUserStory\(config, pat, \{ \.\.\.story, parentId: feature\.id \}\)/)
   assert.ok(dialogs.indexOf('kind.linkFeature') < dialogs.indexOf('createUserStory(config'), 'the link is saved before the User Stories, so a retry never creates the Feature again')
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.doesNotMatch(app, /RecordFeature/, 'nothing of it in the main script')
 })
 

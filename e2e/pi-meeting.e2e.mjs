@@ -156,7 +156,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
   // their reviewed Features; each Feature slide once, no Agenda. PIR-203, PIR-204: each person's Learnings and Struggles
   // table right after the sections, the Risks last.
-  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks'])
+  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
   const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')

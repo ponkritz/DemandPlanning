@@ -1,0 +1,103 @@
+# S18 — PI meeting: data, prepare, arrange, layout, settings, deck UI — review-peer
+
+## 1. Coverage
+
+- src/piMeeting.ts — read in full (768 lines)
+- src/piMeetingData.ts — read in full
+- src/piMeetingPrepare.ts — read in full
+- src/piMeetingSources.ts — read in full
+- src/piMeetingTeam.ts — read in full
+- src/piMeetingText.ts — read in full
+- src/piMeetingFile.ts — read in full
+- src/piMeetingSlides.ts — read in full
+- src/piMeetingMoved.ts — read in full
+- src/piMeetingEpicReleases.ts — read in full
+- src/piMeetingArrange.ts — read in full
+- src/piMeetingLayout.ts — read in full
+- src/usePiMeeting.ts — read in full
+- src/pages/PiMeeting.tsx — read in full
+- src/components/PiMeetingDeck.tsx — read in full
+- src/piMeetingSettings.ts — read in full
+- src/components/PiMeetingSettingsPanel.tsx — read in full
+
+Outside the slice, read only to answer the two questions in the brief: src/piMeetingExec.ts:155-289, src/piMeetingPptx.ts:420-460 (plus a grep of the S19 output modules for state and month rules), src/azureInsights.ts:96-97, src/pulseCheck.ts:26-36, src/monthlyPack.ts:110-120, src/workStates.ts:4, src/capacity.ts:266, src/dashboard.ts:87-117, src/piReviewPost.ts:206-216. All findings come from reading the code. I ran no tests and used no browser.
+
+## Answers to the two questions in the brief
+
+**(1) Is there one data model?** Mostly yes. `prepareMeeting` (piMeetingPrepare.ts:56-134) builds a single `Meeting` with `features` and `exec`. The HTML deck, Open PI Meeting and the .pptx all render from it through `slideMakers` / `deckSlides` / `arrangeEntries`. The .pptx gets the person dividers from the shared `groupTiles` (piMeetingPptx.ts:428), and `closedInPi` / `carriedForward` sit in one place (piMeetingData.ts:95-98), which piMeetingExec reuses. There are two exceptions:
+- The .pptx works out its own "Done" for `{ExpectedStatusAtPIClosure}`, using a closed-state set that differs from the deck's (PEER-S18-01).
+- Within the HTML deck, the Summary's "Move to next PI: Yes" and the Executive summary's "Carried forward" count different things for neighbouring tiles (PEER-S18-06).
+
+**(2) Where month, team and delivered status are decided, and whether the copies agree (theme 5):**
+
+| Decision | Location in S18 | Rule | Elsewhere | Agree? |
+|---|---|---|---|---|
+| Closed state | piMeetingData.ts:93 `isClosedState` | {closed, done} | workStates.ts:4 `finishedStates` {closed, resolved, completed, done} (owner decision 10), used by pulseCheck.ts:26 and monthlyPack.ts:110; piMeetingPptx.ts:439 {closed} only | **No.** Three different sets |
+| Closed in period | piMeetingData.ts:95 `closedInPi`, which uses `day(closedDate)` = the first 10 characters of the UTC string | state closed/done AND UTC Closed Date in the PI; with no Closed Date the Feature never counts | azureInsights.ts:97 `closedMonth`: UTC month of Closed Date, no state check; pulseCheck.ts:36 and monthlyPack.ts:120: Closed Date in the **user's time zone**, falling back to **Changed Date** when finished without a Closed Date | **No.** Time zone, fallback and state check all differ |
+| Not-yet-closed for long-running | piMeetingData.ts:333 `closedOrRemoved` | {closed, done, removed} | finishedStates | **No.** A Resolved or Completed Feature is reported as long-running |
+| Month of hours | piMeetingData.ts:79 `piMonths` (the 15th-day rule) plus `timeWritingMonth` in piMeetingTeam.ts:54 | month Task title | dashboard.ts:96 (same `timeWritingMonth`) | Yes for the month key |
+| Team member identity | piMeetingTeam.ts:28,52-59: exact display-name string, **case-sensitive** | | piMeeting.ts:348-357 `personSectionKey` → piMeetingArrange.ts:15 `personKey` (trim + lower case); capacity.ts:266 `personKey` (collapses Unicode spaces, normalises commas, lower case) | **No.** Three rules, two of them both called `personKey` |
+| Epic of an item | piMeetingData.ts:342 (long-running walk), piMeetingPrepare via piReview `epicOf` | | dashboard.ts:89, pulseCheck.ts:35 (more copies) | Same logic, copied again |
+| Epic grouping key | piMeeting.ts:145, piMeetingData.ts:109 and :119, piMeetingExec.ts:248 | `#id` / `name:` / '' | — | Identical today, four copies |
+
+## 2. Findings
+
+| ID | Category | Severity | Location | Finding | Evidence | Recommendation | Confidence |
+|---|---|---|---|---|---|---|---|
+| PEER-S18-01 | Bug | High | src/piMeetingPptx.ts:437-442 vs src/piMeetingData.ts:93-95 | The .pptx works out "Done" with its own state rule. A Feature in state **Done** is "Closed in the PI" on the HTML Executive summary but gets an **empty** `{ExpectedStatusAtPIClosure}` in the .pptx, because it fails `=== 'closed'` and `!isClosedState` excludes it from "Not completed". So the two outputs disagree about the same Feature. | `if (state === 'closed') return 'Done'` … `if (state && state !== 'removed' && !isClosedState(state) && …) return 'Not completed'`; `isClosedState = ['closed','done'].includes(...)`. Trigger: a Feature whose State is "Done" with Move to next PI = Yes; the HTML deck counts it closed, the .pptx Feature slide shows no expected status. | Use `isClosedState(state)` for Done, or better one shared `finishedStates` predicate (workStates.ts). | High |
+| PEER-S18-02 | Weak Design | High | src/piMeetingData.ts:93, :95, :333 | The meeting's idea of "closed" ({closed, done}) differs from the app's owner-decision set {closed, resolved, completed, done} (workStates.ts:4), which Pulse Check and the Monthly pack use. A Feature in **Resolved** or **Completed** counts as closed in the Monthly pack, but here it is not "Closed in the PI", not "Closed" on the per-person dividers or the Features-per-group slide, and it **is** listed as a Long-running open Feature. | `export const isClosedState = (state) => ['closed', 'done'].includes(lower(state))`; `const closedOrRemoved = (state) => isClosedState(state) \|\| lower(state) === 'removed'`; workStates.ts:4 `finishedStates = ['closed','resolved','completed','done']`. Trigger: a Feature in state Resolved, created 7 months ago, under a ticked stream. It appears on Long-running Features and is missing from Closed in the PI. | Import `isFinishedState` from workStates.ts. Theme 5 instance. | High |
+| PEER-S18-03 | Weak Design | Medium | src/piMeetingData.ts:56, :75, :95 vs src/pulseCheck.ts:36, src/monthlyPack.ts:120, src/azureInsights.ts:97 | "When did it close" is a fifth copy, and it disagrees with the others. It cuts the **UTC** date string and never falls back to Changed Date. Pulse Check and the Monthly pack use the viewer's time zone and fall back to Changed Date for a finished item with no Closed Date. A Feature closed at 23:30 on the PI's last day in CET (22:30 UTC) counts here, but one closed at 00:30 CET on the first day after the PI counts in the *earlier* PI here while the Monthly pack puts it in the next month. | `const day = (value) => { const found = value?.slice(0, 10); … }`; `closedInPi = … inSpan(span, feature.closedDate)`; monthlyPack.ts:120 `item.closedDate ? approvalMonthOf(item.closedDate, timeZone) : isFinished(item) ? approvalMonthOf(item.changedDate, timeZone) : undefined`. | Make one `closedDayOf(item, timeZone)` helper and use it in all four places. | High (the rules differ); Medium (that users notice) |
+| PEER-S18-04 | Bug | Medium | src/piMeetingTeam.ts:28, :52-60 vs src/piMeeting.ts:348-358 | The Team line keys people by the exact display-name string (case-sensitive), while the per-person sections key them in lower case. "Rita Gomez" on the Feature and "rita gomez" on a Task show as **two** Team members. The owner (`name !== owner`) is then listed again as a non-owner with 0 h. Neither the section rule nor capacity's `personKey` would split them. | `hours.set(name, …)` with `name = assigneeOf(item.assignedTo)`; `others = [...hours.keys()].filter((name) => name !== owner)`; piMeetingArrange.ts:15 `personKey = (name) => \`person:${name.trim().toLowerCase()}\``. Trigger: an Assigned To whose case differs between the Feature and its Tasks (for example an on-premises identity versus a cloud one). | Key `hours` by one shared person key (capacity.ts `personKey`) and keep the first spelling for display. Theme 4 instance. | Medium (I did not test whether Azure DevOps returns mixed case) |
+| PEER-S18-05 | Weak Design | Medium | src/piMeetingArrange.ts:15; src/capacity.ts:266 | Two exported functions are both called `personKey` and do different things. The arrangement one adds a `person:` prefix and only trims and lower-cases. The capacity one collapses Unicode spaces and normalises commas. Display names reach the arrangement through `displayName`, which collapses only ASCII `\s`, so a name with U+00A0 is one person in capacity and a different section key here. A future import of the wrong one fails silently. | `export const personKey = (name: string) => \`person:${name.trim().toLowerCase()}\``; capacity.ts `personKey = (name) => name.replace(/[\s  -​…]+/g, ' ')…toLowerCase()`. | Rename the arrangement one `personSectionId` and build it on capacity's `personKey`. | High |
+| PEER-S18-06 | Weak Design | Medium | src/piMeeting.ts:156, :201 vs src/piMeetingData.ts:98, src/piMeetingExec.ts:171-174 | Two "carried forward" figures in one deck. The Summary tile "Move to next PI: Yes" counts reviewed Features with Yes, and its detail names `review.movePi`. The Executive summary's "Carried forward" also counts Features moved in Azure DevOps (`movedTo`) and names `movedTo` first. With moved Features present, neighbouring slides give different counts and different destination PIs for what a reader takes to be the same thing. | `if (review.moveValue === 'Yes') { counts.yes += 1; const next = review.movePi \|\| …` vs `carriedForward = Boolean(feature.movedTo) \|\| (… moveValue === 'Yes')`, `carriedTo = feature.movedTo \|\| feature.review?.movePi`. | Either label the Summary tile "Review says Yes" or have it use `carriedForward`/`carriedTo`. | High |
+| PEER-S18-07 | Weak Design | Medium | src/piMeetingTeam.ts:46-63; src/piMeetingEpicReleases.ts:41-45, :61-71; header src/piMeetingData.ts:3-5 | The data module's header promises that hours go "through the Dashboard's own functions … so the meeting always agrees with the Dashboard". The Feature/Team hours do not: they add up raw `completedWork` of month Tasks under the Feature and bypass `personMonths`/`capacityModel` (dashboard.ts:87-117) and its exclusion rules. The Releases per Epic slide then puts the Team-sum "Hours" per Feature next to the "Epic hours" from `personMonths`, so its rows and its Epic total come from two different calculations. | piMeetingTeam.ts:55 `hours.set(name, (hours.get(name) ?? 0) + (month && months?.includes(month) ? item.completedWork ?? 0 : 0))`; piMeetingEpicReleases.ts:61 `hours: featureHours(feature, spanKnown)` vs :64 `exec.hours.byEpic.find(...)`. | Get per-Feature hours from the same `personMonths` streams, or state on the slide that the two figures use different rules. Correct the header comment. | Medium (I have not shown a specific case where the two differ) |
+| PEER-S18-08 | Open Item | Medium | src/components/PiMeetingDeck.tsx:186; src/piMeetingArrange.ts:214 | "Save arrangement to Git" changes what **everyone** presenting or downloading the PI gets, with one click and no confirmation pop-up. This is the shared-write pattern of theme 12. The result line itself says "everyone presenting or downloading ${pi} gets it". | `<button type="button" className="primary" disabled={Boolean(saveWhy)} onClick={() => void save()}>Save arrangement to Git</button>`. | Add the §4 confirmation (who is affected) or record a §12 exception. | High |
+| PEER-S18-09 | Improvement | Medium | src/piMeeting.ts:145; src/piMeetingData.ts:109, :119; src/piMeetingExec.ts:248; src/piMeeting.ts:143 & src/piMeetingData.ts:103 | The Epic grouping key `#id / name:title / ''` is written out four times, and `noEpic = 'No Epic'` is defined twice. They agree today. If one copy changes, the Summary by Epic, the rank used for sorting and the Topics order will split. | `feature.epicId != null ? \`#${feature.epicId}\` : feature.epic ? \`name:${feature.epic}\` : ''` at each location. | Export one `epicKeyOf` and `noEpic` from piMeetingData.ts. | High |
+| PEER-S18-10 | Improvement | Low | src/piMeetingData.ts:79-88, :254-265; src/piMeetingSources.ts:21-25 | Three copies of the same UTC month walk (`new Date(\`${start.slice(0,7)}-01T00:00:00Z\`)` … `setUTCMonth(+1)`). `monthLabel` (piMeetingData.ts:89-90) is yet another month-name table, the 11th in src (also onDemandInsights.ts:153, monthlyPack.ts:212 in long form, pulsePeriods.ts:12 …). | See the lines. `git grep "const monthNames"` returns 10 hits. | One `monthsBetween(start,end)` helper and one short month label. | High |
+| PEER-S18-11 | Weak Design | Low | src/piMeeting.ts (768 lines, 34 lines over 250 chars, longest 566); src/components/PiMeetingSettingsPanel.tsx (41 lines over 250, longest 782) | Hard to read. Examples: piMeeting.ts:102 builds `base` with 10 conditional spreads on one line; :116 has a five-way nested ternary for `formValues`; :403 holds two full column specs on one line; piMeetingData.ts:424 has a four-level nested ternary for `why.carried`; PiMeetingSettingsPanel.tsx:111 is one summary expression. piMeeting.ts also holds the data model, slide makers, the 70-line inline script, the 100-line style sheet, the file builder and the integrity check. | e.g. piMeeting.ts:116 `text: field.id === 'move' ? … : field.id === 'review' ? … : field.id === 'learnings' \|\| … ? split[field.id] ?? '' : split.extra?.[field.id] ?? ''`. | Split piMeeting.ts into model / slides / file (script+style+isMeetingHtml). Replace the nested ternaries with small named functions. | High |
+| PEER-S18-12 | Improvement | Low | src/usePiMeeting.ts:58, :171 | `rolesMissing: viewer.readOnly`: a field named for one meaning is filled from a flag called `readOnly`, and on the same line `readOnly: Boolean(git?.readOnly)` means "Git token read-only". A reader cannot tell the two apart. | `meetingSaveBlock({ viewingAs: viewer.viewingAs, rolesMissing: viewer.readOnly, … readOnly: Boolean(git?.readOnly) })`; piReviewPost.ts:216 shows `viewer.readOnly` is the roles-not-loaded state. | Rename `ReviewViewer.readOnly` to `rolesMissing` (or add a derived alias). | High |
+| PEER-S18-13 | Improvement | Low | src/piMeetingArrange.ts:220-232 | A comment and the code it belongs to are separated. The "PIR-181: the Review scope" block comment (full / own scope) sits above the CON-151 git-copy code (`gitCopyLabel`, `gitCopyChoice`), and `MeetingScope` comes only after it, so the scope comment appears to describe the git copy. | Lines 220-223 describe scope; 224-231 are git-copy; 232 `export type MeetingScope`. | Move the git-copy code to its own `----` section. | High |
+| PEER-S18-14 | Improvement | Low | src/piMeeting.ts:14-15, :138; src/piMeeting.ts:458 | Leftover code and a stale comment. The header says the order is "one list (`slideOrder`)", but the deck order comes from `settings.slideOrder` via `deckKinds` (:463). The exported `slideOrder` alias is used only by tests. The `discuss` and `reviewed` makers always return `[]`, kept only to satisfy `Record<SlideKind,…>`. | `export const slideOrder: readonly SlideKind[] = defaultSlideOrder`; `discuss: () => [], reviewed: () => []`; `git grep slideOrder tests` shows only test imports. | Update the header. Have tests import `defaultSlideOrder`. Make `slideMakers` a `Partial` or split Feature-slide kinds from list kinds. | High |
+| PEER-S18-15 | Improvement | Low | src/piMeeting.ts:425 | A type lie: `themeItems({ features: [...features] } as Meeting, which)` casts a partial object to `Meeting`. It works only because `themeItems` reads nothing but `features`. A later use of `meeting.settings` inside it would get undefined without any compiler error. | `for (const item of themeItems({ features: [...features] } as Meeting, which))`. | Let `themeItems` take `readonly MeetingFeature[]`. | High |
+| PEER-S18-16 | Improvement | Low | src/piMeetingPrepare.ts:81 | `historyWhy` is set to "the history could not be read" even when `readHistories` finished with `stopped === ''`. Harmless today, because the note is used only when something stayed unread, but misleading to read. | `historyWhy = result.stopped === 'access' ? … : result.stopped === 'rate-limit' ? … : 'the history could not be read'`. | Set a reason only when `result.stopped`, or when `unread > 0`. | High |
+| PEER-S18-17 | Improvement | Low | src/piMeetingMoved.ts:74-77 | `clearHistories` is exported but only tests call it (`git grep` finds tests/pi-meeting-moved and pi-meeting-prepare only). The module-level cache is never cleared in production, for example on a connection change. The key includes org/project (azureRead.ts:213), so another organisation's data cannot leak into it. | `const histories = new Map<string, string[]>()` … `export function clearHistories() { histories.clear() }`. | Document it as test-only, or call it when the connection changes. | High |
+| PEER-S18-18 | Improvement | Low | src/piMeeting.ts:235 vs src/piMeetingEpicReleases.ts:78-79 | Two `hoursText` helpers with different output for a missing value ("— h" vs "—"), so the Team line and the Releases per Epic table write an unknown value differently. | `hours == null ? '— h' : …` vs `value == null ? '—' : …`. | One formatter in piMeetingText.ts. | High |
+| PEER-S18-19 | Improvement | Low | src/piMeetingArrange.ts:145 | `mergeArrangementText(_base, _mine, theirs) => theirs` is a three-parameter "merge" that ignores two of them. It is loaded lazily by useGitStorage.ts:1044 only to keep the queue's merge signature. The name hides that it is "keep theirs". | `export const mergeArrangementText = (_base: string \| null, _mine: string, theirs: string) => theirs`. | Rename to `keepTheirs` or pass a constant strategy. | High |
+
+## 3. Counts
+
+By severity: Critical 0 · High 2 · Medium 6 · Low 11 (19 in total).
+By category: Bug 2 (S18-01, S18-04) · Open Item 1 (S18-08) · Future Item 0 · Improvement 11 · Weak Design 5.
+
+## Known themes checked in this slice
+
+1. Writer-side permission: clean. `saveArrangement` (piMeetingArrange.ts:185-187) runs `arrangementSaveBlock` itself. `meetingSaveBlock` gates the HTML copy (usePiMeeting.ts:121). The settings editors check `blocked` before `store.save` (PiMeetingSettingsPanel.tsx:142, :249), but `saver` (:45) does not check anything itself, so it relies on the caller's `block`. That caller is outside S18 and was not verified.
+2. View as: the arrangement save and the HTML copy both check `viewingAs`. For the settings save, `block` comes from the caller (not verified).
+3. `actor: 'u-owner'`: not present in the slice.
+4. Display-string identity: present, see PEER-S18-04 and S18-05.
+5. Several implementations of one concept: present, see S18-01, -02, -03, -09, -10.
+6. Cache scope: see S18-17. It is keyed by org/project, with no Git scope.
+12. Shared write without confirmation: present, see S18-08.
+13. Pre-ticked: "Also save a copy to Git" is ticked by default (PiMeetingDeck.tsx:78). This is accepted as LIM-342 (product owner D5) and is not re-reported.
+15. `Math.max(...)`: piMeetingData.ts:247 and piMeetingEpicReleases.ts:28 spread small, bounded arrays (PI buckets, the matches for one Feature), so they are clean.
+16. Raw template text: none found.
+
+## KNOWN-ISSUES re-checked against the code
+
+- KB-177: fixed. PiMeetingDeck.tsx:90 has the error handler and :166 shows the failure.
+- KB-179: fixed. `deckFor` plus the `chosen` ref (usePiMeeting.ts:153-165); `deliver` uses the deck's PI.
+- KB-180: fixed. `base` is sent with the write, `mergeArrangementText` keeps theirs, and `keptNewer` is reported.
+- KB-181: fixed. `readSavedArrangement` sets `blocked` on a failed or unusable read, and PiMeetingDeck.tsx:115 disables Save.
+- KB-182: fixed. `piSlug` slices before trimming (piMeetingFile.ts:11).
+- KB-207: fixed. `scope` is required in `MeetingInput` (usePiMeeting.ts:43).
+- KB-175: fixed. The mode bar honours `reviewOnly`.
+- KB-222, KB-223, KB-224: present (Actual size, refocus, restoreFocus).
+
+`docs/CODE-REVIEW-BACKLOG.md` has no entry that names a PI meeting module.
+
+## Not covered
+
+- piMeetingExec.ts, piMeetingPptx.ts and piMeetingHtmlTemplate.ts belong to S19. I read only the parts needed for the two questions in the brief.
+- The callers that pass `block` to the settings panels, and `meetingWrites.ts` / `useGitStorage.ts` (the second check on writes), are outside S18 and were not verified.
+- Whether Azure DevOps actually returns differently-cased display names (PEER-S18-04) was not verified with real data.
+- I did not run any browser checks.

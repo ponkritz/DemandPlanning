@@ -200,7 +200,9 @@ test('STR-05: names like “constructor” or “toString” are refused, and na
 
 // SE-94: the custom streams file is written only with the right, inside Git storage too.
 test('STR-07: writeCustomStreams checks “Change the stream mapping” itself (CON-133; TC-STR-10)', () => {
-  const source = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const source = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   const start = source.indexOf('async function writeCustomStreams(')
   assert.match(source.slice(start, source.indexOf('\n  }\n', start)), /assertCanManageStreams\(\)/)
 })
