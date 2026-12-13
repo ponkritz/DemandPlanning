@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { beginRowSave, changedRowKeys, draftsAfterSave, endRowSave, hoursText, isChanged, rowSaveFor, rowSaveSnapshot, subscribeRowSave, tickedAfterSave } from '../src/timeWritingSave.ts'
 import { isRunning, listJobs, resetJobs, runInBackground } from '../src/backgroundJobs.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // Time Writing (ACT-39…ACT-44; TC-ACT-33…TC-ACT-37): which rows count as unsaved (the rows Save counts), what stays
 // typed after a save (a row edited or ticked meanwhile, a failed row, a new Task whose hours were not written), the
@@ -12,7 +13,7 @@ import { isRunning, listJobs, resetJobs, runInBackground } from '../src/backgrou
 // ACT-48, ACT-50 (TC-ACT-42, TC-ACT-44): a running save holds its rows only in the month and for the person it was
 // started for; its end touches only the mount that started it; after Discard changes a failed row keeps nothing typed
 // and is named in the result of the job.
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const app = appShellSource().replace(/\r\n/g, '\n')
 const page = readFileSync(new URL('../src/pages/MyActivitiesPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const css = readFileSync(new URL('../src/fresh.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))

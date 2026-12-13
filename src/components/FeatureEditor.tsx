@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { mergeAzureWorkItems, completeFeatureFromSetup, createFeatureFromSetup, addMonthTasks, addUserStory, updateAzureTimeWritingEffort,  utcMonthLabel, HierarchyCreationError, withFeatureDoD, readAzureIterations, storyPriorities, currentIterationPairs, futureIterationPairs, type AzureIteration, type AzureConfig, type FeatureInput } from '../azureDevOps'
+import { mergeAzureWorkItems, completeFeatureFromSetup, createFeatureFromSetup, addMonthTasks, addUserStory, typedHoursProblem, updateAzureTimeWritingEffort,  utcMonthLabel, HierarchyCreationError, withFeatureDoD, readAzureIterations, storyPriorities, currentIterationPairs, futureIterationPairs, type AzureIteration, type AzureConfig, type FeatureInput } from '../azureDevOps'
 import { Modal, Info, Notice } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
@@ -196,6 +196,10 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
     try { later = months.slice(1).map((label) => ({ month: label, originalEstimate: parseHours(hoursOf(label).plan, `Original Estimate of ${label}`), completedWork: isFutureMonth(label, todayMonth) ? undefined : parseHours(hoursOf(label).done, `Completed Work of ${label}`) })) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Invalid Task effort.'); submitting.current = false; setCreating(false); return }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee)) { setError('Choose who the work is assigned to.'); submitting.current = false; setCreating(false); return }
+    // MON-25 (M06-006, M06-007): hours typed for a month whose planning (Original Estimate) or actuals (Completed Work)
+    // have locked are refused before anything is created, with the Edit form's reason; the writers check again.
+    const lockedHours = [{ month: monthLabel, originalEstimate: feature.taskOriginalEstimate, completedWork: feature.taskCompletedWork }, ...later].map((entry) => { const problem = typedHoursProblem(entry.month, entry); return problem ? `${entry.month}: ${problem}` : '' }).find(Boolean)
+    if (lockedHours) { setError(lockedHours); submitting.current = false; setCreating(false); return }
     onSavePat?.(token)
     // The writes run as a background job: the form closes at once and the top bar shows progress and the result.
     const label = resumeFeature ? `Complete children of #${resumeFeature.id}` : `New Feature “${feature.title}”`

@@ -15,6 +15,8 @@ import { runInBackground } from '../backgroundJobs'
 import { formatDateTime } from '../format'
 import type { SaveOutcome } from '../connectionSpeed'
 
+// CON-94 (12 Dec 2026): State needs work.state, the Iteration work.move and the hours work.hours (each select / input
+// disabled with WriteBlocked without it), as the write guard checks for each changed field (editPermissions).
 // Edit a Feature, User Story or Task (Backlogs, My Tasks [Board]): the title; Assigned to, State and Iteration (Feature:
 // a PI; story / Task: a Sprint, current or future); the type's own fields (Feature: DoD, Target date; story: Story
 // Points, Priority, Risk, Value area; Task: Original Estimate, Completed Work under the Monthly lock rules);
@@ -202,8 +204,9 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
         <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== current).map((person) => person.name)} onChange={setAssigneeName} meLabel={currentName ? `${currentName}${current && current === me ? ' (me)' : ''}` : 'Unassigned — choose a person (optional)'} />
           : currentName ? <span className="nf-value" title={item?.assignedToEmail}>{currentName}</span>
           : <span className="nf-value">Unassigned{me && <label className="checkbox-label edit-assign-me"><input type="checkbox" checked={assignToMe} onChange={(event) => setAssignToMe(event.target.checked)} />Assign to me</label>}</span>}</label>
-        <label>State<select value={state} onChange={(event) => setState(event.target.value)}>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label>{type === 'Feature' ? 'PI' : 'Sprint'}{locks.iterationLocked ? <span className="nf-value" title={item?.iterationPath}>{item?.iterationPath} (locked)</span> : <select aria-label="Iteration" value={iterationPath} onChange={(event) => setIterationPath(event.target.value)}>{withCurrent.map((option) => <option key={option.path} value={option.path}>{option.label}</option>)}</select>}</label>
+        <label>State<select value={state} disabled={!write.can('work.state')} title={write.why('work.state') || undefined} onChange={(event) => setState(event.target.value)}>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label>{type === 'Feature' ? 'PI' : 'Sprint'}{locks.iterationLocked ? <span className="nf-value" title={item?.iterationPath}>{item?.iterationPath} (locked)</span> : <select aria-label="Iteration" value={iterationPath} disabled={!write.can('work.move')} title={write.why('work.move') || undefined} onChange={(event) => setIterationPath(event.target.value)}>{withCurrent.map((option) => <option key={option.path} value={option.path}>{option.label}</option>)}</select>}</label>
+        <WriteBlocked reason={write.note('work.state', ...(locks.iterationLocked ? [] : ['work.move' as const]))} />
         {type === 'User Story' && <><label>Story Points<input type="number" min="0" max="1000" step="any" value={storyPoints} onChange={(event) => setStoryPoints(event.target.value)} placeholder="—" /></label>
           <label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}>{!priority && <option value="">—</option>}{storyPriorities.map((value) => <option key={value} value={value}>{value}</option>)}</select></label></>}
         {type === 'Feature' && <label>Target date<input type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} /></label>}

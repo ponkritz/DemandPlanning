@@ -69,7 +69,9 @@ test('SNP-04: the page saves only with Git connected and a token that can write;
   const ui = readFileSync(new URL('../src/pages/SnapshotsPage.tsx', import.meta.url), 'utf8')
   assert.match(ui, /disabled=\{!writable \|\| busy\}/)
   assert.doesNotMatch(ui, /snapshots\.unshift/)
-  const hook = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const hook = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   const method = hook.slice(hook.indexOf('async function saveSnapshot'), hook.indexOf('const listSnapshots'))
   assert.match(method, /isSample/)
   assert.match(method, /writeCheck/)

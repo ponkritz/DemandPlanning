@@ -112,7 +112,9 @@ test('CON-133: the shared stream mapping is guarded inside Git storage and the O
   setStreamsGuard(true)
   assert.doesNotThrow(() => assertCanManageStreams())
   setStreamsGuard(false)
-  const git = read('src/useGitStorage.ts')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = read('src/useGitStorage.ts')
+  const git = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => read(`src/${part[1]}.ts`))].join('\n')
   for (const name of ['shareViews', 'removeSnapshots']) {
     const body = git.slice(git.indexOf(`async function ${name}(`), git.indexOf('\n  }\n', git.indexOf(`async function ${name}(`)))
     assert.match(body, /assertCanManageStreams\(\)/, `${name} checks the right itself`)

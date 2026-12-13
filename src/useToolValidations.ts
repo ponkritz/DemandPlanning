@@ -94,7 +94,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const allowed = !reason
   useEffect(() => {
     if (!tv || !pending || !allowed || !loaded) return
-    const signature = `${fetchedAt}|${tv.serializeToolValidations(state.file).length}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}`
+    const signature = `${fetchedAt}|${tv.serializeToolValidations(state.file).length}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}/${pending.removed.length}`
     if (tried.current === signature) return
     tried.current = signature
     const at = new Date().toISOString().slice(0, 19) + 'Z'

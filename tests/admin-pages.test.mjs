@@ -6,6 +6,7 @@ import { searchSettings, settingsIndex } from '../src/adminOverview.ts'
 import { setupSteps } from '../src/setupGuide.ts'
 import { defaultPolicy, rightsFor } from '../src/access.ts'
 import { pagesOfFile } from '../src/gitWatch.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // SET-26…SET-29, SET-37…SET-43: Admin in nine pages — the pages and their sections, who sees which (the union of the sections'
 // rights), and every former page and section opening where it lives now. Synthetic data only.
@@ -165,7 +166,7 @@ test('SET-42: PI Review setup — a page of its own with a tab each (Review star
   // The new-data notice of the PI Review form file is shown on PI Review setup only (someone may be editing it there).
   assert.deepEqual(pagesOfFile('data/pi-review-form.json', 'data/planning-data.json').pages, ['admin:pireview'])
   // The ⚙ of My PI Review and PI Review opens the Review form; Meeting presentation's link opens the tab Groups.
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /openFormSetup: \(\) => openSettings\('pireview', 'form'\)/)
   assert.match(app, /onOpenGroups=\{\(\) => openSettings\('pireview', 'groups'\)\}/)
   const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')

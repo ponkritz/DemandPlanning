@@ -6,6 +6,10 @@ import { dpBulkDateDefaults } from '../src/dpBulkDates.ts'
 import { sprintOfDay } from '../src/azureRead.ts'
 import { cleanSetup, parseFeatureSetup, serializeFeatureSetup } from '../src/featureSetup.ts'
 import { createFeatureWithMonthTasks } from '../src/azureDevOps.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 
 // DPF-17 (the single New Feature form from a DP release follows the DP bulk rules) and EPS-10 (a User Story's Sprint
 // from a DP milestone date). TC-DPF-17, TC-DPF-18, TC-EPS-08. Synthetic data only.

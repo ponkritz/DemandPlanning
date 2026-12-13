@@ -26,16 +26,17 @@ test('monthName and todayIso use the month key format the app stores', () => {
 })
 test('page registry has unique ids, known groups and header text for every page', () => {
   assert.equal(new Set(pages.map((page) => page.id)).size, pages.length)
-  for (const page of pages) { assert.ok(pageGroups.includes(page.group) || (page.id === 'home' && page.group === 'Home'), page.id); assert.ok(page.label.trim() && page.detail.trim(), page.id) }
+  for (const page of pages) { assert.ok(pageGroups.includes(page.group) || (['home', 'board'].includes(page.id) && page.group === 'Home'), page.id); assert.ok(page.label.trim() && page.detail.trim(), page.id) }
   assert.equal(pageMeta('overview').label, 'Team overview')
-  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['mydash', 'teamcapacity', 'pulse', 'activities', 'baselines', 'windchill', 'snapshots', 'admin'])
-  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['mydash', 'teamcapacity', 'overview', 'pulse', 'pireview', 'pitesting', 'risks', 'improvements', 'initiatives', 'kpitracker'], 'REC-01: Risks, Improvements and AI Initiatives right after PI Review (and PRT-01: the preview PI Review Testing between them)')
-  assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.label), ['Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review', 'Backlogs'])
+  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['teamcapacity', 'pulse', 'mydash', 'activities', 'baselines', 'windchill', 'snapshots', 'admin'])
+  assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['teamcapacity', 'overview', 'pulse', 'pireview', 'pitesting', 'risks', 'improvements', 'initiatives', 'kpitracker'], 'REC-01: Risks, Improvements and AI Initiatives right after PI Review (and PRT-01: the preview PI Review Testing between them)')
+  assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.label), ['My dashboard', 'Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review'], 'NAV-58: My dashboard leads My Work; QMS-0025 is under Home')
 })
-test('NAV-53: QMS-0025 ends My Work, Backlog Health sits before Documentation in Data & governance, I&D Board holds no page and its remembered collapsed state is forgotten (TC-NAV-53)', () => {
-  assert.equal(pageMeta('board').group, 'My Work')
+test('NAV-53, NAV-58: QMS-0025 under Home (in no group), My dashboard in My Work, Backlog Health sits before Documentation in Data & governance, I&D Board holds no page and its remembered collapsed state is forgotten (TC-NAV-53, TC-NAV-58)', () => {
+  assert.equal(pageMeta('board').group, 'Home', 'NAV-58: the Time Writing backlog sits under Home, in no group')
+  assert.ok(!pageGroups.includes('Home'))
+  assert.equal(pageMeta('mydash').group, 'My Work', 'NAV-58: My dashboard is in My Work')
   assert.equal(pageMeta('health').group, 'Data & governance')
-  assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.id).slice(-1), ['board'], 'the Time Writing backlog is the last entry of My Work')
   assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['baselines', 'snapshots', 'health', 'docs'], 'Backlog Health right before Documentation')
   assert.deepEqual(pages.filter((page) => page.group === 'I&D Board'), [], 'no built-in page in I&D Board')
   assert.ok(pageGroups.includes('I&D Board'), 'the group stays for the pages added to it (PGB-02)')
@@ -46,4 +47,29 @@ test('NAV-53: QMS-0025 ends My Work, Backlog Health sits before Documentation in
   assert.deepEqual(readCollapsedNav('{"a":1}'), [])
   assert.equal(navKeyOf('I&D Board'), 'group:i-d-board', 'a heading I&D Board shown again for added pages has a key of its own')
   assert.equal(navKeyOf('My Work'), 'My Work')
+})
+
+test('NAV-58: the sidebar headings in sentence case with the area square, plain tile links and the coloured record buttons (TC-NAV-58)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+  const sidebar = read('src/AppSidebar.tsx'), home = read('src/pages/HomePage.tsx'), tiles = read('src/appHomeTiles.ts'), css = read('src/fresh.css')
+  // The headings: sentence case (no toUpperCase), "Admin" for Settings, each with the square of its area.
+  assert.ok(!/group\.toUpperCase\(\)/.test(sidebar) && !/>ADMIN</.test(sidebar) && !/>PINNED</.test(sidebar))
+  assert.match(sidebar, /'Data Insights': 'Data insights', 'My Work': 'My work', 'I&D Board': 'I&D board'/); assert.match(sidebar, /const sentenceCase = \(group: string\) => builtInHeadings\[group\] \?\? group/)
+  assert.match(sidebar, /nav-group-dot nav-group-dot-\$\{groupTone\(group\)\}/)
+  // QMS-0025: the backlog's Views right under Home, outside every group.
+  assert.match(sidebar, /nav-section nav-home[^\n]*access\.sees\('board'\)[^\n]*views\.filter\(\(entry\) => !entry\.readOnly\)/)
+  // Home: My dashboard in the My Work tile, a QMS-0025 tile of its own, the buttons without "Record" but with their full name.
+  assert.match(tiles, /tileOf\(\{ key: 'mywork'[^\n]*links: \[\.\.\.pageLink\('mydash'\), \.\.\.pageLink\('activities'\)/)
+  assert.ok(!/tileOf\(\{ key: 'mydash'/.test(tiles))
+  assert.match(tiles, /tileOf\(\{ key: 'qms', title: timeWriting\.name/)
+  assert.match(home, /aria-label=\{record\.label\} onClick=\{record\.onClick\}>\{record\.label\.replace\(\/\^Record \/, ''\)\}/)
+  assert.match(home, /home-record home-record-\$\{record\.key\}/)
+  // The look: a flat sidebar, tile links without pill or underline, red / green / multi-colour buttons.
+  assert.match(css, /\.sidebar\{background:var\(--brand\)!important\}/)
+  assert.match(css, /\.home-link\{background:none!important;border:0!important/)
+  assert.match(css, /\.home-link:hover,\.home-link:focus-visible\{[^}]*text-decoration:none!important/)
+  assert.match(css, /\.home-record-risk\{background:#dc2626/)
+  assert.match(css, /\.home-record-improvement\{background:#16a34a/)
+  assert.match(css, /\.home-record-initiative\{background:linear-gradient\(90deg,/)
 })

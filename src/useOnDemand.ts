@@ -155,7 +155,9 @@ export function useOnDemand(git: GitStorage, isSample: (id: string) => boolean =
     if (keep) mark('saving')
     const withLists: Change = (page) => change(attachLists(page, catalog))
     try { const saved = base.storage === 'rows' ? await saveRows(base, withLists, message) : await save(withLists(base), message); if (keep) mark(null); return saved }
-    catch (failure) { if (keep) mark(failure instanceof GitQueueError ? 'queued' : 'failed', messageOf(failure)); throw failure }
+    // M02-003: a save that failed for another reason than "kept changing" is kept here with its reason, Retry and
+    // Discard, and taken out of the GIT-17 queue (which keeps every failed save) so Retry does not save it twice.
+    catch (failure) { if (keep) { const queued = failure instanceof GitQueueError; if (!queued) git.handOverQueued(failure); mark(queued ? 'queued' : 'failed', messageOf(failure)) } throw failure }
   }
   // OND-33: a row-file page's change written as its files (git.saveRowPage); the page read again becomes the page shown.
   async function saveRows(base: OnDemandPage, change: Change, message: string): Promise<Saved> {

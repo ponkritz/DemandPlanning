@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { appShellSource } from './app-shell-source.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 test('NFR-08: pages load on demand — the shell imports only the Home page; the documents come with the Documentation page (TC-PERF-01)', () => {
-  const app = read('src/App.tsx')
+  const app = appShellSource()
   const eager = [...app.matchAll(/^import \{([^}]*)\} from '\.\/pages\/([A-Za-z]+)'/gm)].map((m) => m[2]).filter((name) => name !== 'registry')
   assert.deepEqual(eager.filter((name) => name !== 'HomePage'), [], 'only the Home page is imported eagerly')
   const pages = readdirSync(new URL('../src/pages/', import.meta.url)).filter((file) => file.endsWith('Page.tsx')).map((file) => file.replace('.tsx', ''))

@@ -41,12 +41,13 @@ export const contentSecurityPolicy = [
 // dist/standalone-viewer.js / .css (to see the size). Built on first use and kept for the run (dev server: on the first
 // publish; restart it after changing the viewer).
 const viewerModule = 'virtual:standalone-viewer'
+const preactAlias = { react: 'preact/compat', 'react-dom/client': 'preact/compat/client', 'react-dom': 'preact/compat', 'react/jsx-runtime': 'preact/jsx-runtime', 'react/jsx-dev-runtime': 'preact/jsx-runtime' }
 let viewerBuild: Promise<{ js: string; css: string }> | null = null
 function buildViewer() {
   viewerBuild ??= (async () => {
     const result = await build({
       configFile: false, root: fileURLToPath(new URL('.', import.meta.url)), logLevel: 'warn', mode: 'production',
-      plugins: [react()],
+      plugins: [react()], resolve: { alias: preactAlias },
       define: { __APP_BUILD__: JSON.stringify(metadata), 'process.env.NODE_ENV': JSON.stringify('production') },
       build: {
         write: false, copyPublicDir: false, emptyOutDir: false, sourcemap: false, minify: true, cssMinify: true, reportCompressedSize: false,
@@ -79,6 +80,7 @@ const standaloneViewer = (): Plugin => ({
 
 export default defineConfig({
   base: './',
+  resolve: { alias: preactAlias },
   define: { __APP_BUILD__: JSON.stringify(metadata) },
   plugins: [react(), standaloneViewer(), {
     name: 'app-build-metadata',

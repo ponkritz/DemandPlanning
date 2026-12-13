@@ -17,6 +17,7 @@ import { historyOf, movedCandidates, movedFeatures, movedReadNote, readHistories
 import { exportStamp } from './printExport.ts'
 import { maxRiskSlideFields, meetingFeatures, meetingFileName, meetingPi, type Meeting, type MeetingRisk, type MeetingRiskField } from './piMeeting.ts'
 import { inScope, scopedKinds, type MeetingScope } from './piMeetingArrange.ts'
+import type { ToolsRead } from './piMeetingTools.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { CapacitySettings } from './capacity.ts'
 import type { AppState, AzureWorkItem } from './domain'
@@ -51,7 +52,7 @@ export type RisksRead = () => Promise<{ risks: MeetingRisk[] | 'not-read'; note?
 // the meeting's own Features are checked against Azure DevOps first (those changed since their check), then their
 // reviews are taken from the store combined with the Discussions read in this page load instead of reading them all.
 export interface MeetingStoreHooks { check: (items: readonly AzureWorkItem[], progress: (text: string) => void) => Promise<string>; discussionOf: (key: string) => Discussion | undefined; covers: (item: AzureWorkItem) => boolean }
-export interface PrepareInput { pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope; risks?: RisksRead; store?: () => Promise<MeetingStoreHooks | undefined> }
+export interface PrepareInput { pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope; risks?: RisksRead; tools?: ToolsRead; store?: () => Promise<MeetingStoreHooks | undefined> }
 
 const utcDay = (at: Date) => at.toISOString().slice(0, 10)
 // PIR-57: the Move to next PI of a Feature's latest headed review (any PI), else why there is none.
@@ -65,7 +66,7 @@ function latestMove(item: AzureWorkItem, setup: PiFormSetup, start: string) {
 // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click. PIR-181: scoped — a
 // Review of the person's own slides: only the Features in their scope are read and built, without the previous PI, the
 // long-running Features and the executive figures (the overview slides are for the full scope only).
-export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks, store: storeOf }: PrepareInput, scoped: boolean, at: Date = new Date()) {
+export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks, tools, store: storeOf }: PrepareInput, scoped: boolean, at: Date = new Date()) {
   const name = meetingPi(pi)
   const snapshot = scoped ? rows.filter((row) => inScope(scope, row.item, row.epic?.id)) : [...rows], builtBy = viewer.env?.name?.trim() || 'Unknown'
   // PIR-51…PIR-57: the executive inputs at the click — the previous PI's Features, the long-running candidates (PIR-85:
@@ -150,6 +151,10 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     const meeting: Meeting = { pi: name, builtAt: exportStamp(at), builtBy, start, features, settings, ...(exec ? { exec } : {}), ...(ctx?.team ? { team: ctx.team } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(byStream).length ? { streamOwners: byStream } : {}), ...(scoped ? { only: scopedKinds } : {}), ...(scrumMasters.length ? { scrumMasters } : {}) }
     // PIR-204: the open risks as read now (the slide keeps those of this PI's Features and those without a Feature).
     if (risks) { progress('Reading the risks…'); const read = await risks(); meeting.risks = read.risks; if (read.note) meeting.risksNote = read.note; if (read.hidden?.length) meeting.risksHidden = read.hidden; if (read.ordered) meeting.risksOrdered = true; if (read.fields) { meeting.risksFields = read.fields.slice(0, maxRiskSlideFields); meeting.risksTitle = read.title; const more = read.fields.slice(maxRiskSlideFields).map((field) => field.label); if (more.length) meeting.risksMore = more } }
+    // PIR-228: the Tool Validations master list as read now, for the Tools slide (the full deck only: a scoped Review
+    // has no Tools slide, PIR-181); the counts on the build's UTC day with the team default window; PIR-229: the validations
+    // completed in the PI's dates (span: piSpanOf, the same dates as the executive figures), none when it has no dates.
+    if (tools && !scoped) { progress('Reading the Tool Validations master list…'); const read = await tools(today, span ? { start: span.start, end: span.end } : undefined); meeting.tools = read.tools; if (read.note) meeting.toolsNote = read.note }
     return { meeting, readNote }
   } }
 }

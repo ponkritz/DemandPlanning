@@ -313,7 +313,9 @@ test('RSK-11: the answered month per person — keyed by the work e-mail, at mos
 test('RSK-11: the mark is kept in this browser only — the risks file and its module never hold it, and the Git path is the risks file alone', () => {
   const source = readFileSync(new URL('../src/risks.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /localStorage|sessionStorage/, 'pure: the component reads and writes the mark')
-  const git = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const git = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   assert.match(git, /const risksFilePath = 'risks\/risks\.json'/)
   assert.doesNotMatch(git, /risk-asked/)
   const saved = serializeRisks(addRisks(emptyRisks(), [draft('Supplier late')], tia, at(1)))

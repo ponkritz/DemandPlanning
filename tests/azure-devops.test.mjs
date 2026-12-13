@@ -5,6 +5,10 @@ import { parseAzureProjectUrl, fetchAzureWorkItems, mergeAzureWorkItems, buildWo
 import { buildWorkItemTree } from '../src/azureHierarchy.ts'
 import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzurePatProfiles, loadAzurePatProfile, saveAzurePatProfile, forgetAzurePatProfile, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile } from '../src/azureCredentials.ts'
 import { normalizeBacklogColumns, defaultBacklogColumns, plainAzureText, visibleBacklogRows } from '../src/backlogView.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 
 const require = createRequire(import.meta.url)
 const { azureReadRequest, azureFeatureRequest, assertWritableBase: proxyWritableBase, requestAzureDevOps } = require('../electron/azure-devops.cjs')

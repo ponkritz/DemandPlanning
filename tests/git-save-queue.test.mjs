@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decodeBase64, encodeBase64, failure, GitServerError, isNetworkFailure } from '../src/gitStorage.ts'
-import { GitQueueError, isTransient, maxSaveTries, plainSaveError, saveFailureText, mergeHistoryText, mergeKeyed, mergeKpiTrackerText, mergeViewsBackupText, mergeViewsDefaultsText, SaveQueue, saveStamp, stampMessage, stampOf, writeQueuedBinary, writeQueuedText } from '../src/gitSaveQueue.ts'
+import { GitQueueError, isTransient, keptInQueue, maxSaveTries, plainSaveError, saveFailureText, mergeHistoryText, mergeKeyed, mergeKpiTrackerText, mergeViewsBackupText, mergeViewsDefaultsText, SaveQueue, saveStamp, stampMessage, stampOf, writeQueuedBinary, writeQueuedText } from '../src/gitSaveQueue.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to the shared files that used to be last-writer-wins are queued with
 // their time (to the second), written in that order as their own commits, and merged into the latest file in Git.
@@ -188,4 +188,50 @@ test('GIT-27: a server error or no answer is tried once more by itself — writt
   assert.equal(github.text(path), change.base)
   await writeQueuedText(at(path), 't', change, github.fetch, maxSaveTries, () => 0)
   assert.equal(github.text(path), text, 'Retry reads the current version again and writes the change')
+})
+
+// M02-003 (KB-273): a queued save that fails for any reason — twice a server error or no answer (GIT-27), a refused
+// token, a merge that throws — stays in its file's queue as failed, with Retry; it is never dropped while the message
+// says the change is kept.
+test('GIT-17 / GIT-27: a save that fails twice with HTTP 500 stays in its file\'s queue and Retry writes it (TC-GIT-47)', async () => {
+  const path = 'kpi-tracker.json', base = '{"schema":1,"sheets":[]}\n', text = '{"schema":1,"sheets":[{"name":"Mine","rows":[]}]}\n'
+  const github = fakeGitHub({ [path]: base })
+  let down = true
+  const fetch = async (url, init = {}) => init.method === 'PUT' && down ? json(500, { message: 'Server Error' }) : github.fetch(url, init)
+  const queue = new SaveQueue()
+  const run = () => writeQueuedText(at(path), 't', { text, base, at: '2026-11-23T10:00:09Z', message: 'KPI tracker', merge: mergeKpiTrackerText }, fetch, maxSaveTries, () => 0)
+  let rejected
+  await assert.rejects(queue.enqueue(path, '2026-11-23T10:00:09Z', run), (error) => { rejected = error; return /HTTP 500\)\. Your change is kept here — press Retry/.test(error.message) })
+  assert.equal(keptInQueue(rejected), true, 'the caller is told the queue keeps it')
+  const state = queue.state(path)
+  assert.deepEqual([state.waiting, state.failed], [0, 1], 'kept as failed, not dropped')
+  assert.match(state.error, /HTTP 500/)
+  assert.equal(github.text(path), base, 'nothing written')
+  down = false
+  const results = await queue.retry(path)
+  assert.equal(results.length, 1, 'Retry runs the kept save')
+  assert.equal(github.text(path), text, 'Retry writes it')
+  assert.deepEqual(queue.state(path), { waiting: 0, failed: 0, error: '' })
+})
+
+test('GIT-17: any other failure of a queued save (a refused token, a merge that throws) is kept with Retry too; a failure that is retried again stays (TC-GIT-47)', async () => {
+  const queue = new SaveQueue(), path = 'shared-lists.json'
+  let tries = 0
+  const refused = new Error('GitHub refused the token (HTTP 403).')
+  const run = async () => { tries += 1; if (tries < 3) throw tries === 1 ? refused : 'merge failed'; return 'saved' }
+  await assert.rejects(queue.enqueue(path, '2026-11-23T10:00:09Z', run), (error) => error === refused && keptInQueue(error))
+  assert.deepEqual(queue.state(path), { waiting: 0, failed: 1, error: 'GitHub refused the token (HTTP 403).' })
+  assert.deepEqual(await queue.retry(path), [undefined], 'failed again at Retry')
+  assert.deepEqual(queue.state(path), { waiting: 0, failed: 1, error: 'merge failed' }, 'still kept, with the new reason')
+  assert.deepEqual(await queue.retry(path), ['saved'])
+  assert.deepEqual(queue.state(path), { waiting: 0, failed: 0, error: '' })
+  assert.equal(keptInQueue(new Error('Connect Git storage first.')), false, 'a refusal before the queue is not kept by it')
+  // An On-Demand page keeps a chart or column change itself (reason, Retry, Discard): it takes the save out of the queue.
+  let handed
+  await assert.rejects(queue.enqueue(path, '2026-11-23T10:00:11Z', async () => { throw new Error('HTTP 500') }), (error) => { handed = error; return true })
+  assert.equal(queue.state(path).failed, 1)
+  assert.equal(queue.handOver(handed), true)
+  assert.deepEqual(queue.state(path), { waiting: 0, failed: 0, error: '' }, 'not kept twice')
+  assert.equal(queue.handOver(handed), false); assert.equal(queue.handOver(new Error('other')), false)
+  assert.deepEqual(await queue.retry(path), [], 'nothing left to save twice')
 })

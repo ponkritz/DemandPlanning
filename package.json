@@ -25,11 +25,12 @@
     "build:mac": "pnpm build:web && electron-builder --mac dmg --universal"
   },
   "dependencies": {
+    "preact": "11.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

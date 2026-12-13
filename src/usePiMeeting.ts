@@ -13,6 +13,7 @@ import { reviewStartLabel } from './piReviewStart'
 import { exportStamp } from './printExport'
 import { formatShortDate } from './format'
 import { prepareMeeting, type MeetingContext, type MeetingRow, type RisksRead } from './piMeetingPrepare'
+import { toolsReader } from './piMeetingTools'
 import type { PiFormSetup } from './piReviewSetup'
 import type { ReviewEnv } from './reviewEnv'
 import { rateLimitWait } from './azureClient'
@@ -45,6 +46,8 @@ export interface MeetingGit {
   readRisks?: () => Promise<{ text: string | null }>
   // REC-07: the setup of the records (records-setup.json): a risk field set up as hidden is left out of the slide.
   readRecordSetup?: () => Promise<{ text: string | null }>
+  // PIR-228: the Tool Validations master list (tool-validations.json) for the Tools slide — read only.
+  readToolValidations?: () => Promise<{ text: string | null }>
   // PIR-110: the PowerPoint template kept in Storage (null: none).
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).
@@ -147,7 +150,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       return { comments: entry.comments, capped: entry.capped }
     } })
   }
-  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks: readRisks, store: storeOf }, scoped)
+  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks: readRisks, tools: toolsReader(git, Boolean(viewer.isSample)), store: storeOf }, scoped)
   // PIR-183: a PI's saved slide arrangement (none without Git storage, with sample data or when it cannot be read —
   // the setup order is then used, with the reason; PM-46: on the deck also when none is read at all).
   const readsArrangement = Boolean(git?.readMeetingArrangement && git.connected && !git.isSample && !viewer.isSample)

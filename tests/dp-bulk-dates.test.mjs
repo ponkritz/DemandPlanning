@@ -5,6 +5,10 @@ import { dpBulkDateDefaults, dpBulkDatesOf, dpDateColumns, dpDateLabel, dpRowDat
 import { normalizeReleaseSourceSettings } from '../src/releaseSource.ts'
 import { planningData, parsePlanning, serializePlanning } from '../src/gitStorage.ts'
 import { createFeatureWithMonthTasks, HierarchyCreationError } from '../src/azureDevOps.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 
 // DP bulk creation dates (DPF-13…DPF-16; TC-DPF-12…TC-DPF-15). Synthetic data only.
 const row = (fields) => ({ id: 1, fields })

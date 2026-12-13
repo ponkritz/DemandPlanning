@@ -118,7 +118,7 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
     ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', '', 'Rita Gomez', '201'],
   ])
   // PIR-106: the Slides order and the hidden kinds.
-  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes', 'risks'] }))
+  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes', 'tools', 'risks'] }))
   assert.deepEqual(ordered.map((entry) => entry.from === 'native' ? entry.slide.kind : entry.from), ['title', 'learnings', 'summary', 'group', 'feature', 'group', 'feature', 'group', 'feature'])
   // PIR-166: hiding Sections per person leaves out every Feature slide, with or without groups.
   assert.equal(deckPlan(meetingOf({ hiddenSlides: ['team'] })).some((entry) => entry.from === 'feature' || entry.from === 'group'), false)

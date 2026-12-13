@@ -7,6 +7,7 @@ import { improvementRecords } from '../src/improvements.ts'
 import { slideMakers } from '../src/piMeeting.ts'
 import { builtInSetup, kindFields, mergeRecordsSetupText, offText, parseRecordsSetup, recordsSetupFile, serializeRecordsSetup, setupChangeText, setupOf, withKindSetup } from '../src/recordsSetup.ts'
 import { riskQuestionDue, riskRecords, riskRights, serializeRisks } from '../src/risks.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // Risks, improvements and AI initiatives as pages, with rights and a setup per kind (REC-01…REC-09). Synthetic names
 // and data only.
@@ -220,7 +221,7 @@ test('REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown onl
   // PRT-01: the preview PI Review Testing sits between PI Review and the three pages.
   assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 5), ['pireview', 'pitesting', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(pages.filter((page) => recordKeys.includes(page.id)).map((page) => page.label), ['Risks', 'Improvements', 'AI Initiatives'])
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /const RecordsPage = lazy\(\(\) => import\('\.\/pages\/RecordsPage'\)/, 'NFR-08: loaded on demand')
   assert.doesNotMatch(app, /from '\.\/(records|improvements|aiInitiatives|useRecords|pages\/RecordsPage)'/)
   assert.match(app, /if \(isRecordsPage\(id\) && !recordsSetup\.setup\[id\]\.on\) return false/, 'a kind turned off: its page is not allowed')

@@ -1463,3 +1463,24 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 /* RCF-18: a dropdown value and its Examples in the field editor. */
 .record-value{display:grid;gap:4px}.record-value textarea{min-height:0;width:100%}
 .model-zero-steps{margin:8px 0;padding-left:20px;display:grid;gap:2px}.model-zero p{margin:6px 0 0}
+
+/* ---- NAV-58: the sidebar (flat, sentence-case headings with the area square) and no pills on Home; coloured Risk /
+   Improvement / AI Initiative buttons. One block, after the rules it overrides (hence !important on the shared ones). ---- */
+.sidebar{background:var(--brand)!important}
+.home-link{background:none!important;border:0!important;border-radius:4px!important;height:28px!important;padding:0 6px!important;font-weight:500!important}
+.home-link:hover,.home-link:focus-visible{background:color-mix(in srgb,var(--surface) 60%,transparent)!important;text-decoration:none!important;outline:none!important}
+.home-link:focus-visible{outline:2px solid currentColor!important;outline-offset:1px}
+.home-link-note{border:0!important}
+.home-tile-badge,.pill,.efe-badge,.act-kind,.act-pct,.od-flag,.stt-chip,.scope-chip,.milestone-chip,.ovw-chips button{border-radius:6px!important}
+.home-search input{border-radius:10px!important}
+.sidebar nav button.nav-group,.sidebar .nav-group{letter-spacing:0!important;font-weight:500!important;font-size:12px!important;color:#8fa1b8!important;text-transform:none!important}
+.sidebar nav button.nav-group>span[aria-hidden]:first-child{display:none}
+.nav-group-dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:middle;background:#94a3b8}
+.nav-group-dot-insights{background:#8b5cf6}.nav-group-dot-work{background:#3b82f6}.nav-group-dot-release{background:#d97706}.nav-group-dot-admin{background:#2563eb}
+.sidebar nav .nav-items button{color:#c9d3e1!important;font-weight:400!important}
+.sidebar nav .nav-items button.nav-active,.sidebar nav .nav-active{color:#fff!important;background:rgba(255,255,255,.08)!important;box-shadow:inset 2px 0 0 #7dd3c7!important}
+.home-record{color:#fff!important;border:0!important;font-weight:600!important;box-shadow:none!important}
+.home-record-risk{background:#dc2626!important}.home-record-risk:hover{background:#b91c1c!important}
+.home-record-improvement{background:#16a34a!important}.home-record-improvement:hover{background:#15803d!important}
+.home-record-initiative{background:linear-gradient(90deg,#e11d48,#d97706,#16a34a,#2563eb,#7c3aed)!important}
+.home-record-initiative:hover{filter:brightness(.92)}

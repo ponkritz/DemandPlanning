@@ -161,9 +161,16 @@ test('PIR-111: the spelling of a part is normalised by one linear scan of untrus
   for (const broken of ['<a:p><a:r></a:p>', '<a:p attr=1/>', '<a:p a="1', '<!DOCTYPE x><a:p/>', '<a:p></a:q>']) assert.deepEqual(normalizeXml(broken), { xml: broken, info: { dml: [], pml: [], strict: false, tagExtras: 0, cdata: 0, scanned: false } }, broken)
   // Large input stays linear (no catastrophic backtracking): 200,000 tags with attributes and spaces.
   const big = `<a:txBody xmlns:a="${DML}">${'<a:p ><a:r  b = "1" ><a:t>x</a:t></a:r></a:p>'.repeat(200_000)}</a:txBody>`
-  const started = Date.now()
-  assert.ok(normalizeXml(big).info.scanned)
-  assert.ok(Date.now() - started < 5000)
+  // Measured as the growth from 50,000 to 200,000 tags, not against a wall-clock limit (a busy CI runner or parallel
+  // tests made a fixed 5 s limit fail at random): a linear scan takes about 4 times as long, catastrophic backtracking
+  // many times more. CPU time of this process, so other processes do not count.
+  const quarter = `<a:txBody xmlns:a="${DML}">${'<a:p ><a:r  b = "1" ><a:t>x</a:t></a:r></a:p>'.repeat(50_000)}</a:txBody>`
+  const cpu = (run) => { const before = process.cpuUsage(); run(); const used = process.cpuUsage(before); return (used.user + used.system) / 1000 }
+  normalizeXml(quarter)
+  const small = Math.max(cpu(() => normalizeXml(quarter)), 20)
+  let large = 0
+  assert.ok((() => { let scanned = false; large = cpu(() => { scanned = normalizeXml(big).info.scanned }); return scanned })())
+  assert.ok(large < small * 12, `200,000 tags took ${Math.round(large)} ms of CPU, 50,000 took ${Math.round(small)} ms: not linear`)
   // mc:AlternateContent: the first understood Choice, else the Fallback, else nothing.
   assert.deepEqual(alternateOf('<mc:AlternateContent><mc:Choice Requires="p14"><p:sp>C</p:sp></mc:Choice><mc:Fallback><p:sp>F</p:sp></mc:Fallback></mc:AlternateContent>'), { xml: '<p:sp>F</p:sp>', use: 'fallback' })
   assert.deepEqual(alternateOf('<mc:AlternateContent><mc:Choice Requires="a"><p:sp>C</p:sp></mc:Choice><mc:Fallback/></mc:AlternateContent>'), { xml: '<p:sp>C</p:sp>', use: 'choice' })

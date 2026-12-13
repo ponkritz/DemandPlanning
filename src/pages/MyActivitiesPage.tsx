@@ -28,7 +28,7 @@ import type { PageProps } from './types'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { useTimeWritingTitleCheck } from '../useTimeWritingTitleCheck'
 import { fetchAfterSave } from '../connectionSpeed'
-import { beginRowSave, draftsAfterSave, endRowSave, hoursText, isChanged, rowSaveFor, rowSaveSnapshot, subscribeRowSave, tickedAfterSave, type HoursDraft } from '../timeWritingSave'
+import { beginRowSave, draftsAfterSave, endRowSave, hoursProblem, hoursText, isChanged, rowSaveFor, rowSaveSnapshot, subscribeRowSave, tickedAfterSave, type HoursDraft } from '../timeWritingSave'
 import { setLeaveGuard } from '../leaveGuard'
 
 // Time Writing (ACT-02…ACT-07): one page for a person's month — this month's activities with their planned and actual
@@ -58,7 +58,6 @@ type Row = {
   holidayEntry?: HolidayEntry
   shared?: boolean
 }
-const validHours = (text: string) => text.trim() === '' || (Number.isFinite(Number(text)) && Number(text) >= 0 && Number(text) <= 1000)
 // ACT-18: a closed month Task is read-only here.
 const closedTask = (row: { task?: AzureWorkItem }) => Boolean(row.task && !isPending(row.task))
 const adhocTask = (task: AzureWorkItem) => task.tags.split(';').some((tag) => tag.trim().toLowerCase() === 'ad-hoc')
@@ -267,19 +266,13 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const existingTask = chosenFeature ? mine.find((task) => featureOf(task)?.id === chosenFeature.id) : undefined
   const newValue = (field: keyof Hours) => newHours[field] ?? (existingTask ? hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) : '')
 
-  const checkHours = (entries: Hours[]) => {
-    for (const entry of entries) {
-      if (!validHours(entry.planned ?? '') || !validHours(entry.actual ?? '')) return 'Hours must be numbers from 0 to 1,000.'
-      if (planLocked && entry.planned?.trim()) return `Planning for ${label} is locked: only actual hours can be entered.`
-      if (actualLocked && entry.actual?.trim()) return `Actuals for ${label} are locked.`
-    }
-    return ''
-  }
+  // MON-25: any change of a locked field is refused, also an emptied one (hoursProblem).
+  const checkHours = (entries: Hours[]) => hoursProblem(entries, { planLocked, actualLocked, label })
   const effortOf = (entry: Hours) => ({ plan: entry.planned?.trim() ? Number(entry.planned) : undefined, actual: entry.actual?.trim() ? Number(entry.actual) : undefined })
 
   function saveAll() {
     if (blocked) { setMessage({ tone: 'info', text: blocked }); return }
-    const problem = checkHours([...changedExisting.map((row) => ({ planned: hours[row.key]?.planned !== hoursText(row.task!.originalEstimate) ? hours[row.key]?.planned : undefined, actual: hours[row.key]?.actual !== hoursText(row.task!.completedWork) ? hours[row.key]?.actual : undefined })), ...chosenNew.map((row) => hours[row.key] ?? {})])
+    const problem = checkHours([...changedExisting.map((row) => ({ planned: hours[row.key]?.planned !== hoursText(row.task!.originalEstimate) ? hours[row.key]?.planned : undefined, actual: hours[row.key]?.actual !== hoursText(row.task!.completedWork) ? hours[row.key]?.actual : undefined })), ...chosenNew.map((row) => ({ planned: hours[row.key]?.planned?.trim() || undefined, actual: hours[row.key]?.actual?.trim() || undefined }))])
     if (problem) { setMessage({ tone: 'error', text: problem }); return }
     const config = azure.config!, pat = azure.pat
     const edits = hours, chosen = chosenNew, changed = changedExisting
@@ -454,7 +447,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
     if (blocked) { setMessage({ tone: 'info', text: blocked }); return }
     if (!chosenFeature) return
     // Only what differs from the existing task is sent (an unchanged planned value is not a change after the plan lock).
-    const changedOnly = (field: keyof Hours) => { const value = newValue(field); return existingTask && value === hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) ? undefined : value }
+    const changedOnly = (field: keyof Hours) => { const value = newValue(field); if (!existingTask) return value.trim() || undefined; return value === hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) ? undefined : value }
     const entryToSave: Hours = { planned: changedOnly('planned'), actual: changedOnly('actual') }
     const problem = checkHours([entryToSave])
     if (problem) { setMessage({ tone: 'error', text: problem }); return }

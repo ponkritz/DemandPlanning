@@ -195,13 +195,20 @@ export async function writeQueuedBinary(target: GitConfig, token: string, change
 
 // ---- The queue ------------------------------------------------------------------------------------------------
 // One queue per file: saves run one after another in the order of their time (to the second; the same second in the
-// order they were made). A save that fails stays in the queue as failed until Retry (or the page is closed).
+// order they were made). A save that fails — for any reason: twice no answer or a server error (GIT-27), a refused
+// token, a conflict after the tries, a merge that throws — stays in the queue as failed until Retry (or the page is
+// closed); it is never dropped, so "Your change is kept here" is true (M02-003, KB-273).
 export interface QueueState { waiting: number; failed: number; error: string }
 interface Entry { at: string; seq: number; run: () => Promise<unknown>; resolve: (value: unknown) => void; reject: (reason: unknown) => void }
 
+// The failures the queue kept, with their file (keptInQueue: "the queue has it, Retry there"). A refusal before the save
+// was queued is not one of them.
+const keptFailures = new WeakMap<object, string>()
+export const keptInQueue = (failure: unknown) => failure instanceof GitQueueError || (typeof failure === 'object' && failure !== null && keptFailures.has(failure))
+
 export class SaveQueue {
   private waiting = new Map<string, Entry[]>()
-  private failed = new Map<string, { entry: Entry; error: string }[]>()
+  private failed = new Map<string, { entry: Entry; error: string; failure: object }[]>()
   private running = new Set<string>()
   private seq = 0
   private listeners = new Set<() => void>()
@@ -219,6 +226,17 @@ export class SaveQueue {
     this.waiting.set(path, entries); this.changed()
     if (!this.running.has(path)) void this.pump(path)
   }
+  // A caller that keeps the change itself, with its reason, Retry and Discard (an On-Demand page's chart or column
+  // change, OND-30), takes the failed save out of the queue so it is not saved twice; true when it was there.
+  handOver(failure: unknown): boolean {
+    const path = typeof failure === 'object' && failure !== null ? keptFailures.get(failure) : undefined
+    const list = path != null ? this.failed.get(path) ?? [] : []
+    const rest = list.filter((item) => item.failure !== failure)
+    if (path == null || rest.length === list.length) return false
+    if (rest.length) this.failed.set(path, rest); else this.failed.delete(path)
+    keptFailures.delete(failure as object); this.changed()
+    return true
+  }
   // Failed saves of a file go back in the queue (with their own time); resolves when they have run.
   retry(path: string): Promise<unknown[]> {
     const failed = this.failed.get(path) ?? []
@@ -231,8 +249,11 @@ export class SaveQueue {
       for (let entry = this.waiting.get(path)?.shift(); entry; entry = this.waiting.get(path)?.shift()) {
         this.changed()
         try { entry.resolve(await entry.run()) }
-        catch (failure) {
-          if (failure instanceof GitQueueError) this.failed.set(path, [...(this.failed.get(path) ?? []), { entry, error: failure.message }])
+        catch (thrown) {
+          // M02-003: every failure is kept (GitQueueError only words it), never only the conflicts.
+          const failure = typeof thrown === 'object' && thrown !== null ? thrown : new Error(String(thrown))
+          keptFailures.set(failure, path)
+          this.failed.set(path, [...(this.failed.get(path) ?? []), { entry, error: failure instanceof Error ? failure.message : String(failure), failure }])
           entry.reject(failure)
         }
       }

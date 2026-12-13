@@ -104,7 +104,7 @@ test('TC-PGB-01: a Tool Owner adds the group Quality with the Table page “Supp
   await page.locator('header.topbar h1', { hasText: 'Supplier issues' }).waitFor()
   assert.equal(await page.getByRole('tab', { name: /^Insights/ }).count(), 0, 'a Table page has no Insights tab')
   const quality = menuGroup(page, 'Quality')
-  assert.match(await text(quality), /^▾ QUALITY ⋯ ⚑ Supplier issues$/)
+  assert.match(await text(quality), /^Quality ⋯ ⚑ Supplier issues$/, 'NAV-58: a page-builder group as its owner named it')
   assert.equal(await quality.getByRole('button', { name: /Supplier issues/ }).getAttribute('aria-current'), 'page')
   const pageFile = lastWrite(writes, 'on-demand/Supplier issues--supplier-issues.json').data
   assert.deepEqual([pageFile.kind, pageFile.id, pageFile.name, pageFile.description], ['on-demand-page', 'supplier-issues', 'Supplier issues', 'Issues raised with suppliers'])
@@ -339,11 +339,15 @@ test('TC-PGB-16: the co-owner list offers the Azure DevOps team members read at 
   // The first load reads the team once too (its start fetch): wait until that read has reached the route, so it can never
   // arrive late and be counted as the reloaded page's (on a slow CI runner it did, giving 2). From the moment the
   // reload commits the old page can send nothing more; every team read after it is the new page's.
-  await firstRead
+  // A read that never comes fails the scenario with its name instead of holding the run until the job is cancelled.
+  const arrived = (promise, what) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), 60000).unref())])
+  // The first load's read can also go out before this route is registered (a fast start: then it never reaches the
+  // route); either way it is over once the page's network is idle — nothing of the old page is counted after the reload.
+  await arrived(Promise.race([firstRead, page.waitForLoadState('networkidle')]), "the first load's team read or its network idle")
   await page.reload({ waitUntil: 'commit' })
   counting = true
   await page.locator('.sidebar nav').waitFor()
-  await read
+  await arrived(read, "the reloaded page's team read")
   await navigate(page, 'Pages & reports')
   const pick = async () => {
     await page.locator('.pgb-pages').getByRole('button', { name: 'Edit page Supplier issues', exact: true }).click()

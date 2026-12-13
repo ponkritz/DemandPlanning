@@ -5,6 +5,10 @@ import { fetchAfterSave } from '../src/connectionSpeed.ts'
 import { mergeAzureWorkItems, readAzureWorkItems, updateAzureTimeWritingEffort, updateAzureWorkItem } from '../src/azureDevOps.ts'
 import { activateAfterHours, activateFeatureOf, closeRelated } from '../src/closeChain.ts'
 import { syncTitlesAfterSave } from '../src/monthTaskAction.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 
 // SPD-09, SPD-10 (TC-SPD-07, TC-SPD-08): after a save the page merges the items read back (azure.applyWorkItems) and
 // fetches the Time Writing connection again (azure.refresh) only when fetchAfterSave(outcome) says so. The saves below

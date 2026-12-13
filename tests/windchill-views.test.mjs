@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { buildWindchillQuery, validateWindchillView, windchillCell, windchillCsv, windchillSearchUrl, parseWindchillPage } from '../src/windchillViews.ts'
+import { buildWindchillQuery, validateWindchillView, windchillCell, windchillCsv, windchillSearchUrl, parseWindchillPage, windchillNextLink } from '../src/windchillViews.ts'
 import { windchillSnapshotFile, parseWindchillSnapshot, applyWindchillSnapshots } from '../src/windchillSnapshots.ts'
 const { queryWindchill } = createRequire(import.meta.url)('../electron/windchill.cjs')
 
@@ -73,4 +73,14 @@ test('a Windchill snapshot from Git drops rows that are not plain objects instea
   const source = { viewId: 'dhf', name: 'Released DHF', fetchedAt: '2026-10-20T10:00:00Z', query: 'q', columns: ['Number'], rows: [{ Number: 'DHF-1' }, null, 5, 'text', ['a'], { Number: 'DHF-2' }] }
   const file = parseWindchillSnapshot(JSON.stringify(windchillSnapshotFile(view, source)))
   assert.deepEqual(file.source.rows.map((row) => windchillCell(row, 'Number')), ['DHF-1', 'DHF-2'])
+})
+
+test('a Windchill next-page link from Git or a backup is drawn only when it is https (TC-CON-11, PT-17)', () => {
+  const source = { viewId: 'dhf', name: 'Released DHF', fetchedAt: '2026-12-11T10:00:00Z', query: 'q', columns: ['Number'], rows: [] }
+  const read = (next) => parseWindchillSnapshot(JSON.stringify({ ...windchillSnapshotFile(view, source), source: { ...source, next } })).source
+  assert.equal(read('https://plm.example.com/Windchill/servlet/odata/DocMgmt/Documents?$skiptoken=2').next, 'https://plm.example.com/Windchill/servlet/odata/DocMgmt/Documents?$skiptoken=2')
+  for (const bad of ['javascript:alert(1)', ' javascript:alert(1)', 'JAVASCRIPT:x', 'data:text/html,x', 'http://plm.example.com/x', 42]) assert.equal('next' in read(bad), false, String(bad))
+  assert.equal(windchillNextLink('javascript:alert(1)'), '')
+  assert.equal(windchillNextLink(undefined), '')
+  assert.equal(windchillNextLink('HTTPS://plm.example.com/x'), 'HTTPS://plm.example.com/x')
 })

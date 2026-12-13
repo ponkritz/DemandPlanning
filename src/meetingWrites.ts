@@ -7,11 +7,13 @@ import { packTemplateFile } from './fileNames.ts'
 // PIR-47, PIR-110, PIR-187, PCK-08 (PM-49, KB-190; SM-273, SM-430): the one guard of the PI Review Meeting writers in Git
 // storage — the meeting file (HTML), the slide arrangement (arrangement.json) and the PowerPoint templates (the meeting's
 // and the Monthly pack's). Every writer refuses, before anything is sent, in the same order: Git not connected, the
-// synthetic sample data, View as, a read-only token, the viewer without the file's right, a path that is not the file's
-// own. The right is checked here (not only by the caller that shows the button): "PI Review Meeting: conduct" for the
-// meeting and the arrangement, "PI Review: set up the review form" for the meeting template, "Monthly pack: setup" for
-// the Monthly pack template. useAccess sets the viewer's rights (setMeetingWriteGuard); fail closed: until a policy is
-// loaded nobody may. Pure apart from that guard: the Git calls take a fetch, so the tests reach the writers.
+// synthetic sample data, View as, a read-only token, the access roles not read, the viewer without the file's right, a
+// path that is not the file's own. The right is checked here (not only by the caller that shows the button): "PI Review
+// Meeting: conduct" for the meeting and the arrangement, "PI Review: set up the review form" for the meeting template,
+// "Monthly pack: setup" for the Monthly pack template. useAccess sets the viewer's rights (setMeetingWriteGuard). Fail
+// closed (M08-013, M08-101; KB-271): until useAccess has read this Git storage's access.json nobody may — not from the
+// copy cached in this browser, not after a failed read, not before the module is set. Pure apart from that guard: the
+// Git calls take a fetch, so the tests reach the writers.
 export type MeetingWriteKind = 'meeting' | 'arrangement' | 'meetingTemplate' | 'packTemplate'
 export const meetingWriteRights = { meeting: 'pireview.conduct', arrangement: 'pireview.conduct', meetingTemplate: 'pireview.setup', packTemplate: 'pack.setup' } as const
 const rightLabels: Record<MeetingWriteKind, string> = {
@@ -21,7 +23,9 @@ const rightLabels: Record<MeetingWriteKind, string> = {
 const fileLabels: Record<MeetingWriteKind, string> = { meeting: 'the PI Review Meeting', arrangement: 'the slide arrangement', meetingTemplate: 'the PI Review Meeting template', packTemplate: 'the Monthly pack template' }
 
 let allowed: (right: string) => boolean = () => false
-export function setMeetingWriteGuard(check: (right: string) => boolean) { allowed = check }
+let rolesRead = false
+// check: the viewer's rights; read: this Git storage's access.json was read (true only after a successful read of it).
+export function setMeetingWriteGuard(check: (right: string) => boolean, read: boolean) { allowed = check; rolesRead = read }
 
 export interface MeetingWriter { config: GitConfig | null; token: string; isSample: boolean; readOnly: boolean; fetchImpl?: Fetch }
 
@@ -32,6 +36,7 @@ export function meetingWriteRefusal(writer: Pick<MeetingWriter, 'config' | 'toke
   const viewing = viewingAs()
   if (viewing) return `Read only while viewing as ${viewing}: nothing is saved to Azure DevOps or Git. Exit View as to make changes.`
   if (writer.readOnly) return 'Your Git token is read-only: it cannot save files.'
+  if (!rolesRead) return `Not saved: the access roles (access.json) have not been read from Git storage, so nobody may save ${fileLabels[kind]} yet. Nothing was changed in Git.`
   if (!allowed(meetingWriteRights[kind])) return `Not saved: only the holders of “${rightLabels[kind]}” may save ${fileLabels[kind]} to Git. Nothing was changed in Git.`
   return ''
 }

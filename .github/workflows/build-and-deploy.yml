@@ -81,10 +81,12 @@ jobs:
           done
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # CI-14: the desktop installers are built only where the repository variable BUILD_INSTALLERS is 'true' (Settings →
-  # Secrets and variables → Actions → Variables). Without it this job still validates on Windows (lint, version, change
-  # note, unit tests, web build) and checks the desktop app (CI-15: packaged without an installer, then started), the
-  # macOS job and both installer publishers are skipped, and the versioned release is published without installer files.
+  # CI-14: each desktop installer is built only where its repository variable is 'true' (Settings → Secrets and
+  # variables → Actions → Variables): BUILD_WINDOWS_INSTALLER for the Windows installer, BUILD_MACOS_INSTALLER for the
+  # macOS disk image. Without the Windows one this job still validates on Windows (lint, version, change note, unit
+  # tests, web build) and checks the desktop app (CI-15: packaged without an installer, then started) and the Windows
+  # publisher is skipped; without the macOS one the macOS job and its publisher are skipped. The versioned release is
+  # published with the installers that were built.
   validate-and-package:
     name: Validate and package Windows application
     needs: release-commit
@@ -143,11 +145,11 @@ jobs:
 
       # CI-15: without the installer the desktop app is still packaged (unpacked folder only) ...
       - name: Package desktop application without an installer
-        if: vars.BUILD_INSTALLERS != 'true'
+        if: vars.BUILD_WINDOWS_INSTALLER != 'true'
         run: pnpm exec electron-builder --win dir --publish never
 
       - name: Package Windows installer
-        if: vars.BUILD_INSTALLERS == 'true'
+        if: vars.BUILD_WINDOWS_INSTALLER == 'true'
         run: pnpm exec electron-builder --win nsis --publish never
 
       # ... and started: the window opens, the app renders, the desktop bridges are there, the page cannot reach Node.js.
@@ -155,7 +157,7 @@ jobs:
         run: node scripts/desktop-check.mjs "release/win-unpacked/Demand Planning Hub.exe"
 
       - name: Record installer checksum
-        if: vars.BUILD_INSTALLERS == 'true'
+        if: vars.BUILD_WINDOWS_INSTALLER == 'true'
         shell: pwsh
         run: |
           $installer = Get-ChildItem -Path release -Filter '*.exe' -File | Select-Object -First 1
@@ -165,7 +167,7 @@ jobs:
             Set-Content -Path release/SHA256SUMS.txt
 
       - name: Upload Windows installer
-        if: vars.BUILD_INSTALLERS == 'true'
+        if: vars.BUILD_WINDOWS_INSTALLER == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demand-planning-windows-${{ github.sha }}
@@ -188,7 +190,7 @@ jobs:
   publish-tagged-release:
     name: Tag and publish versioned release
     # The release commit is skipped on a tag push; the job still needs the three builds to pass.
-    if: ${{ !cancelled() && needs.release-commit.result != 'failure' && needs.validate-and-package.result == 'success' && (needs.package-macos.result == 'success' || vars.BUILD_INSTALLERS != 'true') && needs.end-to-end.result == 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ !cancelled() && needs.release-commit.result != 'failure' && needs.validate-and-package.result == 'success' && (needs.package-macos.result == 'success' || vars.BUILD_MACOS_INSTALLER != 'true') && needs.end-to-end.result == 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     needs: [release-commit, validate-and-package, package-macos, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -206,14 +208,14 @@ jobs:
           persist-credentials: false
 
       - name: Download Windows installer
-        if: vars.BUILD_INSTALLERS == 'true'
+        if: vars.BUILD_WINDOWS_INSTALLER == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: demand-planning-windows-${{ github.sha }}
           path: release
 
       - name: Download macOS disk image
-        if: vars.BUILD_INSTALLERS == 'true'
+        if: vars.BUILD_MACOS_INSTALLER == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: demand-planning-macos-${{ github.sha }}
@@ -224,7 +226,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RELEASE_SHA: ${{ needs.release-commit.outputs.sha || github.sha }}
-          BUILD_INSTALLERS: ${{ vars.BUILD_INSTALLERS }}
+          BUILD_WINDOWS_INSTALLER: ${{ vars.BUILD_WINDOWS_INSTALLER }}
+          BUILD_MACOS_INSTALLER: ${{ vars.BUILD_MACOS_INSTALLER }}
         run: |
           version=$(node -p "require('./package.json').version")
           tag="v$version"
@@ -237,10 +240,13 @@ jobs:
           node scripts/release-entry.mjs "$version" > release-notes.md
           # CI-14: the installers are attached only where they are built.
           files=()
-          if [ "$BUILD_INSTALLERS" = 'true' ]; then
-            ls -la release
-            files=(release/*.exe release/*.blockmap release/SHA256SUMS.txt release/*.dmg release/SHA256SUMS-mac.txt)
+          if [ "$BUILD_WINDOWS_INSTALLER" = 'true' ]; then
+            files+=(release/*.exe release/*.blockmap release/SHA256SUMS.txt)
           fi
+          if [ "$BUILD_MACOS_INSTALLER" = 'true' ]; then
+            files+=(release/*.dmg release/SHA256SUMS-mac.txt)
+          fi
+          if [ ${#files[@]} -gt 0 ]; then ls -la release; fi
           gh release create "$tag" "${files[@]}" \
             --repo "$REPO" --target "$RELEASE_SHA" \
             --title "Demand Planning Hub $tag" --notes-file release-notes.md
@@ -337,7 +343,7 @@ jobs:
   package-macos:
     name: Package macOS application
     needs: release-commit
-    if: ${{ !cancelled() && needs.release-commit.result != 'failure' && github.event_name != 'pull_request' && vars.BUILD_INSTALLERS == 'true' }}
+    if: ${{ !cancelled() && needs.release-commit.result != 'failure' && github.event_name != 'pull_request' && vars.BUILD_MACOS_INSTALLER == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 40
 
@@ -391,7 +397,7 @@ jobs:
 
   publish-windows:
     name: Publish Windows installer
-    if: github.ref == 'refs/heads/main' && vars.BUILD_INSTALLERS == 'true'
+    if: github.ref == 'refs/heads/main' && vars.BUILD_WINDOWS_INSTALLER == 'true'
     needs: validate-and-package
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -434,7 +440,7 @@ jobs:
 
   publish-macos:
     name: Publish macOS installer
-    if: github.ref == 'refs/heads/main' && vars.BUILD_INSTALLERS == 'true'
+    if: github.ref == 'refs/heads/main' && vars.BUILD_MACOS_INSTALLER == 'true'
     needs: package-macos
     runs-on: ubuntu-latest
     timeout-minutes: 10

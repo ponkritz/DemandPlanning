@@ -73,7 +73,9 @@ test('GIT-26: the first sync from another repository removes nothing for a remov
   assert.deepEqual(applyViewRemovals(markers, repo, storage), [], 'not applied later either')
   assert.deepEqual(listAzureConnectionProfiles(storage).map((entry) => entry.id), ['pedestal-x'], 'kept with its PAT')
   assert.equal(loadAzureConnectionProfile('pedestal-x', storage).token, 'synthetic-view-pat')
-  const hook = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const hook = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n').replace(/\r\n/g, '\n')
   const sync = hook.slice(hook.indexOf('async function syncViewsNow'), hook.indexOf('async function shareViews'))
   const changed = sync.slice(sync.indexOf('if (repositoryChanged(repository))'), sync.indexOf('const reset = applyViewsReset'))
   assert.match(changed, /markRemovalsApplied\(removals, repository\)/)

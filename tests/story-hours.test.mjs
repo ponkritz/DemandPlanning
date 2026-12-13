@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { emptyStoryHours, mergeStoryHoursText, parseStoryHours, serializeStoryHours, setStoryHours, storyHoursBlock, storyHoursFeatureIds, storyHoursOn, storyHoursRows, tracksStoryHours } from '../src/storyHours.ts'
 import { existingMonthTasks, storyTargetOf } from '../src/monthTaskAction.ts'
 import { addMonthTasks, guardAzureWrites } from '../src/azureDevOps.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 // CON-101: the write guard starts closed; these tests check the requests, so allow them.
 guardAzureWrites(() => true)
 

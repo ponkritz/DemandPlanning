@@ -4,6 +4,10 @@ import { guardAzureWrites, ensureMonthTask, ensureStoryMonthTask, ensureAbsenceS
 import { isTimeWritingItem, notCountedLabel, notCountedNote, splitCounted } from '../src/azureInsights.ts'
 import { canActivateHere, moveCandidates, stateCheckChildren, stateChecks, timeWritingMoveCandidates } from '../src/myWork.ts'
 import { columnsCsv, healthCsv, healthType, olderSprintItems, unassignedItems } from '../src/backlogHealth.ts'
+import { appLockRules } from '../src/planningLock.ts'
+// These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
+// of the hour and Task writers are tested in month-lock-writers.test.mjs with rules of their own.
+Object.assign(appLockRules, { planningLocked: () => false, actualsLocked: () => false })
 // CON-101: the write guard starts closed (as before the app loads the roles); these tests check the requests, so allow them.
 guardAzureWrites(() => true)
 

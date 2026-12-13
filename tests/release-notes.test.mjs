@@ -50,31 +50,35 @@ test('CI tags every version on main and publishes its release; nobody tags by ha
   assert.match(job, /gh release view "\$tag"[^\n]*\n[^\n]*exit 0/, 'an existing release is left alone')
   assert.match(job, /node scripts\/release-entry\.mjs "\$version" > release-notes\.md/, 'notes from RELEASE-NOTES.md')
   assert.match(job, /--target "\$RELEASE_SHA"/, 'the tag is the commit that was built: the release commit (CI-11)')
-  assert.match(job, /release\/\*\.exe[^\n]*release\/\*\.dmg/, 'both installers are attached')
+  assert.match(job, /release\/\*\.exe[\s\S]*release\/\*\.dmg/, 'both installers are attached where they are built')
   assert.doesNotMatch(job, /pnpm (install|test|build)/, 'the job that can write releases runs no dependency code (CI-07)')
   assert.doesNotMatch(job.split('run: |')[1] ?? '', /\$\{\{/, 'the script reads environment variables, not expressions (CI-07)')
 })
 
-test("CI-14: the desktop installers are built and published only where BUILD_INSTALLERS is 'true'; the release is still tagged and published without them (TC-CI-10)", () => {
+test("CI-14: the Windows installer is built and published only where BUILD_WINDOWS_INSTALLER is 'true' and the macOS disk image only where BUILD_MACOS_INSTALLER is 'true'; the release is still tagged and published with what was built (TC-CI-10)", () => {
   const workflow = read('.github/workflows/build-and-deploy.yml').replace(/\r\n/g, '\n') // a Windows checkout has CRLF line ends
   const jobOf = (name) => workflow.split(/\n(?=  [a-z-]+:\n)/).find((part) => part.startsWith(`  ${name}:\n`)) ?? ''
-  const on = "vars.BUILD_INSTALLERS == 'true'"
+  const win = "vars.BUILD_WINDOWS_INSTALLER == 'true'"
+  const mac = "vars.BUILD_MACOS_INSTALLER == 'true'"
+  assert.doesNotMatch(workflow, /BUILD_INSTALLERS/, 'the one shared variable is gone')
   const validate = jobOf('validate-and-package')
   assert.ok(validate.includes('runs-on: windows-latest\n'), 'validation stays on Windows')
-  for (const step of ['Package Windows installer', 'Record installer checksum', 'Upload Windows installer']) assert.ok(validate.includes(`- name: ${step}\n        if: ${on}\n`), `${step} only where asked for`)
+  for (const step of ['Package Windows installer', 'Record installer checksum', 'Upload Windows installer']) assert.ok(validate.includes(`- name: ${step}\n        if: ${win}\n`), `${step} only where the Windows installer is asked for`)
   for (const step of ['Static analysis', 'Run unit tests', 'Build web application']) assert.match(validate, new RegExp(`- name: ${step}\n        (run|env):`), `${step} always runs`)
-  assert.ok(jobOf('package-macos').includes(`github.event_name != 'pull_request' && ${on} }}`), 'the macOS image only where asked for')
-  for (const name of ['publish-windows', 'publish-macos']) assert.ok(jobOf(name).includes(`if: github.ref == 'refs/heads/main' && ${on}\n`), `${name} only where asked for`)
+  assert.ok(jobOf('package-macos').includes(`github.event_name != 'pull_request' && ${mac} }}`), 'the macOS image only where asked for')
+  assert.ok(jobOf('publish-windows').includes(`if: github.ref == 'refs/heads/main' && ${win}\n`), 'publish-windows only where asked for')
+  assert.ok(jobOf('publish-macos').includes(`if: github.ref == 'refs/heads/main' && ${mac}\n`), 'publish-macos only where asked for')
   const release = jobOf('publish-tagged-release')
-  assert.ok(release.includes("(needs.package-macos.result == 'success' || vars.BUILD_INSTALLERS != 'true')"), 'the release does not wait for a macOS image that is not built')
-  for (const step of ['Download Windows installer', 'Download macOS disk image']) assert.ok(release.includes(`- name: ${step}\n        if: ${on}\n`), `${step} only where asked for`)
-  assert.match(release, /files=\(\)\n\s+if \[ "\$BUILD_INSTALLERS" = 'true' \]; then[\s\S]*?fi\n\s+gh release create "\$tag" "\$\{files\[@\]\}"/, 'the installers are attached only where they are built')
+  assert.ok(release.includes("(needs.package-macos.result == 'success' || vars.BUILD_MACOS_INSTALLER != 'true')"), 'the release does not wait for a macOS image that is not built')
+  assert.ok(release.includes(`- name: Download Windows installer\n        if: ${win}\n`), 'the Windows installer is downloaded only where it is built')
+  assert.ok(release.includes(`- name: Download macOS disk image\n        if: ${mac}\n`), 'the macOS image is downloaded only where it is built')
+  assert.match(release, /files=\(\)\n\s+if \[ "\$BUILD_WINDOWS_INSTALLER" = 'true' \]; then\n\s+files\+=\(release\/\*\.exe release\/\*\.blockmap release\/SHA256SUMS\.txt\)\n\s+fi\n\s+if \[ "\$BUILD_MACOS_INSTALLER" = 'true' \]; then\n\s+files\+=\(release\/\*\.dmg release\/SHA256SUMS-mac\.txt\)\n\s+fi[\s\S]*?gh release create "\$tag" "\$\{files\[@\]\}"/, 'each installer is attached only where it is built')
 })
 
 test('CI-15: the validation job packages the desktop app without an installer and starts it (TC-CI-11)', () => {
   const workflow = read('.github/workflows/build-and-deploy.yml').replace(/\r\n/g, '\n') // a Windows checkout has CRLF line ends
   const validate = workflow.split(/\n(?=  [a-z-]+:\n)/).find((part) => part.startsWith('  validate-and-package:\n')) ?? ''
-  assert.ok(validate.includes("- name: Package desktop application without an installer\n        if: vars.BUILD_INSTALLERS != 'true'\n        run: pnpm exec electron-builder --win dir --publish never\n"), 'an unpacked folder, no installer')
+  assert.ok(validate.includes("- name: Package desktop application without an installer\n        if: vars.BUILD_WINDOWS_INSTALLER != 'true'\n        run: pnpm exec electron-builder --win dir --publish never\n"), 'an unpacked folder, no installer')
   const start = validate.indexOf('- name: Start the packaged desktop application\n        run: node scripts/desktop-check.mjs "release/win-unpacked/Demand Planning Hub.exe"\n')
   assert.ok(start > validate.indexOf('- name: Package Windows installer') && start > validate.indexOf('- name: Build web application'), 'started after the build and either packaging step, on every run')
   assert.equal(JSON.parse(read('package.json')).build.productName, 'Demand Planning Hub', 'the program file is named after the product')
@@ -82,4 +86,24 @@ test('CI-15: the validation job packages the desktop app without an installer an
   for (const part of ["seen.protocol !== 'file:'", 'seen.bridges.length', 'seen.node', '!seen.policy', 'errors.length', 'process.exit(1)']) assert.ok(check.includes(part), `the check fails on ${part}`)
   const preload = read('electron/preload.cjs')
   for (const bridge of check.match(/bridges: \[([^\]]+)\]/)[1].split(',').map((name) => name.trim().replace(/'/g, ''))) assert.ok(preload.includes(`exposeInMainWorld('${bridge}'`), `${bridge} is a bridge of the desktop app`)
+})
+
+test('CI-15: the desktop check never waits without end — it stops after its limit naming the step, bounds closing the app and always exits (TC-CI-12)', { skip: process.platform === 'win32' && 'needs a POSIX shell script as the stuck program' }, async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const path = await import('node:path')
+  // A "program" that never starts the app, as a desktop app stuck on CI would: the check gives up after its limit.
+  const folder = mkdtempSync(path.join(tmpdir(), 'desktop-check-test-')), stuck = path.join(folder, 'stuck.sh')
+  writeFileSync(stuck, '#!/bin/sh\nexec sleep 20\n'); chmodSync(stuck, 0o755)
+  const started = Date.now()
+  const run = spawnSync(process.execPath, ['scripts/desktop-check.mjs', stuck], { env: { ...process.env, DESKTOP_CHECK_LIMIT_MS: '2000' }, encoding: 'utf8', timeout: 60_000 })
+  spawnSync('pkill', ['-f', stuck]); rmSync(folder, { recursive: true, force: true })
+  assert.equal(run.status, 1, `exit code 1 (stdout ${run.stdout}, stderr ${run.stderr})`)
+  assert.match(run.stderr, /Desktop check failed:\n- The check stopped after 2 s while starting the app\./)
+  assert.ok(Date.now() - started < 30_000, 'it stopped at its limit, not at the step limits')
+  // Each step is printed; closing the app is bounded and followed by killing it (with its child processes on Windows).
+  const check = read('scripts/desktop-check.mjs')
+  for (const part of ["at('starting the app')", "at('waiting for the window')", "at('reading the page')", "at('closing the app')", "within(app.close(), closeLimit", "within(page.evaluate(", "'taskkill', ['/pid', String(child.pid), '/T', '/F']", 'process.exit(0)']) assert.ok(check.includes(part), part)
+  assert.match(check, /checkLimit = limit\('DESKTOP_CHECK_LIMIT_MS', 300_000\), closeLimit = limit\('DESKTOP_CHECK_CLOSE_MS', 15_000\)/)
 })

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { improvementRecords as records, improvementsFile, improvementSpec, mergeImprovementsText } from '../src/improvements.ts'
 import { maxRecords, maxRecordsBytes } from '../src/records.ts'
 import { parseRisks, riskRecords, serializeRisks } from '../src/risks.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // Scope for Improvements (IMP-01…IMP-06): the shared records (src/records.ts) with the descriptor of
 // src/improvements.ts. Synthetic names and data only.
@@ -71,7 +72,9 @@ test('IMP-03: each file is read for itself — a risks file is not an improvemen
   const improvements = records.serialize(records.add(records.empty(), [draft('Earlier reviews')], tia, at(1), [id(1)]))
   assert.throws(() => parseRisks(improvements), /not of the kind "project-risks"/)
   // The path and the merge of each kind are fixed in the app's Git storage; the risks path is not theirs.
-  const git = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  // useGitStorage.ts and the useGit*.ts parts it is split into (one hook).
+  const useGitStorageMain = readFileSync(new URL('../src/useGitStorage.ts', import.meta.url), 'utf8')
+  const git = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   assert.match(git, /improvements: \{ path: 'improvements\/improvements\.json', name: 'improvements', merge: async \(\) => \(await import\('\.\/improvements'\)\)\.mergeImprovementsText \}/)
   assert.match(git, /risks: \{ path: risksFilePath, name: 'risks', merge: async \(\) => \(await import\('\.\/risks'\)\)\.mergeRisksText \}/)
   assert.doesNotMatch(readFileSync(new URL('../src/improvements.ts', import.meta.url), 'utf8'), /'risks\/risks\.json'|risksFile|localStorage/, 'the kind names no path but its own')
@@ -194,7 +197,7 @@ test('IMP-06 / IMP-01: no monthly question and no slide of improvements — the 
   const center = readFileSync(new URL('../src/components/RecordCenter.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(center, /riskAskedKey|markAnswered|onRecorded|localStorage/, 'saving an improvement or an AI initiative never marks the month of the risk question')
   for (const file of ['piMeeting.ts', 'usePiMeeting.ts', 'piMeetingSlides.ts', 'piMeetingPrepare.ts']) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), /improvements\.json|ai-initiatives|readRecords/, `${file} does not read the improvements or the AI initiatives`)
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /const RecordCenter = lazy\(\(\) => import\('\.\/components\/RecordCenter'\)/, 'loaded on demand (NFR-08)')
   assert.match(app, /\{recordOpen && <Suspense fallback=\{null\}><RecordCenter kind=\{recordOpen\}/, 'mounted — and its file read — only while the pop-up is open')
   assert.doesNotMatch(app, /from '\.\/(records|improvements|aiInitiatives|useRecords)'/)

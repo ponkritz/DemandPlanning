@@ -8,6 +8,7 @@ import { builtInFieldSetup } from '../src/recordFields.ts'
 import { maxRecordCharts, movedIds } from '../src/records.ts'
 import { recordsInsightPage, recordsPageId } from '../src/recordsInsights.ts'
 import { riskRecords } from '../src/risks.ts'
+import { appShellSource } from './app-shell-source.mjs'
 
 // REC-10…REC-17 The On-Demand features on the records pages: the order set by the managers and the charts of the
 // Insights tab, both kept in the kind's own data file (schema 3). Synthetic names and data only.
@@ -182,7 +183,7 @@ test('REC-17: the Insights tab is loaded on demand — the page imports it only 
   const page = readFileSync(new URL('../src/pages/RecordsPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /lazy\(\(\) => import\('\.\/RecordsInsights'\)\)/)
   assert.doesNotMatch(page, /^import [^\n]*(RecordsInsights|OnDemandInsights|recordsInsights)/m)
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.doesNotMatch(app, /^import [^\n]*(RecordsPage|RecordsInsights|recordsInsights)'/m)
   assert.match(app, /lazy\(\(\) => import\('\.\/pages\/RecordsPage'\)/)
 })

@@ -42,7 +42,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   // PRT-01: the preview PI Review Testing (Tool Owner) sits between PI Review and the three pages.
   assert.deepEqual((await insights(page)).slice(-5), ['PI Review', 'PI Review Testing', 'Risks', 'Improvements', 'AI Initiatives'])
   await page.locator('.home-head').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
-  assert.deepEqual(await homeRecords(page), ['Record Risk', 'Record Improvement', 'Record AI Initiative'])
+  assert.deepEqual(await homeRecords(page), ['Risk', 'Improvement', 'AI Initiative'], 'NAV-58: shown without "Record"')
 
   // REC-07, RCF-01, RCF-06: AI initiatives — Benefit required, Description hidden, in Fields of AI initiatives; saved
   // with the initiatives (ai-initiatives.json, schema 2), not in records-setup.json.
@@ -92,7 +92,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   page = member.page
   await page.locator('.home-head').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
   // Until records-setup.json is read every kind is on (LIM-468): wait for the setup from Git to apply.
-  await until(async () => (await homeRecords(page)).join('|') === 'Record Risk|Record AI Initiative', 'the setup from Git applied on Home')
+  await until(async () => (await homeRecords(page)).join('|') === 'Risk|AI Initiative', 'the setup from Git applied on Home')
   assert.ok(!(await insights(page)).includes('Improvements'))
   const dialog = await openRecord(page, 'Record AI Initiative', 'Record AI initiative', 'The AI initiative has no title.')
   assert.deepEqual((await dialog.locator('.risk-block > label').allInnerTexts()).map((label) => label.split('\n')[0].trim()), ['Initiative', 'Tool', 'Status', 'Benefit'])

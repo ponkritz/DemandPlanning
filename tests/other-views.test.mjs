@@ -7,6 +7,7 @@ import { assignOtherViewInGit, migrateOtherViewsInGit, readOwnOtherViews, readUn
 import { beginStreamsLoad, endStreamsLoad, loadedStreamsVersion, markOwnStreamsWrite, markStreamsLoaded, streamsUpdateDue } from '../src/streamsUpdate.ts'
 import { markViewsSynced, parseViews } from '../src/viewDefinitions.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
+import { appShellSource } from './app-shell-source.mjs'
 
 // CON-119…CON-124, GIT-29…GIT-31, SET-20 (TC-CON-75…TC-CON-80, TC-GIT-24…TC-GIT-26): Other views per person in Git, the
 // move of the older shared Other views to the unassigned list, an admin's Assign, and the forced Load everything from
@@ -168,7 +169,7 @@ test('GIT-30, GIT-31: never in View as, with the sample, without Git, without th
   const panel = readFileSync(new URL('../src/components/GitStorage.tsx', import.meta.url), 'utf8')
   assert.match(panel, /<GitConnectionForm git=\{git\}/, 'the Git storage panel uses the same form')
   // GIT-35: hidden while the load job runs (KB: it hid and came back on a slow computer), back in its failed state after.
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /!streamsSkipped && !loadRunning && \(streamsDue \|\| streamsRun\.failed\) && <StreamsUpdatePrompt/)
   const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
   assert.match(ui, /\{!blocking && <button type="button" className="icon-button"/)
@@ -235,7 +236,7 @@ test('GIT-33…GIT-38: Load everything and Load latest Release Details as backgr
   assert.equal(loadedStreamsVersion(repo, storage), 'sha-map', 'the mapping load records the Streams file too')
   assert.equal(loadEverythingRunning(), false)
   // The pop-up's job is the mapping load; the full load is Admin → Data & history → Git storage only.
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const app = appShellSource()
   assert.match(app, /onRun=\{\(\) => \{ void startJob\('mapping'\) \}\}/)
   const release2 = app.slice(app.indexOf('async function loadReleaseDetails'), app.indexOf('return { loaded, failed }', app.indexOf('async function loadReleaseDetails')))
   assert.deepEqual([...release2.matchAll(/await step\('([^']+)'/g)].map((match) => match[1]), ['Custom streams', 'Stream mapping'], 'only the Stream mapping and the custom streams')

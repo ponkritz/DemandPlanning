@@ -8,7 +8,6 @@ export interface PageMeta { id: Page; label: string; icon: string; group: PageGr
 export const pages: PageMeta[] = [
   // NAV-42: Home is above the menu groups (not in pageGroups): the start page, open to everyone.
   { id: 'home', label: 'Home', icon: '⌂', group: 'Home', detail: 'Every area of the app as a tile: open an area, or jump straight to one of its pages.', usesMonth: false },
-  { id: 'mydash', label: 'My dashboard', icon: '◐', group: 'Data Insights', detail: 'Your hours against your capacity, your open work and your streams and releases.', usesMonth: true },
   { id: 'teamcapacity', label: 'Team Capacity', icon: '◑', group: 'Data Insights', detail: 'Monthly available hours, planned and actual work by team member.', usesMonth: true },
   { id: 'overview', label: 'Team overview', icon: '▦', group: 'Data Insights', detail: 'The team at a glance: six headline tiles, each opening its analysis — capacity and workload, streams, plan quality — for a period and filters.', usesMonth: false },
   { id: 'pulse', label: 'Pulse Check', icon: '◔', group: 'Data Insights', detail: 'Last month’s releases and analysis, ongoing activities, and the current month’s releases.', usesMonth: true },
@@ -20,13 +19,14 @@ export const pages: PageMeta[] = [
   { id: 'improvements', label: 'Improvements', icon: '↗', group: 'Data Insights', detail: 'Every scope for improvement recorded by anyone, with who recorded it: change, close or remove your own — or anyone’s with the right to.', usesMonth: false },
   { id: 'initiatives', label: 'AI Initiatives', icon: '✦', group: 'Data Insights', detail: 'Every AI initiative recorded by anyone — its tool, how far it is and what it brings — with who recorded it.', usesMonth: false },
   { id: 'kpitracker', label: 'KPI tracker', icon: '◫', group: 'Data Insights', detail: 'The team’s KPI tracker from SharePoint, read only: read live in the desktop app, with the copy saved in Git when SharePoint cannot be reached.', usesMonth: false, hidden: true },
+  { id: 'mydash', label: 'My dashboard', icon: '◐', group: 'My Work', detail: 'Your hours against your capacity, your open work and your streams and releases.', usesMonth: true },
   { id: 'activities', label: 'Time Writing', icon: '✎', group: 'My Work', detail: 'Your activities for the month: add this month’s tasks, enter planned and actual hours, and see what is left before the deadline.', usesMonth: true },
   { id: 'mywork', label: 'My Tasks [Board]', icon: '◉', group: 'My Work', detail: 'Your pending Azure DevOps items; finish them with Resolved or Closed.', usesMonth: false },
   { id: 'bulk', label: 'Sprint check', icon: '⇉', group: 'My Work', detail: 'Move your User Stories from past Sprints to the current one, and check the states of your Features and User Stories.', usesMonth: false },
   // PIR-17: the Features assigned to me in a PI and my review of each (Write review…).
   { id: 'mypireview', label: 'My PI Review', icon: '◈', group: 'My Work', detail: 'The Features assigned to you in a PI and whether you have written their PI review; write it here.', usesMonth: false },
-  // NAV-53: the Time Writing backlog (QMS-0025) is the last entry of My Work.
-  { id: 'board', label: 'Backlogs', icon: '▤', group: 'My Work', detail: 'Plan and track the team’s work in an expandable Epic → Feature → User Story → Task backlog.', usesMonth: false },
+  // NAV-58: the Time Writing backlog (QMS-0025) sits right under Home in the menu, in no group (it was the end of My Work, NAV-53).
+  { id: 'board', label: 'Backlogs', icon: '▤', group: 'Home', detail: 'Plan and track the team’s work in an expandable Epic → Feature → User Story → Task backlog.', usesMonth: false },
   { id: 'baselines', label: 'Baselines', icon: '⌁', group: 'Data & governance', detail: 'Release baselines from estimation rules and scope, against booked hours; plus the monthly task plan check.', usesMonth: true },
   { id: 'windchill', label: 'Import Windchill export', icon: '◇', group: 'Release Details', detail: 'A Windchill search exported to CSV and imported here: its results with the file’s columns, and its releases for the chosen month.', usesMonth: true },
   { id: 'brite', label: 'BRITE', icon: '◇', group: 'Release Details', detail: 'BRITE releases (planned): the exports and their rules are still to be defined.', usesMonth: false },

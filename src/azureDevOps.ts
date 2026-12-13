@@ -2,7 +2,9 @@ import type { AzureWorkItem } from './domain'
 import { utcMonthLabel, utcToday } from './businessTime.ts'
 import { featureDoD, fillTitle, missingValues, reviewStoryTitle, titleValues, fieldPlaceholders, type TitleField } from './featureSetup.ts'
 import { isTimeWritingStory, planMonthStory, timeWritingMonth } from './azureInsights.ts'
-import { commentText, editLocks, editProblem, editableText, isAdhocTask, withAdhocTag, type WorkItemEdit } from './workItemEdit.ts'
+import { commentText, editLocks, editProblem, editableText, isAdhocTask, monthHoursLock, withAdhocTag, type EditLockRules, type WorkItemEdit } from './workItemEdit.ts'
+import { appLockRules } from './planningLock.ts'
+export type { EditLockRules } from './workItemEdit.ts'
 
 export * from './azureClient.ts'
 export * from './azureRead.ts'
@@ -77,7 +79,10 @@ export async function createAzureFeature(config: AzureConfig, pat: string, featu
 const hasAdhocTag = (tags: string) => tags.split(';').some((tag) => tag.trim().toLowerCase() === 'ad-hoc')
 
 /** Updates only the two Azure scheduling fields on a selected-month Task. */
-export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: string, workItemId: number, planHours: number | undefined, actualHours: number | undefined, markAdhoc = false, transport: AzureTransport = requestAzure): Promise<AzureWorkItem> {
+// MON-25 (Changed 12 Dec 2026): the month locks are checked here, on the Task as it is now, by the Edit form's check
+// (monthHoursLock) with the app's lock settings at the moment of the write — every caller (Time Writing, Close, the
+// Task creation paths) is refused alike; rules other than the app's only in tests.
+export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: string, workItemId: number, planHours: number | undefined, actualHours: number | undefined, markAdhoc = false, transport: AzureTransport = requestAzure, rules: EditLockRules = appLockRules): Promise<AzureWorkItem> {
   if (!pat.trim()) throw new Error('Select a PAT profile with Work Items (Read & Write) before saving Plan or Actual.')
   if (!Number.isSafeInteger(workItemId) || workItemId < 1 || (planHours == null && actualHours == null) || (planHours != null && !validHours(planHours)) || (actualHours != null && !validHours(actualHours))) throw new Error('Original Estimate and Completed Work must be numbers from 0 to 1,000,000 hours.')
   const source = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }
@@ -85,7 +90,9 @@ export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: str
   // Only a Task whose title starts or ends with a month and year (any delimiter, any parent story name) can be edited here.
   if (!raw || raw.fields['System.WorkItemType'] !== 'Task' || !timeWritingMonth(String(raw.fields['System.Title'] ?? ''))) throw new Error('Only a month-named Time Writing Task can be updated from Monthly effort.')
   const existingTags = typeof raw.fields['System.Tags'] === 'string' ? raw.fields['System.Tags'] : ''
-  const tags = markAdhoc && !existingTags.split(';').some(tag => tag.trim().toLowerCase() === 'ad-hoc') ? [...existingTags.split(';').map(tag => tag.trim()).filter(Boolean), 'ad-hoc'].join('; ') : undefined
+  const lock = monthHoursLock(mapAzureWorkItem(raw, config), timeWritingMonth(String(raw.fields['System.Title'] ?? ''))!, { originalEstimate: planHours, completedWork: actualHours }, rules)
+  if (lock.problem) throw new Error(lock.problem)
+  const tags = lock.tags ?? (markAdhoc && !isAdhocTask(existingTags) ? withAdhocTag(existingTags) : undefined)
   const response = await transport({ ...config, pat, operation: 'update-time-writing-effort', workItemId, planHours, actualHours, tags }) as RawItem
   if (response.id !== workItemId) throw new Error('Azure DevOps returned an unexpected work item after saving effort.')
   const updated = mapAzureWorkItem(response, config)
@@ -307,7 +314,9 @@ export type MonthTaskResult = { status: 'exists' | 'created'; task: AzureWorkIte
 // BKL-28: the one Time Writing Task rule of every page — "<Month> | <Feature>" under "<Feature> - Time Writing" (the
 // person's own story first), assigned to the person, in the Feature's Area Path and the current PI + Sprint (BKL-60;
 // the project root when none is found); any month Task of theirs is reused. defaultHours: the Epic setup's Original Estimate, put on a newly created Task only.
-export async function ensureMonthTask(config: AzureConfig, pat: string, featureId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number): Promise<MonthTaskResult> {
+// MON-25 (Changed 12 Dec 2026): the planning lock is asked here, at the moment of the write (rules): a Task created for a
+// month whose planning has locked is tagged ad-hoc and gets no default Original Estimate (M06-006).
+export async function ensureMonthTask(config: AzureConfig, pat: string, featureId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number, rules: EditLockRules = appLockRules): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
   if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your Azure DevOps email (Feature creator email on the Time Writing connection).')
@@ -333,8 +342,9 @@ export async function ensureMonthTask(config: AzureConfig, pat: string, featureI
     // no Assigned To is given the person. Another person's story is never reassigned (ATM-23).
     if (!story.assignedToEmail) { story = await assignStory(config, pat, story.id, email, transport); storyAssigned = true }
   } else { story = await createChildItem(config, pat, feature, 'User Story', storyTitle, place.path, email, transport); storyCreated = true }
-  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, adhoc)
-  if (defaultHours != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport)
+  const late = adhoc || planLockedFor(monthLabel, rules)
+  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, late)
+  if (defaultHours != null && !late) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport, rules)
   return { status: 'created', task, story, storyCreated, storyAssigned, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
@@ -475,20 +485,34 @@ function assignStory(config: AzureConfig, pat: string, storyId: number, email: s
 // rule of every page (ensureMonthTask: reused when it exists) with the hours typed for that month, else the Epic setup's
 // default; Completed Work only where typed. Stops at the first failure with what was made so far.
 export interface MonthHours { month: string; originalEstimate?: number; completedWork?: number; adhoc?: boolean }
+// MON-25: the month label's planning lock now ("October 2026").
+const planLockedFor = (monthLabel: string, rules: EditLockRules) => { const month = timeWritingMonth(monthLabel); return Boolean(month && rules.planningLocked(month)) }
+// MON-25: hours typed for a month Task not made yet, by the one month-lock check (a new Task holds no hours); planLocked:
+// the caller already knows planning has locked for the month (its new Task is tagged ad-hoc). '' when allowed.
+export function typedHoursProblem(monthLabel: string, hours: { originalEstimate?: number; completedWork?: number }, rules: EditLockRules = appLockRules, planLocked = false) {
+  const month = timeWritingMonth(monthLabel)
+  if (!month) return ''
+  return monthHoursLock({ tags: '' }, month, hours, { planningLocked: (value) => planLocked || rules.planningLocked(value), actualsLocked: rules.actualsLocked }).problem
+}
 // BKL-56: storyId — on a Feature that tracks hours per User Story, each month's Task goes under that User Story
 // (ensureStoryMonthTask: "<Month> | <Story>", the person's Task of the month under the story reused).
-export async function addMonthTasks(config: AzureConfig, pat: string, featureId: number, assignee: string, months: MonthHours[], defaultHours?: number, transport: AzureTransport = requestAzure, progress?: (text: string) => void, storyId?: number) {
+// MON-25 (Changed 12 Dec 2026): hours typed for a month whose planning (Original Estimate) or actuals (Completed Work)
+// have locked are refused before that month's Task is made, with the Edit form's reason (monthHoursLock); the setup's
+// default hours are not put on a Task of a planning-locked month (ensureMonthTask).
+export async function addMonthTasks(config: AzureConfig, pat: string, featureId: number, assignee: string, months: MonthHours[], defaultHours?: number, transport: AzureTransport = requestAzure, progress?: (text: string) => void, storyId?: number, rules: EditLockRules = appLockRules) {
   const items: AzureWorkItem[] = []
   try {
     for (const entry of months) {
       progress?.(`Adding the ${entry.month} Task…`)
+      const typed = typedHoursProblem(entry.month, { originalEstimate: entry.originalEstimate, completedWork: entry.completedWork }, rules, entry.adhoc === true)
+      if (typed) throw new Error(`${entry.month}: ${typed}`)
       const result = storyId != null
-        ? await ensureStoryMonthTask(config, pat, storyId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours)
-        : await ensureMonthTask(config, pat, featureId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours)
+        ? await ensureStoryMonthTask(config, pat, storyId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours, rules)
+        : await ensureMonthTask(config, pat, featureId, assignee, entry.month, transport, entry.adhoc === true, entry.originalEstimate ?? defaultHours, rules)
       let task = result.task
       // An existing Task keeps its hours unless new ones were typed; a new one already has its Original Estimate.
       const plan = result.status === 'exists' ? entry.originalEstimate : undefined
-      if (plan != null || entry.completedWork != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, plan, entry.completedWork, false, transport)
+      if (plan != null || entry.completedWork != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, plan, entry.completedWork, false, transport, rules)
       if (result.storyCreated || result.storyAssigned) items.push(result.story)
       items.push(task)
     }
@@ -501,7 +525,7 @@ export async function addMonthTasks(config: AzureConfig, pat: string, featureId:
 // This month's Task for the person under one given User Story (ATM-26): a leave story ("PTO", "Sick Leave") of a
 // person's own leave Feature, or a story chosen on its row. The story's children are re-read now: a month Task of theirs
 // for the month (any title or delimiter) is reused, else "<Month> | <story title>" is created and assigned to them.
-export async function ensureStoryMonthTask(config: AzureConfig, pat: string, storyId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number): Promise<MonthTaskResult> {
+export async function ensureStoryMonthTask(config: AzureConfig, pat: string, storyId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number, rules: EditLockRules = appLockRules): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
   if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your work email (Admin → Streams → Your work email).')
@@ -515,15 +539,17 @@ export async function ensureStoryMonthTask(config: AzureConfig, pat: string, sto
   const existing = (await directChildren(config, pat, story.id, transport)).find((item) => item.workItemType === 'Task' && item.state.toLowerCase() !== 'removed' && item.assignedToEmail === email && timeWritingMonth(item.title) === month)
   if (existing) return { status: 'exists', task: existing, story, storyCreated: false }
   const place = await timeWritingPlace(config, pat, transport)
-  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, adhoc)
-  if (defaultHours != null) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport)
+  // MON-25: as ensureMonthTask — tagged ad-hoc and no default Original Estimate once planning has locked.
+  const late = adhoc || planLockedFor(monthLabel, rules)
+  let task = await createChildItem(config, pat, story, 'Task', taskTitle, place.path, email, transport, late)
+  if (defaultHours != null && !late) task = await updateAzureTimeWritingEffort(config, pat, task.id, defaultHours, undefined, false, transport, rules)
   return { status: 'created', task, story, storyCreated: false, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
 // A person's leave or training story of one type under their own Feature of the absence Epic (ATM-27): the Feature's
 // stories are re-read now; a story of theirs of that type (typeOf) is used, else "<Name> | <Type> | Time Writing" is
 // created and assigned to them; then that month's Task goes under it, never duplicated.
-export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: string, featureId: number, kind: string, storyTitle: string, typeOf: (story: AzureWorkItem) => string | undefined, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false): Promise<MonthTaskResult> {
+export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: string, featureId: number, kind: string, storyTitle: string, typeOf: (story: AzureWorkItem) => string | undefined, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, rules: EditLockRules = appLockRules): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
   if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your work email (Admin → Streams → Your work email).')
@@ -533,10 +559,10 @@ export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: stri
   if (!raw || raw.fields['System.WorkItemType'] !== 'Feature') throw new Error(`#${featureId} is not an accessible Feature.`)
   const feature = mapAzureWorkItem(raw, config)
   const own = (await directChildren(config, pat, feature.id, transport)).filter((item) => item.workItemType === 'User Story' && item.state.toLowerCase() !== 'removed' && item.assignedToEmail === email && typeOf(item) === kind)
-  if (own.length) return ensureStoryMonthTask(config, pat, own[0].id, assignee, monthLabel, transport, adhoc)
+  if (own.length) return ensureStoryMonthTask(config, pat, own[0].id, assignee, monthLabel, transport, adhoc, undefined, rules)
   const place = await timeWritingPlace(config, pat, transport)
   const story = await createChildItem(config, pat, feature, 'User Story', storyTitle.trim(), place.path, email, transport)
-  const task = await createChildItem(config, pat, story, 'Task', `${monthLabel} | ${storyTitle.trim()}`, place.path, email, transport, adhoc)
+  const task = await createChildItem(config, pat, story, 'Task', `${monthLabel} | ${storyTitle.trim()}`, place.path, email, transport, adhoc || planLockedFor(monthLabel, rules))
   return { status: 'created', task, story, storyCreated: true, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
@@ -586,6 +612,9 @@ export async function createAzureReleaseHierarchy(config: AzureConfig, pat: stri
   const titles = releaseHierarchyTitles(input.title.trim(), kind, monthLabel)
   if ([...titles.reviews.map((review) => review.title), titles.review, titles.timeWriting, titles.task].some((title) => title.length > 255)) throw new Error('An automatic child title exceeds 255 characters. Shorten the Feature title.')
   if (milestones?.some((milestone) => !titles.reviews.some((review) => review.milestone === milestone))) throw new Error('Unsupported milestone selection for this release classification.')
+  // MON-25: hours typed for a locked month are refused before anything is created.
+  const locked = typedHoursProblem(monthLabel, { originalEstimate: input.taskOriginalEstimate, completedWork: input.taskCompletedWork }, appLockRules, adhoc)
+  if (locked) throw new Error(locked)
   const feature = await createAzureFeature(config, pat, input, transport)
   try {
     const bundle = await completeReleaseHierarchy(config, pat, feature.id, kind, milestones, monthLabel, transport, input.storyIterationPath, input.assignedTo, reviewStory, adhoc)
@@ -713,7 +742,6 @@ export async function updateAzureWorkItem(config: AzureConfig, pat: string, work
 // hours only on a Task. A month Task's hours follow Monthly Time Writing: Original Estimate is locked once planning
 // has locked (or when tagged ad-hoc), Completed Work once actuals have locked, and Completed Work entered after the
 // planning lock on a Task without an estimate tags it ad-hoc. The patch tests the revision, then the item is read back.
-export interface EditLockRules { planningLocked: (month: string) => boolean; actualsLocked: (month: string) => boolean }
 export async function editWorkItem(config: AzureConfig, pat: string, workItemId: number, rev: number, change: WorkItemEdit, rules: EditLockRules, transport: AzureTransport = requestAzure): Promise<AzureWorkItem> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const problem = editProblem(change)
@@ -732,14 +760,12 @@ export async function editWorkItem(config: AzureConfig, pat: string, workItemId:
   if ((change.storyPoints != null || change.priority != null || change.risk != null || change.valueArea != null) && type !== 'User Story') throw new Error('Story Points, Priority, Risk and Value area are edited on a User Story only.')
   if (change.targetDate != null && type !== 'Feature') throw new Error('Target date is edited on a Feature only.')
   if ((change.originalEstimate != null || change.completedWork != null) && type !== 'Task') throw new Error('Original Estimate and Completed Work are edited on a Task only.')
-  const planChanged = change.originalEstimate != null && change.originalEstimate !== item.originalEstimate
-  const actualChanged = change.completedWork != null && change.completedWork !== item.completedWork
   let tags: string | undefined
   if (locks.monthTask) {
-    const adhoc = isAdhocTask(item.tags)
-    if (planChanged && (rules.planningLocked(locks.monthTask) || adhoc)) throw new Error(`Original Estimate of a ${adhoc ? 'Task tagged ad-hoc' : 'month Task'} is locked${adhoc ? '' : ' (planning has locked for the month)'}. Unlock the period in Settings to change it.`)
-    if (actualChanged && rules.actualsLocked(locks.monthTask)) throw new Error('Completed Work is locked (actuals have locked for the month). Unlock the period in Settings to change it.')
-    if (actualChanged && rules.planningLocked(locks.monthTask) && !adhoc && item.originalEstimate == null) tags = withAdhocTag(item.tags)
+    // MON-25: the one month-lock check, shared with every other writer of a month Task's hours.
+    const lock = monthHoursLock(item, locks.monthTask, change, rules)
+    if (lock.problem) throw new Error(lock.problem)
+    tags = lock.tags
   }
   await transport({ ...config, pat, operation: 'edit-work-item', workItemId, rev, edit: { ...change, ...(tags ? { tags } : {}) } })
   const read = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }

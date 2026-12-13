@@ -209,7 +209,11 @@ export function draftValue(field: FieldDef, typed: string): string | number {
   const text = field.type === 'longtext' ? typed.trim() : line(typed)
   if (!text) return ''
   if (field.type === 'number') {
-    const number = Number(text.replace(/,/g, ''))
+    // RCF-04: a plain decimal only — an optional minus, digits (commas only as thousands separators: 1,500.25) and a dot
+    // for decimals; "1,5", "0x1F", "1e3" or "0b11" are refused with the reason, never read as another number (KB-282).
+    const plain = text.replace(/^−/, '-')
+    if (!/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(plain)) throw new Error(/^-?\d+,\d{1,2}$/.test(plain) ? `${field.label}: use a dot for decimals (${plain.replace(',', '.')})` : `${field.label} is not a number: write it with digits, a dot for decimals and commas only between thousands (1,500.25)`)
+    const number = Number(plain.replace(/,/g, ''))
     if (!Number.isFinite(number) || Math.abs(number) > maxFieldNumber) throw new Error(`${field.label} is not a number between −${maxFieldNumber.toLocaleString('en-US')} and ${maxFieldNumber.toLocaleString('en-US')}`)
     return number
   }
