@@ -100,7 +100,9 @@ const measure = (file) => file.locator('.slide.current').evaluate((slide) => {
 test('TC-PIR-64: every slide is a 16:9 page — at two window sizes nothing leaves the slide, long lists and reviews run on, the overview shows 16:9 thumbnails, and the PDF has one 16:9 page a slide', async () => {
   const slides = meetingSlides(meeting)
   // The dataset needs splitting: the long lists and the long review run on to "(n of N)" slides.
-  for (const title of ['Summary by Epic', 'Executive summary', 'Review completion per Epic', 'Repeat carry-overs', 'Topics for discussion', 'Hours per Epic', 'Long-running Features', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks', 'Ken Ito', 'Rita Gomez', `#1000 ${features[0].title}`]) assert.ok(slides.some((slide) => slide.title === `${title} (2 of ${slides.filter((entry) => entry.title.startsWith(`${title} (`)).length})`), `${title} runs on`)
+  for (const title of ['Summary by Epic', 'Executive summary', 'Review completion per Epic', 'Repeat carry-overs', 'Hours per Epic', 'Long-running Features', 'Features not reviewed', 'Learnings', 'Struggles', 'Risks', 'Ken Ito', 'Rita Gomez', `#1000 ${features[0].title}`]) { const kinds = slides.filter((slide) => slide.kind !== 'topics'); assert.ok(kinds.some((slide) => slide.title === `${title} (2 of ${kinds.filter((entry) => entry.title.startsWith(`${title} (`)).length})`), `${title} runs on`) }
+  // PIR-247: Topics for discussion — one table per person, a long one runs on to "(n of N)" with nothing cut.
+  assert.ok(slides.some((slide) => slide.kind === 'topics' && /^(Ken Ito|Rita Gomez) \(2 of \d+\)$/.test(slide.title)), 'Topics runs on')
   // PIR-201: a person's table runs on to a second slide and never to a third.
   for (const name of ['Ken Ito', 'Rita Gomez']) assert.equal(slides.filter((slide) => slide.kind === 'person-themes' && slide.title.startsWith(`${name} (`)).length, 2, `${name}: at most 2 slides`)
   assert.ok(slides.some((slide) => slide.kind === 'risks' && /^Risks \(\d+ of \d+\)$/.test(slide.title)))

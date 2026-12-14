@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { addUserStory, readAzureIterations, currentIterationPairs, futureIterationPairs, validStoryPoints, storyPriorities, storyRisks, storyValueAreas, type AzureIteration, type AzureConfig } from '../azureDevOps'
+import { addUserStory, readAzureIterations, todaysIterationPairs, futureIterationPairs, betweenSuffix, validStoryPoints, storyPriorities, storyRisks, storyValueAreas, type AzureIteration, type IterationPair, type AzureConfig } from '../azureDevOps'
 import { Modal, RequiredLegend, RequiredMark } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
@@ -44,8 +44,8 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
   const showPat = !savedPat
   const [error, setError] = useState('')
   const submitting = useRef(false)
-  const pairs = currentIterationPairs(iterationChoices), futurePairs = futureIterationPairs(iterationChoices)
-  const pairLabel = (pair: { pi: AzureIteration; sprint: AzureIteration }) => `${pair.pi.name} → ${pair.sprint.name} (${pair.sprint.attributes?.startDate?.slice(5, 10)} – ${pair.sprint.attributes?.finishDate?.slice(5, 10)})`
+  const pairs = todaysIterationPairs(iterationChoices), futurePairs = futureIterationPairs(iterationChoices)
+  const pairLabel = (pair: IterationPair) => `${pair.pi.name} → ${pair.sprint.name} (${pair.sprint.attributes?.startDate?.slice(5, 10)} – ${pair.sprint.attributes?.finishDate?.slice(5, 10)})${betweenSuffix(pair)}`
   // The saved PAT loads the PI / Sprint schedule as soon as the form opens; one current Sprint is chosen for you.
   useEffect(() => { if (savedPat) void loadIterations(savedPat) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -54,7 +54,7 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
     try {
       const options = await readAzureIterations(config, token)
       setIterationChoices(options)
-      const current = currentIterationPairs(options), future = futureIterationPairs(options)
+      const current = todaysIterationPairs(options), future = futureIterationPairs(options)
       if (current.length === 1) setSprintPath(current[0].sprint.path)
       else if (!current.length && future.length === 1) setSprintPath(future[0].sprint.path)
       else { setSprintPath(''); setError(current.length ? 'Several current PI/Sprint branches overlap. Select the correct team schedule below.' : future.length ? 'No current dated Sprint was found. Select one future PI/Sprint below.' : 'No current or future dated PI → Sprint pair found. Check start/finish dates and nesting in Azure Project settings, then reload.') }

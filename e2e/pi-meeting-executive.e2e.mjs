@@ -187,7 +187,8 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 15), [
     'PI Review Meeting — PI 2026.4', 'Summary', 'Summary by Epic', 'Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4',
-    'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization',
+    // PIR-247: Topics for discussion — one table per person, titled by the person.
+    'Repeat carry-overs', 'Rita Gomez', 'Releases in the PI', 'Hours per Epic', 'Utilization',
     'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features',
   ])
   // PIR-203: the default deck — where the sections per person were, one Learnings and Struggles table per person with a
@@ -242,12 +243,15 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   assert.match(repeat, /211 Supplier audit pack Audits Ken Ito Long-running — — \d{4}-\d{2}-\d{2} [\d.]+ · 1 month/)
   assert.equal(repeat.match(/\b202 Fixture/g).length, 1, 'each Feature once')
   assert.doesNotMatch(repeat, /Product Owner|@/)
-  // Topics for discussion: Ken Ito raised them.
-  await go('Topics for discussion')
-  assert.match(await text(current(file)), /#201 Lab rig upgrade Learning Calibrate first Ken Ito/)
+  // Topics for discussion (PIR-246, PIR-247): Rita Gomez's Feature marked Discuss during Meeting, its points grouped; no
+  // Raised by.
+  await go('Rita Gomez')
+  assert.equal(await current(file).locator('.eyebrow').innerText(), 'TOPICS FOR DISCUSSION · 1 OF 1')
+  assert.match(await text(current(file)), /Learnings Calibrate first Lab rig upgrade Struggles Vendor was late Lab rig upgrade/)
+  assert.doesNotMatch(await text(current(file)), /Ken Ito|Raised by/)
   // Releases of Platform: no Release Details data, said so.
   await go('Releases in the PI')
-  assert.match(await text(current(file)), /Platform — No Release Details data/)
+  assert.match(await text(current(file)), /Platform — — [—\s]*\(No Release Details data: no connection is set up for it\.\)/)
   // Hours per Epic and Utilization from the Time Writing month Tasks.
   await go('Hours per Epic')
   const tools = 40 * (months.length - 1) + 200, audits = 20 * months.length
@@ -382,7 +386,8 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   await shot(file, 'pi-teams-3-agenda')
   // A divider: the person, the numbers of their Features as KPI cards, their groups; each Feature slide names its group in
   // the eyebrow (PIR-158).
-  const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  // PIR-247: Topics for discussion is titled by person too: the sections are found after the executive slides.
+  const go = async (title) => { const at = titles.indexOf(title, from); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   await go('Rita Gomez')
   assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 2 OF 2')
   assert.match(await text(current(file)), /In the PI 5 .*Carried forward 2 .*Reviewed 3 2 not reviewed — in “Features not reviewed”.*Groups: Quality Tools \(QTL\), Platform Services \(PLS\), General \/ Misc/)
@@ -562,7 +567,9 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
   assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
-  const go = async (title) => { const at = titles.indexOf(title); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
+  // PIR-247: Topics for discussion is titled by person too — a person's divider is found after the executive slides.
+  const topicsAt = titles.indexOf('Rita Gomez')
+  const go = async (title) => { const at = title === 'Topics for discussion' ? topicsAt : titles.indexOf(title, ['Ken Ito', 'Rita Gomez'].includes(title) ? from : 0); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   const fits = async () => current(file).evaluate((slide) => { const body = slide.querySelector('.body'); const box = slide.getBoundingClientRect(); return body.scrollHeight <= body.clientHeight + 1 && [...slide.querySelectorAll('*')].every((node) => { const at = node.getBoundingClientRect(); return !at.width || (at.right <= box.right + 1 && at.bottom <= box.bottom + 1) }) })
   // Features per group: the chart left, the table right, the four numbers and the totals; within the 16:9 slide.
   await go('Features per group')
@@ -591,11 +598,13 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.match(await text(current(file)), /Review by Rita Gomez, .* Story review · Ken Ito · #401 Rig booking story · .* Pair on the rig .* Parts late/)
   assert.equal(await fits(), true)
   await shot(file, 'pi-groups-5-feature-team-story')
-  // Topics for discussion: by Assigned To, no When; Raised by only when someone else wrote the review.
+  // Topics for discussion (PIR-247, changed 13 Dec 2026): one table per Assigned To, no When and no Raised by.
   await go('Topics for discussion')
-  assert.deepEqual(await current(file).locator('thead th').allInnerTexts(), ['Feature', 'Point', 'Raised', 'Raised by'])
-  assert.equal(await text(current(file).locator('tr.group')), 'Rita Gomez · 2 points')
-  assert.match(await text(current(file).locator('tr.tone-learnings')), /#201 Lab rig upgrade Learning Calibrate first Ken Ito/)
+  assert.ok(topicsAt < from)
+  assert.equal(await text(current(file).locator('.eyebrow')), 'TOPICS FOR DISCUSSION · 1 OF 1')
+  assert.deepEqual(await current(file).locator('thead th').allInnerTexts(), ['Point', 'Features'])
+  assert.deepEqual(await current(file).locator('tr.group').allInnerTexts(), ['Learnings', 'Struggles'])
+  assert.equal(await text(current(file).locator('tr.tone-learnings')), 'Calibrate first Lab rig upgrade')
   await shot(file, 'pi-groups-6-topics')
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
@@ -816,9 +825,73 @@ test('TC-PIR-285: the Scrum Master imports the S&S IT export and conducts the me
   assert.ok(at > 0, titles.join(' | '))
   const slide = file.locator('.slide').nth(at)
   const row = slide.locator('table[aria-label="Releases per stream"] tbody tr').first()
-  assert.deepEqual(await row.locator('td').evaluateAll((cells) => cells.map((cell) => cell.textContent.trim())), ['S&S IT', '2', '—'])
-  assert.match(await text(slide), /A Windchill export’s release/)
+  // PIR-242…PIR-245: Completed 2, Supported = Completed (PIR-244), each month "C / S" (Remote Viewer 1.6 once, in its first
+  // month), the breakdown "—" with no note.
+  assert.deepEqual(await row.locator('td').evaluateAll((cells) => cells.map((cell) => cell.textContent.trim())), ['S&S IT', '2', '2', ...months.map((_, index) => index === 0 || index === months.length - 1 ? '1 / 1' : '0 / 0'), '—'])
+  assert.match(await text(slide), /a month whose 15th day is inside the PI’s dates/)
   if (shots) { await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor(); await shot(file, 'pi-windchill-1-releases-in-the-pi') }
+  await close()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-239…PIR-241 (TC-PIR-336 UAT): the Scrum Master chooses the Epics that count for Repeat carry-overs (Tools #100) and
+// the tag that leaves a Feature out, saves to Git and conducts the meeting. Git starts with "Long-running after" 1 month,
+// so every open Feature of the PI (80 days old) is long-running: Audits' 211, 212, 213 are left out by the Epics, the new
+// Tools Feature 214 tagged "Not a carry-over" by the tag; 202 (Tools, carried forward twice) stays.
+test('TC-PIR-336: the Scrum Master sets the Epics that count and the no-carry-over tag (Save to Git) and conducts the meeting — Repeat carry-overs lists only the Features that count and says what was left out', async () => {
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { longRunningMonthsDefault: 1 } }
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
+  const { page, context, errors } = await open(gh, [raw(214, 'Feature', 'Rig spares stock', pi, 100, { 'System.Tags': 'Lab; not a carry-over ' })])
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/214"]').waitFor()
+
+  await navigate(page, 'PI Review setup')
+  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
+  if (await tab.count()) await tab.click()
+  const panel = page.locator('article.pir-meeting-setup')
+  await panel.getByText('Carried forward in at least 2 PIs in a row, or long-running; all Epics').waitFor()
+  await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
+  // Nothing ticked = all Epics (the default); the fetched Epics by name.
+  await dialog.getByRole('button', { name: 'Epics that count for Repeat carry-overs: All Epics' }).click()
+  await dialog.getByRole('checkbox', { name: 'Tools (#100)' }).check()
+  await dialog.getByRole('button', { name: 'Epics that count for Repeat carry-overs: Tools (#100)' }).click()
+  // A ";" is refused with the reason; then the tag.
+  const tag = dialog.getByLabel('Leave out of Repeat carry-overs: Features tagged')
+  assert.equal(await tag.getAttribute('placeholder'), 'e.g. Not a carry-over')
+  await tag.fill('Not; a carry-over')
+  await dialog.getByRole('button', { name: 'Save to Git' }).click()
+  await dialog.locator('.notice', { hasText: 'Leave out of Repeat carry-overs (tag): one line of at most 100 characters, without “;”.' }).waitFor()
+  await tag.fill('Not a Carry-over')
+  await shot(dialog, 'pi-repeat-1-settings')
+  await dialog.getByRole('button', { name: 'Save to Git' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await until(() => /"repeatSkipTag": "Not a Carry-over"/.test(gh.read('pi-review-form.json') ?? ''), 'the settings in Git')
+  const saved = JSON.parse(gh.read('pi-review-form.json')).meeting
+  assert.deepEqual([saved.repeatEpics, saved.repeatSkipTag], [[100], 'Not a Carry-over'])
+  await panel.getByText('Carried forward in at least 2 PIs in a row, or long-running; 1 Epic: Tools (#100); Features tagged “Not a Carry-over” left out').waitFor()
+
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/214"]').waitFor()
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
+  const { file, requests, problems, close } = await openFile(readFileSync(await download.path(), 'utf8'), download.suggestedFilename())
+  const total = await file.locator('.slide').count()
+  const titles = []
+  for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
+  const at = titles.indexOf('Repeat carry-overs')
+  await file.keyboard.press('Home')
+  await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor()
+  for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight')
+  await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor()
+  const slide = await text(current(file))
+  assert.match(slide, /, for the Epics chosen\./)
+  assert.deepEqual(await current(file).locator('table tbody tr td:first-child').allInnerTexts(), ['202'])
+  assert.match(slide, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in Admin → PI Review setup → Meeting presentation\./)
+  assert.doesNotMatch(slide, /Rig spares stock|Supplier audit pack/)
+  await shot(file, 'pi-repeat-2-slide')
+  assert.deepEqual(requests, [])
+  assert.deepEqual(problems, [])
   await close()
   assert.deepEqual(errors, [])
   await context.close()

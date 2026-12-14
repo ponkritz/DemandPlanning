@@ -5,7 +5,7 @@ import { ReleaseSettingsContext } from '../useStreamEpics'
 import { allStreams, sameStream } from '../streams'
 import { meetingStreamEpics } from '../piMeetingSources'
 import { MultiSelect } from './MultiSelect'
-import { colourNotesNote, defaultRepeatCarryPis, fieldNotesNote, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, tickStream, defaultAccent, defaultLearningsColour, defaultStrugglesColour, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, defaultPiTitle, defaultTitleDate, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, slideNotesNote, titlePageFields, usesTitlePage, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitlePageKey, type TitleTheme } from '../piMeetingSettings'
+import { colourNotesNote, defaultRepeatCarryPis, maxRepeatSkipTag, fieldNotesNote, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, tickStream, defaultAccent, defaultLearningsColour, defaultStrugglesColour, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, defaultPiTitle, defaultTitleDate, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingSettingsChanges, meetingSettingsProblems, monthsLabel, oldPiLimitsNote, slideNotesNote, titlePageFields, usesTitlePage, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitlePageKey, type TitleTheme } from '../piMeetingSettings'
 import { completeHidden, completeOrder, defaultSlideOrder, moveKind, sameOrder, slideKindLabel, slideKindNote, type SlideKind } from '../piMeetingSlides'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
@@ -41,6 +41,9 @@ const titleHelp: Partial<Record<TitlePageKey, string>> = {
   titleDate: `Default “${defaultTitleDate}” (the build’s date).`,
 }
 
+const useKnownEpics = (items: AzureWorkItem[]) => useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
+// PIR-239, PIR-240: the scope of Repeat carry-overs as the summary names it.
+const repeatScope = (settings: MeetingSettings, epicTitle: (id: number) => string) => { const epics = settings.repeatEpics ?? [], tag = settings.repeatSkipTag ?? ''; return `${epics.length ? `${epics.length} Epic${epics.length === 1 ? '' : 's'}: ${epics.map(epicTitle).join(', ')}` : 'all Epics'}${tag ? `; Features tagged “${tag}” left out` : ''}` }
 const useEpicTitle = (items: AzureWorkItem[]) => useMemo(() => { const titles = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])); return (id: number) => titles.get(id) ? `${titles.get(id)} (#${id})` : `Epic #${id}` }, [items])
 const saver = (store: PiFormStore, by: string) => async (next: MeetingSettings, changes: string[]) => { await store.save({ ...setupOf(store), meeting: next, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review Meeting presentation: ${changes.join(', ')}`) }
 
@@ -61,6 +64,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
   const settings = setupOf(store).meeting ?? defaultMeetingSettings()
   const releaseSettings = useContext(ReleaseSettingsContext)
   const epicTitle = useEpicTitle(items)
+  const knownEpics = useKnownEpics(items)
   const own = Object.entries(settings.longRunningMonths).sort((a, b) => Number(a[0]) - Number(b[0]))
   const save = saver(store, by)
   return <Panel className="admin-section pir-meeting-setup" eyebrow="PI REVIEW" title="Meeting presentation" info={<>
@@ -76,7 +80,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
     <SettingsSummary rows={[
       ['Release-based streams', settings.streams.length ? settings.streams.join(', ') : 'None ticked (the Releases slide says “No release-based streams chosen”)'],
       ['Long-running after (months)', `${monthsLabel(settings.longRunningMonthsDefault)} by default${own.length ? `; ${own.map(([epic, count]) => `${epicTitle(Number(epic))}: ${monthsLabel(count)}`).join('; ')}` : ''}`],
-      ['Repeat carry-overs', `Carried forward in at least ${repeatCarryPisOf(settings)} PIs in a row, or long-running`],
+      ['Repeat carry-overs', `Carried forward in at least ${repeatCarryPisOf(settings)} PIs in a row, or long-running; ${repeatScope(settings, epicTitle)}`],
       ['Order Epics by', epicOrderLabel[settings.epicOrder]],
       ['Title slide', `${titleSummary(settings)} (${settings.titleTheme})`],
       ['Footer', `n / N (left) · ${fillPlaceholders(settings.footer, example) || 'no centre text'} · ${fillPlaceholders(settings.orgName ?? '', example) || 'no Org name'} (right); not on the title slide`],
@@ -87,7 +91,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
       ['Agenda sentence', `${fillPlaceholders(settings.agenda, example) || '(none)'}${settings.teams.length ? '' : ' (shown with groups only)'}`],
       ['Groups', onOpenGroups ? <button key="groups" type="button" className="text-button" onClick={onOpenGroups}>Groups tab →</button> : 'PI Review setup → Groups'],
     ]} />
-    {editing && <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle}
+    {editing && <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle} knownEpics={knownEpics}
       onSave={async (next, changes) => { await save(next, changes); setEditing(false) }}
       onClose={() => setEditing(false)} />}
   </Panel>
@@ -102,7 +106,7 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
   const settings = setupOf(store).meeting ?? defaultMeetingSettings()
   const general = settings.general ?? defaultMeetingSettings().general
   const epicTitle = useEpicTitle(items)
-  const knownEpics = useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
+  const knownEpics = useKnownEpics(items)
   const save = saver(store, by)
   return <Panel className="admin-section pir-groups-setup" title="Groups" info="The groups of the PI Review Meeting in the order they present. A Feature belongs to the group of its Epic; General / Misc is last."
     action={<button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit groups…</button>}>
@@ -124,7 +128,7 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
 export function PiGroupsEditorFor({ store, block, by, items = [], onClose }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onClose: () => void }) {
   const settings = setupOf(store).meeting ?? defaultMeetingSettings()
   const epicTitle = useEpicTitle(items)
-  const knownEpics = useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
+  const knownEpics = useKnownEpics(items)
   const save = saver(store, by)
   return <GroupsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
 }
@@ -132,14 +136,15 @@ export function PiMeetingSettingsEditorFor({ store, block, by, items = [], onClo
   const settings = setupOf(store).meeting ?? defaultMeetingSettings()
   const releaseSettings = useContext(ReleaseSettingsContext)
   const epicTitle = useEpicTitle(items)
+  const knownEpics = useKnownEpics(items)
   const save = saver(store, by)
-  return <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
+  return <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle} knownEpics={knownEpics} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
 }
 
 // PIR-97: General / Misc as the summary names it.
 const generalSummary = (general: GeneralGroup) => `${general.name} (${general.epics.length ? `${general.epics.length} Epic${general.epics.length === 1 ? '' : 's'} and ` : ''}the Features of no group, last)`
 
-function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSave, onClose }: { settings: MeetingSettings; blocked: string; streamEpics: (streams: string[]) => Record<string, number[]>; epicTitle: (id: number) => string; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
+function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, knownEpics, onSave, onClose }: { settings: MeetingSettings; blocked: string; streamEpics: (streams: string[]) => Record<string, number[]>; epicTitle: (id: number) => string; knownEpics: number[]; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
   // PIR-85: the PI-based limits of an older file are dropped at this save (the note says so), so it can be saved as is.
   // PIR-90: so are the groups that could not be used; PIR-100: and the colours of the file that could not be used.
   // PIR-107: so are the slide order and the hidden slides of the file that could not be used (the default is shown).
@@ -160,7 +165,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
     setTried(true); setFailure('')
     if (blocked || problems.length || !changes.length) return
     setBusy(true)
-    try { await onSave(draft, changes) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+    try { await onSave({ ...draft, repeatSkipTag: (draft.repeatSkipTag ?? '').trim() }, changes) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   const why = blocked || (busy ? 'Saving to Git…' : !changes.length ? 'Nothing changed yet.' : tried && problems.length ? 'Fix the problems above first.' : '')
   const setLong = (epic: number, value: string) => { const next = { ...draft.longRunningMonths }; if (value === '') delete next[String(epic)]; else next[String(epic)] = Number(value); set({ longRunningMonths: next }) }
@@ -242,6 +247,9 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         <small className="muted">A Feature not Closed / Done whose Created Date is more than this many calendar months before the build is long-running (created 20 May, 6 months: from 21 Nov). {epics.length ? 'Empty: the default.' : draft.streams.length ? 'No Epics are mapped to the ticked streams (Admin → Streams → Stream mapping).' : 'Tick a stream to set a number per Epic.'}</small>
         <h3>Repeat carry-overs</h3>
         <label><span className="field-label">Carried forward in at least (PIs in a row)<RequiredMark /></span><input type="number" aria-label="Repeat carry-overs, at least PIs in a row" required min={minRepeatCarryPis} max={maxRepeatCarryPis} step={1} value={draft.repeatCarryPis ?? defaultRepeatCarryPis} onChange={(event) => set({ repeatCarryPis: event.target.value === '' ? defaultRepeatCarryPis : Number(event.target.value) })} /><small>The Repeat carry-overs slide lists a Feature of the PI carried forward in at least this many PIs in a row ({minRepeatCarryPis} to {maxRepeatCarryPis}; default {defaultRepeatCarryPis}), and every long-running Feature of the PI (the months above, whatever its stream).</small></label>
+        <MultiSelect label="Epics that count for Repeat carry-overs" options={[...new Set([...knownEpics, ...(draft.repeatEpics ?? [])])].sort((a, b) => a - b).map((epic) => [String(epic), epicTitle(epic)])} value={(draft.repeatEpics ?? []).map(String)} onChange={(value) => set({ repeatEpics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="All Epics" search selectAll={false} />
+        <small>None ticked: every Epic counts. With Epics ticked, a Feature of another Epic, or without an Epic, is not listed on Repeat carry-overs.{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
+        <label>Leave out of Repeat carry-overs: Features tagged<input aria-label="Leave out of Repeat carry-overs: Features tagged" maxLength={maxRepeatSkipTag} placeholder="e.g. Not a carry-over" value={draft.repeatSkipTag ?? ''} onChange={(event) => set({ repeatSkipTag: event.target.value })} /><small>One Azure DevOps tag (letter case ignored), read from the last fetch; empty: none is left out. The slide says how many Features were left out.</small></label>
       </section>
     </div>
     {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}

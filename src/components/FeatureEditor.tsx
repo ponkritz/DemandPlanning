@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { completeFeatureFromSetup, createFeatureWithMonthHours, addUserStory, typedHoursProblem, utcMonthLabel, HierarchyCreationError, withFeatureDoD, readAzureIterations, storyPriorities, currentIterationPairs, futureIterationPairs, type AzureIteration, type AzureConfig, type FeatureInput, type MonthHours } from '../azureDevOps'
+import { completeFeatureFromSetup, createFeatureWithMonthHours, addUserStory, typedHoursProblem, utcMonthLabel, HierarchyCreationError, withFeatureDoD, readAzureIterations, storyPriorities, todaysIterationPairs, futureIterationPairs, writableSprint, betweenSuffix, type AzureIteration, type IterationPair, type AzureConfig, type FeatureInput, type MonthHours } from '../azureDevOps'
 import { Modal, Info, Notice, RequiredLegend, RequiredMark } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
@@ -88,7 +88,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   const [ownStory, setOwnStory] = useState({ title: '', description: '', comment: '' })
   const submitting = useRef(false)
   const [error, setError] = useState('')
-  const pairs = currentIterationPairs(iterationChoices)
+  const pairs = todaysIterationPairs(iterationChoices) // NAV-59: between Sprints, the last ended Sprint
   const futurePairs = futureIterationPairs(iterationChoices)
   const selectablePairs = [...pairs, ...futurePairs]
   const todayMonth = utcMonthLabel()
@@ -177,7 +177,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
     try {
       const options = await readAzureIterations(config, token)
       setIterationChoices(options); setPatLine(false); setPatReason('')
-      const current = currentIterationPairs(options), future = futureIterationPairs(options)
+      const current = todaysIterationPairs(options), future = futureIterationPairs(options)
       if (current.length === 1) { setIterationPath(current[0].pi.path); setSprintPath(current[0].sprint.path) }
       else if (!current.length && future.length === 1) { setIterationPath(future[0].pi.path); setSprintPath(future[0].sprint.path) }
       else { setIterationPath(''); setSprintPath(''); setSprintNote(current.length ? 'Several current PI/Sprint branches overlap. Select the correct team schedule.' : future.length ? 'No current dated Sprint was found. Select one future PI/Sprint.' : 'No current or future dated PI → Sprint pair found. Check start/finish dates and nesting in Azure Project settings.') }
@@ -227,8 +227,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
     try {
       progress('Checking the PI / Sprint…')
       const choices = await readAzureIterations(config, token)
-      const fresh = [...currentIterationPairs(choices), ...futureIterationPairs(choices)]
-      if (!fresh.some((pair) => pair.pi.path === iterationPath && pair.sprint.path === sprintPath)) throw new Error('The selected PI/Sprint is no longer current. Choose it again and review it before creating. No write was attempted.')
+      if (!writableSprint(choices, sprintPath, iterationPath).ok) throw new Error('The selected PI/Sprint is no longer current. Choose it again and review it before creating. No write was attempted.')
       progress('Creating the Feature and its children…')
       if (!epicSetup) throw new Error('Choose the parent Epic.')
       const children = { stories: withStorySprints(epicSetup.stories, storySprints).filter((_, index) => !skipStories.includes(index)), reviewStory, titleFields: epicEntry ? titleFields : epicSetup.titleFields, ...(titleFields.length ? { fieldValues } : {}), timeWritingStory: epicSetup.timeWritingStory, task: epicSetup.task }
@@ -275,7 +274,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   }
 
   const childCount = (epicSetup ? epicSetup.stories.length - skipStories.length : 0) + (reviewStory ? 1 : 0) + 1 + (resumeFeature ? 1 : taskCount)
-  const pairLabel = (pair: { pi: AzureIteration; sprint: AzureIteration }) => `${pair.pi.name} → ${pair.sprint.name} (${pair.sprint.attributes?.startDate?.slice(5, 10)} – ${pair.sprint.attributes?.finishDate?.slice(5, 10)})`
+  const pairLabel = (pair: IterationPair) => `${pair.pi.name} → ${pair.sprint.name} (${pair.sprint.attributes?.startDate?.slice(5, 10)} – ${pair.sprint.attributes?.finishDate?.slice(5, 10)})${betweenSuffix(pair)}`
   const switchSetup = () => { setPreferShared(!preferShared); setSkipStories([]); setReviewChoice(null); setDodText(null) }
   const sprintSelect = (label: string) => <select aria-label={label} required value={sprintPath} onChange={(event) => { const pair = selectablePairs.find((value) => value.sprint.path === event.target.value); setSprintPath(pair?.sprint.path ?? ''); setIterationPath(pair?.pi.path ?? '') }} disabled={creating || iterationLoading}><option value="">{iterationLoading ? 'Loading the Sprints…' : selectablePairs.length ? 'Choose a PI → Sprint…' : 'No Sprints loaded'}</option>{pairs.length > 0 && <optgroup label="Current">{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}{futurePairs.length > 0 && <optgroup label="Future">{futurePairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}</select>
   const stories = epicSetup ? <fieldset className="milestone-choices" disabled={creating}><legend>Optional User Stories</legend>

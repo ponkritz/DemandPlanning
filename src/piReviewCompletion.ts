@@ -16,14 +16,14 @@ import type { StoredComment } from './piReviewStore.ts'
 import type { AzureWorkItem } from './domain'
 
 // ---- who (PIR-230) ----
-// The Scrum Master role among the roles the access policy gives the person (listed by work email, else the default role;
+// The Scrum Master, Admin or Tool Owner role (changed 14 Dec 2026 by the product owner: Admin and Tool Owner too) among the roles the access policy gives the person (listed by work email, else the default role;
 // no roles file loaded: no role, CON-101) AND the right to open PI Review (its menu area, Insights), so the pop-up never
 // names people the person could not see on PI Review → Summary; never in View as, with the sample, or without the Time
 // Writing connection and its PAT.
-export const completionRole = 'Scrum Master'
+export const completionRoles: readonly string[] = ['Scrum Master', 'Admin', 'Tool Owner']
 export interface CompletionAudience { roles: readonly string[]; seesPiReview: boolean; viewingAs?: boolean; isSample?: boolean; connected: boolean }
 export const completionAudience = ({ roles, seesPiReview, viewingAs = false, isSample = false, connected }: CompletionAudience) =>
-  roles.includes(completionRole) && seesPiReview && !viewingAs && !isSample && connected
+  roles.some((role) => completionRoles.includes(role)) && seesPiReview && !viewingAs && !isSample && connected
 
 // ---- when (PIR-230) ----
 // The working days: Monday to Friday of the person's local calendar (regional holidays are not taken off, LIM-558).

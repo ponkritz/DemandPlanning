@@ -82,7 +82,7 @@ test('PIR-230: which PI — only a PI that PI Review offers: a PI before "PI Rev
   assert.doesNotMatch(component, /usePiIterations|readAzureIterations/)
 })
 
-test('PIR-230: who — the Scrum Master role (listed, by the default role, with other roles) and the right to open PI Review; nobody else (TC-PIR-321)', () => {
+test('PIR-230: who — the Scrum Master, Admin or Tool Owner role (listed, by the default role, with other roles) and the right to open PI Review; nobody else (TC-PIR-321)', () => {
   const policy = defaultPolicy()
   policy.members = { 'sam.rivera@example.com': ['Scrum Master'], 'both@example.com': ['Team Member', 'Scrum Master'], 'alex.morgan@example.com': ['Team Member'] }
   const who = (rights, extra = {}) => completionAudience({ roles: rights.roles, seesPiReview: rights.areas.has('insights'), connected: true, ...extra })
@@ -90,6 +90,12 @@ test('PIR-230: who — the Scrum Master role (listed, by the default role, with 
   assert.equal(who(rightsFor(policy, 'both@example.com')), true, 'Scrum Master among several roles')
   assert.equal(who(rightsFor(policy, 'alex.morgan@example.com')), false, 'Team Member')
   assert.equal(who(rightsFor(policy, 'someone@example.com')), false, 'not listed, default role Team Member')
+  // Changed 14 Dec 2026 (product owner): Admin and Tool Owner too; Product Owner and People Manager not.
+  policy.members = { ...policy.members, 'admin@example.com': ['Admin'], 'owner@example.com': ['Tool Owner'], 'po@example.com': ['Product Owner'], 'pm@example.com': ['People Manager'] }
+  assert.equal(who(rightsFor(policy, 'admin@example.com')), true, 'Admin')
+  assert.equal(who(rightsFor(policy, 'owner@example.com')), true, 'Tool Owner')
+  assert.equal(who(rightsFor(policy, 'po@example.com')), false, 'Product Owner')
+  assert.equal(who(rightsFor(policy, 'pm@example.com')), false, 'People Manager')
   // The default role is Scrum Master: everyone not listed gets it.
   const smDefault = { ...policy, defaultRole: 'Scrum Master' }
   assert.equal(who(rightsFor(smDefault, 'someone@example.com')), true, 'a Scrum Master by the default role')

@@ -3,7 +3,7 @@ import { runInBackground } from '../backgroundJobs'
 import { DataTable, type DataColumn } from './DataTable'
 import { EmptyState, Modal, Notice, Panel, Pill, WriteBlocked } from './ui'
 import { useWriteBlock } from '../useCan'
-import { collectionUrl, currentIterationPairs, isCloudBase, readAzureIterations, readAzureWorkItems, timeWritingPlaceOf, updateAzureWorkItem, type AzureIteration } from '../azureDevOps'
+import { betweenSuffix, collectionUrl, sprintRecheck, todaysIterationPairs, isCloudBase, readAzureIterations, readAzureWorkItems, timeWritingPlaceOf, updateAzureWorkItem, type AzureIteration } from '../azureDevOps'
 import { timeWritingMonth } from '../azureInsights'
 import { timeWritingMoveCandidates, type Me } from '../myWork'
 import type { AzureWorkItem } from '../domain'
@@ -49,7 +49,7 @@ function MoveTimeWritingDialog({ azure, rows, onClose, restoreFocus }: { azure: 
     return () => { active = false }
   }, [opened.config, opened.pat])
   const list = opened.rows
-  const pair = iterations ? currentIterationPairs(iterations)[0] : undefined
+  const pair = iterations ? todaysIterationPairs(iterations)[0] : undefined // NAV-59: between Sprints, the last ended Sprint
   const target = iterations && pair ? timeWritingPlaceOf(iterations, opened.config.project).path : ''
   const columns: DataColumn<AzureWorkItem>[] = [
     { id: 'id', label: 'ID', value: (item) => item.id, render: (item) => item.url ? <a href={item.url} target="_blank" rel="noreferrer">#{item.id}</a> : `#${item.id}`, align: 'right', groupable: false },
@@ -64,6 +64,10 @@ function MoveTimeWritingDialog({ azure, rows, onClose, restoreFocus }: { azure: 
     const { config, pat } = opened, to = target, chosen = list
     const label = `Move ${plural(chosen.length, 'Time Writing item')} to ${shortPath(to)}`
     const started = runInBackground('bulk:move-time-writing', label, async (progress) => {
+      // NAV-59: the Sprint chosen is checked again right before the first write.
+      progress('Checking the PI / Sprint…')
+      const changed = await sprintRecheck(config, pat, to)
+      if (changed) return { text: changed, failed: true }
       const moved: AzureWorkItem[] = [], failed: string[] = [], skipped: string[] = []
       progress('Reading the items again…')
       const now = new Map((await readAzureWorkItems(config, pat, chosen.map((item) => item.id))).map((item) => [item.id, item]))
@@ -89,7 +93,7 @@ function MoveTimeWritingDialog({ azure, rows, onClose, restoreFocus }: { azure: 
         {!iterations && !error && <p className="muted" role="status">Loading the current Sprint…</p>}
         {error && <Notice tone="error">{error}</Notice>}
         {iterations && !pair && <EmptyState title="No current Sprint found." detail="No team iteration with start and finish dates covering today under a PI: check the team’s iteration dates in Azure DevOps, then try again." />}
-        {pair && <p>These {plural(list.length, 'item')} move from the project root to <strong>{pair.pi.name} › {pair.sprint.name}</strong> ({pair.sprint.attributes?.startDate?.slice(0, 10)} – {pair.sprint.attributes?.finishDate?.slice(0, 10)}), the Sprint new Time Writing items get. Only the Iteration Path changes; the state and hours stay.</p>}
+        {pair && <p>These {plural(list.length, 'item')} move from the project root to <strong>{pair.pi.name} › {pair.sprint.name}</strong> ({pair.sprint.attributes?.startDate?.slice(0, 10)} – {pair.sprint.attributes?.finishDate?.slice(0, 10)}){betweenSuffix(pair)}, the Sprint new Time Writing items get. Only the Iteration Path changes; the state and hours stay.</p>}
         <DataTable id="sprint-check:time-writing-move" rows={list} rowKey={rowKey} columns={columns} status={`${plural(list.length, 'item')}`} empty="No Time Writing item to move." />
       </div>
       <div className="modal-actions">

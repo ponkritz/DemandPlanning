@@ -21,7 +21,7 @@ import { piName } from './myWork.ts'
 import { formatDate, formatDateTime, formatShortDate } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
-import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned } from './piMeetingText.ts'
+import { assigneeOf, comparePeople, displayName, hasTag, lines, plural, text, unassigned } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
@@ -31,7 +31,7 @@ import { similarity } from './releaseSource.ts'
 import { arrangeEntries, personKey, unitOf, type MeetingArrangement } from './piMeetingArrange.ts'
 import type { StoryReview, TeamMember } from './piMeetingTeam.ts'
 import { movedLabel } from './piMeetingMoved.ts'
-import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGroupSlides, featureTitleCell, groupTiles, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, topicSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
+import { accentOf, completionSlides, execStyle, executiveSlides, featuresPerGroupSlides, featureTitleCell, groupTiles, hoursSlides, longRunningSlides, piTrendSlides, releaseSlides, repeatSlides, trendSlides, utilizationSlides } from './piMeetingExec.ts'
 import type { MeetingExec } from './piMeetingData.ts'
 import { epicReleaseSlides } from './piMeetingEpicReleases.ts'
 import { toolSlides, type MeetingTools } from './piMeetingTools.ts'
@@ -121,7 +121,7 @@ export function featureTexts(item: Pick<AzureWorkItem, 'description' | 'acceptan
 export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: AzureWorkItem; movedTo?: string; wasIn?: string[] }[], discussionOf: (key: string) => Discussion | undefined, setup: PiFormSetup, start: string, pi: string): MeetingFeature[] {
   return rows.map(({ item, epic, movedTo, wasIn }) => {
     const texts = featureTexts(item)
-    const onHold = (item.tags ?? '').split(';').some((tag) => tag.trim().toLowerCase() === 'on hold')
+    const onHold = hasTag(item.tags, 'on hold')
     const base = { ...(texts.description ? { description: texts.description } : {}), ...(texts.dod ? { dod: texts.dod } : {}), ...(onHold ? { onHold } : {}), id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
     const entry = discussionOf(item.key)
     if (entry?.state === 'error') return { ...base, status: 'error', error: entry.error }
@@ -434,7 +434,9 @@ const notReviewedSlides = (meeting: Meeting): Slide[] => {
     rows: features.map((feature) => [cellOf(feature.id), featureTitleCell(feature.title, feature.movedTo), cellOf(epicName(feature)), ...(po ? [cellOf(ownerOfEpic(meeting, feature.epicId) || '—')] : []), cellOf(assigneeOf(feature.assignedTo)), cellOf(why(feature, meeting.start))]) })])
 }
 // PIR-45: the Themes — every Learning, then every Struggle, each with its Feature ID; a "None" answer is left out.
-export function themeItems(meeting: Meeting, which: 'learnings' | 'struggles'): { id: number; text: string; suggested: boolean }[] {
+// PIR-247: also the Additional Remarks ('remarks'), for Topics for discussion.
+type ThemeKind = 'learnings' | 'struggles' | 'remarks'
+export function themeItems(meeting: Meeting, which: ThemeKind): { id: number; text: string; suggested: boolean }[] {
   return reviewed(meeting).sort((a, b) => a.id - b.id).flatMap((feature) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, text: line, suggested: feature.review!.from === 'Keywords' })))
 }
 const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meeting: Meeting): Slide[] => {
@@ -467,7 +469,7 @@ export function similarThemes(a: string, b: string): boolean {
 // text — the first spelling; ids — the Features of the point, by ID; titles — their titles in that order; suggested —
 // every copy is a keyword guess.
 export interface GroupedTheme { text: string; ids: number[]; titles: string[]; suggested: boolean }
-export function groupedThemes(features: readonly MeetingFeature[], which: 'learnings' | 'struggles'): GroupedTheme[] {
+export function groupedThemes(features: readonly MeetingFeature[], which: ThemeKind): GroupedTheme[] {
   const groups: { first: string; keys: Set<string>; text: string; ids: number[]; suggested: boolean }[] = []
   for (const item of themeItems({ features: [...features] } as Meeting, which)) {
     const key = themeKey(item.text)
@@ -487,18 +489,19 @@ export function moreThemesText(meeting: Meeting, which: 'learnings' | 'struggles
 }
 const themeColumns = [{ label: 'Point', width: 58, lines: 4 }, { label: 'Features', width: 42, lines: 4 }]
 const spanCell = (label: string): Cell => ({ html: text(label), plain: label, span: true })
-function themeTable(meeting: Meeting, name: string, lists: { which: 'learnings' | 'struggles'; label: string; items: readonly GroupedTheme[]; more: number }[]): Block {
+// PIR-247: label — the table's name (Topics for discussion); the Additional Remarks on white.
+function themeTable(meeting: Meeting, name: string, lists: { which: ThemeKind; label: string; items: readonly GroupedTheme[]; more: number }[], label = 'Learnings and Struggles of'): Block {
   const rows: Cell[][] = [], rowClass: string[] = []
   for (const { which, label, items, more } of lists) {
     if (!items.length && !more) continue
     rows.push([spanCell(label)]); rowClass.push('')
     for (const item of items) {
       rows.push([{ html: `${text(item.text)}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, plain: `${item.text}${item.suggested ? ' (suggested)' : ''}` }, cellOf(item.titles.join(', '))])
-      rowClass.push(`tone-${which}`)
+      rowClass.push(which === 'remarks' ? '' : `tone-${which}`)
     }
-    if (more) { rows.push([cellOf(moreThemesText(meeting, which, more)), cellOf('')]); rowClass.push(`tone-${which} more`) }
+    if (more && which !== 'remarks') { rows.push([cellOf(moreThemesText(meeting, which, more)), cellOf('')]); rowClass.push(`tone-${which} more`) }
   }
-  return table({ label: `Learnings and Struggles of ${name}`, className: 'person-themes', columns: themeColumns, rows, rowClass })
+  return table({ label: `${label} ${name}`, className: 'person-themes', columns: themeColumns, rows, rowClass })
 }
 export function personThemeSlides(meeting: Meeting): Slide[] {
   const sections = personSections(meeting).map((section) => ({ section, learnings: groupedThemes(section.features, 'learnings'), struggles: groupedThemes(section.features, 'struggles') })).filter((entry) => entry.learnings.length || entry.struggles.length)
@@ -515,6 +518,18 @@ export function personThemeSlides(meeting: Meeting): Slide[] {
     }
     return slides.slice(0, personThemeMax).map((slide) => ({ ...slide, item: section.key }))
   })
+}
+// PIR-246, PIR-247: Topics for discussion — the reviewed Features whose advice means Discuss during Meeting (show 'both',
+// PIR-194; never a label match), one table per Assigned To (personSections), each person from a new slide: Learnings,
+// Struggles and Additional Remarks grouped as on Learnings and Struggles per person (groupedThemes, themeTable), nothing
+// cut — a long table runs on to "(n of N)". One item in Conduct's arrangement (PIR-183), as before.
+export const noTopicsText = 'No point was raised in a review marked “Discuss during Meeting”.'
+export function topicSlides(meeting: Meeting): Slide[] {
+  const features = meeting.features.filter((feature) => feature.status === 'reviewed' && showOf(feature.review) === 'both')
+  const sections = personSections({ ...meeting, features }).map((section) => ({ section, lists: ([['learnings', 'Learnings'], ['struggles', 'Struggles'], ['remarks', 'Additional Remarks']] as const).map(([which, label]) => ({ which, label, items: groupedThemes(section.features, which), more: 0 })) })).filter((entry) => entry.lists.some((list) => list.items.length))
+  const item = 'slide:topics for discussion'
+  if (!sections.length) return [{ kind: 'topics', eyebrow: 'TOPICS FOR DISCUSSION', title: 'Topics for discussion', body: `<p class="muted">${text(noTopicsText)}</p>`, item }]
+  return sections.flatMap(({ section, lists }, at) => flowSlides('topics', `TOPICS FOR DISCUSSION · ${at + 1} OF ${sections.length}`, section.name, [themeTable(meeting, section.name, lists, 'Topics for discussion of')]).map((slide) => ({ ...slide, item })))
 }
 // PIR-204: the Risks slide — one table of the open risks that name a Feature of this PI or no Feature (a risk that names
 // only Features of other PIs is left out): Risk, Description, Features (their titles by Feature ID — the title in this

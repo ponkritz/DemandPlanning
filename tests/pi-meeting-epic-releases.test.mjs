@@ -28,10 +28,10 @@ const features = [
 const span = { start: '2026-09-07', end: '2026-11-29', sprints: [] }, months = ['2026-09', '2026-10', '2026-11']
 const inputs = [
   { stream: 'DP', releases: [
-    { key: 'dp|dose planning|1.2', name: 'Dose Planning', release: '1.2', documents: 0, date: '2026-10-10', month: '2026-10' },
-    { key: 'dp|dose planning lite|2.0', name: 'Dose Planning Lite', release: '2.0', documents: 3, date: '2026-11-05', month: '2026-11' },
-    { key: 'dp|dose planning|2.0', name: 'Dose Planning', release: '2.0', documents: 1, date: '2026-11-06', month: '2026-11' },
-    { key: 'dp|dose planning|1.1', name: 'Dose Planning', release: '1.1', documents: 2, date: '2026-09-01', month: '2026-09' }, // before the PI
+    { key: 'dp|dose planning|1.2', name: 'Dose Planning', release: '1.2', documents: 0, month: '2026-10' },
+    { key: 'dp|dose planning lite|2.0', name: 'Dose Planning Lite', release: '2.0', documents: 3, month: '2026-11' },
+    { key: 'dp|dose planning|2.0', name: 'Dose Planning', release: '2.0', documents: 1, month: '2026-11' },
+    { key: 'dp|dose planning|1.1', name: 'Dose Planning', release: '1.1', documents: 2, month: '2026-08' }, // a month not of the PI (PIR-243)
   ], supported: [
     { key: 's1', name: 'Dose Planning', release: '1.2', month: '2026-10' }, // also Completed: once
     { key: 's2', name: 'Audit tool', release: '3.1', month: '2026-11' },
@@ -77,7 +77,7 @@ test('PIR-158, PIR-159: the sections per person — people by name, Unassigned l
 test('PIR-161: the releases of the PI by name — the PI’s dates, each once, Supported only when not also Completed; Features matched by today’s name rule, the longest name winning (TC-PIR-164)', () => {
   assert.deepEqual(releaseList.map((release) => `${release.stream} ${release.name} ${release.release} ${release.status} ${release.month} ${release.documents ?? '—'}`), [
     'DP Dose Planning 1.2 Completed 2026-10 0', 'DP Dose Planning Lite 2.0 Completed 2026-11 3', 'DP Dose Planning 2.0 Completed 2026-11 1', 'DP Audit tool 3.1 Supported 2026-11 —',
-  ], 'Dose Planning 1.1 is before the PI; the Supported Dose Planning 1.2 is the Completed one; Content cannot be read')
+  ], 'Dose Planning 1.1 is in a month not of the PI; the Supported Dose Planning 1.2 is the Completed one; Content cannot be read')
   assert.deepEqual(piReleaseList(inputs, undefined, months), [], 'without the PI’s dates: none')
   const matched = releasesOfFeatures(releaseList, features)
   assert.deepEqual([...matched].map(([id, list]) => [id, list.map((release) => `${release.name} ${release.release}`)]), [
@@ -131,7 +131,7 @@ test('PIR-162, PIR-163: Releases per Epic — by group (General / Misc last) the
 
 test('PIR-164: a long Releases per Epic table runs on to "(n of N)" slides, the cards on the first, the note with the last (TC-PIR-166)', () => {
   const names = Array.from({ length: 40 }, (_, at) => `Kit A${String(at + 1).padStart(2, '0')}`)
-  const many = [{ stream: 'DP', releases: names.map((name) => ({ key: name, name, release: '1.0', documents: 1, date: '2026-10-01', month: '2026-10' })) }]
+  const many = [{ stream: 'DP', releases: names.map((name) => ({ key: name, name, release: '1.0', documents: 1, month: '2026-10' })) }]
   const bulk = { id: 301, title: names.map((name) => `${name} 1.0`).join(' · '), epic: 'Tools', epicId: 100, assignedTo: 'Rita Gomez', state: 'Active', status: 'reviewed', review, team: [member('Rita Gomez', 80, true)] }
   const meeting = meetingOf({}, { features: [bulk], exec: { ...exec, releaseList: piReleaseList(many, span, months) } })
   const pages = meetingSlides(meeting).filter((slide) => slide.kind === 'epic-releases')

@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder } from '../src/piMeeting.ts'
+import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder, topicSlides } from '../src/piMeeting.ts'
 import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, longRunningInPi, meetingExec, repeatRows, piBuckets, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
 import { addMonths, defaultRepeatCarryPis, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
 import { builtInFormSetup, mergePiFormText, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
-import { executiveLines, topicItems } from '../src/piMeetingExec.ts'
+import { executiveLines } from '../src/piMeetingExec.ts'
 import { personMonths, totals } from '../src/dashboard.ts'
 import { adhocTag } from '../src/workItemEdit.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
@@ -68,7 +68,7 @@ const execOf = (extra = {}) => meetingExec({
   pi: 'PI 26.4', features, iterations, items, capacity, today, start, setup, settings, pis: ['p\\PI 26.4', 'p\\PI 26.3'],
   previousFeatures: [{ id: 150, title: 'Old', epic: 'Tools', epicId: 100, state: 'Closed', closedDate: '2026-07-01', status: 'reviewed', review: { moveValue: 'Yes', movePi: 'PI 26.4' } }, { id: 151, title: 'Older', epic: 'Tools', epicId: 100, state: 'Active', adhoc: true, status: 'unread' }],
   discussionOf: (entry) => discussions[`o/p/${entry.id}`], streamEpics: { DP: [100], IOCC: [110] }, moveOf: () => 'No',
-  releases: [{ stream: 'DP', releases: [{ key: 'a', release: '1.0', date: '2026-09-07', month: '2026-09' }, { key: 'b', release: '1.1', date: '2026-09-06', month: '2026-09' }, { key: 'c', release: '2.0.1', month: '2026-10' }, { key: 'a', release: '1.0', date: '2026-10-01', month: '2026-10' }], classify: (release) => release.endsWith('.0') ? 'Major' : release.split('.').length === 3 ? 'MLD' : '' }, { stream: 'IOCC', why: 'No Release Details data: not fetched yet.', releases: [] }],
+  releases: [{ stream: 'DP', releases: [{ key: 'a', release: '1.0', month: '2026-09' }, { key: 'b', release: '1.1', month: '2026-08' }, { key: 'c', release: '2.0.1', month: '2026-10' }, { key: 'a', release: '1.0', month: '2026-10' }], classify: (release) => release.endsWith('.0') ? 'Major' : release.split('.').length === 3 ? 'MLD' : '' }, { stream: 'IOCC', why: 'No Release Details data: not fetched yet.', releases: [] }],
   ...extra,
 })
 const meetingOf = (extra = {}) => ({ pi: 'PI 26.4', builtAt: '26 Nov 2026, 14:30 CET', builtBy: 'Rita Gomez <rita.gomez@example.com>', start, features, settings, exec: execOf(), team: 'Quality', ...extra })
@@ -186,18 +186,20 @@ test('PIR-52, PIR-53: PI-over-PI from the same data; repeat carry-overs from hea
   assert.match(slidesOf(meetingOf()).find((slide) => slide.kind === 'repeat').body, /PI 26\.3 → PI 26\.4/)
 })
 
-test('PIR-54: releases of the ticked streams inside the PI’s dates, each once, with their Release Classification counts (TC-PIR-57)', () => {
+test('PIR-54, PIR-242, PIR-243: releases of the ticked streams in the months of the PI (the month of the 15th), each once, Completed with the breakdown counts (TC-PIR-57)', () => {
   const [dp, iocc] = execOf().releases
-  assert.deepEqual(dp, { stream: 'DP', releases: 2, classes: [['Major', 1], ['MLD', 1]], unclassified: 0, why: '', classWhy: '' })
+  // PIR-242, PIR-243 (changed 13 Dec 2026): by the month it is counted in (1.1 is in August, not a month of the PI); a
+  // release once, in its first month of the PI.
+  assert.deepEqual(dp, { stream: 'DP', releases: 2, why: '', supported: 0, months: [{ month: '2026-09', completed: 1, supported: 0 }, { month: '2026-10', completed: 1, supported: 0 }, { month: '2026-11', completed: 0, supported: 0 }], breakdown: { label: 'Release Classification', counts: [['Major', 1], ['MLD', 1]], unclassified: 0, why: '' } })
   assert.equal(iocc.releases, null)
   assert.match(iocc.why, /not fetched yet/)
-  assert.match(piReleases([{ stream: 'X', releases: [{ key: 'a', release: '1', month: '2026-09' }] }], span, piMonths(span), '')[0].classWhy, /No Release Classification/)
+  assert.match(piReleases([{ stream: 'X', releases: [{ key: 'a', release: '1', month: '2026-09' }] }], span, piMonths(span), '')[0].breakdown.why, /No Release Classification/)
   assert.match(piReleases([{ stream: 'X', releases: [] }], undefined, [], 'No PI dates.')[0].why, /No PI dates/)
   const none = slidesOf(meetingOf({ exec: execOf({ settings: { ...settings, streams: [] } }) })).find((slide) => slide.kind === 'releases').body
   assert.match(none, /No release-based streams chosen/)
   const body = slidesOf(meetingOf()).find((slide) => slide.kind === 'releases').body
-  assert.match(body, /<td>DP<\/td><td class="num" data-value="2">2<\/td><td>Major 1 · MLD 1<\/td>/)
-  assert.match(body, /<td>IOCC<\/td><td class="num" data-value="-1">— <small class="muted">No Release Details data: not fetched yet\.<\/small>/)
+  assert.match(body, /<td>DP<\/td><td class="num" data-value="2">2<\/td><td class="num" data-value="0">0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="0">0 \/ 0<\/td><td>Release Classification: Major 1 · MLD 1<\/td>/)
+  assert.match(body, /<td>IOCC<\/td><td class="num" data-value="-1">—<\/td>[\s\S]*?<td>— \(No Release Details data: not fetched yet\.\)<\/td><\/tr>/)
 })
 
 test('PIR-57, PIR-85: long-running Features of the ticked streams — N months per Epic (default 6), age in months, years and PIs, oldest first (TC-PIR-58, TC-PIR-85)', () => {
@@ -270,8 +272,12 @@ test('PIR-85: settings — default 6 months, months written under their own keys
   assert.equal(sameMeetingSettings(loaded, { ...loaded, oldPiLimits: undefined }), false)
 })
 
-test('PIR-51: topics for discussion — every point of a Discuss during Meeting review with who raised it (display name) and when (TC-PIR-52)', () => {
-  assert.deepEqual(topicItems(meetingOf()).map((item) => `${item.id} ${item.point}: ${item.text} — ${item.by}`), ['201 Learning: calibrate first — Ken Ito', '201 Struggle: vendor late — Ken Ito'])
+test('PIR-51, PIR-247: topics for discussion — the points of a Discuss during Meeting review grouped per person, without who raised them or when (TC-PIR-52)', () => {
+  // PIR-246, PIR-247 (changed 13 Dec 2026): one table per Assigned To, the points grouped; no Raised by, no date.
+  const [slide, ...more] = topicSlides(meetingOf())
+  assert.equal(more.length, 0)
+  assert.deepEqual([...slide.body.matchAll(/<tr class="tone-(\w+)"><td><div class="c l\d">([^<]*)</g)].map((found) => `${found[1]}: ${found[2]}`), ['learnings: calibrate first', 'struggles: vendor late'])
+  assert.doesNotMatch(slide.body, /Raised by|When/)
 })
 
 test('PIR-58, PIR-59: the settings — defaults, tolerant reading (PM-59), old files load, placeholders filled, contrast refused (TC-PIR-59)', () => {
@@ -380,8 +386,9 @@ const before = {
     values: [],
   },
   releases: {
-    rows: ["DP | 2 | Major 1 · MLD 1", "IOCC | — No Release Details data: not fetched yet. | —"],
-    cards: ["Releases in the PI: 2", "Streams: 2"],
+    // PIR-242…PIR-245 (changed 13 Dec 2026): Completed, Supported, the months and the breakdown; the total row.
+    rows: ["DP | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | Release Classification: Major 1 · MLD 1", "IOCC | — | — | — | — | — | — (No Release Details data: not fetched yet.)", "All streams | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | "],
+    cards: ["Completed in the PI: 2", "Supported in the PI: 0", "Streams: 2"],
     values: ["2"],
   },
   hours: {
@@ -416,13 +423,15 @@ test('PIR-108, PIR-109: the analytics figures are those of before — every tabl
   assert.match(plain(trend.body), /average 100 h; spike above 150 h\)\. Peak: Nov 2026, 180 h\./)
   assert.deepEqual(now.trends.cards.slice(0, 3), ['Average: 100 h', 'Peak: 180 h', 'Spikes: 1'])
   // Every analytics slide: KPI cards first, then the chart left of the table (side by side); no chart frame.
-  for (const kind of ['executive', 'completion', 'releases', 'hours', 'utilization', 'trends']) {
+  for (const kind of ['executive', 'completion', 'hours', 'utilization', 'trends']) {
     const body = plain(slides.find((slide) => slide.kind === kind).body)
     assert.match(body, /^<dl class="tiles n\d">/, kind)
     assert.match(body, /<div class="side-by-side"><div class="side-chart"><figure class="chart"><svg[^>]*width="580"[\s\S]*<\/figure><\/div><div class="side-table">(?:<table class="t|<p class="muted)/, kind)
   }
+  // PIR-245 layout exception: the releases table (up to 9 columns) does not fit at half width — the chart above it.
+  assert.match(plain(slides.find((slide) => slide.kind === 'releases').body), /^<dl class="tiles n3">[\s\S]*<\/dl>\n<figure class="chart"><svg[^>]*width="1184"[\s\S]*<\/figure>\n<table class="t sortable"/)
   assert.match(plain(slides.find((slide) => slide.kind === 'pi-trend').body), /^<dl class="tiles n4">[\s\S]*<\/dl>\n<table class="t"/)
-  for (const [kind, axis] of [['executive', 'Number of Features'], ['completion', 'Features reviewed (%)'], ['releases', 'Number of releases'], ['hours', 'Actual hours'], ['utilization', 'Utilization (%)']]) assert.ok(slides.find((slide) => slide.kind === kind).body.includes(`class="label">${axis}</text>`), `${kind}: the axis name`)
+  for (const [kind, axis] of [['executive', 'Number of Features'], ['completion', 'Features reviewed (%)'], ['releases', 'Completed releases'], ['hours', 'Actual hours'], ['utilization', 'Utilization (%)']]) assert.ok(slides.find((slide) => slide.kind === kind).body.includes(`class="label">${axis}</text>`), `${kind}: the axis name`)
   assert.doesNotMatch(slides.map((slide) => slide.body).join(''), /chart-frame/)
 })
 

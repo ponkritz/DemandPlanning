@@ -44,8 +44,9 @@ const feature = () => new Map([[2, raw(2, { 'System.WorkItemType': 'Feature', 'S
 
 test('BKL-60: the place of a new Time Writing item is the Sprint of today under its PI; without one the project root, with a note (TC-BKL-49)', () => {
   assert.deepEqual(timeWritingPlaceOf([pi, past, sprint, next], 'Quality'), { path: sprint.path }, 'the Sprint whose dates hold today — not the past or the next one')
-  const none = timeWritingPlaceOf([pi, past, next], 'Quality')
-  assert.equal(none.path, 'Quality', 'no Sprint around today: the project root as before')
+  // NAV-59: an ended Sprint is taken between Sprints (sprint-gap.test.mjs); only future Sprints keep the project root.
+  const none = timeWritingPlaceOf([pi, next], 'Quality')
+  assert.equal(none.path, 'Quality', 'no Sprint around today and none ended: the project root as before')
   assert.match(none.note, /No current Sprint was found.*project root/)
   assert.equal(timeWritingPlaceOf([], 'Quality').path, 'Quality')
 })
@@ -71,7 +72,7 @@ test('BKL-60: ensureMonthTask creates the Time Writing story and the month Task 
 })
 
 test('BKL-60: without a current Sprint, or with the iterations unreadable, the items go to the project root and the result says so — the creation never fails for it (TC-BKL-49)', async () => {
-  const noSprint = fakeAzure(feature(), [pi, past, next])
+  const noSprint = fakeAzure(feature(), [pi, next]) // only a future Sprint (NAV-59: an ended one would be taken)
   const first = await ensureMonthTask(config, 'pat', 2, 'ana@x.com', 'December 2026', noSprint.transport)
   assert.deepEqual(noSprint.created.map((entry) => entry.iterationPath), ['Quality', 'Quality'])
   assert.match(first.iterationNote, /No current Sprint was found/)

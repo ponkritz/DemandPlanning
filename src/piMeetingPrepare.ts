@@ -9,7 +9,7 @@ import { type Discussion, commentsFrom, discussionOf, epicOf, latestComment, mov
 import { longRunning, meetingExec, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam.ts'
 import { defaultMeetingSettings } from './piMeetingSettings.ts'
-import { meetingReleaseInputs, meetingStreamEpics, monthsTouching } from './piMeetingSources.ts'
+import { meetingReleaseInputs, meetingStreamEpics } from './piMeetingSources.ts'
 import { piName } from './myWork.ts'
 import { meetingOwners, streamOwners } from './epicOwners.ts'
 import { readDiscussionInto } from './piReviewPost.ts'
@@ -167,7 +167,7 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
       pi: name, features, iterations: ctx.iterations, items: ctx.items, capacity: ctx.capacity, today, start, setup, settings, pis,
       previousFeatures: previousPath ? meetingFeatures(earlier, discussionOf, setup, start, piName(previousPath)) : [],
       discussionOf: (feature: ExecFeature) => ownDiscussion(keyOf.get(feature.id) ?? ''),
-      releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, monthsTouching(span.start, span.end), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
+      releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, piMonths(span), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
       streamEpics, moveOf: (item) => latestMove(item, setup, start), history: ctx.history ?? null,
     }) : undefined
     // PIR-68: the Epics' Product Owners (display names) from the Epic setup in use.

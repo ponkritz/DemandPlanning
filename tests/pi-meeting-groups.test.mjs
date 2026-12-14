@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { buildMeetingHtml, byPersonOrder, groupSections, meetingCounts, meetingFeatures, meetingSlides, personSections, savedMeetingsKey, slideOrder, toneStyle } from '../src/piMeeting.ts'
 import { meetingExec } from '../src/piMeetingData.ts'
-import { groupCounts, groupTiles, topicItems } from '../src/piMeetingExec.ts'
+import { groupCounts, groupTiles } from '../src/piMeetingExec.ts'
 import { contrastRatio, deckText, defaultGeneralName, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, discussionColourProblem, generalProblem, groupsProblems, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, readGeneral, safeDiscussionColour, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
 import { featureTeams, maxStoryDiscussions, storiesToRead, storyReadNote, storyReviews } from '../src/piMeetingTeam.ts'
 import { isStoryReviewFor, storyReviewHeadingIn } from '../src/piReview.ts'
@@ -49,7 +49,8 @@ const exec = meetingExec({ pi: 'PI 26.4', features, iterations, items: Object.va
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
 const grouped = (extra = {}) => ({ ...shownSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130] }, ...extra })
 const meetingOf = (settings = grouped(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings, exec, ...extra })
-const slideOf = (slides, title) => slides.find((slide) => slide.title === title)
+// PIR-247: Topics for discussion is titled by person too — the person's divider is the slide of kind team.
+const slideOf = (slides, title) => slides.find((slide) => slide.title === title && slide.kind !== 'topics')
 
 test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Feature of no group, always last and only with Features; the name editable; read tolerantly (TC-PIR-99)', () => {
   const sections = groupSections(meetingOf())
@@ -207,25 +208,25 @@ test('PIR-166: without groups the Feature slides are grouped per Assigned To too
   assert.match(await buildMeetingHtml(flat), /Ana Silva/)
 })
 
-test('PIR-99: Topics for discussion grouped by Assigned To, without When; Raised by only when someone else wrote the review (TC-PIR-102)', () => {
-  const items = topicItems(meetingOf())
-  assert.deepEqual([...new Set(items.map((item) => item.person))], ['Ana Silva', 'Ken Ito', 'Rita Gomez'])
-  assert.equal(items.some((item) => 'when' in item), false, 'no date')
-  assert.deepEqual(items.filter((item) => item.id === 204).map((item) => item.by), ['Ana Silva', 'Ana Silva', 'Ana Silva'], '204 is Ken Ito’s, reviewed by Ana Silva')
-  assert.deepEqual([...new Set(items.filter((item) => item.id !== 204).map((item) => item.by))], [''], 'the Assigned To wrote it: not repeated')
-  const slide = meetingSlides(meetingOf()).find((entry) => entry.kind === 'topics'), body = plain(slide.body)
-  assert.doesNotMatch(body, />When</)
-  assert.match(body, /<th scope="col">Raised by<\/th>/)
-  assert.deepEqual([...body.matchAll(/<tr class="group"><th scope="colgroup" colspan="4">([^<]*)<small>([^<]*)<\/small>/g)].map((found) => `${found[1]}${found[2]}`), ['Ana Silva · 6 points', 'Ken Ito · 3 points', 'Rita Gomez · 3 points'])
-  // A Learning's row on the light green, a Struggle's on the light red, a Remark plain.
-  assert.match(body, /<tr class="tone-learnings"><td[^>]*>[\s\S]*?Learning<\/td><td>book the rig early/)
-  assert.match(body, /<tr class="tone-struggles"><td[^>]*>[\s\S]*?Struggle<\/td><td>vendor late/)
-  assert.match(body, /<tr><td[^>]*>[\s\S]*?Remark<\/td><td>order spares/)
-  // A long list runs on: the person's heading repeated "(continued)".
+test('PIR-99, PIR-247: Topics for discussion — one table per Assigned To, the same points joined with the Features’ titles, without When or Raised by; a long table runs on with nothing cut (TC-PIR-102)', () => {
+  // PIR-246, PIR-247 (changed 13 Dec 2026): one table per Assigned To on a slide of their own, the points grouped as on
+  // Learnings and Struggles per person; no Raised by (the review is the Assigned To's), no date.
+  const slides = meetingSlides(meetingOf()).filter((entry) => entry.kind === 'topics')
+  assert.deepEqual(slides.map((slide) => `${slide.eyebrow} | ${slide.title}`), ['TOPICS FOR DISCUSSION · 1 OF 3 | Ana Silva', 'TOPICS FOR DISCUSSION · 2 OF 3 | Ken Ito', 'TOPICS FOR DISCUSSION · 3 OF 3 | Rita Gomez'])
+  const body = plain(slides[0].body)
+  assert.doesNotMatch(body, />When<|Raised by/)
+  assert.deepEqual([...body.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((found) => found[1]), ['Point', 'Features'])
+  // Ana's two Features wrote the same points: each point once, with both titles; a Learning on the light green, a Struggle
+  // on the light red, a Remark plain.
+  assert.match(body, /<tr class="tone-learnings"><td>book the rig early<\/td><td>Feature 205, Feature 209<\/td><\/tr>/)
+  assert.match(body, /<tr class="tone-struggles"><td>vendor late<\/td><td>Feature 205, Feature 209<\/td><\/tr>/)
+  assert.match(body, /<tr><td>order spares<\/td><td>Feature 205, Feature 209<\/td><\/tr>/)
+  // A long list runs on, nothing cut: the heading row repeated "(continued)".
   const long = features.map((entry) => entry.id === 205 ? { ...entry, review: { ...entry.review, learnings: Array.from({ length: 30 }, (_, at) => `point ${at + 1}`).join('\n') } } : entry)
-  const pages = meetingSlides({ ...meetingOf(), features: long }).filter((entry) => entry.kind === 'topics')
+  const pages = meetingSlides({ ...meetingOf(), features: long }).filter((entry) => entry.kind === 'topics' && entry.title.startsWith('Ana Silva'))
   assert.ok(pages.length >= 2)
-  assert.match(plain(pages[1].body), /<tr class="group"><th scope="colgroup" colspan="4">Ana Silva <small>· \d+ points<\/small> <small>\(continued\)<\/small>/)
+  assert.match(plain(pages[1].body), /<tr class="group"><th scope="colgroup" colspan="2">Learnings <small>\(continued\)<\/small>/)
+  assert.equal(pages.map((page) => page.body).join('').match(/point \d+</g).length, 30)
 })
 
 test('PIR-100: the discussion colours — #rrggbb with 4.5:1 for the slide text, refused with the reason, read tolerantly, only the validated value in the file’s styles (TC-PIR-103)', async () => {
@@ -356,10 +357,11 @@ test('PM-14: with a Product Owner the four facts of a Feature slide sit on four 
   assert.match(three.body, /<dl class="facts"><div><dt>Epic/)
 })
 
-test('PM-15: the tooltip of a clamped Feature cell in Topics for discussion reads "#id Title", no filler (TC-PIR-221)', () => {
+test('PM-15, PIR-247: a long Feature title in Topics for discussion is shown whole in the Features column, no filler (TC-PIR-221)', () => {
   const long = 'Calibration of every rig in the lab with the vendor before the audit week and the spares ordered for each line of the plant'
   const slide = meetingSlides(plainMeeting([plainFeature(201, 'Rita Gomez', { title: long, review: reviewOf('Discuss during Meeting') })])).find((entry) => entry.kind === 'topics')
-  assert.match(slide.body, new RegExp(`title="#201 ${long}"`), 'clamped: the whole "#id Title" as the tooltip')
+  // PIR-247 (changed 13 Dec 2026): the Features column holds the titles (no ID box); the whole title, no filler.
+  assert.match(slide.body, new RegExp(`<td><div class="c l\\d">${long}</div></td>`))
   assert.doesNotMatch(slide.body, /xxx/)
 })
 
