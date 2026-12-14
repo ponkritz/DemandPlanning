@@ -5,7 +5,7 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { ResultTabs } from '../components/ResultTabs'
 import { FieldsInfo, RecordFields, type Lists } from '../components/RecordDialog'
-import { Modal, Notice, Page, TablePanel, WriteBlocked } from '../components/ui'
+import { Modal, Notice, Page, RequiredLegend, TablePanel, WriteBlocked } from '../components/ui'
 import type { AzureWorkItem } from '../domain'
 import { formatDate, formatShortDate } from '../format'
 import { improvementRecords } from '../improvements'
@@ -251,6 +251,7 @@ function ChangeRecord({ kind, entry, store, name, manage, fields, setup, lists, 
   }
   return <Modal eyebrow={`${spec.Many.toUpperCase()} · CHANGE`} title={`Change ${spec.one}`} onClose={onClose}>
     <form className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
+      <RequiredLegend />
       {entry.by.trim().toLowerCase() !== name.trim().toLowerCase() && <p className="muted">Recorded by {entry.by} on {formatDate(entry.at)}; it stays recorded by them, and the change is stored with your name.</p>}
       <FieldsInfo kind={kind} setup={setup} />
       <fieldset className="risk-block plain-fieldset" disabled={saving}><RecordFields kind={kind} draft={draft} onChange={setDraft} lists={all} label={spec.One} setup={setup} /></fieldset>

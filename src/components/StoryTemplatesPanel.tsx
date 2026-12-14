@@ -6,7 +6,7 @@ import type { EpicSetupStore } from '../useEpicSetup'
 import type { FeatureSetup } from '../useFeatureSetup'
 import type { GitStorage } from '../useGitStorage'
 import { DataTable, type DataColumn } from './DataTable'
-import { EmptyState, Modal, Notice, Panel } from './ui'
+import { EmptyState, Modal, Notice, Panel, RequiredLegend, RequiredMark } from './ui'
 
 // STT-01 Admin → Feature setup → User Story templates: the shared library of User Stories (title and description)
 // tagged with the Epics and Release Classification values they are offered for. Setup per Epic picks them; a picked
@@ -81,8 +81,9 @@ export function TemplateEditor({ item, epics, epicName, knownValues, onCancel, o
   const [error, setError] = useState('')
   return <Modal eyebrow={eyebrow} title={item.title ? 'Edit template' : 'New template'} onClose={onCancel}>
     <form onSubmit={(event) => { event.preventDefault(); if (draft.title.trim()) setError(onSave({ ...draft, title: draft.title.trim() }) || '') }}>
-      <label>Title<input aria-label="Template title" value={draft.title} maxLength={255} required placeholder="e.g. SFV : Review of Deliverables ({service} {version})" onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label>Description (optional)<textarea aria-label="Template description" rows={3} maxLength={maxDescription} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
+      <RequiredLegend />
+      <label><span className="field-label">Title<RequiredMark /></span><input aria-label="Template title" value={draft.title} maxLength={255} required placeholder="e.g. SFV : Review of Deliverables ({service} {version})" onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
+      <label>Description<textarea aria-label="Template description" rows={3} maxLength={maxDescription} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
       <TagPicker label="Epics" empty="Any Epic" tags={draft.epics.map((id) => ({ key: String(id), text: `#${id} ${epicName(id)}`.trim() }))} options={epics.filter((epic) => !draft.epics.includes(epic.id)).map((epic) => ({ key: String(epic.id), text: `#${epic.id} ${epic.title}` }))} disabled={false} onAdd={(key) => setDraft({ ...draft, epics: [...draft.epics, Number(key)] })} onRemove={(key) => setDraft({ ...draft, epics: draft.epics.filter((id) => String(id) !== key) })} />
       <TagPicker label="Release Classification" empty="Any value" tags={draft.classes.map((value) => ({ key: value, text: value }))} options={knownValues.filter((value) => !draft.classes.some((tag) => tag.toLowerCase() === value.toLowerCase())).map((value) => ({ key: value, text: value }))} disabled={false} onAdd={(key) => setDraft({ ...draft, classes: [...draft.classes, key] })} onRemove={(key) => setDraft({ ...draft, classes: draft.classes.filter((value) => value !== key) })} />
       {!draft.title.trim() && <small className="muted">A template needs a title before it can be saved.</small>}

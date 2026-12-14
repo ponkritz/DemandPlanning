@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp, text, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -177,7 +177,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   // Conduct the meeting.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const name = download.suggestedFilename()
   const html = readFileSync(await download.path(), 'utf8')
   assert.doesNotMatch(html, /@example\.com|https?:/)
@@ -356,7 +356,7 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   // Conduct the meeting.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/231"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
   const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
   const total = await file.locator('.slide').count()
@@ -424,7 +424,7 @@ test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a 
   // PIR-95: the PI Review page itself is unchanged — the moved Features are not in its table.
   assert.equal(await page.locator('.pir-table tr[data-row-key="example/project/214"]').count(), 0)
   const panel = page.locator('article.table-panel', { has: page.getByRole('heading', { name: 'PI Review Meetings' }) })
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   // The job result says how many Features were left out and why.
   await panel.locator('.notice', { hasText: '1 Feature now in a later PI was not checked for a move out of this PI or the previous one (the history could not be read): left out.' }).waitFor()
   // Only GETs of the updates, for the Features now in a later PI than PI 2026.3 / PI 2026.4.
@@ -465,7 +465,7 @@ test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a 
   // Built again in the same page load: only the unreadable history is read again.
   state.reads.length = 0
   // The download comes after the histories were read.
-  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   assert.deepEqual([...new Set(state.reads.map((entry) => entry.id))], [215])
   assert.deepEqual(errors, [])
   await context.close()
@@ -512,11 +512,11 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await dialog.getByRole('button', { name: 'Edit General / Misc' }).click()
   const general = page.getByRole('dialog', { name: 'Edit General / Misc' })
   assert.equal(await general.getByLabel('Short name', { exact: true }).count(), 0, 'General / Misc has no short name')
-  await general.getByRole('button', { name: 'Epics (optional): None' }).click()
+  await general.getByRole('button', { name: 'Epics: None' }).click()
   // An Epic of a group cannot be ticked for General / Misc.
   assert.equal(await general.getByRole('checkbox', { name: /^Tools \(#100\)/ }).isDisabled(), true)
   await general.getByRole('checkbox', { name: 'Business Management (#130)' }).check()
-  await general.getByRole('button', { name: /^Epics \(optional\): Business Management/ }).click()
+  await general.getByRole('button', { name: /^Epics: Business Management/ }).click()
   await general.getByRole('button', { name: 'Update group', exact: true }).click()
   await general.waitFor({ state: 'hidden' })
   await dialog.getByRole('table', { name: 'Groups' }).getByText('Business Management (#130), every Epic in no group, and Features without an Epic').waitFor()
@@ -552,7 +552,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   // Conduct the meeting: the Story Discussions are read in the same job.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/232"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
   assert.doesNotMatch(html, /@example\.com|https?:/)
   const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
@@ -667,7 +667,7 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
   // Conduct the meeting.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
   assert.doesNotMatch(html, /@example\.com|https?:/)
   const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
@@ -745,7 +745,7 @@ test('TC-PIR-159: the Scrum Master conducts the meeting of a PI that started bef
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   await until(() => historyRead, 'the Historical hours read from Git')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
   const { file, requests, problems, close } = await openFile(html, download.suggestedFilename())
   const total = await file.locator('.slide').count()
@@ -807,7 +807,7 @@ test('TC-PIR-285: the Scrum Master imports the S&S IT export and conducts the me
 
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const { file, close } = await openFile(readFileSync(await download.path(), 'utf8'), download.suggestedFilename())
   const total = await file.locator('.slide').count()
   const titles = []

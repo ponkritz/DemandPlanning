@@ -89,7 +89,7 @@ test('RSK-06: a save adds every block as an open risk of the recorder, trimmed, 
 
 test('RSK-06: a save that would pass 1,000 entries or 900,000 bytes is refused with the reason and nothing is written', () => {
   const fullFile = fileOf(...Array.from({ length: maxRisks }, (_, n) => risk(n, 'Supplier late')))
-  assert.throws(() => addRisks(fullFile, [draft('One more')], tia, at(2)), /The risks file is full \(1,000 risks/)
+  assert.throws(() => addRisks(fullFile, [draft('One more')], tia, at(2)), /The risks file is full \(1,000 entries, removed ones included, or 900,000 bytes\)/)
   const large = fileOf(...Array.from({ length: 410 }, (_, n) => risk(n, 'Supplier late', { description: 'x'.repeat(2000) })))
   assert.ok(serializeRisks(large).length < maxRisksBytes)
   assert.throws(() => addRisks(large, Array.from({ length: 20 }, () => draft('One more', { description: 'x'.repeat(2000) })), tia, at(2)), /The risks file is full/)

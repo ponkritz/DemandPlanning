@@ -94,7 +94,7 @@ test('IMP-02: Save to Git says why it is disabled — a block without a title, a
 
 test('IMP-04: a save that would pass 1,000 entries or 900,000 bytes is refused with the reason; the commit message names how many and who, without [ ] < >', () => {
   const fullFile = fileOf(...Array.from({ length: maxRecords }, (_, n) => item(n, 'Earlier reviews')))
-  assert.throws(() => records.add(fullFile, [draft('One more')], tia, at(2)), /^Error: The improvements file is full \(1,000 improvements or 900,000 bytes\)/)
+  assert.throws(() => records.add(fullFile, [draft('One more')], tia, at(2)), /^Error: The improvements file is full \(1,000 entries, removed ones included, or 900,000 bytes\)/)
   const large = fileOf(...Array.from({ length: 449 }, (_, n) => item(n, 'Earlier reviews', { description: 'x'.repeat(2000) })))
   assert.throws(() => records.add(large, [draft('One more', { description: 'x'.repeat(2000) })], tia, at(2)), /The improvements file is full/)
   assert.throws(() => records.add(records.empty(), [], tia, at(1)), /no improvement to save/)

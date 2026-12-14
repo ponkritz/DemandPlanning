@@ -133,7 +133,7 @@ test('TC-RFE-07: a manager sets the Epic for created Features, creates a Feature
   await assignee.click()
   await assignee.fill('Rita')
   await page.getByRole('option', { name: 'Rita Gomez' }).click()
-  await dialog.getByLabel('Action items (optional)').fill('Draft the week-one checklist\nReview it with the QE leads\n\nRoll it out in Sprint 3')
+  await dialog.getByLabel('Action items', { exact: true }).fill('Draft the week-one checklist\nReview it with the QE leads\n\nRoll it out in Sprint 3')
   await dialog.getByText('3 action items — one per line').waitFor()
   await dialog.getByText('Each action item becomes a User Story under the Feature').waitFor()
   await dialog.locator('.write-blocked', { hasText: 'Enter the Acceptance Criteria (Feature DoD): a Feature is not created without it.' }).waitFor()

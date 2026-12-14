@@ -67,6 +67,7 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'pireview', section: 'template', page: 'PI Review setup', label: 'PowerPoint template', words: 'pptx powerpoint template placeholders meeting template upload deck layout' },
   { tab: 'resources', section: 'people', page: 'People & access', label: 'People', words: 'region role reports to joined left team status access bulk default time tracking started people & roles' },
   { tab: 'resources', section: 'rights', page: 'People & access', label: 'Role rights', words: 'access permissions allow deny tool owner admin scrum master check access emails not in azure devops leaver give access by email' },
+  { tab: 'resources', section: 'log', page: 'People & access', label: 'Change log', words: 'change log who changed what people access roles members tool owner access manager fill the log from git backfill' },
   { tab: 'capacity', section: 'capacity', page: 'Capacity & time', label: 'Capacity', words: 'capacity and absence hours per day overloaded has capacity npra absence epic who counts capacity of the month regional holidays capacity roles qe lead manager counted' },
   { tab: 'capacity', section: 'profiles', page: 'Capacity & time', label: 'Calculation profiles', words: 'utilization figures profile' },
   { tab: 'capacity', section: 'classification', page: 'Capacity & time', label: 'Hour classification', words: 'bucket rules words tags buckets holidays and common activities holiday leave training region' },

@@ -76,7 +76,7 @@ function fakeAzure() {
       posts.push(entry)
       if (!await write(entry)) return
       const parent = Number(/\/workItems\/(\d+)$/.exec(body.find((item) => item.path === '/relations/-')?.value?.url ?? '')?.[1])
-      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}) }, 'New')
+      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}), ...(field(planned) != null ? { [planned]: field(planned) } : {}), ...(field(done) != null ? { [done]: field(done) } : {}) }, 'New')
       world.push(item)
       return json(item)
     }
@@ -373,7 +373,9 @@ test('TC-ACT-42: a save held in one month does not lock or mark the same Feature
   // The save wrote the first month only: one Task named after it, with the 6 of the moment Save was pressed.
   assert.deepEqual(azure.posts.map((post) => [post.type, post.title]), [['Task', `${label} | Audit trail`]])
   const created = azure.world.find((item) => item.fields['System.Title'] === `${label} | Audit trail`)
-  assert.deepEqual(hourPatches(azure), [[created.id, { CompletedWork: 6 }]])
+  // MON-26: after the planning lock the new Task's hours ride in its create request; before it, a PATCH of their own.
+  const postedHours = azure.posts.filter((post) => post.type === 'Task' && post.body.some((entry) => entry.path.startsWith('/fields/Microsoft.VSTS.Scheduling.'))).map((post) => [created.id, hoursOf(post)])
+  assert.deepEqual([...postedHours, ...hourPatches(azure)], [[created.id, { CompletedWork: 6 }]])
   // Back in the first month (this month's 7 discarded): the new Task's row with the saved 6, nothing typed or marked.
   await month.fill(thisMonth)
   await asked(1, nextLabel, 'Changing the month')

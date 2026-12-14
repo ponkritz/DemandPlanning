@@ -9,7 +9,7 @@ import { matchRowHeights, packLayout, resizePanel, rowOf, type Layout } from '..
 import { useChartSizes } from '../useChartSize'
 import { ChartCountInfo, InsightView, KpiCard } from '../components/InsightCharts'
 import { MultiSelect } from '../components/MultiSelect'
-import { EmptyState, Info, Modal, Notice, Panel, Pill, WriteBlocked } from '../components/ui'
+import { EmptyState, Info, Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, WriteBlocked } from '../components/ui'
 import { narrowPeriod, offeredMonths, offeredQuarters, periodQuarters, periodYears, type Period } from '../dashboard'
 import { amountProblem, anyCurrency, chartCurrency, cleanSetup, currenciesOf, filterCurrency, filterKind, filterRowColumns, insightsLocalKey, insightsViewerKey, isFiltered, maxInsightFilters, narrowInsightRows, offeredYears, periodColumns, readChoice, resolveFilterSetup, scopeText, emptyChoice, type FieldChoice, type ResolvedSetup, type ViewerChoice } from '../insightFilters'
 import { cleanOptions, hasOptions, narrativeError, insightKindOf as kindOf, newId, parseNarrative, type ColorPins, type Insight, type InsightFilter, type InsightFilterSetup, type InsightMeasure, type OnDemandColumn, type OnDemandPage } from '../onDemand'
@@ -228,7 +228,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
   const onOptions = (options: Insight['options']) => { const next = { ...draft }; if (options) next.options = options; else delete next.options; setDraft(next); setError('') }
   const panels: Record<EditorTab, () => ReactNode> = {
     data: () => <>
-      <label>Title<input aria-label="Title" required maxLength={120} value={draft.title} placeholder="e.g. Cost by category" onChange={(event) => edit({ title: event.target.value })} /></label>
+      <label><span className="field-label">Title<RequiredMark /></span><input aria-label="Title" required maxLength={120} value={draft.title} placeholder="e.g. Cost by category" onChange={(event) => edit({ title: event.target.value })} /></label>
       <fieldset className="od-types"><legend>Type</legend>
         {insightTypes.map((type) => <label key={type.key} className="check" title={type.hint}><input type="radio" name="insight-type" checked={draft.type === type.key} onChange={() => { setDraft(withType(page, draft, type.key)); setError('') }} />{type.label}</label>)}
         <small>{insightTypes.find((type) => type.key === draft.type)?.hint}</small>
@@ -244,7 +244,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
       </label>}
       {/* CHT-66: a Narrative's Group by takes the place of Categories by. */}
       {draft.type === 'narrative' && <NarrativeFields part="data" page={page} insight={draft} onChange={(next) => { setDraft(next); setError('') }} />}
-      {draft.type !== 'pie' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && <label>{secondLabel(draft.type)} (optional)
+      {draft.type !== 'pie' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && <label>{secondLabel(draft.type)}
         <select aria-label={secondLabel(draft.type)} value={draft.second} onChange={(event) => edit({ second: event.target.value })}>
           <option value="">— None —</option>
           {draft.second && !seconds.some((column) => column.id === draft.second) && <option value={draft.second}>(not available)</option>}
@@ -273,7 +273,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
         </select>
       </label>}
     </>,
-    filters: () => <fieldset className="od-filters"><legend>Filters (optional) <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to (either may be left open). The filters are stated under the chart’s title.</Info></legend>
+    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to (either may be left open). The filters are stated under the chart’s title.</Info></legend>
       {draft.filters.map((filter, index) => {
         const column = page.columns.find((entry) => entry.id === filter.column)
         return <div key={index} className="od-filter">
@@ -286,8 +286,8 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
           </div>
           {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{option || noneLabel}</label>)}</div>}
           {column?.type === 'date' && <div className="form-row">
-            <label>From (optional)<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
-            <label>To (optional)<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>
+            <label>From<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
+            <label>To<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>
           </div>}
         </div>
       })}
@@ -303,6 +303,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
     <form onSubmit={submit} className="od-insight-form" noValidate>
       <div className="od-insight-editor">
         <div className="od-insight-fields">
+          <RequiredLegend />
           <EditorTabs id={tabsId} label="Chart settings" current={shownTab} onChoose={setTab} tabs={tabs.map((key) => ({ key, label: editorTabLabels[key], count: counts[key], error: tried ? errors[key] : undefined }))} />
           <div className="od-tab-panel" role="tabpanel" id={panelId(tabsId, shownTab)} aria-label={editorTabLabels[shownTab]}>{panels[shownTab]()}</div>
         </div>
@@ -438,14 +439,14 @@ function FilterSetupDialog({ eyebrow, page, onCancel, onSave }: { eyebrow: strin
   return <Modal eyebrow={eyebrow} title="Filters of the Insights tab" onClose={onCancel}>
     <form onSubmit={(event) => { event.preventDefault(); onSave(cleanSetup(period, fields)) }} className="pgb-form ins-setup" noValidate>
       <p className="muted">A filter row above the charts lets each viewer narrow every chart and table of this tab, on top of each chart’s own filters. Each viewer’s choice is remembered for them; nothing ticked = all.</p>
-      <label>Period on (optional)
+      <label>Period on
         <select aria-label="Period on" value={period} onChange={(event) => { setPeriod(event.target.value); setFields(fields.filter((id) => id !== event.target.value)) }}>
           <option value="">— None —</option>
           {dates.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </select>
         <small>{dates.length ? 'Year → Quarter → Month over this Date column; nothing ticked = the current year. Rows without a date in it are left out while it applies.' : 'The period needs a Date column on the page.'}</small>
       </label>
-      <fieldset className="od-filters"><legend>Filters of the filter row (optional)</legend>
+      <fieldset className="od-filters"><legend>Filters of the filter row</legend>
         <small>Up to {maxInsightFilters}, in this order: a Dropdown or Multi-select (tick values, “{noneLabel}” too), a Date (from / to month), a Text (contains), a Number (from / to) or a Currency (one currency, then from / to amount in it: amounts are never converted or compared across currencies).</small>
         {fields.map((id, index) => <div key={id} className="od-filter-head">
           <select aria-label={`Filter ${index + 1} column`} value={id} onChange={(event) => setFields(fields.map((entry, at) => at === index ? event.target.value : entry))}>

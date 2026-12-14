@@ -9,6 +9,7 @@ description: How to show and edit one record of a table in the Demand Planning a
 
 - `Drawer` — `src/components/ui.tsx` (props: `eyebrow`, `title`, `onClose`, `footer`, `headerActions`, `restoreFocus`, `className`)
 - `DataTable` — `src/components/DataTable.tsx` (`onRowOpen(row, shown)` opens it on click or Enter / Space; `rowLabel` names the row)
+- `ChangeHistory` — `src/components/ChangeHistory.tsx` (the record's History: `items` of `{ id, head, at, by, lines, note?, comment? }`, `empty`, `footer`)
 - `WriteBlocked` — `src/components/ui.tsx`
 - `Modal` — `src/components/ui.tsx` (only for the "unsaved changes" question)
 
@@ -17,7 +18,7 @@ description: How to show and edit one record of a table in the Demand Planning a
 - **When**: viewing / editing **one record of a list**. Keep `Modal` for confirmations, multi-record editors and settings.
 - Opens from the table row (`onRowOpen`), slides in from the right (~520 px; full width on a phone), over a dimmed overlay. `Drawer` does the layout, keyboard and focus; do not re-implement them.
 - **Header**: eyebrow `AREA · CONTEXT` ALL CAPS; title = the record's own ID ("New row" for a new record); optional ‹ › with "n of m" in the table's **current order** (use the `shown` array `onRowOpen` gives you) via `headerActions`; × comes with `Drawer`.
-- **Body (view mode)**: the record's facts first, then label / value pairs (each field's help under its label), then its History.
+- **Body (view mode)**: the record's facts first, then label / value pairs (each field's help under its label), then its History — always the shared `ChangeHistory` block ("Changed · date time · who", then "Field: ~~old~~ → new", newest first; an optional small note such as "from Git history"). Never hand-build a History list.
 - **Footer** (always visible, right-aligned):
   - view mode: **Remove …** (`text-button danger-text`) on the left, **Edit** (`primary`);
   - edit mode: fields replace the values in place; footer **Cancel** then the main action (e.g. **Save to Git**), error and Retry above the buttons.
@@ -58,4 +59,5 @@ Copy the exact footer and body markup from the On-Demand row drawer (OND-27…ON
 - [ ] Opened by `onRowOpen`; title is the record ID; ‹ › follow the shown order.
 - [ ] View footer: Remove … left, Edit primary; edit footer: Cancel, main action.
 - [ ] Unsaved edits ask Keep editing / Discard changes.
+- [ ] The History (if the record has one) is `ChangeHistory`, last in the body.
 - [ ] Permissions: disabled with `WriteBlocked`.

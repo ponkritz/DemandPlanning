@@ -263,7 +263,10 @@ export function saverOf(message: string): Saver | null {
   return name || email ? { ...(name ? { name } : {}), ...(email ? { email } : {}) } : null
 }
 let currentSaver = ''
-export function setCommitSaver(saver: Saver) { currentSaver = saverTag(saver) }
+// PAL-03: the same app user, for the entries of the People and access log (who saved: the work email, the name).
+let currentSaverInfo: Saver = {}
+export function setCommitSaver(saver: Saver) { currentSaver = saverTag(saver); currentSaverInfo = { ...(cleanName(saver.name) ? { name: cleanName(saver.name) } : {}), ...(cleanEmail(saver.email) ? { email: cleanEmail(saver.email) } : {}) } }
+export const commitSaver = (): Saver => ({ ...currentSaverInfo })
 export const signMessage = (message: string, tag = currentSaver) => !tag || saverPattern.test(message) ? message : `${message.trim()} ${tag}`
 
 export async function readTextAt(config: GitConfig, token: string, ref: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {

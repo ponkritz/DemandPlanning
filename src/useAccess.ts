@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
-import { saveAccessChecked, setStreamsGuard, type AccessBase } from './accessSave'
+import { setStreamsGuard, type AccessBase } from './accessSave'
+import { blobSha } from './planningSplit'
+import type { PeopleSave } from './useGitPeople'
 import { guardAzureWrites } from './azureClient'
 import { setMeetingWriteGuard } from './meetingWrites'
 import type { GitStorage } from './useGitStorage'
@@ -66,11 +68,14 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
 
   // CON-131, CON-132: every save of access.json passes the same rule and is written over the version it was made from
   // (base: the policy and sha a draft started from; by default the policy loaded now), so a newer file is never lost.
-  async function save(policy: AccessPolicy, message: string, base: AccessBase = { policy: current.policy, sha: current.sha }) {
-    const result = await saveAccessChecked(git.writeAccess, base, policy, email, message)
+  // PAL-04: it is one commit with its entries of the People and access log (and, from the person's drawer, with the
+  // profile change: with); a refused save writes neither.
+  async function save(policy: AccessPolicy, message: string, base: AccessBase = { policy: current.policy, sha: current.sha }, with_: Omit<PeopleSave, 'access' | 'message'> = {}) {
+    const result = await git.savePeople({ ...with_, message: message || 'Update access.json', access: { base, after: policy, email } })
+    const sha = result.access ? await blobSha(result.access.text) : base.sha ?? ''
     cachePolicy(serializeAccess(policy))
-    setState({ scope, policy: parseAccess(serializeAccess(policy)), sha: result.sha, error: '', loaded: true })
-    return result
+    setState({ scope, policy: parseAccess(serializeAccess(policy)), sha, error: '', loaded: true })
+    return { sha, commitUrl: result.commitUrl, result }
   }
 
   return {

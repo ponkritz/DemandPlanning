@@ -365,7 +365,7 @@ export function toolOwnerChange(before: AccessPolicy | null, after: AccessPolicy
   return ''
 }
 
-// CON-131 (AR-003): the one rule every save of access.json passes (useAccess.save → saveAccessChecked): CON-93 (only a
+// CON-131 (AR-003): the one rule every save of access.json passes (useAccess.save → checkAccessSave, PAL-04): CON-93 (only a
 // Tool Owner changes who holds the stream mapping, and one must remain) and "a policy may not lock its editor out".
 // '' when the change may be saved, else why not ("Not saved: …").
 export function accessChangeProblem(before: AccessPolicy | null, after: AccessPolicy, email: string): string {

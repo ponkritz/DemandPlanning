@@ -75,7 +75,7 @@ async function closeSetting(page, dialog, gearName) {
   await page.waitForFunction((name) => document.activeElement?.getAttribute('aria-label') === name, gearName)
 }
 // The labels of the fields of a form editor (a capacity setting), without their hints.
-const fieldLabels = async (dialog) => { await dialog.locator('.page-settings-body label').first().waitFor(); return dialog.locator('.page-settings-body label').evaluateAll((list) => list.map((label) => [...label.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join('').trim())) }
+const fieldLabels = async (dialog) => { await dialog.locator('.page-settings-body label').first().waitFor(); return dialog.locator('.page-settings-body label').evaluateAll((list) => list.map((label) => [...label.childNodes].filter((node) => node.nodeType === 3 || node.classList?.contains('field-label')).map((node) => node.textContent).join('').trim())) }
 const alsoUsed = async (dialog) => (await text(dialog.locator('.setting-head p').first())).replace('Applies to: Everyone · Shared in Git', '').trim()
 // Admin → Capacity & time → Capacity: the summary (setting → value) and the default Month lock days.
 async function capacitySummary(page) {

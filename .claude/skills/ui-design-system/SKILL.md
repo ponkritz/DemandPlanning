@@ -51,6 +51,7 @@ does not.
 - `Info` — `src/components/ui.tsx`
 - `Modal` — `src/components/ui.tsx`
 - `Drawer` — `src/components/ui.tsx`
+- `ChangeHistory` — `src/components/ChangeHistory.tsx`
 - `Notice` — `src/components/ui.tsx`
 - `EmptyState` — `src/components/ui.tsx`
 - `Metrics` — `src/components/ui.tsx`
@@ -58,6 +59,8 @@ does not.
 - `Pill` — `src/components/ui.tsx`
 - `WriteBlocked` — `src/components/ui.tsx`
 - `FileButton` — `src/components/ui.tsx`
+- `RequiredMark` — `src/components/ui.tsx`
+- `RequiredLegend` — `src/components/ui.tsx`
 - `Segmented` — `src/components/ui.tsx`
 - `MeetingDeck` — `src/components/PiMeetingDeck.tsx`
 - `SettingsSummary` — `src/components/ui.tsx`
@@ -92,6 +95,7 @@ Run this on your diff before every push.
 - [ ] Only the symbols ＋ ↻ ✕ → ⋯ ▸ ▾ ⚙ ↑ ↓ (and ← for "← All settings for <page>"); icon-only buttons have an `aria-label` (↑ ↓: "Move {item} up / down").
 - [ ] A figure driven by a shared setting has its item ⚙ (`setting`, from `useSettingGear()`), and every settings ⚙ the class `settings-gear` — see `ui-buttons`.
 - [ ] A file upload is a `FileButton`, never a label around a hidden input.
+- [ ] Every required field has the red * (`RequiredMark` in the label's `field-label` span) and `required` / `aria-required`; each form with one has `RequiredLegend` once at its top; no "(optional)" (see `ui-forms`).
 - [ ] No hard-coded colour, no font size outside the scale, no inline `style` for layout.
 - [ ] Nothing that writes for or shares with others is pre-ticked.
 - [ ] Every Epic choice is the Epic picker (§3): several → `MultiSelect` with search, one → a searchable select, options "#id title".

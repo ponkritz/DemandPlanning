@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { capacityModel, regions, type CapacitySettings, type SharedTimeKind, type SharedTimeRule, type SharedTimeScope } from '../capacity'
 import { formatHours, monthName } from '../format'
-import { Modal, Notice, Panel, Pill } from './ui'
+import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark } from './ui'
 
 // Admin → Capacity & time: map an Epic or Feature (by ID) as regional / company holidays or as a common activity everyone
 // (or one region) attends, such as PI Planning or an audit. Its month Tasks then apply to every person in scope:
@@ -50,10 +50,11 @@ export function SharedTimePanel({ settings, items, month, onSave }: { settings: 
     <div className="button-row"><button type="button" className="primary" onClick={() => openEditor()}>＋ Map an Epic or Feature…</button></div>
     {open && <Modal title={rules.some((entry) => entry.id === typed) ? `Change the mapping of #${typed}` : 'Map an Epic or Feature'} eyebrow="SETTINGS · HOLIDAYS AND COMMON ACTIVITIES" wide form onClose={() => setOpen(false)}>
       <form className="shared-time-form" onSubmit={add}>
-        <label>Epic or Feature ID<input inputMode="numeric" value={id} placeholder="e.g. 37810" onChange={(event) => { setId(event.target.value); setError('') }} /><small className={target || !id.trim() ? 'muted' : 'warning-text'}>{!id.trim() ? 'Its month Tasks hold the hours.' : target ? `${target.workItemType} · ${target.title}` : 'Not in the fetched data (can still be mapped)'}</small></label>
+        <RequiredLegend />
+        <label><span className="field-label">Epic or Feature ID<RequiredMark /></span><input inputMode="numeric" aria-required="true" value={id} placeholder="e.g. 37810" onChange={(event) => { setId(event.target.value); setError('') }} /><small className={target || !id.trim() ? 'muted' : 'warning-text'}>{!id.trim() ? 'Its month Tasks hold the hours.' : target ? `${target.workItemType} · ${target.title}` : 'Not in the fetched data (can still be mapped)'}</small></label>
         <label>Counts as<select value={kind} onChange={(event) => setKind(event.target.value as SharedTimeKind)}><option value="holiday">{kindLabel.holiday}</option><option value="activity">{kindLabel.activity}</option></select></label>
         <label>Applies to<select value={scope} onChange={(event) => setScope(event.target.value as SharedTimeScope)}><option value="everyone">Everyone</option>{regions.map((region) => <option key={region} value={region}>Everyone in {region}</option>)}</select></label>
-        <label>Name (optional)<input value={label} maxLength={120} placeholder={target?.title ?? 'e.g. PI Planning'} onChange={(event) => setLabel(event.target.value)} /></label>
+        <label>Name<input value={label} maxLength={120} placeholder={target?.title ?? 'e.g. PI Planning'} onChange={(event) => setLabel(event.target.value)} /></label>
         <div className="modal-actions"><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button><button className="primary">{rules.some((entry) => entry.id === typed) ? 'Update mapping' : 'Add mapping'}</button></div>
       </form>
       {error && <Notice tone="error">{error}</Notice>}

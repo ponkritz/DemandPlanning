@@ -2,7 +2,7 @@ import type { OnDemandColumn, OnDemandPage } from '../onDemand'
 import { maxPivotColumns, maxPivotRows, pivotColumnFields, pivotRowFields, secondColumns } from '../onDemandInsights'
 
 // CHT-78 The Data tab's fields of a Pivot table, the same in the chart pop-up (Insights) and the block pop-up
-// (Dashboard): **Rows** — "Rows by" and "＋ then by" up to 3 fields — and **Columns** — "Columns by (optional)" and
+// (Dashboard): **Rows** — "Rows by" and "＋ then by" up to 3 fields — and **Columns** — "Columns by" and
 // "＋ then by" up to 2 — outermost first, each line with ↑ ↓ to move it and ✕ to remove it (UI-STANDARDS §6 symbols).
 // A column is offered once: the fields already used elsewhere are left out of each list.
 type Fields = { type: 'table'; category: string; second: string; rows2?: string; rows3?: string; second2?: string }
@@ -48,7 +48,7 @@ export function PivotFields({ page, insight, onChange }: { page: OnDemandPage; i
       {rows[0] && add('rows')}
       <small>Up to {maxPivotRows} fields, outermost first (e.g. Epic, then Feature, then State): a Dropdown, Multi-select, Text or Date (by month, or as chosen in Group dates by) column. Each group gets a subtotal.</small>
     </fieldset>
-    <fieldset className="pivot-fields"><legend>Columns (optional)</legend>
+    <fieldset className="pivot-fields"><legend>Columns</legend>
       {(columns.length ? columns : ['']).map((_, index, list) => line('columns', list, index))}
       {columns[0] && add('columns')}
       <small>Up to {maxPivotColumns} fields across (e.g. Stream, then Month): one column per value, a Subtotal column per outer value, and the totals.</small>

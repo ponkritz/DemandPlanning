@@ -12,7 +12,7 @@ import { ViewActions } from '../components/ViewActions'
 import { blockChartId, factoryOf, parseGridBox, sizeFromOptions, sizeText, type ChartSize } from '../chartSize'
 import { matchRowHeights, packLayout, resizePanel, rowOf, type Layout } from '../chartGrid'
 import { useChartSizes } from '../useChartSize'
-import { EmptyState, Metrics, Modal, Notice, Page, Panel, SaveQueueStatus, WriteBlocked } from '../components/ui'
+import { EmptyState, Metrics, Modal, Notice, Page, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, WriteBlocked } from '../components/ui'
 import { narrowPeriod, offeredMonths, offeredQuarters, periodMonths, periodOf, periodQuarters, periodYears, type Period } from '../dashboard'
 import { utcToday } from '../businessTime'
 import { noData, blankBlock, blockDataset, blockTypeLabel, copyBlock, dashId, dataSources, filterColumns, hoursSource, maxBlocks, maxTabs, maxViewerFilters, missingDataset, moveBlock, narrowRows, pageOfSource, removeBlock, setTabsAndFilters, sourceName, tabsError, upsertBlock, viewerKey, type DashboardBlock, type DashboardTab, type Dataset, type ViewerFilter } from '../dashboardPages'
@@ -433,7 +433,8 @@ function SetupDialog({ tabs, filters, datasets, onCancel, onSave }: { tabs: Dash
   }
   return <Modal eyebrow="DASHBOARD · SETUP" title="Tabs and filters" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form" noValidate>
-      <fieldset className="od-filters"><legend>Tabs (optional)</legend>
+      {draftTabs.length > 0 && <RequiredLegend />}
+      <fieldset className="od-filters"><legend>Tabs{draftTabs.length > 0 && <RequiredMark />}</legend>
         <small>With tabs, each chart and table is on one tab and each KPI tile opens one; without tabs every block is shown. A removed tab’s blocks go to the first tab.</small>
         {draftTabs.map((tab, index) => <div key={tab.id} className="od-filter-head">
           <input aria-label={`Tab ${index + 1} name`} required maxLength={40} value={tab.name} onChange={(event) => { setTabs(draftTabs.map((entry) => entry.id === tab.id ? { ...entry, name: event.target.value } : entry)); setError('') }} />
@@ -443,7 +444,7 @@ function SetupDialog({ tabs, filters, datasets, onCancel, onSave }: { tabs: Dash
         </div>)}
         <button type="button" className="text-button" disabled={draftTabs.length >= maxTabs} onClick={() => setTabs([...draftTabs, { id: dashId('t'), name: '' }])}>＋ Add tab</button>
       </fieldset>
-      <fieldset className="od-filters"><legend>Filters of the filter row (optional)</legend>
+      <fieldset className="od-filters"><legend>Filters of the filter row</legend>
         <small>Each lets the viewer tick values of a Dropdown or Multi-select column of one data source; it narrows the blocks over that source. Nothing ticked = all.</small>
         {draftFilters.map((filter, index) => <div key={filter.id} className="od-filter">
           <div className="od-filter-head">

@@ -13,7 +13,7 @@ import { meetingReleaseInputs, meetingStreamEpics, monthsTouching } from './piMe
 import { piName } from './myWork.ts'
 import { meetingOwners, streamOwners } from './epicOwners.ts'
 import { readDiscussionInto } from './piReviewPost.ts'
-import { historyOf, movedCandidates, movedFeatures, movedReadNote, readHistories, type HistoryRead } from './piMeetingMoved.ts'
+import { historyOf, movedCandidates, movedFeatures, movedReadNote, readHistories, type HistoryRead, type MovedFeature } from './piMeetingMoved.ts'
 import { exportStamp } from './printExport.ts'
 import { maxRiskSlideFields, meetingFeatures, meetingFileName, meetingPi, type Meeting, type MeetingRisk, type MeetingRiskField } from './piMeeting.ts'
 import { inScope, scopedKinds, type MeetingScope } from './piMeetingArrange.ts'
@@ -63,6 +63,40 @@ function latestMove(item: AzureWorkItem, setup: PiFormSetup, start: string) {
   return comment ? moveLabel(reviewSplit(comment.text, setup)) || 'Not given' : 'No headed review'
 }
 
+// ---- PIR-91, PIR-93, PIR-238: the moved Features — one step for the build and for the confirmation before it ----
+// The candidates of the PI: the Features now in a later PI (movedCandidates) without the PI's own rows.
+export function movedHere({ pi, rows, context }: { pi: string; rows: readonly MeetingRow[]; context?: MeetingContext }): AzureWorkItem[] {
+  return context ? movedCandidates(context.items, pi, { absenceEpicId: context.absenceEpicId, known: rows.map((row) => row.item.id) }) : []
+}
+// Why the history cannot be read now ('' when it can): the reads blocked (e.g. the sample), else no connection with its PAT.
+export const movedReadBlock = ({ config, readBlocked }: { config: AzureConfig | null; readBlocked: string }) => readBlocked || (config ? '' : 'Connect the Time Writing connection (with its PAT) to read the history')
+// The candidates of the lists whose history is not in this page load's memory yet (what a read would request).
+export const movedUnread = (lists: readonly { candidates: readonly AzureWorkItem[] }[]) => [...new Map(lists.flatMap((list) => list.candidates).map((item) => [item.id, item])).values()].filter((item) => !historyOf(item))
+// PIR-93: read the histories of the candidates (GETs only, a few at a time, once per page load: readHistories skips the
+// ones in memory) and find the moved Features of each PI; note: the job result's sentence on the candidates not checked
+// (how many and one of the fixed reasons — never the error's own text). onProgress: (done, total) of the reads.
+export async function readMovedFeatures(lists: readonly { pi: string; candidates: readonly AzureWorkItem[] }[], { config, pat, readBlocked, read }: { config: AzureConfig | null; pat: string; readBlocked: string; read?: HistoryRead }, onProgress?: (done: number, total: number) => void): Promise<{ moved: { moved: MovedFeature[]; unread: number }[]; note: string }> {
+  const toCheck = [...new Map(lists.flatMap((list) => list.candidates).map((item) => [item.id, item])).values()]
+  // read: only the unit tests give one (a fake of the GET); the app always reads through requestAzure with the config.
+  const historyRead: HistoryRead | null = config ? read ?? ((operation, extra) => requestAzure({ ...config, pat, operation, ...extra })) : null
+  let historyWhy = movedReadBlock({ config, readBlocked })
+  if (toCheck.length && !historyWhy && historyRead) {
+    onProgress?.(0, toCheck.filter((item) => !historyOf(item)).length)
+    const result = await readHistories(toCheck, historyRead, { rateWait: rateLimitWait, onProgress })
+    historyWhy = result.stopped === 'access' ? 'access to the history was refused' : result.stopped === 'rate-limit' ? 'Azure DevOps asked to slow down' : 'the history could not be read'
+  }
+  return movedResult(lists, historyWhy)
+}
+// The moved Features of each PI from the histories in memory, and the sentence on the candidates not known (why: the reason).
+export function movedResult(lists: readonly { pi: string; candidates: readonly AzureWorkItem[] }[], why: string): { moved: { moved: MovedFeature[]; unread: number }[]; note: string } {
+  return { moved: lists.map((list) => movedFeatures(list.candidates, list.pi)), note: movedReadNote(movedUnread(lists).length, why) }
+}
+// PIR-91: the rows with the moved Features added (their Epic as the page finds it), by ID — the rows the deck counts.
+export function withMoved(base: readonly MeetingRow[], moved: readonly MovedFeature[], context?: MeetingContext): MeetingRow[] {
+  const byId = context ? new Map(context.items.map((item) => [item.id, item])) : undefined
+  return [...base, ...moved.map(({ item, movedTo, pis: wasIn }) => ({ item, epic: context ? epicOf(context.items, item, byId) : undefined, movedTo, wasIn }))].sort((a, b) => a.item.id - b.item.id)
+}
+
 // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click. PIR-181: scoped — a
 // Review of the person's own slides: only the Features in their scope are read and built, without the previous PI, the
 // long-running Features and the executive figures (the overview slides are for the full scope only).
@@ -81,22 +115,14 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
   const streamEpics = meetingStreamEpics(settings.streams, ctx?.releaseState.releaseSourceSettings)
   // PIR-91, PIR-93: the Features now in a later PI — of this PI and of the previous one (trend) — whose history tells
   // whether they were in it.
-  const movedOf = { here: ctx ? movedCandidates(ctx.items, pi, { absenceEpicId: ctx.absenceEpicId, known: rows.map((row) => row.item.id) }).filter((item) => !scoped || inScope(scope, item, epicOf(ctx.items, item, byId)?.id)) : [], before: ctx && previousPath ? movedCandidates(ctx.items, previousPath, { absenceEpicId: ctx.absenceEpicId, known: previousRows.map((row) => row.item.id) }) : [] }
-  const historyRead: HistoryRead | null = config ? (operation, extra) => requestAzure({ ...config, pat, operation, ...extra }) : null
+  const movedOf = { here: movedHere({ pi, rows, context: ctx }).filter((item) => !scoped || inScope(scope, item, ctx ? epicOf(ctx.items, item, byId)?.id : undefined)), before: ctx && previousPath ? movedCandidates(ctx.items, previousPath, { absenceEpicId: ctx.absenceEpicId, known: previousRows.map((row) => row.item.id) }) : [] }
   const candidates = ctx && !scoped ? longRunning({ items: ctx.items, streamEpics, streams: settings.streams, settings, span, spanWhy: '', today, moveOf: () => '' }).rows.map((row) => byId.get(row.id)).filter((item): item is AzureWorkItem => Boolean(item)) : []
   return { at, file: meetingFileName(name, at), prepare: async (progress: (text: string) => void): Promise<{ meeting: Meeting; readNote: string }> => {
     // PIR-93: the histories first (GETs only, a few at a time, once per page load); a candidate not read is left out.
-    const toCheck = [...new Map([...movedOf.here, ...movedOf.before].map((item) => [item.id, item])).values()]
-    let historyWhy = readBlocked || (historyRead ? '' : 'Connect the Time Writing connection (with its PAT) to read the history')
-    if (toCheck.length && !historyWhy && historyRead) {
-      progress(`Reading history · 0 of ${toCheck.length}`)
-      const result = await readHistories(toCheck, historyRead, { rateWait: rateLimitWait, onProgress: (done, total) => progress(`Reading history · ${done} of ${total}`) })
-      historyWhy = result.stopped === 'access' ? 'access to the history was refused' : result.stopped === 'rate-limit' ? 'Azure DevOps asked to slow down' : 'the history could not be read'
-    }
-    const here = movedFeatures(movedOf.here, pi), before = previousPath ? movedFeatures(movedOf.before, previousPath) : { moved: [], unread: 0 }
-    const historyNote = movedReadNote(toCheck.filter((item) => !historyOf(item)).length, historyWhy)
-    const withMoved = (base: MeetingRow[], moved: typeof here.moved) => [...base, ...moved.map(({ item, movedTo, pis: wasIn }) => ({ item, epic: ctx ? epicOf(ctx.items, item, byId) : undefined, movedTo, wasIn }))].sort((a, b) => a.item.id - b.item.id)
-    const own = withMoved(snapshot, here.moved), earlier = withMoved(previousRows, before.moved)
+    // PIR-238: the same step as the confirmation before the build — what it read is not read again.
+    const read = await readMovedFeatures([{ pi, candidates: movedOf.here }, ...(previousPath ? [{ pi: previousPath, candidates: movedOf.before }] : [])], { config, pat, readBlocked }, (done, total) => progress(`Reading history · ${done} of ${total}`))
+    const [here, before = { moved: [], unread: 0 }] = read.moved, historyNote = read.note
+    const own = withMoved(snapshot, here.moved, ctx), earlier = withMoved(previousRows, before.moved, ctx)
     // DSC-13: the meeting's own Features checked first, then taken from the store (a Feature it covers is not read again).
     const store = storeOf ? await storeOf().catch(() => undefined) : undefined
     const storeNote = store ? await store.check(own.map((row) => row.item), progress) : ''

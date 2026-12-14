@@ -82,7 +82,7 @@ function fakeAzure() {
   return { route, creates }
 }
 
-const featureSetup = { schema: 1, kind: 'feature-setup', epics: [{ epicId: 100, epicTitle: 'DP releases', featureDoD: 'DT is finished.', stories: [{ title: 'SFV : Review', description: '', sprintFrom: 'DRfHDate' }, { title: 'PRD : Review', description: '' }], task: { title: '{month} | {feature}', description: '', assignedTo: '', areaPath: '', iterationPath: '' } }] }
+const featureSetup = { schema: 1, kind: 'feature-setup', epics: [{ epicId: 100, epicTitle: 'DP releases', featureDoD: 'DT is finished.', stories: [{ title: 'SFV : Review', description: '', sprintFrom: 'DRfHDate' }, { title: 'PRD : Review', description: '' }], task: { title: '{month} | {feature}', description: '', originalEstimate: 4, assignedTo: '', areaPath: '', iterationPath: '' } }] }
 const profiles = [
   { id: 'tw', url: 'https://dev.azure.com/example/Quality/_backlogs/backlog/Team%20A/Epics', token: 'x'.repeat(52), reason: 'QMS-0025', role: 'time-tracking', showInMenu: true, creatorEmail: 'lead@example.com' },
   { id: 'dp', url: 'https://azure.example.com/tfs/Collection/DP', baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: 'DP', viewName: 'DP', role: 'release-source', query: dpQuery, showInMenu: true },
@@ -139,7 +139,7 @@ function made(creates) {
   }
 }
 
-test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Features — the DP bulk Epic, Start = DRPE Date, Target = DDT Date, the optional month Tasks — and creates the same Feature as bulk; TC-EPS-09: each User Story in the Sprint of its “Sprint from” milestone date, else the default Sprint with a note', async () => {
+test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Features — the DP bulk Epic, Start = DRPE Date, Target = DDT Date, the Time Writing months (a Task only with hours) — and creates the same Feature as bulk; TC-EPS-09: each User Story in the Sprint of its “Sprint from” milestone date, else the default Sprint with a note', async () => {
   const gh = fakeGitHub({ files: { 'access.json': cachedRoles('Tool Owner'), 'feature-setup.json': `${JSON.stringify(featureSetup, null, 2)}\n` } })
   const first = await openApp(gh)
   let page = first.page
@@ -188,28 +188,35 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   const start = form.getByLabel('Start date', { exact: true }), target = form.getByLabel('Target date', { exact: true })
   await start.waitFor()
   assert.equal(await form.getByLabel('Parent Epic').inputValue(), (await form.getByLabel('Parent Epic').locator('option', { hasText: '#100 · DP releases' }).getAttribute('value')), 'the DP bulk creation Epic, as bulk')
-  assert.match(await text(form.locator('.nf-top')), /The DP bulk creation Epic, as Create Features uses it\./)
+  assert.match(await text(form.locator('section.nf-section').first()), /The DP bulk creation Epic, as Create Features uses it\./)
   assert.equal(await form.getByLabel('Feature title').inputValue(), byBulk.title)
   assert.equal(await start.inputValue(), viewer.start, 'Start date = DRPE Date')
   assert.equal(await target.inputValue(), viewer.target, 'Target date = DDT Date')
-  const line = form.locator('.nf-months')
-  assert.match(await text(line), new RegExp(`Time Writing: one Task for ${label(0)}\\.`), 'not ticked: the current month only, as bulk')
-  const tick = form.getByRole('checkbox', { name: 'Create Time Writing month Tasks from the Start date to the Target date' })
-  assert.equal(await tick.isChecked(), false, 'optional, not ticked by default')
-  await tick.check()
-  await line.filter({ hasText: `3 month Tasks, ${label(1)} – ${label(3)}` }).waitFor()
+  // DPF-17 as changed (BKL-66): no month Tasks tick box; one Time Writing row per month from the Start date's month to
+  // the Target date's month. On a DP release only the first month is pre-filled with the Epic setup's default (4 h,
+  // product owner 12 Dec 2026: "Pre-fill but editable"); the later months stay empty, so they get no Task unless hours are typed.
+  const tw = form.locator('section.nf-section', { has: page.locator('h3', { hasText: 'Time Writing' }) })
+  const rows = async () => (await tw.locator('tbody th').allTextContents()).map((row) => row.replace(/ · ad-hoc$/, '').trim())
+  assert.equal(await form.getByRole('checkbox', { name: 'Create Time Writing month Tasks from the Start date to the Target date' }).count(), 0, 'no tick box')
+  assert.deepEqual(await rows(), [label(1), label(2), label(3)], 'every month from the Start date to the Target date')
+  assert.deepEqual([await tw.getByLabel(`Original Estimate (h) ${label(1)}`).inputValue(), await tw.getByLabel(`Original Estimate (h) ${label(2)}`).inputValue()], ['4', ''], 'the default in the first month only')
+  assert.deepEqual(await tw.locator('td.nf-task').allInnerTexts(), ['Created', 'No Task', 'No Task'])
   // Start after Target: the form's own check says what is wrong; the dates can still be changed.
   await start.fill(day(4, 1))
-  await form.locator('.nf-months[role="alert"]', { hasText: 'The Target date is before the Start Date.' }).waitFor()
+  await form.locator('.nf-months-error[role="alert"]', { hasText: 'The Target date is before the Start Date.' }).waitFor()
   assert.equal(await target.getAttribute('min'), day(4, 1), 'min on the Target date')
   await start.fill(viewer.start)
-  await line.filter({ hasText: `3 month Tasks, ${label(1)} – ${label(3)}` }).waitFor()
+  await tw.getByLabel(`Original Estimate (h) ${label(3)}`).waitFor()
+  // The hours bulk gives with its tick box ticked: one Task for each of the three months, typed for the later two.
+  assert.equal(await tw.getByLabel(`Original Estimate (h) ${label(1)}`).inputValue(), '4', 'the first month keeps its default after the dates changed')
+  for (const offset of [2, 3]) await tw.getByLabel(`Original Estimate (h) ${label(offset)}`).fill('4')
+  assert.deepEqual(await tw.locator('tfoot td').allInnerTexts(), ['12', '0', '3 Tasks'])
   // No QE page here: the note says so, and the person picks the QE as on the bulk row.
-  assert.match(await text(form.locator('.nf-strip')), /The QE page columns are not set \(Feature setup of the bulk Epic\): assigned to you unless you choose/, "bulk’s reason")
+  assert.match(await text(form.locator('section.nf-section').first()), /The QE page columns are not set \(Feature setup of the bulk Epic\): assigned to you unless you choose/, "bulk’s reason")
   await form.getByRole('combobox', { name: 'Assigned to' }).click()
   await form.getByRole('option', { name: 'Rita Gomez' }).click()
-  await form.getByLabel('PI / Sprint schedule').and(form.locator(':enabled')).waitFor()
-  await form.locator('select[aria-label="PI / Sprint schedule"] option:checked', { hasText: 'Sprint 2' }).waitFor({ state: 'attached' })
+  // BKL-65: the saved PAT loads the Sprints by itself, the current one chosen.
+  await form.locator('select[aria-label="PI → Sprint"] option:checked', { hasText: 'Sprint 2' }).waitFor({ state: 'attached' })
   await shot(page, 'dp-single-prefilled', page)
   // TC-BKL-41 (BKL-52): the Priority starts at 2, as in Azure DevOps; 1 is chosen and sent with the Feature.
   const priority = form.getByLabel('Priority', { exact: true })
@@ -220,15 +227,13 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   assert.equal(await form.getByLabel(/^Acceptance Criteria \(Feature DoD\)/).inputValue(), 'DT is finished.')
   // TC-BKL-42 (BKL-53): the DP form has that one acceptance field too; the fold holds the optional Description only.
   assert.equal(await form.getByRole('textbox', { name: /^Acceptance criteria$/i }).count(), 0, 'no optional Acceptance criteria field')
-  assert.equal((await form.getByRole('region', { name: 'Section 2: Acceptance Criteria (Feature DoD)' }).locator('details.nf-more summary').textContent()).trim(), 'Description (optional)')
-  // DoD, then the stories with their Sprints.
-  await form.getByRole('button', { name: 'Continue' }).click()
-  const storySection = form.getByRole('region', { name: 'Section 3: User Stories' })
+  assert.equal((await form.locator('section.nf-section', { has: page.locator('h3', { hasText: 'Acceptance Criteria (Feature DoD)' }) }).locator('details.nf-more summary').textContent()).trim(), 'Description')
+  // The stories with their Sprints.
+  const storySection = form.locator('section.nf-section', { has: page.locator('h3', { hasText: 'User Stories' }) })
   await storySection.locator('.nf-story-sprint', { hasText: 'SFV → Sprint 3' }).waitFor()
   assert.match(await text(storySection), new RegExp(`PRD ${dayText(viewer.prd)} is in a past Sprint — default Sprint`))
   await shot(page, 'dp-single-story-sprints', storySection)
-  await form.getByRole('button', { name: 'Continue' }).click()
-  await form.getByRole('button', { name: 'Save' }).and(form.locator(':enabled')).click()
+  await form.getByRole('button', { name: 'Create Feature' }).and(form.locator(':enabled')).click()
   await finished(page, /Hierarchy complete/)
   const bySingle = made(second.azure.creates)
   // TC-BKL-41: the create request of the Feature carries Microsoft.VSTS.Common.Priority = 1 (bulk sends none); its

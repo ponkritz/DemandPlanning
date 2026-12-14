@@ -7,7 +7,8 @@ import { planningData, serializePlanning } from '../src/gitStorage.ts'
 
 // GIT-41…GIT-45 (TC-GIT-42 UAT, TC-GIT-43): the shared planning data moves once from the single planning-data.json to one
 // file per part in setup/, in one commit, leaving planning-data.json as it was; a later People change saves only
-// setup/people.json. A mocked GitHub and Azure DevOps team; synthetic names only. Every step waits for what it needs.
+// setup/people.json (at once, with its change log entries, PAL-04). Until the move, People saves are disabled with a
+// reason that says what to do, and the move is one click on People (TC-PAL-13). A mocked GitHub and Azure DevOps team; synthetic names only. Every step waits for what it needs.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -24,12 +25,8 @@ async function setRegion(page, name, region) {
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
 }
-async function saveToGit(page) {
-  await page.locator('.git-bar-dirty').getByRole('button', { name: 'Save to Git' }).click()
-  await page.locator('.git-bar-synced').waitFor()
-}
 
-test('TC-GIT-42: the first Save to Git moves planning-data.json to one file per part in setup/ in one commit and leaves it unchanged; TC-GIT-43: a People change then saves only setup/people.json', async () => {
+test('TC-GIT-42: the first Save to Git (Move to one file per part on People) moves planning-data.json to one file per part in setup/ in one commit and leaves it unchanged; TC-GIT-43: a People change then saves only setup/people.json, at once with its log', async () => {
   const policy = defaultPolicy()
   policy.defaultRole = 'Team Member'
   policy.members = { 'lead@example.com': ['Tool Owner'] }
@@ -58,15 +55,24 @@ test('TC-GIT-42: the first Save to Git moves planning-data.json to one file per 
   await page.locator('.people-table tr[data-row-key="Rita Gomez"]').waitFor()
   assert.match(await text(page.locator('.people-table tr[data-row-key="Rita Gomez"]')), /US/, 'the region from planning-data.json')
 
-  // (2) The first save: every part in one commit; planning-data.json unchanged (the copy older apps read).
-  await setRegion(page, 'Rita Gomez', 'India')
+  // (2) PAL-04: People saves wait for the move, and say what to do; the move is one click (the first Save to Git).
+  const rita = await openPerson(page, 'Rita Gomez')
+  assert.equal(await rita.getByRole('button', { name: 'Edit', exact: true }).isDisabled(), false, 'the roles can still be changed (access.json alone)')
+  assert.match(await text(rita.locator('.write-blocked')), /still one file: choose Move to one file per part/)
+  assert.equal(await rita.getByRole('button', { name: 'Not part of the team' }).isDisabled(), true)
+  await page.keyboard.press('Escape')
+  await rita.waitFor({ state: 'detached' })
+  const split = page.locator('.people-split')
+  assert.match(await text(split), /The planning data in Git is still one file/)
+  // The first save: every part in one commit; planning-data.json unchanged (the copy older apps read).
   const before = gh.writes.length
-  await saveToGit(page)
+  await split.getByRole('button', { name: 'Move to one file per part' }).click()
+  await split.waitFor({ state: 'detached' })
   const moved = gh.writes.slice(before)
   assert.equal(moved.length, 1, 'one commit')
   assert.deepEqual([...moved[0].paths].sort(), parts, 'the seven part files, nothing else')
   assert.equal(gh.read('planning-data.json'), single, 'planning-data.json is left as it was')
-  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Rita Gomez'].region, 'India')
+  assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Rita Gomez'].region, 'US', 'moved as it was')
   assert.deepEqual(Object.keys(JSON.parse(gh.read('setup/people.json'))), ['schema', 'part', 'resourceProfiles'], 'a small header, then the part')
   assert.equal(JSON.parse(gh.read('setup/table-defaults.json')).tableDefaults.defaultDensity, 'compact', 'every part carried over')
   for (const path of parts) assert.equal(gh.read(path).includes('test-token') || gh.read(path).includes('x'.repeat(52)), false, `${path}: no token or PAT`)
@@ -74,13 +80,13 @@ test('TC-GIT-42: the first Save to Git moves planning-data.json to one file per 
   assert.match(await text(panel.locator('li.job', { hasText: 'Planning data moved to one file per part' })), /Saved as 7 files in example\/storage · setup\/ in one commit; planning-data\.json is left unchanged as a backup for older apps/)
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
 
-  // (3) A later People change: only setup/people.json.
+  // (3) A later People change: only setup/people.json, at once, in one commit with its log file (PAL-04).
+  await setRegion(page, 'Rita Gomez', 'India')
   await setRegion(page, 'Omar Haddad', 'US')
-  const next = gh.writes.length
-  await saveToGit(page)
-  assert.deepEqual(gh.writes.slice(next).map((write) => write.paths), [['setup/people.json']], 'one commit of the People file only')
+  assert.deepEqual(gh.writes.slice(-2).map((write) => [...write.paths].sort()), [0, 1].map(() => [`people-access-log/${new Date().getUTCFullYear()}.json`, 'setup/people.json']), 'one commit each: the People file and its log')
   assert.equal(JSON.parse(gh.read('setup/people.json')).resourceProfiles['Omar Haddad'].region, 'US')
   assert.equal(gh.read('planning-data.json'), single, 'still unchanged')
+  assert.equal(await page.locator('.git-bar').count(), 0, 'no Git bar on People')
 
   // (4) After a reload the part files are read (and the stale single file is not).
   const reads = gh.calls.length

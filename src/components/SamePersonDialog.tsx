@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Modal, WriteBlocked } from './ui'
+import { Modal, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { formatDate } from '../format'
 import type { ResourceProfile } from '../capacity'
 
@@ -20,8 +20,9 @@ export function SamePersonDialog({ from, profile, targets, blocked, eyebrow, onC
   const why = blocked || (!targets.length ? 'No one shown is counted from the default, so there is no one to link to.' : !to ? 'Choose the Azure DevOps name first.' : '')
   return <Modal eyebrow={eyebrow} title={`Same person as… ${from}`} onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); if (!why) onLink(to) }}>
+      <RequiredLegend />
       <p>The dates saved for <strong>{from}</strong> ({dates || 'no dates'}) match no name in the Azure DevOps data. If this is someone Azure DevOps lists under another name, choose that name: the profile moves to it with all its fields, and the capacity is counted from its dates.</p>
-      <label>Azure DevOps name<select aria-label="Azure DevOps name" required value={to} onChange={(event) => setTo(event.target.value)}>
+      <label><span className="field-label">Azure DevOps name<RequiredMark /></span><select aria-label="Azure DevOps name" required value={to} onChange={(event) => setTo(event.target.value)}>
         <option value="">Choose…</option>
         {targets.map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
       </select><small>The people counted from the default Time tracking started (no date of their own).</small></label>

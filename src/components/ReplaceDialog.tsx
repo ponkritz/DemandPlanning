@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { Modal, Notice } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
 import type { ReplacePlan, ValueCount } from '../replaceValues'
 
 // OND-100…OND-102 Replace… (UI-STANDARDS §3, §4): one value of one column replaced by another in every row that
@@ -48,13 +48,14 @@ export function ReplaceDialog({ eyebrow, columns, initialColumn = '', values, su
 
   return <Modal title="Replace a value" eyebrow={eyebrow} form onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="replace-form" aria-label="Replace a value">
-      <label>Column
+      <RequiredLegend />
+      <label><span className="field-label">Column<RequiredMark /></span>
         <select autoFocus required aria-label="Column" value={column} onChange={(event) => { setColumn(event.target.value); setChoice(''); setTyped(''); setError('') }}>
           <option value="">— Choose a column —</option>
           {columns.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select>
       </label>
-      <label>Find
+      <label><span className="field-label">Find<RequiredMark /></span>
         <select required aria-label="Find" disabled={!column} value={choice} onChange={(event) => { setChoice(event.target.value); setError('') }}>
           <option value="">{column ? '— Choose a value —' : '— Choose a column first —'}</option>
           {counts.map((entry) => <option key={entry.value} value={entry.value}>{entry.value} ({entry.count} row{entry.count === 1 ? '' : 's'})</option>)}
@@ -62,8 +63,8 @@ export function ReplaceDialog({ eyebrow, columns, initialColumn = '', values, su
         </select>
         <small>The whole cell must be this value; upper and lower case and spaces around it do not matter.</small>
       </label>
-      {choice === other && <label>Value to find<input required aria-label="Value to find" maxLength={2000} value={typed} onChange={(event) => setTyped(event.target.value)} /></label>}
-      <label>Replace with
+      {choice === other && <label><span className="field-label">Value to find<RequiredMark /></span><input required aria-label="Value to find" maxLength={2000} value={typed} onChange={(event) => setTyped(event.target.value)} /></label>}
+      <label><span className="field-label">Replace with<RequiredMark /></span>
         <input required aria-label="Replace with" disabled={!column} list={listId} maxLength={2000} value={to} onChange={(event) => { setTo(event.target.value); setError('') }} />
         <datalist id={listId}>{(column ? suggestions(column) : []).map((value) => <option key={value} value={value} />)}</datalist>
       </label>

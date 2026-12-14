@@ -9,7 +9,7 @@ import type { QueryPickerOptions } from '../useAzureQueryPicker'
 import { usePageTypeChoice } from '../usePageTypeChoice'
 import { PageTypeField } from './PageTypeField'
 import type { NewPage } from '../useMenuLayout'
-import { Modal, Notice } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
 import { readSheets, uploadAccept, uploadName } from '../bulkUpload'
 import { fileColumns } from '../startFromFile'
 import type { StartFile } from './StartFromFileDialog'
@@ -21,7 +21,7 @@ const newGroupKey = '@new'
 // PGB-15, PGB-16: the page name field — the clash with another page's name (usePageNameClash) is shown at the field while
 // it is typed, and the form's main button stays disabled while it clashes.
 export function PageNameField({ value, onChange, clash }: { value: string; onChange: (value: string) => void; clash: string }) {
-  return <div className="field-with-error"><label>Page name<input autoFocus required maxLength={80} aria-invalid={clash ? true : undefined} aria-describedby={clash ? 'page-name-clash' : undefined} value={value} onChange={(event) => onChange(event.target.value)} /></label>{clash && <small id="page-name-clash" className="field-error" role="alert">{clash}</small>}</div>
+  return <div className="field-with-error"><label><span className="field-label">Page name<RequiredMark /></span><input autoFocus required maxLength={80} aria-invalid={clash ? true : undefined} aria-describedby={clash ? 'page-name-clash' : undefined} value={value} onChange={(event) => onChange(event.target.value)} /></label>{clash && <small id="page-name-clash" className="field-error" role="alert">{clash}</small>}</div>
 }
 // PGB-18: co-owners picked from the people the app knows (Admin → People & access → People), type to filter; the name is
 // shown, the work email kept. Co-owners not in that list stay chosen ("not in Azure DevOps"); people without a work
@@ -38,7 +38,7 @@ function IconField({ value, onChange }: { value: string; onChange: (icon: string
   return <label>Icon<select aria-label="Icon" value={value} onChange={(event) => onChange(event.target.value)}>{pageIcons.map((entry) => <option key={entry.icon} value={entry.icon}>{entry.icon} {entry.label}</option>)}</select><small>Shown next to the page’s name in the menu and on Home.</small></label>
 }
 
-// OND-136: Start from a file (optional) in Add page, offered only with Table (Build your own): the file is read here when
+// OND-136: Start from a file (not required) in Add page, offered only with Table (Build your own): the file is read here when
 // it is chosen (nothing is sent anywhere; refused with the reason as Upload Excel… refuses it, OND-107) and handed to the
 // new page, which opens Start from a file with it — the columns and rows are saved only there, after their preview.
 function StartFileField({ value, onChange }: { value: { file: StartFile | null; reading: string; problem: string }; onChange: (value: { file: StartFile | null; reading: string; problem: string }) => void }) {
@@ -53,7 +53,7 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
     } catch (failure) { onChange({ file: null, reading: '', problem: failure instanceof Error ? failure.message : String(failure) }) }
   }
   const read = value.file ? fileColumns(value.file.sheets[0]) : null
-  return <div className="field-with-error"><label>Start from a file (optional)<input type="file" accept={uploadAccept} aria-label="Start from a file (optional)" aria-invalid={value.problem ? true : undefined} aria-describedby={value.problem ? 'start-file-problem' : undefined} onChange={(event) => void choose(event.target.files?.[0])} />
+  return <div className="field-with-error"><label>Start from a file<input type="file" accept={uploadAccept} aria-label="Start from a file" aria-invalid={value.problem ? true : undefined} aria-describedby={value.problem ? 'start-file-problem' : undefined} onChange={(event) => void choose(event.target.files?.[0])} />
     <small>An Excel (.xlsx) or CSV file: its first row names the columns. After Add page you check each column’s suggested type and the rows, then Save to Git. Without a file the page starts empty.</small></label>
     {value.reading && <small className="muted" role="status">Reading {value.reading}…</small>}
     {value.file && read && !read.refused && <small className="muted" role="status">{uploadName(value.file.name)}: {read.columns.length} column{read.columns.length === 1 ? '' : 's'} and {read.rows.toLocaleString('en-US')} row{read.rows === 1 ? '' : 's'} read{value.file.sheets.length > 1 ? ` from “${value.file.sheets[0].name}”` : ''}.</small>}
@@ -63,7 +63,7 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
 
 // PGB-05: ＋ Add page — type, name, description, icon, menu group (one that accepts added pages and that the viewer may
 // add to, or ＋ New group… for a Tool Owner) and the page's co-owners. OND-136: with Table (Build your own) ticked, Start
-// from a file (optional); onCreate gets the file read, to open the new page's Start from a file with it.
+// from a file (not required); onCreate gets the file read, to open the new page's Start from a file with it.
 // PGB-32 (KB-244): the pop-up is never left busy — a file still being read or refused is said before anything is saved
 // (busy is set only once every check has passed) and busy is cleared on every way out of the save (done, refused,
 // thrown). While Git has not answered, Cancel reads Close: the pop-up closes and the save goes on, its result in
@@ -109,17 +109,18 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
   const presetName = preset ? findGroup(layout, preset)?.name : undefined
   return <Modal eyebrow="PAGES & MENU" title={presetName ? `Add a page to ${presetName}` : 'Add a page'} onClose={close}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       {choice.field}
       {ownTable && <StartFileField value={start} onChange={setStart} />}
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
-      <label>Description (optional)<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown under the page name and as the title’s tooltip.</small></label>
+      <label>Description<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown under the page name and as the title’s tooltip.</small></label>
       <IconField value={icon} onChange={setIcon} />
-      <label>Menu group<select aria-label="Menu group" required value={group} onChange={(event) => { setGroup(event.target.value); setError('') }}>
+      <label><span className="field-label">Menu group<RequiredMark /></span><select aria-label="Menu group" required value={group} onChange={(event) => { setGroup(event.target.value); setError('') }}>
         {groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         {viewer.manager && <option value={newGroupKey}>＋ New group…</option>}
       </select><small>The groups that accept added pages{viewer.manager ? ', or a new group of your own' : ' and that you co-own'}.</small></label>
-      {group === newGroupKey && <label>New group name<input aria-label="New group name" required maxLength={40} value={groupName} onChange={(event) => { setGroupName(event.target.value); setError('') }} /><small>Shown as a heading of its own in the menu, after On-Demand; it accepts added pages.</small></label>}
-      <OwnersField label="Page co-owners (optional)" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
+      {group === newGroupKey && <label><span className="field-label">New group name<RequiredMark /></span><input aria-label="New group name" required maxLength={40} value={groupName} onChange={(event) => { setGroupName(event.target.value); setError('') }} /><small>Shown as a heading of its own in the menu, after On-Demand; it accepts added pages.</small></label>}
+      <OwnersField label="Page co-owners" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
       <small className="muted">The page is created in Git at once (on-demand/page-id.json) and its place in the menu is saved to menu-layout.json{kind === 'dashboard' ? '; its blocks are saved to dashboards/page-id.json when the first one is added' : choice.query ? queryNote(choice.queryMode) : ''}.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{busy ? <span className="muted" role="status">Saving to Git… Close leaves it saving: the result is in Background jobs.</span> : typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" onClick={close}>{busy ? 'Close' : 'Cancel'}</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add page'}</button></div>
@@ -162,13 +163,14 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
   }
   return <Modal eyebrow={`PAGES & MENU · ${page.name.toUpperCase()}`} title="Edit the page" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      <RequiredLegend />
       <PageTypeField ticks={ticks} onChange={setTicks} lock={lock} hideStreamNote />
       {kind === 'table' && placement.type !== 'table' && <small className="muted">The Insights tab is hidden, its charts and tables kept in the page’s file.</small>}
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
-      <label>Description (optional)<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+      <label>Description<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       <IconField value={icon} onChange={setIcon} />
       <label>Menu group<select aria-label="Menu group" value={group} onChange={(event) => setGroup(event.target.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select><small>{viewer.manager ? 'Any group that accepts added pages.' : 'A group co-owner moves pages within the groups they co-own.'}</small></label>
-      <OwnersField label="Page co-owners (optional)" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard.' : page.source ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page and edit its rows.'} />
+      <OwnersField label="Page co-owners" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard.' : page.source ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page and edit its rows.'} />
       <label className="check"><input type="checkbox" checked={hidden} disabled={Boolean(hiding)} title={hiding || undefined} onChange={(event) => setHidden(event.target.checked)} />Hidden from the menu<small>Not in the menu, on Home or in search for anyone; the page’s data stays in Git and dashboards keep reading it. Only a Tool Owner deletes a page.</small></label>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(clash)}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
@@ -194,11 +196,12 @@ export function GroupDialog({ layout, group, onCancel, onSave }: { layout: MenuL
   }
   return <Modal eyebrow="PAGES & MENU · GROUPS" title={group ? `Edit the group ${group.name}` : 'Add a group'} onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
+      {!group?.builtIn && <RequiredLegend />}
       {group?.builtIn ? <p><strong>{group.name}</strong> is a built-in group: it keeps its name and place in the menu; only these settings change.</p>
-        : <label>Group name<input aria-label="Group name" autoFocus required maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setError('') }} /><small>Shown as a heading in the menu, after On-Demand.</small></label>}
+        : <label><span className="field-label">Group name<RequiredMark /></span><input aria-label="Group name" autoFocus required maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setError('') }} /><small>Shown as a heading in the menu, after On-Demand.</small></label>}
       <label className="check"><input type="checkbox" checked={accepts} onChange={(event) => setAccepts(event.target.checked)} />Accepts added pages</label>
       <small className="muted">Off: no page can be added or moved into the group, and its co-owners hold nothing until it is on again.</small>
-      <OwnersField label="Group co-owners (optional)" value={owners} onChange={setOwners} help="While the group accepts added pages they may add, rename, reorder, move within and remove its pages, name the pages’ co-owners, set the pages up and edit their rows — not change the group itself." />
+      <OwnersField label="Group co-owners" value={owners} onChange={setOwners} help="While the group accepts added pages they may add, rename, reorder, move within and remove its pages, name the pages’ co-owners, set the pages up and edit their rows — not change the group itself." />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving to Git…' : group ? 'Save to Git' : 'Add group'}</button></div>
     </form>

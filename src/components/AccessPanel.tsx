@@ -4,7 +4,7 @@ import type { AccessBase } from '../accessSave'
 import type { Access } from '../useAccess'
 import type { GitStorage } from '../useGitStorage'
 import { MultiSelect } from './MultiSelect'
-import { Modal, Notice, Panel, Pill, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // Admin → People & access → Role rights: the default role and what each role sees and may do, and the app access of
 // emails that are not a person in Azure DevOps. Shown to everyone; changed and saved to Git (access.json) only by a
@@ -12,7 +12,9 @@ import { Modal, Notice, Panel, Pill, WriteBlocked } from './ui'
 // CAP-49: each person's app access role is set in the People section with the rest of their mapping. CON-134
 // (AR-011): app access for an email no one in Azure DevOps has (accessOnly — a leaver, someone outside the team) is
 // listed here with Remove…, and Give access by email… adds or changes one; both save through access.save (CON-131).
-export function AccessPanel({ access, git, people, accessOnly }: { access: Access; git: GitStorage; people: { email: string; name: string }[]; accessOnly: [string, Role[]][] }) {
+// PAL-04: every save here is one commit with its entries of the People and access log; blocked: why nothing can be saved
+// now (no writable Git token, the sample, View as, the roles not loaded) — '' when it can.
+export function AccessPanel({ access, git, people, accessOnly, blocked = '' }: { access: Access; git: GitStorage; people: { email: string; name: string }[]; accessOnly: [string, Role[]][]; blocked?: string }) {
   const [draft, setDraft] = useState<AccessPolicy | null>(null)
   // CON-132 (AR-002): the policy and version (sha) the draft was made from; Save writes over that version only.
   const [draftBase, setDraftBase] = useState<AccessBase | null>(null)
@@ -25,7 +27,7 @@ export function AccessPanel({ access, git, people, accessOnly }: { access: Acces
   // CON-134: Remove… of one access-only email, or Give access by email….
   const [removing, setRemoving] = useState<[string, Role[]] | null>(null)
   const [giving, setGiving] = useState(false)
-  const editable = git.connected && !git.readOnly && !git.isSample && access.can('access.manage')
+  const editable = git.connected && !git.readOnly && !git.isSample && !blocked && access.can('access.manage')
   const shown = draft ?? access.policy
   const dirty = Boolean(draft) && (!access.policy || serializeAccess(draft!) !== serializeAccess(access.policy))
   // A newer access.json was loaded (e.g. quietly, GIT-23) while the draft was open: Save would be refused (CON-132).
@@ -42,7 +44,7 @@ export function AccessPanel({ access, git, people, accessOnly }: { access: Acces
   const matrixGroups: { label: string; rows: { key: Permission; label: string }[] }[] = [{ label: 'Menu areas (pages)', rows: areas.map((area) => ({ key: area.key, label: area.label })) }, ...actionGroups.map((group) => ({ label: group, rows: actions.filter((action) => action.group === group).map((action) => ({ key: action.key, label: action.label })) }))]
   const checkPeople = [...people, ...Object.keys(shown?.members ?? {}).filter((email) => !people.some((person) => person.email === email)).map((email) => ({ email, name: email }))].sort((a, b) => a.name.localeCompare(b.name))
   // CON-134: Remove… and Give access… save at once, so they wait for unsaved matrix changes to be saved or discarded.
-  const directBlocked = !editable ? (git.readOnly ? 'Your Git token can read but not save.' : !access.can('access.manage') ? 'Changing app access needs “Manage access” (Role rights).' : 'Changing app access needs Git storage with a token that can write (not the synthetic sample).') : dirty ? 'Save or discard the unsaved access changes below first.' : ''
+  const directBlocked = !editable ? (blocked && access.can('access.manage') ? blocked : git.readOnly ? 'Your Git token can read but not save.' : !access.can('access.manage') ? 'Changing app access needs “Manage access” (Role rights).' : 'Changing app access needs Git storage with a token that can write (not the synthetic sample).') : dirty ? 'Save or discard the unsaved access changes below first.' : ''
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
@@ -66,7 +68,7 @@ export function AccessPanel({ access, git, people, accessOnly }: { access: Acces
     {/* CON-101: no roles file yet: the app is read-only; the viewer may set up the first one (bootstrap). */}
     {git.connected && access.bootstrap && !shown && <Notice tone="warning">No access roles yet: the app is read-only — everyone sees every page, nobody can make changes. {editable ? <button type="button" className="text-button" onClick={() => setDraft(defaultPolicy(access.email))}>Set up roles →</button> : 'Someone who can write to the data repository can set them up here.'}</Notice>}
     {shown && <>
-      {!editable && <p className="muted">{git.readOnly ? 'View only: your Git token can read but not save.' : 'View only: your role does not include “Manage access”.'}</p>}
+      {!editable && <p className="muted">{git.readOnly ? 'View only: your Git token can read but not save.' : !access.can('access.manage') ? 'View only: your role does not include “Manage access”.' : `View only: ${blocked}`}</p>}
       <fieldset className="plain-fieldset" disabled={!editable || busy}>
         <div className="query-toolbar"><label>Everyone else<select aria-label="Default role" value={shown.defaultRole ?? ''} onChange={(event) => change((policy) => { policy.defaultRole = (event.target.value || null) as Role | null })}><option value="">No role (Settings only)</option>{roles.map((role) => <option key={role}>{role}</option>)}</select></label><small className="muted">Each person's app access role is set in the People section.</small></div>
       </fieldset>
@@ -140,8 +142,9 @@ function GiveAccessDialog({ path, known, onClose, onGive }: { path: string; know
   const missing = !isEmail(typed) ? 'Enter an email address.' : !chosen.length ? 'Choose at least one app access role.' : ''
   return <Modal eyebrow="ROLE RIGHTS · APP ACCESS" title="Give access by email" onClose={onClose}>
     <form aria-label="Give access by email" onSubmit={(event) => { event.preventDefault(); if (missing) return; setBusy(true); setError(''); void onGive(typed, chosen).catch((failure: unknown) => setError(failureText(failure))).finally(() => setBusy(false)) }}>
-      <label>Email<input type="email" aria-label="Email" required value={email} onChange={(event) => setEmail(event.target.value)} /><small>{known.includes(typed) ? 'This person is in Azure DevOps: their roles can also be set in People.' : 'For someone who is not a person in Azure DevOps. The email gets exactly the roles chosen.'} Saved to {path || 'access.json'} in Git at once.</small></label>
-      <MultiSelect label="App access roles" emptyLabel="Choose roles" options={roles.map((role) => [role, role])} value={chosen} selectAll={false} onChange={(value) => setChosen(value as Role[])} />
+      <RequiredLegend />
+      <label><span className="field-label">Email<RequiredMark /></span><input type="email" aria-label="Email" required value={email} onChange={(event) => setEmail(event.target.value)} /><small>{known.includes(typed) ? 'This person is in Azure DevOps: their roles can also be set in People.' : 'For someone who is not a person in Azure DevOps. The email gets exactly the roles chosen.'} Saved to {path || 'access.json'} in Git at once.</small></label>
+      <MultiSelect label="App access roles" required emptyLabel="Choose roles" options={roles.map((role) => [role, role])} value={chosen} selectAll={false} onChange={(value) => setChosen(value as Role[])} />
       {error && <Notice tone="error">{error}</Notice>}
       <WriteBlocked reason={missing} />
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={busy || Boolean(missing)}>{busy ? 'Saving…' : 'Save to Git'}</button></div>

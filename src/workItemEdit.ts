@@ -128,7 +128,8 @@ export const withAdhocTag = (tags: string) => [...tags.split(';').map((tag) => t
 // held counts as a change — also 0 h from an emptied field (M05-004). Completed Work entered after the planning lock
 // on a Task without an estimate tags it ad-hoc (tags: the new Tags value). rules are asked at the time of the write.
 export interface EditLockRules { planningLocked: (month: string) => boolean; actualsLocked: (month: string) => boolean }
-export const planLockedMessage = (adhoc: boolean) => `Original Estimate of a ${adhoc ? 'Task tagged ad-hoc' : 'month Task'} is locked${adhoc ? '' : ' (planning has locked for the month)'}. Unlock the period in Settings to change it.`
+// MON-26: an ad-hoc Task's estimate is set when it is created and never changed after, whatever the period's lock.
+export const planLockedMessage = (adhoc: boolean) => adhoc ? 'Original Estimate of a Task tagged ad-hoc is set when the Task is created and cannot be changed afterwards.' : 'Original Estimate of a month Task is locked (planning has locked for the month). Unlock the period in Settings to change it.'
 export const actualsLockedMessage = 'Completed Work is locked (actuals have locked for the month). Unlock the period in Settings to change it.'
 export function monthHoursLock(task: { originalEstimate?: number; completedWork?: number; tags: string }, month: string, change: { originalEstimate?: number; completedWork?: number }, rules: EditLockRules): { problem: string; tags?: string } {
   const planChanged = change.originalEstimate != null && change.originalEstimate !== task.originalEstimate

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { normalizeCapacitySettings } from '../capacity'
 import { DataTable } from '../components/DataTable'
-import { EmptyState, Metric, Metrics, Notice, Page, Pill, TablePanel } from '../components/ui'
+import { EmptyState, Metric, Metrics, Notice, Page, Pill, RequiredLegend, RequiredMark, TablePanel } from '../components/ui'
 import { BaselineRulesEditor } from '../components/BaselineRulesEditor'
 import { GitSyncBar } from '../components/GitStorage'
 import type { GitStorage } from '../useGitStorage'
@@ -109,7 +109,8 @@ function ScopeForm({ row, onSave, onCancel }: { row: ReleaseBaselineRow; onSave:
   const result = baselineHours(row.rule, entry)
   const unchanged = last && JSON.stringify(last.drivers) === JSON.stringify(entry.drivers)
   return <form className="scope-form" onSubmit={(event) => { event.preventDefault(); onSave({ ...entry, ...(reason.trim() ? { reason: reason.trim() } : {}) }) }}>
-    {needsCount && <label>{driver}<input type="number" min="0" step="1" required value={count} onChange={(event) => setCount(event.target.value)} /></label>}
+    {needsCount && <RequiredLegend />}
+    {needsCount && <label><span className="field-label">{driver}<RequiredMark /></span><input type="number" min="0" step="1" required value={count} onChange={(event) => setCount(event.target.value)} /></label>}
     <label className="wide-field">Reason{last ? ' (e.g. items scoped in)' : ''}<input value={reason} onChange={(event) => setReason(event.target.value)} placeholder={last ? 'Why the scope changed' : 'Initial scope'} /></label>
     <div className="scope-result"><span>Baseline</span><strong>{formatHours(result.total)}h</strong><small>{describeRule(row.rule)} = {result.units} units × {row.rule.hoursPerUnit}h = {formatHours(result.uncapped)}h{result.capped ? ` · capped at ${formatHours(row.rule.cap)}h` : ''}</small></div>
     {unchanged && <Notice tone="warning">Same scope as the current baseline; saving adds a version with no change.</Notice>}

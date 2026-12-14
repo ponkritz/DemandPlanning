@@ -4,13 +4,15 @@ import type { Merge } from './gitSaveQueue.ts'
 import { cleanElements, type ChartElements } from './chartElements.ts'
 import { pageSourceOut, parsePageSource, type PageSource } from './pageType.ts'
 import { pageTabsPart, parsePageTabs, parseTabOf, tabOfPart, type PageTab } from './pageTabs.ts'
+import { compileFormula, formulaCell, formulaContext, formulaCycle, formulaFromStored, formulaResultType, formulaText, formulaToStored, localToday, maxFormulaLength } from './onDemandFormula.ts'
 
 // OND-01…OND-10 On-Demand pages: blank tables the team sets up itself — CoNQ (Cost of Non-Quality) first, more pages
 // added, renamed and removed by the roles allowed "Set up On-Demand pages". Each page is one JSON file in the Git data
 // repository (on-demand/<page-id>.json: name, description, columns with their type and options, rows), with stable ids
 // for columns and rows so that renaming or moving a column keeps its values and two saves can be merged entry by entry.
 
-export type OnDemandType = 'text' | 'longtext' | 'number' | 'currency' | 'date' | 'dropdown' | 'multi'
+// OND-145: 'formula' — a Formula column, its value computed per row from other columns (src/onDemandFormula.ts).
+export type OnDemandType = 'text' | 'longtext' | 'number' | 'currency' | 'date' | 'dropdown' | 'multi' | 'formula'
 export const onDemandTypes: { key: OnDemandType; label: string }[] = [
   { key: 'text', label: 'Text' },
   { key: 'longtext', label: 'Long text' },
@@ -19,7 +21,13 @@ export const onDemandTypes: { key: OnDemandType; label: string }[] = [
   { key: 'date', label: 'Date' },
   { key: 'dropdown', label: 'Dropdown (one value)' },
   { key: 'multi', label: 'Multi-select' },
+  { key: 'formula', label: 'Formula' },
 ]
+// The types a value is typed into (every type but Formula): a new column of a file (OND-136), the bulk upload.
+export const typedTypes = onDemandTypes.filter((entry) => entry.key !== 'formula')
+export const isFormula = (column: { type: OnDemandType }) => column.type === 'formula'
+// OND-150: the page without its Formula columns — what is typed, uploaded or replaced (a Formula column is never typed).
+export const typedColumns = <T extends { columns: OnDemandColumn[] }>(page: T): T => page.columns.some(isFormula) ? { ...page, columns: page.columns.filter((column) => !isFormula(column)) } : page
 export const typeLabel = (type: OnDemandType) => onDemandTypes.find((entry) => entry.key === type)?.label ?? type
 export const hasOptions = (type: OnDemandType) => type === 'dropdown' || type === 'multi'
 export type OnDemandValue = string | string[]
@@ -38,7 +46,8 @@ export const listKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 // OND-25: description — how or what to fill (optional, shown under the field and as ⓘ on the header); OND-23: currency
 // — the default currency of a Currency column (ISO 4217 code). LST-08: list — the built-in list of the column; items and
 // listMissing are set at run time from the lists in use (never written): the list's items, or that it is not found.
-export interface OnDemandColumn { id: string; name: string; type: OnDemandType; options: string[]; required: boolean; description?: string; currency?: string; list?: string; items?: ListItem[]; listMissing?: boolean }
+// OND-146: formula — a Formula column's formula as kept in the file, its columns by id ({c…}); never its values.
+export interface OnDemandColumn { id: string; name: string; type: OnDemandType; options: string[]; required: boolean; description?: string; currency?: string; list?: string; items?: ListItem[]; listMissing?: boolean; formula?: string }
 // OND-21: one entry of a row's update log — who, when (UTC) and what changed per field (column id, old → new as text),
 // written by the app on every saved change; a comment only when a file holds one (the app writes none). The first entry is the row being added (added: true).
 export interface RowChange { column: string; from: string; to: string }
@@ -540,8 +549,9 @@ export const renamePage = (page: OnDemandPage, name: string, description: string
 // ---- columns (OND-05, OND-06) ----
 // The Columns pop-up edits a copy: each option remembers the label it had (was), so a rename is told from a removal.
 // LST-08: list — the built-in list of a Dropdown or Multi-select ('' while none is chosen; absent: options of its own).
-export interface ColumnDraft { id: string; name: string; type: OnDemandType; required: boolean; options: { label: string; was?: string }[]; description?: string; currency?: string; list?: string; isNew?: boolean }
-export const columnDrafts = (columns: OnDemandColumn[]): ColumnDraft[] => columns.map((column) => ({ id: column.id, name: column.name, type: column.type, required: column.required, options: column.options.map((label) => ({ label, was: label })), description: column.description ?? '', ...(column.type === 'currency' ? { currency: column.currency ?? defaultCurrency } : {}), ...(column.list != null && hasOptions(column.type) ? { list: column.list } : {}) }))
+// OND-147: formula — a Formula column's formula as typed, its columns by [name].
+export interface ColumnDraft { id: string; name: string; type: OnDemandType; required: boolean; options: { label: string; was?: string }[]; description?: string; currency?: string; list?: string; isNew?: boolean; formula?: string }
+export const columnDrafts = (columns: OnDemandColumn[]): ColumnDraft[] => columns.map((column) => ({ id: column.id, name: column.name, type: column.type, required: column.required, options: column.options.map((label) => ({ label, was: label })), description: column.description ?? '', ...(column.type === 'currency' ? { currency: column.currency ?? defaultCurrency } : {}), ...(column.list != null && hasOptions(column.type) ? { list: column.list } : {}), ...(column.type === 'formula' ? { formula: formulaFromStored(column.formula ?? '', columns) } : {}) }))
 const cleanDescription = (text: string | undefined) => (text ?? '').trim().replace(/\s+/g, ' ').slice(0, maxDescription)
 // PIR-22: noun — "column" (the On-Demand pages) or "field" (the PI Review form setup, which shares this check).
 export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = 'column'): string {
@@ -564,8 +574,18 @@ export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = '
     if (again) return `“${draft.name.trim()}” has the option “${draft.options[labels.indexOf(again)].label.trim()}” twice.`
     if (labels.length > maxOptions) return `“${draft.name.trim()}” has more than ${maxOptions} options.`
   }
+  // OND-148: every formula is checked against the columns as they are being set up — refused with the reason.
+  const seen = draftColumns(drafts)
+  for (const draft of drafts.filter((entry) => entry.type === 'formula')) {
+    const compiled = compileFormula(draft.formula ?? '', seen, draft.id)
+    if (!compiled.ok) return `The formula of “${draft.name.trim()}” is not valid: ${compiled.error}`
+  }
+  const cycle = formulaCycle(seen)
+  if (cycle.length) return `The formula columns ${cycle.map((name) => `“${name}”`).join(' and ')} use each other (a cycle): a formula cannot use itself, directly or through another formula column.`
   return ''
 }
+// The drafts as the columns a formula sees (names, types and formulas as typed).
+export const draftColumns = (drafts: ColumnDraft[]): OnDemandColumn[] => drafts.map((draft) => ({ id: draft.id, name: cleanName(draft.name), type: draft.type, options: [], required: false, ...(draft.type === 'currency' ? { currency: draft.currency } : {}), ...(draft.type === 'formula' ? { formula: draft.formula ?? '' } : {}) }))
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 // What saving the columns does to the values already in the rows — said before it is done (OND-06). Empty: nothing.
 export function columnEffects(page: OnDemandPage, drafts: ColumnDraft[]): string[] {
@@ -579,6 +599,8 @@ export function columnEffects(page: OnDemandPage, drafts: ColumnDraft[]): string
     const labels = draft.options.map((option) => cleanName(option.label))
     const after: OnDemandColumn = { ...column, type: draft.type, options: labels, currency: draft.currency ?? column.currency }
     const moved = (value: OnDemandValue | undefined) => { const converted = convertValue(value, draft.type); return Array.isArray(converted) ? converted.map((entry) => renames.get(entry) ?? entry) : converted == null ? undefined : renames.get(converted) ?? converted }
+    // OND-147: a Formula column holds no typed values: a column made Formula loses them (said here, before it is saved).
+    if (draft.type === 'formula' && column.type !== 'formula') { if (rows.length) lines.push(`“${column.name}” becomes a Formula column: its ${count(rows.length, 'typed value')} ${rows.length === 1 ? 'is' : 'are'} removed (a Formula column computes its values).`); continue }
     if (draft.type !== column.type && rows.length) {
       const problems = rows.map((row) => cellProblem(after, moved(row.cells[column.id]))).filter(Boolean)
       const joined = column.type === 'multi' && draft.type !== 'multi' ? rows.filter((row) => valuesOf(row.cells[column.id]).length > 1).length : 0
@@ -603,18 +625,20 @@ export function columnEffects(page: OnDemandPage, drafts: ColumnDraft[]): string
 // The page with the edited columns: values follow a type change (kept, a list joined or split), a renamed option is
 // renamed in every row, a removed option's values stay (shown "not in the list"), a removed column's values go.
 export function applyColumns(page: OnDemandPage, drafts: ColumnDraft[], id: () => string = () => newId('c')): OnDemandPage {
-  const columns: OnDemandColumn[] = drafts.map((draft) => {
+  const made: OnDemandColumn[] = drafts.map((draft) => {
     const description = cleanDescription(draft.description)
     // LST-08: a built-in list column keeps its list and, as options, the list's names (cut to the options' limit).
     const list = hasOptions(draft.type) && draft.list && listRefPattern.test(draft.list) ? draft.list : ''
     const options = hasOptions(draft.type) ? draft.options.map((option) => cleanName(option.label)) : []
-    return { id: draft.isNew || !draft.id ? id() : draft.id, name: cleanName(draft.name), type: draft.type, required: draft.required, options: list ? [...new Set(options.filter(Boolean))].slice(0, maxOptions) : options, ...(description ? { description } : {}), ...(draft.type === 'currency' ? { currency: (draft.currency ?? defaultCurrency).trim().toUpperCase() } : {}), ...(list ? { list } : {}) }
+    return { id: draft.isNew || !draft.id ? id() : draft.id, name: cleanName(draft.name), type: draft.type, required: draft.type !== 'formula' && draft.required, options: list ? [...new Set(options.filter(Boolean))].slice(0, maxOptions) : options, ...(description ? { description } : {}), ...(draft.type === 'currency' ? { currency: (draft.currency ?? defaultCurrency).trim().toUpperCase() } : {}), ...(list ? { list } : {}), ...(draft.type === 'formula' ? { formula: (draft.formula ?? '').trim() } : {}) }
   })
+  // OND-146: a formula is kept with its columns by id ([Name] → {id}, the names as set up here, new columns' ids given above).
+  const columns = made.map((column) => column.type === 'formula' ? { ...column, formula: formulaToStored(column.formula ?? '', made) } : column)
   // LST-09: a value's key stays while its column keeps the same built-in list and type (the values are not converted).
   const keepsRefs = (draft: ColumnDraft, index: number) => { const before = page.columns.find((column) => column.id === draft.id); return Boolean(!draft.isNew && before?.list && before.list === columns[index].list && before.type === draft.type) }
   // The row keeps its key, ID, who added it and its log (OND-18…21); only its values follow the columns.
   const rows = page.rows.map(({ refs: before, ...row }) => ({ ...row, ...refsPart(Object.fromEntries(drafts.flatMap((draft, index): [string, string[]][] => before?.[draft.id] && keepsRefs(draft, index) ? [[columns[index].id, before[draft.id]]] : []))), cells: Object.fromEntries(drafts.flatMap((draft, index) => {
-    if (draft.isNew) return []
+    if (draft.isNew || draft.type === 'formula') return []
     const before = page.columns.find((column) => column.id === draft.id)
     const value = row.cells[draft.id]
     if (!before || isEmpty(value)) return []
@@ -631,8 +655,21 @@ const refsPart = (refs: Record<string, string[]>) => Object.keys(refs).length ? 
 // ---- export ----
 // The table as exported (OND-03, OND-19…23): ID, Key, the columns (a Currency as "1,200.00 EUR", a Long text in full),
 // Added by / on and Last updated by / on (UTC). The update log itself is not exported (it is in the page file).
-export const tableRows = (page: OnDemandPage, rows = page.rows) => [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => displayText(column, row.cells[column.id])), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })]
-export const tableCsv = (page: OnDemandPage, rows = page.rows) => tableRows(page, rows).map((row) => row.map(csvCell).join(',')).join('\r\n')
+// OND-150: a Formula column as computed now (today: the viewer's date), '' for a row that gives no value.
+export const tableRows = (page: OnDemandPage, rows = page.rows, today = localToday()) => { const context = formulaContext(page.columns, today); return [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => column.type === 'formula' ? formulaText(formulaCell(column, row, context)) : displayText(column, row.cells[column.id])), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })] }
+export const tableCsv = (page: OnDemandPage, rows = page.rows, today = localToday()) => tableRows(page, rows, today).map((row) => row.map(csvCell).join(',')).join('\r\n')
+// OND-150: the published interactive HTML page (OND-90) holds the computed values, not the formula: each Formula column
+// as a column of its result type (Number, Date or Text; Text when its formula is not valid) with the value of each row
+// as computed when published ('' — no value — for a row that gives none), so the viewer shows, sorts and filters it as
+// such a column.
+export function withFormulaValues<P extends Pick<OnDemandPage, 'columns' | 'rows'>>(page: P, today = localToday()): P {
+  if (!page.columns.some(isFormula)) return page
+  const context = formulaContext(page.columns, today)
+  const formulas = page.columns.filter(isFormula)
+  const columns = page.columns.map((column): OnDemandColumn => column.type !== 'formula' ? column : { id: column.id, name: column.name, type: formulaResultType(column, context) ?? 'text', options: [], required: false, ...(column.description ? { description: column.description } : {}) })
+  const rows = page.rows.map((row) => ({ ...row, cells: { ...row.cells, ...Object.fromEntries(formulas.flatMap((column) => { const value = formulaText(formulaCell(column, row, context)); return value ? [[column.id, value]] : [] })) } }))
+  return { ...page, columns, rows }
+}
 
 // ---- the Git file (OND-08) ----
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean' ? String(value) : ''
@@ -658,7 +695,11 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
     const code = typeof column.currency === 'string' ? column.currency.trim().toUpperCase() : ''
     // LST-08: a list reference only on a Dropdown or Multi-select, and only of the known form.
     const list = hasOptions(type) && typeof column.list === 'string' && listRefPattern.test(column.list) ? column.list : ''
-    return [{ id: column.id, name: cleanName(text(column.name, 120)) || column.id, type, options, required: column.required === true, ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currencyPattern.test(code) ? code : defaultCurrency } : {}), ...(list ? { list } : {}) }]
+    // OND-146: a Formula column's formula — a text (control characters as spaces, cut at 4 × its limit so that a longer
+    // one is still refused with its reason, OND-151); anything else reads as no formula, refused the same way. Never
+    // required, never values of its own.
+    const formula = type === 'formula' ? formulaOfFile(column.formula) : ''
+    return [{ id: column.id, name: cleanName(text(column.name, 120)) || column.id, type, options, required: type !== 'formula' && column.required === true, ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currencyPattern.test(code) ? code : defaultCurrency } : {}), ...(list ? { list } : {}), ...(type === 'formula' ? { formula } : {}) }]
   }).slice(0, maxColumns)
   const rowIds = new Set<string>(), rowKeys = new Set<string>(), rowSeqs = new Set<number>()
   const rows = (file.rows as unknown[]).flatMap((entry): OnDemandRow[] => {
@@ -680,6 +721,7 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
     const cells = row.cells && typeof row.cells === 'object' && !Array.isArray(row.cells) ? row.cells as Record<string, unknown> : {}
     const values: Record<string, OnDemandValue> = Object.fromEntries(columns.flatMap((column): [string, OnDemandValue][] => {
       const value = cells[column.id]
+      if (column.type === 'formula') return []
       if (column.type === 'multi') { const list = [...new Set((Array.isArray(value) ? value : [value]).map((item) => text(item, maxValue).trim()).filter(Boolean))].slice(0, maxOptions); return list.length ? [[column.id, list]] : [] }
       // Every single value is read up to the Long text size, so changing a column's type never cuts a value (OND-06).
       const single = (Array.isArray(value) ? value.map((item) => text(item, maxLongValue)).filter(Boolean).join(', ') : text(value, maxLongValue)).trim().slice(0, maxLongValue)
@@ -710,6 +752,14 @@ function parseRefs(raw: unknown, columns: OnDemandColumn[], cells: Record<string
     return refs.some(Boolean) ? [[column.id, refs]] : []
   }))
   return Object.keys(out).length ? out : undefined
+}
+const formulaOfFile = (value: unknown) => typeof value === 'string' ? Array.from(value.slice(0, 4 * maxFormulaLength), (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? ' ' : char).join('').trim() : ''
+// OND-151: why a Formula column of a page read from Git cannot be computed — its formula refused with the reason (not
+// valid, a column it uses removed, a cycle); '' when it can.
+export function formulaProblem(page: Pick<OnDemandPage, 'columns'>, column: OnDemandColumn): string {
+  if (column.type !== 'formula') return ''
+  const compiled = compileFormula(column.formula ?? '', page.columns, column.id)
+  return compiled.ok ? '' : compiled.error
 }
 // OND-20, OND-21: a time in the file — kept as a UTC ISO time when it is one, else dropped.
 const isoTime = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : ''
@@ -773,7 +823,7 @@ export function serializeOnDemandPage(input: OnDemandPage, { fill = true }: { fi
   // PGB-23: a query page writes its reference and its insights — never columns or rows (the query's rows stay in memory).
   if (input.source) return sized(`${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: input.id, name: input.name, description: input.description, keyPrefix: input.keyPrefix, columns: [], rows: [], ...pageSourceOut(input.source), ...(input.insights.length ? { insights: input.insights.map(insightOut) } : {}), ...(input.colors && Object.keys(input.colors).length ? { colors: input.colors } : {}), ...insightFiltersPart(input.insightFilters), ...pageTabsPart(input.tabs), ...tabOfPart(input.tabOf) }, null, 1)}\n`)
   const page = fill ? withRowNumbers(withRowKeys(input)) : input
-  const out = `${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns.map(({ id, name, type, options, required, description, currency, list }) => ({ id, name, type, ...(hasOptions(type) ? { options } : {}), ...(required ? { required } : {}), ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currency ?? defaultCurrency } : {}), ...(list && hasOptions(type) ? { list } : {}) })), rows: page.rows.map(({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }) => ({ id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log?.length ? { log: log.map(logOut) } : {}), ...(hidden ? { hidden } : {}), ...(refs && Object.keys(refs).length ? { refs } : {}), cells })), ...(page.insights.length ? { insights: page.insights.map(insightOut) } : {}), ...(page.colors && Object.keys(page.colors).length ? { colors: page.colors } : {}), ...(page.storage === 'rows' ? { storage: 'rows' } : {}), ...(page.lastSeq ? { lastSeq: page.lastSeq } : {}), ...insightFiltersPart(page.insightFilters), ...pageTabsPart(page.tabs), ...tabOfPart(page.tabOf) }, null, 1)}\n`
+  const out = `${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns.map(({ id, name, type, options, required, description, currency, list, formula }) => ({ id, name, type, ...(hasOptions(type) ? { options } : {}), ...(required && type !== 'formula' ? { required } : {}), ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currency ?? defaultCurrency } : {}), ...(list && hasOptions(type) ? { list } : {}), ...(type === 'formula' ? { formula: formula ?? '' } : {}) })), rows: page.rows.map(({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }) => ({ id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log?.length ? { log: log.map(logOut) } : {}), ...(hidden ? { hidden } : {}), ...(refs && Object.keys(refs).length ? { refs } : {}), cells })), ...(page.insights.length ? { insights: page.insights.map(insightOut) } : {}), ...(page.colors && Object.keys(page.colors).length ? { colors: page.colors } : {}), ...(page.storage === 'rows' ? { storage: 'rows' } : {}), ...(page.lastSeq ? { lastSeq: page.lastSeq } : {}), ...insightFiltersPart(page.insightFilters), ...pageTabsPart(page.tabs), ...tabOfPart(page.tabOf) }, null, 1)}\n`
   return sized(out)
 }
 function sized(out: string) {

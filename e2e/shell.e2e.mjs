@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionRow, cachedRoles, loadSample, navigate, openGitStorage, openPage, openPerson, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, cachedRoles, loadSample, navigate, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 
 // Shell, navigation and first-run scenarios of the UAT (TC-NAV-01, TC-NAV-03, TC-NAV-37, TC-NAV-52, TC-NAV-53, TC-HIS-01, TC-ACC-04, TC-NAV-31, TC-NAV-33, TC-UI-01, TC-SMP-01,
@@ -436,8 +436,8 @@ test('TC-GIT-20: a data repository the token cannot read (404 for everything) �
 })
 
 test('TC-SET-05: Reports to accepts a manager who is not on the board, shown at the top of the reporting lines', async () => {
-  const { page, context, errors } = await openPage(app, { roles: true })
-  await loadSample(page)
+  // The sample's people with the planning data in Git: the change is saved to Git at once (PAL-04).
+  const { page, context, errors, repo } = await openSampleOnGit(app)
   await navigate(page, 'People & access')
   // CAP-59: in the person's drawer, Edit → Reports to → Other (type a name)… → Save.
   const drawer = await openPerson(page, 'Chen Wei')
@@ -447,6 +447,7 @@ test('TC-SET-05: Reports to accepts a manager who is not on the board, shown at 
   await drawer.getByRole('button', { name: 'Save', exact: true }).click()
   await drawer.getByRole('button', { name: 'Edit', exact: true }).waitFor()
   assert.match(await text(drawer.getByRole('region', { name: 'Profile' })), /Reports to Maria Lopez \(not on the board\)/)
+  assert.equal(JSON.parse(repo.read('setup/people.json')).resourceProfiles['Chen Wei'].reportsTo, 'Maria Lopez', 'saved to Git at once')
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
   assert.match(await text(page.locator('.people-table tr[data-row-key="Chen Wei"]')), /Maria Lopez/, 'the list shows the new manager')
@@ -467,8 +468,8 @@ test('TC-SET-05: Reports to accepts a manager who is not on the board, shown at 
 })
 
 test('TC-CAP-09: Capacity & time shows who counts in the month\'s capacity; Not part of the team takes a person out of capacity, Restore brings them back', async () => {
-  const { page, context, errors } = await openPage(app, { roles: true })
-  await loadSample(page)
+  // The sample's work items and people with the planning data in Git: each change is saved to Git at once (PAL-04).
+  const { page, context, errors, repo } = await openSampleOnGit(app)
   // CAP-34, CAP-61: the month's capacity is on Capacity & time → Capacity and absence (no longer on People).
   const capacityPage = async () => { await navigate(page, 'Capacity & time'); await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Capacity', exact: true }).click() }
   const summary = page.locator('.notice', { hasText: /^Capacity in / })
@@ -486,6 +487,7 @@ test('TC-CAP-09: Capacity & time shows who counts in the month\'s capacity; Not 
   await removeForm.getByRole('button', { name: 'Remove from the team' }).click()
   await removeForm.waitFor({ state: 'detached' })
   assert.match(await text(drawer.locator('.od-row-facts')), /Status Not part of the team/)
+  assert.equal(JSON.parse(repo.read('setup/people.json')).resourceProfiles['Chen Wei'].removed, true, 'saved to Git at once')
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
   await page.locator('.people-table tr[data-row-key="Chen Wei"]').waitFor({ state: 'detached' })
@@ -716,7 +718,7 @@ test('TC-CAP-22: People & access — one page; names and emails from Azure DevOp
   await loadSample(page)
   await navigate(page, 'People & access')
   const sections = page.getByRole('tablist', { name: 'Sections' })
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['People', 'Role rights'], 'SET-26: Capacity roles moved to Capacity & time → Capacity; SET-40: the Team tree to PO & Team mapping')
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['People', 'Role rights', 'Change log'], 'SET-26: Capacity roles moved to Capacity & time → Capacity; SET-40: the Team tree to PO & Team mapping; PAL-08: the Change log')
   const headers = (await page.locator('.people-table thead th').allInnerTexts()).map((label) => label.trim().toLowerCase())
   assert.deepEqual(headers, ['select', 'person ▴', 'access', 'region', 'role', 'reports to', 'status'], 'setup only: the month figures are on the Team overview and Pulse Check (CAP-51)')
   assert.equal(await page.getByRole('button', { name: /Add a person/ }).count(), 0, 'no Add a person form: everyone comes from Azure DevOps')
@@ -730,19 +732,13 @@ test('TC-CAP-22: People & access — one page; names and emails from Azure DevOp
   assert.match(await text(warnings.locator('summary')), /mapping incomplete for \d+ (?:people|person)/, 'CAP-61: the warnings in one folded line')
   await warnings.locator('summary').click()
   assert.match(await text(warnings), /Mapping incomplete: .*Chen Wei: email in Azure DevOps/, 'people without every mapping are flagged')
-  // CAP-59: Mark as left… on a date sets Left on.
+  // CAP-59, PAL-04: Mark as left… saves to Git at once — with the synthetic sample it is disabled and says why (the save
+  // itself: TC-CAP-31, TC-CAP-09 on Git).
   const drawer = await openPerson(page, 'Chen Wei')
-  await drawer.getByRole('button', { name: 'Mark as left…' }).click()
-  const remove = page.getByRole('form', { name: 'Mark Chen Wei as left' })
-  await remove.getByLabel('Left the team on').fill('2026-10-31')
-  await remove.getByRole('button', { name: 'Mark as left' }).click()
-  await remove.waitFor({ state: 'detached' })
-  await drawer.getByRole('button', { name: 'Edit', exact: true }).click()
-  assert.equal(await drawer.getByLabel('Left on', { exact: true }).inputValue(), '2026-10-31')
-  await drawer.getByRole('button', { name: 'Cancel' }).click()
+  assert.equal(await drawer.getByRole('button', { name: 'Mark as left…' }).isDisabled(), true)
+  assert.match(await text(drawer.locator('.write-blocked')), /Synthetic sample data is loaded: nothing is saved to Git\./)
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
-  assert.match(await text(page.locator('.people-table tr[data-row-key="Chen Wei"]')), /Left on /, 'the Status column')
   // Capacity roles (CAP-57; Capacity & time → Capacity, SET-26): only team roles — Lead and Manager not counted by default, QE counted; no app access roles.
   await navigate(page, 'Capacity & time')
   await sections.getByRole('tab', { name: 'Capacity', exact: true }).click()
@@ -1849,23 +1845,15 @@ test('TC-CON-63: without a roles file the app is read-only — a notice says why
   await context.close()
 
   // Git storage connected and no access.json in it (read, not found): only the first roles file may be set up.
-  const writes = []
+  // PAL-04: it is saved in one commit with its change log entry ("Roles file set up").
+  const repo = fakeGitHub({ files: {} })
   const second = await openPage(app, { init: () => {
     localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
     localStorage.setItem('demand-planning-git-token-v1', 'test-token')
     localStorage.setItem('demand-planning-work-email-v1', 'lead@example.com')
   } })
   await second.context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
-  await second.context.route('https://api.github.com/**', (route) => {
-    const request = route.request(), url = new URL(request.url())
-    const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.pathname === '/repos/example/storage') return json({ permissions: { push: true } })
-    // GIT-25: the repository and branch are readable, so a 404 of access.json means it is missing.
-    if (url.pathname === '/repos/example/storage/branches/main') return json({ name: 'main' })
-    const match = /^\/repos\/example\/storage\/contents\/(.*)$/.exec(url.pathname)
-    if (match && request.method() === 'PUT') { const path = decodeURIComponent(match[1]); if (path === '.demand-planning-write-check') return json({ message: 'Invalid request' }, 422); writes.push([path, JSON.parse(Buffer.from(JSON.parse(request.postData()).content, 'base64').toString())]); return json({ content: { sha: 'new' }, commit: { html_url: 'https://github.com/example/storage/commit/new' } }) }
-    return json({ message: 'Not Found' }, 404)
-  })
+  await second.context.route('https://api.github.com/**', repo.route)
   await second.page.reload()
   await second.page.locator('.sidebar nav').waitFor()
   const first = second.page.locator('.access-read-only')
@@ -1878,8 +1866,8 @@ test('TC-CON-63: without a roles file the app is read-only — a notice says why
   await panel.getByRole('button', { name: 'Save to Git' }).click()
   // Saved: the roles apply at once, so the notice goes (and People & roles shows the Admin's sections).
   await first.waitFor({ state: 'detached' })
-  const saved = writes.filter(([path]) => path === 'access.json').pop()
-  assert.deepEqual(saved[1].members, { 'lead@example.com': ['Admin'] }, 'the person setting up keeps Manage access as Admin')
+  assert.deepEqual(JSON.parse(repo.read('access.json')).members, { 'lead@example.com': ['Admin'] }, 'the person setting up keeps Manage access as Admin')
+  assert.deepEqual(JSON.parse(repo.read(`people-access-log/${new Date().getUTCFullYear()}.json`)).entries.map((entry) => [entry.kind, entry.new, entry.by]), [['roles-file', 'set up', 'lead@example.com']], 'the first roles file is logged (PAL-01)')
   assert.match(await text(panel), /You are lead@example\.com .*· Admin\./)
   assert.deepEqual(second.errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
   await second.context.close()

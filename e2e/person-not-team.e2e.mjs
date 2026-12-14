@@ -1,10 +1,11 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadSample, navigate, openPage, openPerson, startApp } from './helpers.mjs'
+import { navigate, openPerson, openSampleOnGit, startApp } from './helpers.mjs'
 
 // TC-NAV-57 (NAV-57): the Person pickers — the top bar's on the person-based pages (NAV-47) and My PI Review's (PIR-24) —
 // leave out a person marked Not part of the team (CAP-33). A person already chosen stays shown; Me is always offered.
-// Synthetic sample; every step waits for what it needs, never for a time.
+// The synthetic sample's people with the planning data in a fake data repository (PAL-04: the change is saved to Git at
+// once); every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -21,8 +22,7 @@ const options = async (page, picker) => {
 
 test('TC-NAV-57: a person marked Not part of the team is no longer offered by the Person pickers; a person already chosen stays shown', async () => {
   // A work email that no sample item carries: Me is the viewer, never one of the sample people.
-  const { page, context, errors } = await openPage(app, { roles: true, init: () => { localStorage.setItem('demand-planning-work-email-v1', 'lead@example.com') } })
-  await loadSample(page)
+  const { page, context, errors, repo } = await openSampleOnGit(app, { email: 'lead@example.com' })
   await navigate(page, 'My Tasks [Board]')
   const picker = page.locator('header.topbar').getByRole('combobox', { name: 'Person' })
   assert.ok((await options(page, picker)).includes('Fatima Zahra'), 'offered before')
@@ -40,6 +40,8 @@ test('TC-NAV-57: a person marked Not part of the team is no longer offered by th
   const drawer = await openPerson(page, 'Fatima Zahra')
   await drawer.getByRole('button', { name: 'Not part of the team' }).click()
   await page.getByRole('form', { name: 'Fatima Zahra not part of the team' }).getByRole('button', { name: 'Remove from the team' }).click()
+  await drawer.locator('.od-row-facts', { hasText: /Status\s*Not part of the team/ }).waitFor()
+  assert.equal(JSON.parse(repo.read('setup/people.json')).resourceProfiles['Fatima Zahra'].removed, true, 'saved to Git at once')
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
 

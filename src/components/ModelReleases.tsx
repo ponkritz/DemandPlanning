@@ -42,7 +42,7 @@ export function ModelReleaseSettingsDialog({ store, onClose }: { store: PageProp
         {modelReleaseDepths.map((value) => <option key={value} value={value}>{depthLabel(value)}{value === defaultModelReleaseDepth ? ' (default)' : ''}</option>)}
       </select></label>
       <small className="model-release-position">Releases are read from folder {level + depth} of the Location.{depth > 1 ? ` The ${depth === 2 ? 'folder' : `${depth - 1} folders`} between the group folder and the release folder (e.g. a product line or a year) only group the releases: shown, not part of the release name.` : ' The release folder is directly below the group folder.'}</small>
-      <label>Folder names (optional)<textarea aria-label="Folder names" rows={6} value={names} onChange={(event) => setNames(event.target.value)} placeholder={'GRP-A\nGRP-B'} /></label>
+      <label>Folder names<textarea aria-label="Folder names" rows={6} value={names} onChange={(event) => setNames(event.target.value)} placeholder={'GRP-A\nGRP-B'} /></label>
       <small>The group folders that hold the model folders, one per line (at most {modelFolderLimits.names}, each up to {modelFolderLimits.length} characters). Whole names only, letter case ignored: “Models” matches “MODELS”, not “Models 2”. Without a name the stream reads Azure DevOps only.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">

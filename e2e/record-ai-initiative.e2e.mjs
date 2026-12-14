@@ -28,7 +28,9 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   assert.equal(await dialog.getByRole('tablist').count(), 0)
   await dialog.getByRole('button', { name: 'See all AI initiatives →' }).waitFor()
   // AII-02: the fields in their order; the Status starts at Idea, nothing else is pre-filled.
-  assert.deepEqual((await dialog.locator('.risk-block > label').allInnerTexts()).map((label) => label.split('\n')[0].trim()), ['Initiative', 'Tool', 'Status', 'Benefit (optional)', 'Description (optional)'])
+  assert.deepEqual((await dialog.locator('.risk-block > label').allInnerTexts()).map((label) => label.split('\n')[0].trim()), ['Initiative', 'Tool', 'Status', 'Benefit', 'Description'])
+  // UI-41: the required ones end with the red * (Initiative, Tool and Status), the optional ones have none.
+  assert.deepEqual((await dialog.locator('.risk-block > label:has(.required-mark)').allInnerTexts()).map((label) => label.split('\n')[0].trim()), ['Initiative', 'Tool', 'Status'])
   const status = dialog.getByRole('combobox', { name: 'AI initiative 1: status' })
   assert.deepEqual(await status.locator('option').allInnerTexts(), ['Idea', 'Trial', 'In use', 'Stopped'])
   assert.equal(await status.inputValue(), 'idea')
@@ -57,10 +59,10 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   await status.selectOption('trial')
   await dialog.getByRole('textbox', { name: 'AI initiative 1: benefit' }).fill('A first draft in minutes instead of half a day')
   await dialog.getByRole('textbox', { name: 'AI initiative 1: description' }).fill('Two testers try it on the label requirements; every draft is reviewed.')
-  await dialog.getByRole('button', { name: 'AI initiative 1: Features (optional): None' }).click()
-  await dialog.getByRole('listbox', { name: 'AI initiative 1: Features (optional)' }).getByLabel('#207 Sample tracking labels').check()
+  await dialog.getByRole('button', { name: 'AI initiative 1: Features: None' }).click()
+  await dialog.getByRole('listbox', { name: 'AI initiative 1: Features' }).getByLabel('#207 Sample tracking labels').check()
   await page.keyboard.press('Escape')
-  await dialog.getByRole('button', { name: 'AI initiative 1: Features (optional): #207 Sample tracking labels' }).waitFor()
+  await dialog.getByRole('button', { name: 'AI initiative 1: Features: #207 Sample tracking labels' }).waitFor()
   // ＋ Add another AI initiative: the second block is named in the reason.
   await dialog.getByRole('button', { name: '＋ Add another AI initiative' }).click()
   assert.equal(await text(dialog.locator('.risk-actions .write-blocked')), 'AI initiative 2 has no title.')

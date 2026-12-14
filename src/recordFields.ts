@@ -96,9 +96,11 @@ export const examplesText = (typed: string | undefined) => line(typed)
 // — its header row (the row before the "| --- |" row) and that row skipped, a leading number column ("No.", "1", "2" …)
 // ignored, the first other column the value and the next one its Examples), tab-separated lines (copied from an
 // Excel or Word table, the same columns) or lines "Value — Examples"; empty lines skipped. A line without examples is
-// a value without them.
+// a value without them. M10-038: "No.", "Nr." or "#" is a number heading only in the first row, when the row after it
+// is numbered ("1", "2" …) — a "No" further down (a Yes/No list) is a value.
 const separatorRow = (cells: string[]) => cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
-const numberCell = (cell: string) => /^(?:no\.?|nr\.?|#|\d+\.?)$/i.test(cell)
+const numberHeading = (cell: string) => /^(?:no\.?|nr\.?|#)$/i.test(cell)
+const numberCell = (cell: string) => /^\d+\.?$/.test(cell)
 export function pastedValues(text: string): { label: string; examples: string }[] {
   const rows = text.split(/\r?\n/).map((raw) => raw.trim()).filter(Boolean).map((raw) => {
     if (raw.startsWith('|')) return { table: true, cells: raw.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => line(cell)) }
@@ -107,8 +109,10 @@ export function pastedValues(text: string): { label: string; examples: string }[
     return { table: false, cells: match ? [line(match[1]), line(match[2])] : [line(raw)] }
   })
   return rows.flatMap((row, at) => {
-    // The header: the row before a "| --- |" row, or a table row that starts with a number heading ("No.", "#").
-    if (separatorRow(row.cells) || (row.table && rows[at + 1] && separatorRow(rows[at + 1].cells)) || (row.table && /^(?:no\.?|nr\.?|#)$/i.test(row.cells[0] ?? ''))) return []
+    // The header: the row before a "| --- |" row, or a first table row that starts with a number heading ("No.", "#")
+    // above a numbered row.
+    const numberedHeader = at === 0 && row.table && row.cells.length > 1 && numberHeading(row.cells[0]) && (!rows[1] || numberCell(rows[1].cells[0] ?? ''))
+    if (separatorRow(row.cells) || (row.table && rows[at + 1] && separatorRow(rows[at + 1].cells)) || numberedHeader) return []
     const cells = row.table && row.cells.length > 1 && numberCell(row.cells[0]) ? row.cells.slice(1) : row.cells
     const label = cells[0] ?? ''
     return label ? [{ label, examples: cells[1] ?? '' }] : []
@@ -339,6 +343,8 @@ export function applySetup<E extends Entry>(entries: readonly E[], current: Fiel
         const { values: _old, ...rest } = entry as E & { values?: EntryValues }
         return (Object.keys(values).length ? { ...rest, values } : rest) as E
       })()
+      // M10-039: one pass from the values before the save — A→B and B→C turn A into B and B into C, never A into C.
+      const changes = new Map<string, string>()
       for (const value of before.values ?? []) {
         const renamed = after.values?.find((entry) => entry.key === value.key)
         const key = foldKey(value.label)
@@ -346,8 +352,9 @@ export function applySetup<E extends Entry>(entries: readonly E[], current: Fiel
         const used = count((entry) => textOf(entry) === key)
         if (renamed) report.renamedValues.push({ field: after.label, from: value.label, to: renamed.label, count: used })
         else report.removedValues.push({ field: after.label, value: value.label, count: used })
-        if (used) list = list.map((entry) => textOf(entry) === key ? put(entry, renamed ? renamed.label : '') : entry)
+        if (used && !changes.has(key)) changes.set(key, renamed ? renamed.label : '')
       }
+      if (changes.size) list = list.map((entry) => { const to = changes.get(textOf(entry)); return to === undefined ? entry : put(entry, to) })
     }
   }
   for (const field of next.fields) if (!fieldOf(current, field.key)) report.addedFields.push(field.label)

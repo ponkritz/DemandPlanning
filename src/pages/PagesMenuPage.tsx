@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { recordJob } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { EditPageDialog, GroupDialog, type GroupEdit, type PageEdit } from '../components/PageDialogs'
-import { Modal, Notice, Page, Pill, SaveQueueStatus, SettingsSummary, Panel, TablePanel, WriteBlocked } from '../components/ui'
+import { Modal, Notice, Page, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, Panel, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText } from '../gitSaveQueue'
 import { addGroup, addPageReason, deleteReason, findGroup, hideReason, isHidden, setHidden, gitReasonOf, groupReason, groupsForAdding, isDashboard, isGroupOwner, isPageOwner, kindLabel, kindOf, menuGroups, moveGroup, movePage, pageMenuReason, pagesOfGroup, placePage, placementOf, removeGroup, removeGroupReason, removePlacement, renameGroup, setGroupSettings, type MenuGroup, type MenuLayout, type Viewer } from '../menuLayout'
 import { hasTable, renamePage, type OnDemandPage } from '../onDemand'
@@ -235,7 +235,8 @@ function TimeoutDialog({ minutes, onCancel, onSave }: { minutes: number; onCance
   }
   return <Modal eyebrow="PAGES & MENU · ROW LOCKS" title="Row lock timeout" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <label>Inactivity timeout (minutes)<input type="number" min={minTimeoutMinutes} max={maxTimeoutMinutes} step={1} required value={value} onChange={(event) => { setValue(event.target.value); setError('') }} /><small>An edit holding a row’s lock is closed after this many minutes without activity; its unsaved values are kept as a draft in that browser for one day. {minTimeoutMinutes} to {maxTimeoutMinutes}; 15 by default.</small></label>
+      <RequiredLegend />
+      <label><span className="field-label">Inactivity timeout (minutes)<RequiredMark /></span><input type="number" min={minTimeoutMinutes} max={maxTimeoutMinutes} step={1} required value={value} onChange={(event) => { setValue(event.target.value); setError('') }} /><small>An edit holding a row’s lock is closed after this many minutes without activity; its unsaved values are kept as a draft in that browser for one day. {minTimeoutMinutes} to {maxTimeoutMinutes}; 15 by default.</small></label>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
     </form>

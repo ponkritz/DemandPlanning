@@ -25,7 +25,7 @@ import { assigneeOf, comparePeople, displayName, lines, plural, text, unassigned
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
-import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
+import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupedBy, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
 import { completeOrder, defaultSlideOrder, hiddenKindsOf, shownKinds, type SlideKind } from './piMeetingSlides.ts'
 import { similarity } from './releaseSource.ts'
 import { arrangeEntries, personKey, unitOf, type MeetingArrangement } from './piMeetingArrange.ts'
@@ -187,7 +187,7 @@ export function meetingCounts(features: readonly MeetingFeature[]): Counts {
 const offlineDetail = (counts: Counts, listed: string) => [counts.offline ? listed : '', counts.noMode ? `${counts.noMode} not given` : ''].filter(Boolean).join('; ')
 // PIR-58: the values of the placeholders {PI} {date} {time} {builtBy} {team} — the date and time as built (builtAt is
 // "26 Nov 2026, 14:30 CET"), the builder's display name, the team of the settings (else the meeting's).
-export function meetingValues(meeting: Meeting) {
+export function meetingValues(meeting: Pick<Meeting, 'pi' | 'builtAt' | 'builtBy' | 'settings' | 'team'>) {
   const at = meeting.builtAt.indexOf(', ')
   return { pi: meeting.pi, date: at < 0 ? meeting.builtAt : meeting.builtAt.slice(0, at), time: at < 0 ? '' : meeting.builtAt.slice(at + 2), builtBy: displayName(meeting.builtBy), team: (meeting.settings?.team || meeting.team || '').trim() }
 }
@@ -353,10 +353,8 @@ export function groupSections(meeting: Meeting): GroupSection[] {
   const settings = settingsOf(meeting), groups = settings.teams
   if (!groups.length) return []
   const general = settings.general ?? defaultMeetingSettings().general
-  const groupOf = new Map<number, number>()
-  groups.forEach((group, at) => { for (const epic of group.epics) if (!groupOf.has(epic)) groupOf.set(epic, at) })
-  const sections: GroupSection[] = groups.map((team) => ({ team, label: groupLabel(team), features: [] })), rest: MeetingFeature[] = []
-  for (const feature of meeting.features) { const at = feature.epicId != null ? groupOf.get(feature.epicId) : undefined; if (at === undefined) rest.push(feature); else sections[at].features.push(feature) }
+  const split = groupedBy(groups, meeting.features, (feature) => feature.epicId), rest = split.rest
+  const sections: GroupSection[] = groups.map((team, at) => ({ team, label: groupLabel(team), features: split.groups[at] }))
   return rest.length ? [...sections, { general, label: general.name, features: rest }] : sections
 }
 // PIR-87: the Agenda slide — the sentence of the template (placeholders filled, then escaped) and the groups as a

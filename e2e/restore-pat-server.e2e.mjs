@@ -34,7 +34,7 @@ test('TC-CON-103: a PAT typed for Restore from Git is used only for the server c
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections in Git' }).click()
   const panel = page.locator('.panel', { has: page.locator('h2', { hasText: /^Views in Git/ }) })
   await panel.waitFor()
-  await panel.getByLabel('PAT for restored connections (optional)').fill('alpha-only-pat')
+  await panel.getByLabel('PAT for restored connections', { exact: true }).fill('alpha-only-pat')
   const server = panel.getByRole('combobox', { name: 'Server of the PAT for restored connections' })
   assert.equal(await server.inputValue(), '', 'no server chosen to begin with')
 
@@ -53,7 +53,7 @@ test('TC-CON-103: a PAT typed for Restore from Git is used only for the server c
   assert.deepEqual(await serverPats(page), { [alpha]: 'alpha-only-pat' }, 'saved as the chosen server\'s PAT only')
   const tokens = await page.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '[]').map((profile) => [profile.id, profile.token ?? ''])))
   assert.equal(tokens['beta-view'], '', 'the other server\'s connection has no PAT')
-  assert.equal(await panel.getByLabel('PAT for restored connections (optional)').inputValue(), '', 'the field is cleared')
+  assert.equal(await panel.getByLabel('PAT for restored connections', { exact: true }).inputValue(), '', 'the field is cleared')
   assert.deepEqual(errors, [])
   await context.close()
 })

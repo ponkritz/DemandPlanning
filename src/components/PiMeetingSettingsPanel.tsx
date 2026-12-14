@@ -1,6 +1,6 @@
 import { setupOf } from '../piReviewSetup'
 import { useContext, useMemo, useState } from 'react'
-import { Modal, Notice, Panel, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SettingsSummary, WriteBlocked } from './ui'
 import { ReleaseSettingsContext } from '../useStreamEpics'
 import { allStreams, sameStream } from '../streams'
 import { meetingStreamEpics } from '../piMeetingSources'
@@ -118,6 +118,24 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
       onClose={() => setEditing(false)} />}
   </Panel>
 }
+// PIR-237: the same two editors opened from the confirmation before the PI Review Meeting is built (src/components/
+// PiMeetingConfirm.tsx) — the same right and reason (block), the same Save to Git of pi-review-form.json and the same
+// commit messages as Admin → PI Review setup; the pop-up stays open underneath and shows the values written.
+export function PiGroupsEditorFor({ store, block, by, items = [], onClose }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onClose: () => void }) {
+  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const epicTitle = useEpicTitle(items)
+  const knownEpics = useMemo(() => items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), [items])
+  const save = saver(store, by)
+  return <GroupsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
+}
+export function PiMeetingSettingsEditorFor({ store, block, by, items = [], onClose }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onClose: () => void }) {
+  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const releaseSettings = useContext(ReleaseSettingsContext)
+  const epicTitle = useEpicTitle(items)
+  const save = saver(store, by)
+  return <MeetingSettingsEditor settings={settings} blocked={block} streamEpics={(streams) => meetingStreamEpics(streams, releaseSettings)} epicTitle={epicTitle} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
+}
+
 // PIR-97: General / Misc as the summary names it.
 const generalSummary = (general: GeneralGroup) => `${general.name} (${general.epics.length ? `${general.epics.length} Epic${general.epics.length === 1 ? '' : 's'} and ` : ''}the Features of no group, last)`
 
@@ -152,17 +170,18 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
   const order = draft.slideOrder, hidden = draft.hiddenSlides
   const setShown = (kind: SlideKind, shown: boolean) => set({ hiddenSlides: completeHidden(shown ? hidden.filter((entry) => entry !== kind) : [...hidden, kind]) })
   return <Modal title="Edit the meeting presentation" eyebrow="SETTINGS · PI REVIEW MEETING" wide onClose={() => { if (!busy) onClose() }}>
+    <RequiredLegend />
     <div className="pir-meeting-editor">
       <section aria-label="Title slide and footer">
         <h3>Title page</h3>
-        {titlePageFields.map((field) => <label key={field.key}>{field.label} (optional)<input aria-label={field.label} maxLength={field.max} value={draft[field.key] ?? ''} onChange={(event) => set({ [field.key]: event.target.value })} />{titleHelp[field.key] && <small>{titleHelp[field.key]}</small>}</label>)}
+        {titlePageFields.map((field) => <label key={field.key}>{field.label}<input aria-label={field.label} maxLength={field.max} value={draft[field.key] ?? ''} onChange={(event) => set({ [field.key]: event.target.value })} />{titleHelp[field.key] && <small>{titleHelp[field.key]}</small>}</label>)}
         <small>On the title slide in this order, each left out when empty; placeholders {meetingPlaceholders.join(' ')}. {page ? 'In use: the Title and Subtitle below are not shown.' : `While Org name, QMS, Author and Dept are empty and PI name and Date are “${defaultPiTitle}” and “${defaultTitleDate}” (or empty), the title slide shows the Title and Subtitle below.`}</small>
         <h3>Title and Subtitle (while the title page is not used)</h3>
-        <label>Title<input aria-label="Title" required maxLength={maxTitle} value={draft.title} onChange={(event) => set({ title: event.target.value })} /><small>Placeholders: {meetingPlaceholders.join(' ')}.</small></label>
-        <label>Subtitle (optional)<input aria-label="Subtitle" maxLength={maxSubtitle} value={draft.subtitle} onChange={(event) => set({ subtitle: event.target.value })} /><small>For example “Built {'{date}'}, {'{time}'} by {'{builtBy}'}”.</small></label>
+        <label><span className="field-label">Title<RequiredMark /></span><input aria-label="Title" required maxLength={maxTitle} value={draft.title} onChange={(event) => set({ title: event.target.value })} /><small>Placeholders: {meetingPlaceholders.join(' ')}.</small></label>
+        <label>Subtitle<input aria-label="Subtitle" maxLength={maxSubtitle} value={draft.subtitle} onChange={(event) => set({ subtitle: event.target.value })} /><small>For example “Built {'{date}'}, {'{time}'} by {'{builtBy}'}”.</small></label>
         <h3>Footer</h3>
-        <label>Footer text (optional)<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>In the middle of the footer of every slide but the title slide; the slide number “n / N” is at the left corner, the Org name at the right corner. E.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
-        <label>Team name (optional)<input aria-label="Team name" maxLength={maxTeam} value={draft.team} onChange={(event) => set({ team: event.target.value })} /><small>{'{team}'}; without it the Azure DevOps project of the Time Writing connection.</small></label>
+        <label>Footer text<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>In the middle of the footer of every slide but the title slide; the slide number “n / N” is at the left corner, the Org name at the right corner. E.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
+        <label>Team name<input aria-label="Team name" maxLength={maxTeam} value={draft.team} onChange={(event) => set({ team: event.target.value })} /><small>{'{team}'}; without it the Azure DevOps project of the Time Writing connection.</small></label>
         <div className="form-row">
           <label>Accent colour<input type="color" className="pir-colour" aria-label="Accent colour" value={pickable(draft.accent, defaultAccent)} onChange={(event) => set({ accent: event.target.value.toLowerCase() })} /><small>Headings, the title and links. {isHexColour(draft.accent) ? `Contrast with white ${contrastRatio(draft.accent, '#ffffff').toFixed(2)}:1 (at least 4.5:1).` : ''}</small></label>
           <label>Title slide<select aria-label="Title slide" value={draft.titleTheme} onChange={(event) => set({ titleTheme: event.target.value as TitleTheme })}><option value="light">Light (white, the title in the accent colour)</option><option value="dark">Dark (the accent colour, white text)</option></select><small>Kept dark in print and PDF.</small></label>
@@ -197,7 +216,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
       </section>
       <section aria-label="Content">
         <h3>Agenda</h3>
-        <label>Agenda sentence (optional)<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PI Review setup → Groups). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
+        <label>Agenda sentence<input aria-label="Agenda sentence" maxLength={maxAgenda} value={draft.agenda} onChange={(event) => set({ agenda: event.target.value })} /><small>Above the groups on the Agenda slide (groups: PI Review setup → Groups). Placeholders: {meetingPlaceholders.join(' ')} — e.g. “{fillPlaceholders(draft.agenda, example) || '—'}”.</small></label>
         <h3>Slides</h3>
         <div className="azure-table pir-slides"><table aria-label="Slides"><thead><tr><th className="num">Order</th><th>Slide</th><th>Show</th></tr></thead><tbody>
           {order.map((kind, at) => { const label = slideKindLabel[kind], fixedTitle = kind === 'title'; return <tr key={kind}>
@@ -209,7 +228,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         <small>One row per kind of slide, in the order the deck shows them; a hidden kind is left out of the deck. The Title is always first and shown; the sections per person (a divider and the Feature slides of each Assigned To) move as one block. By default every kind but Sections per person is shown, in this order: Learnings and Struggles per person takes the place of the Feature slides.</small>
         <h3>Order and streams</h3>
         <label>Order Epics by<select aria-label="Order Epics by" value={draft.epicOrder} onChange={(event) => set({ epicOrder: event.target.value as EpicOrder })}>{(Object.keys(epicOrderLabel) as EpicOrder[]).map((key) => <option key={key} value={key}>{epicOrderLabel[key]}</option>)}</select><small>Every per-Epic slide and chart; the tables of the file can be re-sorted while presenting.</small></label>
-        <fieldset className="pir-streams"><legend>Release-based streams (optional)</legend>
+        <fieldset className="pir-streams"><legend>Release-based streams</legend>
           {streams.map((name) => <label key={name} className="check"><input type="checkbox" checked={draft.streams.some((entry) => sameStream(entry, name))} onChange={(event) => set({ streams: tickStream(draft.streams, name, event.target.checked) })} />{name}</label>)}
           <small>Their releases (Releases in the PI) and their long-running Features are shown; none ticked: “No release-based streams chosen”.</small>
         </fieldset>
@@ -217,12 +236,12 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, onSa
         {settings.oldPiLimits && <Notice tone="warning">{oldPiLimitsNote}</Notice>}
         {settings.colourNotes?.length ? <Notice tone="warning">{colourNotesNote(settings.colourNotes)}</Notice> : null}
         <div className="azure-table pir-long-running"><table aria-label="Long-running after (months) per Epic"><thead><tr><th>Epic</th><th>Months</th></tr></thead><tbody>
-          <tr><td>Default (every other Epic)</td><td><input type="number" aria-label="Long-running after, default" required min={1} max={maxLongRunning} step={1} value={draft.longRunningMonthsDefault} onChange={(event) => set({ longRunningMonthsDefault: event.target.value === '' ? defaultLongRunning : Number(event.target.value) })} /></td></tr>
+          <tr><td>Default (every other Epic)<RequiredMark /></td><td><input type="number" aria-label="Long-running after, default" required min={1} max={maxLongRunning} step={1} value={draft.longRunningMonthsDefault} onChange={(event) => set({ longRunningMonthsDefault: event.target.value === '' ? defaultLongRunning : Number(event.target.value) })} /></td></tr>
           {epics.map((epic) => <tr key={epic}><td>{epicTitle(epic)}</td><td><input type="number" aria-label={`Long-running after, ${epicTitle(epic)}`} min={1} max={maxLongRunning} step={1} placeholder={`${draft.longRunningMonthsDefault} (default)`} value={draft.longRunningMonths[String(epic)] ?? ''} onChange={(event) => setLong(epic, event.target.value)} /></td></tr>)}
         </tbody></table></div>
         <small className="muted">A Feature not Closed / Done whose Created Date is more than this many calendar months before the build is long-running (created 20 May, 6 months: from 21 Nov). {epics.length ? 'Empty: the default.' : draft.streams.length ? 'No Epics are mapped to the ticked streams (Admin → Streams → Stream mapping).' : 'Tick a stream to set a number per Epic.'}</small>
         <h3>Repeat carry-overs</h3>
-        <label>Carried forward in at least (PIs in a row)<input type="number" aria-label="Repeat carry-overs, at least PIs in a row" required min={minRepeatCarryPis} max={maxRepeatCarryPis} step={1} value={draft.repeatCarryPis ?? defaultRepeatCarryPis} onChange={(event) => set({ repeatCarryPis: event.target.value === '' ? defaultRepeatCarryPis : Number(event.target.value) })} /><small>The Repeat carry-overs slide lists a Feature of the PI carried forward in at least this many PIs in a row ({minRepeatCarryPis} to {maxRepeatCarryPis}; default {defaultRepeatCarryPis}), and every long-running Feature of the PI (the months above, whatever its stream).</small></label>
+        <label><span className="field-label">Carried forward in at least (PIs in a row)<RequiredMark /></span><input type="number" aria-label="Repeat carry-overs, at least PIs in a row" required min={minRepeatCarryPis} max={maxRepeatCarryPis} step={1} value={draft.repeatCarryPis ?? defaultRepeatCarryPis} onChange={(event) => set({ repeatCarryPis: event.target.value === '' ? defaultRepeatCarryPis : Number(event.target.value) })} /><small>The Repeat carry-overs slide lists a Feature of the PI carried forward in at least this many PIs in a row ({minRepeatCarryPis} to {maxRepeatCarryPis}; default {defaultRepeatCarryPis}), and every long-running Feature of the PI (the months above, whatever its stream).</small></label>
       </section>
     </div>
     {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
@@ -304,9 +323,10 @@ function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, 
   const title = general ? `Edit ${general.name}` : team ? `Edit ${team.name}` : 'Add a group'
   return <Modal title={title} eyebrow="SETTINGS · GROUP" onClose={onClose}>
     <div className="pir-teams-editor">
-      <label>Name<input aria-label="Name" required maxLength={maxGroupName} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>{general ? `Default “${defaultGeneralName}”; always the last group.` : 'For example “Platform Services”.'}</small></label>
-      {!general && <label>Short name (optional)<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>}
-      <MultiSelect label={general ? 'Epics (optional)' : 'Epics'} options={epics.map((epic) => [String(epic), epicTitle(epic)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${other} (an Epic belongs to one group only)` : '' }} />
+      <RequiredLegend />
+      <label><span className="field-label">Name<RequiredMark /></span><input aria-label="Name" required maxLength={maxGroupName} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>{general ? `Default “${defaultGeneralName}”; always the last group.` : 'For example “Platform Services”.'}</small></label>
+      {!general && <label>Short name<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>}
+      <MultiSelect label="Epics" required={!general} options={epics.map((epic) => [String(epic), epicTitle(epic)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${other} (an Epic belongs to one group only)` : '' }} />
       <small>{general ? 'Its Epics (e.g. Business Management) and every Feature whose Epic is in no group.' : 'A Feature of the PI belongs to the group of its Epic.'}{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
     </div>
     {tried && problem && <Notice tone="error">{problem}</Notice>}

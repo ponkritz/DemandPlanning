@@ -10,7 +10,7 @@ import { kindMany, kindSection } from '../recordsSetup'
 import { useRecords } from '../useRecords'
 import type { RecordsSetupEnv } from '../useRecordsSetup'
 import { SearchSelect } from './SearchSelect'
-import { Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 
 // RFE-02 The Epic for created Features of one kind (improvements, AI initiatives) — Admin → Pages & reports → Risks,
 // improvements, AI initiatives → the kind, after Fields of …, and the page ⚙ / item ⚙ of its page (SET-47): a summary with
@@ -74,7 +74,8 @@ function EpicEditor({ kindKey, env, store, epics, current, onClose }: { kindKey:
   }
   return <Modal eyebrow={`SETTINGS · ${kindSection[kindKey].toUpperCase()} · FEATURES`} title={`Edit the Epic for created Features of ${kindMany[kindKey]}`} onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); if (!why && picked) save(picked.id) }}>
-      <label>Epic<SearchSelect label="Epic" value={choice} options={options} placeholder="Search the Epics…" empty="No Epic matches" required onChange={setChoice} /></label>
+      <RequiredLegend />
+      <label><span className="field-label">Epic<RequiredMark /></span><SearchSelect label="Epic" value={choice} options={options} placeholder="Search the Epics…" empty="No Epic matches" required onChange={setChoice} /></label>
       <small className="muted">The Epics of the loaded Time Writing data. Each Feature created from {kindSection[kindKey] === 'Improvements' ? 'an improvement' : 'an AI initiative'} goes under it, in its Area Path.</small>
       {error && <Notice tone="error">{error} Correct it and save again.</Notice>}
       <div className="modal-actions">

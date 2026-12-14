@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { loadSample, openPage, startApp, text } from './helpers.mjs'
+import { cachedRoles, loadSample, openPage, startApp, text, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -139,9 +139,14 @@ async function slideTo(dialog, label) {
 }
 const questions = ['Did we serve the teams, within our capacity?', 'Did we do what we committed to?', 'Is quality getting better or worse?', 'What do we keep, what do we change?', 'Which risks need a decision?', 'Which improvements do we take on?', 'Focus areas for the next PI', 'Action list']
 const path = 'pi-review-testing/PI-2026.4.json'
+const checkedPath = 'pi-review/discussions/checked.json'
+const checkedAt = (at) => JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at, by: 'Rita Gomez' }, features: {} })
 
 test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full PI Review Meeting with the question → action slides in the team template, writes an Action, moves an action slide, writes a focus area and an action, downloads the HTML and the .pptx (not saved to Git) and saves to pi-review-testing/PI-2026.4.json only; a Team Member does not see the page', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  // M10-037: the weekly check (PIR-71) ran just now (checked.json's lastCheck), so it does not run alongside and every
+  // write to Git below is named.
+  const seededCheck = new Date().toISOString()
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }), [checkedPath]: checkedAt(seededCheck) } })
   const template = syntheticDeckTemplate({ look: true })
   const { page, context, errors, state } = await open(gh, rita.uniqueName, template)
   // PRT-01: under Data Insights, right after PI Review; the Preview pill.
@@ -151,12 +156,16 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   // The real PI Review Meeting of PI 2026.4 (PI Review → Open PI Meeting): its slides, for comparison.
   await go(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const real = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await real.locator('.pir-deck-slide').waitFor()
   const meetingLabels = await labelsShown(real)
   await real.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
   await real.waitFor({ state: 'detached' })
+  // DSC-13: the real meeting's own build checked its 3 Features into the PI review store (checked.json had none of them).
+  const storeWrite = { branch: 'main', message: 'PI reviews: 3 Features checked against Azure DevOps by Rita Gomez [by Rita Gomez <rita.gomez@example.com>]', paths: ['pi-review/discussions/PI-26.4/ken-ito.json', 'pi-review/discussions/PI-26.4/rita-gomez.json', checkedPath] }
+  const writesOf = () => gh.writes.map((write) => ({ branch: write.branch, message: write.message, paths: [...(write.paths ?? [])].sort() }))
+  assert.deepEqual(writesOf(), [storeWrite])
 
   // PRT-15: PI Review Testing → Open PI Meeting builds the same meeting, with the question → action slides added.
   await go(page, 'PI Review Testing')
@@ -165,7 +174,7 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   await until(() => page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), 'PI 2026.4 chosen')
   const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
   await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
-  await opener.click()
+  await clickMeeting(opener)
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
   assert.equal(await text(dialog.locator('.modal-heading .eyebrow')), 'PI REVIEW TESTING · REVIEW')
@@ -195,6 +204,19 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   assert.equal(await arrange.locator('.pill', { hasText: /^Action$/ }).count(), 8)
   await arrange.getByRole('button', { name: 'Move Action list up', exact: true }).click()
   await until(async () => { const rows = (await arrange.locator('.pir-deck-list > li .pir-deck-name').allInnerTexts()).map((row) => row.trim()); return rows.indexOf('Action list') === rows.indexOf('Focus areas for the next PI') - 1 }, 'the Action list above Focus areas')
+  // TC-PRT-16 (KB-292): ↑ with the keyboard moves the second section to the top — its ↑ is then disabled and the focus is
+  // on its ↓, not lost to the page; ↓ moves it back and keeps the focus.
+  const sectionNames = async () => (await arrange.locator('.pir-deck-list > li > .pir-deck-row .pir-deck-name').allInnerTexts()).map((row) => row.trim())
+  const before = await sectionNames()
+  const second = before[2]
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? '')
+  await arrange.getByRole('button', { name: `Move ${second} up`, exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await until(async () => (await sectionNames())[1] === second, `${second} at the top`)
+  await until(async () => (await focused()) === `Move ${second} down`, `the focus on Move ${second} down (now ${await focused()})`)
+  await page.keyboard.press('Enter')
+  await until(async () => JSON.stringify(await sectionNames()) === JSON.stringify(before), 'the order back as it was')
+  await until(async () => (await focused()) === `Move ${second} down`, `the focus kept on Move ${second} down`)
   await dialog.evaluate((modal) => { modal.scrollTop = 0; modal.scrollLeft = 0; modal.querySelector('.pir-deck-arrange').scrollLeft = 0 })
   await shot(dialog, '1-review-arrange')
   // PRT-18: a focus area and an action of the action list.
@@ -204,8 +226,8 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   await dialog.getByRole('button', { name: '＋ Add action…' }).click()
   const add = page.getByRole('dialog', { name: 'Add action' })
   await add.getByRole('textbox', { name: 'Action' }).fill('Book the rig for PI 2027.1')
-  await add.getByLabel('Due date (optional)').fill('2027-01-15')
-  await add.getByRole('textbox', { name: 'QMS-0025 item ID (optional)' }).fill('201')
+  await add.getByLabel('Due date', { exact: true }).fill('2027-01-15')
+  await add.getByRole('textbox', { name: 'QMS-0025 item ID', exact: true }).fill('201')
   await add.getByRole('button', { name: 'Add', exact: true }).click()
   await add.waitFor({ state: 'detached' })
   await until(async () => { const now = await slideNow(dialog); return now.label === 'Action list' && now.text.includes('Book the rig for PI 2027.1') }, 'the action on the Action list slide')
@@ -239,9 +261,11 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   assert.deepEqual(file.items.map(({ id: _id, ...item }) => item), [{ action: 'Book the rig for PI 2027.1', owner: 'Rita Gomez', due: '2027-01-15', feature: 201 }])
   assert.ok(file.arrangement.sections.indexOf('testing:actions') < file.arrangement.sections.indexOf('testing:focus'), 'the arrangement saved with the notes')
   assert.ok(!/@|test-token|x{52}/.test(saved), 'no e-mail address, no token')
-  // PRT-21: the real meeting's files are untouched — nothing in pi-review/meetings/; nothing written to Azure DevOps.
-  const written = [...new Set(gh.writes.flatMap((write) => write.paths ?? []))]
-  assert.deepEqual(written.filter((file) => file.startsWith('pi-review/meetings/') || file.startsWith('pi-review-testing/')), [path])
+  // PRT-21 (M10-037): the complete list of writes to Git — the real meeting's store check above (DSC-13; opening this
+  // page's meeting found nothing changed since) and this page's own file, nothing else anywhere (nothing in
+  // pi-review/meetings/); the weekly check did not run (it would have set lastCheck, DSC-10); nothing written to Azure DevOps.
+  assert.deepEqual(writesOf(), [storeWrite, { branch: 'main', message: 'PI Review Testing PI 2026.4: actions saved by Rita Gomez [by Rita Gomez <rita.gomez@example.com>]', paths: [path] }])
+  assert.equal(JSON.parse(gh.files()[checkedPath]).lastCheck.at, seededCheck)
   assert.deepEqual(state.writes, [])
   await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
@@ -255,36 +279,56 @@ test('TC-PRT-01: PI Review Testing (preview) — the Scrum Master opens the full
   await until(async () => (await menu(member.page, 'PI Review Testing').count()) === 0 && (await menu(member.page, 'Team Capacity').count()) === 0, 'the Team Member menu')
   assert.deepEqual(member.errors, [])
   await member.context.close()
+  assert.equal(gh.writes.length, 2, 'the Team Member wrote nothing')
 })
 
-test('TC-PRT-02: PI Review Testing with the synthetic sample — the meeting with its action slides on screen, nothing can be saved (and says why)', async () => {
-  const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 900 })
-  await page.emulateMedia({ colorScheme: 'light' })
-  await loadSample(page)
-  await go(page, 'PI Review Testing')
+// M10-031: TC-PRT-02 runs in known states, never on the day the suite runs. The browser's clock is fixed (5 Dec 2026, in
+// the sample's PI 2026.4; the sample has no iteration dates, so its PI and "PI Review starts from" are fixed too). Run 1
+// is a Tool Owner: Open PI Meeting is enabled and the PRT-12 sample refusal of Save to Git is shown. Run 2 is a role with
+// PI Review Testing but neither "PI Review Meeting: conduct" nor "PI Review: post": none of the sample's Features is the
+// viewer's, so Open PI Meeting is disabled and says why.
+const sampleDay = new Date('2026-12-05T09:00:00Z')
+const testingOnly = () => { const value = defaultPolicy(); value.roles['Team Member'].areas.push('pitesting'); return serializeAccess(value) }
+async function openSample(access) {
+  const opened = await openPage(app, { width: 1440, height: 900, init: (text) => { localStorage.setItem('demand-planning-access-v1', text) }, initArg: access, routes: async (context) => { await context.clock.setFixedTime(sampleDay) } })
+  await opened.page.emulateMedia({ colorScheme: 'light' })
+  await loadSample(opened.page)
+  await go(opened.page, 'PI Review Testing')
   // KB-284: with the sample nothing is read from Git, and the overview says so (never a bare "No action written yet.").
-  await page.getByText('Synthetic sample data is loaded: the file of this PI is not read from Git', { exact: false }).waitFor()
+  await opened.page.getByText('Synthetic sample data is loaded: the file of this PI is not read from Git', { exact: false }).waitFor()
+  await until(() => opened.page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), 'PI 2026.4 chosen')
+  return opened
+}
+
+test('TC-PRT-02: PI Review Testing with the synthetic sample — the meeting with its action slides on screen, nothing can be saved (and says why)', async () => {
+  // Run 1 (Tool Owner): the meeting opens; an Action shows on its slide; Save to Git is refused for the sample (PRT-12).
+  const { page, context, errors } = await openSample(cachedRoles('Tool Owner'))
   const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
-  await until(async () => (await opener.isEnabled()) || (await page.locator('.page-actions .write-blocked').count()) > 0, 'Open PI Meeting enabled or why not')
-  if (!(await opener.isEnabled())) {
-    // A PI before "PI Review starts from", or without Features: the reason is shown.
-    assert.match(await text(page.locator('.page-actions .write-blocked').first()), /before PI Review starts|No Features in this PI|None of the Features/)
-  } else {
-    await opener.click()
-    const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — / })
-    await dialog.locator('.pir-deck-slide').waitFor()
-    await slideTo(dialog, 'Did we do what we committed to?')
-    await dialog.getByRole('textbox', { name: 'Action of our objectives' }).fill('Try it out')
-    await until(async () => (await slideNow(dialog)).text.includes('Try it out'), 'the Action on the slide')
-    const save = dialog.locator('.modal-actions').getByRole('button', { name: 'Save to Git', exact: true })
-    assert.equal(await save.isDisabled(), true)
-    assert.equal(await text(dialog.locator('.modal-actions .write-blocked')), 'Synthetic sample data is loaded. Saving to Git is disabled.')
-    await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
-    await dialog.waitFor({ state: 'detached' })
-    await page.locator('.prt-overview', { hasText: 'Try it out' }).waitFor()
-  }
+  await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
+  assert.equal(await page.locator('.page-actions .write-blocked').count(), 0)
+  await clickMeeting(opener)
+  const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
+  await dialog.locator('.pir-deck-slide').waitFor()
+  await slideTo(dialog, 'Did we do what we committed to?')
+  await dialog.getByRole('textbox', { name: 'Action of our objectives' }).fill('Try it out')
+  await until(async () => (await slideNow(dialog)).text.includes('Try it out'), 'the Action on the slide')
+  const save = dialog.locator('.modal-actions').getByRole('button', { name: 'Save to Git', exact: true })
+  assert.equal(await save.isDisabled(), true)
+  assert.equal(await text(dialog.locator('.modal-actions .write-blocked')), 'Synthetic sample data is loaded. Saving to Git is disabled.')
+  await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('.prt-overview', { hasText: 'Try it out' }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
+
+  // Run 2 (PI Review Testing without the conduct / post rights): Open PI Meeting is disabled and the reason is shown.
+  const scoped = await openSample(testingOnly())
+  const blocked = scoped.page.locator('.page-actions .write-blocked')
+  await blocked.waitFor()
+  assert.equal(await text(blocked), 'None of the Features of PI 2026.4 is assigned to you or under an Epic you are the Product Owner of.')
+  assert.equal(await scoped.page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true }).isDisabled(), true)
+  assert.deepEqual(scoped.errors, [])
+  await scoped.context.close()
 })
 
 test('TC-PRT-13: PI Review Testing — an Action typed while the file of the PI is still being read is saved merged onto the team’s file, which keeps its other Actions, focus areas and action list', async () => {
@@ -303,7 +347,7 @@ test('TC-PRT-13: PI Review Testing — an Action typed while the file of the PI 
   await until(() => held > 0, 'the read of the PI’s file started (and held)')
   const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
   await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
-  await opener.click()
+  await clickMeeting(opener)
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
   await slideTo(dialog, 'Did we serve the teams, within our capacity?')

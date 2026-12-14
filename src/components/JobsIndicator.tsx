@@ -30,6 +30,7 @@ export function JobsIndicator() {
       <ul>{jobs.map((job) => <li key={job.id} className={`job job-${job.state}`} aria-current={asked?.id === job.id || undefined}>
         <div><strong>{job.label}</strong> <small className="muted">{stateLabel[job.state]} · {time(job.started)}{job.finished ? `–${time(job.finished)}` : ''}</small></div>
         <p>{job.detail}</p>
+        {job.stop && job.state === 'running' && <div className="button-row"><button type="button" className="ghost" onClick={job.stop}>Stop</button></div>}
         {job.action && job.state !== 'running' && <div className="button-row"><button type="button" className="ghost" onClick={() => runJobAction(job.id)}>{job.action.label}</button></div>}
       </li>)}</ul>
       <div className="button-row"><button type="button" className="text-button" disabled={jobs.every((job) => job.state === 'running')} onClick={clearFinishedJobs}>Clear finished</button><button type="button" className="text-button" onClick={() => setOpen(false)}>Close</button></div>

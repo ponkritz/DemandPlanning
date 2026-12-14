@@ -1,5 +1,6 @@
-import { useContext, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { EmptyState, Modal, Notice, Page, Panel, Pill, Segmented, WriteBlocked } from '../components/ui'
+import { Suspense, lazy, useContext, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { EmptyState, Modal, Notice, Page, Panel, Pill, RequiredLegend, RequiredMark, Segmented, WriteBlocked } from '../components/ui'
+import { useArrowRefocus } from '../components/useArrowRefocus'
 import { PersonPicker } from '../components/PersonPicker'
 import { useRecordFeatures, type RecordsAzure } from '../components/RecordFeatures'
 import { isRunning, runInBackground, subscribeJobs } from '../backgroundJobs'
@@ -38,7 +39,13 @@ import type { HistoryFile } from '../history'
 import type { WindchillInput } from '../cumulativeReleases'
 import type { PageProps } from './types'
 import { toolsReader } from '../piMeetingTools'
+import { showSlide } from '../slideHtml'
 import '../piReviewTesting.css'
+import { asksFirst, type ConfirmSource } from '../piMeetingConfirm'
+import type { PiFormStore } from '../usePiFormSetup'
+
+// PIR-234: the PI Review Meeting's confirmation (its own chunk, loaded at the click).
+const PiMeetingConfirm = lazy(() => import('../components/PiMeetingConfirm'))
 
 // PRT-01…PRT-21 PI Review Testing (preview): the FULL PI Review Meeting of the chosen PI — built as PI Review → Open PI
 // Meeting / Conduct PI Meeting builds it (prepareMeeting: the same Features, Discussions, PI review store, executive
@@ -56,6 +63,8 @@ export interface PiReviewTestingProps {
   name: string; viewingAs: boolean; isSample: boolean; people: string[]; version: number
   records: Record<Kinds, { on: boolean; fields: RecordFields }>; manage: Record<Kinds, boolean>
   onRecordRisk: () => void; onRecordImprovement: () => void
+  // PIR-237: the PI Review form setup for the confirmation's editors; piFormBlock (formSetupBlock) is required: fail closed.
+  piForm: PiFormStore; piFormBlock: string; by: string
 }
 interface FileState { key: string; loaded: boolean; base: PiNotes; error: string }
 // PRT-15: the meeting as built (a snapshot at the click, PIR-42), for the PI it was built for.
@@ -110,7 +119,7 @@ function kindList(kind: AnyRecords, store: Pick<RecordStore, 'file' | 'ready' | 
 }
 
 export function PiReviewTestingPage(props: PiReviewTestingProps) {
-  const { azure, store, git, history, windchill, name, viewingAs, isSample, records } = props
+  const { azure, store, git, history, windchill, name, viewingAs, isSample, records, piForm, piFormBlock, by } = props
   const { config, pat, items } = azure
   const poster = useReviewViewer()
   const setup = formSetupOf(poster.env)
@@ -157,6 +166,10 @@ export function PiReviewTestingPage(props: PiReviewTestingProps) {
   // PM-01: a deck built for another PI is never shown, saved or downloaded on this PI's page.
   if (deck && deck.pi !== label) setDeck(null)
   const opener = useRef<HTMLButtonElement>(null)
+  // PIR-234, PIR-238: with the whole deck Open PI Meeting first opens the PI Review Meeting's confirmation (the build's own
+  // inputs; a scoped deck is built at the click).
+  const [asking, setAsking] = useState(false)
+  const confirmSource: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: poster.env?.name?.trim() || 'Unknown', team: context.team }
   const openDeck = () => {
     if (openWhy) return
     const scoped = !scope.full, at = new Date(), forPi = label
@@ -249,7 +262,7 @@ export function PiReviewTestingPage(props: PiReviewTestingProps) {
       {options.map((entry) => <option key={entry} value={entry}>{piLabel(entry)}{samePi(entry, current) ? ' (current)' : ''}</option>)}
     </select></label>}
     actions={<>
-      <button ref={opener} type="button" className="ghost" disabled={Boolean(openWhy)} title={openWhy || 'Build the PI Review Meeting of this PI with the question → action slides and show it: Review (look only) or Conduct (arrange, hide, download).'} onClick={openDeck}>Open PI Meeting</button>
+      <button ref={opener} type="button" className="ghost" disabled={Boolean(openWhy)} title={openWhy || 'Build the PI Review Meeting of this PI with the question → action slides and show it: Review (look only) or Conduct (arrange, hide, download).'} onClick={() => { if (asksFirst(scope)) setAsking(true); else openDeck() }}>Open PI Meeting</button>
       {openWhy && !building && openWhy !== 'Choose a PI first.' && <WriteBlocked reason={openWhy} />}
       {dirty && <small className="muted" role="status">Changes not saved yet</small>}
       {blockedNote && <WriteBlocked reason={saveBlock || problem} />}
@@ -263,6 +276,7 @@ export function PiReviewTestingPage(props: PiReviewTestingProps) {
     {deck && <DeckView key={deck.at.getTime()} deck={deck} notes={notes} change={change} lists={lists} canConduct={Boolean(deck.full && conductor)} conductWhy={!conductor ? 'Conduct is for people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager).' : !deck.full ? 'This deck holds your slides only: Conduct needs the whole deck.' : ''}
       scope={scope} saveButton={saveButton} saveWhy={dirty ? saveBlock || problem : ''} dirty={dirty} onClose={() => setDeck(null)} restoreFocus={() => opener.current}
       editors={{ ...props, base: config ? projectApiBase(config) : '', improvementStore, initiativeStore }} />}
+    {asking && asksFirst(scope) && <Suspense fallback={null}><PiMeetingConfirm source={confirmSource} editors={{ store: piForm, block: piFormBlock, by }} actionWhy={openWhy} onContinue={() => { setAsking(false); if (!openWhy) openDeck() }} onClose={() => setAsking(false)} /></Suspense>}
     {askPi && <Modal eyebrow="PI REVIEW TESTING" title="Discard the changes not saved?" form={false} onClose={() => setAskPi('')}>
       <p>The Actions, focus areas, action list or slide arrangement of {label} have changes not saved to Git yet.</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setAskPi('')}>Keep editing</button><button type="button" className="danger-button" onClick={() => { const next = askPi; setAskPi(''); setDraft(null); choose(next) }}>Discard changes</button></div>
@@ -285,7 +299,8 @@ function ActionsOverview({ notes }: { notes: PiNotes }) {
 type Mode = 'review' | 'conduct'
 type Size = 'fit' | 'actual'
 interface Shown { style: string; slides: { html: string; label: string }[]; units: (Unit | undefined)[] }
-// PIR-189: the slides on screen are the slides of the HTML file itself, each in a shadow root with the file's own styles.
+// PIR-189: the slides on screen are the slides of the HTML file itself, each in a shadow root with the file's own styles,
+// each slide through the one slide sanitiser first (src/slideHtml.ts, M10-036; KB-294).
 async function shownOf(meeting: Meeting, template: Uint8Array | null): Promise<Shown> {
   const look = template ? (await meetingLook(meeting, template)).look : undefined
   const html = await buildMeetingHtml(meeting, look), doc = new DOMParser().parseFromString(html, 'text/html')
@@ -299,7 +314,8 @@ function SlideFrame({ style, html, label, actual }: { style: string; html: strin
     const element = host.current
     if (!element) return
     const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' })
-    root.innerHTML = `<style>${style}${frameStyle}</style><div class="stage">${html}</div>`
+    // M10-036 (KB-294): through the one slide sanitiser (src/slideHtml.ts), never set as HTML.
+    showSlide(root, `${style}${frameStyle}`, html)
   }, [style, html])
   useEffect(() => {
     const element = host.current
@@ -351,6 +367,8 @@ function DeckView({ deck, notes, change, lists, canConduct, conductWhy, scope, s
     event.preventDefault()
   }
   const toggle = (section: string) => setOpen((list) => list.includes(section) ? list.filter((entry) => entry !== section) : [...list, section])
+  // M10-035 (KB-292): ↑ / ↓ keep the keyboard focus at the top and bottom, as in the PI Review Meeting (KB-223).
+  const { box: arrangeBox, refocus } = useArrowRefocus(arrangement)
   const rowLabel = (row: ArrangeRow) => { const testing = testingKeyOf(row.section); return testing ? slideTitles[testing].question : row.label }
   // PRT-19: Download HTML / .pptx in Conduct — the same snapshot with the typed text, in this page's arrangement; never
   // saved to Git (neither the real meeting's folder nor pi-review-testing/).
@@ -373,8 +391,8 @@ function DeckView({ deck, notes, change, lists, canConduct, conductWhy, scope, s
     })
   }
   const rowControls = (row: ArrangeRow, index: number) => row.fixed ? <small className="muted">always first and shown</small> : <span className="button-row">
-    <button type="button" className="text-button" aria-label={`Move ${rowLabel(row)} up`} disabled={index <= 1} onClick={() => setArrangement(moveSection(model, arrangement, row.section, -1))}>↑</button>
-    <button type="button" className="text-button" aria-label={`Move ${rowLabel(row)} down`} disabled={index === rows.length - 1} onClick={() => setArrangement(moveSection(model, arrangement, row.section, 1))}>↓</button>
+    <button type="button" className="text-button" aria-label={`Move ${rowLabel(row)} up`} disabled={index <= 1} onClick={() => { setArrangement(moveSection(model, arrangement, row.section, -1)); refocus([`Move ${rowLabel(row)} up`, `Move ${rowLabel(row)} down`]) }}>↑</button>
+    <button type="button" className="text-button" aria-label={`Move ${rowLabel(row)} down`} disabled={index === rows.length - 1} onClick={() => { setArrangement(moveSection(model, arrangement, row.section, 1)); refocus([`Move ${rowLabel(row)} down`, `Move ${rowLabel(row)} up`]) }}>↓</button>
     <label className="check"><input type="checkbox" aria-label={`Show ${rowLabel(row)}`} checked={!row.hidden} onChange={(event) => setArrangement(showSection(arrangement, row.section, event.target.checked, row.bySetup))} />Show</label>
   </span>
   const sum = (row: ArrangeRow) => row.items.reduce((count, item) => count + item.slides, 0)
@@ -387,7 +405,7 @@ function DeckView({ deck, notes, change, lists, canConduct, conductWhy, scope, s
       </div>
       {deck.readNote && <Notice tone="warning">{deck.readNote.trim()}</Notice>}
       <div className={`pir-deck${conducting ? ' conducting' : ''}`}>
-        {conducting && <section className="pir-deck-arrange" aria-label="Arrange slides">
+        {conducting && <section ref={arrangeBox} className="pir-deck-arrange" aria-label="Arrange slides">
           <h3>Arrange slides</h3>
           <small className="muted">{isEmptyArrangement(arrangement) ? 'The setup order, with the question → action slides near their topic.' : 'This page’s arrangement (not the real meeting’s).'}{dirty ? ' Changes not saved yet: shown here and used by Download.' : ''}</small>
           <ol className="pir-deck-list">
@@ -405,8 +423,8 @@ function DeckView({ deck, notes, change, lists, canConduct, conductWhy, scope, s
                   <button type="button" className="text-button pir-deck-name" disabled={row.hidden || item.hidden} onClick={() => goTo(row.section, item.item)}>{item.label}</button>
                   {item.hidden && <Pill tone="neutral">Hidden</Pill>}
                   <span className="button-row">
-                    <button type="button" className="text-button" aria-label={`Move ${item.label} up`} disabled={place === 0} onClick={() => setArrangement(moveItem(model, arrangement, row.section, item.item, -1))}>↑</button>
-                    <button type="button" className="text-button" aria-label={`Move ${item.label} down`} disabled={place === row.items.length - 1} onClick={() => setArrangement(moveItem(model, arrangement, row.section, item.item, 1))}>↓</button>
+                    <button type="button" className="text-button" aria-label={`Move ${item.label} up`} disabled={place === 0} onClick={() => { setArrangement(moveItem(model, arrangement, row.section, item.item, -1)); refocus([`Move ${item.label} up`, `Move ${item.label} down`]) }}>↑</button>
+                    <button type="button" className="text-button" aria-label={`Move ${item.label} down`} disabled={place === row.items.length - 1} onClick={() => { setArrangement(moveItem(model, arrangement, row.section, item.item, 1)); refocus([`Move ${item.label} down`, `Move ${item.label} up`]) }}>↓</button>
                     <label className="check"><input type="checkbox" aria-label={`Show ${item.label}`} checked={!item.hidden} onChange={(event) => setArrangement(showItem(arrangement, row.section, item.item, event.target.checked))} />Show</label>
                   </span>
                 </div></li>)}
@@ -492,7 +510,7 @@ function KindTable({ name, records, manage, azure, kindKey, kind, kindStore: sto
 // PRT-09: up to three focus areas for the next PI.
 function FocusEditor({ notes, change }: { notes: PiNotes; change: (next: (value: PiNotes) => PiNotes) => void }) {
   const set = (at: number, text: string) => change((value) => { const focus = [...value.focus]; while (focus.length <= at) focus.push(''); focus[at] = text; while (focus.length && !focus[focus.length - 1]) focus.pop(); return { ...value, focus } })
-  return <div className="prt-focus">{Array.from({ length: maxFocus }, (_, at) => <label key={at}>Focus area {at + 1}{at ? ' (optional)' : ''}
+  return <div className="prt-focus">{Array.from({ length: maxFocus }, (_, at) => <label key={at}>Focus area {at + 1}
     <input type="text" maxLength={maxFocusText} value={notes.focus[at] ?? ''} onChange={(event) => set(at, event.target.value)} />
   </label>)}</div>
 }
@@ -530,10 +548,11 @@ function ItemDialog({ item, people, name, onClose, onDone }: { item: ActionItem 
   const next: ActionItem = { id: item?.id ?? '', action: action.trim(), owner: who.trim(), ...(due ? { due } : {}), ...(feature.trim() ? { feature: Number(feature.trim()) } : {}) }
   const why = !action.trim() ? 'Write the action.' : !who.trim() ? 'Choose the owner.' : feature.trim() && !/^\d{1,9}$/.test(feature.trim()) ? 'The QMS-0025 item is its ID (a number).' : notesProblem({ ...emptyNotes('PI'), items: [{ ...next, id: 't-000000000000' }] }).replace(/^Action 1:? ?/, '')
   return <Modal eyebrow="PI REVIEW TESTING · ACTION LIST" title={item ? 'Change action' : 'Add action'} onClose={onClose}>
-    <label>Action<textarea maxLength={maxItemText} value={action} onChange={(event) => setAction(event.target.value)} /></label>
-    <label>Owner<PersonPicker label="Owner" value={owner} people={people} onChange={setOwner} meLabel={name || 'Choose a person…'} /></label>
-    <label>Due date (optional)<input type="date" value={due} onChange={(event) => setDue(event.target.value)} /></label>
-    <label>QMS-0025 item ID (optional)<input type="text" inputMode="numeric" value={feature} placeholder="e.g. a Feature created with Create Feature…" onChange={(event) => setFeature(event.target.value)} /></label>
+    <RequiredLegend />
+    <label><span className="field-label">Action<RequiredMark /></span><textarea required maxLength={maxItemText} value={action} onChange={(event) => setAction(event.target.value)} /></label>
+    <label><span className="field-label">Owner<RequiredMark /></span><PersonPicker label="Owner" required value={owner} people={people} onChange={setOwner} meLabel={name || 'Choose a person…'} /></label>
+    <label>Due date<input type="date" value={due} onChange={(event) => setDue(event.target.value)} /></label>
+    <label>QMS-0025 item ID<input type="text" inputMode="numeric" value={feature} placeholder="e.g. a Feature created with Create Feature…" onChange={(event) => setFeature(event.target.value)} /></label>
     <div className="modal-actions">
       {why && <WriteBlocked reason={why} />}
       <button type="button" className="ghost" onClick={onClose}>Cancel</button>

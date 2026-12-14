@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { DataTable, type DataColumn } from './DataTable'
-import { Modal, Notice, WriteBlocked } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { PlanPreview, TypeSelect } from './BulkUploadDialogs'
 import { maxUploadBytes, maxUploadRows, pickSheet, readSheets, uploadAccept, uploadName, type UploadPlan } from '../bulkUpload'
 import { currencyCodes, type OnDemandPage } from '../onDemand'
@@ -69,8 +69,9 @@ export function StartFromFileDialog({ eyebrow, page, file: initial, reason, rowF
   ]
   return <Modal eyebrow={eyebrow} title="Start from a file" wide={drafts.length <= fullSizeFrom} full={drafts.length > fullSizeFrom} onClose={() => { if (!busy) onCancel() }}>
     <form className="replace-form bulk-upload-form start-file-form" onSubmit={(event) => void save(event)} aria-label="Start from a file">
-      {!initial && <label>Excel or CSV file
-        <input type="file" autoFocus accept={uploadAccept} aria-label="Excel or CSV file" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
+      {!initial && <RequiredLegend />}
+      {!initial && <label><span className="field-label">Excel or CSV file<RequiredMark /></span>
+        <input type="file" autoFocus accept={uploadAccept} aria-label="Excel or CSV file" aria-required="true" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
         <small>Its first row with values names the columns; every row below it becomes a row of {page.name}. At most {maxUploadBytes / 1024 / 1024} MB and {fmt(maxUploadRows)} rows.</small>
       </label>}
       {reading && <p className="muted" role="status">Reading {reading}…</p>}

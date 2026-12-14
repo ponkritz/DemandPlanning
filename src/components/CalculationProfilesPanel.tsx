@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Notice, Panel } from './ui'
+import { Notice, Panel, RequiredLegend, RequiredMark } from './ui'
 import { FormulaBar } from './FormulaBar'
 import { checkFormula, formulaFromParts } from '../formula'
 import { absenceKindsOf, allProfiles, bucketKeys, bucketLabel, defaultProfile, defaultTerms, npraPartLabel, npraParts, npraPartsOf, plannedSourceLabel, plannedSources, profileFormula, formulaSentence, termHints, termKeys, termMeaning, termsOf, type CalculationProfile, type ProfileTerms, type TermKey } from '../calculationProfiles'
@@ -53,7 +53,8 @@ function ProfileEditor({ draft, settings, onChange, onCancel, onSave }: { draft:
     draft.capacityBase === 'fixed' && !(Number(draft.fixedHours) > 0 && Number(draft.fixedHours) <= 744) && 'Fixed hours must be between 0 and 744.',
   ].filter(Boolean) as string[]
   return <form className="standard-hours" aria-label="Edit calculation profile" onSubmit={(event) => { event.preventDefault(); if (!problems.length) onSave({ ...draft, name: draft.name.trim().slice(0, 80), ...(draft.capacityBase === 'fixed' ? { fixedHours: Number(draft.fixedHours) } : { fixedHours: undefined }) }) }}>
-    <label>Profile name<input value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} /></label>
+    <RequiredLegend />
+    <label><span className="field-label">Profile name<RequiredMark /></span><input required value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} /></label>
     {/* CAP-54: the utilization formula picked as terms — Top (counts as utilized) ÷ Bottom (Funded Hours minus). A figure
         is in the top, in the bottom or in neither (ignored), never in both. */}
     <fieldset className="formula-builder"><legend>Utilization formula</legend>

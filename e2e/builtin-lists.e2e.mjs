@@ -118,7 +118,7 @@ test('TC-LST-09: the QE list from an Azure DevOps team — created, used in a co
   await columns.getByRole('button', { name: '＋ Add column' }).click()
   await columns.getByLabel('Column 2 name').fill('Auditor')
   const types = await columns.getByLabel('Column 2 type').locator('option').allInnerTexts()
-  assert.deepEqual(types, ['Text', 'Long text', 'Number', 'Currency', 'Date', 'Dropdown (one value)', 'Multi-select', 'Dropdown (built-in list)', 'Multi-select (built-in list)'])
+  assert.deepEqual(types, ['Text', 'Long text', 'Number', 'Currency', 'Date', 'Dropdown (one value)', 'Multi-select', 'Dropdown (built-in list)', 'Multi-select (built-in list)', 'Formula'])
   await columns.getByLabel('Column 2 type').selectOption({ label: 'Dropdown (built-in list)' })
   await columns.getByLabel('Auditor list').selectOption({ label: 'QE team (Azure DevOps team QE Team · 3 people)' })
   await columns.getByText('The choices are the list\'s values as it is now (Ana Silva, Ben Okafor, Cara Lund).', { exact: false }).waitFor()

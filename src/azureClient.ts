@@ -103,7 +103,9 @@ export const commentHtml = htmlText
 // Checked in the web transport and again in the desktop proxy (electron/azure-devops.cjs) before anything is sent.
 export const safeCommentHtml = (html: string) => /^(?:<\/?(?:ul|ol|li|p)>|&(?:amp|lt|gt|quot|#39);|[^<>&"'])*$/.test(html)
 
-export function featurePatch(config: AzureConfig, feature: FeatureInput & { areaPath: string; adhoc?: boolean } & StoryFields) {
+// workItemType (MON-26, SM-06): a new Task of a create-child request may carry its Original Estimate and Completed Work
+// (an ad-hoc Task created after the planning lock gets them in this one write); no other type ever writes them.
+export function featurePatch(config: AzureConfig, feature: FeatureInput & { areaPath: string; adhoc?: boolean } & StoryFields, workItemType?: AzureRequest['workItemType']) {
   const patch: { op: string; path: string; value: unknown }[] = [
     { op: 'add', path: '/fields/System.Title', value: feature.title },
     { op: 'add', path: '/fields/System.AreaPath', value: feature.areaPath },
@@ -117,6 +119,8 @@ export function featurePatch(config: AzureConfig, feature: FeatureInput & { area
   if (feature.startDate) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.StartDate', value: `${feature.startDate}T00:00:00Z` })
   if (feature.targetDate) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.TargetDate', value: `${feature.targetDate}T00:00:00Z` })
   if (feature.adhoc === true) patch.push({ op: 'add', path: '/fields/System.Tags', value: 'ad-hoc' })
+  if (workItemType === 'Task' && feature.taskOriginalEstimate != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: feature.taskOriginalEstimate })
+  if (workItemType === 'Task' && feature.taskCompletedWork != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: feature.taskCompletedWork })
   if (feature.storyPoints != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.StoryPoints', value: feature.storyPoints })
   if (feature.priority != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Common.Priority', value: feature.priority })
   if (feature.risk != null) patch.push({ op: 'add', path: '/fields/Microsoft.VSTS.Common.Risk', value: feature.risk })
@@ -266,6 +270,8 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
   const storyProblem = request.operation === 'create-feature' ? featureFieldsProblem(request.feature) : storyFieldsProblem(request.feature, request.operation === 'create-child' && request.workItemType === 'User Story')
   if (storyProblem) throw new Error(`${storyProblem} Nothing was created.`)
   if (request.feature?.adhoc != null && (request.feature.adhoc !== true || request.operation !== 'create-child' || request.workItemType !== 'Task')) throw new Error('Only a new Task can be tagged ad-hoc. Nothing was created.')
+  // MON-26 (SM-06): the hours of a new Task — numbers from 0 to 1,000,000, and on a create-child request only for a Task.
+  if (request.operation === 'create-child' && ([request.feature?.taskOriginalEstimate, request.feature?.taskCompletedWork].some((value) => value != null && !validHours(value)) || (request.workItemType !== 'Task' && (request.feature?.taskOriginalEstimate != null || request.feature?.taskCompletedWork != null)))) throw new Error('Only a new Task can carry Original Estimate and Completed Work (numbers from 0 to 1,000,000 hours). Nothing was created.')
   if (request.operation === 'edit-work-item') { const problem = !Number.isSafeInteger(request.workItemId) || request.workItemId! < 1 || !Number.isSafeInteger(request.rev) || request.rev! < 1 ? 'Invalid work item or revision.' : editProblem(request.edit ?? {}); if (problem) throw new Error(`${problem} Nothing was changed.`) }
   if ((request.operation === 'comments' || review || request.operation === 'updates') && (!Number.isSafeInteger(request.workItemId) || request.workItemId! < 1)) throw new Error('Invalid work item.')
   if (request.operation === 'saved-query' && !savedQueryId.test(request.queryId ?? '')) throw new Error('Invalid saved query id.')
@@ -282,7 +288,7 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
   const readingMetadata = request.operation === 'updates' || request.operation === 'backlog-epics' || request.operation === 'areas' || request.operation === 'team-members' || request.operation === 'iterations' || request.operation === 'iteration-tree' || request.operation === 'fields' || request.operation === 'saved-query' || request.operation === 'saved-queries'
   const create = request.operation === 'create-feature' || request.operation === 'create-child'
   const endpoint = request.operation === 'updates' ? `_apis/wit/workItems/${request.workItemId}/updates` : updating ? `_apis/wit/workitems/${request.workItemId}` : create ? `_apis/wit/workitems/$${request.operation === 'create-feature' ? 'Feature' : encodeURIComponent(request.workItemType!)}` : request.operation === 'backlog-epics' ? `${encodeURIComponent(request.team)}/_apis/work/backlogs/Microsoft.EpicCategory/workItems` : request.operation === 'iteration-tree' ? '_apis/wit/classificationnodes/iterations' : request.operation === 'fields' ? '_apis/wit/fields' : request.operation === 'saved-query' ? `_apis/wit/wiql/${request.queryId!.toLowerCase()}` : request.operation === 'saved-queries' ? '_apis/wit/queries' : readingMetadata ? `${encodeURIComponent(request.team)}/_apis/work/teamsettings/${request.operation === 'areas' ? 'teamfieldvalues' : 'iterations'}` : request.operation === 'query' ? '_apis/wit/wiql' : '_apis/wit/workitemsbatch'
-  const body = request.operation === 'edit-work-item' ? editPatch(request.edit!, request.rev!) : request.operation === 'update-work-item' ? workItemUpdatePatch(request) : request.operation === 'update-time-writing-effort' ? [{ ...(request.planHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: request.planHours }) }, { ...(request.actualHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: request.actualHours }) }, ...(request.tags ? [{ op: 'add', path: '/fields/System.Tags', value: request.tags }] : [])].filter(patch => 'op' in patch) : create ? featurePatch(request, request.feature!) : request.operation === 'query' ? { query: request.query } : { ids: request.ids, errorPolicy: 'Fail', $expand: 'Relations' }
+  const body = request.operation === 'edit-work-item' ? editPatch(request.edit!, request.rev!) : request.operation === 'update-work-item' ? workItemUpdatePatch(request) : request.operation === 'update-time-writing-effort' ? [{ ...(request.planHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: request.planHours }) }, { ...(request.actualHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: request.actualHours }) }, ...(request.tags ? [{ op: 'add', path: '/fields/System.Tags', value: request.tags }] : [])].filter(patch => 'op' in patch) : create ? featurePatch(request, request.feature!, request.operation === 'create-child' ? request.workItemType : undefined) : request.operation === 'query' ? { query: request.query } : { ids: request.ids, errorPolicy: 'Fail', $expand: 'Relations' }
   const versions = versionsToTry(request)
   let response: Response | undefined
   for (const [attempt, version] of versions.entries()) {

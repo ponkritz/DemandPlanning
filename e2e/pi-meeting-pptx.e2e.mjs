@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -131,7 +131,7 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   await shot(page.getByRole('button', { name: 'Download .pptx', exact: true }).locator('..'), 'pi-pptx-2-page-actions')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .pptx', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Download .pptx', exact: true }))])
   assert.match(download.suggestedFilename(), /^PI-Review-Meeting-PI-2026\.4-.*\.pptx$/)
   const files = await unzip(new Uint8Array(readFileSync(await download.path())))
   const decoder = new TextDecoder(), read = (path) => decoder.decode(files.get(path))
@@ -201,7 +201,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   // Epic slide per Epic in the groups' order.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
-  const [htmlDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [htmlDownload] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await htmlDownload.path(), 'utf8')
   // PIR-167: with the template in Storage the dividers and Feature slides are drawn from it (no eyebrow of the HTML deck).
   const deck = [...html.matchAll(/<section class="slide slide-([\w-]+)( tpl tpl-\w+)?"[^>]*aria-label="\d+ of \d+: ([^"]*)">\s*(?:<header[^>]*><p class="eyebrow">([^<]*)<\/p>)?/g)].map((found) => ({ kind: found[1], title: found[3], eyebrow: found[4] ?? (found[2] ?? '').replace(' tpl tpl-', 'template ') }))
@@ -218,7 +218,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   assert.match(epicSlide, /Average per Epic = the Epic’s hours in the PI/, 'the formula in the note')
 
   // Download .pptx: the same order; {ScrumMaster} on the title; the Epic slides as native slides; the closing slide last.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .pptx', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Download .pptx', exact: true }))])
   const files = await unzip(new Uint8Array(readFileSync(await download.path())))
   const decoder = new TextDecoder(), read = (path) => decoder.decode(files.get(path))
   const count = [...read('ppt/presentation.xml').matchAll(/<p:sldId /g)].length
@@ -271,7 +271,7 @@ test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team
 
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
-  const [htmlDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()])
+  const [htmlDownload] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   await page.getByText(/slides, in the team template\)/).first().waitFor()
   const html = readFileSync(await htmlDownload.path(), 'utf8')
   assert.doesNotMatch(html, /<a:|<p:|@example\.com/, 'no template markup and no e-mail address in the file')

@@ -52,7 +52,7 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
   // CHT-70: the Data tab takes the grouping of dates and Show (Top N); the rest are the Format and Elements tabs.
   if (part === 'data') return <>
     {/* CHT-83: the value's own name, used wherever the chart names its value. */}
-    {type !== 'kpi' && type !== 'narrative' && <label>Value name (optional)
+    {type !== 'kpi' && type !== 'narrative' && <label>Value name
       <input aria-label="Value name" maxLength={maxValueName} value={valueNameText} placeholder={valueText(page, { ...insight, options: { ...options, valueName: undefined } })} onChange={(event) => { setValueNameText(event.target.value); set({ valueName: event.target.value || undefined }) }} />
       <small>Names the value in the legend, the data table, tooltips, data labels, table headings, Rows behind and Export. Empty: the {kind && kind !== 'pie' ? 'value axis title when set, else the ' : ''}measure as written.</small>
     </label>}
@@ -73,8 +73,8 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
     // CHT-26…CHT-35: Excel's chart elements, only those the chart type takes; CHT-24 the axis names typed beside them.
     if (!kind) return null
     const names = (type === 'bar' || type === 'line' || type === 'pareto') ? <div className="form-row">
-      <label>X axis name (optional)<input aria-label="X axis name" maxLength={maxAxisTitle} value={xText} placeholder={axes.x} onChange={(event) => { setXText(event.target.value); set({ xTitle: event.target.value || undefined }) }} /></label>
-      <label>Y axis name (optional)<input aria-label="Y axis name" maxLength={maxAxisTitle} value={yText} placeholder={axes.y} onChange={(event) => { setYText(event.target.value); set({ yTitle: event.target.value || undefined }) }} /></label>
+      <label>X axis name<input aria-label="X axis name" maxLength={maxAxisTitle} value={xText} placeholder={axes.x} onChange={(event) => { setXText(event.target.value); set({ xTitle: event.target.value || undefined }) }} /></label>
+      <label>Y axis name<input aria-label="Y axis name" maxLength={maxAxisTitle} value={yText} placeholder={axes.y} onChange={(event) => { setYText(event.target.value); set({ yTitle: event.target.value || undefined }) }} /></label>
     </div> : null
     return <ElementsFields kind={kind} stacked={Boolean(insight.second) && options.grouping !== 'grouped'} percent={Boolean(options.percent)} money={money} elements={options.elements} names={names} onChange={(elements) => set({ elements })} />
   }
@@ -97,8 +97,8 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
     {(type === 'bar' || type === 'line' || type === 'table') && <label className="check" title={adds ? undefined : notAdditive}><input type="checkbox" disabled={!adds} checked={Boolean(options.percent)} onChange={(event) => set({ percent: event.target.checked || undefined })} />Percent of total</label>}
     {(type === 'bar' || type === 'line' || type === 'table') && !adds && <small>{notAdditive}</small>}
     {(type === 'bar' || type === 'line' || type === 'pareto') && <div className="form-row">
-      <label>Target line (optional)<input aria-label="Target line value" type="number" inputMode="decimal" value={targetText} placeholder="e.g. 1000" onChange={(event) => setTarget(event.target.value)} /></label>
-      <label>Its label (optional)<input aria-label="Target line label" maxLength={40} value={options.target?.label ?? ''} disabled={!options.target} title={options.target ? undefined : 'Give the target a value first.'} placeholder="e.g. Budget" onChange={(event) => setTarget(targetText, event.target.value)} /></label>
+      <label>Target line<input aria-label="Target line value" type="number" inputMode="decimal" value={targetText} placeholder="e.g. 1000" onChange={(event) => setTarget(event.target.value)} /></label>
+      <label>Its label<input aria-label="Target line label" maxLength={40} value={options.target?.label ?? ''} disabled={!options.target} title={options.target ? undefined : 'Give the target a value first.'} placeholder="e.g. Budget" onChange={(event) => setTarget(targetText, event.target.value)} /></label>
     </div>}
     {/* CHT-36: a KPI as a card in the Insights tab's card row (the default) or as a chart panel. */}
     {type === 'kpi' && scope === 'page' && <label>Show as

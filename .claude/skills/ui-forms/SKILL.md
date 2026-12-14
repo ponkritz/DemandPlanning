@@ -1,6 +1,6 @@
 ---
 name: ui-forms
-description: How to build forms in the Demand Planning app — shared settings as a summary plus Edit… pop-up, one-column fields, required/optional, Cancel then the main action, button verbs, errors, disabled buttons that say why, and missing Azure DevOps permissions with useWriteBlock / WriteBlocked (UI-STANDARDS §3). Use for any input field, settings editor or write button.
+description: How to build forms in the Demand Planning app — shared settings as a summary plus Edit… pop-up, one-column fields, required fields (red * and "* Required" legend), Cancel then the main action, button verbs, errors, disabled buttons that say why, and missing Azure DevOps permissions with useWriteBlock / WriteBlocked (UI-STANDARDS §3). Use for any input field, settings editor or write button.
 ---
 
 # Forms (UI-STANDARDS §3)
@@ -14,6 +14,9 @@ description: How to build forms in the Demand Planning app — shared settings a
 - `useWriteBlock` — `src/useCan.ts` (`why(action)`: one button's reason; `note(...actions)`: one line for a toolbar or table; `noteFor(where, ...actions)`: a Git save)
 - `SaveQueueStatus` — `src/components/ui.tsx` (waiting / failed saves of a shared Git file, with Retry)
 - `MultiSelect` — `src/components/MultiSelect.tsx`, `PersonPicker` — `src/components/PersonPicker.tsx` (multi-value and person fields)
+- `RequiredMark` — `src/components/ui.tsx` (the red * at the end of a required field's label: put it with the label's text in a `field-label` span)
+- `RequiredLegend` — `src/components/ui.tsx` ("* Required", once at the top of a form with a required field)
+- `--required-soft` — `src/index.css` (the tint of a required control until it has a value)
 - `FileButton` — `src/components/ui.tsx` (a file chosen from this computer — Upload template…, Replace template…: a real button that opens the file picker of a hidden input, so it is reached and used with the keyboard; `label`, `accept`, `onFile`, `inputLabel`, `disabled`, `title`)
 
 ## Rules
@@ -21,7 +24,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 - **Shared settings**: the page shows a `SettingsSummary` of the saved values and an **Edit…** (`ghost`) button that opens the form in a `Modal`. Nothing shared saves on a keystroke or a single tick — every shared change has a Save. Where the summary holds several settings that are also opened from a page's ⚙ (Capacity and absence), each row has its own **Edit…** opening that one setting's editor — the same component the ⚙ pop-up shows (SET-47).
 - **Layout**: one column. Per field: label above the input, help (`<small>`) under it. `form-row` only for two short fields that belong together (From / To).
 - **Record forms** (risks, improvements, AI initiatives — the Record pop-up and Change…): no help line under a field; a text with a limit shows only its count (`field-count`, "35 / 2,000"), a picked dropdown value its Examples (`field-examples`), all tied with `aria-describedby`; the rules in one ⓘ of the pop-up (UI-STANDARDS §3, RCF-21). Dropdown values with examples: the shared searchable select with the option's `detail`.
-- **Required**: the `required` attribute, no marker. **Optional**: the label ends with **(optional)**.
+- **Required fields** (UI-STANDARDS §3, approved 2026-12-12, UI-41): every required field's label ends with `<RequiredMark />`, inside the label's `<span className="field-label">` with the label's text (labels are grid boxes: a mark of its own would be a line of its own); the control carries `required` — or `aria-required="true"` when the check is in code and the form's submit must still reach it (a form whose main button is not disabled while the field is empty), and for `SearchSelect` / `PersonPicker` / `MultiSelect` their `required` prop. A form (pop-up, drawer edit, inline form, settings editor) with at least one required field has `<RequiredLegend />` once, as its first child (conditional when the required fields are). The tint until filled (`--required-soft`), the red border and "Required: fill this in." once left empty come from the CSS on `[required]` — nothing to write per field. **No "(optional)"**: a field without * is optional. A required field without a visible label (a table cell, a list row) gets the * in its column heading or its fieldset legend.
 - **Buttons**: bottom right — **Cancel** (`ghost`) first, the **main action** (`primary`) last. One primary per form. In a pop-up they sit in `.modal-actions`.
 - **Main action label**: a verb with its object — **Save**, **Save to Git** (when the result is a commit), **Add …**, **Create N Features**, **Close N items**, **Remove …**. Never Apply, OK, Done, Confirm.
 - **Errors**: one `<Notice tone="error">` above the buttons saying what is wrong and what to do. It stays until fixed and is also kept as a Background jobs entry once the form closes.
@@ -38,9 +41,10 @@ const { why } = useWriteBlock()
 const blocked = why('capacity.settings')
 <Modal eyebrow="SETTINGS · CAPACITY" title="Edit capacity" onClose={close}>
   <form onSubmit={(event) => { event.preventDefault(); void save() }}>
-    <label>Hours per day<input type="number" required value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+    <RequiredLegend />
+    <label><span className="field-label">Hours per day<RequiredMark /></span><input type="number" required value={hours} onChange={(e) => setHours(e.target.value)} /></label>
     <small>Used for every person without their own hours.</small>
-    <label>Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+    <label>Note<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
     {error && <Notice tone="error">{error} Check the value and save again.</Notice>}
     <div className="modal-actions">
       <WriteBlocked reason={blocked} />
@@ -70,13 +74,16 @@ const why = block || (busy ? 'Saving the template to Git — see Background jobs
 - Primary first, two primaries, or the verbs Apply / OK / Done / Confirm.
 - A hand-built error box (`div.error`, red text).
 - A disabled button with only a `title` tooltip, or a write button hidden because of a permission.
+- "(optional)", "— required" or "(required)" in a label, a * typed into the label text, a hand-built red star, or `<RequiredMark />` straight after the label text without the `field-label` span.
+- A required field without its * (or a * on a field the code does not require), or a form with required fields and no `RequiredLegend`.
 - A `<label>` around a hidden `<input type="file">` as an upload button (Tab never reaches it) — use `FileButton`.
 - An Epic chosen any other way than the Epic picker (typed IDs, own checkbox list, chips + select, plain select).
 
 ## Checklist
 
 - [ ] Shared settings: summary + Edit… + Save.
-- [ ] One column, labels above, help below (a Record form: only the count and a picked value's Examples), "(optional)" on optional fields.
+- [ ] One column, labels above, help below (a Record form: only the count and a picked value's Examples).
+- [ ] Every required field: `RequiredMark` in the label's `field-label` span and `required` / `aria-required` on the control; one `RequiredLegend` at the top of the form; no "(optional)" anywhere (`tests/required-fields.test.mjs` scans for it).
 - [ ] Cancel (ghost) then one primary with a verb + object.
 - [ ] Error Notice above the buttons; every disabled button says why; `WriteBlocked` for permissions.
 - [ ] A file upload is a `FileButton` (Tab reaches it, Enter opens the file picker).

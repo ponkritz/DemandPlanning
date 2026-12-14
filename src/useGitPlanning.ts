@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useAppStore } from './store'
 import { applyPlanningData, forgetGitStorage, GitConflictError, gitRequestCount, historyUrl, loadGitConfig, loadGitToken, planningData, saveGitConfig, saveGitToken, serializePlanning, validateGitConfig, type GitConfig } from './gitStorage'
-import { emptyBase, partLabels, readPlanning, setupFolderName, setupFolderOf, writePlanning, type PlanningBase } from './planningSplit'
+import { blobSha, emptyBase, partLabels, readPlanning, setupFolderName, setupFolderOf, writePlanning, type PlanningBase } from './planningSplit'
+import { adoptCommitted, type PeopleResult } from './peopleSave'
 import { recordJob } from './backgroundJobs'
 import { startGitMeasurement } from './connectionSpeed'
 import { saveGitRead } from './pageSpeed'
@@ -118,10 +119,34 @@ export function useGitPlanning({ store, isSample, config, token, setConfig, setT
     }
   }
 
+  // PAL-04, GIT-44: a People and access save went to Git at once (its own commit of people.json / capacity.json): the
+  // app's copy takes that commit — the store, the synced text Save to Git compares with, and each part's version and
+  // text (the base of the next Save to Git) — so the change is not shown as unsaved and is not written again.
+  async function adoptPeopleCommit(result: Pick<PeopleResult, 'people' | 'capacity' | 'written'>, changedKeys: string[] = []) {
+    const parts = [result.people, result.capacity].filter((part): part is NonNullable<typeof part> => Boolean(part))
+    if (!parts.length) return
+    const next = adoptCommitted(synced, store.state, result, changedKeys)
+    const from = base.current
+    const versions = { ...from.versions }, texts = { ...from.texts }
+    for (const [part, file] of [['people', result.people], ['capacity', result.capacity]] as const) {
+      if (!file) continue
+      const version = await blobSha(file.text)
+      if (Object.hasOwn(result.written, file.path) && version !== from.versions[file.path]) rememberSaved(file.path, version, from.versions[file.path] ?? null)
+      versions[file.path] = version; texts[part] = file.text
+    }
+    base.current = { ...from, versions, texts }
+    store.update((draft) => {
+      if (next.resourceProfiles) draft.resourceProfiles = next.resourceProfiles
+      if (next.capacitySettings) draft.capacitySettings = next.capacitySettings
+      return draft
+    })
+    setSynced(next.synced)
+  }
+
   function disconnect() {
     try { forgetGitStorage() } catch { /* nothing stored */ }
     setConfig(null); setToken(''); setSynced(null); setStatus('off'); setMessage('Git storage disconnected in this browser. The data stays in the app and in the repository.'); base.current = emptyBase(); setPlanningMode('none')
   }
 
-  return { status, message, setMessage, commitUrl, planningMode, dirty, load, startReadEnded, connect, save, disconnect }
+  return { status, message, setMessage, commitUrl, planningMode, dirty, load, startReadEnded, connect, save, disconnect, adoptPeopleCommit }
 }

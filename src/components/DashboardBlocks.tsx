@@ -8,7 +8,7 @@ import { ChartOptionsFields } from './ChartOptionsFields'
 import { PreviewHeading } from './ChartElements'
 import { ChartCountInfo, InsightView } from './InsightCharts'
 import { NestedPivot } from './NestedPivot'
-import { EmptyState, Info, Metric, Modal, Notice, Pill } from './ui'
+import { EmptyState, Info, Metric, Modal, Notice, Pill, RequiredLegend, RequiredMark } from './ui'
 import { hasOptions, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
 import { narrativeInfo } from '../narratives'
 import { NarrativeFields } from './NarrativeFields'
@@ -168,7 +168,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
   const onNarrative = (next: ReturnType<typeof asInsight>) => { const out: DashboardBlock = { ...draft, category: next.category }; if (next.narrative) out.narrative = next.narrative; if (next.options) out.options = next.options; else delete out.options; setDraft(out); setError('') }
   const panels: Record<EditorTab, () => ReactNode> = {
     data: () => <>
-      <label>Title<input aria-label="Title" required maxLength={120} value={draft.title} placeholder="e.g. Cost by category" onChange={(event) => edit({ title: event.target.value })} /></label>
+      <label><span className="field-label">Title<RequiredMark /></span><input aria-label="Title" required maxLength={120} value={draft.title} placeholder="e.g. Cost by category" onChange={(event) => edit({ title: event.target.value })} /></label>
       <fieldset className="od-types"><legend>Type</legend>
         {blockTypes.map((type) => <label key={type.key} className="check" title={type.hint}><input type="radio" name="block-type" checked={draft.type === type.key} onChange={() => { setDraft(withBlockType(dataset, draft, type.key)); setError('') }} />{type.label}</label>)}
         <small>{blockTypes.find((type) => type.key === draft.type)?.hint}</small>
@@ -194,7 +194,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
       </label>}
       {/* CHT-66: a Narrative's Group by takes the place of Categories by. */}
       {narrative && <NarrativeFields part="data" page={page} insight={asDraft} onChange={onNarrative} />}
-      {chart && chart !== 'pie' && chart !== 'pareto' && chart !== 'table' && <label>{secondLabel(chart)} (optional)
+      {chart && chart !== 'pie' && chart !== 'pareto' && chart !== 'table' && <label>{secondLabel(chart)}
         <select aria-label={secondLabel(chart)} value={draft.second} onChange={(event) => edit({ second: event.target.value })}>
           <option value="">— None —</option>
           {draft.second && !seconds.some((column) => column.id === draft.second) && <option value={draft.second}>(not available)</option>}
@@ -235,7 +235,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
         </select>
       </label>}
     </>,
-    filters: () => <fieldset className="od-filters"><legend>Filters (optional) <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to. They apply on top of the period and the filter row.</Info></legend>
+    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to. They apply on top of the period and the filter row.</Info></legend>
       {draft.filters.map((filter, index) => {
         const column = page.columns.find((entry) => entry.id === filter.column)
         return <div key={index} className="od-filter">
@@ -248,8 +248,8 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
           </div>
           {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{option || noneLabel}</label>)}</div>}
           {column?.type === 'date' && <div className="form-row">
-            <label>From (optional)<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
-            <label>To (optional)<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>
+            <label>From<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
+            <label>To<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>
           </div>}
         </div>
       })}
@@ -264,6 +264,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
     <form onSubmit={(event) => void submit(event)} className="od-insight-form" noValidate>
       <div className="od-insight-editor">
         <div className="od-insight-fields">
+          <RequiredLegend />
           <EditorTabs id={tabsId} label="Block settings" current={shownTab} onChoose={setTab} tabs={tabs.map((key) => ({ key, label: editorTabLabels[key], count: counts[key], error: tried ? errors[key] : undefined }))} />
           <div className="od-tab-panel" role="tabpanel" id={panelId(tabsId, shownTab)} aria-label={editorTabLabels[shownTab]}>{panels[shownTab]()}</div>
         </div>

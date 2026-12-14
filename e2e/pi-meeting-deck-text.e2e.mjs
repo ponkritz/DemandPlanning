@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -127,7 +127,7 @@ for (const scheme of ['light', 'dark']) {
     const { page, context, errors } = await open(scheme)
     await navigate(page, 'PI Review')
     await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
-    await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+    await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
     const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
     await dialog.locator('.pir-deck-slide').waitFor()
     const slides = await slidesOnScreen(dialog)

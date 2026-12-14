@@ -3,7 +3,7 @@ import { myViewServers, newMyView } from '../myViews'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import { saveAzureConnectionProfile } from '../azureCredentials'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
-import { EmptyState, Notice, Panel, Pill } from './ui'
+import { EmptyState, Notice, Panel, Pill, RequiredLegend, RequiredMark } from './ui'
 import { DeleteMyView } from './DeleteMyView'
 
 // SET-17 My settings → My views: a person's own read-only views on a server they already have a PAT for. Shown under
@@ -39,12 +39,13 @@ export function MyViewsPanel({ azure, startersBlocked = '' }: { azure: AzureWork
       </tr>
     })}</tbody></table></div> : <EmptyState title="No views of your own yet." detail="Add one below: it appears under Other views in your menu." />}
     {servers.length ? <form className="connection-form my-view-form" aria-label="Add my view" onSubmit={add}>
+      <RequiredLegend />
       <div className="form-row">
-        <label>Name<input value={form.name} maxLength={80} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. My open bugs" /></label>
-        <label>Server (with your PAT)<select value={form.server} onChange={(event) => setForm({ ...form, server: event.target.value })}><option value="">Choose a server…</option>{servers.map((server) => <option key={server.key} value={server.key}>{server.base.replace('https://', '')}{server.onPrem ? ' (on-prem, read-only)' : ''}</option>)}</select></label>
-        <label>Project<input value={form.project} onChange={(event) => setForm({ ...form, project: event.target.value })} /></label>
+        <label><span className="field-label">Name<RequiredMark /></span><input aria-required="true" value={form.name} maxLength={80} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. My open bugs" /></label>
+        <label><span className="field-label">Server (with your PAT)<RequiredMark /></span><select aria-required="true" value={form.server} onChange={(event) => setForm({ ...form, server: event.target.value })}><option value="">Choose a server…</option>{servers.map((server) => <option key={server.key} value={server.key}>{server.base.replace('https://', '')}{server.onPrem ? ' (on-prem, read-only)' : ''}</option>)}</select></label>
+        <label><span className="field-label">Project<RequiredMark /></span><input aria-required="true" value={form.project} onChange={(event) => setForm({ ...form, project: event.target.value })} /></label>
       </div>
-      <label>Query (WIQL)<textarea rows={3} value={form.query} onChange={(event) => setForm({ ...form, query: event.target.value })} placeholder="SELECT [System.Id] FROM WorkItems WHERE …" /></label>
+      <label><span className="field-label">Query (WIQL)<RequiredMark /></span><textarea aria-required="true" rows={3} value={form.query} onChange={(event) => setForm({ ...form, query: event.target.value })} placeholder="SELECT [System.Id] FROM WorkItems WHERE …" /></label>
       <div className="button-row"><button className="primary">Add my view</button></div>
     </form> : <Notice tone="info">Enter a PAT for a server first (My settings → Servers and PATs); My views use the server’s PAT.</Notice>}
     {problem && <Notice tone="error">{problem}</Notice>}

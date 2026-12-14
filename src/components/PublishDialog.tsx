@@ -5,7 +5,7 @@ import { dayNames, nextOccurrence, offSchedule, scheduleText, type PublishSchedu
 import { chooseTarget, currentTarget, targetKind } from '../publishTarget'
 import { rememberHoursChoices, rememberedHoursChoices, runPublish, useSchedules, writeSchedule, type Prepare } from '../publishRun'
 import { publishFileName } from '../standaloneHtml'
-import { Modal, Notice } from './ui'
+import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
 
 // OND-80, OND-94, OND-96 Publish interactive HTML… (UI-STANDARDS §4: a confirmation pop-up naming what is shared). It
 // says how many rows of the page pass the publisher's filters (only those go into the file) and with which filters,
@@ -85,10 +85,11 @@ export function PublishDialog({ pageId, name, cut: baseCut, prepare: basePrepare
           : <p>{again ? 'Publish now asks for the file again.' : 'Not chosen yet: Publish now asks where to save it'} (suggested <code>{publishFileName(name)}</code>); {how === 'desktop' ? 'the app remembers the folder and name for this page on this computer.' : 'this browser remembers it for this page.'}</p>}
       </div>
       <fieldset className="publish-schedule" disabled={Boolean(scheduleReason)} title={scheduleReason || undefined}><legend>Schedule (on this computer)</legend>
+        {draft.mode !== 'off' && <RequiredLegend />}
         <div className="publish-modes">{(['off', 'daily', 'weekly'] as ScheduleMode[]).map((mode) => <label key={mode} className="check"><input type="radio" name="publish-mode" checked={draft.mode === mode} onChange={() => set({ mode })} />{mode === 'off' ? 'Off' : mode === 'daily' ? 'Daily' : 'Weekly'}</label>)}</div>
         {draft.mode !== 'off' && <div className="form-row">
           {draft.mode === 'weekly' && <label>Day<select aria-label="Day" value={draft.day} onChange={(event) => set({ day: Number(event.target.value) })}>{dayNames.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>}
-          <label>At<input type="time" aria-label="Time" required value={draft.time} onChange={(event) => { if (/^\d{2}:\d{2}$/.test(event.target.value)) set({ time: event.target.value }) }} /></label>
+          <label><span className="field-label">At<RequiredMark /></span><input type="time" aria-label="Time" required value={draft.time} onChange={(event) => { if (/^\d{2}:\d{2}$/.test(event.target.value)) set({ time: event.target.value }) }} /></label>
         </div>}
         <small className="publish-schedule-filters">A scheduled run publishes the rows that pass the filters saved with the schedule, not those on screen then. Save schedule saves your current filters with it{data ? ` (${filters})` : ''}; Publish now always uses your current filters.</small>
         {saved?.cutText && <small role="status">Saved with the schedule: {saved.cutText}.</small>}

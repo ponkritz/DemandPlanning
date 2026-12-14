@@ -3,6 +3,7 @@ import { queryFromUrl, serverKeyOf, serverLabel } from './azureQueryRef'
 import { listSavedQueries, patForServer, queryFailure, queryReadReason, type SavedQueryEntry } from './azureQuerySources'
 import type { AzureConnectionProfileSummary } from './azureCredentials'
 import type { QueryConnection } from './components/AzureQueryDialogs'
+import { RequiredMark } from './components/ui'
 
 // DSH-18, PGB-23: the query picker, shared by Add Azure query… and Add page (Table (Query)) — a connection the app knows
 // and one of its project's saved queries listed with the viewer's own PAT, or the query's pasted address (only a server
@@ -43,19 +44,19 @@ export function useAzureQueryPicker({ connections, servers, profiles, viewingAs 
         <small>The servers and projects of the app’s connections. Their saved queries are listed with your own PAT.</small>
       </label>
       {listReason ? <p className="dsh-query-why"><small className="muted">{listReason}</small></p> : !entries ? <div className="button-row"><button type="button" className="ghost" disabled={listed?.key === listKey && !listError} onClick={() => void load()}>{listed?.key === listKey && !listError ? 'Listing the saved queries…' : 'List the saved queries'}</button>{listError && <span className="muted">{listError}</span>}</div>
-        : <label>Saved query
-          <select value={picked} onChange={(event) => { const id = event.target.value; setPicked(id); const found = entries.find((entry) => entry.id === id); if (found && !name.trim()) setName(found.name.slice(0, 80)); onEdit() }}>
+        : <label><span className="field-label">Saved query<RequiredMark /></span>
+          <select required value={picked} onChange={(event) => { const id = event.target.value; setPicked(id); const found = entries.find((entry) => entry.id === id); if (found && !name.trim()) setName(found.name.slice(0, 80)); onEdit() }}>
             <option value="">— Choose —</option>
             {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.path}</option>)}
           </select>
           <small>{entries.length ? 'Pick a query under Shared Queries: one under My Queries is yours only, so the other viewers would see “no access”.' : 'This project has no saved queries you can read (two folder levels are listed): paste a query’s address instead.'}</small>
         </label>}
-    </> : <label>Query address
-      <input type="url" value={url} placeholder="https://dev.azure.com/<organization>/<project>/_queries/query/<id>/" onChange={(event) => { setUrl(event.target.value); onEdit() }} />
+    </> : <label><span className="field-label">Query address<RequiredMark /></span>
+      <input type="url" required value={url} placeholder="https://dev.azure.com/<organization>/<project>/_queries/query/<id>/" onChange={(event) => { setUrl(event.target.value); onEdit() }} />
       <small>{parsed && typeof parsed !== 'string' ? `${serverLabel(parsed.server)} · ${parsed.project} · query ${parsed.queryId}` : 'Open the saved query in Azure DevOps and copy the address from the browser. Only servers the app already reads are accepted.'}</small>
     </label>}
-    <label>{nameLabel}
-      <input value={name} maxLength={80} onChange={(event) => { setName(event.target.value); onEdit() }} />
+    <label><span className="field-label">{nameLabel}<RequiredMark /></span>
+      <input value={name} required maxLength={80} onChange={(event) => { setName(event.target.value); onEdit() }} />
       <small>{nameHelp}</small>
     </label>
   </>

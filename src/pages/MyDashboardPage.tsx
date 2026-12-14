@@ -30,6 +30,7 @@ import { arrangeMyItems, isSection, maxMyBlocks, myBlankBlock, myDashboardKey, m
 import { cleanOptions, insightKindOf as kindOf, withoutHidden } from '../onDemand'
 import { parseTracker, type KpiTracker } from '../kpiTracker'
 import { runInBackground } from '../backgroundJobs'
+import { adhocFigures, adhocHoursText, adhocShareText } from '../adhocFigures'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 
 // What My dashboard's blocks read (MYD-15): the data the app has loaded, the viewer's areas and the loads they may start.
@@ -160,18 +161,25 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   // Releases behind my Features: my open or closed Features whose Target Date falls in the month.
   const due = azure.items.filter((item) => item.workItemType === 'Feature' && isMine(item, my.me) && item.targetDate?.slice(0, 7) === month).sort((a, b) => (a.targetDate ?? '').localeCompare(b.targetDate ?? ''))
   const label = monthName(month)
+  // MYD-32: the person's ad-hoc planned and recorded hours and their share of all planned / recorded ("—" when that total is
+  // 0 h, and for a month of imported Historical hours, CAP-79).
+  const adhocOf = (row: ReturnType<typeof totals>) => adhocFigures({ planned: row.plan, actual: row.actual, adhocPlanned: row.adhocPlan, adhocActual: row.adhocActual, history: row.imported })
+  const adhocNow = adhocOf(now)
   const open = (page: PageId, text: string) => <button type="button" className="text-button" onClick={() => navigate(page)}>{text} →</button>
   const sectionNode: Record<string, ReactNode> = {
-    hours: <TablePanel title={`My hours · ${label}`} info={<ul><li>Planned = Original Estimate and recorded = Completed Work of your month Time Writing Tasks, without leave and holidays (they come off the capacity instead); capacity = your working days less absence, as on the Dashboard and Time Writing.</li>{rows.some((row) => row.month === month) && <li>Capacity {label}: {capacityText(capacityParts(rows.filter((row) => row.month === month)), formatHours)} = {formatHours(now.capacity)}h ({absenceRuleText}).</li>}<li>Overrun = hours recorded above the estimate; ad-hoc = hours on Tasks tagged ad-hoc.</li></ul>} action={open('activities', 'Time Writing')}>
+    hours: <TablePanel title={`My hours · ${label}`} info={<ul><li>Planned = Original Estimate and recorded = Completed Work of your month Time Writing Tasks, without leave and holidays (they come off the capacity instead); capacity = your working days less absence, as on the Dashboard and Time Writing.</li>{rows.some((row) => row.month === month) && <li>Capacity {label}: {capacityText(capacityParts(rows.filter((row) => row.month === month)), formatHours)} = {formatHours(now.capacity)}h ({absenceRuleText}).</li>}<li>Overrun = hours recorded above the estimate. Ad-hoc = the Original Estimate (planned) and Completed Work (recorded) of your month Tasks tagged ad-hoc (created after the month's planning lock), inside Planned and Recorded, with their share of them; — when there is nothing to share, or for a month of Historical hours. A Task can count in both.</li></ul>} action={open('activities', 'Time Writing')}>
       {notCounted && <Notice tone="info">Not counted in {label}: {notCounted}.</Notice>}
       <Metrics>
         <Metric label="Planned" setting={gear('planned')} value={`${formatHours(now.plan)}h`} hint={`Capacity ${formatHours(now.capacity)}h`} />
         <Metric label="Recorded" value={`${formatHours(now.actual)}h`} hint={now.absence ? `${formatHours(now.absence)}h absence` : 'No absence booked'} />
         <Metric label="Utilization" setting={gear('utilization')} value={formatPercent(now.actualUtil ?? now.planUtil)} hint={now.actualUtil != null ? 'Recorded ÷ capacity' : 'Planned ÷ capacity'} tone={(now.actualUtil ?? now.planUtil ?? 0) > capacity.overloadedAt ? 'negative' : undefined} />
-        <Metric label="Overrun · ad-hoc" value={`${formatHours(problems.overrun.total)}h · ${formatHours(problems.adhoc.total)}h`} hint="Above estimate · tagged ad-hoc" />
+        <Metric label="Overrun" value={`${formatHours(problems.overrun.total)}h`} hint="Recorded above the estimate" />
+        {/* MYD-32: the ad-hoc part of Planned and Recorded and its share, in the ad-hoc colour (replaces the ad-hoc part of "Overrun · ad-hoc"). */}
+        <Metric label="Ad-hoc planned · recorded" value={<span className="adhoc-figure">{adhocNow.plannedHours == null ? '—' : `${adhocHoursText(adhocNow.plannedHours)}h`} · {adhocNow.actualHours == null ? '—' : `${adhocHoursText(adhocNow.actualHours)}h`}</span>} hint={now.imported ? 'Historical hours carry no ad-hoc mark' : `${adhocShareText(adhocNow.planShare)} of planned · ${adhocShareText(adhocNow.actualShare)} of recorded`} />
       </Metrics>
-      {rows.length > 0 ? <div className="azure-table"><table><thead><tr><th>Month</th><th>Planned</th><th>Recorded</th><th>Capacity</th><th>Utilization</th></tr></thead><tbody>
-        {sixMonths.slice().reverse().map((entry) => { const row = totals(rows.filter((item) => item.month === entry)); return <tr key={entry} className={entry === month ? 'row-current' : ''}><td>{monthName(entry)}</td><td>{formatHours(row.plan)}h</td><td>{formatHours(row.actual)}h</td><td>{formatHours(row.capacity)}h</td><td>{formatPercent(row.actualUtil ?? row.planUtil)}</td></tr> })}
+      {rows.length > 0 ? <div className="azure-table my-hours-table"><table><thead><tr><th>Month</th><th>Planned</th><th>Recorded</th><th>Capacity</th><th>Utilization</th><th className="num">Ad-hoc planned (h)</th><th className="num">Ad-hoc planned (%)</th><th className="num">Ad-hoc recorded (h)</th><th className="num">Ad-hoc recorded (%)</th></tr></thead><tbody>
+        {sixMonths.slice().reverse().map((entry) => { const row = totals(rows.filter((item) => item.month === entry)), adhoc = adhocOf(row); return <tr key={entry} className={entry === month ? 'row-current' : ''}><td>{monthName(entry)}</td><td>{formatHours(row.plan)}h</td><td>{formatHours(row.actual)}h</td><td>{formatHours(row.capacity)}h</td><td>{formatPercent(row.actualUtil ?? row.planUtil)}</td>
+          <td className="num adhoc-figure">{adhocHoursText(adhoc.plannedHours)}</td><td className="num adhoc-figure">{adhocShareText(adhoc.planShare)}</td><td className="num adhoc-figure">{adhocHoursText(adhoc.actualHours)}</td><td className="num adhoc-figure">{adhocShareText(adhoc.actualShare)}</td></tr> })}
       </tbody></table></div> : <EmptyState title="No Time Writing hours for you yet." detail={notCounted ? `${notCounted}.` : 'Refresh Time Writing from Azure, or check that your name on My Tasks [Board] matches your Tasks.'} />}
     </TablePanel>,
     work: <TablePanel title="My open work" setting={gear('openWork')} info="Your New and Active work items (work under the absence Epic left out), and the state checks of Sprint check." action={open('mywork', 'My Tasks [Board]')}>

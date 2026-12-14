@@ -21,7 +21,7 @@ test('OND-08: an On-Demand page file is validated when read back from Git — un
   assert.deepEqual(parseOnDemandPage(serializeOnDemandPage(file), 'conq'), file, 'round trip')
   assert.equal(conqPage().name, 'CoNQ'); assert.equal(conqPage().description, 'Cost of Non-Quality')
   const raw = JSON.stringify({ kind: 'on-demand-page', id: 'other', name: '  Waste   log ', columns: [
-    { id: 'c1', name: 'A', type: 'formula' }, { id: 'c1', name: 'twice' }, { id: '../x', name: 'bad id' },
+    { id: 'c1', name: 'A', type: 'rating' }, { id: 'c1', name: 'twice' }, { id: '../x', name: 'bad id' },
     { id: 'c2', name: 'Pick', type: 'dropdown', options: ['x', 'x', '', 3] }, { id: 'c3', name: 'Many', type: 'multi', options: ['a', 'b'] }, null,
   ], rows: [
     { id: 'r1', cells: { c1: 42, c2: ['x', 'y'], c3: 'a', unknown: 'dropped', c9: 'gone' } }, { id: 'r1', cells: { c1: 'duplicate id' } }, { cells: {} }, { id: 'r2', cells: { c1: { evil: true }, c3: [1, '', 'b'] } },

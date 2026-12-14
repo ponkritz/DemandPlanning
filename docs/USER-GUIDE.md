@@ -154,7 +154,7 @@ The **Person** picker in the top bar and on My PI Review no longer lists people 
 
 **New Feature: one acceptance field, and Priority** [v12.7.0, v13.1.0]
 
-**Acceptance Criteria (Feature DoD)** is the one required acceptance field. **Description (optional)** is below it. Section 1 has **Priority** (1–4, default 2).
+**Acceptance Criteria (Feature DoD)** is the one required acceptance field. **Description (optional)** is below it. The Feature section has **Priority** (1–4, default 2).
 
 **Your own User Story templates** [v13.2.0]
 
@@ -185,6 +185,7 @@ On My PI Review, **My Epics (as Product Owner)** lists the Features of the Epics
 **Conduct the PI Review meeting** [v12.9.0, v14.20.0, v14.25.0, v14.29.0]
 
 1. On **PI Review**, choose **Conduct PI Meeting** to build the meeting as one HTML file, or **Download .pptx** for a PowerPoint deck.
+   A pop-up first shows the **Agenda sentence**, the **groups** with their Epics and Features, **General / Misc** and the Epics in no group: check them, use **Edit groups…** or **Edit meeting presentation…** to correct them (Scrum Master, Tool Owner), then **Continue** (PIR-234…PIR-238). With groups, the Features moved to a later PI are read first; Continue waits until they are.
 2. **Open PI Meeting** shows it in the app. In **Conduct**, use **Arrange slides** to move and hide slides, then **Save arrangement to Git**.
 3. **Download HTML** saves a copy in Git while **Also save a copy to Git** is ticked.
 
@@ -498,7 +499,7 @@ What the team shares lives in a private GitHub repository: the planning data, th
 
 - Use a **fine-grained GitHub token** for that one repository: **Contents: Read-only** if you only read, **Read and write** if you save (for example rows, charts, baselines or people).
 - With a read-only token the app shows the shared data, but saving buttons are greyed out with the reason.
-- **The planning data is one file per part.** People, capacity settings, baseline rules, release scopes, setup links, Table defaults and the release-source settings each have their own file in the folder `setup/` next to the data file. The first **Save to Git** after the update moves them there in one commit (Background jobs: *Planning data moved to one file per part*) and leaves `planning-data.json` as it was, so older apps still open; update every computer, because an older app shows the data as it was at the move. After that, a save writes only the files you changed — a People change saves only `setup/people.json`. If a file is missing in Git, the Git storage notice names it and the next save writes it again.
+- **The planning data is one file per part.** People, capacity settings, baseline rules, release scopes, setup links, Table defaults and the release-source settings each have their own file in the folder `setup/` next to the data file. The first **Save to Git** after the update moves them there in one commit (Background jobs: *Planning data moved to one file per part*) and leaves `planning-data.json` as it was, so older apps still open; update every computer, because an older app shows the data as it was at the move. After that, a save writes only the files you changed — a People change saves only `setup/people.json` (at once, with its change log entry). If a file is missing in Git, the Git storage notice names it and the next save writes it again.
 - The token stays in your browser, like the PAT.
 - **"… was not found, or the token cannot access it."** means your token cannot read the repository (or the branch is wrong). The app then keeps everything you had — your streams, connections and PATs — and changes nothing until the token works; ask for access to the repository. After you change the repository, your connections are kept: the first start only adds the new repository's connections. **My settings → Servers and PATs** and **Admin → Data & history → Connections in Git** tell you what differs.
 
@@ -680,7 +681,7 @@ If you leave while a save runs, the save goes on in the background. A row of it 
 - **How your Capacity is worked out** (CAP-63, ACT-28): your working days in the month × the hours per day (contractual), less your **leave** (PTO, sick, unplanned and other leave) and the **public holidays** of your region. Each leave or holiday Task counts its **actual if recorded, else planned**: the Completed Work once you book it, the Original Estimate until then — so leave you plan ahead lowers your capacity straight away. The Capacity card spells it out, e.g. "168h contractual − 88h leave − 16h holiday". **Planned hours** and **Actual hours** do **not** include leave and holidays (they are already taken off the capacity); trainings, other NPRA and common activities such as PI Planning do count. Leave you no longer take: set its Original Estimate to 0. Example (November 2026, 21 working days): 88 h of leave planned, a 16 h regional holiday and 40 h of work planned → Capacity 64 h, Planned 40 h = 63 % of capacity.
 - **Leave and training rows say what they are.** Under your Feature of the Team Holidays and Training Epic every row has the same Feature title, so the pill next to it names the type: **PTO**, **Sick Leave**, **Unplanned Leave** or **Training** — read from the row's User Story title, else from the month Task's title. It says only "Leave" when neither title names the type; rename the User Story in Azure DevOps (e.g. "<Your name> | Sick Leave | Time Writing") to have it named. A User Story with a title of its own, such as a named training, shows that title in the small line under the row.
 - **Close Features** and **Close Tasks** (next to Save) let you tick items and close your own open work after one confirmation.
-- Each month has a last day for the plan and one for the actuals (by default the 5th of the month and the 4th of the next month). After the plan's last day the Planned hours are greyed out and only Actual can be changed; after the actuals' last day the month is locked.
+- Each month has a last day for the plan and one for the actuals (by default the 5th of the month and the 4th of the next month). After the plan's last day the Planned hours of your existing Tasks are greyed out and only Actual can be changed; after the actuals' last day the month is locked. A Task you **add** after the plan's last day is tagged **ad-hoc** and can still get its Planned hours (Original Estimate) as you add it — the hours you type, else the stream's default — and they count in the month's plan; once it is added, its Planned hours are locked like the others. Ad-hoc Tasks carry an **Ad-hoc** mark in Your activities, and the line under the table shows your ad-hoc planned and actual hours with their share of all your planned and actual hours (the same figures are on My dashboard and, for the team, on Team Capacity).
 - **New Time Writing items go in the current PI + Sprint.** A new Time Writing story or month Task is created in the PI and Sprint of the day it is created, and is not moved later. Without a current Sprint it goes to the project root, and the result says so (see [Sprint check](#sprint-check)).
 - **Month Task states are kept for you.** Saving hours on a New Task sets it, its Time Writing story and a New Feature to Active (a Closed item is never reopened). After each fetch, the background job **Month Task states** (Jobs done) closes your own Tasks of a month whose actuals are locked, or whose Feature is finished, and your Time Writing story once all its Tasks are Closed. Other people's Tasks are never changed.
 
@@ -733,16 +734,16 @@ Your templates are kept in **this browser** under your work email (My settings):
 
 Every page creates a Feature with the same **New Feature** form: QMS-0025, My Tasks [Board], Time Writing and Create Feature on a Release page.
 
-1. Press **＋ New Feature**.
-2. **1 Feature** — choose the **Parent Epic** first, then fill in the title (or the title fields of that Epic), Assigned to, PI → Sprint, Start date, Target date and **Priority** (1–4, default 2; Azure DevOps Priority field).
-3. **2 Acceptance Criteria (Feature DoD)** — the Acceptance Criteria (Feature DoD) is required (it is saved at the top of the Description as “Feature DoD: …”) and is the Feature's only acceptance field; **Description (optional)** below it adds more text under the DoD. Check it and press **Continue**.
-4. **3 User Stories** — tick the stories to create, add your own, and press **Continue**.
-5. **4 Estimates for the month** — the hours of each month's Time Writing Task.
-6. Press **Save**. The Feature and its children are created in the background.
+1. Press **＋ New Feature**. The form opens with only the **Parent Epic**: choose it first (choosing another Epic later starts its fields again).
+2. **Feature** — fill in the Epic's title fields; the **Feature title** is built from them (you can still change it: once changed by hand it no longer follows the fields). Then Assigned to and **Priority** (1–4, default 2; Azure DevOps Priority field), **PI → Sprint** (loaded by itself when your PAT is saved; otherwise enter your PAT in the line shown there and press **Load Sprints**; **Use another PAT** beside it loads them with another PAT), Start date and Target date. The Feature is created as New, in the Area of the Parent Epic.
+3. **Acceptance Criteria (Feature DoD)** — required (it is saved at the top of the Description as “Feature DoD: …”) and the Feature's only acceptance field; **Description** below it adds more text under the DoD.
+4. **User Stories** — tick the stories to create, add your own; the ⓘ beside the heading says where they go.
+5. **Time Writing** — one row per month from the Start date to the Target date, with Original Estimate and Completed Work. A month gets a Time Writing Task **only when it has hours**; the Epic's default estimate is filled in, so clear a month that needs no Task (Create Feature on a DP release fills in the first month only). A month whose planning has locked gets its Task tagged ad-hoc, with its estimate set when it is created.
+6. Press **Create Feature** (a line beside it says what is still missing while it is greyed out). The Feature and its children are created in the background.
 
 ![The New Feature form](user-guide/images/new-feature.png)
 
-- A Target date in a later month creates one Time Writing Task per month up to that date, and asks the hours of each.
+- The Time Writing User Story is always created, also when no month has hours; add month Tasks later with **＋ Time Writing Task**.
 - A new Feature stays **New** until one of its User Stories is Active.
 - New work is always assigned — to the person chosen, else to you.
 - The Time Writing story and the month Tasks of a new Feature are created in the PI + Sprint current on the day they are created.
@@ -754,7 +755,7 @@ Normally a Feature's month Time Writing Tasks sit under one Time Writing story. 
 **For a new Feature**
 
 1. In **New Feature**, tick **Track hours per User Story** (not ticked by default).
-2. Save the Feature as usual.
+2. Create the Feature as usual.
 
 **For an existing Feature or a whole Epic** (roles with *Edit the shared Feature setup*: Tool Owner, Admin and Scrum Master to start with)
 
@@ -795,6 +796,7 @@ A Feature switched off on its own stays off when its Epic is switched on. Closed
 ![＋ Add block… and Customize outlined](user-guide/images/qs-my-dashboard.png)
 
 - Each section links to the page where you act on it (Time Writing, My Tasks [Board]).
+- **My hours** shows **Overrun** (recorded above the estimate) and **Ad-hoc planned · recorded**: your hours on Tasks tagged ad-hoc, with their share of your planned and recorded hours; the six-month table has the same figures for each month ("—" when there is nothing to share, or for a month of Historical hours). A Task can count in both.
 - My dashboard is **yours**: nobody else sees your blocks or your layout. An Admin's **View as** shows the default My dashboard of the viewed role, not yours.
 
 #### Edit My dashboard
@@ -950,6 +952,8 @@ The Discussions are read with your own PAT (Work Items, Read) and kept only unti
 
 **The PI Review meeting and moving Features to the next PI.** The Scrum Master or the Tool Owner enters the date of each PI's PI Review meeting on **Admin → PI Review setup → Review start**, panel **PI Review meeting** → **Edit meeting dates…** (one date per PI, empty for none) → **Save to Git**. When the PI has a meeting date, the reminder above goes on until the day before the meeting, even after the PI has closed, and says both: "PI 26.4 closes on 11 December 2026 — in 2 days." and "PI Review meeting on 15 December 2026 — in 6 days."; on the meeting day it stops. From the day after the meeting, when you open the tool, a pop-up **Move N Features to PI X** lists your Features of that PI whose review — your own latest review for that PI — says **Move to next PI: Yes**, with the PI they move to and how many open User Stories go with them. **Later** closes it until you open the tool again; **Move N Features** sets the Iteration Path of each Feature and its open User Stories to that PI (the PI itself, not a Sprint; the State stays) and reports in Background jobs. Nothing moves until you click it. A Feature whose review says No or Partly, someone else's review, or a PI that is not in Azure DevOps's iteration tree is not offered. You need "Move to another Sprint or PI" (otherwise the button says why) and a connection on dev.azure.com; on-premises servers are read only and nothing is offered.
 
+**The review completion pop-up (Scrum Masters).** On the **last 3 working days before a PI's PI Review meeting** (Monday to Friday; the meeting day does not count — for a meeting on Tuesday 15 December: Thursday 10, Friday 11 and Monday 14 December), a Scrum Master who may open PI Review gets a pop-up the first time they open the tool that day: **Review completion for PI 26.4: 68%**, "34 of 50 Features reviewed (68%).", the meeting date and, under **Not reviewed yet**, each person with Features still to review, most first, and **Unassigned** last. When every Feature is reviewed it says "Every Feature of PI 26.4 has its review." — **once** for you and that PI, not again on the later days; if a review is deleted and the PI drops below 100%, the pop-up comes back once a day (and once more if it returns to 100%). A PI before **PI Review starts from** never gets the pop-up. **Open PI Review** opens PI Review → **Summary** on that PI (the same figures); **Close** closes it until the next day. It comes once a day per person and PI on each computer and browser, never together with the PI review reminder or the move pop-up (the other follows when you close the first). The figures come from the PI reviews stored in Git and, for the other Features, from their Discussions, read in the background; nothing is shown while a status is unknown, after a failed read, without a meeting date, on a weekend, in View as or with the sample. Regional holidays are not taken off the 3 days.
+
 #### Write the PI review in the app (from PI 26.4)
 
 Instead of typing the headings yourself, fill in the review form; the app writes the comment in the standard format for you.
@@ -998,7 +1002,7 @@ Instead of typing the headings yourself, fill in the review form; the app writes
 
 In the meeting on screen (**Open PI Meeting** → **Conduct**), **Download HTML** saves a copy in Git only when **Also save a copy to Git** next to it is ticked — it is ticked when the meeting opens; untick it to download the file only. Where no copy can be saved (View as, the synthetic sample, no Git storage, a read-only Git token) the box is unticked and greyed out, and the reason is shown next to it.
 
-1. **Choose the PI** and press **Conduct PI Meeting**. The build runs under **Background jobs** ("PI Review Meeting · PI 26.4"): it reads the Discussions not read yet, builds the slides and downloads the file **PI-Review-Meeting-PI-26.4-<date>-<time>.html**.
+1. **Choose the PI** and press **Conduct PI Meeting**. A pop-up shows the Agenda and the groups the deck will use (the same for **Download .pptx** and, with the whole deck, **Open PI Meeting**); press **Continue**. The build runs under **Background jobs** ("PI Review Meeting · PI 26.4"): it reads the Discussions not read yet, builds the slides and downloads the file **PI-Review-Meeting-PI-26.4-<date>-<time>.html**.
 2. **A copy is kept in Git** — in the data repository, `pi-review/meetings/PI-26.4/`. In View as, with the synthetic sample, without Git storage or with a read-only Git token the copy is not saved: the **PI Review Meetings** panel says why before you build, and the file is still downloaded. If saving fails, the panel says so; your download is not affected.
 3. **Present it.** Open the downloaded file in any browser (no app, login or network needed). → or Space for the next slide, ← back, Home / End for the first and last, **O** (or **Overview**) for 16:9 thumbnails of all slides — click one to go there, Escape to close. Every slide is a **16:9 page** that scales to the window (black bars at the sides or top on a window of another shape); a long table, list or review runs on to the next slides, “(2 of 3)”, and a text cut with “…” shows in full when you point at it. **Print** (or Ctrl+P, “Save as PDF”) gives one 16:9 page a slide, in colour.
 
@@ -1066,11 +1070,13 @@ The Product owner filter is gone (v15.22.0): use **Stream**.
 
 The **Status** filter offers both, for example **Plan: Planning not completed** or **Actual: Overloaded**; Group by and Export offer both too.
 
+**Ad-hoc plan and actual.** The tiles **Ad-hoc plan (h)** (next to Planned work) and **Ad-hoc actual (h)** (next to Actual work) show the hours of the month Tasks tagged ad-hoc — Tasks added after the month's planning lock — in their own colour, with their share of all planned or actual work ("—" when there is none). Team workload has the same four columns — **Ad-hoc plan (h)**, **Ad-hoc plan (%)**, **Ad-hoc actual (h)**, **Ad-hoc actual (%)** — per member, in each group's subtotal and in the Total / team row, and Export (CSV) includes them. The ad-hoc hours stay inside Planned work and Actual work; a month that comes from Historical hours shows "—" for them.
+
 **Actual hours highlighted.** The **Actual work (h)**, **Actual utilization (%)** and **Actual free (h)** cells are tinted by their band (red or green), and amber when actuals are not completed. The **Actual work (h)** tile is tinted the same way for the team.
 
 Example: in a month of 20 weekdays at 8 h, 160 h less 8 h regional holiday and 16 h standard deductions leaves 136 h; an 8 h PTO plan lowers it to 128 h until the actual is booked, and a booked 0 brings it back to 136 h. In **Admin → Capacity & time → Capacity**, **Edit…** on **Standard deductions** sets the monthly hours for travel, breaks and meetings (each 0 by default; you need *Capacity and absence, calculation profiles*), then Save to Git. The rows of both tables are shaded alternately, so a long row is easy to follow.
 
-**Counted from** shows the day each member's capacity starts: their own Time tracking started "(own)" — "(saved as Example, Joy)" when it was found under another spelling — or the default Time tracking started "(default)". A joiner who shows up in months before their start with "(default)" has their date saved in People under a name Azure DevOps does not use. Team Capacity then warns "Dates saved for names with no work in Azure DevOps: …". Choose **Same person as…** next to the saved name, choose the person's Azure DevOps name (only people counted from the default are offered) and **Link to {name}**: the profile moves to that name with its dates, region, role and reporting line (fields the person already has are kept), and the months before the start are no longer counted. You need *Edit people*; then **Save to Git** to share the change. The same button is in the drawer of a person with Status **Not in Azure DevOps** in **Admin → People & access → People**.
+**Counted from** shows the day each member's capacity starts: their own Time tracking started "(own)" — "(saved as Example, Joy)" when it was found under another spelling — or the default Time tracking started "(default)". A joiner who shows up in months before their start with "(default)" has their date saved in People under a name Azure DevOps does not use. Team Capacity then warns "Dates saved for names with no work in Azure DevOps: …". Choose **Same person as…** next to the saved name, choose the person's Azure DevOps name (only people counted from the default are offered) and **Link to {name}**: the profile moves to that name with its dates, region, role and reporting line (fields the person already has are kept), and the months before the start are no longer counted. You need *Edit people*; the link is saved to Git at once, with its change log entry. The same button is in the drawer of a person with Status **Not in Azure DevOps** in **Admin → People & access → People**.
 
 **Who is listed.** Team workload lists everyone in the team for the month: the members of the Time Writing connection's team (read from Azure DevOps once per session), the people with Tasks in the month and the people added in People — also a member who has not written any time yet, with the full month of capacity. People marked **Not part of the team**, in a team role not counted, or not employed in the month (before their Time tracking started, after their Left on) are left out. A person the team list spells differently from Assigned To ("Example , Joy" and "Example, Joy", or the same work e-mail) is one row.
 
@@ -1748,6 +1754,8 @@ You see only the settings you may change; a Team Member sees no ⚙. In View as 
 - Filter by **Region**, **Role**, **Access role** and **Status**, search, sort and export.
 - **Click a person** to open their drawer: email and status, **Access**, **Profile** and **Employment**. **Edit** turns them into fields — app access roles, region, role, People manager, reports to, Time tracking started and Left on — and **Save** saves what changed. **‹ ›** go through the list.
 - **Mark as left…**, **Not part of the team** and **Restore** are at the bottom of the drawer.
+- **Every save goes to Git at once**: the profile, the app access roles and their change log entries in one commit; there is no separate **Save to Git** for People. The result is in **Background jobs**; if a save fails, the drawer keeps your edit with the reason and **Retry**. Without Git storage that can save, with the sample, in View as or before the roles are loaded, the buttons are greyed out with the reason. If the planning data in Git is still one file (from an older version), choose **Move to one file per part** above the list once.
+- **History** (at the end of the drawer, for people with *Edit people* or *Edit roles and members*): every saved change of this person, newest first — *Changed · 13 Dec 2026, 10:15 · ben.example@example.com*, then one line per field, e.g. *Region: ~~India~~ → Netherlands* or *Added to Scrum Master*. Entries filled from the Git history carry the note *from Git history*.
 
 ![A person's drawer](user-guide/images/person-drawer.png)
 
@@ -1755,7 +1763,7 @@ To change several people at once (**bulk edit**):
 
 1. Tick the people (or the heading box for everyone shown).
 2. In the bar that appears, choose **Set region…**, **Set role…** or **Set access role…**.
-3. Choose the value and press **Save**. It is saved for everyone selected in one go; **Clear selection** ends it.
+3. Choose the value and press **Save**. It is saved to Git for everyone selected in one commit; **Clear selection** ends it.
 
 ![Two people selected for a bulk edit](user-guide/images/people-bulk.png)
 
@@ -1778,6 +1786,16 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 - **Check access** picks a person and a permission and says whether it is allowed and why.
 - **Access for emails not in Azure DevOps** lists the app access of emails that nobody in Azure DevOps has. **Give access by email…** adds an email with its roles; **Remove…** on a row takes that access away after a confirmation. Both are saved to Git at once.
 - The roles are kept in Git as `access.json`, so changing them needs a GitHub token that can write. You cannot remove *Manage access* from yourself.
+
+### Change log
+
+**People & access → Change log** (for people with *Edit people* or *Edit roles and members*) lists the changes that are not about one person's profile: role rights, the default role, who was added to or removed from an app access role, who became or stopped being Tool Owner or an access manager, **Default Time tracking started** and the **Capacity roles** — with **When**, **Who**, **What** and **Change** (old → new), newest first. Filter by **What**, **Role** and **Who**; **Reset filters** clears them; **Export** gives Excel or CSV (a value that would run as a formula is kept as text).
+
+![The Change log](user-guide/images/change-log.png)
+
+- The log is kept in the Git data repository, one file per year (`people-access-log/2026.json`, then `2026-2.json` when a file is full), and nothing is deleted.
+- The **ⓘ** says what the log proves: the changes saved by this app; *who* is the work email set on the saver's computer (not checked); anyone who can write to the data repository can edit the files outside the app (its Git history shows that); and anyone who can read the repository can read them.
+- **Fill the log from Git history…** (Tool Owner): fills the log once with the changes made before, read from the Git history of `access.json` and the people files. A pop-up says how many commits it reads and about how many GitHub requests on your token; **Fill the log** runs it in **Background jobs** (with **Stop**). A long history is read 1,500 versions per run — run it again later for the rest. Running it again adds nothing twice.
 
 ### Streams and custom streams
 

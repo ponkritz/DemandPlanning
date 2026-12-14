@@ -232,7 +232,7 @@ test('RCF-11, RCF-12: CSV cells of the fields are formula-neutralised; the page 
   assert.match(page, /<MultiSelect key=\{field\.key\} label=\{field\.label\} search/)
   assert.match(page, /setSearch\(''\); setChosen\(\{\}\)/, 'Reset filters resets them all')
   const dialog = readFileSync(new URL('../src/components/RecordDialog.tsx', import.meta.url), 'utf8')
-  assert.match(dialog, /<PersonPicker label=\{aria\} value=\{value\} people=/, 'Assigned To: the shared person picker of display names')
+  assert.match(dialog, /<PersonPicker label=\{aria\} required=\{required\} value=\{value\} people=/, 'Assigned To: the shared person picker of display names')
   const app = appShellSource()
   assert.match(app, /people=\{my\.people\}/, 'the team people (display names) as the person lists get them')
 })
@@ -449,4 +449,43 @@ test('RCF-22: Paste values… reads a Markdown table (header, separator and numb
   assert.equal(merged.values[3].key, vk(101))
   // The result is a setup the strict reader accepts.
   assert.equal(parseFieldSetup(titled(merged.values), risks.spec).fields[0].values.length, 13)
+})
+
+test('RCF-22: a pasted "No" or "Nr" is a number heading only in the first row above a numbered row — a Yes/No list keeps "No" (TC-RCF-20)', () => {
+  assert.deepEqual(pastedValues('Yes\tIt applies\nNo\tIt does not apply'), [{ label: 'Yes', examples: 'It applies' }, { label: 'No', examples: 'It does not apply' }], 'tabs: "No" in a later row is a value')
+  assert.deepEqual(pastedValues('| Yes | It applies |\n| No | It does not apply |\n| # | Unknown |'), [{ label: 'Yes', examples: 'It applies' }, { label: 'No', examples: 'It does not apply' }, { label: '#', examples: 'Unknown' }], 'pipes: "No" and "#" further down are values')
+  assert.deepEqual(pastedValues('No\tIt does not apply\nYes\tIt applies'), [{ label: 'No', examples: 'It does not apply' }, { label: 'Yes', examples: 'It applies' }], 'first row "No" above an unnumbered row is a value')
+  assert.deepEqual(pastedValues('Nr\tCategory\n1\tQMS Compliance\n2\tNo'), [{ label: 'QMS Compliance', examples: '' }, { label: 'No', examples: '' }], 'the number heading above "1" is skipped, a value "No" is kept')
+  assert.deepEqual(pastedValues('#\tCategory\tExamples\n1.\tSupplier\tLate parts'), [{ label: 'Supplier', examples: 'Late parts' }])
+})
+
+test('RCF-03: Adaptive values renamed in one save are applied from the values before it — A→B and B→C turn A into B and B into C (TC-RCF-21)', () => {
+  const two = { ...area, values: [{ key: vk(3), label: 'Supplier' }, { key: vk(4), label: 'Vendor' }] }
+  let file = risks.setFields(risks.empty(), withFields(two), ada, at(1)).file
+  file = risks.add(file, [draft('Late parts', { values: { [fk(2)]: 'Supplier' } }), draft('Wrong invoice', { values: { [fk(2)]: 'Vendor' } }), draft('Lab booked', { values: { [fk(2)]: 'Lab' } })], tia, at(2), [rid(1), rid(2), rid(3)])
+  const next = withFields({ ...two, values: [{ key: vk(3), label: 'Vendor' }, { key: vk(4), label: 'Partner' }] })
+  const { file: saved, report } = risks.setFields(file, next, ada, at(3))
+  const valueOf = (id) => risks.live(saved).find((entry) => entry.id === id).values?.[fk(2)]
+  assert.deepEqual([valueOf(rid(1)), valueOf(rid(2)), valueOf(rid(3))], ['Vendor', 'Partner', 'Lab'], 'Supplier became Vendor, Vendor became Partner — not Supplier → Partner')
+  assert.deepEqual(report.renamedValues, [{ field: 'Area', from: 'Supplier', to: 'Vendor', count: 1 }, { field: 'Area', from: 'Vendor', to: 'Partner', count: 1 }], 'each counted from the entries before the save')
+  // A swap in one save: each value takes the other's name.
+  const swapped = risks.setFields(file, withFields({ ...two, values: [{ key: vk(3), label: 'Vendor' }, { key: vk(4), label: 'Supplier' }] }), ada, at(3)).file
+  assert.deepEqual([rid(1), rid(2)].map((id) => risks.live(swapped).find((entry) => entry.id === id).values[fk(2)]), ['Vendor', 'Supplier'])
+})
+
+test('RSK-06, IMP-04, AII-05: a full file says that removed entries still count and to ask the Tool Owner — it never advises removing entries (TC-RSK-13)', () => {
+  for (const records of [risks, improvementRecords, initiativeRecords]) {
+    const { many } = records.spec
+    const draft = (title) => ({ title, description: '', features: [], ...(records.spec.starters ? { tool: 'Claude', benefit: '' } : {}) })
+    let file = records.empty()
+    let error
+    try { records.add(file, Array.from({ length: 1001 }, (_, n) => draft(`Entry ${n}`)), tia, at(2)) } catch (caught) { error = caught }
+    assert.ok(error, `${many}: refused past the limit`)
+    assert.equal(error.message, `The ${many} file is full (1,000 entries, removed ones included, or 900,000 bytes): ask the Tool Owner.`)
+    assert.doesNotMatch(error.message, /then save again|remove .* no longer needed/i)
+    // The advice is true: a removal leaves a marker that still counts, so the file stays full.
+    file = records.add(file, Array.from({ length: 1000 }, (_, n) => draft(`Entry ${n}`)), tia, at(2), Array.from({ length: 1000 }, (_, n) => `${records.spec.prefix}-${String(n).padStart(12, '0')}`))
+    file = records.remove(file, `${records.spec.prefix}-${String(0).padStart(12, '0')}`, ada, at(3))
+    assert.throws(() => records.add(file, [draft('One more')], tia, at(4)), /removed ones included/)
+  }
 })

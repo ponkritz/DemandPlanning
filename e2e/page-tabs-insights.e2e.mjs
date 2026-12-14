@@ -74,7 +74,7 @@ test('TC-PGB-24: the Add page pop-up is never left busy — a refused file is sa
   await page.getByRole('button', { name: '＋ Add page…' }).click()
   const add = page.getByRole('dialog', { name: 'Add a page' })
   // A file the app cannot read: the main button is disabled with the reason …
-  await add.getByLabel('Start from a file (optional)').setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.from('') })
+  await add.getByLabel('Start from a file', { exact: true }).setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.from('') })
   await add.locator('#start-file-problem').waitFor()
   await add.getByLabel('Page name', { exact: true }).fill('Refused start')
   assert.equal(await add.getByRole('button', { name: 'Add page' }).isDisabled(), true)
@@ -84,7 +84,7 @@ test('TC-PGB-24: the Add page pop-up is never left busy — a refused file is sa
   assert.equal(await add.getByRole('button', { name: 'Cancel' }).isEnabled(), true, 'not busy: Cancel works')
   assert.equal(await add.getByRole('button', { name: 'Saving to Git…' }).count(), 0)
   // A save GitHub never answers: Close (instead of Cancel) leaves the pop-up; the save goes on in Background jobs.
-  await add.getByLabel('Start from a file (optional)').setInputFiles([])
+  await add.getByLabel('Start from a file', { exact: true }).setInputFiles([])
   await add.getByRole('checkbox', { name: 'Table (Build your own)' }).uncheck(); await add.getByRole('checkbox', { name: 'Dashboard', exact: true }).check()
   await add.getByLabel('Page name', { exact: true }).fill('Stuck dashboard')
   await add.getByRole('button', { name: 'Add page' }).click()

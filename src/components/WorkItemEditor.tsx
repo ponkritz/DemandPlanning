@@ -6,7 +6,7 @@ import { addComment, editWorkItem, readAzureIterations, readComments, readWorkIt
 import { editAssignee, editLocks, isAdhocTask, joinDoD, splitDoD, statesFor, type WorkItemEdit } from '../workItemEdit'
 import { actualsLockedNow, planningLockedNow } from '../planningLock'
 import { isTimeWritingStory } from '../azureInsights'
-import { Modal, WriteBlocked } from './ui'
+import { Modal, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { useWriteBlock } from '../useCan'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople, hasActiveStory } from '../myWork'
@@ -195,13 +195,14 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
   // CON-102: Add comment needs its own permission; disabled with the reason when it is missing.
   const write = useWriteBlock()
   return <Modal title={`${type} #${opened.id}`} eyebrow="EDIT · AZURE DEVOPS WRITE" onClose={onClose}><form onSubmit={save} className="nf-form story-form edit-form">
-    {!savedPat && !loaded && <label>PAT — Work Items: Read &amp; Write<input type="password" required autoComplete="off" value={pat} onChange={(event) => setPat(event.target.value)} /><button type="button" className="text-button" disabled={!pat.trim()} onClick={() => void load(pat)}>Load</button><small>Saved in this browser only.</small></label>}
+    <RequiredLegend />
+    {!savedPat && !loaded && <label><span className="field-label">PAT — Work Items: Read &amp; Write<RequiredMark /></span><input type="password" required autoComplete="off" value={pat} onChange={(event) => setPat(event.target.value)} /><button type="button" className="text-button" disabled={!pat.trim()} onClick={() => void load(pat)}>Load</button><small>Saved in this browser only.</small></label>}
     {!loaded && reading && <p className="muted">Reading #{opened.id} from Azure DevOps…</p>}
     {loaded && <>
       <input className="nf-title" aria-label={`${type} title`} required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} />
       {month && <p className="muted edit-note">Month Task: the title keeps “{title.split('|')[0].trim() || month}”; it stays at {item?.iterationPath}.</p>}
       <div className="story-row">
-        <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== current).map((person) => person.name)} onChange={setAssigneeName} meLabel={currentName ? `${currentName}${current && current === me ? ' (me)' : ''}` : 'Unassigned — choose a person (optional)'} />
+        <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== current).map((person) => person.name)} onChange={setAssigneeName} meLabel={currentName ? `${currentName}${current && current === me ? ' (me)' : ''}` : 'Unassigned — choose a person'} />
           : currentName ? <span className="nf-value" title={item?.assignedToEmail}>{currentName}</span>
           : <span className="nf-value">Unassigned{me && <label className="checkbox-label edit-assign-me"><input type="checkbox" checked={assignToMe} onChange={(event) => setAssignToMe(event.target.checked)} />Assign to me</label>}</span>}</label>
         <label>State<select value={state} disabled={!write.can('work.state')} title={write.why('work.state') || undefined} onChange={(event) => setState(event.target.value)}>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -219,7 +220,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
         <select aria-label="Sprint for the User Stories" value={storySprint} disabled={!moveStories} onChange={(event) => setStorySprint(event.target.value)}><option value="">Select a Sprint</option>{sprintsOfPi.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.sprint.name}</option>)}</select>
         {!write.can('work.move') && <WriteBlocked reason={write.why('work.move')} />}
       </div>}
-      {type === 'Feature' && <label>Acceptance Criteria (Feature DoD) — required<textarea required maxLength={100000} rows={2} value={dod} onChange={(event) => setDod(event.target.value)} /></label>}
+      {type === 'Feature' && <label><span className="field-label">Acceptance Criteria (Feature DoD)<RequiredMark /></span><textarea required maxLength={100000} rows={2} value={dod} onChange={(event) => setDod(event.target.value)} /></label>}
       <label>Description<textarea maxLength={100000} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       <label>Acceptance criteria<textarea maxLength={100000} rows={2} value={acceptance} onChange={(event) => setAcceptance(event.target.value)} /></label>
       {type === 'User Story' && <details className="nf-more"><summary>More fields (Risk {risk || 'not set'} · Value area {valueArea || 'not set'})</summary>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { EmptyState, Modal, Notice, Panel, SaveQueueStatus, WriteBlocked } from './ui'
+import { EmptyState, Modal, Notice, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, WriteBlocked } from './ui'
 import { formatDateTime } from '../format'
 import { readTeamIdentities } from '../azureRead'
 import type { ListItem } from '../onDemand'
@@ -109,9 +109,10 @@ function ListDialog({ env, list, refresh = false, onClose }: { env: SharedListsE
   return <Modal title={title} eyebrow="SETTINGS · BUILT-IN LISTS" wide={Boolean(read)} onClose={() => { if (!busy) onClose() }}>
     <form className="shared-list-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
       {!refresh && <>
-        <label>Name<input aria-label="List name" required maxLength={maxListName} value={name} onChange={(event) => { setName(event.target.value); setError('') }} placeholder="e.g. QE team" /><small>Shown in the column setup of the On-Demand pages.</small></label>
-        <label>Azure DevOps server<input aria-label="Azure DevOps server" required value={server} onChange={(event) => { setServer(event.target.value); setRead(null) }} placeholder="https://dev.azure.com/your-organization" /><small>dev.azure.com/&lt;organization&gt; or your Azure DevOps Server collection; read with your own PAT for that server (one PAT per server, kept in this browser).</small></label>
-        <div className="form-row"><label>Project<input aria-label="Project" required value={project} onChange={(event) => { setProject(event.target.value); setRead(null) }} /></label><label>Team<input aria-label="Team" required value={team} onChange={(event) => { setTeam(event.target.value); setRead(null) }} /></label></div>
+        <RequiredLegend />
+        <label><span className="field-label">Name<RequiredMark /></span><input aria-label="List name" required maxLength={maxListName} value={name} onChange={(event) => { setName(event.target.value); setError('') }} placeholder="e.g. QE team" /><small>Shown in the column setup of the On-Demand pages.</small></label>
+        <label><span className="field-label">Azure DevOps server<RequiredMark /></span><input aria-label="Azure DevOps server" required value={server} onChange={(event) => { setServer(event.target.value); setRead(null) }} placeholder="https://dev.azure.com/your-organization" /><small>dev.azure.com/&lt;organization&gt; or your Azure DevOps Server collection; read with your own PAT for that server (one PAT per server, kept in this browser).</small></label>
+        <div className="form-row"><label><span className="field-label">Project<RequiredMark /></span><input aria-label="Project" required value={project} onChange={(event) => { setProject(event.target.value); setRead(null) }} /></label><label><span className="field-label">Team<RequiredMark /></span><input aria-label="Team" required value={team} onChange={(event) => { setTeam(event.target.value); setRead(null) }} /></label></div>
       </>}
       {refresh && list && <p className="muted">{sourceLabel(list.source)} · {plural(list.items.length, 'person', 'people')} now{list.refreshedAt ? ` · last refreshed ${formatDateTime(list.refreshedAt)}` : ''}</p>}
       {reading && !refresh && <div className="button-row"><button type="button" className="ghost" disabled={!source || busy !== ''} title={!source ? 'Give the server (https), the project and the team first.' : undefined} onClick={() => void readTeam(source!)}>↻ Read the team</button></div>}

@@ -94,7 +94,7 @@ export function withType(page: OnDemandPage, insight: Insight, type: InsightType
 
 // ---- references (OND-17) ----
 const columnOf = (page: OnDemandPage, id: string) => page.columns.find((column) => column.id === id)
-const typeName: Record<OnDemandType, string> = { text: 'Text', longtext: 'Long text', number: 'Number', currency: 'Currency', date: 'Date', dropdown: 'Dropdown', multi: 'Multi-select' }
+const typeName: Record<OnDemandType, string> = { text: 'Text', longtext: 'Long text', number: 'Number', currency: 'Currency', date: 'Date', dropdown: 'Dropdown', multi: 'Multi-select', formula: 'Formula' }
 const measureWord: Record<InsightMeasure, string> = { count: 'count', sum: 'sum', average: 'average', min: 'minimum', max: 'maximum', distinct: 'distinct count' }
 const allowed = (types: OnDemandType[]) => types.map((type) => typeName[type]).join(', ').replace(/, ([^,]*)$/, ' or $1')
 // Why an insight cannot be drawn with the page's columns as they are now — empty when it can. A removed column is named

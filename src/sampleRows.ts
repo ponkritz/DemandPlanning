@@ -60,6 +60,8 @@ function valueFor(column: OnDemandColumn, random: () => number, today: number): 
   // An optional column is left empty now and then (Multi-select a little more often).
   const empty = !column.required && random() < (column.type === 'multi' ? 0.15 : 0.08)
   switch (column.type) {
+    // OND-150: a Formula column holds no values: it is computed from the sample values of the others.
+    case 'formula': return undefined
     case 'dropdown': return empty || !column.options.length ? undefined : pick(column.options)
     case 'multi': {
       if (empty || !column.options.length) return undefined

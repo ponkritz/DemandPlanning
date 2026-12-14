@@ -96,7 +96,7 @@ function fakeProject(failOn) {
       if (failOn && request.feature.title.startsWith(failOn)) throw new Error(`refused ${failOn}`)
       if (request.validateOnly) return {}
       const f = request.feature, id = ++next
-      const item = { id, fields: { 'System.Title': f.title, 'System.WorkItemType': request.operation === 'create-feature' ? 'Feature' : request.workItemType, 'System.State': 'New', 'System.Parent': f.parentId, 'System.AreaPath': f.areaPath, 'System.IterationPath': f.iterationPath || 'Quality', 'System.TeamProject': 'Quality', 'System.AssignedTo': { uniqueName: f.assignedTo }, ...(f.startDate ? { 'Microsoft.VSTS.Scheduling.StartDate': `${f.startDate}T00:00:00Z` } : {}), ...(f.targetDate ? { 'Microsoft.VSTS.Scheduling.TargetDate': `${f.targetDate}T00:00:00Z` } : {}), ...(f.adhoc ? { 'System.Tags': 'ad-hoc' } : {}) } }
+      const item = { id, fields: { 'System.Title': f.title, 'System.WorkItemType': request.operation === 'create-feature' ? 'Feature' : request.workItemType, 'System.State': 'New', 'System.Parent': f.parentId, 'System.AreaPath': f.areaPath, 'System.IterationPath': f.iterationPath || 'Quality', 'System.TeamProject': 'Quality', 'System.AssignedTo': { uniqueName: f.assignedTo }, ...(f.startDate ? { 'Microsoft.VSTS.Scheduling.StartDate': `${f.startDate}T00:00:00Z` } : {}), ...(f.targetDate ? { 'Microsoft.VSTS.Scheduling.TargetDate': `${f.targetDate}T00:00:00Z` } : {}), ...(f.adhoc ? { 'System.Tags': 'ad-hoc' } : {}), ...(request.operation === 'create-child' && request.workItemType === 'Task' && f.taskOriginalEstimate != null ? { 'Microsoft.VSTS.Scheduling.OriginalEstimate': f.taskOriginalEstimate } : {}), ...(request.operation === 'create-child' && request.workItemType === 'Task' && f.taskCompletedWork != null ? { 'Microsoft.VSTS.Scheduling.CompletedWork': f.taskCompletedWork } : {}) } }
       world.set(id, item); created.push({ operation: request.operation, type: item.fields['System.WorkItemType'], feature: f })
       return item
     }
@@ -120,6 +120,10 @@ test('DPF-16: a bulk Feature gets its dates and one Time Writing Task per chosen
   const tasks = many.created.filter((entry) => entry.type === 'Task')
   assert.deepEqual(tasks.map((entry) => entry.feature.title.split(' | ')[0]), ['December 2026', 'January 2027', 'February 2027'], 'one Task per month from Start to Target')
   assert.deepEqual(tasks.map((entry) => entry.feature.adhoc === true), [true, false, false], 'a month whose planning has locked is tagged ad-hoc')
+  // MON-26 (TC-MON-12): the ad-hoc Task gets the setup's default Original Estimate in its create request; the planned months
+  // as before (created, then the estimate written by the writer).
+  assert.deepEqual(tasks.map((entry) => entry.feature.taskOriginalEstimate), [4, undefined, undefined], 'the estimate rides in the create request of the ad-hoc Task only')
+  assert.deepEqual(result.items.filter((item) => item.workItemType === 'Task').map((item) => item.originalEstimate), [4, 4, 4], 'every month Task has the setup default')
   assert.equal(many.created.filter((entry) => entry.type === 'User Story').length, 1, 'one Time Writing story for all the months')
   assert.equal(result.items.filter((item) => item.workItemType === 'Task').length, 3)
   await assert.rejects(createFeatureWithMonthTasks(config, pat, feature, setup, [], () => false, fakeProject().transport), /No Time Writing month/)

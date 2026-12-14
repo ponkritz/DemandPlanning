@@ -47,6 +47,10 @@ import { CalculationProfilesPanel } from '../components/CalculationProfilesPanel
 import { CapacityRolesPanel } from '../components/CapacityRolesPanel'
 import { defaultPolicy, toolOwnerExists, type Action, type Role } from '../access'
 import { PeoplePanel } from '../components/PeoplePanel'
+import { ChangeLogPanel } from '../components/PeopleLog'
+import { usePeopleLog } from '../usePeopleLog'
+import { saveBlocked, seesChangeLog, type SaveState } from '../peopleLog'
+import { recordJob } from '../backgroundJobs'
 import { linkProfile, patchProfiles, personStatus, setRolesFor, type PersonEntry } from '../people'
 import { BucketRulesPanel } from '../components/BucketRulesPanel'
 import { InsightThresholdsPanel } from '../components/InsightThresholdsPanel'
@@ -136,9 +140,19 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   const outside = [...new Set(Object.values(profiles).map((profile) => profile.reportsTo).filter((name): name is string => Boolean(name) && !names.includes(name!)))].sort((a, b) => a.localeCompare(b))
   // Everyone with an email in the Time Writing backlog, offered when adding members to access roles.
   const people = [...new Map(azure.items.filter((item) => item.assignedToEmail).map((item) => [item.assignedToEmail!, item.assignedTo])).entries()].map(([email, name]) => ({ email, name })).sort((a, b) => a.name.localeCompare(b.name))
+  // PAL-04: every save of People & access goes to Git at once — disabled, with the reason, without Git storage, with a
+  // token that cannot write, with the sample, in View as, before the roles are loaded, and (for the profiles and the
+  // team-wide settings) while the planning data is still one file (GIT-43).
+  const saveState: SaveState = { connected: git.connected, isSample: git.isSample || azure.isSample, readOnly: git.readOnly, viewingAs: Boolean(access.viewingAs), rolesLoaded: access.loaded && !access.error && Boolean(access.policy || access.bootstrap), planningMode: git.planningMode }
+  const peopleReason = saveBlocked(saveState, true) || (can('people.edit') ? '' : 'Changing people needs “Edit people” (Role rights).')
   // CAP-49: People & access — each person's email links them to their app access role (access.json, by email).
-  const accessEditable = git.connected && !git.readOnly && !git.isSample && access.can('access.manage')
-  const accessReason = accessEditable ? '' : !access.can('access.manage') ? 'Changing app access roles needs “Manage access” (Role rights).' : 'Changing app access roles needs Git storage with a token that can write (not the synthetic sample).'
+  const accessReason = saveBlocked(saveState, false) || (can('access.manage') ? '' : 'Changing app access roles needs “Manage access” (Role rights).')
+  const accessEditable = !accessReason
+  // PAL-06: the change log only for the holders of Edit people or Edit roles and members (in View as, the viewed rights);
+  // for everyone else it is not read at all. PAL-10: the Tool Owner fills it from the Git history.
+  const canSeeLog = seesChangeLog(access.policy, access.rights)
+  const peopleLog = usePeopleLog(git, canSeeLog && (requested === 'resources'))
+  const [splitting, setSplitting] = useState(false)
   const members = access.policy?.members ?? {}
   // The work email Azure DevOps gives for each name (team member, else Assigned To); an email saved before v7.0.0 is
   // used only where Azure has none.
@@ -162,48 +176,72 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     ...notInAzure.filter((person) => !listedNames.has(person.name)).map((person) => entryOf(person.name, false, person.months ? noteOf(person) : 'Settings kept; not in the team and not Assigned To')),
     ...removedNames.filter((name) => !listedNames.has(name)).map((name) => entryOf(name, false)),
   ]
+  // PAL-02: the person's work email (by name) and Azure DevOps name (by email) for the log entries.
+  const nameOfEmail = new Map([...emailOfName.entries()].map(([name, email]) => [email, name] as const))
+  const named = { emailOf: (name: string) => emailOf(name), nameOf: (email: string) => nameOfEmail.get(email) }
+  const audit = (entity: string, entityId: string, detail: string) => store.update((draft) => { draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity, entityId, detail: detail.slice(0, 2000) }); return draft })
+  const profilesNow = () => normalizeProfiles(store.state.resourceProfiles)
+  // CON-131: access.save checks the Tool Owner rule (CON-93) and that the saver keeps “Manage access”; PAL-04: one commit.
   async function saveRoles(chosenFor: { name: string; email?: string }[], chosen: Role[]) {
     if (!accessEditable) throw new Error(accessReason)
     const result = setRolesFor(access.policy ?? defaultPolicy(access.email), chosenFor, chosen)
     if (!result.changed.length) return { changed: [], skipped: result.skipped, path: access.path }
-    // CON-131: access.save checks the Tool Owner rule (CON-93) and that the saver keeps “Manage access”.
-    await access.save(result.policy, `Access: ${result.changed.join(', ')} → ${chosen.join(', ') || 'no app access role'}`)
+    await access.save(result.policy, `People & access: app access ${result.changed.join(', ')} → ${chosen.join(', ') || 'no app access role'}`, undefined, named)
     return { changed: result.changed, skipped: result.skipped, path: access.path }
   }
-  // CAP-58…CAP-60: one change of the profiles for one person (drawer) or everyone selected (bulk edit), one History entry.
-  function savePeopleProfiles(names: string[], patch: Partial<ResourceProfile>, detail: string) {
-    store.update((draft) => {
-      draft.resourceProfiles = patchProfiles(normalizeProfiles(draft.resourceProfiles), names, patch)
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: names.length === 1 ? names[0] : `${names.length} people`, detail: detail.slice(0, 2000) })
-      return draft
-    })
+  // CAP-58…CAP-60, PAL-04: one commit of the profiles for one person (drawer) or everyone selected (bulk edit).
+  async function savePeopleProfiles(names: string[], patch: Partial<ResourceProfile>, detail: string) {
+    if (peopleReason) throw new Error(peopleReason)
+    const base = profilesNow()
+    await git.savePeople({ message: `People & access: ${detail}`, profiles: { base, mine: patchProfiles(base, names, patch) }, ...named })
+    audit('Resource', names.length === 1 ? names[0] : `${names.length} people`, detail)
   }
-  // CAP-70 (KB-236): "Same person as…" — the profile of a name not in Azure DevOps moved to the person's Azure DevOps name;
-  // one change of the planning data, one History entry (as savePeopleProfiles; Team Capacity does the same).
-  function linkPeopleProfile(from: string, to: string) {
-    const result = linkProfile(normalizeProfiles(store.state.resourceProfiles), from, to, profileKeyOf(to, capacity) ?? to)
-    store.update((draft) => {
-      draft.resourceProfiles = linkProfile(normalizeProfiles(draft.resourceProfiles), from, to, profileKeyOf(to, capacity) ?? to).profiles
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Resource', entityId: to, detail: result.detail.slice(0, 2000) })
-      return draft
-    })
+  // CAP-59, PAL-04: the drawer, Mark as left… and Not part of the team — the profile and the roles in ONE commit.
+  async function savePerson(person: { name: string; email?: string }, patch: Partial<ResourceProfile>, chosen: Role[] | null, detail: string) {
+    const changesProfile = Object.keys(patch).length > 0
+    if (changesProfile && peopleReason) throw new Error(peopleReason)
+    const base = profilesNow()
+    const profilesPart = changesProfile ? { profiles: { base, mine: patchProfiles(base, [person.name], patch) } } : {}
+    const roles = chosen ? setRolesFor(access.policy ?? defaultPolicy(access.email), [person], chosen) : null
+    if (roles?.changed.length) {
+      if (!accessEditable) throw new Error(accessReason)
+      await access.save(roles.policy, `People & access: ${detail}`, undefined, { ...profilesPart, ...named })
+    } else if (changesProfile) await git.savePeople({ message: `People & access: ${detail}`, ...profilesPart, ...named })
+    else return
+    if (changesProfile) audit('Resource', person.name, detail)
+  }
+  // CAP-70 (KB-236), PAL-04: "Same person as…" — the profile of a name not in Azure DevOps moved to the person's Azure
+  // DevOps name, one commit with its entries (as savePeopleProfiles; Team Capacity does the same).
+  async function linkPeopleProfile(from: string, to: string) {
+    if (peopleReason) throw new Error(peopleReason)
+    const base = profilesNow()
+    const result = linkProfile(base, from, to, profileKeyOf(to, capacity) ?? to)
+    await git.savePeople({ message: `People & access: Same person as… ${from} → ${to}`, profiles: { base, mine: result.profiles, link: { from, to } }, ...named })
+    audit('Resource', to, result.detail)
     return result.detail
   }
-  function saveCapacityRoles(next: CapacityRoles, detail: string) {
+  // PAL-01, PAL-04: the Capacity roles and the Default Time tracking started go to Git at once (capacity.json, that key).
+  const capacityRolesReason = saveBlocked(saveState, true) || (can('people.capacityRoles') ? '' : 'Changing the Capacity roles needs “Capacity roles” (Role rights).')
+  async function saveCapacityRoles(next: CapacityRoles, detail: string) {
     if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
-    store.update((draft) => {
-      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), capacityRoles: next })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity-roles', detail })
-      return draft
-    })
+    try {
+      if (capacityRolesReason) throw new Error(capacityRolesReason)
+      await git.savePeople({ message: `People & access: Capacity roles — ${detail}`, capacity: { capacityRoles: next } }, ['capacityRoles'])
+      audit('CapacitySettings', 'capacity-roles', detail)
+      recordJob('people-capacity-roles', 'Capacity roles', { text: `${detail}. Saved to Git with its change log entry.` })
+    } catch (failure) { recordJob('people-capacity-roles', 'Capacity roles', { text: `Not saved: ${failure instanceof Error ? failure.message : String(failure)}`, failed: true }) }
   }
   // The default Time tracking started (Admin → People & access → People) of everyone without their own; '' clears it.
-  function setDefaultJoined(value: string) {
-    store.update((draft) => {
-      draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), defaultJoinedOn: value })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity', detail: `Default Time tracking started = ${value || 'none'}` })
-      return draft
-    })
+  async function setDefaultJoined(value: string) {
+    if (peopleReason) throw new Error(peopleReason)
+    await git.savePeople({ message: `People & access: Default Time tracking started = ${value || 'none'}`, capacity: { defaultJoinedOn: value } }, ['defaultJoinedOn'])
+    audit('CapacitySettings', 'capacity', `Default Time tracking started = ${value || 'none'}`)
+  }
+  // PAL-04 (GIT-43): the one-off move of the planning data to one file per part, so People saves can go to Git at once.
+  const splitOffer = git.connected && !git.readOnly && !git.isSample && !azure.isSample && !access.viewingAs && can('people.edit') && git.planningMode !== 'split' && saveBlocked({ ...saveState, planningMode: 'split' }, true) === ''
+  async function moveToParts() {
+    setSplitting(true)
+    try { await git.save('Move the planning data to one file per part (GIT-43), so People & access saves go to Git at once') } finally { setSplitting(false) }
   }
   // Month locks (MON-21…MON-24): the lock dates and early locks of the header month, and the default lock days, kept with
   // the capacity settings (planning data in Git); every lock is worked out from the current time.
@@ -332,7 +370,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
   // SET-47: the editors of the settings that share an Admin section with others, each on its own for a ⚙ pop-up.
   const bucketRulesPanel = <BucketRulesPanel settings={capacity} items={azure.items} month={month} canEdit={can('capacity.rules')} onSave={saveBucketRules} />
   const sharedTimePanel = <SharedTimePanel settings={capacity} items={azure.items} month={month} onSave={saveSharedTime} />
-  const capacityRolesPanel = <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} onSave={saveCapacityRoles} />
+  const capacityRolesPanel = <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} blocked={can('people.capacityRoles') ? capacityRolesReason : ''} onSave={saveCapacityRoles} />
   const releaseClass = only?.setting === 'releaseClass' ? only.stream : undefined
   // The panels of each Admin page by section — shown here; a page's ⚙ pop-up shows one setting's editor of them (`only`).
   // SET-55: Git storage (with GIT-37's Load everything from Git) is shown in My settings → Servers and PATs.
@@ -420,7 +458,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       </Panel>,
     } as Record<string, ReactNode>,
     resources: {
-      people: <PeoplePanel entries={peopleEntries} names={names} outside={outside} defaultRole={access.policy?.defaultRole ?? null} defaultJoinedOn={capacity.defaultJoinedOn} accessReason={accessReason} accessOnly={accessOnly} git={git}
+      people: <PeoplePanel entries={peopleEntries} names={names} outside={outside} defaultRole={access.policy?.defaultRole ?? null} defaultJoinedOn={capacity.defaultJoinedOn} accessReason={accessReason} accessOnly={accessOnly}
+        saveReason={peopleReason} split={splitOffer ? { onMove: () => void moveToParts(), busy: splitting } : undefined} log={peopleLog} namesOf={(name) => [profileKeyOf(name, capacity)].filter((key): key is string => Boolean(key) && key !== name)}
         teamError={team?.error} readTeam={{ disabled: azure.isSample || !azure.config || !azure.pat, onClick: () => setTeamRead((count) => count + 1) }}
         source={<>
           <p>Names and work emails come from Azure DevOps: the members of the team <strong>{azure.config?.team || '(Time Writing connection)'}</strong> and everyone Assigned To a work item. To add someone, add them to the Azure DevOps team (or assign them a work item), then refresh.</p>
@@ -429,10 +468,12 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
             : team?.error ? `The team was not read: ${team.error}. The PAT needs Project and Team (Read); the people Assigned To in the fetched work are listed.`
             : team ? `${team.members.length} team member${team.members.length === 1 ? '' : 's'} read from ${azure.config.team}.` : 'Reading the team from Azure DevOps…'}</p>
         </>}
-        saves={{ profiles: savePeopleProfiles, roles: saveRoles, defaultJoined: setDefaultJoined, link: linkPeopleProfile }}
+        saves={{ profiles: savePeopleProfiles, roles: saveRoles, person: savePerson, defaultJoined: setDefaultJoined, link: linkPeopleProfile }}
         linkTargets={names.filter((name) => !profileOf(name, capacity)?.joinedOn).map((name) => ({ name, profile: profileOf(name, capacity) }))} />,
       // CON-134 (AR-011): Role rights with "Access for emails not in Azure DevOps".
-      rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} />,
+      rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} blocked={saveBlocked(saveState, false)} />,
+      // PAL-08…PAL-10: the Change log (managers only, PAL-06); Fill the log from Git history… for the Tool Owner.
+      log: canSeeLog ? <ChangeLogPanel log={peopleLog} git={git} fill={{ show: access.canManageStreams, blocked: saveBlocked(saveState, false) }} /> : null,
     } as Record<string, ReactNode>,
     // SET-37…SET-40: PO & Team mapping — Epic → Product Owner, Person → Team (Groups is in PI Review setup, SET-42).
     mappings: {

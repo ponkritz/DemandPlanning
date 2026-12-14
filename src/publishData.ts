@@ -1,8 +1,9 @@
 import { periodMonths, periodOf, type Period } from './dashboard.ts'
 import { hoursSource, hoursSourceName, isToolSource, narrowRows, pageDataset, pageSource, type Dashboard, type DashboardBlock, type Dataset, type ViewerFilter } from './dashboardPages.ts'
 import { fieldText, narrowInsightRows, periodText, readChoice, resolveFilterSetup, type ViewerChoice } from './insightFilters.ts'
-import { hiddenFigure, lastUpdate, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { hiddenFigure, lastUpdate, withFormulaValues, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
 import { noneLabel } from './onDemandInsights.ts'
+import { localToday } from './onDemandFormula.ts'
 import { readReport, type PublishedReport } from './publishReport.ts'
 
 // OND-90…OND-99 Publish an interactive HTML dashboard: the data a published file holds — only the rows that pass the
@@ -88,8 +89,10 @@ export function publishedRow(row: OnDemandRow): PublishedRow {
   if (last && (last.at !== row.addedAt || last.by !== (row.addedBy ?? ''))) { out.updatedBy = last.by; out.updatedAt = last.at }
   return out
 }
-function source(page: OnDemandPage, rows: OnDemandRow[], all: number, charts: boolean): PublishedSource {
-  const out: PublishedSource = { id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns, insights: charts ? page.insights : [], rows: rows.map(publishedRow), all }
+function source(page: OnDemandPage, rows: OnDemandRow[], all: number, charts: boolean, today?: string): PublishedSource {
+  // OND-150: a Formula column is published with its values as computed now, as a column of its result type.
+  const computed = withFormulaValues({ columns: page.columns, rows }, today)
+  const out: PublishedSource = { id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: computed.columns, insights: charts ? page.insights : [], rows: computed.rows.map(publishedRow), all }
   if (charts && page.insightFilters) out.insightFilters = page.insightFilters
   if (page.colors) out.colors = page.colors
   return out
@@ -119,7 +122,7 @@ export function cutTablePage(page: OnDemandPage, { kind, choice, publishedBy, no
   const rows = narrowed.page.rows
   return { schema: 1, kind: 'table', name: page.name, description: page.description, charts: charts && visible.insights.length > 0,
     meta: { by: publishedBy, at, atIso: now.toISOString(), cut, rows: rows.length, all: visible.rows.length, notes, ...(scheduled ? { scheduled } : {}) },
-    sources: [source(visible, rows, visible.rows.length, charts)] }
+    sources: [source(visible, rows, visible.rows.length, charts, localToday(now))] }
 }
 
 // OND-92 The rows of one data source a dashboard counts: those that pass at least one block over it (its period

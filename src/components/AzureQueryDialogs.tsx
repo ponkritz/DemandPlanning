@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Modal, Notice } from './ui'
+import { Modal, Notice, RequiredLegend } from './ui'
 import { maxQueryRefs, newQueryRef, querySource, serverLabel, type AzureQueryRef } from '../azureQueryRef'
 import { useAzureQueryPicker } from '../useAzureQueryPicker'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
@@ -28,6 +28,7 @@ export function AddAzureQueryDialog({ refs, connections, servers, profiles, view
   }
   return <Modal eyebrow="DASHBOARD · DATA SOURCE" title="Add an Azure DevOps query" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="pgb-form dsh-query-form" noValidate>
+      <RequiredLegend />
       {picker.fields}
       <p className="dsh-query-note"><small className="muted">{addNote}</small></p>
       {error && <Notice tone="error">{error}</Notice>}

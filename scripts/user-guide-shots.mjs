@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { editorTab, startApp } from '../e2e/helpers.mjs'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
+import { historyEntries, serializeLog, toEntries } from '../src/peopleLog.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const imagesDir = join(root, 'docs/user-guide/images'), mediaDir = join(root, 'docs/user-guide/media')
@@ -102,6 +103,16 @@ const files = (pages = {}) => ({
   'menu-layout.json': JSON.stringify({ schema: 1, kind: 'menu-layout', groups: { 'on-demand': { acceptsPages: true, owners: ['diya.sharma@example.com'] } }, pages: {
     conq: { type: 'table-insights', group: 'on-demand', order: 1, icon: '⚑', owners: ['ben.okafor@example.com'] }, 'supplier-issues': { type: 'table', group: 'on-demand', order: 2, icon: '▤', owners: [] }, 'quality-board': { type: 'dashboard', group: 'on-demand', order: 3, icon: '◔', owners: [] } } }),
 })
+// PAL-08: a made-up People and access change log (role rights, memberships, Tool Owner, the team-wide settings, and two
+// entries filled from Git history).
+const changeLog = () => serializeLog(year, [
+  ...toEntries([{ kind: 'right', target: 'Scrum Master', field: 'people.edit', old: 'unset', new: 'allow' }], { at: `${year}-12-02T09:14:00Z`, by: owner, byName: 'Ana Costa' }),
+  ...toEntries([{ kind: 'member', target: 'Diya Sharma', field: 'Scrum Master', old: '', new: 'member', email: 'diya.sharma@example.com' }, { kind: 'member', target: 'Diya Sharma', field: 'Team Member', old: 'member', new: '', email: 'diya.sharma@example.com' }], { at: `${year}-12-03T10:02:00Z`, by: 'ben.okafor@example.com', byName: 'Ben Okafor' }),
+  ...toEntries([{ kind: 'default-joined', target: '', field: 'defaultJoinedOn', old: `${year}-05-01`, new: `${year}-06-01` }], { at: `${year}-12-04T15:40:00Z`, by: owner, byName: 'Ana Costa' }),
+  ...toEntries([{ kind: 'capacity-roles', target: '', field: 'excludedResourceRoles', old: 'Lead, Manager', new: 'Manager' }], { at: `${year}-12-05T08:21:00Z`, by: 'ben.okafor@example.com', byName: 'Ben Okafor' }),
+  ...historyEntries({ sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', date: `${year}-10-01T08:00:00Z`, author: 'Emil Novak' }, [{ kind: 'roles-file', target: '', field: 'access.json', old: '', new: 'set up' }]),
+  ...historyEntries({ sha: 'b2c3d4e5f60718293a4b5c6d7e8f901234567890', date: `${year}-10-14T13:30:00Z`, saver: { name: 'Ana Costa', email: owner } }, [{ kind: 'tool-owner', target: 'Ana Costa', field: 'streams.manage', old: 'no', new: 'yes', email: owner }]),
+])
 // A made-up Windchill search export (no real product, document or folder names).
 const windchillCsv = ['Search Results', 'Number,Name,State,Last Modified,Location',
   `DOC-101,Field Service App 2.4 Verification Report,Released,${year}-10-02,/Products/Field Service App 2.4/DHF`,
@@ -702,6 +713,16 @@ const shots = {
     await navigate(page, 'PO & Team mapping')
     await page.getByRole('tab', { name: 'Team members' }).click()
     await shot(page, 'team-tree')
+    await context.close()
+  },
+  // PAL-08: Admin → People & access → Change log (made-up entries).
+  async 'change-log'(app) {
+    const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: { ...files(), [`people-access-log/${year}.json`]: changeLog() } })
+    const { page, context } = await open(app, { kind: 'git', gh })
+    await navigate(page, 'People & access')
+    await page.getByRole('tab', { name: 'Change log', exact: true }).click()
+    await page.locator('.change-log-panel tbody tr').first().waitFor()
+    await shot(page, 'change-log')
     await context.close()
   },
   async admin(app) {
