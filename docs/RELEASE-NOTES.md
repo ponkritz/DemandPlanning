@@ -2,6 +2,13 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v13.1.0 — 2026-12-14
+
+**Changed**
+- **Between Sprints** — when today falls outside every Sprint, eligible forms and jobs use the last Sprint that ended within 30 days. Some creation forms also offer the next dated Sprint. Jobs recheck the Sprint before writing (NAV-59, KB-295).
+- **PI Review completion reminder** — eligible Admins and Tool Owners now see the completion pop-up alongside Scrum Masters (PIR-230).
+- **PI Review Meeting slides** — configure the Epics and exclusion tag for repeat carry-overs, see Completed and Supported release counts by stream and month, and see discussion topics grouped by person for Features marked Discuss during Meeting (PIR-239–PIR-248).
+
 ## v13.0.0 — 2026-12-14
 
 **Changed**
