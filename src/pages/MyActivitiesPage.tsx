@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isRunning, runInBackground, subscribeJobs } from '../backgroundJobs'
-import { HierarchyCreationError, addTask, addUserStory, currentIterationPairs, ensureAbsenceStoryMonthTask, ensureMonthTask, ensureStoryMonthTask, futureIterationPairs, readAzureIterations, updateAzureTimeWritingEffort, type AzureIteration } from '../azureDevOps'
+import { HierarchyCreationError, addTask, addUserStory, betweenSuffix, todaysIterationPairs, ensureAbsenceStoryMonthTask, ensureMonthTask, ensureStoryMonthTask, futureIterationPairs, readAzureIterations, updateAzureTimeWritingEffort, type AzureIteration } from '../azureDevOps'
 import { azureInsights, isTimeWritingStory, timeWritingMonth } from '../azureInsights'
 import { capacityContext, capacityGap, capacityModel } from '../capacity'
 import { holidayEditBlock, holidayEffort, holidayHoursOf, holidaysFor, type HolidayEntry } from '../regionalHolidays'
@@ -88,11 +88,11 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   // BKL-27: the story's Sprint — the current one preselected, changeable to another current or future one.
   const [iterations, setIterations] = useState<AzureIteration[] | null>(null)
   const [sprint, setSprint] = useState('')
-  const storyPairs = iterations ? [...currentIterationPairs(iterations), ...futureIterationPairs(iterations)] : []
+  const storyPairs = iterations ? [...todaysIterationPairs(iterations), ...futureIterationPairs(iterations)] : [] // NAV-59: between Sprints, the last ended Sprint first
   useEffect(() => {
     if ((addKind !== 'story' && addKind !== 'work') || iterations || !azure.config || !azure.pat.trim() || azure.isSample) return
     let live = true
-    readAzureIterations(azure.config, azure.pat).then((list) => { if (!live) return; setIterations(list); const current = currentIterationPairs(list); if (current.length === 1) setSprint(current[0].sprint.path) }, () => { if (live) setIterations([]) })
+    readAzureIterations(azure.config, azure.pat).then((list) => { if (!live) return; setIterations(list); const current = todaysIterationPairs(list); if (current.length === 1) setSprint(current[0].sprint.path) }, () => { if (live) setIterations([]) })
     return () => { live = false }
   }, [addKind, iterations, azure.config, azure.pat, azure.isSample])
   // Suggestions by the Feature's state (ACT-09): Active, New or both.
@@ -305,7 +305,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
               : await ensureMonthTask(config, pat, candidate.feature.id, assignee, label, undefined, planLocked, plan, undefined, effort.actual)
             // The Task exists from here on: it counts as added also when its hours are then not written.
             taskId = result.task.id; created += 1
-            // BKL-60: said once when a new item went to the project root (no current Sprint found).
+            // BKL-60, NAV-59: said once when a new item went to the project root or, between Sprints, to the last ended Sprint.
             if (result.iterationNote && !notes.includes(result.iterationNote)) notes.push(result.iterationNote)
             if (effort.plan != null || effort.actual != null) {
               // A new Task was created with its hours; one that existed meanwhile takes them through the writer (locks checked).
@@ -674,7 +674,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
               {absenceFeature && addKind === 'story' && <p className="act-hint act-absence-hint">Under {epicOf(chosenFeature)?.title ?? 'the Team Holidays and Training Epic'} a User Story's hours count as leave unless it is training: say the type in its title — PTO, Sick Leave, Unplanned Leave or Training.</p>}
               <label><span className="field-label">Title<RequiredMark /></span><input required value={story.title} maxLength={255} placeholder={addKind === 'work' ? 'What needs to be done' : 'What the story is about'} onChange={(event) => setStory((current) => ({ ...current, title: event.target.value }))} /></label>
               <label>Description<textarea value={story.description} rows={4} placeholder="What needs to be done, and why" onChange={(event) => setStory((current) => ({ ...current, description: event.target.value }))} /></label>
-              <label><span className="field-label">Sprint<RequiredMark /></span><select required value={sprint} onChange={(event) => setSprint(event.target.value)} disabled={!storyPairs.length}><option value="">{iterations == null ? (blocked ? 'Not available' : 'Loading the schedule…') : storyPairs.length ? 'Choose a Sprint' : 'No current or future Sprint'}</option>{storyPairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.pi.name} → {pair.sprint.name}</option>)}</select></label>
+              <label><span className="field-label">Sprint<RequiredMark /></span><select required value={sprint} onChange={(event) => setSprint(event.target.value)} disabled={!storyPairs.length}><option value="">{iterations == null ? (blocked ? 'Not available' : 'Loading the schedule…') : storyPairs.length ? 'Choose a Sprint' : 'No current or future Sprint'}</option>{storyPairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.pi.name} → {pair.sprint.name}{betweenSuffix(pair)}</option>)}</select></label>
               <label>Comment <small className="muted">(added to its Discussion)</small><textarea value={story.comment} rows={3} onChange={(event) => setStory((current) => ({ ...current, comment: event.target.value }))} /></label>
               {addKind === 'work' ? <button type="button" className="act-primary" disabled={!chosenStory || !story.title.trim() || !sprint || saving || Boolean(createWhy)} title={createWhy || undefined} onClick={saveWorkTask}>Add Task</button>
                 : <button type="button" className="act-primary" disabled={!chosenFeature || !story.title.trim() || !sprint || saving || Boolean(createWhy)} title={createWhy || undefined} onClick={saveStory}>Add User Story</button>}

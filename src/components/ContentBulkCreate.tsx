@@ -9,7 +9,7 @@ import type { BoardHit } from '../dpBoardMatch'
 import { boardPeople, contentBulk, contentPlan, personEmail } from '../contentBulk'
 import { useBulkEpic } from '../useStreamEpics'
 import { bulkEpicMissing } from '../bulkEpics'
-import { createFeatureFromSetup, utcMonthLabel, currentIterationPairs, futureIterationPairs, readAzureIterations, withFeatureDoD, HierarchyCreationError, type AzureIteration } from '../azureDevOps'
+import { createFeatureFromSetup, utcMonthLabel, popupIterationPairs, betweenSuffix, sprintRecheck, readAzureIterations, withFeatureDoD, HierarchyCreationError, type IterationPair } from '../azureDevOps'
 import { runInBackground } from '../backgroundJobs'
 import { adhocAfterLock } from '../planningLock'
 import { Modal, Notice } from './ui'
@@ -30,13 +30,13 @@ export function ContentBulkCreate({ releases, featureTitle, featureMatch, azure,
   const ownerOf = (line: { release: { key: string } }) => picks[line.release.key] || email
   const ready = plan.filter((line) => !line.skip)
   const epic = azure.items.find((item) => item.id === contentEpicId && item.workItemType === 'Epic')
-  const [pairs, setPairs] = useState<{ pi: AzureIteration; sprint: AzureIteration }[] | null>(null)
+  const [pairs, setPairs] = useState<IterationPair[] | null>(null)
   const [choice, setChoice] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
     if (!azure.config || !azure.pat) return
     let active = true
-    readAzureIterations(azure.config, azure.pat).then((options) => { if (active) { const current = currentIterationPairs(options); setPairs(current.length ? current : futureIterationPairs(options)) } })
+    readAzureIterations(azure.config, azure.pat).then((options) => { if (active) setPairs(popupIterationPairs(options)) })
       .catch((failure) => { if (active) setError(failure instanceof Error ? failure.message : 'Unable to load the PI / Sprint.') })
     return () => { active = false }
   }, [azure.config, azure.pat])
@@ -47,6 +47,10 @@ export function ContentBulkCreate({ releases, featureTitle, featureMatch, azure,
     if (blocked || !azure.config || !epic || !pair) return
     const config = azure.config, token = azure.pat, month = utcMonthLabel(), adhoc = adhocAfterLock(month)
     const started = runInBackground(`content-bulk:${ready.map((line) => line.release.key).join(',')}`, `Create ${ready.length} ${streamLabel('Content')} Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
+      // NAV-59: the Sprint chosen is checked again right before the first write.
+      progress('Checking the PI / Sprint…')
+      const changed = await sprintRecheck(config, token, pair.sprint.path)
+      if (changed) return { text: changed, failed: true }
       const done: string[] = [], failed: string[] = []
       for (const [index, line] of ready.entries()) {
         progress(`${index + 1} of ${ready.length}: ${line.title}…`)
@@ -77,8 +81,8 @@ export function ContentBulkCreate({ releases, featureTitle, featureMatch, azure,
         <thead><tr><th scope="col">Feature title</th><th scope="col">Assigned to</th><th scope="col">Result</th></tr></thead>
         <tbody>{plan.map((line) => <tr key={line.release.key} className={line.skip ? 'muted' : undefined}><td>{line.title}</td><td>{line.skip ? '—' : <QePick label={line.title} email={ownerOf(line)} people={people} onPick={(picked) => setPicks((current) => ({ ...current, [line.release.key]: picked }))} />}</td><td>{line.skip ? <span className="warning-text">Skipped: {line.skip}</span> : <>Will be created{line.note && <small className="warning-text"> — {line.note}</small>}{line.warned.length > 0 && <small className="warning-text"> — empty {line.warned.join(', ')}</small>}</>}</td></tr>)}</tbody>
       </table></div>
-      {pairs && pairs.length > 1 && <label className="inline-select">PI / Sprint<select aria-label="PI / Sprint" value={choice} onChange={(event) => setChoice(Number(event.target.value))}>{pairs.map((entry, index) => <option key={entry.sprint.path} value={index}>{entry.pi.name} / {entry.sprint.name}</option>)}</select></label>}
-      {pair && pairs?.length === 1 && <p className="muted">PI / Sprint: {pair.pi.name} / {pair.sprint.name}</p>}
+      {pairs && pairs.length > 1 && <label className="inline-select">PI / Sprint<select aria-label="PI / Sprint" value={choice} onChange={(event) => setChoice(Number(event.target.value))}>{pairs.map((entry, index) => <option key={entry.sprint.path} value={index}>{entry.pi.name} / {entry.sprint.name}{betweenSuffix(entry)}</option>)}</select></label>}
+      {pair && pairs?.length === 1 && <p className="muted">PI / Sprint: {pair.pi.name} / {pair.sprint.name}{betweenSuffix(pair)}</p>}
       {blocked && <Notice tone={error ? 'error' : 'info'}>{blocked}</Notice>}
       <div className="button-row">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>

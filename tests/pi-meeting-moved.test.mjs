@@ -185,9 +185,10 @@ test('PIR-92: "Moved to PI X" on the moved Feature’s slide and in the tables l
   assert.doesNotMatch(plain(slides.find((slide) => slide.title === '#201 Feature 201').body), /Moved to/)
   // Features not reviewed: 202 with its label.
   assert.match(bodyOf(meeting, 'not-reviewed'), /Feature 202 <span class="moved">Moved to PI 27\.1<\/span>/)
-  // Repeat carry-overs and Topics for discussion.
+  // Repeat carry-overs. Topics for discussion (PIR-247, changed 13 Dec 2026) lists the titles as Learnings and Struggles
+  // per person does (groupedThemes), without the label.
   assert.match(bodyOf(meeting, 'repeat'), /Feature 202 <span class="moved">Moved to PI 27\.1<\/span>/)
-  assert.match(bodyOf(meeting, 'topics'), /Feature 203 <span class="moved">Moved to PI 27\.2<\/span>/)
+  assert.match(bodyOf(meeting, 'topics'), /<td>Feature 203<\/td>/)
   // A hostile PI name stays text.
   const hostile = meetingFeatures([{ item: feature(202, tools, 'p'), epic: tools, movedTo: '<b>PI 27.1</b>', wasIn: [] }], () => undefined, setup, start, 'PI 26.4')
   assert.match(bodyOf({ ...meeting, features: hostile, exec: undefined }, 'not-reviewed'), /Moved to &lt;b&gt;PI 27\.1&lt;\/b&gt;/)

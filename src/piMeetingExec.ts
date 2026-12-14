@@ -1,6 +1,6 @@
 // PIR-51…PIR-57, PIR-62 The executive slides of the PI Review Meeting — each one small slide
 // maker in the one slideOrder list of piMeeting.ts: Executive summary, Review completion, PI-over-PI trend, Repeat
-// carry-overs, Topics for discussion, Releases in the PI, Hours per Epic, Utilization, Trends / peaks / spikes and
+// carry-overs, Releases in the PI, Hours per Epic, Utilization, Trends / peaks / spikes and
 // Long-running Features. The figures come from piMeetingData.ts (worked out when the meeting is built); a figure that
 // cannot be worked out shows "—" with the reason. Charts are inline SVG drawn here (no library, no request), in light,
 // print-friendly colours, each with a table of the same numbers; every value goes through text().
@@ -11,12 +11,11 @@
 // side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
 // values and legend only.
 import { movedLabel } from './piMeetingMoved.ts'
-import { carriedForward, carriedTo, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, repeatRows, showsOwners, spikeFactor, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
+import { carriedForward, carriedTo, classLabel, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, piMonths, repeatRows, showsOwners, spikeFactor, typeLabel, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, repeatCarryPisOf, type MeetingSettings } from './piMeetingSettings.ts'
 import { shownKinds } from './piMeetingSlides.ts'
-import { assignedName, assigneeOf, comparePeople, displayName, lines, plural, text } from './piMeetingText.ts'
+import { assignedName, plural, text } from './piMeetingText.ts'
 import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Piece, type TableSpec, type Tile } from './piMeetingLayout.ts'
-import { discussed, isNoneText, showsLearnings, showsStruggles } from './piReview.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
 
 // Light, print-friendly series colours (validated categorical slots 1 and 2, a neutral grey for "other"; PIR-98: slot 3
@@ -239,49 +238,24 @@ export function repeatSlides(meeting: Meeting): Slide[] {
   if (!exec) return single('repeat', 'RISK', 'Repeat carry-overs', [missingBlock(noData)])
   const min = repeatCarryPisOf(meeting.settings), inRow = `${min} or more PIs in a row`
   const rows = repeatRows(exec, meeting.settings)
-  const rule = `carried forward (Move to next PI = Yes, or moved to a later PI in Azure DevOps) in ${inRow}, or long-running (not Closed / Done and created more than N months ago, N per Epic, set in PI setup)`
-  if (!rows.length) return single('repeat', 'RISK', 'Repeat carry-overs', [exec.streakWhy && !exec.longInPi ? missingBlock(exec.streakWhy) : paragraph('', `None: no Feature of the PI was carried forward in ${inRow}, and none is long-running.${exec.streakWhy ? ` ${exec.streakWhy}` : ''}`)])
+  const rule = `carried forward (Move to next PI = Yes, or moved to a later PI in Azure DevOps) in ${inRow}, or long-running (not Closed / Done and created more than N months ago, N per Epic, set in PI setup)${meeting.settings?.repeatEpics?.length ? ', for the Epics chosen' : ''}`
+  const left = leftOutNote(exec, meeting.settings)
+  if (!rows.length) return single('repeat', 'RISK', 'Repeat carry-overs', [exec.streakWhy && !exec.longInPi ? missingBlock(exec.streakWhy) : paragraph('', `None: no Feature of the PI was carried forward in ${inRow}, and none is long-running.${exec.streakWhy ? ` ${exec.streakWhy}` : ''}`), ...left])
   const listed = (row: typeof rows[number]) => row.carried && row.long ? 'Both' : row.carried ? 'Carry-overs' : 'Long-running'
   return single('repeat', `RISK · ${plural(rows.length, 'FEATURE')}`, 'Repeat carry-overs', [paragraph('warning', `Risk: these Features were ${rule}.`, { padding: 16, max: 3 }),
     sortable('Repeat carry-overs', [{ label: 'ID', width: 7, num: true }, { label: 'Title', width: 19 }, { label: 'Epic', width: 11 }, assignedColumn, { label: 'Listed for', width: 10 }, { label: 'PIs in a row', width: 8, num: true }, { label: 'Carried forward in', width: 15 }, { label: 'Created', width: 9 }, { label: 'Open (months · limit)', width: 9, num: true }],
       rows.map((row) => [cellOf(row.id), featureTitleCell(row.title, row.movedTo), cellOf(row.epic), assignedCell(row.assignedTo), cellOf(listed(row)), row.pis.length ? cellOf(row.pis.length) : cellOf('—', 0), cellOf(row.pis.length ? [...row.pis].reverse().join(' → ') : '—'), cellOf(row.long?.created ?? '—'), row.long ? cellOf(`${number(row.long.months, 1)} · ${monthsLabel(row.long.threshold)}`, row.long.days) : cellOf('—', -1)])),
-    ...(exec.streakWhy ? [note(exec.streakWhy)] : [])])
+    ...left, ...(exec.streakWhy ? [note(exec.streakWhy)] : [])])
 }
-
-// PIR-60, PIR-99: Topics for discussion — each point (Learnings, Struggles, Additional Remarks lines) of the Features
-// marked "Discuss during Meeting" (PIR-195: or another value that shows the Learnings or the Struggles — then only the
-// part it shows, with the remarks), grouped by the Feature's Assigned To (display name; people in name order, "Unassigned"
-// last; within a person by Epic in the chosen order, then by ID), without a date; who raised it (the review's author,
-// display name only) only when it is not the Assigned To.
-export function topicItems(meeting: Meeting) {
-  const order = new Map(groupsOf(meeting).map((group, at) => [group.key, at]))
-  const keyOf = (feature: MeetingFeature) => feature.epicId != null ? `#${feature.epicId}` : feature.epic ? `name:${feature.epic}` : ''
-  const shown = (feature: MeetingFeature, which: 'learnings' | 'struggles' | 'remarks') => which === 'remarks' || (which === 'learnings' ? showsLearnings(feature.review) : showsStruggles(feature.review))
-  return meeting.features.filter((feature) => feature.status === 'reviewed' && discussed(feature.review))
-    .sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || (order.get(keyOf(a)) ?? 0) - (order.get(keyOf(b)) ?? 0) || a.id - b.id)
-    .flatMap((feature) => {
-      const person = assigneeOf(feature.assignedTo), author = displayName(feature.review!.author)
-      return (['learnings', 'struggles', 'remarks'] as const).filter((which) => shown(feature, which)).flatMap((which) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, title: feature.title, point: which === 'learnings' ? 'Learning' : which === 'struggles' ? 'Struggle' : 'Remark', ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), text: line, person, by: author === person ? '' : author })))
-    })
-}
-export function topicSlides(meeting: Meeting): Slide[] {
-  const items = topicItems(meeting)
-  if (!items.length) return single('topics', 'TOPICS FOR DISCUSSION', 'Topics for discussion', [paragraph('muted', 'No point was raised in a review marked “Discuss during Meeting”.')])
-  // A heading row per person ("Rita Gomez · 3 points"; repeated "(continued)" on the next slide); a Learning's row on its
-  // light green, a Struggle's on its light red (PIR-100).
-  const rows: Cell[][] = [], classes: string[] = []
-  const perPerson = new Map<string, number>()
-  for (const item of items) perPerson.set(item.person, (perPerson.get(item.person) ?? 0) + 1)
-  let last: string | undefined
-  for (const item of items) {
-    if (item.person !== last) { const count = plural(perPerson.get(item.person) ?? 0, 'point'); rows.push([{ html: `${text(item.person)} <small>· ${text(count)}</small>`, plain: `${item.person} · ${count}`, span: true }]); classes.push(''); last = item.person }
-    // PM-15: the tooltip reads "#4711 Title"; the 64 px ID box is only counted in the width ("xxx" stands in for it).
-    const plain = `#${item.id} ${item.title}${item.movedTo ? ` ${movedLabel(item.movedTo)}` : ''}`
-    rows.push([{ ...html(`<span class="fid">#${item.id}</span> ${text(item.title)}${item.movedTo ? ` ${movedTag(item.movedTo)}` : ''}`, plain, item.id), measure: `#${item.id}xxx ${plain.slice(`#${item.id} `.length)}` }, cellOf(item.point), cellOf(item.text), cellOf(item.by)])
-    classes.push(item.point === 'Learning' ? 'tone-learnings' : item.point === 'Struggle' ? 'tone-struggles' : '')
-  }
-  return single('topics', `TOPICS FOR DISCUSSION · ${plural(items.length, 'POINT')}`, 'Topics for discussion', [table({ label: 'Topics for discussion', columns: [{ label: 'Feature', width: 30 }, { label: 'Point', width: 10 }, { label: 'Raised', width: 44, lines: 3 }, { label: 'Raised by', width: 16 }], rows, rowClass: classes }),
-    note('Grouped by the Feature’s Assigned To; Raised by only when someone else wrote the review.')])
+// PIR-241: what the Epics that count and the tag left out — only the Features the slide would list under the current N, a
+// Feature caught by both counted under the Epics (meetingExec); no note for a meeting built before (no repeatLeftOut).
+export function leftOutNote(exec: MeetingExec, settings: MeetingSettings | undefined): Block[] {
+  const left = exec.repeatLeftOut
+  if (!left || typeof left !== 'object') return []
+  const count = (part: unknown) => part && typeof part === 'object' && Array.isArray((part as MeetingExec).streaks) ? repeatRows(part as MeetingExec, settings).length : 0
+  const epics = count(left.epic), tagged = count(left.tag)
+  const parts = [...(epics ? [`${plural(epics, 'Feature')} of Epics not chosen for Repeat carry-overs (or without an Epic)`] : []), ...(tagged ? [`${plural(tagged, 'Feature')} tagged “${settings?.repeatSkipTag ?? ''}”`] : [])]
+  return parts.length ? [note(`Left out: ${parts.join('; ')}. The Epics and the tag are set in Admin → PI Review setup → Meeting presentation.`)] : []
 }
 
 // ---- PIR-98: Features per group ----
@@ -355,23 +329,63 @@ export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { la
   return single('groups', `FEATURES PER GROUP · ${plural(sections.length, 'GROUP', 'GROUPS')}`, 'Features per group', [cards, ...(why ? [missingBlock(`Created during the PI and Closed: ${why}`)] : []),
     chartAndTable(rows, total, `In the PI: every Feature of the group in ${meeting.pi}, moved ones included. Created during the PI: the Created Date within the PI’s dates. Closed: Closed / Done with the Closed Date within the PI. Carried forward: moved to a later PI or Move to next PI = Yes, counted once.`)])
 }
-// PIR-54: Releases in the PI — per ticked stream the releases and their Release Classification counts.
+// PIR-54, PIR-242…PIR-245, PIR-248: Releases in the PI — per ticked stream its Completed and Supported releases, a column
+// per month of the PI ("C / S") and its breakdown by its own category; a total row. Layout exception (PIR-109): the
+// table (up to 9 columns, a 3-line Breakdown) does not fit at half width, so the chart is full width above it.
+export const releasesNote = 'Completed and Supported as each stream’s Release page and Pulse Check count them, each release once over the PI, in the first month of the PI it is counted in; a release counts in a month of the PI — a month whose 15th day is inside the PI’s dates. Supported “—”: the stream has no Supported count; (entered): the counts an Admin entered for a month without data. Breakdown: the Completed releases by the stream’s own category — Release Classification, Type of Release (IOCC) or Validation type (Tool Validations).'
+export const unnumberedNote = 'A release without a number x.y.z.w cannot be classified and counts as not classified.'
+export const oldReleasesWhy = 'Built before 13 Dec 2026: rebuild the meeting for Supported and the months.'
+type StreamRow = MeetingExec['releases'][number]
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+// PIR-248: "{category}: {value} {n} · …" — a stream without one "—" (with why when there is one); a meeting built before
+// 13 Dec 2026: its Release Classification counts as before.
+function breakdownText(entry: StreamRow): string {
+  if (entry.releases == null) return entry.why ? `— (${entry.why})` : '—'
+  const found = entry.breakdown && typeof entry.breakdown === 'object' ? entry.breakdown : undefined
+  if (!found) return entry.classWhy ? `— (${entry.classWhy})` : [...(Array.isArray(entry.classes) ? entry.classes : []).map(([name, count]) => `${name} ${count}`), ...(entry.unclassified ? [`not classified ${entry.unclassified}`] : [])].join(' · ') || '—'
+  if (!found.label) return found.why ? `— (${found.why})` : '—'
+  const values = [...found.counts.map(([name, count]) => `${name} ${count}`), ...(found.unclassified ? [`${found.label === typeLabel ? 'no type' : 'not classified'} ${found.unclassified}`] : [])]
+  return values.length ? `${found.label}: ${values.join(' · ')}` : '—'
+}
 export function releaseSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('releases', 'RELEASES', 'Releases in the PI', [missingBlock(noData)])
   if (!exec.releases.length) return single('releases', 'RELEASES', 'Releases in the PI', [paragraph('', `${exec.releasesWhy || 'No release-based streams chosen'}.`), paragraph('muted', 'The streams are ticked in Admin → PI Review setup → Meeting presentation.')])
-  const known = exec.releases.filter((entry) => entry.releases != null)
+  const rows = exec.releases, known = rows.filter((entry) => isCount(entry.releases))
+  const old = rows.some((entry) => !Array.isArray(entry.months))
+  const months = exec.span ? piMonths(exec.span) : []
+  const monthOf = (entry: StreamRow, month: string) => Array.isArray(entry.months) ? entry.months.find((item) => item?.month === month) : undefined
+  const withSupported = known.filter((entry) => isCount(entry.supported))
+  const sum = (list: readonly StreamRow[], pick: (entry: StreamRow) => number | null | undefined) => list.reduce((total, entry) => total + (pick(entry) ?? 0), 0)
   // PIR-68: a stream's Product Owners — those of its Epics (Admin → Streams → Bulk creation, a custom stream's Epics).
-  const streamPo = exec.releases.some((entry) => meeting.streamOwners?.[entry.stream])
-  const total = known.reduce((sum, entry) => sum + (entry.releases ?? 0), 0)
-  const classes = (entry: MeetingExec['releases'][number]) => entry.releases == null ? '—' : entry.classWhy ? `— (${entry.classWhy})` : [...entry.classes.map(([name, count]) => `${name} ${count}`), ...(entry.unclassified ? [`not classified ${entry.unclassified}`] : [])].join(' · ') || '—'
-  const head: Tile[] = [{ label: 'Releases in the PI', value: known.length ? number(total) : '—', detail: exec.span ? `${exec.span.start} – ${exec.span.end}` : exec.spanWhy }, { label: 'Streams', value: number(exec.releases.length), detail: exec.releases.map((entry) => entry.stream).join(', ') }]
-  const spec = sortableSpec('Releases per stream', [{ label: 'Stream', width: streamPo ? 20 : 25 }, ...(streamPo ? [{ label: 'Product Owner', width: 18 }] : []), { label: 'Releases', width: streamPo ? 14 : 15, num: true }, { label: 'Release Classification', width: streamPo ? 48 : 60, lines: 3 }], exec.releases.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), entry.releases == null ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.releases), cellOf(classes(entry))]))
-  const releasesNote = note('Counted from the Release Details data of each stream: a release with its date (approval, else the stream’s own completion date) inside the PI’s dates, each once. A Windchill export’s release (and a model release of Content / Model Releases) counts when one of its documents is dated in a month of the PI (a month whose 15th day is inside the PI’s dates), each once; S&S IT leaves out the documents counted for Content / Model Releases.')
-  // PIR-109: a bar per stream beside the table, the same streams in both (a stream without data "—", no bar).
+  const streamPo = rows.some((entry) => meeting.streamOwners?.[entry.stream])
+  const dates = exec.span ? `${exec.span.start} – ${exec.span.end}` : exec.spanWhy
+  const head: Tile[] = [
+    { label: 'Completed in the PI', value: known.length ? number(sum(known, (entry) => entry.releases)) : '—', detail: dates },
+    { label: 'Supported in the PI', value: withSupported.length ? number(sum(withSupported, (entry) => entry.supported)) : '—', detail: dates },
+    { label: 'Streams', value: number(rows.length), detail: rows.map((entry) => entry.stream).join(', ') },
+  ]
+  const pair = (completed: number, supported: number | null | undefined) => `${number(completed)} / ${isCount(supported) ? number(supported) : '—'}`
+  const monthCell = (entry: StreamRow, month: string): Cell => {
+    const found = monthOf(entry, month)
+    if (!isCount(entry.releases) || !found || !isCount(found.completed)) return cellOf('—', -1)
+    const value = pair(found.completed, found.supported)
+    return found.entered ? html(`${text(value)} <small class="muted">(entered)</small>`, `${value} (entered)`, found.completed) : cellOf(value, found.completed)
+  }
+  // A narrow column: the reason as plain text (cut with its tooltip); an old snapshot's reason is in the note.
+  const supportedCell = (entry: StreamRow): Cell => isCount(entry.releases) && isCount(entry.supported) ? cellOf(entry.supported) : cellOf(isCount(entry.releases) && entry.supportedWhy ? `— ${entry.supportedWhy}` : '—', -1)
+  // Widths in % of the full content width: the months share what Stream, Product Owner, the counts and Breakdown leave.
+  const fixedWidth = streamPo ? 13 + 12 + 8 + 8 + 23 : 17 + 9 + 9 + 23
+  const monthWidth = months.length ? (100 - fixedWidth) / months.length : 0
+  const columns: Column[] = [{ label: 'Stream', width: streamPo ? 13 : 17 }, ...(streamPo ? [{ label: 'Product Owner', width: 12 }] : []), { label: 'Completed', width: streamPo ? 8 : 9, num: true }, { label: 'Supported', width: streamPo ? 8 : 9, num: true, lines: 3 }, ...months.map((month) => ({ label: monthLabel(month), width: monthWidth, num: true, lines: 3 })), { label: 'Breakdown', width: months.length ? 23 : 100 - fixedWidth + 23, lines: 3 }]
+  const foot = `<tr><th scope="row">All streams</th>${streamPo ? '<td></td>' : ''}<td class="num">${known.length ? text(number(sum(known, (entry) => entry.releases))) : '—'}</td><td class="num">${withSupported.length ? text(number(sum(withSupported, (entry) => entry.supported))) : '—'}</td>${months.map((month) => { const list = known.filter((entry) => isCount(monthOf(entry, month)?.completed)); const supported = list.filter((entry) => isCount(monthOf(entry, month)?.supported)); return `<td class="num">${list.length ? text(pair(sum(list, (entry) => monthOf(entry, month)?.completed), supported.length ? sum(supported, (entry) => monthOf(entry, month)?.supported) : null)) : '—'}</td>` }).join('')}<td></td></tr>`
+  const spec = sortableSpec('Releases per stream', columns, rows.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), cellOf(isCount(entry.releases) ? entry.releases : '—', isCount(entry.releases) ? entry.releases : -1), supportedCell(entry), ...months.map((month) => monthCell(entry, month)), cellOf(breakdownText(entry))]), foot)
+  const unnumbered = rows.some((entry) => entry.breakdown?.label === classLabel && entry.breakdown.unclassified > 0)
+  const notes = note(`${releasesNote}${unnumbered ? ` ${unnumberedNote}` : ''}${old ? ` ${oldReleasesWhy}` : ''}`)
+  // PIR-245: a bar per stream (a stream without a figure "—", no bar), the same scale on every part; then the table.
   return single('releases', 'RELEASES', 'Releases in the PI', [tiles(head),
-    ...(known.length ? [barsBesideTable({ label: 'Releases per stream', axis: 'Number of releases', rows: exec.releases.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: entry.releases == null ? '—' : number(entry.releases) })), series: [{ name: 'Releases', colour: chartColours.bar }] }, spec, releasesNote)]
-      : [table(spec), releasesNote])])
+    ...(known.length ? [barChart('Completed releases per stream', rows.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: isCount(entry.releases) ? number(entry.releases) : '—' })), [{ name: 'Completed', colour: chartColours.bar }], { axis: 'Completed releases' })] : []),
+    table(spec), notes])
 }
 
 // PIR-55: Hours per Epic — actual hours (Completed Work of the month Tasks in the PI's months, by the Feature's Epic) and

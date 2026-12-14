@@ -152,7 +152,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
     if (at < total - 1) { await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 2} / ${total}` }).waitFor() }
   }
   // PIR-51…PIR-57: the executive slides after the Summary (their content: pi-meeting-executive.e2e.mjs, TC-PIR-61).
-  const executive = ['Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Repeat carry-overs', 'Topics for discussion', 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features']
+  const executive = ['Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4', 'Repeat carry-overs', 'Rita Gomez' /* Topics for discussion, one table per person (PIR-247) */, 'Releases in the PI', 'Hours per Epic', 'Utilization', 'Actual hours (team, by month)', 'Features closed (by sprint)', 'Ad-hoc Features added (by sprint)', 'Long-running Features']
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
   // their reviewed Features; each Feature slide once, no Agenda. PIR-203, PIR-204: each person's Learnings and Struggles
   // table right after the sections, the Risks last.

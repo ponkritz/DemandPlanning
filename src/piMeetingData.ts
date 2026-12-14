@@ -13,7 +13,7 @@ import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './p
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
-import { assignedName, displayName } from './piMeetingText.ts'
+import { assignedName, displayName, hasTag } from './piMeetingText.ts'
 import { personStatus } from './people.ts'
 import type { KnownPerson } from './ownerPeople.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
@@ -325,24 +325,46 @@ export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | u
   ] }
 }
 
-// ---- PIR-54: releases of the ticked streams ----
-export interface StreamReleases { stream: string; releases: number | null; classes: [string, number][]; unclassified: number; why: string; classWhy: string }
+// ---- PIR-54, PIR-242…PIR-245, PIR-248: releases of the ticked streams ----
+// releases — the Completed releases over the PI (null: "—" with why); supported — the Supported releases (null: "—" with
+// supportedWhy); months — per month of the PI its Completed / Supported (entered: the counts an Admin entered, QV-58);
+// breakdown — the Completed releases by the stream's own category (label '' : "—", with why when there is one).
+// A meeting built before 13 Dec 2026 has no months (and classes / unclassified / classWhy instead of breakdown).
+export interface StreamMonth { month: string; completed: number; supported: number | null; entered?: boolean }
+export interface StreamBreakdown { label: string; counts: [string, number][]; unclassified: number; why: string }
+export interface StreamReleases { stream: string; releases: number | null; why: string; supported?: number | null; supportedWhy?: string; months?: StreamMonth[]; breakdown?: StreamBreakdown; classes?: [string, number][]; unclassified?: number; classWhy?: string }
 // PIR-161: name and documents of each release, and supported — the stream's Supported releases (name and number), for
-// Releases per Epic (piMeetingEpicReleases.ts); Releases in the PI counts only `releases`.
-// noClasses (PIR-210): a stream with no Release Classification (a Windchill export) — its column shows "—" with no note.
-export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; date?: string; month: string }[]; supported?: { key: string; name: string; release: string; date?: string; month: string }[]; classify?: (release: string) => string; classWhy?: string; noClasses?: boolean }
-// The releases of each stream with a date inside the PI (a release without a date — a Windchill export's, Content's
-// model releases, PIR-208, PIR-209 — when its month is one of the PI's months: a month belongs to the PI holding its
-// 15th day, PIR-55), each once, and their Release Classification counts.
+// Releases per Epic (piMeetingEpicReleases.ts) and the Supported count (PIR-244).
+// classify: the Release Classification of a release number (classWhy: why there is none); byType (PIR-248 a): the
+// breakdown by the release's type (IOCC's Area Path group); noClasses (PIR-210): a Windchill export — "—" with no note.
+// entered (PIR-244): per month without data, the counts an Admin entered; noSupported: why the stream has no Supported;
+// sameSupported (a Windchill stream): Supported = its Completed releases.
+export interface ReleaseInput { stream: string; why?: string; releases: { key: string; release: string; name?: string; documents?: number; type?: string; month: string }[]; supported?: { key: string; name: string; release: string; month: string }[]; classify?: (release: string) => string; classWhy?: string; noClasses?: boolean; byType?: boolean; entered?: Record<string, { completed: number; supported: number }>; noSupported?: string; sameSupported?: boolean }
+export const typeLabel = 'Type of Release', classLabel = 'Release Classification'
+// PIR-242, PIR-243: each release once, in the first month of the PI it is counted in (a month of the PI: its 15th day
+// inside the PI's dates, piMonths) — the keys by month.
+function firstMonths<T extends { key: string; month: string }>(entries: readonly T[], months: readonly string[]): Map<string, T> {
+  const found = new Map<string, T>()
+  for (const entry of entries) { const at = months.indexOf(entry.month), known = found.get(entry.key); if (at >= 0 && (!known || months.indexOf(known.month) > at)) found.set(entry.key, entry) }
+  return found
+}
 export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undefined, months: readonly string[], spanWhy: string): StreamReleases[] {
   return inputs.map((input) => {
-    if (input.why || !span) return { stream: input.stream, releases: null, classes: [], unclassified: 0, why: input.why || spanWhy, classWhy: '' }
-    const seen = new Map<string, string>()
-    for (const release of input.releases) if (release.date ? inSpan(span, release.date) : months.includes(release.month)) if (!seen.has(release.key)) seen.set(release.key, release.release)
+    if (input.why || !span) return { stream: input.stream, releases: null, why: input.why || spanWhy, months: [] }
+    const completed = [...firstMonths(input.releases, months).values()], supported = [...firstMonths(input.supported ?? [], months).values()]
+    const perMonth: StreamMonth[] = months.map((month) => {
+      const entered = input.entered?.[month], done = completed.filter((entry) => entry.month === month).length + (entered?.completed ?? 0)
+      return { month, completed: done, supported: input.noSupported ? null : input.sameSupported ? done : supported.filter((entry) => entry.month === month).length + (entered?.supported ?? 0), ...(entered ? { entered: true } : {}) }
+    })
+    // PIR-248: the Completed releases by the stream's category; entered counts carry no number: not classified.
+    const enteredCount = perMonth.reduce((sum, entry) => sum + (input.entered?.[entry.month]?.completed ?? 0), 0)
     const counts = new Map<string, number>()
-    let unclassified = 0
-    if (input.classify) for (const release of seen.values()) { const value = input.classify(release); if (value) counts.set(value, (counts.get(value) ?? 0) + 1); else unclassified += 1 }
-    return { stream: input.stream, releases: seen.size, classes: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), unclassified: input.classify || input.noClasses ? unclassified : seen.size, why: '', classWhy: input.classify || input.noClasses ? '' : input.classWhy || 'No Release Classification is set up for this stream’s Epic.' }
+    let unclassified = enteredCount
+    const valueOf = input.byType ? (entry: typeof completed[number]) => entry.type?.trim() ?? '' : input.classify ? (entry: typeof completed[number]) => input.classify!(entry.release) : undefined
+    if (valueOf) for (const entry of completed) { const value = valueOf(entry); if (value) counts.set(value, (counts.get(value) ?? 0) + 1); else unclassified += 1 }
+    const breakdown: StreamBreakdown = valueOf ? { label: input.byType ? typeLabel : classLabel, counts: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), unclassified, why: '' } : { label: '', counts: [], unclassified: 0, why: input.noClasses ? '' : input.classWhy || 'No Release Classification is set up for this stream’s Epic.' }
+    const total = perMonth.reduce((sum, entry) => sum + entry.completed, 0)
+    return { stream: input.stream, releases: total, why: '', supported: input.noSupported ? null : perMonth.reduce((sum, entry) => sum + (entry.supported ?? 0), 0), ...(input.noSupported ? { supportedWhy: input.noSupported } : {}), months: perMonth, breakdown }
   })
 }
 
@@ -352,12 +374,12 @@ export function piReleases(inputs: readonly ReleaseInput[], span: PiSpan | undef
 export type ReleaseStatus = 'Completed' | 'Supported'
 export interface PiRelease { key: string; stream: string; name: string; release: string; documents: number | null; month: string; status: ReleaseStatus }
 const sameRelease = (a: { name: string; release: string }, b: { name: string; release: string }) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && normalizeVersion(a.release) === normalizeVersion(b.release)
-// PIR-161: the releases of each ticked stream in the PI — the same rule as Releases in the PI (PIR-54: the release's date
-// inside the PI's dates, else its month one of the PI's months), each once; then its Supported releases that are not
-// also Completed. A stream that cannot be read gives none (its reason is on Releases in the PI).
+// PIR-161: the releases of each ticked stream in the PI — the same rule as Releases in the PI (PIR-243: the month it is
+// counted in is a month of the PI), each once; then its Supported releases that are not also Completed. A stream that
+// cannot be read gives none (its reason is on Releases in the PI); entered counts have no names (LIM-567).
 export function piReleaseList(inputs: readonly ReleaseInput[], span: Pick<PiSpan, 'start' | 'end'> | undefined, months: readonly string[]): PiRelease[] {
   if (!span) return []
-  const inPi = (entry: { date?: string; month: string }) => entry.date ? inSpan(span, entry.date) : months.includes(entry.month)
+  const inPi = (entry: { month: string }) => months.includes(entry.month)
   return inputs.flatMap((input) => {
     if (input.why) return []
     const found = new Map<string, PiRelease>()
@@ -419,6 +441,9 @@ export interface MeetingExec {
   streaks: RepeatStreak[]; streakWhy: string
   // PIR-206: the long-running Features of the PI, for Repeat carry-overs (none in a meeting built before PIR-206).
   longInPi?: LongInPi[]
+  // PIR-241: the carry-overs and long-running Features left out of Repeat carry-overs — epic: of an Epic not chosen (or
+  // without an Epic; a Feature caught by both rules is here), tag: carrying the tag (none in a meeting built before).
+  repeatLeftOut?: Record<'epic' | 'tag', Pick<MeetingExec, 'streaks' | 'longInPi'>>
   hours: HoursFigures; utilization: UtilizationFigures
   trendsBy: string; trends: Trend[]
   releases: StreamReleases[]; releasesWhy: string
@@ -475,11 +500,17 @@ export function meetingExec(input: ExecInput): MeetingExec {
   // PIR-53: Features carried forward in two or more PIs in a row (back from the meeting's PI); PIR-206: all of them (the
   // slide keeps those of at least N, the setting), with the Assigned To (PIR-207).
   const chain = at >= 0 ? input.pis.slice(at).map((pi) => piName(pi)) : [input.pi]
-  const streaks = input.features.filter(carriedForward).map((feature) => ({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), ...(assignedName(feature.assignedTo) ? { assignedTo: assignedName(feature.assignedTo) } : {}), pis: carryStreak(input.discussionOf(feature), input.setup, input.start, chain, feature.wasIn) })).filter((entry) => entry.pis.length >= 2)
+  const allStreaks = input.features.filter(carriedForward).map((feature) => ({ id: feature.id, title: feature.title, epic: feature.epic || noEpic, ...(feature.epicId != null ? { epicId: feature.epicId } : {}), ...(feature.movedTo ? { movedTo: feature.movedTo } : {}), ...(assignedName(feature.assignedTo) ? { assignedTo: assignedName(feature.assignedTo) } : {}), pis: carryStreak(input.discussionOf(feature), input.setup, input.start, chain, feature.wasIn) })).filter((entry) => entry.pis.length >= 2)
+  // PIR-239, PIR-240: with Epics ticked, a Feature of another Epic (or without one) is left out, then one carrying the tag.
+  const counting = input.settings.repeatEpics ?? [], tagsOf = new Map(input.items.map((item) => [item.id, item.tags]))
+  const reasonOf = new Map(input.features.map((feature) => [feature.id, counting.length && (feature.epicId == null || !counting.includes(feature.epicId)) ? 'epic' : hasTag(tagsOf.get(feature.id), input.settings.repeatSkipTag ?? '') ? 'tag' : '']))
+  const allLong = longRunningInPi(input.features, input.settings, input.today)
+  const part = (reason: string) => ({ streaks: allStreaks.filter((entry) => (reasonOf.get(entry.id) ?? '') === reason), longInPi: allLong.filter((entry) => (reasonOf.get(entry.id) ?? '') === reason) })
+  const kept = part('')
   const releases = input.settings.streams.length ? piReleases(input.releases, span, months, spanWhy) : []
   return {
     ...(span ? { span } : {}), spanWhy, ...(previous ? { previous } : {}), previousWhy, ...(input.history ? { historyCutoff: input.history.cutoff } : {}),
-    streaks, longInPi: longRunningInPi(input.features, input.settings, input.today), streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
+    streaks: kept.streaks, longInPi: kept.longInPi, repeatLeftOut: { epic: part('epic'), tag: part('tag') }, streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',
     releaseList: input.settings.streams.length ? piReleaseList(input.releases, span, months) : [],

@@ -61,7 +61,8 @@ test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the
     'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan',
     'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
   ])
-  const at = (title) => slides.findIndex((slide) => slide.title === title)
+  // PIR-247: Topics for discussion is titled by person too — the person's divider is the slide of kind team.
+  const at = (title) => slides.findIndex((slide) => slide.title === title && slide.kind !== 'topics')
   assert.ok(at('Long-running Features') < at('Rita Gomez'), 'the executive slides come before the sections')
   // The eyebrows name the Feature's group; the place counts within the person.
   assert.equal(slides[at('#201 Lab rig upgrade')].eyebrow, 'QTL · DISCUSS DURING MEETING · 1 OF 2')

@@ -113,9 +113,11 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
   assert.equal(await dialog.locator('section[aria-label="Arrange slides"]').count(), 0, 'no arranging in Review')
   const before = await slideLabels(dialog)
   assert.ok(before.some((label) => /: Summary$/.test(label)))
-  assert.ok(before.findIndex((label) => /: Ken Ito$/.test(label)) < before.findIndex((label) => /: Rita Gomez$/.test(label)), 'people in name order by default')
+  // PIR-247: Topics for discussion (before them) is titled by person too — Rita Gomez's Discuss during Meeting points.
+  const topics = before.findIndex((label) => /: Rita Gomez$/.test(label))
+  assert.ok(topics < before.findIndex((label) => /: Ken Ito$/.test(label)) && before.findIndex((label) => /: Ken Ito$/.test(label)) < before.findLastIndex((label) => /: Rita Gomez$/.test(label)), 'people in name order by default')
   // PIR-203: by default each person has their Learnings and Struggles table and no divider or Feature slide.
-  assert.equal(before.filter((label) => /: (Ken Ito|Rita Gomez)$/.test(label)).length, 2, before.join(' | '))
+  assert.equal(before.filter((label) => /: (Ken Ito|Rita Gomez)$/.test(label)).length, 3, before.join(' | '))
   assert.ok(!before.some((label) => /: #\d+ /.test(label)), before.join(' | '))
   // TC-PIR-234 (KB-222, KB-225): a slide change announces the slide's name; Actual size shows the slide at 1280 × 720, so
   // browser zoom enlarges it (the stage scrolls); Fit to window is the default.

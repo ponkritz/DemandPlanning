@@ -25,3 +25,6 @@ export const assigneeOf = (value: string | undefined) => value?.trim() ? display
 // (the slide shows "—").
 export const assignedName = (value: string | undefined) => { if (!value?.trim()) return ''; const name = displayName(value); return name === unknown ? '' : name }
 export const comparePeople = (a: string, b: string) => Number(a === unassigned) - Number(b === unassigned) || a.localeCompare(b, undefined, { sensitivity: 'base' }) || a.localeCompare(b)
+// PIR-102, PIR-240: a work item carries a tag — its System.Tags split on ";", each trimmed, letter case ignored; compared
+// as text (never as a pattern). An empty tag matches nothing.
+export const hasTag = (tags: string | undefined, tag: string) => { const wanted = tag.trim().toLowerCase(); return Boolean(wanted) && (tags ?? '').split(';').some((entry) => entry.trim().toLowerCase() === wanted) }

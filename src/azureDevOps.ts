@@ -9,7 +9,8 @@ export type { EditLockRules } from './workItemEdit.ts'
 export * from './azureClient.ts'
 export * from './azureRead.ts'
 import { conflictMessage, featureFieldsProblem, isAssignee, requestAzure, storyFieldsProblem, validHours, type AzureConfig, type AzureRequest, type AzureTransport, type FeatureInput, type StoryFields } from './azureClient.ts'
-import { currentIterationPairs, futureIterationPairs, identityName, literal, mapAzureWorkItem, mergeAzureWorkItems, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
+import { todaysIterationPairs, writableSprint, betweenSuffix, identityName, literal, mapAzureWorkItem, mergeAzureWorkItems, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
+import { dayText } from './dpMilestoneSprints.ts'
 // The Feature DoD (Definition of Done) is mandatory. It opens the Feature's Description as "Feature DoD: …", where
 // Backlog Health looks for it; these are the defaults per release classification.
 export { featureDoD }
@@ -220,7 +221,7 @@ export async function createUserStory(config: AzureConfig, pat: string, input: S
 // its Discussion; a comment that fails is reported in commentError without undoing the story.
 export async function addUserStory(config: AzureConfig, pat: string, input: StoryInput & { comment?: string }, transport: AzureTransport = requestAzure): Promise<{ story: AzureWorkItem; commentError?: string }> {
   const iterations = await readAzureIterations(config, pat, transport)
-  if (![...currentIterationPairs(iterations), ...futureIterationPairs(iterations)].some((pair) => pair.sprint.path === input.iterationPath.trim())) throw new Error('The selected PI/Sprint is no longer current. Reload the schedule and review it before creating. No write was attempted.')
+  if (!writableSprint(iterations, input.iterationPath).ok) throw new Error('The selected PI/Sprint is no longer current. Reload the schedule and review it before creating. No write was attempted.')
   const { comment, ...fields } = input
   const story = await createUserStory(config, pat, fields, transport)
   if (!comment?.trim()) return { story }
@@ -240,7 +241,7 @@ export async function addTask(config: AzureConfig, pat: string, input: { storyId
   if (!isAssignee(assignedTo)) throw new Error('Choose who the Task is assigned to (an email). Nothing was created.')
   if (!iterationPath) throw new Error('Select a Sprint for the Task.')
   const iterations = await readAzureIterations(config, pat, transport)
-  if (![...currentIterationPairs(iterations), ...futureIterationPairs(iterations)].some((pair) => pair.sprint.path === iterationPath)) throw new Error('The selected PI/Sprint is no longer current. Reload the schedule and review it before creating. No write was attempted.')
+  if (!writableSprint(iterations, iterationPath).ok) throw new Error('The selected PI/Sprint is no longer current. Reload the schedule and review it before creating. No write was attempted.')
   const source = await transport({ ...config, pat, operation: 'items', ids: [input.storyId] }) as { value?: RawItem[] }
   const raw = source.value?.find((item) => item.id === input.storyId)
   if (!raw || raw.fields['System.WorkItemType'] !== 'User Story') throw new Error(`#${input.storyId} is not an accessible User Story; a Task goes under a User Story.`)
@@ -282,22 +283,32 @@ export async function detectWorkEmail(config: AzureConfig, pat: string, transpor
 
 // BKL-60: where
 // a new Time Writing story or month Task goes — the Sprint whose dates hold today (UTC, NAV-51) under its PI, the first of
-// currentIterationPairs as Sprint check's Move finds it; it is not moved later. Without a current Sprint (iterations
-// unreadable, none around today) the project root, with a note saying so; the creation never fails for it.
+// todaysIterationPairs as Sprint check's Move finds it; it is not moved later. Between Sprints the last ended Sprint, with
+// a note saying so (NAV-59). Without either (iterations unreadable, no dated Sprint has ended) the project root, with a
+// note saying so; the creation never fails for it.
 export type TimeWritingPlace = { path: string; note?: string }
 export function timeWritingPlaceOf(iterations: AzureIteration[], project: string, date = new Date()): TimeWritingPlace {
-  const pair = currentIterationPairs(iterations, date)[0]
+  const pair = todaysIterationPairs(iterations, date)[0]
+  if (pair?.between) return { path: pair.sprint.path, note: `Today is between Sprints: the new Time Writing item is in ${pair.pi.name} › ${pair.sprint.name}, the last Sprint that ended (${dayText(pair.sprint.attributes!.finishDate!.slice(0, 10))}).` }
   return pair ? { path: pair.sprint.path } : { path: project, note: 'No current Sprint was found in the team’s iterations: the new Time Writing item is at the project root.' }
 }
-// A Sprint found is kept for 10 minutes per connection and day (a month Task per month reads the iterations once).
-const placeCache = new WeakMap<AzureTransport, Map<string, { path: string; at: number }>>()
+// NAV-59 (product owner, 14 Dec 2026): the Sprint check moves, Move Time Writing items and the bulk / Record Feature
+// pop-ups read the iterations again right before their job writes; '' when the Sprint chosen is still today's or a
+// future one, else why nothing is written, naming the Sprint now in use.
+export async function sprintRecheck(config: AzureConfig, pat: string, sprintPath: string, transport: AzureTransport = requestAzure, date = new Date()): Promise<string> {
+  const { ok, now } = writableSprint(await readAzureIterations(config, pat, transport), sprintPath, undefined, date)
+  return ok ? '' : `Nothing was written: ${sprintPath} is no longer today’s or a future Sprint (${now ? `the Sprint now in use is ${now.pi.name} › ${now.sprint.name}${betweenSuffix(now)}` : 'no Sprint is in use now'}). Open it again and review it.`
+}
+// A Sprint found is kept for 10 minutes per connection and day (a month Task per month reads the iterations once), the
+// last ended Sprint with its note (NAV-59); the project root is not kept.
+const placeCache = new WeakMap<AzureTransport, Map<string, TimeWritingPlace & { at: number }>>()
 export async function timeWritingPlace(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure, date = new Date()): Promise<TimeWritingPlace> {
   const key = `${config.organization}/${config.project}/${utcToday(date)}`.toLowerCase()
   const cached = placeCache.get(transport)?.get(key)
-  if (cached && Date.now() - cached.at < 10 * 60_000) return { path: cached.path }
+  if (cached && Date.now() - cached.at < 10 * 60_000) return { path: cached.path, ...(cached.note ? { note: cached.note } : {}) }
   try {
     const place = timeWritingPlaceOf(await readAzureIterations(config, pat, transport), config.project, date)
-    if (!place.note) { const entries = placeCache.get(transport) ?? new Map(); entries.set(key, { path: place.path, at: Date.now() }); placeCache.set(transport, entries) }
+    if (place.path !== config.project) { const entries = placeCache.get(transport) ?? new Map(); entries.set(key, { ...place, at: Date.now() }); placeCache.set(transport, entries) }
     return place
   } catch (failure) {
     return { path: config.project, note: `The team’s iterations could not be read (${failure instanceof Error ? failure.message.replace(/\.$/, '') : 'unknown error'}): the new Time Writing item is at the project root.` }

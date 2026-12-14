@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createAzureFeature, createUserStory, currentIterationPairs, futureIterationPairs, readAzureIterations, type AzureIteration } from '../azureDevOps'
+import { createAzureFeature, createUserStory, popupIterationPairs, betweenSuffix, sprintRecheck, readAzureIterations, type IterationPair } from '../azureDevOps'
 import { runInBackground } from '../backgroundJobs'
 import { boardPeople } from '../contentBulk'
 import type { AzureWorkItem } from '../domain'
@@ -13,9 +13,10 @@ import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // RFE-03…RFE-05, RFE-07: the pop-ups of Create Feature (useRecordFeatures, RecordFeatures.tsx) — part of the lazy Records chunk.
 // RFE-03, RFE-04: the pop-up — Feature title (the entry's), Assigned To (the entry's when the board knows the person),
-// Acceptance Criteria (Feature DoD, required, empty), the PI / Sprint (as DP Create Features: the current pairs, else the
-// future ones; chosen by the person when there are several), Action items one per line with their count — each becomes a
-// User Story under the Feature; Cancel, then "Create Feature and n action items". Nothing is created for others without
+// Acceptance Criteria (Feature DoD, required, empty), the PI / Sprint (as DP Create Features, popupIterationPairs: today's
+// pairs; between Sprints the last ended one, preselected, and the next dated one, NAV-59; else the future ones; chosen by
+// the person when there are several), Action items one per line with their count — each becomes a User Story under the
+// Feature; Cancel, then "Create Feature and n action items". Nothing is created for others without
 // the person's choice.
 export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, name, setup, azure, stillBlocked, onCreated, onClose }: { kind: AnyRecords; featureKind: FeatureKind; entry: RecordItem; epicId: number; store: RecordsStore; name: string; setup: FieldSetup; azure: RecordsAzure; stillBlocked: () => string; onCreated: () => void; onClose: () => void }) {
   const { spec } = kind
@@ -24,7 +25,7 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
   const [person, setPerson] = useState(() => assigneeOf(entry, setup, people))
   const [dod, setDod] = useState('')
   const [stories, setStories] = useState('')
-  const [pairs, setPairs] = useState<{ pi: AzureIteration; sprint: AzureIteration }[] | null>(null)
+  const [pairs, setPairs] = useState<IterationPair[] | null>(null)
   const [choice, setChoice] = useState('')
   const [error, setError] = useState('')
   const config = azure.config!, pat = azure.pat
@@ -32,10 +33,9 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
     let active = true
     readAzureIterations(config, pat).then((options) => {
       if (!active) return
-      const current = currentIterationPairs(options)
-      const found = current.length ? current : futureIterationPairs(options)
+      const found = popupIterationPairs(options)
       setPairs(found)
-      if (found.length === 1) setChoice(found[0].sprint.path)
+      if (found.length === 1 || found[0]?.between) setChoice(found[0].sprint.path)
     }).catch((failure) => { if (active) setError(`The PI / Sprint could not be read: ${failure instanceof Error ? failure.message : String(failure)}`) })
     return () => { active = false }
   }, [config, pat])
@@ -53,6 +53,10 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
       // RFE-08: the rights and the Epic are checked again before the first write.
       const again = stillBlocked()
       if (again) return { text: `Not created: ${again}`, failed: true }
+      // NAV-59: the Sprint chosen is checked again right before the first write.
+      progress('Checking the PI / Sprint…')
+      const changed = await sprintRecheck(config, pat, form.sprintPath)
+      if (changed) return { text: changed, failed: true }
       progress('Creating the Feature in Azure DevOps…')
       let feature: AzureWorkItem
       try { feature = await createAzureFeature(config, pat, plan.feature) }
@@ -93,9 +97,9 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
       <small className="muted">Written at the top of the Feature’s Description as “Feature DoD: …”.</small>
       {pairs && pairs.length > 1 && <label><span className="field-label">PI / Sprint<RequiredMark /></span><select required aria-label="PI / Sprint" value={choice} onChange={(event) => setChoice(event.target.value)}>
         <option value="" disabled>Choose…</option>
-        {pairs.map((entry) => <option key={entry.sprint.path} value={entry.sprint.path}>{entry.pi.name} / {entry.sprint.name}</option>)}
+        {pairs.map((entry) => <option key={entry.sprint.path} value={entry.sprint.path}>{entry.pi.name} / {entry.sprint.name}{betweenSuffix(entry)}</option>)}
       </select></label>}
-      {pairs && pairs.length === 1 && <p className="muted">PI / Sprint: {pairs[0].pi.name} / {pairs[0].sprint.name} — the Feature in the PI, its User Stories in the Sprint.</p>}
+      {pairs && pairs.length === 1 && <p className="muted">PI / Sprint: {pairs[0].pi.name} / {pairs[0].sprint.name}{betweenSuffix(pairs[0])} — the Feature in the PI, its User Stories in the Sprint.</p>}
       {!pairs && !error && <p className="muted" role="status">Loading the PI / Sprint…</p>}
       <label>Action items<textarea rows={5} value={stories} placeholder={'Draft the checklist\nReview it with the team'} onChange={(event) => setStories(event.target.value)} /></label>
       <small className="muted">Each action item becomes a User Story under the Feature, assigned like the Feature.</small>

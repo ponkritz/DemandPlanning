@@ -40,7 +40,7 @@ export async function readAzureIterations(config: AzureConfig, pat: string, tran
   return [...options.values()].sort((a, b) => a.path.localeCompare(b.path))
 }
 
-function scheduledIterationPairs(iterations: AzureIteration[], date: Date, schedule: 'current' | 'future') {
+function scheduledIterationPairs(iterations: AzureIteration[], date: Date, schedule: 'current' | 'future' | 'ended') {
   const today = utcToday(date) // the current Sprint / PI is decided in UTC (NAV-51)
   const dated = iterations.filter((item) => {
     const start = item.attributes?.startDate?.slice(0, 10), finish = item.attributes?.finishDate?.slice(0, 10)
@@ -48,14 +48,15 @@ function scheduledIterationPairs(iterations: AzureIteration[], date: Date, sched
   })
   const eligible = dated.filter((item) => {
     const start = item.attributes!.startDate!.slice(0, 10), finish = item.attributes!.finishDate!.slice(0, 10)
-    return schedule === 'current' ? start <= today && today <= finish : start > today
+    return schedule === 'current' ? start <= today && today <= finish : schedule === 'future' ? start > today : finish < today
   })
   const under = (child: string, parent: string) => child.toLowerCase().startsWith(`${parent.toLowerCase()}\\`)
   const pairs = eligible.filter((item) => !dated.some((child) => under(child.path, item.path))).flatMap((sprint) => {
     const ancestors = iterations.filter((pi) => under(sprint.path, pi.path) && pi.path.includes('\\')).sort((a, b) => b.path.length - a.path.length)
     // Teams commonly date only the Sprint. Prefer an active PI, but safely use
     // the closest PI-named parent when the PI itself has no dates.
-    const pi = ancestors.find((item) => eligible.some((current) => current.path.toLowerCase() === item.path.toLowerCase()))
+    // An ended Sprint's PI may still run or have ended too: any dated ancestor holding it counts (NAV-59).
+    const pi = ancestors.find((item) => (schedule === 'ended' ? dated : eligible).some((current) => current.path.toLowerCase() === item.path.toLowerCase()))
       ?? ancestors.find((item) => /\b(?:pi|program\s*increment)\b/i.test(item.name))
     return pi ? [{ pi, sprint }] : []
   })
@@ -70,6 +71,37 @@ export function currentIterationPairs(iterations: AzureIteration[], date = new D
 
 export function futureIterationPairs(iterations: AzureIteration[], date = new Date()) {
   return scheduledIterationPairs(iterations, date, 'future')
+}
+
+// NAV-59 (product owner, 14 Dec 2026): today's Sprint wherever the app picks one — the current pairs; when no Sprint
+// holds today (UTC, NAV-51), the Sprints with the latest finish date before today (team Sprints first, same order),
+// marked between, if that day is at most lastEndedSprintDays before today. Undated, only future or older Sprints: none.
+// currentIterationPairs itself stays "holds today" (EPS-10, PIR-02).
+export type IterationPair = { pi: AzureIteration; sprint: AzureIteration; between?: boolean }
+export const betweenSprintsLabel = '(today is between Sprints)'
+export const lastEndedSprintDays = 30
+export const betweenSuffix = (pair: IterationPair | undefined) => pair?.between ? ` ${betweenSprintsLabel}` : ''
+export function todaysIterationPairs(iterations: AzureIteration[], date = new Date()): IterationPair[] {
+  const current = currentIterationPairs(iterations, date)
+  if (current.length) return current
+  const ended = scheduledIterationPairs(iterations, date, 'ended')
+  const latest = ended.reduce((max, pair) => pair.sprint.attributes!.finishDate!.slice(0, 10) > max ? pair.sprint.attributes!.finishDate!.slice(0, 10) : max, '')
+  if (!latest || Date.parse(`${utcToday(date)}T00:00:00Z`) - Date.parse(`${latest}T00:00:00Z`) > lastEndedSprintDays * 86400000) return []
+  return ended.filter((pair) => pair.sprint.attributes!.finishDate!.slice(0, 10) === latest).map((pair) => ({ ...pair, between: true }))
+}
+// NAV-59 (product owner, 14 Dec 2026): a Sprint a create or move may still write to — one of today's or a future Sprint
+// (under the PI given, when given); now: today's Sprint, to name it when the Sprint chosen is no longer valid.
+export function writableSprint(iterations: AzureIteration[], sprintPath: string, piPath?: string, date = new Date()) {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const todays = todaysIterationPairs(iterations, date)
+  return { ok: [...todays, ...futureIterationPairs(iterations, date)].some((pair) => same(pair.sprint.path, sprintPath) && (piPath == null || same(pair.pi.path, piPath))), now: todays[0] }
+}
+// NAV-59 (product owner, 14 Dec 2026): the pop-ups that offer only today's Sprint (bulk Create Features, Record
+// Feature) — between Sprints the last ended Sprint(s) first and the next dated Sprint after today; with no Sprint of
+// today's rule the future Sprints, as before.
+export function popupIterationPairs(iterations: AzureIteration[], date = new Date()): IterationPair[] {
+  const todays = todaysIterationPairs(iterations, date), future = futureIterationPairs(iterations, date)
+  return !todays.length ? future : todays[0].between ? [...todays, ...future.slice(0, 1)] : todays
 }
 
 // EPS-10: the Sprint whose start–finish dates hold a day (UTC days, both ends included), for a User Story placed by a

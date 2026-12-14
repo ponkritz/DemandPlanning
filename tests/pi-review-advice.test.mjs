@@ -4,8 +4,7 @@ import { reviewModeOf, reviewModes, reviewSplit, showOfValue } from '../src/piRe
 import { builtInFields, builtInFormSetup, fieldDrafts, fieldsOf, optionShows, parsePiFormSetup, rekeyShows, serializePiFormSetup, setupProblems, showProblems } from '../src/piReviewSetup.ts'
 import { formSetupProblems } from '../src/piReviewPost.ts'
 import { sameReviewText } from '../src/piReviewBulk.ts'
-import { meetingCounts, meetingFeatures, meetingSlides } from '../src/piMeeting.ts'
-import { topicItems } from '../src/piMeetingExec.ts'
+import { meetingCounts, meetingFeatures, meetingSlides, topicSlides } from '../src/piMeeting.ts'
 import { deckPlan, featureValues } from '../src/piMeetingPptx.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
@@ -100,7 +99,7 @@ test('PIR-195: the Feature slide shows only the part its advice names — Learni
   assert.deepEqual([301, 302, 303].map((id) => featureSlide(meeting, id).eyebrow), ['DISCUSS DURING MEETING · 1 OF 3', 'DISCUSS DURING MEETING · 2 OF 3', 'DISCUSS DURING MEETING · 3 OF 3'])
 })
 
-test('PIR-195: the template pages and the .pptx follow the same rule — {Learnings} / {Struggles} empty when not shown, no Feature slide for Review Offline; Topics only the part shown (TC-PIR-263)', () => {
+test('PIR-195: the template pages and the .pptx follow the same rule — {Learnings} / {Struggles} empty when not shown, no Feature slide for Review Offline; Topics only the advice meaning Discuss during Meeting (TC-PIR-263)', () => {
   const meeting = meetingOf(['Discuss Learnings in Review Meeting', 'Discuss Struggles in Review Meeting', 'Discuss during Meeting', 'Review Offline'])
   const plan = deckPlan(meeting).filter((entry) => entry.from === 'feature')
   assert.deepEqual(plan.map((entry) => entry.values.FeatureId), ['301', '302', '303'], 'Review Offline: no Feature slide in the .pptx nor in the HTML deck’s template pages (the same plan)')
@@ -116,11 +115,12 @@ test('PIR-195: the template pages and the .pptx follow the same rule — {Learni
   const story = featureValues(meeting, withStory)
   assert.match(story.Learnings, /Story review · Ken Ito · #401 Rig drivers\nDriver docs help/)
   assert.equal(story.Struggles, '')
-  // Topics for discussion: the Features of the three discussed values, each only with the part shown, and the remarks.
-  assert.deepEqual(topicItems(meeting).map((entry) => `#${entry.id} ${entry.point}: ${entry.text}`), [
-    '#301 Learning: calibrate first', '#301 Remark: ask the lab',
-    '#302 Struggle: vendor late', '#302 Remark: ask the lab',
-    '#303 Learning: calibrate first', '#303 Struggle: vendor late', '#303 Remark: ask the lab',
+  // Topics for discussion (PIR-246, changed 13 Dec 2026): only the value meaning Learnings and Struggles (Discuss during
+  // Meeting) — not the Learnings-only or Struggles-only values, nor Review Offline.
+  const topics = topicSlides(meeting)
+  assert.equal(topics.length, 1)
+  assert.deepEqual([...topics[0].body.matchAll(/<tr(?: class="([\w-]+)")?><td><div class="c l\d">([^<]*)<\/div><\/td><td><div class="c l\d">([^<]*)</g)].map((found) => `${found[1] ?? 'remark'}: ${found[2]} (${found[3]})`), [
+    'tone-learnings: calibrate first (Feature 303)', 'tone-struggles: vendor late (Feature 303)', 'remark: ask the lab (Feature 303)',
   ])
 })
 

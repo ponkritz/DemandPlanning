@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { meetingReleaseInputs, meetingStreamEpics, monthsTouching } from '../src/piMeetingSources.ts'
+import { meetingReleaseInputs, meetingStreamEpics } from '../src/piMeetingSources.ts'
 import { setCustomStreams, setModelReleaseFilter } from '../src/streams.ts'
 import { piMonths, piReleases, piReleaseList } from '../src/piMeetingData.ts'
 import { windchillLinesOf } from '../src/cumulativeReleases.ts'
@@ -21,12 +21,14 @@ const state = { azureSources: [source('pl', [doc(1, 'Gateway Release Notes', '20
 const epicFile = { schema: 1, kind: 'epic-setup', lists: [{ id: 'rc', name: 'RC', values: ['Release', 'MLD'] }], epics: [{ epicId: 110, epicTitle: 'Audits', fields: [{ label: 'Release Classification', type: 'list', list: 'rc', ifEmpty: 'block', into: 'description', classRules: [{ value: 'Release', parts: ['x.0', 'x.y'] }, { value: 'MLD', parts: ['x.y.z'] }] }] }] }
 const withPlatform = (run) => { setCustomStreams([{ name: 'Platform', source: 'azure', rule: 'path', fuzzy: false, epics: [120, 110] }]); try { return run() } finally { setCustomStreams([]) } }
 
-test('PIR-54, PIR-57 (PM-31): the months touching the PI — over a year end, a one-day PI, a PI inside one month (TC-PIR-243)', () => {
-  assert.deepEqual(monthsTouching('2026-11-20', '2027-01-10'), ['2026-11', '2026-12', '2027-01'])
-  assert.deepEqual(monthsTouching('2026-12-31', '2026-12-31'), ['2026-12'], 'a one-day PI: its month')
-  assert.deepEqual(monthsTouching('2026-09-07', '2026-09-30'), ['2026-09'])
-  assert.deepEqual(monthsTouching('2026-01-31', '2026-03-01'), ['2026-01', '2026-02', '2026-03'], 'the 31st does not skip February')
-  assert.deepEqual(monthsTouching('2026-10-01', '2026-09-30'), [], 'an end before the start: none')
+test('PIR-54, PIR-57, PIR-243 (PM-31): the months of the PI by the month of the 15th — over a year end, a one-day PI, a PI inside one month (TC-PIR-243)', () => {
+  // PIR-243 (changed 13 Dec 2026): the releases are read for the months of the PI only — each month whose 15th day is
+  // inside the PI's dates (piMonths), not every month touching it.
+  assert.deepEqual(piMonths({ start: '2026-11-20', end: '2027-01-10' }), ['2026-12'])
+  assert.deepEqual(piMonths({ start: '2026-12-31', end: '2026-12-31' }), [], 'a one-day PI without a 15th: none')
+  assert.deepEqual(piMonths({ start: '2026-09-07', end: '2026-09-30' }), ['2026-09'])
+  assert.deepEqual(piMonths({ start: '2026-01-31', end: '2026-03-01' }), ['2026-02'], 'the 31st does not skip February')
+  assert.deepEqual(piMonths({ start: '2026-10-01', end: '2026-09-30' }), [], 'an end before the start: none')
 })
 
 test('PIR-57, PIR-161 (PM-31): the Epics of each ticked stream — a mapped stream its mapping (any letter case), a custom stream its own Epics, an unmapped or unknown stream none (TC-PIR-243)', () => withPlatform(() => {
@@ -46,17 +48,17 @@ test('PIR-54, PIR-161 (PM-31): the release inputs per ticked stream — no longe
   assert.deepEqual(by.DP, { stream: 'DP', why: 'No Release Details data: not set up.', releases: [] })
   assert.deepEqual(by.Content, { stream: 'Content', why: 'No Release Details data: no connection is set up for it.', releases: [] })
   assert.deepEqual(by.IOCC, { stream: 'IOCC', why: 'No Release Details data: not fetched yet.', releases: [] })
-  // Platform: fetched; its release with its month and date; classified by the first of its Epics that has a Release
+  // Platform: fetched; its release with its month (PIR-243: the month decides, not the date); classified by the first of its Epics that has a Release
   // Classification list (#110 — #120 has none).
   const platform = by.Platform
   assert.equal(platform.why, undefined)
-  assert.deepEqual(platform.releases, [{ key: '|gateway|2.1', release: '2.1', name: 'Gateway', documents: 1, date: '2026-10-05T10:00:00Z', month: '2026-10' }])
+  assert.deepEqual(platform.releases, [{ key: '|gateway|2.1', release: '2.1', name: 'Gateway', documents: 1, month: '2026-10' }])
   assert.deepEqual(platform.supported, [])
   assert.equal(platform.classWhy, undefined)
   assert.equal(platform.classify('2.1'), 'Release')
   assert.equal(platform.classify('2.1.3'), 'MLD')
   // Two months: the releases of each month, each with its own month.
-  assert.deepEqual(meetingReleaseInputs(['Platform'], ['2026-10', '2026-11'], state, profiles, epicFile)[0].releases.map((entry) => [entry.month, entry.date]), [['2026-10', '2026-10-05T10:00:00Z'], ['2026-11', '2026-11-03T10:00:00Z']])
+  assert.deepEqual(meetingReleaseInputs(['Platform'], ['2026-10', '2026-11'], state, profiles, epicFile)[0].releases.map((entry) => [entry.month, entry.name]), [['2026-10', 'Gateway'], ['2026-11', 'Gateway']])
   // No Epic of the stream with a Release Classification: said so, nothing classified.
   const unclassified = meetingReleaseInputs(['Platform'], ['2026-10'], state, profiles, null)[0]
   assert.equal(unclassified.classify, undefined)
@@ -73,7 +75,7 @@ test('PIR-54, PIR-161 (PM-31): the release inputs per ticked stream — no longe
 const wcColumns = ['Name', 'Location', 'Last Modified']
 const wcRow = (Name, Location, date) => ({ Name, Location, 'Last Modified': date })
 const piSpan = { start: '2026-09-20', end: '2026-12-10' }
-const touching = monthsTouching(piSpan.start, piSpan.end)
+const touching = piMonths(piSpan)
 const snsRows = [
   wcRow('Plan', '/Products/Remote Viewer 1.6/DHF', '2026-10-02'),
   wcRow('Report', '/Products/Remote Viewer 1.6/DHF', '2026-11-03'),
@@ -143,8 +145,8 @@ test('PIR-209: Content counts the releases of its Content / Model Releases page 
     assert.deepEqual(page.map(completedCount), [2, 2], 'the page: Oct — Label Set ABC v4, Model X 1.0; Nov — Model X 1.0, Model Y')
     const meetingModels = new Set(content.releases.filter((entry) => entry.key.startsWith('model|') && piMonths(piSpan).includes(entry.month)).map((entry) => `${entry.name}|${entry.release}`))
     assert.deepEqual([...meetingModels].sort(), [...pageModels].sort(), 'the meeting’s model releases are the page’s')
-    // Azure DevOps: Label Set ABC v4 (8 Oct) and DEF v1 (22 Sep, inside the PI’s dates although September is not its month).
-    assert.equal(counted(content).releases, 4, 'Label Set ABC v4, Label Set DEF v1, Model X 1.0, Model Y — each once')
+    // Azure DevOps: Label Set ABC v4 (8 Oct); DEF v1 (22 Sep) is in September, not a month of the PI (PIR-243).
+    assert.equal(counted(content).releases, 3, 'Label Set ABC v4, Model X 1.0, Model Y — each once')
     assert.equal(content.releases.filter((entry) => entry.key.startsWith('model|')).every((entry) => !entry.date), true, 'model releases go by their month')
     // S&S IT: Remote Viewer 1.6 and 1.7 only — the model folders' documents are Content’s (CMR-11).
     assert.equal(counted(sns).releases, 2)
@@ -163,14 +165,16 @@ test('PIR-210: a Windchill row’s Release Classification is "—" without a not
     meetingReleaseInputs(['Platform'], ['2026-10'], state, profiles, epicFile)[0],
     meetingReleaseInputs(['Platform'], ['2026-10'], state, profiles, null)[0],
   ]
-  assert.deepEqual(counted(sns), { stream: 'S&S IT', releases: 3, classes: [], unclassified: 0, why: '', classWhy: '' })
+  // PIR-244, PIR-248 (changed 13 Dec 2026): a Windchill stream's Supported are its Completed; no breakdown and no note.
+  assert.deepEqual(counted(sns), { stream: 'S&S IT', releases: 3, why: '', supported: 3, months: [{ month: '2026-10', completed: 2, supported: 2 }, { month: '2026-11', completed: 1, supported: 1 }], breakdown: { label: '', counts: [], unclassified: 0, why: '' } })
   const span = { start: '2026-09-07', end: '2026-11-29' }
-  assert.deepEqual(piReleases([platform], span, piMonths(span), '')[0], { stream: 'Platform', releases: 1, classes: [['Release', 1]], unclassified: 0, why: '', classWhy: '' }, 'unchanged')
-  assert.match(piReleases([unclassified], span, piMonths(span), '')[0].classWhy, /No Epic of Platform has a Release Classification list/, 'unchanged')
+  // Platform (a custom stream "Like DP"): no Supported count, with the reason; its Release Classification kept.
+  assert.deepEqual(piReleases([platform], span, piMonths(span), '')[0], { stream: 'Platform', releases: 1, why: '', supported: null, supportedWhy: 'Counts releases only, no Supported (STR-03).', months: [{ month: '2026-09', completed: 0, supported: null }, { month: '2026-10', completed: 1, supported: null }, { month: '2026-11', completed: 0, supported: null }], breakdown: { label: 'Release Classification', counts: [['Release', 1]], unclassified: 0, why: '' } })
+  assert.match(piReleases([unclassified], span, piMonths(span), '')[0].breakdown.why, /No Epic of Platform has a Release Classification list/, 'unchanged')
   const releases = [counted(sns), piReleases([platform], span, piMonths(span), '')[0]]
   const meeting = { pi: 'PI 26.4', builtAt: '', builtBy: '', start: '2026-09-01', features: [], settings: defaultMeetingSettings(), exec: { span, spanWhy: '', releases, releasesWhy: '' } }
   const body = releaseSlides(meeting).map((slide) => slide.body).join('').replace(/<div class="c l\d+">([^<]*)<\/div>/g, '$1')
-  assert.match(body, /<td[^>]*>S&amp;S IT<\/td><td class="num" data-value="3">3<\/td><td[^>]*>—<\/td>/, 'S&S IT: 3, "—" with no note')
-  assert.match(body, /<td[^>]*>Platform<\/td><td class="num" data-value="1">1<\/td><td[^>]*>Release 1<\/td>/)
-  assert.match(body, /A Windchill export’s release/, 'the note says how a Windchill release is counted')
+  assert.match(body, /<td[^>]*>S&amp;S IT<\/td><td class="num" data-value="3">3<\/td><td class="num" data-value="3">3<\/td>(?:<td class="num"[^>]*>[^<]*<\/td>){3}<td[^>]*>—<\/td>/, 'S&S IT: 3, "—" with no note')
+  assert.match(body, /<td[^>]*>Platform<\/td><td class="num" data-value="1">1<\/td><td class="num" data-value="-1">(?:<div[^>]*>)?— Counts releases only, no Supported \(STR-03\)\.(?:<\/div>)?<\/td><td class="num" data-value="0">0 \/ —<\/td><td class="num" data-value="1">1 \/ —<\/td><td class="num" data-value="0">0 \/ —<\/td><td[^>]*>Release Classification: Release 1<\/td>/)
+  assert.match(body, /a month whose 15th day is inside the PI’s dates/, 'the note says which month a release counts in')
 }))
