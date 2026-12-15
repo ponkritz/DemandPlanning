@@ -47,7 +47,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
   // SET-42 (PIR-29, PIR-33, PIR-58…PIR-62, PIR-110, SET-39): PI Review setup — each part in a tab of its
   // own, Groups included; all with "PI Review: set up the review form".
   pireview: [
-    { key: 'start', label: 'Review start', scope: 'everyone', needs: ['pireview.setup'] },
+    { key: 'start', label: 'Dates and reminders', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'form', label: 'Review form', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'meeting', label: 'Meeting presentation', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'groups', label: 'Groups', scope: 'everyone', needs: ['pireview.setup'] },

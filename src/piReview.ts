@@ -11,6 +11,8 @@ import { commentText } from './workItemEdit.ts'
 
 const lower = (value: string) => value.toLowerCase()
 const isRemoved = (item: Pick<AzureWorkItem, 'state'>) => item.state.trim().toLowerCase() === 'removed'
+// PIR-253 (LIM-574): a Feature in the State New (trimmed, letter case ignored) is not due a PI review — left out of PI Review.
+export const isNew = (item: Pick<AzureWorkItem, 'state'>) => item.state.trim().toLowerCase() === 'new'
 export const samePi = (a: string | undefined, b: string | undefined) => Boolean(a && b && lower(a) === lower(b))
 export const piLabel = (path: string) => piName(path)
 
@@ -27,7 +29,7 @@ export function piOptions(iterations: AzureIteration[], items: Pick<AzureWorkIte
 
 // PIR-02: the PI chosen when the page opens. The current PI by the Sprint dates (UTC, currentIterationPairs); two
 // current PIs (overlapping) choose nothing; without the iterations (not read, or no dates covering today) the latest PI
-// with Features, saying so.
+// with Features (PIR-253: not Removed, not New), saying so.
 export type PiDefault = { pi: string; why: 'current' | 'fallback'; note: string } | { pi: ''; why: 'overlap' | 'none'; note: string }
 export function defaultPi(iterations: AzureIteration[] | null, items: Pick<AzureWorkItem, 'iterationPath' | 'workItemType' | 'state'>[], now = new Date(), readProblem = ''): PiDefault {
   if (iterations) {
@@ -36,7 +38,7 @@ export function defaultPi(iterations: AzureIteration[] | null, items: Pick<Azure
     if (current.size === 1) return { pi: [...current.values()][0], why: 'current', note: '' }
     if (current.size > 1) return { pi: '', why: 'overlap', note: `${current.size} PIs are current at the same time (${[...current.values()].map(piLabel).join(', ')}): choose the PI to review.` }
   }
-  const withFeatures = piOptions([], items.filter((item) => item.workItemType === 'Feature' && !isRemoved(item)))
+  const withFeatures = piOptions([], items.filter((item) => item.workItemType === 'Feature' && !isRemoved(item) && !isNew(item)))
   const reason = iterations ? 'No PI has Sprint dates covering today' : `The PIs could not be read from Azure DevOps${readProblem ? ` (${readProblem.replace(/\.$/, '')})` : ''}`
   if (!withFeatures.length) return { pi: '', why: 'none', note: `${reason}, and no fetched Feature is in a PI: choose a PI.` }
   return { pi: withFeatures[0], why: 'fallback', note: `${reason}: showing the latest PI with Features, ${piLabel(withFeatures[0])}.` }
@@ -53,8 +55,8 @@ export function epicOf(items: AzureWorkItem[], item: AzureWorkItem, byId = new M
 }
 
 // PIR-03: the Features of a PI — a Feature whose Iteration Path is in the PI (ignoring letter case); with
-// withStories also a Feature with a User Story (not Removed) in the PI. Removed Features and those under the absence
-// Epic are left out (as the state checks do). Sorted by ID.
+// withStories also a Feature with a User Story (not Removed) in the PI. Removed Features, New Features (PIR-253) and
+// those under the absence Epic are left out (reviewableFeature). Sorted by ID.
 export function piFeatures(items: AzureWorkItem[], pi: string, { absenceEpicId, withStories = false }: { absenceEpicId?: number; withStories?: boolean } = {}): AzureWorkItem[] {
   if (!pi) return []
   const counted = reviewableFeature(items, absenceEpicId)
@@ -78,12 +80,12 @@ export const reviewFilterLabels: Record<ReviewFilterKey, string> = { reviewed: '
 export const reviewFilterKeyOf = (state: ReviewStatusState): ReviewFilterKey => state === 'error' ? 'unread' : state
 export const reviewOptionsOf = (states: readonly ReviewStatusState[]): [string, string][] => { const present = new Set(states.map(reviewFilterKeyOf)); return reviewFilterOrder.filter((key) => present.has(key)).map((key) => [key, reviewFilterLabels[key]]) }
 export const inReviews = <T>(items: readonly T[], stateOf: (item: T) => ReviewStatusState, chosen: readonly string[]): T[] => chosen.length ? items.filter((item) => chosen.includes(reviewFilterKeyOf(stateOf(item)))) : [...items]
-// PIR-03 (PIR-91 uses it too): a Feature that can be counted in a PI at all — a Feature, not Removed, not under the
-// absence Epic.
+// PIR-03 (PIR-91 uses it too): a Feature that can be counted in a PI at all — a Feature, not Removed, not New
+// (PIR-253), not under the absence Epic.
 export function reviewableFeature(items: AzureWorkItem[], absenceEpicId?: number): (item: AzureWorkItem) => boolean {
   const byId = new Map(items.map((item) => [item.id, item]))
   const underAbsence = (item: AzureWorkItem) => { if (absenceEpicId == null) return false; const seen = new Set<number>(); for (let current: AzureWorkItem | undefined = item; current && !seen.has(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId)) { if (current.id === absenceEpicId) return true; seen.add(current.id) } return false }
-  return (item) => item.workItemType === 'Feature' && !isRemoved(item) && !underAbsence(item)
+  return (item) => item.workItemType === 'Feature' && !isRemoved(item) && !isNew(item) && !underAbsence(item)
 }
 
 // PIR-33: the comments on or after "PI Review starts from" (its UTC day compared with the date, YYYY-MM-DD) — a comment

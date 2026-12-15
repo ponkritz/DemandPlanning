@@ -57,8 +57,11 @@ test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the
   const shown = kinds(slides).filter((line) => /^(title|agenda|summary|team|discuss|reviewed|not-reviewed|learnings|struggles)/.test(line))
   assert.deepEqual(shown, [
     'title: PI Review Meeting — PI 26.4', 'agenda: Agenda', 'summary: Summary', 'summary-epics: Summary by Epic',
-    'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan',
+    // PIR-270: a divider per group in front of its first person; Quality Tools and General / Misc have no new person
+    // (Rita Gomez is under Platform Services), so their dividers are the last items of her section.
+    'team: Platform Services', 'team: Rita Gomez', 'discuss: #201 Lab rig upgrade', 'discuss: #204 Calibration plan',
     'reviewed: #203 Fixture library', 'reviewed: #202 Supplier audit pack', 'reviewed: #206 Capacity plan',
+    'team: Quality Tools', 'team: General / Misc',
     'not-reviewed: Features not reviewed', 'learnings: Learnings', 'struggles: Struggles',
   ])
   // PIR-247: Topics for discussion is titled by person too — the person's divider is the slide of kind team.
@@ -77,7 +80,7 @@ test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the
   assert.match(body, /<dt>Reviewed<\/dt><dd><strong>5<\/strong><small>2 not reviewed — in “Features not reviewed”<\/small>/)
   assert.match(body, /<dt>Discuss during Meeting<\/dt><dd><strong>2<\/strong>/)
   assert.match(body, /Groups: Platform Services \(PLS\), Quality Tools \(QTL\), General \/ Misc/)
-  assert.equal(at('Platform Services'), -1, 'no group divider')
+  assert.equal(at('Platform Services'), at('Rita Gomez') - 1, 'PIR-270: the group divider right before its first person')
   // The not reviewed list still names every Feature not reviewed of the PI (205 of Platform Services, 207 of none).
   assert.match(plain(slides[at('Features not reviewed')].body), /205[\s\S]*207/)
 })
@@ -185,7 +188,7 @@ test('PIR-86, PIR-88, PIR-166: without groups — no Agenda, no Features per gro
   const withTeams = meetingSlides(meetingOf({ teams: [pls, qtl] }))
   const featureSlides = (slides) => slides.filter((slide) => slide.kind === 'discuss' || slide.kind === 'reviewed').map((slide) => slide.title).sort()
   assert.deepEqual(featureSlides(withTeams), featureSlides(before))
-  assert.equal(withTeams.length, before.length + 1 + 1, 'the Agenda and Features per group; the one divider per person is in both (PIR-166)')
+  assert.equal(withTeams.length, before.length + 1 + 1 + 3, 'the Agenda, Features per group and a divider per group (PIR-270); the one divider per person is in both (PIR-166)')
   assert.equal((await buildMeetingHtml(meetingOf())).includes('slide-agenda'), false)
   assert.equal(before.some((slide) => slide.kind === 'groups'), false, 'no Features per group slide without groups')
 })

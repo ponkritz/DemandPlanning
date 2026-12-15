@@ -144,7 +144,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // TVL-02: the Tool Validations master list is shown on its Release page (a read-only view of the board page).
   if (name === 'tool-validations.json') return { pages: ['board'], loader: 'toolValidations' }
   // PIR-19: the PI Review form setup is loaded quietly on every page (the form, the comment and the split follow it);
-  // only Admin → PI Review setup (SET-42: the Review start, the form, the Meeting presentation and its Groups), where
+  // only Admin → PI Review setup (SET-42: the Dates and reminders, the form, the Meeting presentation and its Groups), where
   // someone may be editing it, shows the notice.
   if (name === 'pi-review-form.json') return { pages: ['admin:pireview'], quiet: 'piForm', loader: 'piForm' }
   // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature

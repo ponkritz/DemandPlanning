@@ -38,22 +38,29 @@ export interface PiReviewSummary { rows: SummaryRow[]; totals: SummaryTotals }
 
 export const percentOf = (reviewed: number, features: number, notRead: number): number | null => features > 0 && notRead === 0 ? Math.round(reviewed / features * 100) : null
 
-export interface SummaryInput {
-  features: readonly AzureWorkItem[]; pi: string; setup?: PiFormSetup; now?: number
+export interface ClassContext {
+  pi: string; setup?: PiFormSetup; now?: number
   entryOf: (item: AzureWorkItem) => Discussion | undefined
   storedOf?: (item: AzureWorkItem) => StoredComment[] | undefined
 }
+export interface SummaryInput extends ClassContext { features: readonly AzureWorkItem[] }
+
+// PIR-223, PIR-249: the one rule for a single Feature — its Assigned To's review for the PI (reviewStatusOf), used by the
+// Summary's rows and by the Features tab's Review filter, so a Feature counts the same on both.
+const featureStatusOf = (item: AzureWorkItem, { pi, setup, now = Date.now(), entryOf, storedOf }: ClassContext) =>
+  reviewStatusOf(entryOf(item), item.assignedTo.trim() || undefined, reviewPeriodOf(pi), setup, now, storedOf?.(item))
+export const featureClassOf = (item: AzureWorkItem, context: ClassContext): SummaryClass => summaryClassOf(featureStatusOf(item, context).state)
 
 // PIR-223, PIR-224: one row per person (Assigned To, the name's letter case and spaces ignored), sorted by name, the
 // Unassigned row last; the totals over every Feature. people / peoplePending count named people only (not Unassigned).
-export function piReviewSummaryOf({ features, pi, setup, now = Date.now(), entryOf, storedOf }: SummaryInput): PiReviewSummary {
-  const period = reviewPeriodOf(pi)
+export function piReviewSummaryOf({ features, now = Date.now(), ...rest }: SummaryInput): PiReviewSummary {
+  const context: ClassContext = { ...rest, now }
   const byPerson = new Map<string, SummaryRow>()
   for (const item of features) {
     const person = item.assignedTo.trim(), key = person.toLowerCase()
     const row = byPerson.get(key) ?? { key, person: person || unassignedLabel, features: 0, reviewed: 0, pending: 0, notRead: 0, percent: null, moves: 0, lastReview: '' }
     byPerson.set(key, row)
-    const status = reviewStatusOf(entryOf(item), person || undefined, period, setup, now, storedOf?.(item))
+    const status = featureStatusOf(item, context)
     row.features += 1
     const kind = summaryClassOf(status.state)
     row[kind] += 1
@@ -65,11 +72,25 @@ export function piReviewSummaryOf({ features, pi, setup, now = Date.now(), entry
   }
   const rows = [...byPerson.values()].map((row) => ({ ...row, percent: percentOf(row.reviewed, row.features, row.notRead) }))
     .sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || a.person.localeCompare(b.person))
+  return { rows, totals: summaryTotalsOf(rows) }
+}
+
+// PIR-224, PIR-250: the totals of the rows given (the whole PI, or the rows a Summary filter shows). people /
+// peoplePending count named people only (not Unassigned).
+export function summaryTotalsOf(rows: readonly SummaryRow[]): SummaryTotals {
   const sum = (pick: (row: SummaryRow) => number) => rows.reduce((total, row) => total + pick(row), 0)
   const named = rows.filter((row) => row.key !== '')
   const totals: SummaryTotals = { features: sum((row) => row.features), reviewed: sum((row) => row.reviewed), pending: sum((row) => row.pending), notRead: sum((row) => row.notRead), percent: null, people: named.length, peoplePending: named.filter((row) => row.pending > 0).length }
   totals.percent = percentOf(totals.reviewed, totals.features, totals.notRead)
-  return { rows, totals }
+  return totals
+}
+
+// PIR-250: the Summary's filters — Person (row keys, '' = Unassigned) and Review: Reviewed = every Feature reviewed
+// (100 %), Not reviewed = at least one Feature Pending or Not read. Nothing chosen = All.
+export type SummaryReview = 'reviewed' | 'notReviewed'
+export const summaryReviewOf = (row: SummaryRow): SummaryReview => row.features > 0 && row.reviewed === row.features ? 'reviewed' : 'notReviewed'
+export function filterSummaryRows(rows: readonly SummaryRow[], { people, review }: { people: readonly string[]; review: readonly SummaryReview[] }): SummaryRow[] {
+  return rows.filter((row) => (!people.length || people.includes(row.key)) && (!review.length || review.includes(summaryReviewOf(row))))
 }
 
 // PIR-224: the days from today (a local calendar day, YYYY-MM-DD) to the PI Review meeting (PIR-218): 0 on the day,

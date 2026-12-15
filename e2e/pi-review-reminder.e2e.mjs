@@ -165,17 +165,17 @@ test('TC-PIR-297: nobody else is reminded — a person with no Feature to review
   await context.close()
 })
 
-test('TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review setup → Review start; 15 days before the end Rita is reminded', async () => {
+test('TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review setup → Dates and reminders; 15 days before the end Rita is reminded', async () => {
   const { page, context, errors, gh, state } = await open({ when: beforeWindow })
   await until(async () => state.iterationReads >= 2, 'the iterations read')
   await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review start' }).click()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
   const panel = page.locator('article.pir-reminder-setup')
   await panel.waitFor()
-  await until(async () => /Remind before the PI ends\s*10 days \(the default\)/i.test(await text(panel)), 'the default shown')
+  await until(async () => /From\s*10 days before the PI ends \(the default\)\s*Until\s*the day before the PI Review meeting/i.test(await text(panel)), 'the default shown')
   assert.equal(await reminderDialog(page).count(), 0)
   await panel.getByRole('button', { name: 'Edit reminder…' }).click()
-  const editor = page.getByRole('dialog', { name: 'Review reminder' })
+  const editor = page.getByRole('dialog', { name: 'Team reminder — complete your reviews' })
   const days = editor.getByLabel('Days before the PI ends')
   assert.equal(await days.inputValue(), '10')
   // Not a whole number 1–60: Save to Git disabled, the reason beside it.
@@ -188,7 +188,7 @@ test('TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review set
   await editor.waitFor({ state: 'detached' })
   await until(() => parsePiFormSetup(gh.read('pi-review-form.json')).reminderDays === 20, 'the days saved to Git')
   assert.equal(parsePiFormSetup(gh.read('pi-review-form.json')).fields.length, 5, 'the form fields kept')
-  await until(async () => /Remind before the PI ends\s*20 days$/i.test(await text(panel.locator('.settings-summary'))), 'the summary')
+  await until(async () => /^From\s*20 days before the PI ends\s*Until/i.test(await text(panel.locator('.settings-summary'))), 'the summary')
   // 15 days before the end is now inside the window: Rita (with three Features to review) is reminded.
   const dialog = reminderDialog(page)
   await dialog.waitFor()

@@ -15,7 +15,7 @@ const tree = [it('Q'), it('Q\\PI 26.3', '2026-06-22', '2026-09-20'), it('Q\\PI 2
 const feature = (id, assignedTo, iterationPath, state = 'Active', email) => ({ id, key: `org/q/${id}`, title: `Feature ${id}`, workItemType: 'Feature', state, assignedTo, ...(email ? { assignedToEmail: email } : {}), iterationPath, areaPath: 'Q', organization: 'org', project: 'q' })
 const items = [
   feature(201, 'Rita Gomez', 'Q\\PI 26.4\\Sprint 6', 'Active', 'rita.gomez@example.com'),
-  feature(202, 'Rita Gomez', 'Q\\PI 26.4', 'New', 'rita.gomez@example.com'),
+  feature(202, 'Rita Gomez', 'Q\\PI 26.4', 'Resolved', 'rita.gomez@example.com'),
   feature(203, 'Rita Gomez', 'Q\\PI 26.4', 'Active', 'rita.gomez@example.com'),
   feature(204, 'Rita Gomez', 'Q\\PI 26.4', 'Removed', 'rita.gomez@example.com'),
   feature(205, 'Ben Okafor', 'Q\\PI 26.4', 'Active', 'ben.okafor@example.com'),

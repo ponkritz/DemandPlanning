@@ -87,7 +87,7 @@ async function cell(page, key, label) {
 const piSelect = (page) => page.getByLabel('PI', { exact: true })
 const optionsOf = async (page) => piSelect(page).locator('option').allInnerTexts()
 
-test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 2026.4, a remembered older PI falls back to the current one, comments before the date are ignored; the Scrum Master changes the date in PI Review Setup', async () => {
+test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 2026.4, a remembered older PI falls back to the current one, comments before the date are ignored; the date is locked in PI Review setup, and a date changed in Git by hand is read', async () => {
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
   const { page, context, errors } = await open(gh)
   // PI Review: PI 2026.2 (no dates, an older number) and PI 2026.3 (ended the day before) are not offered; the remembered
@@ -132,21 +132,27 @@ test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 202
   assert.equal(await dialog.getByRole('textbox', { name: /^Learnings/ }).inputValue(), '')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })
-  // PI Review Setup: the date is shown; the Scrum Master moves it back before PI 2026.3 and saves it to Git.
+  // PI Review setup → Dates and reminders (PIR-251): the date from Git is shown locked — no Edit start date… for the Scrum Master.
   await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review start' }).click()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
   const panel = page.locator('article.pir-start')
-  await panel.waitFor()
+  await panel.getByRole('heading', { name: 'PI Review start date (locked)' }).waitFor()
   await until(async () => !/\(the default\)/.test(await text(panel)), 'the date from Git')
+  assert.equal(await text(panel.locator('.pill')), 'Locked')
+  assert.equal(await panel.locator('button:not(.info-button)').count(), 0, 'only the ⓘ: nothing to edit')
+  assert.equal(await page.getByRole('button', { name: 'Edit start date…' }).count(), 0)
   await shot(page, 'pi-review-setup-start-date-1440-light')
-  await panel.getByRole('button', { name: 'Edit start date…' }).click()
-  const editor = page.getByRole('dialog', { name: 'PI Review starts from' })
-  assert.equal(await editor.getByLabel('PI Review starts from').inputValue(), start)
+  // LIM-573: the date changed by hand in Git (outside the app) is still read — after the app reads Git again it shows the
+  // new date, locked, and PI Review uses it.
   const earlier = dayFromToday(-170)
-  await editor.getByLabel('PI Review starts from').fill(earlier)
-  await editor.getByRole('button', { name: 'Save to Git' }).click()
-  await editor.waitFor({ state: 'detached' })
-  await until(() => parsePiFormSetup(gh.read('pi-review-form.json')).reviewStart === earlier, 'the date saved to Git')
+  const shown = await text(panel.locator('.settings-summary'))
+  gh.put('pi-review-form.json', serializePiFormSetup({ ...parsePiFormSetup(gh.read('pi-review-form.json')), reviewStart: earlier }), 'main', 'edited by hand in Git')
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  await navigate(page, 'PI Review setup')
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders', selected: true }).waitFor()
+  await until(async () => { const now = await text(panel.locator('.settings-summary')); return now !== shown && !/\(the default\)/.test(now) }, 'the hand-edited date read from Git')
+  assert.equal(await text(panel.locator('.pill')), 'Locked')
   assert.equal(parsePiFormSetup(gh.read('pi-review-form.json')).fields.length, 5, 'the form fields kept')
   // PI Review offers PI 2026.3 and PI 2026.2 again; the older comment of 201 is read again and counted.
   await navigate(page, 'PI Review')

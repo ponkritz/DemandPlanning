@@ -39,15 +39,12 @@ test('TC-PIR-327: PIR-234 — the confirmation is shown only for the whole deck;
   assert.equal(asksFirst({ full: false, email: 'ken.ito@example.com', name: 'Ken Ito', epics: [] }), false)
   assert.equal(asksFirst(undefined), false, 'fail closed: no scope, no pop-up with aggregate figures')
   // The buttons: Conduct PI Meeting and Download .pptx always ask; Open PI Meeting only with the whole deck (meeting.scope.full),
-  // never on My PI Review (reviewOnly); PI Review Testing gates on its own scope (hasFullScope(poster.can)).
+  // never on My PI Review (reviewOnly). PIR-261: PI Review Testing is retired.
   const page = readFileSync(new URL('../src/pages/PiMeeting.tsx', import.meta.url), 'utf8')
   assert.match(page, /onClick=\{\(\) => setAsking\('html'\)\}>Conduct PI Meeting</)
   assert.match(page, /onClick=\{\(\) => setAsking\('pptx'\)\}>Download \.pptx</)
   assert.match(page, /const asks = !reviewOnly && asksFirst\(meeting\.scope\)/)
   assert.match(page, /if \(asks\) setAsking\(true\); else meeting\.openDeck\(\)/)
-  const testing = readFileSync(new URL('../src/pages/PiReviewTestingPage.tsx', import.meta.url), 'utf8')
-  assert.match(testing, /if \(asksFirst\(scope\)\) setAsking\(true\); else openDeck\(\)/)
-  assert.match(testing, /const scope: MeetingScope = hasFullScope\(poster\.can\)/)
 })
 
 test('TC-PIR-328: PIR-235 — the counts per group are the deck’s own (groupSections), General / Misc last with its ticked Epics, the Epics in no group with "No Epic", the Agenda sentence filled', () => {
@@ -123,8 +120,7 @@ test('TC-PIR-330: PIR-237 — Continue runs the clicked action, is disabled with
   // Cancel (ghost) first, Continue (primary) last.
   assert.match(component, /className="ghost" onClick=\{onClose\}>Cancel<\/button><button type="button" className="primary" disabled=\{Boolean\(why\)\} onClick=\{onContinue\}>Continue</)
   // The pages take the formSetupBlock reason as a required prop (fail closed).
-  assert.match(readFileSync(new URL('../src/pages/PiReviewPage.tsx', import.meta.url), 'utf8'), /piForm: PiFormStore; piFormBlock: string; by: string \}/)
-  assert.match(readFileSync(new URL('../src/pages/PiReviewTestingPage.tsx', import.meta.url), 'utf8'), /piForm: PiFormStore; piFormBlock: string; by: string\r?\n/)
+  assert.match(readFileSync(new URL('../src/pages/PiReviewPage.tsx', import.meta.url), 'utf8'), /piForm: PiFormStore; piFormBlock: string; by: string[;}]/)
 })
 
 test('TC-PIR-331: PIR-238 — the moved Features are counted in their group and in General / Misc; the build then reads none of them again', async () => {

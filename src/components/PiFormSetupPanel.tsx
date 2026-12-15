@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { Modal, Notice, Panel, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
+import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 import { formatDate, formatDateTime } from '../format'
 import { piCutoff, piOptionsFrom, reviewStartOf } from '../piReviewStart'
 import { ReviewEnvContext } from '../reviewEnv'
@@ -15,6 +15,7 @@ import { typeLabel, type ColumnDraft } from '../onDemand'
 import { ColumnListEditor } from './ColumnListEditor'
 import type { PiFormStore } from '../usePiFormSetup'
 import { useReviewViewer } from '../piReviewWriter'
+import { completionRoles, completionRuleRows } from '../piReviewCompletion'
 
 // PIR-19…PIR-22, PIR-29, PIR-31: the panel of Admin → PI Review setup → Review form (PiReviewSetupPage), shown to the holders of "PI Review: set
 // up the review form" (Scrum Master and Tool Owner by default, CON-114). It shows the fields of the form in use — the
@@ -148,58 +149,38 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
 }
 const fieldWords = { one: 'field', One: 'Field', many: 'fields' }
 
-// PIR-33: "PI Review starts from" — a shared date in the PI Review form setup (pi-review-form.json, reviewStart; 21 Sep
-// 2026 when not set): PIs that ended before it are not offered in PI Review and My PI Review, comments before it are
-// ignored. Shown as a summary with Edit… (UI-STANDARDS §3), saved to Git with the form; the same rights and reasons as
-// Edit form… (PIR-31).
-export function ReviewStartPanel({ store, block, by }: { store: PiFormStore; block: string; by: string }) {
-  const [editing, setEditing] = useState(false)
+// PIR-33, PIR-251: "PI Review start date (locked)" — the shared date of the PI Review form setup (pi-review-form.json,
+// reviewStart; 21 Sep 2026 when not set): PIs that ended before it are not offered in PI Review and My PI Review,
+// comments before it are ignored. Locked by the product owner on 14 Dec 2026: shown read-only with a "Locked" pill, no
+// Edit… and no pop-up for anyone; the app never writes a new reviewStart (the other saves carry the saved one along).
+export function ReviewStartPanel({ store }: { store: PiFormStore }) {
   const start = reviewStartOf(setupOf(store))
   const set = Boolean(setupOf(store).reviewStart)
-  return <Panel className="admin-section pir-start" eyebrow="PI REVIEW" title="PI Review starts from" info={<>
+  return <Panel className="admin-section pir-start" eyebrow="PI REVIEW" title="PI Review start date (locked)" info={<>
     <p>The first day PI Review looks at. The PI list of <strong>PI Review</strong> and <strong>My PI Review</strong> leaves out the PIs that ended before it (by their dates in Azure DevOps; a PI without dates by its number), and a remembered PI before it falls back to the current PI. Comments in a Feature’s Discussion written before it are ignored: <strong>↻ Read all Discussions</strong> and a Feature’s Discussion keep only the later ones, and the latest review, the Reviewed status and the review form’s prefill use only those. The next PI is never suggested before it.</p>
-    <p>Shared with everyone in Git, in {piFormFile}; without a date there, {formatDate(defaultReviewStart)} applies.</p>
+    <p>The date was fixed by the product owner on 14 Dec 2026 and cannot be changed in the app. It is kept in Git, in {piFormFile}; without a date there, {formatDate(defaultReviewStart)} applies.</p>
   </>}>
-    <SettingsSummary rows={[['PI Review starts from', `${formatDate(start)}${set ? '' : ' (the default)'}`]]} />
-    <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit start date…</button><WriteBlocked reason={block} /></div>
-    {editing && <ReviewStartEditor start={start} blocked={block} onSave={async (day) => {
-      await store.save({ ...setupOf(store), reviewStart: day, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review starts from ${day}`)
-      setEditing(false)
-    }} onClose={() => setEditing(false)} />}
+    <SettingsSummary rows={[['PI Review starts from', `${formatDate(start)}${set ? '' : ' (the default)'}`, <Pill>Locked</Pill>]]} />
   </Panel>
 }
 
-function ReviewStartEditor({ start, blocked, onSave, onClose }: { start: string; blocked: string; onSave: (day: string) => Promise<void>; onClose: () => void }) {
-  const [day, setDay] = useState(start)
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState('')
-  const valid = isReviewStartDay(day)
-  const why = blocked || (busy ? 'Saving to Git…' : !valid ? 'Enter a date (2000–2099).' : day === start ? 'Nothing changed yet.' : '')
-  async function save() {
-    if (why) return
-    setBusy(true); setFailure('')
-    try { await onSave(day) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
-  }
-  return <Modal title="PI Review starts from" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
-    <RequiredLegend />
-    <label><span className="field-label">PI Review starts from<RequiredMark /></span><input type="date" aria-label="PI Review starts from" required value={day} onChange={(event) => { setDay(event.target.value); setFailure('') }} /><small>PIs that ended before this day are not offered; comments written before it are ignored.</small></label>
-    {failure && <Notice tone="error">Not saved: {failure}</Notice>}
-    <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
-  </Modal>
-}
-
-// PIR-217: the review reminder (PIR-214…PIR-216) — how many calendar days before a PI's end date the people with Features
-// still to review are reminded; shared in the PI Review form setup (pi-review-form.json, reminderDays; 10 when not set).
-// A summary with Edit… (UI-STANDARDS §3), saved to Git with the form; the same rights and reasons as Edit form… (PIR-31).
+// PIR-217: "Team reminder — complete your reviews" (PIR-214…PIR-216) — how many calendar days before a PI's end date the
+// people with Features still to review are reminded (until the day before the PI Review meeting, PIR-219); shared in the
+// PI Review form setup (pi-review-form.json, reminderDays; 10 when not set). A summary with Edit… (UI-STANDARDS §3),
+// saved to Git with the form; the same rights and reasons as Edit form… (PIR-31).
+const teamReminderTitle = 'Team reminder — complete your reviews'
 export function ReviewReminderPanel({ store, block, by }: { store: PiFormStore; block: string; by: string }) {
   const [editing, setEditing] = useState(false)
   const days = reminderDaysOf(setupOf(store))
   const set = isReminderDays(setupOf(store).reminderDays)
-  return <Panel className="admin-section pir-reminder-setup" eyebrow="PI REVIEW" title="Review reminder" info={<>
+  return <Panel className="admin-section pir-reminder-setup" eyebrow="PI REVIEW" title={teamReminderTitle} info={<>
     <p>When a PI is about to close, everyone who still has Features to review on <strong>My PI Review</strong> for that PI is reminded: a pop-up each time they open the tool, and a notice at the top of every page, until all their reviews for the PI are written. The reminder starts this many calendar days before the PI’s end date in Azure DevOps (the end date itself included) and stops after the end date — or, when the PI has a PI Review meeting date (below), on the day before the meeting.</p>
     <p>Shared with everyone in Git, in {piFormFile}; without a number there, {reminderDaysDefault} days apply.</p>
   </>}>
-    <SettingsSummary rows={[['Remind before the PI ends', `${days === 1 ? '1 day' : `${days} days`}${set ? '' : ' (the default)'}`]]} />
+    <SettingsSummary rows={[
+      ['From', `${days === 1 ? '1 day' : `${days} days`} before the PI ends${set ? '' : ' (the default)'}`],
+      ['Until', 'the day before the PI Review meeting (the PI’s end date when the PI has no meeting date)'],
+    ]} />
     <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit reminder…</button><WriteBlocked reason={block} /></div>
     {editing && <ReviewReminderEditor days={days} blocked={block} onSave={async (value) => {
       await store.save({ ...setupOf(store), reminderDays: value, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review reminder ${value} day${value === 1 ? '' : 's'} before the PI ends`)
@@ -220,7 +201,7 @@ function ReviewReminderEditor({ days, blocked, onSave, onClose }: { days: number
     setBusy(true); setFailure('')
     try { await onSave(value) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
-  return <Modal title="Review reminder" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
+  return <Modal title={teamReminderTitle} eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
     <RequiredLegend />
     <label><span className="field-label">Days before the PI ends<RequiredMark /></span><input type="number" inputMode="numeric" min={reminderDaysMin} max={reminderDaysMax} step={1} aria-label="Days before the PI ends" required value={text} onChange={(event) => { setText(event.target.value); setFailure('') }} /><small>The reminder starts this many calendar days before the PI’s end date ({reminderDaysMin}–{reminderDaysMax}; {reminderDaysDefault} by default).</small></label>
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
@@ -263,7 +244,7 @@ export function ReviewMeetingPanel({ store, block, by }: { store: PiFormStore; b
   const [editing, setEditing] = useState(false)
   const setup = setupOf(store)
   const pis = useMeetingPis(store)
-  return <Panel className="admin-section pir-meeting-dates" eyebrow="PI REVIEW" title="PI Review meeting" info={<>
+  return <Panel className="admin-section pir-meeting-dates" eyebrow="PI REVIEW" title="PI Review meeting dates" info={<>
     <p>The day of each PI’s PI Review meeting. The review reminder goes on until the day before the meeting (also after the PI’s end date). From the day after the meeting, everyone whose own review of a Feature for that PI says <strong>Move to next PI: Yes</strong> is asked, when they open the tool, to move that Feature and its open User Stories to the PI the review names; nothing moves until they confirm.</p>
     <p>Shared with everyone in Git, in {piFormFile}. A PI without a date: the reminder stops after the PI’s end date and nothing is offered to move.</p>
   </>}>
@@ -294,9 +275,18 @@ function ReviewMeetingEditor({ pis, setup, blocked, onSave, onClose }: { pis: Me
     setBusy(true); setFailure('')
     try { await onSave(next, changes) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
-  return <Modal title="PI Review meeting" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
+  return <Modal title="PI Review meeting dates" eyebrow="SETTINGS · PI REVIEW" onClose={() => { if (!busy) onClose() }}>
     {pis.map((entry) => <label key={entry.key}>{entry.pi}<input type="date" aria-label={`PI Review meeting of ${entry.pi}`} value={days[entry.key] ?? ''} onChange={(event) => { const value = event.target.value; setDays((current) => ({ ...current, [entry.key]: value })); setFailure('') }} /><small>{entry.end ? `${entry.pi} ends on ${formatDate(entry.end)}.` : 'No end date known in Azure DevOps.'}</small></label>)}
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(why)} onClick={() => void save()}>Save to Git</button></div>
   </Modal>
+}
+
+// PIR-252: "Completion reminder — Scrum Master, Admin, Tool Owner" — the fixed rules of the review completion pop-up
+// (PIR-230…PIR-233), read-only: no button, no pop-up. The text is built from the pop-up's own values (completionRoles,
+// completionWorkingDays in piReviewCompletion.ts), so the panel cannot drift from the behaviour.
+export function CompletionReminderPanel() {
+  return <Panel className="admin-section pir-completion-setup" eyebrow="PI REVIEW" title={`Completion reminder — ${completionRoles.join(', ')}`} info={<p>A pop-up with the review completion of the PI (how many Features are reviewed and who has not reviewed yet). These rules are fixed in the app and changed only by a new version; the meeting date comes from PI Review meeting dates above.</p>}>
+    <SettingsSummary rows={completionRuleRows()} />
+  </Panel>
 }

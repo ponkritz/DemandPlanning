@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
+import { readSource } from './toolSources'
 import { emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
 import type { Refused, ToolValidationsFile } from './toolValidations'
 import { loadModule, useModule } from './useModule'
@@ -33,7 +34,7 @@ function remember(text: string | null) { try { if (text) localStorage.setItem(ca
 export interface StreamData { items?: AzureWorkItem[]; fetchedAt?: string; patterns: NamingPattern[]; completionField?: string }
 // blocked: why nothing can be saved here at all (Git not connected or read-only, the sample, View as); '' otherwise.
 export interface ToolWriter { viewer: Pick<Viewer, 'email' | 'readOnly' | 'manager'>; blocked: string; by: string }
-export function useToolValidations(git: GitStorage, stream: StreamData, writer: ToolWriter) {
+export function useToolValidations(git: GitStorage, stream: StreamData, writer: ToolWriter, sources: SourceData) {
   const scope = git.accessScope
   const { readToolValidations } = git
   const tv = useModule(core)
@@ -100,6 +101,26 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
     const at = new Date().toISOString().slice(0, 19) + 'Z'
     void save(tv.markMerged(pending.file, streamSourceId, at, by || undefined), `Tool Validations: ${tv.mergeSummary(pending)} from the Tool Validations query`, 'Tool Validations · add tools from Azure DevOps').catch(() => undefined)
   }, [tv, pending, allowed, loaded, fetchedAt, state.file, save, by])
+
+  // TVL-41…TVL-43: every other confirmed Tool List source is merged by itself (new tools added, known ones updated, nothing
+  // marked or removed) whenever its data, its mapping or the list changes — saved by whoever may edit the list, one source
+  // and one save at a time; a failed save is not tried again for the same data (Retry, GIT-17).
+  const nextMerge = useMemo(() => tv && loaded ? tv.pendingMerges(state.file, (source) => readSource(source, sources), new Date().toISOString().slice(0, 19) + 'Z', by || undefined) : null, [tv, loaded, state.file, sources, by])
+  const queued = git.queueState(toolValidationsFile)
+  const merging = useRef(false), mergeTried = useRef('')
+  const reasonNow = useRef(reason)
+  reasonNow.current = reason
+  useEffect(() => {
+    if (!tv || !nextMerge || !allowed || merging.current || pending || queued.waiting || queued.failed) return
+    const signature = `${nextMerge.source.id}|${tv.serializeToolValidations(state.file).length}|${nextMerge.result.added.length}/${nextMerge.result.updated.length}`
+    if (mergeTried.current === signature) return
+    mergeTried.current = signature
+    if (reasonNow.current) return
+    merging.current = true
+    const { source, result } = nextMerge
+    const at = new Date().toISOString().slice(0, 19) + 'Z'
+    void save(tv.markMerged(result.file, source.id, at, by || undefined), `Tool Validations: merge ${source.name.replace(/\s+/g, ' ').slice(0, 80)} automatically — ${result.added.length} new, ${result.updated.length} updated`, `Tool Validations · merge ${source.name}`).catch(() => undefined).finally(() => { merging.current = false })
+  }, [tv, nextMerge, allowed, pending, queued.waiting, queued.failed, state.file, save, by])
 
   return {
     file: state.file, shown: pending?.file ?? state.file, pending, reason, refused: state.refused, error: fresh ? state.error : '', loaded, connected: Boolean(scope),

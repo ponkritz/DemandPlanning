@@ -1,5 +1,5 @@
 // Single source for navigation labels, header text and grouping so the sidebar and page header always agree.
-export type Page = 'home' | 'mydash' | 'activities' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'pitesting' | 'risks' | 'improvements' | 'initiatives' | 'mywork' | 'bulk' | 'mypireview' | 'baselines' | 'board' | 'health' | 'windchill' | 'brite' | 'snapshots' | 'kpitracker' | 'ondemand' | 'admin' | 'docs'
+export type Page = 'home' | 'mydash' | 'activities' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'risks' | 'improvements' | 'initiatives' | 'mywork' | 'bulk' | 'mypireview' | 'baselines' | 'board' | 'health' | 'windchill' | 'brite' | 'snapshots' | 'kpitracker' | 'ondemand' | 'admin' | 'docs'
 export type PageGroup = 'Home' | 'Data Insights' | 'My Work' | 'I&D Board' | 'Release Details' | 'Other views' | 'On-Demand' | 'Data & governance' | 'Settings'
 
 // hidden: kept in the build but not offered in the menu.
@@ -12,8 +12,6 @@ export const pages: PageMeta[] = [
   { id: 'overview', label: 'Team overview', icon: '▦', group: 'Data Insights', detail: 'The team at a glance: six headline tiles, each opening its analysis — capacity and workload, streams, plan quality — for a period and filters.', usesMonth: false },
   { id: 'pulse', label: 'Pulse Check', icon: '◔', group: 'Data Insights', detail: 'Last month’s releases and analysis, ongoing activities, and the current month’s releases.', usesMonth: true },
   { id: 'pireview', label: 'PI Review', icon: '◈', group: 'Data Insights', detail: 'The Features of a PI and their Discussions, read from Azure DevOps.', usesMonth: false },
-  // PRT-01: the preview PI Review Testing, right after PI Review (the first menu entry named “PI Review” stays PI Review itself).
-  { id: 'pitesting', label: 'PI Review Testing', icon: '◇', group: 'Data Insights', detail: 'Preview: a trial PI Review presentation for a chosen PI — one question per slide, the team’s Actions, focus areas and action list saved to Git.', usesMonth: false },
   // REC-01: the shared records, each a page of its own at the end of Data Insights (after PI Review).
   { id: 'risks', label: 'Risks', icon: '⚑', group: 'Data Insights', detail: 'Every risk recorded by anyone, with who recorded it: change, close or remove your own — or anyone’s with the right to.', usesMonth: false },
   { id: 'improvements', label: 'Improvements', icon: '↗', group: 'Data Insights', detail: 'Every scope for improvement recorded by anyone, with who recorded it: change, close or remove your own — or anyone’s with the right to.', usesMonth: false },
@@ -47,9 +45,15 @@ export const pages: PageMeta[] = [
 // Settings is a group of its own: one menu entry per Settings page (SET-14).
 // Testing (NAV-56): the group and its two pages (Planning Overview, Capacity vs Actual) are removed; a pin, hidden entry or
 // count of them kept from an earlier version names no page any more and is skipped where it is read.
+// PI Review Testing (PIR-261): the preview page is removed (its actions are in the PI Review Meeting); a pin, hidden entry
+// or count of it names no page any more and is skipped where it is read, and a key of it asked for opens PI Review (pageFor).
 // On-Demand (OND-01): the pages the team sets up itself, each listed by its name.
 export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'Settings']
 export const pageMeta = (id: Page) => pages.find((page) => page.id === id)!
+// PIR-261 (as SET-28, NAV-56): the pages removed, each with the page that took its place.
+export const retiredPages: Readonly<Record<string, Page>> = { pitesting: 'pireview' }
+// The page a key names — itself, the page that took a retired one's place, or null for a key that names no page.
+export const pageFor = (key: string): Page | null => pages.some((page) => page.id === key) ? key as Page : retiredPages[key] ?? null
 
 // The collapsed menu headings remembered in this browser (NAV-17, NAV-37): a heading's key is its name, except I&D Board's
 // (NAV-53), whose key is new so that a state remembered while it held QMS-0025 and Backlog Health is forgotten with the

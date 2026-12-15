@@ -2,7 +2,7 @@
 //
 // When Storage holds the template (pi-meeting-template.pptx, PIR-110), the HTML deck (Conduct PI Meeting, the copy in
 // Git) takes the SAME plan as Download .pptx (deckPlan: the Title, a divider per person, a Feature slide per reviewed
-// Feature, the closing slide last — PIR-112, PIR-158…PIR-160) and draws those four kinds from the template slides with
+// Feature, the closing slide last — PIR-112, PIR-158…PIR-160; PIR-273: a group divider is the deck's own slide, never slide 2) and draws those four kinds from the template slides with
 // the placeholders filled exactly as the .pptx fills them (fillSlideXml): the slide's background (its own, else its
 // layout's, else its master's — PIR-167), the master's and layout's own shapes and pictures, then the slide's text boxes,
 // shapes, pictures and tables at their positions and sizes scaled to the 1280 × 720 canvas, with their fonts (the theme's

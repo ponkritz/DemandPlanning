@@ -38,3 +38,7 @@ export const meetingBytes = (html: string) => new TextEncoder().encode(html).len
 export const arrangementFile = 'arrangement.json'
 export const arrangementPath = (pi: string) => `${meetingFolder(pi)}/${arrangementFile}`
 export const isArrangementPath = (path: string) => /^pi-review\/meetings\/PI-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,38}[A-Za-z0-9])?\/arrangement\.json$/.test(path) && !path.includes('..')
+// PIR-257: the team's actions of a PI (the retired preview's path, kept so no file moves, LIM-575) — only this pattern.
+export const notesFolder = 'pi-review-testing'
+export const notesPath = (pi: string) => `${notesFolder}/PI-${piSlug(pi)}.json`
+export const isNotesPath = (path: string) => /^pi-review-testing\/PI-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,38}[A-Za-z0-9])?\.json$/.test(path) && !path.includes('..')

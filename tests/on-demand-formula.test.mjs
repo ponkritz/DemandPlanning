@@ -245,3 +245,125 @@ test('OND-150: the computed values sort, filter and export by their result type;
   assert.ok(sampleRows(page).every((entry) => !('f1' in entry.cells)))
   assert.match(localToday(new Date(2026, 0, 5)), /^2026-01-05$/)
 })
+
+// OND-152 Date functions. Synthetic dates only.
+const dated = [...columns,
+  { id: 'd1', name: 'Validation date', type: 'date', options: [], required: false },
+  { id: 'd2', name: 'Frequency (months)', type: 'number', options: [], required: false },
+  { id: 'f1', name: 'Next validation date', type: 'formula', options: [], required: false, formula: '=EDATE({d1}, {d2})' }]
+const at = (date, months) => ({ ...row.cells, d1: date, d2: months })
+const dv = (text, date = '2026-01-31', months = '1') => value(text, at(date, months), dated)
+
+test('TC-OND-156: EDATE, EOMONTH, YEAR, MONTH, DAY, DATE and DATEDIF give the Excel values — month-end clamping, leap years, decimals cut, nesting, days unchanged, export and published value', () => {
+  assert.equal(dv('EDATE([Validation date], [Frequency (months)])'), '2026-02-28', '31 Jan + 1 month')
+  assert.equal(dv('EDATE([Validation date], 1)', '2028-01-31'), '2028-02-29', 'a leap year')
+  assert.equal(dv('EDATE([Validation date], -2)', '2026-03-31'), '2026-01-31', 'negative months')
+  assert.equal(dv('EDATE([Validation date], -1)', '2026-03-31'), '2026-02-28')
+  assert.equal(dv('edate([Validation date], 12 * 2)', '2026-12-15'), '2028-12-15', 'any letter case; years as 12 * n')
+  assert.equal(dv('EDATE([Validation date], 1)', '2026-12-31'), '2027-01-31', 'year-end roll')
+  assert.equal(dv('EDATE([Validation date], 1.9)'), '2026-02-28', 'decimals are cut')
+  assert.equal(dv('EDATE([Validation date], -1.9)', '2026-03-15'), '2026-02-15', 'cut towards zero')
+  assert.equal(dv('EDATE([Validation date], 0.5)', '2026-03-15'), '2026-03-15')
+  assert.equal(dv('EOMONTH([Validation date], 0)', '2026-02-10'), '2026-02-28')
+  assert.equal(dv('EOMONTH([Validation date], 1)', '2026-01-31'), '2026-02-28')
+  assert.equal(dv('EOMONTH([Validation date], -1)', '2028-03-15'), '2028-02-29')
+  assert.equal(dv('EOMONTH([Validation date], 1.9)', '2026-01-05'), '2026-02-28')
+  assert.equal(dv('YEAR([Validation date])', '2026-04-09'), 2026)
+  assert.equal(dv('MONTH([Validation date])', '2026-04-09'), 4)
+  assert.equal(dv('DAY([Validation date])', '2026-04-09'), 9)
+  assert.equal(dv('DATE(2026, 2, 28)'), '2026-02-28')
+  assert.equal(dv('DATE(2028, 2, 29)'), '2028-02-29')
+  assert.equal(dv('DATE(1, 1, 1)'), '0001-01-01')
+  assert.equal(dv('DATE(2026.9, 3.9, 1.9)'), '2026-03-01', 'decimals are cut')
+  assert.equal(dv('DATEDIF([Validation date], DATE(2026, 2, 28), "M")'), 0, '31 Jan to 28 Feb is 0 months')
+  assert.equal(dv('DATEDIF([Validation date], DATE(2026, 3, 31), "m")'), 2)
+  assert.equal(dv('DATEDIF([Validation date], DATE(2028, 1, 30), "Y")'), 1)
+  assert.equal(dv('DATEDIF([Validation date], DATE(2028, 1, 31), "Y")'), 2)
+  assert.equal(dv('DATEDIF([Validation date], DATE(2026, 2, 10), "D")'), 10)
+  assert.equal(dv('DATEDIF([Validation date], [Validation date], "D")'), 0)
+  assert.equal(dv('DATEDIF(TODAY(), TODAY() + 40, "D")'), 40)
+  // Nested in the other functions and operations.
+  assert.equal(dv('EDATE(EDATE([Validation date], 1), 1)'), '2026-03-28', 'EDATE inside EDATE (clamped once, then kept)')
+  assert.equal(dv('IF(AND(EDATE([Validation date], [Frequency (months)]) > [Validation date], YEAR([Validation date]) = 2026), EDATE([Validation date], 2), [Validation date])'), '2026-03-31')
+  assert.equal(dv('EDATE([Validation date], 1) + 2'), '2026-03-02', 'a date function result is a date: + n is days')
+  assert.equal(dv('EDATE([Validation date], 1) & " / " & DAY([Validation date])'), '2026-02-28 / 31')
+  assert.equal(dv('[Validation date] + [Frequency (months)]', '2026-01-31', '1'), '2026-02-01', '[Date] + [Months] stays days (OND-146)')
+  assert.equal(dv('EDATE([Validation date], [Cost])', '2026-01-31'), '2027-01-31', 'a Currency column gives its amount (12.5 cut to 12)')
+  assert.equal(compileFormula('EDATE([Validation date], 1)', dated).type, 'date')
+  assert.equal(compileFormula('DAY([Validation date])', dated).type, 'number')
+  // Other Formula columns as arguments.
+  assert.equal(dv('EDATE([Next validation date], 1)', '2026-01-31', '1'), '2026-03-28')
+  assert.equal(dv('MONTH([Next validation date])', '2026-01-31', '1'), 2)
+  assert.deepEqual(formulaRefs(dated[10].formula, dated), ['d1', 'd2'])
+  // Stored with ids, restored with names.
+  assert.equal(formulaToStored('EDATE([Validation date], [Frequency (months)])', dated), 'EDATE({d1}, {d2})')
+  assert.equal(formulaFromStored('EDATE({d1}, {d2})', dated), 'EDATE([Validation date], [Frequency (months)])')
+  // Cycle through EDATE.
+  const loop = [...columns, { id: 'a', name: 'A', type: 'formula', options: [], required: false, formula: 'EDATE({b}, 1)' }, { id: 'b', name: 'B', type: 'formula', options: [], required: false, formula: 'EDATE({a}, 1)' }]
+  assert.deepEqual(formulaCycle(loop), ['A', 'B'])
+  // Export and published HTML: a date result is a date text; a text result starting with = is still neutralised.
+  const page = { ...conqPage(), columns: dated, rows: [{ id: 'r1', cells: at('2028-01-31', '1') }, { id: 'r2', cells: at('2026-03-15', '12') }, { id: 'r3', cells: { c1: 'x' } }] }
+  const context = formulaContext(dated, today)
+  assert.deepEqual(page.rows.map((entry) => formulaSortValue(formulaCell(dated[10], entry, context))), ['2028-02-29', '2027-03-15', ''])
+  const exported = tableRows(page, page.rows, today), column = exported[0].indexOf('Next validation date')
+  assert.ok(column > 0)
+  assert.deepEqual(exported.slice(1).map((line) => line[column]), ['2028-02-29', '2027-03-15', ''], 'export value')
+  const baked = withFormulaValues(page, today)
+  assert.equal(baked.columns.at(-1).type, 'date')
+  assert.deepEqual(baked.rows.map((entry) => entry.cells.f1 ?? ''), ['2028-02-29', '2027-03-15', ''], 'published value')
+  const csv = tableCsv({ ...page, columns: [dated[0], dated[8], { id: 'f2', name: 'Label', type: 'formula', options: [], required: false, formula: 'IF(DAY({d1}) = 31, "=" & {c1}, "ok")' }] }, page.rows, today)
+  assert.match(csv, /'=Label misprint/, 'a computed text starting with = is neutralised')
+})
+
+test('TC-OND-157: wrong kinds, wrong argument count, unknown unit and impossible dates are refused; empty or out-of-range inputs give “—” with the reason; huge month counts are bounded', () => {
+  assert.match(error('EDATE([Cost], 1)', dated), /EDATE needs a date first: “\[Cost\]” is a number\./)
+  assert.match(error('EDATE([Validation date], [Topic])', dated), /EDATE needs a number second: “\[Topic\]” is text\./)
+  assert.match(error('EDATE([Validation date], [Closed on])', dated), /is a date/)
+  assert.match(error('EOMONTH("2026-01-31", 1)', dated), /EOMONTH needs a date first/)
+  assert.match(error('YEAR([Cost])', dated), /YEAR needs a date/)
+  assert.match(error('DATE([Validation date], 1, 1)', dated), /DATE needs a number first/)
+  assert.match(error('DATEDIF([Validation date], [Cost], "M")', dated), /DATEDIF needs a date second/)
+  assert.match(error('DATEDIF([Validation date], [Closed on], 1)', dated), /DATEDIF’s unit must be "M", "Y" or "D"/)
+  assert.match(error('DATEDIF([Validation date], [Closed on], "q")', dated), /unit must be "M", "Y" or "D"/)
+  assert.match(error('DATEDIF([Validation date], [Closed on], "YM")', dated), /unit must be "M", "Y" or "D"/)
+  assert.match(error('DATEDIF([Validation date], [Closed on], "MD")', dated), /unit must be/)
+  assert.match(error('EDATE([Validation date])', dated), /EDATE needs 2 parts: EDATE\(date, months\)\./)
+  assert.match(error('EDATE([Validation date], 1, 2)', dated), /EDATE needs 2 parts/)
+  assert.match(error('YEAR()', dated), /YEAR needs 1 part: YEAR\(date\)\./)
+  assert.match(error('DATE(2026, 1)', dated), /DATE needs 3 parts: DATE\(year, month, day\)\./)
+  assert.match(error('DATEDIF([Validation date], [Closed on])', dated), /DATEDIF needs 3 parts/)
+  assert.match(error('EDATE', dated), /needs its parts in brackets/)
+  assert.match(error('MONTHS([Validation date])', dated), /MONTHS is not a function a formula knows: use IF, AND, OR, NOT, TODAY, EDATE, EOMONTH, YEAR, MONTH, DAY, DATE or DATEDIF/)
+  assert.match(error('YEAR([Validation date]) & EDATE(1, 1)', dated), /EDATE needs a date first/)
+  // Impossible dates are refused with a reason, never rolled over.
+  assert.deepEqual(dv('DATE(2026, 4, 31)'), { error: '31 April 2026 is not a date' })
+  assert.deepEqual(dv('DATE(2026, 2, 29)'), { error: '29 February 2026 is not a date' })
+  assert.match(dv('DATE(2026, 13, 1)').error, /month 13 is not between 1 and 12/)
+  assert.match(dv('DATE(2026, 0, 1)').error, /month 0/)
+  assert.match(dv('DATE(0, 1, 1)').error, /year 0 is not between 1 and 9999/)
+  assert.match(dv('DATE(10000, 1, 1)').error, /year 10000/)
+  assert.match(dv('DATE(2026, 1, 0)').error, /0 January 2026 is not a date/)
+  // DATEDIF: end before start; a unit computed per row is checked per row.
+  assert.deepEqual(dv('DATEDIF([Validation date], DATE(2026, 1, 1), "D")'), { error: 'the end date is before the start date' })
+  assert.match(dv('DATEDIF([Validation date], [Validation date], [Topic])').error, /unit of DATEDIF must be/)
+  // Empty or invalid inputs.
+  assert.deepEqual(dv('EDATE([Validation date], [Frequency (months)])', '2026-01-31', ''), { error: '“Frequency (months)” is empty' })
+  assert.deepEqual(dv('EDATE([Validation date], 1)', '', '1'), { error: '“Validation date” is empty' })
+  assert.deepEqual(dv('YEAR([Validation date])', '2026-02-30'), { error: '“Validation date” is not a date' })
+  assert.deepEqual(dv('EDATE([Validation date], [Frequency (months)])', '2026-01-31', 'six'), { error: '“Frequency (months)” is not a number' })
+  // Out of range, and a huge month count answers at once.
+  assert.deepEqual(dv('EDATE([Validation date], 1)', '9999-12-31'), { error: 'the date is out of range' })
+  assert.deepEqual(dv('EDATE([Validation date], -1)', '0001-01-31', '1').error, 'the date is out of range')
+  assert.equal(dv('EDATE([Validation date], 1)', '9999-11-30'), '9999-12-30')
+  assert.equal(dv('EOMONTH([Validation date], 0)', '9999-12-01'), '9999-12-31')
+  const started = Date.now()
+  for (const months of ['1000000000000000', '-1000000000000000', '99999999999999999999999', '120001', '-120001']) {
+    assert.deepEqual(dv('EDATE([Validation date], [Frequency (months)])', '2026-01-31', months), { error: 'the date is out of range' }, months)
+    assert.deepEqual(dv(`EOMONTH([Validation date], ${months})`), { error: 'the date is out of range' }, months)
+  }
+  assert.deepEqual(dv('DATE(1000000000000000, 1, 1)').error, 'the year 1000000000000000 is not between 1 and 9999')
+  assert.ok(Date.now() - started < 1000, 'bounded in time')
+  // The 500 characters and 30 levels still apply.
+  assert.match(error(`EDATE(${'1 + '.repeat(170)}1, 1)`, dated), /longer than 500/)
+  assert.match(error(`${'YEAR('.repeat(31)}[Validation date]${')'.repeat(31)}`, dated), /nests more than 30 levels/)
+})

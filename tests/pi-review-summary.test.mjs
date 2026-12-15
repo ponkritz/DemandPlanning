@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
-import { daysToMeeting, meetingText, percentOf, piReviewSummaryOf, summaryClassOf } from '../src/piReviewSummary.ts'
+import { daysToMeeting, featureClassOf, filterSummaryRows, meetingText, percentOf, piReviewSummaryOf, summaryClassOf, summaryTotalsOf } from '../src/piReviewSummary.ts'
 import { pendingReviewsOf, reviewStatusOf } from '../src/piReviewReminder.ts'
 import { reviewPeriodOf } from '../src/piReviewPost.ts'
 import { builtinDashboardId, builtinInsightsReason, builtinPages, builtinSource, piReviewSummaryDataset } from '../src/builtinInsights.ts'
@@ -119,4 +119,60 @@ test('PIR-223, PIR-226: the Summary is a tab of PI Review, its counts from the s
   assert.doesNotMatch(pure + tab, /latestReviewFor|myReviewOf|reviewSplit\(|writeTextFile|updateAzureWorkItem|postReview|runInBackground/)
   // The building blocks: Metrics / Metric, DataTable in TablePanel, the Insights of PGB-39.
   for (const block of ['<Metrics>', '<Metric ', '<TablePanel', '<DataTable', '<BuiltinInsights page="pireviewsummary"']) assert.ok(tab.includes(block), block)
+})
+
+test('TC-PIR-344: the Features tab’s Review filter classes each Feature by the Summary’s rule (PIR-249)', () => {
+  const features = [feature(501, 'Rita Gomez'), feature(502, 'Rita Gomez'), feature(503, 'Rita Gomez'), feature(504, ''), feature(505, 'Ben Okafor'), feature(506, 'Ben Okafor'), feature(507, 'Ben Okafor')]
+  const entries = {
+    501: done([review(31, 'PI 26.4', 'Rita Gomez')]),
+    // Reviewed only by someone else, even headed for the PI: Not reviewed.
+    502: done([review(32, 'PI 26.4', 'Ben Okafor')]),
+    // Only a review for another PI: Not reviewed.
+    503: done([review(33, 'PI 26.3', 'Rita Gomez')]),
+    // Nobody assigned: no one's own review, Not reviewed.
+    504: done([review(34, 'PI 26.4', 'Ben Okafor')]),
+    505: undefined,
+    506: { state: 'loading' },
+    507: { state: 'error', error: 'The service is busy.' },
+  }
+  const context = { pi, setup: builtInFormSetup(), now, entryOf: (item) => entries[item.id] }
+  assert.deepEqual(features.map((item) => featureClassOf(item, context)), ['reviewed', 'pending', 'pending', 'pending', 'notRead', 'notRead', 'notRead'])
+  // The store fills a status until the Discussion is read (DSC-08), as on the page.
+  assert.equal(featureClassOf(feature(505, 'Ben Okafor'), { ...context, storedOf: () => [review(35, 'PI 26.4', 'Ben Okafor')] }), 'reviewed')
+  // The same class as the Summary counts for every Feature.
+  const { totals } = summary(features, entries)
+  const classes = features.map((item) => featureClassOf(item, context))
+  assert.deepEqual({ reviewed: totals.reviewed, pending: totals.pending, notRead: totals.notRead }, { reviewed: classes.filter((c) => c === 'reviewed').length, pending: classes.filter((c) => c === 'pending').length, notRead: classes.filter((c) => c === 'notRead').length })
+})
+
+test('TC-PIR-345: the Summary filters by Person and Review; the totals are those of the people shown (PIR-250)', () => {
+  const features = [feature(601, 'Ana Costa'), feature(602, 'Ben Okafor'), feature(603, 'Ben Okafor'), feature(604, 'Rita Gomez'), feature(605, 'Rita Gomez'), feature(606, '')]
+  const entries = {
+    601: undefined,
+    602: done([review(41, 'PI 26.4', 'Ben Okafor', { move: 'Yes' })]), 603: done([review(42, 'PI 26.4', 'Ben Okafor')]),
+    604: done([review(43, 'PI 26.4', 'Rita Gomez')]), 605: done([]),
+    606: done([]),
+  }
+  const { rows, totals } = summary(features, entries)
+  const keys = (list) => list.map((row) => row.key)
+  assert.deepEqual(keys(rows), ['ana costa', 'ben okafor', 'rita gomez', ''])
+  // Nothing chosen: All.
+  assert.deepEqual(keys(filterSummaryRows(rows, { people: [], review: [] })), keys(rows))
+  // Person by row key; Unassigned is ''.
+  assert.deepEqual(keys(filterSummaryRows(rows, { people: ['rita gomez', ''], review: [] })), ['rita gomez', ''])
+  // Reviewed: 100 % only.
+  assert.deepEqual(keys(filterSummaryRows(rows, { people: [], review: ['reviewed'] })), ['ben okafor'])
+  // Not reviewed: a Pending or a Not read Feature, and Unassigned (always Pending).
+  assert.deepEqual(keys(filterSummaryRows(rows, { people: [], review: ['notReviewed'] })), ['ana costa', 'rita gomez', ''])
+  // Both filters together.
+  assert.deepEqual(keys(filterSummaryRows(rows, { people: ['ben okafor', 'rita gomez'], review: ['notReviewed'] })), ['rita gomez'])
+  // Empty result.
+  assert.deepEqual(filterSummaryRows(rows, { people: ['ben okafor'], review: ['notReviewed'] }), [])
+  assert.deepEqual(summaryTotalsOf([]), { features: 0, reviewed: 0, pending: 0, notRead: 0, percent: null, people: 0, peoplePending: 0 })
+  // The totals of all rows are the Summary's; those of the people shown follow the filter.
+  assert.deepEqual(summaryTotalsOf(rows), totals)
+  assert.deepEqual(summaryTotalsOf(filterSummaryRows(rows, { people: [], review: ['reviewed'] })), { features: 2, reviewed: 2, pending: 0, notRead: 0, percent: 100, people: 1, peoplePending: 0 })
+  // A shown row with a Not read Feature: the percent is not worked out; peoplePending counts named people only.
+  assert.deepEqual(summaryTotalsOf(filterSummaryRows(rows, { people: [], review: ['notReviewed'] })), { features: 4, reviewed: 1, pending: 2, notRead: 1, percent: null, people: 2, peoplePending: 1 })
+  assert.deepEqual(summaryTotalsOf(filterSummaryRows(rows, { people: ['rita gomez', ''], review: [] })), { features: 3, reviewed: 1, pending: 2, notRead: 0, percent: 33, people: 1, peoplePending: 1 })
 })

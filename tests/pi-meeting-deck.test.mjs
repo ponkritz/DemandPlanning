@@ -157,7 +157,9 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   // The sections per person are one kind (PIR-158): moved as one block (each person's divider with their Features).
   const grouped = { ...defaults, hiddenSlides: [], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], slideOrder: completeOrder(['title', 'team', ...defaultSlideOrder.filter((kind) => kind !== 'team')]) }
   const titles = meetingSlides(meetingOf(grouped)).map((slide) => slide.title)
-  assert.deepEqual(titles.slice(0, 8), ['PI Review Meeting — PI 26.4', 'Ken Ito', '#202 Fixture library', 'Rita Gomez', '#201 Lab rig upgrade', 'Agenda', 'Features per group', 'Summary'])
+  // PIR-270: with groups a divider per group in front of its first person (Platform Services: its people all shown under
+  // Quality Tools, so its divider is the last item of the sections).
+  assert.deepEqual(titles.slice(0, 9), ['PI Review Meeting — PI 26.4', 'Quality Tools', 'Ken Ito', '#202 Fixture library', 'Rita Gomez', '#201 Lab rig upgrade', 'Platform Services', 'Agenda', 'Features per group'])
   // Read tolerantly: unknown kinds left out, repeated ones once, the Title first, missing ones (e.g. a kind added by a later
   // version, or one this file never named) at their default place.
   const read = readSlides(['summary', 'pie-chart', 'summary', 'title', 'struggles', 42], ['learnings', 'confetti', 'title'])

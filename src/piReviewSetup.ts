@@ -30,7 +30,7 @@ export interface PiFormField { id: string; label: string; heading: string; type:
 // PIR-217: reminderDays — how many calendar days before the PI's end date the PI review reminder starts (PIR-214…PIR-216);
 // a whole number 1–60, missing in older files (and without the file), then reminderDaysDefault applies.
 // PIR-218: meetingDates — the day of the PI Review meeting per PI ("PI 26.4" → "2026-12-15"), set on Admin → PI Review
-// setup → Review start; read strictly (an entry whose key is not "PI <number>" or whose day is not a real YYYY-MM-DD is left
+// setup → Dates and reminders; read strictly (an entry whose key is not "PI <number>" or whose day is not a real YYYY-MM-DD is left
 // out, never refusing the file); missing in older files (and without the file): no meeting date is known.
 export interface PiFormSetup { schema: 1 | 2; kind: typeof piFormKind; fields: PiFormField[]; reviewStart?: string; reminderDays?: number; meetingDates?: Record<string, string>; meeting?: MeetingSettings; changedAt?: string; changedBy?: string }
 // PIR-33: the default start (21 Sep 2026), defined with the Discussions it filters.

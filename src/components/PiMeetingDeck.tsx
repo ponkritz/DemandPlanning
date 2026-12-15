@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { Modal, Notice, Pill, Segmented, WriteBlocked } from './ui'
 import { useArrowRefocus } from './useArrowRefocus'
 import { buildMeetingHtml, deckSlides, meetingSlides, meetingStageStyle, meetingTitle, setupHiddenKinds } from '../piMeeting'
 import { arrangeRows, deckModel, gitCopyChoice, gitCopyLabel, isEmptyArrangement, moveItem, moveSection, scopeText, showItem, showSection, unitOf, emptyArrangement, type ArrangeRow, type MeetingArrangement, type Unit } from '../piMeetingArrange'
-import type { PiMeeting } from '../usePiMeeting'
+import type { DeckActions, MeetingLists, PiMeeting } from '../usePiMeeting'
 import { arrangedPlan } from '../piMeetingPptx'
 import { meetingLook } from '../piMeetingHtmlTemplate'
 import { showSlide } from '../slideHtml'
+import { isRunning, subscribeJobs } from '../backgroundJobs'
+import { slideKindLabel } from '../piMeetingSlides'
+import { actionKeyOf, draftNotes, isActionSection, notesProblem, sameNotes, withActions, type NotesDraft, type PiNotes } from '../piMeetingActions'
+import { ActionEditor, WithMeetingLists, type MeetingActionsEnv, type MeetingEditors } from './PiMeetingActions'
 
 // PIR-180…PIR-189 The PI Review Meeting on screen, in two modes: Review — everyone, look only,
 // the slides in the person's scope — and Conduct — the holders of "PI Review Meeting: conduct": the whole deck with the
@@ -53,9 +57,21 @@ function SlideFrame({ style, html, label, actual }: { style: string; html: strin
   return <div ref={host} className={`pir-deck-slide${actual ? ' actual' : ''}`} role="group" aria-roledescription="slide" aria-label={label} />
 }
 
+// PIR-255, PIR-257: the meeting with the team's action slides (whole deck only), from the notes and lists shown.
+const actionsOn = (meeting: Parameters<typeof buildMeetingHtml>[0], actions: DeckActions | null, notes: PiNotes | null, lists: MeetingLists) => actions && notes
+  ? withActions(meeting, { full: true }, notes, { labels: slideKindLabel, ...lists, ...(actions.notRead ? { notRead: { pi: actions.pi, reason: actions.notRead } } : {}) }) : meeting
+const noLists: MeetingLists = {}
+
 // reviewOnly (KB-175): My PI Review — the mode bar offers Review only (Conduct is on PI Review), and says where to conduct.
 // restoreFocus (KB-224): Open PI Meeting gets the focus back on close (it was disabled while the meeting was prepared).
-export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { meeting: PiMeeting; reviewOnly?: boolean; restoreFocus?: () => HTMLElement | null | undefined }) {
+// actions (PIR-258, PIR-262): what the PI Review page passes for the team's actions — the whole deck reads the open
+// improvements and AI initiatives for its Improvements slide while it is open, and Conduct offers the editors.
+type DeckProps = { meeting: PiMeeting; reviewOnly?: boolean; restoreFocus?: () => HTMLElement | null | undefined; actions?: MeetingActionsEnv }
+export function MeetingDeck(props: DeckProps) {
+  if (props.meeting.deck?.actions && props.actions) return <WithMeetingLists env={props.actions}>{(lists, editors) => <DeckView {...props} lists={lists} editors={editors} />}</WithMeetingLists>
+  return <DeckView {...props} lists={noLists} editors={null} />
+}
+function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }: DeckProps & { lists: MeetingLists; editors: MeetingEditors | null }) {
   const deck = meeting.deck
   const canConduct = Boolean(deck?.full && meeting.shown && !reviewOnly)
   const [mode, setMode] = useState<Mode>('review')
@@ -74,7 +90,19 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
   // PM-64 (LIM-322): Close, × and Escape with changes not saved ask first (Keep editing / Discard changes, as UI-STANDARDS §4a for drawers).
   const [asking, setAsking] = useState(false)
   const conducting = mode === 'conduct' && canConduct
-  const arranged = useMemo(() => deck ? { ...deck.meeting, arrangement: draft } : null, [deck, draft])
+  // PIR-258: the actions typed in Conduct, held as a draft on the file as the deck read it (merged onto a newer base,
+  // PRT-12: never empty notes over the team's file) until Save actions to Git.
+  const actions = deck?.actions ?? null
+  const [notesDraft, setNotesDraft] = useState<NotesDraft | null>(null)
+  const notesBase = actions?.base ?? null
+  const notes = notesBase ? notesDraft ? draftNotes(notesDraft, notesBase) : notesBase : null
+  const notesDirty = Boolean(notesDraft && notes && notesBase && !sameNotes(notes, notesBase))
+  // After a save the draft is the saved file: nothing is left to save.
+  if (notesDraft && notes && notesBase && !notesDirty) setNotesDraft(null)
+  const change = (next: (value: PiNotes) => PiNotes) => { if (notes && notesBase) setNotesDraft({ notes: next(notes), from: notesBase }) }
+  // The slides follow what is typed, rebuilt when the typing pauses for React (a deferred value, never a timer; KB-283).
+  const typed = useDeferredValue(notes)
+  const arranged = useMemo(() => deck ? actionsOn({ ...deck.meeting, arrangement: draft }, actions, typed, lists) : null, [deck, draft, actions, typed, lists])
   const [shown, setShown] = useState<Shown | null>(null)
   // CR-03: a build that fails says why instead of "Building the slides…" for ever.
   const [failed, setFailed] = useState('')
@@ -85,11 +113,14 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
     void shownOf(arranged, template).then((value) => { if (alive) { setFailed(''); setShown(value); setAt((current) => Math.min(current, Math.max(0, value.slides.length - 1))) } }, (failure: unknown) => { if (alive) setFailed(failure instanceof Error ? failure.message : String(failure)) })
     return () => { alive = false }
   }, [arranged, template])
-  const model = useMemo(() => deck ? deckModel(deckSlides(deck.meeting), unitOf, (slide) => slide.title) : [], [deck])
+  const model = useMemo(() => arranged ? deckModel(deckSlides(arranged), unitOf, (slide) => slide.title) : [], [arranged])
+  const savingActions = useSyncExternalStore(subscribeJobs, () => Boolean(deck && isRunning(meeting.actionsJob(deck.pi))))
   if (!deck || !arranged) return null
   const rows = arrangeRows(model, draft, setupHiddenKinds(deck.meeting))
   const dirty = JSON.stringify(draft) !== JSON.stringify(deck.arrangement)
-  const total = shown?.slides.length ?? 0, current = shown?.slides[at]
+  const total = shown?.slides.length ?? 0, current = shown?.slides[at], unit = shown?.units[at]
+  // PIR-258: the editor under an action slide, in Conduct only (Review and everyone else: the slides, read only).
+  const slideKey = conducting && editors && notes && unit && isActionSection(unit.section) ? actionKeyOf(unit.section) : undefined
   const go = (index: number) => setAt(Math.max(0, Math.min(total - 1, index)))
   const goTo = (section: string, item?: string) => { const index = (shown?.units ?? []).findIndex((unit) => unit.section === section && (!item || unit.item === item)); if (index >= 0) setAt(index) }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -108,8 +139,13 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
   // arrangement someone else saved since the meeting was opened until it is reloaded (KB-180, KB-181).
   const newerBy = deck.newer ? deck.newer.savedBy || 'Someone else' : ''
   const saveWhy = meeting.arrangeWhy || deck.blocked || (deck.newer ? `${newerBy} saved a newer slide arrangement of ${deck.pi}: reload it before you save.` : '') || (saving ? 'Saving the slide arrangement — see Background jobs.' : !dirty ? 'No change to save.' : '')
-  const close = () => { if (dirty) setAsking(true); else meeting.closeDeck() }
+  // PIR-259: Save actions to Git — disabled with the reason (the rights checked again in the save).
+  const actionsProblem = notesDirty && notes ? notesProblem(notes) : ''
+  const actionsWhy = !actions ? '' : meeting.actionsSaveWhy(deck) || actionsProblem || (savingActions ? 'Saving the actions — see Background jobs.' : !notesDirty ? 'No change to the actions to save.' : '')
+  const close = () => { if (dirty || notesDirty) setAsking(true); else meeting.closeDeck() }
   const copy = gitCopyChoice(meeting.saveWhy, copyTicked)
+  // PIR-260: Conduct's downloads carry the actions shown (saved or not) and the lists on the slide.
+  const shownActions = actions && notes ? { notes, lists } : undefined
   // PIR-186 (KB-223): ↑ / ↓ (named "Move {name} up / down") and a Show tick box — the way of the Slides list of the setup (PIR-106),
   // one fixed name per control and its state in the tick.
   const rowControls = (row: ArrangeRow, index: number) => row.fixed ? <small className="muted">always first and shown</small> : <span className="button-row">
@@ -120,24 +156,26 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
 
   const sum = (row: ArrangeRow) => row.items.reduce((count, item) => count + item.slides, 0)
   return <Modal eyebrow={`PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full onClose={close} restoreFocus={restoreFocus}>
-    <div className="pir-deck-body">
+    <div className={`pir-deck-body${actions ? ' pma-deck' : ''}`}>
       <div className="pir-deck-mode" role="group" aria-label="Meeting mode">
         <Segmented label="Mode" value={mode} onChange={setMode} options={[{ key: 'review', label: 'Review' }, ...(reviewOnly ? [] : [{ key: 'conduct' as const, label: 'Conduct', disabled: !canConduct, title: conductWhy || undefined }])]} />
-        <small className="muted">{conducting ? 'Conduct: move and hide sections and single slides for this PI’s meeting; Save arrangement to Git keeps it for everyone presenting or downloading this PI.' : `Review: look only. ${deck.full ? 'The whole deck' : scopeText(meeting.scope)}${deck.full ? ', in this PI’s arrangement.' : ''}`}</small>
+        <small className="muted">{conducting ? `Conduct: move and hide sections and single slides for this PI’s meeting; Save arrangement to Git keeps it for everyone presenting or downloading this PI.${actions ? ' Under a slide marked Action, write the team’s actions; Save actions to Git keeps them.' : ''}` : `Review: look only. ${deck.full ? 'The whole deck' : scopeText(meeting.scope)}${deck.full ? ', in this PI’s arrangement.' : ''}`}</small>
         <WriteBlocked reason={conductWhy} />
         {reviewOnly && meeting.shown && <small className="muted">To arrange or download the meeting, open it on PI Review.</small>}
       </div>
       {deck.note && <Notice tone="warning">{deck.note}</Notice>}
+      {actions?.note && <Notice tone="warning">{actions.note}</Notice>}
       {deck.newer && <Notice tone="warning">{newerBy} saved a newer slide arrangement of {deck.pi} after you opened the meeting. It is kept in Git and your changes are not saved; they are still shown here. <button type="button" className="text-button" onClick={meeting.reloadNewer}>Reload their arrangement</button></Notice>}
       <div className={`pir-deck${conducting ? ' conducting' : ''}`}>
         {conducting && <section ref={arrangeBox} className="pir-deck-arrange" aria-label="Arrange slides">
           <h3>Arrange slides</h3>
-          <small className="muted">{deck.savedBy ? `Saved arrangement of ${deck.meeting.pi} by ${deck.savedBy}.` : isEmptyArrangement(deck.arrangement) ? 'The setup order (Admin → PI Review setup → Meeting presentation).' : ''}{dirty ? ' Changes not saved yet: shown here and used by Download.' : ''}</small>
+          <small className="muted">{deck.savedBy ? `Saved arrangement of ${deck.meeting.pi} by ${deck.savedBy}.` : isEmptyArrangement(deck.arrangement) ? 'The setup order (Admin → PI Review setup → Meeting presentation).' : ''}{dirty || notesDirty ? ' Changes not saved yet: shown here and used by Download.' : ''}</small>
           <ol className="pir-deck-list">
             {rows.map((row, index) => <li key={row.section} className={row.hidden ? 'hidden' : undefined}>
               <div className="pir-deck-row">
                 {row.items.length > 1 ? <button type="button" className="text-button" aria-expanded={open.includes(row.section)} aria-label={`${open.includes(row.section) ? 'Collapse' : 'Expand'} ${row.label}`} onClick={() => toggle(row.section)}>{open.includes(row.section) ? '▾' : '▸'}</button> : <span className="pir-deck-pad" />}
-                <button type="button" className="text-button pir-deck-name" disabled={row.hidden} onClick={() => goTo(row.section)}>{row.label}</button>
+                <button type="button" className="text-button pir-deck-name" title={row.label} disabled={row.hidden} onClick={() => goTo(row.section)}>{row.label}</button>
+                {isActionSection(row.section) && <Pill tone="info">Action</Pill>}
                 <small className="muted">{sum(row) === 1 ? '1 slide' : `${sum(row)} slides`}</small>
                 {row.hidden && <Pill tone="neutral">Hidden</Pill>}
                 {rowControls(row, index)}
@@ -168,22 +206,25 @@ export function MeetingDeck({ meeting, reviewOnly = false, restoreFocus }: { mee
             <Segmented label="Slide size" value={size} onChange={setSize} options={[{ key: 'fit', label: 'Fit to window' }, { key: 'actual', label: 'Actual size' }]} />
             <small className="muted">← → Home End move between slides while the slides have the focus. Actual size: browser zoom enlarges the slide.</small>
           </div>
+          {slideKey && editors && notes && <ActionEditor slide={slideKey} notes={notes} change={change} editors={editors} />}
         </div>
       </div>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>Close</button>
         {conducting && <>
-          <button type="button" className="ghost" disabled={meeting.building} onClick={() => meeting.deckDownload('pptx', draft)}>Download .pptx</button>
+          <button type="button" className="ghost" disabled={meeting.building} onClick={() => meeting.deckDownload('pptx', draft, false, shownActions)}>Download .pptx</button>
           <label className="checkbox-label" title={copy.reason || undefined}><input type="checkbox" checked={copy.checked} disabled={!copy.available} onChange={(event) => setCopyTicked(event.target.checked)} />{gitCopyLabel}</label>
-          <button type="button" className="ghost" disabled={meeting.building} onClick={() => meeting.deckDownload('html', draft, copy.checked)}>Download HTML</button>
+          <button type="button" className="ghost" disabled={meeting.building} onClick={() => meeting.deckDownload('html', draft, copy.checked, shownActions)}>Download HTML</button>
           <WriteBlocked reason={copy.reason} />
+          {actions && <><WriteBlocked reason={notesDirty ? actionsWhy : ''} />
+            <button type="button" className="ghost" disabled={Boolean(actionsWhy)} title={actionsWhy || undefined} onClick={() => { if (notes) meeting.saveDeckActions(notes) }}>{savingActions ? 'Saving actions…' : 'Save actions to Git'}</button></>}
           <WriteBlocked reason={saveWhy} />
           <button type="button" className="primary" disabled={Boolean(saveWhy)} onClick={() => void save()}>Save arrangement to Git</button>
         </>}
       </div>
     </div>
-    {asking && <Modal eyebrow="PI REVIEW MEETING · CONDUCT" title="Discard the arrangement changes?" onClose={() => setAsking(false)} form={false}>
-      <p>The changes to the slide arrangement of {deck.pi} are not saved to Git. Closing the meeting discards them.</p>
+    {asking && <Modal eyebrow="PI REVIEW MEETING · CONDUCT" title={notesDirty && !dirty ? 'Discard the changes to the actions?' : dirty && !notesDirty ? 'Discard the arrangement changes?' : 'Discard the changes not saved?'} onClose={() => setAsking(false)} form={false}>
+      <p>{notesDirty && dirty ? `The changes to the slide arrangement and to the team’s actions of ${deck.pi} are not saved to Git.` : notesDirty ? `The changes to the team’s actions of ${deck.pi} (the Actions, focus areas or action list) are not saved to Git.` : `The changes to the slide arrangement of ${deck.pi} are not saved to Git.`} Closing the meeting discards them.</p>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={() => setAsking(false)}>Keep editing</button>
         <button type="button" className="danger-button" onClick={() => { setAsking(false); meeting.closeDeck() }}>Discard changes</button>

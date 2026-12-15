@@ -717,3 +717,76 @@ test('TVL-34: the four values kept in tool-validations.json — read strictly, w
   const both = parseToolValidations(mergeToolValidationsText(base, mine, theirs, false)).file
   assert.deepEqual(both.tools.map((entry) => `${entry.name}:${entry.id ?? ''}:${entry.usedBy ?? ''}:${entry.notes ?? ''}`), ['JMP:::checked', 'Minitab:41:Lab A:'])
 })
+
+// TVL-41…TVL-43: the automatic merge of the Tool List sources (add and update only), its states and a failed save.
+{
+  const { pendingMerges: pending, mergeStateOf, mergeSource: merge, markMerged: mark } = await import('../src/toolValidations.ts')
+  const mapping = (confirmed) => ({ name: 'n', version: 'v', periodUnit: 'months', confirmed })
+  const withSources = (sources, tools = []) => { const file = parseToolValidations(fileWith(tools)).file; return { ...file, sources: [...file.sources, ...sources] } }
+  const listSource = (id, confirmed = true, category) => ({ id, kind: 'ondemand', name: `List ${id}`, ref: id, ...(category ? { category } : {}), mapping: mapping(confirmed) })
+  const reader = (data) => (source) => data[source.id] ? { missing: '', options: [], read: () => data[source.id] } : { missing: 'no data', options: [], read: () => [] }
+
+  test('TC-TVL-38: the trigger — a confirmed Tool List source with data and a change gives one merge; a Guessed mapping, Validation Documents, a source without data and the stream give none; idempotent after markMerged', () => {
+    const file = withSources([listSource('a'), listSource('g', false), listSource('d', true, 'documents'), listSource('m')])
+    const data = { a: [{ name: 'Minitab', version: '21' }], g: [{ name: 'Guess', version: '1' }], d: [{ name: 'Doc', version: '1' }] }
+    const next = pending(file, reader(data), at, 'Diya Sharma')
+    assert.equal(next.source.id, 'a', 'the confirmed Tool List source with data; Guessed, Validation Documents and no data are passed over')
+    assert.deepEqual([next.result.added, next.result.updated], [['Minitab'], []])
+    assert.equal(pending(withSources([listSource('g', false)]), reader({ g: data.g }), at), null, 'a Guessed mapping blocks the merge')
+    const merged = mark(next.result.file, 'a', at, 'Diya Sharma')
+    assert.equal(pending(merged, reader(data), at, 'Diya Sharma'), null, 'idempotent: the saved list gives no second merge, so no second commit and no loop')
+    assert.equal(merged.sources.find((source) => source.id === 'a').mergedBy, 'Diya Sharma')
+  })
+  test('TC-TVL-38: one commit per source — two changed sources give one merge at a time, the second after the first is saved; a changed row updates the known tool', () => {
+    let file = withSources([listSource('a'), listSource('b')])
+    const data = { a: [{ name: 'Minitab', version: '21' }], b: [{ name: 'Python', version: '3' }] }
+    const first = pending(file, reader(data), at)
+    assert.equal(first.source.id, 'a')
+    file = mark(first.result.file, 'a', at)
+    const second = pending(file, reader(data), at)
+    assert.equal(second.source.id, 'b', 'the next source follows once the first is in the list')
+    file = mark(second.result.file, 'b', at)
+    assert.equal(pending(file, reader(data), at), null)
+    const changed = pending(file, reader({ ...data, a: [{ name: 'Minitab', version: '21', validationDate: '2026-01-05' }] }), at)
+    assert.deepEqual([changed.result.added, changed.result.updated], [[], ['Minitab']], 'a changed row of a known tool is an update')
+  })
+  test('TC-TVL-38: add and update only — a row removed from the source gives no change, nothing is marked "Not in source now" or removed; the manual merge still does', () => {
+    let file = withSources([listSource('a')])
+    file = mark(pending(file, reader({ a: [{ name: 'Minitab', version: '21' }, { name: 'LabVIEW', version: '2020' }] }), at).result.file, 'a', at)
+    assert.equal(file.tools.length, 2)
+    assert.equal(pending(file, reader({ a: [{ name: 'Minitab', version: '21' }] }), at), null, 'LabVIEW left the source: no change, nothing to save')
+    const auto = merge(file, 'a', [{ name: 'Minitab', version: '21' }, { name: 'Python', version: '3' }], at, undefined, true)
+    assert.deepEqual([auto.added, auto.updated, auto.gone, auto.removed], [['Python'], [], [], []], 'new tools still come with a removed row; gone and removed stay empty')
+    assert.ok(auto.file.tools.find((entry) => entry.name === 'LabVIEW').sources.a.inSource, 'LabVIEW stays "In source"')
+    const manual = merge(file, 'a', [{ name: 'Minitab', version: '21' }], at)
+    assert.deepEqual([manual.gone, manual.removed], [['LabVIEW'], ['LabVIEW']], 'Merge into master list… keeps marking and removing (TVL-39)')
+  })
+  test('TC-TVL-38: only an allowed person saves — the written file changes only tools and the merged stamp of the source (nothing else of the list)', () => {
+    const file = withSources([listSource('a')])
+    const next = pending(file, reader({ a: [{ name: 'Minitab', version: '21' }] }), at, 'Diya Sharma')
+    const saved = mark(next.result.file, 'a', at, 'Diya Sharma')
+    assert.deepEqual([saved.owners, saved.defaultDays, saved.tabs, saved.highlights], [file.owners, file.defaultDays, file.tabs, file.highlights])
+    assert.deepEqual(saved.sources.map((source) => source.mapping), file.sources.map((source) => source.mapping), 'mappings untouched')
+    assert.equal(saved.tools[0].addedBy, 'Diya Sharma')
+  })
+  test('TC-TVL-39: the tab states — Guessed: confirm the mapping; merged when and by whom; pending without the right: the next owner who opens merges it; nothing to merge', () => {
+    const source = (confirmed, extra = {}) => ({ mapping: mapping(confirmed), ...extra })
+    assert.deepEqual(mergeStateOf(source(false), true, '', true), { text: 'Not merged yet: confirm the mapping', waiting: true })
+    assert.deepEqual(mergeStateOf(source(true, { mergedAt: at, mergedBy: 'Diya Sharma' }), false, '', true), { text: `Merged ${at} by Diya Sharma`, waiting: false })
+    assert.deepEqual(mergeStateOf(source(true), true, 'Only the Tool Owner changes the list', true), { text: 'Not merged yet: the next Tool Owner or co-owner who opens Tool Validations merges it', waiting: true })
+    assert.equal(mergeStateOf(source(true), true, '', true).waiting, true, 'allowed: about to merge')
+    assert.deepEqual(mergeStateOf(source(true), false, '', true), { text: 'Nothing to merge', waiting: false })
+    assert.equal(mergeStateOf(source(true), false, '', false).text, '', 'no data: the tab explains that instead')
+  })
+  test('TC-TVL-40: a failed save — the merge result is the same for the same data (the app tries once per source and list version), the list in Git is unchanged until a retry; an older app reads the file unchanged', () => {
+    const file = withSources([listSource('a')])
+    const data = { a: [{ name: 'Minitab', version: '21' }] }
+    const one = pending(file, reader(data), at), two = pending(file, reader(data), at)
+    assert.equal(serializeToolValidations(mark(one.result.file, 'a', at)), serializeToolValidations(mark(two.result.file, 'a', at)), 'same data and list: the same save (one signature: no loop)')
+    const text = serializeToolValidations(mark(one.result.file, 'a', at, 'Diya Sharma'))
+    const parsed = parseToolValidations(text)
+    assert.equal(serializeToolValidations(parsed.file), text, 'an older app reads and writes the file back unchanged')
+    assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ['defaultDays', 'kind', 'owners', 'schema', 'sources', 'tools'].sort(), 'no new field in the file')
+    assert.deepEqual(Object.keys(JSON.parse(text).sources[1]).sort(), ['id', 'kind', 'mapping', 'mergedAt', 'mergedBy', 'name', 'ref'].sort(), 'mergedAt and mergedBy only')
+  })
+}

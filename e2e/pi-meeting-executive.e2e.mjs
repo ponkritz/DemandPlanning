@@ -13,6 +13,7 @@ import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { serializeCustomStreams } from '../src/customStreams.ts'
 import { piMonths } from '../src/piMeetingData.ts'
 import { buildHistoryFile, serializeHistory } from '../src/history.ts'
+import { slideKeys, slideTitles } from '../src/piMeetingActions.ts'
 
 // The executive PI Review Meeting (PIR-51…PIR-62; TC-PIR-61 UAT) against a mocked GitHub (access.json, the PI Review
 // form setup, a custom stream "Platform" over the Tools Epic) and a fake dev.azure.com dated around today (the Time
@@ -22,6 +23,9 @@ import { buildHistoryFile, serializeHistory } from '../src/history.ts'
 // Feature slide (the "Moved to" label, the Team line) start from a saved Meeting presentation that shows it — a saved
 // setup keeps its own hidden kinds (PIR-200).
 const withFeatureSlides = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+// PIR-260: the team's action slides of the whole deck (pi-meeting-actions.e2e.mjs) left out of the meeting's own order.
+const actionTitles = slideKeys.map((key) => slideTitles[key].question)
+const ownSlide = (title) => !actionTitles.includes(title.replace(/ \(\d+ of \d+\)$/, '').replace(/ · .*$/, ''))
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -185,7 +189,8 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   const total = await file.locator('.slide').count()
   const titles = []
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
-  assert.deepEqual(titles.slice(0, 15), [
+  const own = titles.filter(ownSlide), ownAt = titles.flatMap((title, at) => ownSlide(title) ? [at] : [])
+  assert.deepEqual(own.slice(0, 15), [
     'PI Review Meeting — PI 2026.4', 'Summary', 'Summary by Epic', 'Executive summary', 'Review completion per Epic', 'PI-over-PI trend: PI 2026.3 → PI 2026.4',
     // PIR-247: Topics for discussion — one table per person, titled by the person.
     'Repeat carry-overs', 'Rita Gomez', 'Releases in the PI', 'Hours per Epic', 'Utilization',
@@ -194,10 +199,10 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   // PIR-203: the default deck — where the sections per person were, one Learnings and Struggles table per person with a
   // review (all three reviewed Features are Rita Gomez's); no divider and no Feature slide; then Releases per Epic (one
   // slide per Epic, most Features first), Features not reviewed, the Themes and the Risks last (PIR-204).
-  assert.deepEqual(titles.slice(15), ['Rita Gomez', 'Audits (#110)', 'Tools (#100)', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
-  assert.equal(await file.locator('.slide').nth(15).locator('.eyebrow').innerText(), 'LEARNINGS AND STRUGGLES · 1 OF 1')
+  assert.deepEqual(own.slice(15), ['Rita Gomez', 'Audits (#110)', 'Tools (#100)', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
+  assert.equal(await file.locator('.slide').nth(ownAt[15]).locator('.eyebrow').innerText(), 'LEARNINGS AND STRUGGLES · 1 OF 1')
   // PIR-201: one table — Point | Features (the Feature's title), a heading row for each list.
-  assert.deepEqual(await file.locator('.slide').nth(15).locator('table.person-themes tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | '))), [
+  assert.deepEqual(await file.locator('.slide').nth(ownAt[15]).locator('table.person-themes tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | '))), [
     'Learnings', 'Calibrate first | Lab rig upgrade', 'Book the rig | Fixture library refresh', 'Plan sooner | Calibration plan', 'Struggles', 'Vendor was late | Lab rig upgrade',
   ])
   assert.equal(await file.locator('.slide .eyebrow', { hasText: /^ASSIGNED TO · / }).count(), 0, 'no divider')
@@ -369,11 +374,14 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
   assert.ok(from > 3, 'the executive slides before the sections')
-  // PIR-158: one section per person (Ken Ito, then Rita Gomez), then Releases per Epic (PIR-163). The setup in Git was
+  // PIR-158: one section per person, then Releases per Epic (PIR-163). The setup in Git was
   // saved before PIR-200 and names no hidden kinds, so it hides none (PIR-203): the Feature slides stay.
-  assert.deepEqual(titles.slice(from + 1), [
-    'Ken Ito',
-    'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan',
+  // PIR-270: with groups a divider per group in the groups' order before its first person (Rita Gomez under Quality Tools,
+  // Ken Ito under Platform Services); General / Misc's people were shown earlier, so its divider ends the sections.
+  const ownAfter = titles.slice(from + 1).filter(ownSlide)
+  assert.deepEqual(ownAfter, [
+    'Quality Tools', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan',
+    'Platform Services', 'Ken Ito', 'General / Misc',
     // PIR-203, PIR-204: her Learnings and Struggles table right after the sections; the Risks last.
     'Rita Gomez',
     'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks',
@@ -389,7 +397,8 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   // PIR-247: Topics for discussion is titled by person too: the sections are found after the executive slides.
   const go = async (title) => { const at = titles.indexOf(title, from); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }
   await go('Rita Gomez')
-  assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 2 OF 2')
+  // PIR-270: Rita Gomez first (under Quality Tools, the first group).
+  assert.equal(await text(current(file).locator('.eyebrow')), 'ASSIGNED TO · 1 OF 2')
   assert.match(await text(current(file)), /In the PI 5 .*Carried forward 2 .*Reviewed 3 2 not reviewed — in “Features not reviewed”.*Groups: Quality Tools \(QTL\), Platform Services \(PLS\), General \/ Misc/)
   await shot(file, 'pi-teams-4-divider')
   await go('#201 Lab rig upgrade')
@@ -566,7 +575,8 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   for (let at = 0; at < total; at += 1) titles.push(await text(file.locator('.slide').nth(at).locator('h1, h2').first()))
   assert.deepEqual(titles.slice(0, 4), ['PI Review Meeting — PI 2026.4', 'Agenda', 'Features per group', 'Summary'])
   const from = titles.indexOf('Long-running Features')
-  assert.deepEqual(titles.slice(from + 1), ['Ken Ito', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
+  // PIR-270: a divider per group before its first person (Quality Tools: Rita Gomez; Platform Services: Ken Ito).
+  assert.deepEqual(titles.slice(from + 1).filter(ownSlide), ['Quality Tools', 'Rita Gomez', '#201 Lab rig upgrade', '#202 Fixture library refresh', '#212 Calibration plan', 'Platform Services', 'Ken Ito', 'General / Misc', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
   // PIR-247: Topics for discussion is titled by person too — a person's divider is found after the executive slides.
   const topicsAt = titles.indexOf('Rita Gomez')
   const go = async (title) => { const at = title === 'Topics for discussion' ? topicsAt : titles.indexOf(title, ['Ken Ito', 'Rita Gomez'].includes(title) ? from : 0); await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor() }

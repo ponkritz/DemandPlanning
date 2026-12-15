@@ -45,8 +45,8 @@ test('access file: round trip, unknown entries dropped, broken files refused, ed
   // CON-103: the On-Demand area (permissions 4) is shown to every role the older file lists.
   // REC-04, REC-05: so are Risks, Improvements and AI Initiatives (permissions 14); a role that conducts the PI Review
   // Meeting there acts on anyone's risks, improvements and AI initiatives.
-  // PRT-01 (permissions 15): and the preview PI Review Testing to a listed Tool Owner, Admin or Scrum Master.
-  assert.deepEqual(parsed.roles['Scrum Master'], { areas: ['health', 'ondemand', 'risks', 'improvements', 'initiatives', 'pitesting'], actions: ['azure.write', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'data.export', 'setup.feature', 'pireview.setup', 'pireview.conduct', 'pages.publish', 'lists.manage', 'pack.text', 'risks.manage', 'improvements.manage', 'initiatives.manage'] })
+  // PIR-261: the retired preview PI Review Testing ('pitesting') is given to nobody.
+  assert.deepEqual(parsed.roles['Scrum Master'], { areas: ['health', 'ondemand', 'risks', 'improvements', 'initiatives'], actions: ['azure.write', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'data.export', 'setup.feature', 'pireview.setup', 'pireview.conduct', 'pages.publish', 'lists.manage', 'pack.text', 'risks.manage', 'improvements.manage', 'initiatives.manage'] })
   assert.deepEqual(parsed.roles.Admin, { areas: [], actions: ['data.export', 'setup.feature', 'pack.text'] }, 'a role missing from an older file keeps only what the app did not check then')
   assert.deepEqual(parsed.members, { 'a@b.com': ['Scrum Master'] })
   assert.throws(() => parseAccess('{'), /not valid JSON/)
@@ -102,8 +102,7 @@ test('CON-150: the Scrum Master sees all of Team insights (PI Review, so they co
   assert.ok(read.roles['Scrum Master'].areas.includes('insights'))
   // REC-04: a file older than permissions 14 also gives every listed role the pages Risks, Improvements and AI Initiatives.
   const records = ['risks', 'improvements', 'initiatives']
-  // PRT-01: a file older than permissions 15 also gives its Scrum Master the preview PI Review Testing.
-  assert.deepEqual(read.roles['Scrum Master'].areas.filter((area) => area !== 'insights' && area !== 'pitesting' && !records.includes(area)), formerScrumMasterAreas, 'nothing else changes')
+  assert.deepEqual(read.roles['Scrum Master'].areas.filter((area) => area !== 'insights' && !records.includes(area)), formerScrumMasterAreas, 'nothing else changes')
   for (const role of ['Product Owner', 'Team Member']) assert.ok(!read.roles[role].areas.includes('insights'), role)
   // REC-05: the Scrum Master conducts the PI Review Meeting, so it also manages the entries; no other action changes.
   assert.deepEqual(read.roles['Scrum Master'].actions.filter((key) => !key.endsWith('s.manage') || !records.includes(key.split('.')[0])), v10.roles['Scrum Master'].actions, 'no other action changes')
@@ -114,7 +113,7 @@ test('CON-150: the Scrum Master sees all of Team insights (PI Review, so they co
   // A Scrum Master whose areas were changed (an area added or removed) keeps them as written — never more, never less.
   for (const areas of [formerScrumMasterAreas.filter((area) => area !== 'health'), [...formerScrumMasterAreas, 'baselines']]) {
     const changed = JSON.parse(JSON.stringify(v10)); changed.roles['Scrum Master'].areas = areas
-    assert.deepEqual(parseAccess(JSON.stringify(changed)).roles['Scrum Master'].areas, allAreasOf([...areas, ...records, 'pitesting']), areas.join(','))
+    assert.deepEqual(parseAccess(JSON.stringify(changed)).roles['Scrum Master'].areas, allAreasOf([...areas, ...records]), areas.join(','))
   }
   // A file without the Scrum Master role gives it nothing; a denial of the area still wins.
   const without = JSON.parse(JSON.stringify(v10)); delete without.roles['Scrum Master']

@@ -9,7 +9,8 @@ import { slideKindLabel, type SlideKind } from './piMeetingSlides.ts'
 // A unit: the kind of the slide, its section (what moves and hides as a whole) and its item inside the section (one
 // slide, with the parts it runs on to: "Learnings (2 of 3)" moves with "Learnings"). Sections: "kind:<kind>" for a kind
 // of the Slides list, "person:<name>" for each person's section of "Sections per person". Items: "feature:<id>" for a
-// Feature slide, "divider" for a person's divider, "epic:<id>" for an Epic of Releases per Epic, else "slide:<title>".
+// Feature slide, "divider" for a person's divider, "group:<name>" for a group divider (PIR-274: the first item of the
+// person section it stands in front of), "epic:<id>" for an Epic of Releases per Epic, else "slide:<title>".
 export interface Unit { kind: SlideKind; section: string; item: string }
 export const titleSection = 'kind:title'
 export const personKey = (name: string) => `person:${name.trim().toLowerCase()}`
@@ -51,16 +52,19 @@ const titleFirst = (order: string[]) => order.includes(titleSection) ? [titleSec
 export interface DeckItem { item: string; label: string; slides: number }
 export interface DeckSection { section: string; kind: SlideKind; label: string; items: DeckItem[] }
 export type DeckModel = DeckSection[]
-const sectionLabel = (kind: SlideKind, section: string, first: string) => section.startsWith('person:') ? `Assigned To · ${first}` : slideKindLabel[kind]
+// PIR-256: an action slide's section is labelled by its question (the first slide's title).
+const sectionLabel = (kind: SlideKind, section: string, first: string) => section.startsWith('person:') ? `Assigned To · ${first}` : section.startsWith('actions:') ? first : slideKindLabel[kind]
 export function deckModel<T>(entries: readonly T[], unit: (entry: T) => Unit, title: (entry: T) => string): DeckModel {
   const model: DeckModel = [], at = new Map<string, DeckSection>()
   for (const entry of entries) {
     const { kind, section, item } = unit(entry)
     let found = at.get(section)
     if (!found) { found = { section, kind, label: sectionLabel(kind, section, baseTitle(title(entry))), items: [] }; at.set(section, found); model.push(found) }
+    // PIR-274: a person section may start with a group divider — the section is named after the person's divider.
+    if (item === 'divider' && section.startsWith('person:')) found.label = sectionLabel(kind, section, baseTitle(title(entry)))
     const known = found.items.find((entryItem) => entryItem.item === item)
     if (known) known.slides += 1
-    else found.items.push({ item, label: item === 'divider' ? `Divider · ${baseTitle(title(entry))}` : baseTitle(title(entry)), slides: 1 })
+    else found.items.push({ item, label: item === 'divider' ? `Divider · ${baseTitle(title(entry))}` : item.startsWith('group:') ? `Group · ${baseTitle(title(entry))}` : baseTitle(title(entry)), slides: 1 })
   }
   return model
 }

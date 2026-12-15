@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -152,4 +152,72 @@ test('TC-PIR-315: the Summary tab of PI Review counts each person’s reviews fo
   assert.match(await text(theirs), /Only the Tool Owner and roles allowed “Build On-Demand Dashboards” add and arrange the charts of PI Review summary\./)
   assert.deepEqual(other.errors, [])
   await other.context.close()
+})
+
+// PIR-249, PIR-250 (TC-PIR-346, UAT): the Review filter of the Features tab (the Summary's rule) and the Person and Review
+// filters of the Summary, whose Total row, status line and first three tiles follow the people shown.
+test('TC-PIR-346: the lead filters the PI Review Features and Summary by review; the Total row and tiles follow; Reset filters restores', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 2026.4': '2026-12-23' } }), 'pi-review/discussions/checked.json': checked } })
+  const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
+  const featureKeys = () => page.locator('.pir-table tbody tr[data-row-key]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row-key').split('/').at(-1)).sort())
+  const featureStatus = () => text(page.locator('.panel:has(.pir-table) .data-table-status'))
+  const resetFeatures = page.locator('.pir-filters').getByRole('button', { name: 'Reset filters' })
+  await page.locator('.pir-table tr[data-row-key="example/project/207"]').waitFor()
+  // PIR-249: Not read — the Discussions not read yet (Rita's own are read when the page opens, PIR-35).
+  await toggleFilter(page, 'Review', 'Not read')
+  await until(async () => (await featureKeys()).join() === '205,206,207', 'only the unread Features shown')
+  assert.match(await featureStatus(), /^3 of 6 Features/)
+  await toggleFilter(page, 'Review', 'Not read')
+  // ↻ Read all Discussions; then Not reviewed: no review yet, only one for another PI, or nobody assigned.
+  await page.getByRole('button', { name: '↻ Read all Discussions' }).click()
+  await toggleFilter(page, 'Review', 'Not reviewed')
+  await until(async () => (await featureKeys()).join() === '202,203,207', 'the Not reviewed Features shown')
+  await toggleFilter(page, 'Review', 'Not reviewed')
+  await toggleFilter(page, 'Review', 'Reviewed')
+  await until(async () => (await featureKeys()).join() === '201,205,206', 'the Reviewed Features shown')
+  assert.equal(await resetFeatures.isDisabled(), false)
+  await resetFeatures.click()
+  await until(async () => (await featureKeys()).length === 6, 'every Feature shown again')
+  assert.equal(await page.getByRole('button', { name: 'Review: All' }).count(), 1)
+  assert.equal(await resetFeatures.isDisabled(), true)
+
+  // PIR-250: the Summary's Person and Review filters.
+  await sections(page).getByRole('tab', { name: 'Summary' }).click()
+  const summaryStatus = () => text(page.locator('.panel:has(h2:has-text("Review completion by person")) .data-table-status'))
+  const people = () => summaryTable(page).locator('tr:not(.matrix-total) td:first-child').allInnerTexts()
+  const total = () => cells(summaryTable(page).locator('tr.matrix-total'))
+  const resetSummary = page.getByRole('group', { name: 'Summary filters' }).getByRole('button', { name: 'Reset filters' })
+  await until(async () => (await summaryStatus()) === '3 of 3 people · 6 Features' && (await total())[4] === '0', 'every Discussion read')
+  assert.equal(await resetSummary.isDisabled(), true)
+  // PI Review filter row (product owner, 14 Dec 2026: "all the filters of the same height, aligned in the same row, neat"): the PI picker,
+  // Person, Review and Reset filters are 36 px high, on one row, their bottoms aligned — on the Summary and on the Features tab.
+  const rowOf = async (group) => group.locator('select, .multi-button, > button').evaluateAll((controls) => controls.map((control) => { const box = control.getBoundingClientRect(); return { height: Math.round(box.height), bottom: Math.round(box.bottom) } }))
+  const summaryRow = await rowOf(page.getByRole('group', { name: 'Summary filters' }))
+  assert.equal(summaryRow.length, 4, 'PI, Person, Review and Reset filters')
+  assert.ok(summaryRow.every((box) => box.height === 36 && box.bottom === summaryRow[0].bottom), `one height, one row: ${JSON.stringify(summaryRow)}`)
+  await toggleFilter(page, 'Person', 'Rita Gomez')
+  await until(async () => (await summaryStatus()) === '1 of 3 people · 3 Features', 'Rita’s row only')
+  assert.deepEqual(await people(), ['Rita Gomez'])
+  assert.deepEqual(await total(), ['Total of the people shown', '3', '1', '2', '0', '33', '1', ''])
+  assert.deepEqual(await tiles(page), ['Review completion (%) 33 3 Features of the people shown', 'Features reviewed 1 of 3 2 Features pending', 'People with pending reviews 1 of 1 person', 'Days to the PI Review meeting 18 December 23, 2026'])
+  // Both filters together: Rita is not Reviewed — no row.
+  await toggleFilter(page, 'Review', 'Reviewed')
+  await page.getByText('No person matches the filters.').waitFor()
+  await toggleFilter(page, 'Person', 'Rita Gomez')
+  await until(async () => (await summaryStatus()) === '1 of 3 people · 2 Features', 'the Reviewed people only')
+  assert.deepEqual(await people(), ['Ben Okafor'])
+  assert.deepEqual(await total(), ['Total of the people shown', '2', '2', '0', '0', '100', '0', ''])
+  assert.match((await tiles(page))[0], /^Review completion \(%\) 100 2 Features of the people shown$/)
+  // Not reviewed: Rita and the Unassigned row.
+  await toggleFilter(page, 'Review', 'Reviewed')
+  await toggleFilter(page, 'Review', 'Not reviewed')
+  await until(async () => (await people()).join() === 'Rita Gomez,Unassigned', 'the Not reviewed people')
+  // Reset filters: the whole PI again.
+  await resetSummary.click()
+  await until(async () => (await summaryStatus()) === '3 of 3 people · 6 Features', 'every person shown again')
+  assert.deepEqual(await total(), ['Total', '6', '3', '3', '0', '50', '1', ''])
+  assert.deepEqual(await tiles(page), ['Review completion (%) 50 6 Features of PI 2026.4', 'Features reviewed 3 of 6 3 Features pending', 'People with pending reviews 1 of 2 people', 'Days to the PI Review meeting 18 December 23, 2026'])
+  assert.equal(await resetSummary.isDisabled(), true)
+  assert.deepEqual(errors, [])
+  await context.close()
 })

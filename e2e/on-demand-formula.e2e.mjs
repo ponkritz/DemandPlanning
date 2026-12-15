@@ -6,6 +6,7 @@ import { navigate, openPage, rolesFile, startApp, text } from './helpers.mjs'
 // the first rows, a wrong formula is refused with its reason, saves; the table shows the computed values and sorts by
 // them, and the page file in Git holds only the formula with column ids (TC-OND-155, UAT). Against a mocked GitHub, as
 // e2e/row-drawer.e2e.mjs. Synthetic data only.
+// OND-152 (TC-OND-158, UAT): the same Tool Owner adds =EDATE([Validation date], [Frequency (months)]) as "Next validation date".
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -127,5 +128,62 @@ test('TC-OND-155: a Tool Owner adds Formula columns [Cost] * [Quantity] and an I
   await drawer.getByLabel('Quantity', { exact: true }).fill('3')
   await drawer.locator('output[aria-label="Total"]', { hasText: '900' }).waitFor()
   assert.equal(await drawer.getByRole('textbox', { name: 'Total' }).count(), 0, 'a Formula column is never typed')
+  assert.deepEqual(errors, [])
+})
+
+const validationFile = () => JSON.stringify({
+  schema: 1, kind: 'on-demand-page', id: 'conq', name: 'CoNQ', description: 'Cost of Non-Quality', keyPrefix: 'CONQ',
+  columns: [
+    { id: 'c1', name: 'Topic', type: 'text' },
+    { id: 'c2', name: 'Validation date', type: 'date' },
+    { id: 'c3', name: 'Frequency (months)', type: 'number' },
+  ],
+  rows: [
+    { id: 'r1', key: 'CONQ-261120-K7Q2', seq: 1, cells: { c1: 'Tool A', c2: '2026-01-31', c3: '1' } },
+    { id: 'r2', key: 'CONQ-261121-M3P4', seq: 2, cells: { c1: 'Tool B', c2: '2026-03-15', c3: '12' } },
+    { id: 'r3', key: 'CONQ-261122-N5R6', seq: 3, cells: { c1: 'Tool C', c2: '2026-05-10' } },
+  ],
+})
+
+test('TC-OND-158: a Tool Owner adds the Formula column “Next validation date” = EDATE([Validation date], [Frequency (months)]) — live preview, a wrong kind refused with the reason, the table shows and sorts the dates', async () => {
+  const files = { 'on-demand/conq.json': validationFile() }
+  const { page, context, errors } = await openPage(app, { init: signIn })
+  const writes = await mockGitHub(context, files)
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  await navigate(page, 'CoNQ')
+  await page.locator('.od-panel table tbody tr', { hasText: 'CONQ-0003' }).waitFor()
+
+  await page.getByRole('button', { name: 'Set up columns…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Set up columns' })
+  await dialog.getByRole('button', { name: '＋ Add column' }).click()
+  await dialog.getByLabel('Column 4 name').fill('Next validation date')
+  await dialog.getByLabel('Column 4 type').selectOption('formula')
+  const formula = dialog.getByLabel('Column 4 formula')
+  // A wrong kind (a Text column as the months) is refused at once, with the reason.
+  await formula.fill('EDATE([Validation date], [Topic])')
+  await dialog.locator('.od-formula-error', { hasText: 'EDATE needs a number second: “[Topic]” is text.' }).waitFor()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await dialog.locator('.notice', { hasText: 'The formula of “Next validation date” is not valid: EDATE needs a number second' }).waitFor()
+  assert.equal(writes.length, 0, 'nothing is saved while a formula is not valid')
+  await formula.fill('=EDATE([Validation date], [Frequency (months)])')
+  const preview = dialog.locator('.od-column').nth(3).locator('.od-formula-preview')
+  await preview.getByText('gives a date').waitFor()
+  await preview.getByText('2026-02-28').waitFor()
+  assert.match(await text(preview), /gives a date, on the first 3 rows: CONQ-0001: 2026-02-28 CONQ-0002: 2027-03-15 CONQ-0003: — \(“Frequency \(months\)” is empty\)/)
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+
+  const saved = writes.filter((write) => write.path === 'on-demand/conq.json')
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].data.columns.at(-1).formula, '=EDATE({c2}, {c3})', 'the formula with column ids, no computed date')
+
+  const table = page.locator('.od-panel table')
+  const dates = async () => (await table.locator('tbody tr').evaluateAll((rows, index) => rows.map((row) => row.querySelectorAll('td')[index]?.textContent?.trim()), await table.locator('thead th').evaluateAll((heads) => heads.findIndex((head) => head.textContent.startsWith('Next validation date')))))
+  await table.locator('tbody tr', { hasText: '2027-03-15' }).waitFor()
+  assert.deepEqual(await dates(), ['2026-02-28', '2027-03-15', '—'])
+  await table.locator('thead th', { hasText: 'Next validation date' }).getByRole('button', { name: 'Next validation date', exact: true }).click()
+  await table.locator('thead th[aria-sort="ascending"]', { hasText: 'Next validation date' }).waitFor()
+  assert.deepEqual((await dates()).filter((value) => value !== '—'), ['2026-02-28', '2027-03-15'], 'sorted as dates')
   assert.deepEqual(errors, [])
 })

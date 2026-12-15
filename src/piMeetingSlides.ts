@@ -34,7 +34,7 @@ export const slideKindLabel: Record<SlideKind, string> = {
 // When a kind gives slides at all (shown in the Slides list under its name).
 export const slideKindNote: Partial<Record<SlideKind, string>> = {
   title: 'always first and shown', agenda: 'with groups only', groups: 'with groups only', 'summary-epics': 'with two or more Epics',
-  team: 'one divider per Assigned To and their Features, as one block — hidden by default', 'epic-releases': 'one slide per Epic of the PI (with release-based streams)',
+  team: 'one divider per Assigned To and their Features, as one block (with groups, a divider before each group’s people) — hidden by default', 'epic-releases': 'one slide per Epic of the PI (with release-based streams)',
   'person-themes': 'one table per person with Learnings or Struggles (at most 2 slides), the same and similar points grouped',
   tools: 'the Tool Validations master list: total, tools per source, completed in the PI and at most 8 tools that are overdue or due soon — at most 2 slides, as one block',
   risks: 'the open risks recorded for the Features of the PI',

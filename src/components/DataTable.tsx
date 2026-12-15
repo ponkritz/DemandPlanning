@@ -371,9 +371,9 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       <thead><tr>{shownColumns.map((column) => {
         const active = sort?.id === column.id, canSort = column.sortable !== false && Boolean(column.value)
         return <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', dragging && dragging !== column.id && !column.fixed ? 'drop-target' : ''].filter(Boolean).join(' ') || undefined} aria-sort={active ? (sort!.desc ? 'descending' : 'ascending') : canSort ? 'none' : undefined} {...dropProps(column)}>
-          {column.heading ? <>{column.heading}<span className="sr-only">{column.label}</span></> : canSort ? <button type="button" className="sort-button" title={defaults.reorder && !column.fixed ? 'Click to sort; drag onto another heading to move the column' : 'Click to sort'} {...dragProps(column)} onClick={() => toggleSort(column)}>{column.label}{active ? (sort!.desc ? ' ▾' : ' ▴') : ''}</button>
-            : <span className="sort-button" title={defaults.reorder && !column.fixed ? 'Drag onto another heading to move the column' : undefined} {...dragProps(column)}>{column.label}</span>}
-          {column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}
+          {column.heading ? <>{column.heading}<span className="sr-only">{column.label}</span></> : <span className="data-table-head">{canSort ? <button type="button" className="sort-button" title={defaults.reorder && !column.fixed ? 'Click to sort; drag onto another heading to move the column' : 'Click to sort'} {...dragProps(column)} onClick={() => toggleSort(column)}>{column.label}{active ? (sort!.desc ? ' ▾' : ' ▴') : ''}</button>
+            : <span className="sort-button" title={defaults.reorder && !column.fixed ? 'Drag onto another heading to move the column' : undefined} {...dragProps(column)}>{column.label}</span>}{column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}</span>}
+          {column.heading && column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}
           {defaults.resize && widths.handle(column.id, column.label)}
         </th>
       })}</tr>

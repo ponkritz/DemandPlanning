@@ -9,7 +9,7 @@ import { personMonths, totals } from './dashboard.ts'
 import { normalizeVersion } from './releaseSource.ts'
 import { withHistory, type HistoryFile } from './history.ts'
 import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } from './capacity.ts'
-import { commentsFrom, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
+import { commentsFrom, isNew, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
@@ -398,10 +398,10 @@ export function piReleaseList(inputs: readonly ReleaseInput[], span: Pick<PiSpan
 // PIR-207: assignedTo — the Feature's Assigned To, display name only ('' or missing: "—").
 export interface LongRunning { id: number; title: string; epic: string; epicId?: number; assignedTo?: string; state: string; created: string; streams: string[]; days: number; months: number; years: number; pis: number | null; threshold: number; move: string }
 export interface LongRunningFigures { rows: LongRunning[]; byStream: { stream: string; count: number; why: string }[]; piDays: number | null; why: string }
-// Features under the Epics of the ticked streams, not Closed / Done (nor Removed), whose Created Date plus N calendar
-// months is before the build day (PIR-85; N months per Epic, else the default 6; exactly N months is not yet). Age from
-// the Created Date to the build day, in months (30.44 days), years (365.25 days) and PIs (the meeting PI's length in
-// days; "—" when the PI's dates are not known — which Features run long does not depend on them). Oldest first.
+// Features under the Epics of the ticked streams, not Closed / Done (nor Removed), not New (PIR-254: nothing New in the
+// deck), whose Created Date plus N calendar months is before the build day (PIR-85; N months per Epic, else the default
+// 6; exactly N months is not yet). Age from the Created Date to the build day, in months (30.44 days), years (365.25
+// days) and PIs (the meeting PI's length in days; "—" when the PI's dates are not known — which Features run long does not depend on them). Oldest first.
 export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpics: Record<string, number[]>; streams: readonly string[]; settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>; span?: PiSpan; spanWhy: string; today: string; moveOf: (item: AzureWorkItem) => string }): LongRunningFigures {
   if (!input.streams.length) return { rows: [], byStream: [], piDays: null, why: 'No release-based streams chosen (Admin → PI Review setup → Meeting presentation).' }
   const piDays = input.span ? spanDays(input.span) : null
@@ -413,7 +413,7 @@ export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpic
     if (!epics.length) return { stream, count: 0, why: `No Epics are mapped to ${stream} (Admin → Streams → Stream mapping).` }
     let count = 0
     for (const item of input.items) {
-      if (item.workItemType !== 'Feature' || closedOrRemoved(item.state)) continue
+      if (item.workItemType !== 'Feature' || closedOrRemoved(item.state) || isNew(item)) continue
       const epic = epicOfItem(item)
       if (!epic || !epics.includes(epic.id)) continue
       const created = day(item.createdDate)

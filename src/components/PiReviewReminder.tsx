@@ -15,7 +15,7 @@ import type { Me } from '../myWork'
 
 // PIR-214…PIR-217: the PI review reminder — loaded on demand by the app (NFR-08) for a person with the Time Writing
 // connection and its PAT, who they are known, not with the sample nor in View as. When today is within the reminder days
-// (Admin → PI Review setup → Review start, 10 by default) before the end date of a PI that holds Features assigned to
+// (Admin → PI Review setup → Dates and reminders, 10 by default) before the end date of a PI that holds Features assigned to
 // them, their Discussions are read as My PI Review reads them (PIR-17, PIR-35; kept for this page load) and, once every
 // status is known and at least one is Not reviewed:
 //  - PIR-214: a pop-up, once per opening of the tool (each start or reload of the app, not each page change), after the

@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { sanitizeSlideStyle, sanitizeSlideTree, slideHtmlTags, slideSvgTags } from '../src/slideHtml.ts'
 import { buildMeetingHtml, meetingFeatures, meetingStageStyle } from '../src/piMeeting.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
-import { emptyNotes, testingSlides } from '../src/piReviewTesting.ts'
+import { actionSlides, emptyNotes } from '../src/piMeetingActions.ts'
 import { slideKindLabel } from '../src/piMeetingSlides.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
@@ -12,7 +12,7 @@ import { escapeHtml } from '../src/standaloneHtml.ts'
 import { unzip, zipBytes } from '../src/xlsx.ts'
 import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 
-// PIR-189, PRT-15 (M10-036; KB-294; TC-PIR-319, TC-PRT-17): the one slide sanitiser (src/slideHtml.ts) that both decks run
+// PIR-189, PIR-260 (M10-036; KB-294; TC-PIR-319, TC-PIR-364): the one slide sanitiser (src/slideHtml.ts) that both decks run
 // every slide through before it is shown in the app (a shadow root of the app's page). Hostile markup in a Feature title,
 // a typed note and a template text — as if its escaping had been missed — loses everything that could run or load;
 // the slides the app writes keep every element, attribute and text (they look exactly the same); the style sheet keeps
@@ -128,7 +128,7 @@ const review = { state: 'done', comments: [{ id: 1, date: '2026-11-02T09:00:00Z'
 const start = '2026-09-01'
 const notes = { ...emptyNotes('PI 26.4'), actions: { service: hostileNote }, focus: ['Shorter rig bookings'], items: [{ id: 't-aaaaaaaaaaaa', action: 'Book the rig', owner: 'Rita Gomez', due: '2027-01-15', feature: 201 }] }
 const lists = { labels: slideKindLabel, improvements: { label: 'Improvements', one: 'Improvement', rows: [{ title: 'Faster rig booking', status: 'Open', feature: 900 }], total: 1 } }
-const meeting = { pi: 'PI 26.4', builtAt: '13 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(rows, () => review, builtInFormSetup(), start, 'PI 26.4'), settings: { ...defaultMeetingSettings(), hiddenSlides: [] }, extra: testingSlides(notes, lists) }
+const meeting = { pi: 'PI 26.4', builtAt: '13 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: meetingFeatures(rows, () => review, builtInFormSetup(), start, 'PI 26.4'), settings: { ...defaultMeetingSettings(), hiddenSlides: [] }, extra: actionSlides(notes, lists) }
 async function hostileTemplate() {
   const files = await unzip(syntheticDeckTemplate({ look: true })), decoder = new TextDecoder()
   const slide = decoder.decode(files.get('ppt/slides/slide1.xml'))
@@ -142,7 +142,7 @@ const sectionsOf = (html) => /<main>\n([\s\S]*)\n<\/main>/.exec(html)[1].split(/
 const lapse = (html, value) => html.split(/(<[^>]*>)/).map((part) => part.startsWith('<') ? part : part.split(escapeHtml(value)).join(value)).join('')
 
 for (const withTemplate of [false, true]) {
-  test(`M10-036: the slides with a hostile Feature title, typed note and template text — inert after the sanitiser, the rest of each slide identical (${withTemplate ? 'team template' : 'the deck’s own look'}) (TC-PIR-319, TC-PRT-17)`, async () => {
+  test(`M10-036: the slides with a hostile Feature title, typed note and template text — inert after the sanitiser, the rest of each slide identical (${withTemplate ? 'team template' : 'the deck’s own look'}) (TC-PIR-319, TC-PIR-364)`, async () => {
     const look = withTemplate ? (await meetingLook(meeting, await hostileTemplate())).look : undefined
     const html = await buildMeetingHtml(meeting, look), sections = sectionsOf(html)
     assert.ok(sections.length > 10)
@@ -191,12 +191,12 @@ test('M10-036: the style sheet keeps data:image pictures and the meeting’s own
   assert.equal(sanitizeSlideStyle('.p{background-image:url(data:image/png;base64,iVBORw0KGgo=)}.q{background:url("data:image/jpeg;base64,/9j/")}'), '.p{background-image:url(data:image/png;base64,iVBORw0KGgo=)}.q{background:url("data:image/jpeg;base64,/9j/")}')
 })
 
-test('M10-036: every place that shows slide HTML uses the one sanitiser — no innerHTML, outerHTML set, insertAdjacentHTML, srcdoc or dangerouslySetInnerHTML elsewhere in src (TC-PIR-319, TC-PRT-17)', () => {
+test('M10-036: every place that shows slide HTML uses the one sanitiser — no innerHTML, outerHTML set, insertAdjacentHTML, srcdoc or dangerouslySetInnerHTML elsewhere in src (TC-PIR-319, TC-PIR-364)', () => {
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((name) => /\.(?:ts|tsx)$/.test(name))
   const setsHtml = /\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML\s*\(|\.srcdoc\s*=|srcDoc=|dangerouslySetInnerHTML|createContextualFragment\s*\(|document\.write\s*\(/
   const found = files.filter((name) => setsHtml.test(readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')))
   assert.deepEqual(found, [])
-  for (const name of ['components/PiMeetingDeck.tsx', 'pages/PiReviewTestingPage.tsx']) {
+  for (const name of ['components/PiMeetingDeck.tsx']) {
     const source = readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
     assert.match(source, /import \{ showSlide \} from '\.\.\/slideHtml'/, name)
     assert.match(source, /attachShadow\(\{ mode: 'open' \}\)\s*\n\s*\/\/[^\n]*\n\s*showSlide\(root, `\$\{style\}\$\{frameStyle\}`, html\)/, `${name}: the shadow root is filled by showSlide`)

@@ -10,7 +10,8 @@
 // holds placeholders such as {OrgName} or {FeatureTitle} (`deckPlaceholders`, the one list); a placeholder this app does
 // not know is left as written and named in a warning after the upload.
 //
-// The deck: the Title from slide 1, each person's divider from slide 2 (PIR-158, PIR-159: the sections per Assigned To),
+// The deck: the Title from slide 1, each person's divider from slide 2 (PIR-158, PIR-159: the sections per Assigned To;
+// PIR-270, PIR-273: with groups a group divider in front of each group's first person, as the deck's own slide on slide 3's layout),
 // one Feature slide from slide 3 per reviewed Feature in the deck's order (the person's own, PIR-99; the members' Story
 // reviews in {Learnings} and
 // {Struggles} under the member's name, PIR-103), in the Slides order of the setup with the hidden kinds left out
@@ -39,7 +40,7 @@ import { normalizePackage, resolveAlternateContent, type PartInfo } from './ooxm
 import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
 import { showsLearnings, showsStruggles } from './piReview.ts'
-import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, personSections, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
+import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, teamParts, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
@@ -481,14 +482,17 @@ export function arrangedPlan(meeting: Meeting): { slide: DeckSlide; unit: Unit }
     else if (kind === 'team') {
       // PIR-158, PIR-159: one section per person — the divider from slide 2, then the person's reviewed Features from slide 3
       // (PIR-166: with or without groups; without groups {GroupName} of a Feature slide is empty).
+      // PIR-270, PIR-273: with groups, each group divider as the deck's own slide (layout of slide 3, never slide 2) in front
+      // of its group's first person section — the same parts as the HTML deck (teamParts).
       const groups = groupOfFeature(meeting)
-      for (const section of personSections(meeting)) {
-        const key = section.key
+      for (const part of teamParts(meeting)) {
+        if ('divider' in part) { for (const slide of part.divider) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) }); continue }
+        const section = part.person, key = section.key
         plan.push({ slide: { from: 'group', values: personValues(meeting, section) }, unit: { kind, section: key, item: 'divider' } })
         for (const feature of byPersonOrder({ ...meeting, features: section.features })) { const group = groups.get(feature.id); plan.push({ slide: { from: 'feature', kind: 'team', values: featureValues(meeting, feature, group ? group.team?.name ?? group.label : '') }, unit: { kind, section: key, item: `feature:${feature.id}` } }) }
       }
     } else for (const slide of slideMakers[kind](meeting)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
-    // PRT-15: the extra slides of the meeting after this kind (none by default), as the deck's own slides.
+    // PIR-255: the extra slides of the meeting after this kind (none by default), as the deck's own slides.
     for (const slide of extraAfter(meeting, kind)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })
   }
   for (const slide of extraAtEnd(meeting)) plan.push({ slide: { from: 'native', slide }, unit: unitOf(slide) })

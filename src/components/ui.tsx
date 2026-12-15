@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PublishButtonContext, PublishNoticeContext } from '../usePublishButton'
 import type { PageFilter } from '../publishReport'
@@ -16,13 +16,36 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
 // shares the row of the page actions (⚙ last, at the right) instead of a row of its own under a near-empty one.
 // PUB-01: the report page's Publish interactive HTML… (from App) comes first in the page actions; publishFilters (PUB-11)
 // names the page's filters as set, for the published file's "Data published:" line.
-export function Page({ children, className = '', intro, bar, actions, embedded = false, publishFilters }: { children: ReactNode; className?: string; intro?: ReactNode; bar?: ReactNode; actions?: ReactNode; embedded?: boolean; publishFilters?: PageFilter[] }) {
+// UI-42: alternatePanels — every second panel of the page (Panel / TablePanel, counted in document order, a panel inside
+// another not counted, so panels wrapped in divs or in another tab count right) gets data-section-alt, which the one rule
+// `.panel[data-section-alt]` in fresh.css tints with --section-alt. A page with one panel has none. Pop-ups and drawers
+// are portals outside the page and never counted. Used by the Admin menu pages only (AdminPage).
+function useAlternatePanels(root: RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const element = root.current
+    if (!on || !element) return
+    let frame = 0
+    const mark = () => {
+      frame = 0
+      const panels = [...element.querySelectorAll<HTMLElement>('article.panel')].filter((panel) => !panel.parentElement?.closest('article.panel'))
+      panels.forEach((panel, index) => { const alt = index % 2 === 1; if (alt !== panel.hasAttribute('data-section-alt')) panel.toggleAttribute('data-section-alt', alt) })
+    }
+    mark()
+    const observer = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(mark) })
+    observer.observe(element, { childList: true, subtree: true })
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame) }
+  }, [root, on])
+}
+
+export function Page({ children, className = '', intro, bar, actions, embedded = false, publishFilters, alternatePanels = false }: { children: ReactNode; className?: string; intro?: ReactNode; bar?: ReactNode; actions?: ReactNode; embedded?: boolean; publishFilters?: PageFilter[]; alternatePanels?: boolean }) {
   const publish = useContext(PublishButtonContext), publishNotice = useContext(PublishNoticeContext)
+  const root = useRef<HTMLElement>(null)
+  useAlternatePanels(root, alternatePanels && !embedded)
   const ownActions = !embedded && publish ? <>{publish}{actions}</> : actions
   const toolbar = (intro || bar || ownActions) && <div className={`page-toolbar${bar ? ' page-toolbar-bar' : ''}`}>{intro ? <p className="muted">{intro}</p> : !bar && <span />}{bar && <div className="page-bar">{bar}</div>}{ownActions && <div className="button-row page-actions">{ownActions}</div>}</div>
   const inner = <PublishButtonContext.Provider value={null}><PublishNoticeContext.Provider value={null}>{children}</PublishNoticeContext.Provider></PublishButtonContext.Provider>
   if (embedded) return <div className={`embedded-page ${className}`}>{toolbar}{inner}</div>
-  return <section className={`content ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>
+  return <section ref={root} className={`content ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>
     {toolbar}
     {publishNotice}
     {inner}

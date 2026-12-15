@@ -20,7 +20,7 @@ test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-
   assert.deepEqual(labels('connections'), ['Stream mapping', 'Release counts', 'Bulk creation'])
   assert.deepEqual(labels('epics'), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'], 'SET-42: no PI section left')
   assert.deepEqual(labels('mappings'), ['Product Owners', 'Team members'], 'SET-42: Groups is in PI Review setup')
-  assert.deepEqual(labels('pireview'), ['Review start', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
+  assert.deepEqual(labels('pireview'), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
   assert.deepEqual(labels('resources'), ['People', 'Role rights', 'Change log'], 'the Team tree is Team members of PO & Team mapping (SET-40); PAL-08: the Change log after Role rights')
   assert.deepEqual(labels('capacity'), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
   assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Risks, improvements, AI initiatives'], 'REC-08')
@@ -133,12 +133,12 @@ test('SET-28: a remembered page or section of before opens where it lives now; t
   } finally { globalThis.localStorage = saved }
 })
 
-test('SET-42: PI Review setup — a page of its own with a tab each (Review start, Review form, Meeting presentation, Groups, PowerPoint template); old links and remembered tabs open it on the right tab; the rights as before (TC-SET-27)', () => {
+test('SET-42: PI Review setup — a page of its own with a tab each (Dates and reminders, Review form, Meeting presentation, Groups, PowerPoint template); old links and remembered tabs open it on the right tab; the rights as before (TC-SET-27)', () => {
   const at = settingsPages.findIndex((page) => page.key === 'pireview')
   assert.equal(settingsPages[at - 1].key, 'mappings', 'right after PO & Team mapping')
   assert.equal(settingsLabel('pireview'), 'PI Review setup')
   assert.equal(settingsLabel('epics'), 'Feature setup', 'nothing of PI Review is left on Feature setup')
-  assert.deepEqual(adminSections.pireview.map((section) => [section.key, section.label]), [['start', 'Review start'], ['form', 'Review form'], ['meeting', 'Meeting presentation'], ['groups', 'Groups'], ['template', 'PowerPoint template']])
+  assert.deepEqual(adminSections.pireview.map((section) => [section.key, section.label]), [['start', 'Dates and reminders'], ['form', 'Review form'], ['meeting', 'Meeting presentation'], ['groups', 'Groups'], ['template', 'PowerPoint template']])
   assert.ok(adminSections.pireview.every((section) => section.scope === 'everyone' && section.needs.join() === 'pireview.setup'), '“PI Review: set up the review form”, as in Feature & PI setup and PO & Team mapping before')
   assert.deepEqual(settingsPages.find((page) => page.key === 'pireview').needs, ['pireview.setup'])
   assert.ok(!Object.values(adminSections).flat().some((section) => section.key === 'pireview'), 'no section named after the old one')
@@ -173,6 +173,22 @@ test('SET-42: PI Review setup — a page of its own with a tab each (Review star
   for (const part of ['start', 'form', 'meeting', 'template']) assert.match(admin, new RegExp(`${part}: piReview\\?\\.\\('${part}'\\)`), part)
   assert.match(admin, /groups: piGroups,/)
   assert.match(admin, /tab === 'pireview' && <SectionTabs page="pireview"/)
+})
+
+test('TC-SET-42: the tab Review start is named Dates and reminders — its key stays start, Search settings finds it by the new and the old words; its four panels in order', () => {
+  assert.deepEqual(adminSections.pireview[0], { key: 'start', label: 'Dates and reminders', scope: 'everyone', needs: ['pireview.setup'] })
+  assert.deepEqual(resolveSettings('pireview', 'start'), { tab: 'pireview', section: 'start' }, 'the key of before opens it')
+  const first = (words) => { const entry = searchSettings(words)[0]; return entry && `${entry.tab}:${entry.section}:${entry.label}` }
+  for (const words of ['dates and reminders', 'review start', 'pi review starts from', 'start date', 'locked', 'team reminder', 'completion reminder', 'meeting date'])
+    assert.equal(first(words), 'pireview:start:Dates and reminders', words)
+  assert.ok(!settingsIndex.some((entry) => entry.label === 'Review start'), 'no entry of the old name')
+  const page = readFileSync(new URL('../src/pages/PiReviewSetupPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /if \(part === 'start'\) return <><ReviewStartPanel store=\{store\} \/><ReviewReminderPanel [^>]*\/><ReviewMeetingPanel [^>]*\/><CompletionReminderPanel \/>\{queue\}<\/>/, 'start date, Team reminder, meeting dates, completion reminder')
+  const panels = readFileSync(new URL('../src/components/PiFormSetupPanel.tsx', import.meta.url), 'utf8')
+  for (const title of ['title="PI Review start date (locked)"', "const teamReminderTitle = 'Team reminder — complete your reviews'", 'title="PI Review meeting dates"', 'title={`Completion reminder — ${completionRoles.join(\', \')}`}'])
+    assert.ok(panels.includes(title), title)
+  assert.equal((panels.match(/<Modal title=\{teamReminderTitle\}/g) ?? []).length, 1, 'the reminder pop-up is named as its panel')
+  assert.equal((panels.match(/<Modal title="PI Review meeting dates"/g) ?? []).length, 1, 'the meeting pop-up is named as its panel')
 })
 
 test('SET-43: three levels of Admin navigation — a section can have sub-sections, a second row of tabs, each with its own rights and remembered apart (TC-SET-28)', () => {

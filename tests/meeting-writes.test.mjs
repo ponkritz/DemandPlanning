@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { arrangementTarget, meetingWriteRefusal, meetingWriteRights, setMeetingWriteGuard, templateFileOf, writeMeetingFile, writeTemplateBytes } from '../src/meetingWrites.ts'
+import { arrangementTarget, meetingWriteRefusal, meetingWriteRights, setMeetingWriteGuard, templateFileOf, writeActionsFile, writeMeetingFile, writeTemplateBytes } from '../src/meetingWrites.ts'
 import { setViewAsGuard } from '../src/viewAs.ts'
 import { arrangementPath, meetingPath, meetingTemplateFile } from '../src/piMeetingFile.ts'
 import { packTemplateFile } from '../src/pptxTemplate.ts'
@@ -71,6 +71,8 @@ const saveArrangement = async (writer, pi, text) => { const { target, token } = 
 const writers = {
   meeting: (writer) => writeMeetingFile(writer, path, html, 'PI Review Meeting — PI 26.4'),
   arrangement: (writer) => saveArrangement(writer, 'PI 26.4', '{"schema":1}'),
+  // PIR-259: the team's actions of a PI.
+  actions: (writer) => writeActionsFile(writer, 'PI 26.4', '{"schema":1}\n', null, 'PI Review Meeting PI 26.4: actions saved by Rita Gomez'),
   meetingTemplate: (writer) => writeTemplateBytes(writer, 'meetingTemplate', bytes, 'PI Review Meeting template'),
   packTemplate: (writer) => writeTemplateBytes(writer, 'packTemplate', bytes, 'Monthly pack template'),
 }
@@ -131,7 +133,7 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: the meeting write guard refuses in its f
 
 test('PIR-47, PIR-110, PIR-187, PCK-08: every meeting writer refuses — no Git, no token, sample data, View as, a read-only token, no right — before anything reaches Git (TC-PIR-200)', async (t) => {
   t.after(() => { setViewAsGuard(''); setMeetingWriteGuard(() => false, false) })
-  assert.deepEqual(meetingWriteRights, { meeting: 'pireview.conduct', arrangement: 'pireview.conduct', meetingTemplate: 'pireview.setup', packTemplate: 'pack.setup' })
+  assert.deepEqual(meetingWriteRights, { meeting: 'pireview.conduct', arrangement: 'pireview.conduct', actions: 'pireview.conduct', meetingTemplate: 'pireview.setup', packTemplate: 'pack.setup' })
   for (const [kind, write] of Object.entries(writers)) {
     const { writes, writer } = setup()
     await assert.rejects(write(writer({ config: null })), /Connect Git storage first/, `${kind}: no Git`)
@@ -197,7 +199,7 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: useAccess opens the meeting writers only
   const leadRole = policy.members[lead][0]
   policy.roles[leadRole] = { ...policy.roles[leadRole], actions: [...new Set([...(policy.roles[leadRole].actions ?? []), ...allRights])] }
   const text = serializeAccess(policy)
-  assert.deepEqual(allRights.map((right) => rightsFor(policy, lead).actions.has(right)), [true, true, true, true], 'the lead holds every right in the policy')
+  assert.deepEqual(allRights.map((right) => rightsFor(policy, lead).actions.has(right)), [true, true, true, true, true], 'the lead holds every right in the policy')
   stored.set('demand-planning-access-v1', text)
   const writer = { config: repo, token: 't', isSample: false, readOnly: false }
   const refusals = () => Object.fromEntries(Object.keys(writers).map((kind) => [kind, meetingWriteRefusal(writer, kind)]))
@@ -231,7 +233,7 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: useAccess opens the meeting writers only
   // Read: the lead may save every file; a Team Member (the default role) only what that role holds.
   const read = mount(async () => ({ text, sha: 'abc' }))
   await read.settle()
-  assert.deepEqual(refusals(), { meeting: '', arrangement: '', meetingTemplate: '', packTemplate: '' })
+  assert.deepEqual(refusals(), { meeting: '', arrangement: '', actions: '', meetingTemplate: '', packTemplate: '' })
   const member = mount(async () => ({ text, sha: 'abc' }), { email: 'someone@example.com' })
   await member.settle()
   for (const [kind, why] of Object.entries(refusals())) {
@@ -261,6 +263,8 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: Git storage’s meeting, arrangement and
   const calls = (api) => ({
     meeting: () => api.writeMeeting(path, html, 'PI Review Meeting — PI 26.4'),
     arrangement: () => api.writeMeetingArrangement('PI 26.4', '{"schema":1}', 'arrangement', null),
+    // PIR-259 (TC-PIR-363): the team's actions of a PI, through the same guard.
+    actions: () => api.writeMeetingActions('PI 26.4', '{"schema":1}\n', null, 'PI Review Meeting PI 26.4: actions saved by Rita Gomez'),
     meetingTemplate: () => api.writeMeetingTemplate(bytes, 'PI Review Meeting template'),
     packTemplate: () => api.writePackTemplate(bytes, 'Monthly pack template'),
   })
@@ -286,6 +290,8 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: Git storage’s meeting, arrangement and
   assert.equal(gh.read(path), html)
   await allowed.arrangement()
   assert.deepEqual(queuedTexts, [arrangementPath('PI 26.4')])
+  await allowed.actions()
+  assert.equal(gh.read('pi-review-testing/PI-26.4.json'), '{"schema":1}\n')
   await allowed.meetingTemplate()
   assert.equal(gh.read(meetingTemplateFile), 'synthetic template')
   await allowed.packTemplate()
