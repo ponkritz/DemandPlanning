@@ -2,6 +2,18 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v14.0.0 — 2026-12-15
+
+**Added**
+- **Formula columns** — authorized users can add shared formulas to Azure DevOps query tables and Release tables, preview the results, and use them in sorting, search and CSV exports (QFC-01–QFC-17).
+- **Tool Validations columns** — the Tool Owner and co-owners can configure master-list columns, including source mappings, allowed values and calculated fields (TVL-44–TVL-50).
+
+**Changed**
+- **Breaking Tool Validations file change** — the first save, including an automatic merge by an authorized user, upgrades `tool-validations.json` to schema 2. Older clients cannot read schema 2, so update all clients before saving the master list (TVL-46, LIM-583).
+- **Tool Validations sources** — sources have separate Table and Source tabs for their rows, mapping and merge controls (TVL-51–TVL-54).
+- **PI Review Meeting** — General / Misc is excluded from the full deck by default and can be included in Groups setup (PIR-275–PIR-278, SET-56).
+- **Dashboard and Release Details** — My hours uses the Team Capacity columns, Release Details streams can be pinned, and QMS-0025 columns in Releases share a tint (MYD-33–MYD-36, QV-74).
+
 ## v13.2.0 — 2026-12-15
 
 **Changed**
