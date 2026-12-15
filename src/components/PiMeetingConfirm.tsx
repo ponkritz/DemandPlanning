@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { PiGroupsEditorFor, PiMeetingSettingsEditorFor } from './PiMeetingSettingsPanel'
-import { type ConfirmSource, continueWhy, epicNameOf, everyFeatureGrouped, featuresIn, hiddenAgendaText, hiddenGroupsText, meetingConfirmModel, movedReadKey, noGroupsText, notOnAgenda, readingText, sharedRead } from '../piMeetingConfirm'
+import { type ConfirmSource, continueWhy, epicNameOf, everyFeatureGrouped, featuresIn, hiddenAgendaText, hiddenGroupsText, meetingConfirmModel, movedReadKey, noGroupsText, notIncludedRow, notIncludedText, notOnAgenda, readingText, sharedRead } from '../piMeetingConfirm'
 import { movedHere, movedReadBlock, movedResult, movedUnread, readMovedFeatures, withMoved } from '../piMeetingPrepare'
 import { movedReadNote } from '../piMeetingMoved'
 import { meetingPi } from '../piMeeting'
@@ -69,11 +69,12 @@ export default function PiMeetingConfirm({ source, editors, actionWhy, onContinu
           {note && <Notice tone="warning">{note.trim()}</Notice>}
           <div className="azure-table pir-teams"><table aria-label="Groups"><thead><tr><th className="num">Order</th><th>Group</th><th>Epics</th><th className="num">{featuresIn(name)}</th></tr></thead><tbody>
             {model.groups.map((group) => <tr key={group.order}><td className="num">{group.order}</td><td>{group.label}</td><td>{group.epics.join(', ')}</td><td className="num">{group.count}</td></tr>)}
-            <tr className="pir-general-row"><td className="num">Last</td><td>{model.general.name}</td><td>{model.general.epics.join(', ')}</td><td className="num">{model.general.shown ? model.general.count : notOnAgenda(name)}</td></tr>
+            <tr className="pir-general-row"><td className="num">Last</td><td>{model.general.name}</td><td>{model.general.epics.join(', ')}</td><td className="num">{model.general.included ? model.general.shown ? model.general.count : notOnAgenda(name) : notIncludedRow(model.general.name)}</td></tr>
           </tbody></table></div>
           <h3>Epics of {name} in no group</h3>
           {model.noGroupEpics.length ? <ul className="pir-confirm-list">{model.noGroupEpics.map((epic) => <li key={epic.id ?? 'none'}>{epic.name}: {epic.count} Feature{epic.count === 1 ? '' : 's'}</li>)}</ul> : <p className="muted">{everyFeatureGrouped(name)}</p>}
-          {model.noGroupEpics.length > 0 && <small className="muted">Their Features fall into {model.general.name}.</small>}
+          {model.noGroupEpics.length > 0 && model.general.included && <small className="muted">Their Features fall into {model.general.name}.</small>}
+          {model.general.leftOut && <p className="pir-confirm-left" role="status">{notIncludedText(model.general.leftOut)}</p>}
         </>}
       </>}
     </div>

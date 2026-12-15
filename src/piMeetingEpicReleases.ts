@@ -11,7 +11,7 @@ import { epicRank, historicalTag, historyNote, monthLabel, type PiRelease } from
 export { piReleaseList, type PiRelease, type ReleaseStatus } from './piMeetingData.ts'
 import { missingBlock } from './piMeetingExec.ts'
 import { cellOf, flowSlides, paragraph, table, tiles, type Block } from './piMeetingLayout.ts'
-import { defaultMeetingSettings } from './piMeetingSettings.ts'
+import { defaultMeetingSettings, leaveOutGeneral } from './piMeetingSettings.ts'
 import { plural } from './piMeetingText.ts'
 import type { Meeting, MeetingFeature, Slide } from './piMeeting.ts'
 
@@ -53,8 +53,9 @@ export function epicReleaseFigures(meeting: Meeting, groups: readonly { label: s
   const groupOf = new Map<number, { at: number; label: string }>()
   groups.forEach((group, at) => { for (const feature of group.features) if (feature.epicId != null && !groupOf.has(feature.epicId)) groupOf.set(feature.epicId, { at, label: group.label }) })
   const epics = new Map<number, MeetingFeature[]>()
-  for (const feature of meeting.features) if (feature.epicId != null) epics.set(feature.epicId, [...(epics.get(feature.epicId) ?? []), feature])
-  const byFeature = releasesOfFeatures(exec?.releaseList ?? [], meeting.features)
+  const kept = leaveOutGeneral(meeting.settings, meeting.features, (feature) => feature.epicId).kept
+  for (const feature of kept) if (feature.epicId != null) epics.set(feature.epicId, [...(epics.get(feature.epicId) ?? []), feature])
+  const byFeature = releasesOfFeatures(exec?.releaseList ?? [], kept)
   const spanKnown = Boolean(exec?.span)
   const hoursWhy = !exec ? noData : exec.hours.why
   return [...epics].map(([epicId, features]): EpicReleases & { rank: number; groupAt: number } => {

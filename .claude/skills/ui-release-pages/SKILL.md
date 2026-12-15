@@ -11,6 +11,7 @@ description: How to build or change a stream's Release page in the Demand Planni
 - `Metrics` — `src/components/ui.tsx`, `Metric` — `src/components/ui.tsx`
 - `DataTable` — `src/components/DataTable.tsx`, `TablePanel` — `src/components/ui.tsx`
 - `runInBackground` — `src/backgroundJobs.ts`, `recordJob` — `src/backgroundJobs.ts`
+- `--qms-soft` — `src/index.css` (with `--qms-line`: the tint of the QMS-0025 columns, QV-74), `qmsColumn` — `src/components/matchedFeatureColumns.tsx` (spread it into each of the four columns: `className`, `cellClassName`, `hint`)
 
 Start from the existing shared Release page code (`src/components/ReleasePage.tsx`, `src/components/ReleaseView.tsx`)
 rather than a new page; a stream only adds its own columns and rules.
@@ -31,6 +32,7 @@ A stream leaves out a part it cannot have; it never reorders them.
    - **At most three tiles.** An extra count goes in the Releases table's count line.
    - A list behind a count is a folded table under the tiles.
    - A tile the stream has no rule for is left out, and ⓘ says why.
+   - Tool Validations: its sources are one tab, **Tool List [Other Source]**, with a sub tab per source, each **Table | Source** — a nested `ResultTabs` row (UI-STANDARDS §7); Tool List [TFS] and Validation Documents [TFS] are **Table | Source** too.
    - Tool Validations: counts on the Master list tab only, as Validations in the month / Completed validations / Supported validations.
 3. **Tabs** — `ResultTabs`: **Releases** | **Source data (n)**.
 4. **Releases table** (`DataTable`), columns in this order:
@@ -47,6 +49,7 @@ A stream leaves out a part it cannot have; it never reorders them.
 | then | Planned (h), Booked (h) | Right-aligned |
 | last | QMS-0025 match | Link to the Feature, or ＋ Create Feature |
 
+- The four columns from the QMS-0025 board (Time Writing Feature, Planned (h), Booked (h), QMS-0025 match) are one group (QV-74): the soft tint tokens of `ui-tokens` on heading and cells through `...qmsColumn` (the column's `className`, `cellClassName` and `hint`), and the hint "From QMS-0025 (the Time Writing board)" on each heading (`hint`). Never a colour alone, never in Export.
 - Results of the page's actions (Refresh, Import, Load from Git, Save to Git) → **Background jobs** (`ui-messages`).
 
 ## Do not
@@ -61,4 +64,5 @@ A stream leaves out a part it cannot have; it never reorders them.
 - [ ] ≤ 3 tiles with ⓘ "What was counted".
 - [ ] Releases | Source data (n) tabs.
 - [ ] Column order as the table above.
+- [ ] The four QMS-0025 columns share the tint and each heading has the "From QMS-0025" hint; no other column has it.
 - [ ] Action results in Background jobs.

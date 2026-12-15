@@ -30,7 +30,8 @@ import { PublishDialog } from '../components/PublishDialog'
 import { ReplaceDialog } from '../components/ReplaceDialog'
 import { ColumnListEditor } from '../components/ColumnListEditor'
 import { ChangeHistory, type ChangeHistoryItem } from '../components/ChangeHistory'
-import { columnRef, compileFormula, formulaCell, formulaContext, formulaFromStored, formulaToStored, formulaResultType, formulaSortValue, formulaText, localToday, maxFormulaLength, resultTypeLabel, type Evaluated, type FormulaContext } from '../onDemandFormula'
+import { formulaCell, formulaContext, formulaFromStored, formulaToStored, formulaResultType, formulaSortValue, formulaText, localToday, resultTypeLabel, type Evaluated, type FormulaContext } from '../onDemandFormula'
+import { FormulaField } from '../components/FormulaField'
 import { applyOnDemandReplace, distinctValues, onDemandReplaceCommit, onDemandReplacePlan, replaceError, replaceMessage, replaceableColumns } from '../replaceValues'
 import { prepareTable, useSchedules, viewerChoice } from '../publishRun'
 import { TemplateDialog, UploadDialog } from '../components/BulkUploadDialogs'
@@ -788,29 +789,10 @@ function followNames(before: ColumnDraft[], next: ColumnDraft[]): ColumnDraft[] 
 // the cursor) and a live preview of the result on the first 3 rows; a formula that is not valid says why at once (and is
 // refused on Save, columnsError).
 function FormulaEditor({ index, draft, drafts, rows, label, onChange }: { index: number; draft: ColumnDraft; drafts: ColumnDraft[]; rows: OnDemandRow[]; label: (row: OnDemandRow) => string; onChange: (formula: string) => void }) {
-  const field = useRef<HTMLTextAreaElement>(null)
-  const text = draft.formula ?? ''
-  const columns = draftColumns(drafts)
-  const compiled = compileFormula(text, columns, draft.id)
-  const context = formulaContext(columns, localToday())
-  const self = columns.find((column) => column.id === draft.id)
-  const others = drafts.filter((entry) => entry.id !== draft.id && entry.name.trim())
-  const insert = (name: string) => {
-    const piece = columnRef(name.trim().replace(/\s+/g, ' ')), input = field.current
-    const from = input ? input.selectionStart : text.length, to = input ? input.selectionEnd : text.length
-    onChange(text.slice(0, from) + piece + text.slice(to))
-    requestAnimationFrame(() => { if (!input) return; input.focus(); input.setSelectionRange(from + piece.length, from + piece.length) })
-  }
-  return <div className="od-formula">
-    <label><span className="field-label">Formula<RequiredMark /></span><textarea ref={field} aria-label={`Column ${index + 1} formula`} rows={2} required maxLength={maxFormulaLength} spellCheck={false} value={text} placeholder="e.g. [Cost] * [Quantity]" onChange={(event) => onChange(event.target.value)} />
-      <small>Like Excel: + − * / and ( ) on Number and Currency columns; [Date] - [Date] gives the days between, [Date] + 7 a date 7 days later, TODAY() today; EDATE([Date], months) and EOMONTH([Date], months) a date that many months later (earlier when negative), YEAR / MONTH / DAY([Date]), DATE(year, month, day), DATEDIF(start, end, "M" or "Y" or "D"); IF(condition, value if true, value if false) with = &lt;&gt; &lt; &lt;= &gt; &gt;=, AND(…), OR(…), NOT(…); &amp; joins texts, "text" in double quotes. Up to {maxFormulaLength} characters.</small></label>
-    {others.length > 0 && <div className="od-formula-columns" role="group" aria-label={`Columns to insert into the formula of ${draft.name.trim() || `column ${index + 1}`}`}><small>Insert a column:</small>{' '}
-      {others.map((entry) => <button key={entry.id} type="button" className="text-button" aria-label={`Insert ${columnRef(entry.name.trim())}`} onClick={() => insert(entry.name)}>{columnRef(entry.name.trim())}</button>)}</div>}
-    {!text.trim() ? null : !compiled.ok ? <small className="od-flag od-formula-error" role="status">Not valid: {compiled.error}</small>
-      : <div className="od-formula-preview" role="status"><small>Preview — gives {compiled.type === 'text' ? 'text' : `a ${resultTypeLabel[compiled.type].toLowerCase()}`}{rows.length ? `, on the first ${rows.length === 1 ? 'row' : `${rows.length} rows`}:` : ': the page has no rows yet to preview.'}</small>
-        {rows.length > 0 && self && <ul>{rows.map((row) => { const done = formulaCell({ ...self, formula: text }, row, context); return <li key={row.id}><span className="muted">{label(row)}</span>: {done.value ? <strong>{formulaText(done)}</strong> : <>— <span className="muted">({done.error})</span></>}</li> })}</ul>}
-      </div>}
-  </div>
+  // QFC-02: the field itself is the shared FormulaField (also the Formula columns pop-up of a view's table).
+  return <FormulaField ariaLabel={`Column ${index + 1} formula`} groupLabel={`Columns to insert into the formula of ${draft.name.trim() || `column ${index + 1}`}`}
+    columns={draftColumns(drafts)} self={draft.id} text={draft.formula ?? ''} onChange={onChange} noRows="the page has no rows yet to preview."
+    insertable={drafts.filter((entry) => entry.id !== draft.id && entry.name.trim())} rows={rows.map((row) => ({ key: row.id, label: label(row), row }))} />
 }
 
 // OND-23: the default currency of a Currency column — a common ISO code from the list, or another 3-letter code typed in.

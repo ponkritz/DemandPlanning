@@ -135,7 +135,7 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
   ],
   mywork: [row('absenceEpic', 'Its Features are not counted in the tile tasks missing; leave under it is left out of the list, training is shown'), row('epicSetup', 'The fields of New Feature'), row('templates', 'The User Stories a new Feature gets')],
   mydash: [
-    row('deductions', 'My hours: the capacity under Planned'), row('hoursPerDay', 'My hours: the capacity'), row('bands', 'My hours: when Utilization turns red'), row('profiles', 'How the capacity is worked out'),
+    row('deductions', 'My hours: the Standard deductions (h) and Available (h) columns'), row('hoursPerDay', 'My hours: the Full capacity (h) and Available (h) columns'), row('bands', 'My hours: Plan status, Actual status and when the utilization turns red'), row('profiles', 'How the capacity is worked out'),
     row('bucketRules', 'Which hours count as absence, training or NPRA'), row('sharedTime', 'Holidays taken off the capacity'), row('absenceEpic', 'My open work: work under it is left out'),
   ],
   overview: [

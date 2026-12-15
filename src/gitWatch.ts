@@ -45,6 +45,7 @@ const fileNames: [RegExp, string][] = [
   [/(^|\/)tool-validations\.json$/, 'Tool Validations master list'],
   [/(^|\/)pi-review-form\.json$/, 'PI Review form'],
   [/(^|\/)shared-lists\.json$/, 'Built-in lists'],
+  [/(^|\/)table-formulas\.json$/, 'Formula columns of the tables'],
   [/(^|\/)row-locks\.json$/, 'Row lock timeout'],
   [/(^|\/)menu-layout\.json$/, 'Pages & menu'],
   [/(^|\/)records-setup\.json$/, 'Setup of risks, improvements and AI initiatives'],
@@ -150,6 +151,9 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature
   // setup, where someone may be refreshing one, shows the notice.
   if (name === 'shared-lists.json') return { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' }
+  // QFC-05: the Formula columns of the view and Release tables are shown on the Release Details and view pages (the board
+  // page): a newer file is offered there as Load from Git, never a full reload.
+  if (name === 'table-formulas.json') return { pages: ['board'], loader: 'tableFormulas' }
   // REC-08: the setup of the records is loaded quietly on every page (Home buttons and pages follow it); only Admin →
   // Pages & reports, where someone may be editing it, shows the notice. REC-01: each kind's file is its page's data.
   if (name === 'records-setup.json') return { pages: ['admin:pages'], quiet: 'recordsSetup', loader: 'recordsSetup' }

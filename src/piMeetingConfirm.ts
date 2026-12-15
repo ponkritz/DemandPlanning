@@ -6,7 +6,7 @@
 // value is plain text: the component writes it as React text, never as HTML.
 import { defaultMeetingSettings, fillPlaceholders, groupedBy, groupLabel, groupNotesNote, type MeetingSettings } from './piMeetingSettings.ts'
 import { hiddenKindsOf } from './piMeetingSlides.ts'
-import { meetingValues } from './piMeeting.ts'
+import { meetingValues, personSectionKey } from './piMeeting.ts'
 import { exportStamp } from './printExport.ts'
 import type { MeetingScope } from './piMeetingArrange.ts'
 import type { AzureWorkItem } from './domain'
@@ -22,7 +22,7 @@ export interface ConfirmSource { pi: string; rows: readonly MeetingRow[]; settin
 export const asksFirst = (scope: MeetingScope | undefined) => scope?.full === true
 
 // PIR-235: one row the pop-up counts — a Feature of the PI (moved ones included, PIR-238) and its Epic as the page found it.
-export interface ConfirmRow { item: Pick<AzureWorkItem, 'id'>; epic?: Pick<AzureWorkItem, 'id' | 'title'> }
+export interface ConfirmRow { item: Pick<AzureWorkItem, 'id'> & Partial<Pick<AzureWorkItem, 'assignedTo'>>; epic?: Pick<AzureWorkItem, 'id' | 'title'> }
 export interface ConfirmEpic { id?: number; name: string; count: number }
 export interface ConfirmGroup { order: number; label: string; epics: string[]; count: number }
 export interface ConfirmModel {
@@ -31,7 +31,8 @@ export interface ConfirmModel {
   noGroups: boolean
   agenda: string
   groups: ConfirmGroup[]
-  general: { name: string; epics: string[]; count: number; shown: boolean }
+  // PIR-275, PIR-276: included — the tick box; leftOut — with groups and not included, the Features and the people (all their Features in General / Misc) the deck leaves out.
+  general: { name: string; epics: string[]; count: number; shown: boolean; included: boolean; leftOut: { features: number; people: number } | null }
   noGroupEpics: ConfirmEpic[]
   // PIR-236: the setup's Slides list hides the Agenda / Features per group (with groups only).
   hiddenAgenda: boolean; hiddenGroups: boolean
@@ -43,6 +44,8 @@ export const noSentence = '(no sentence)'
 export const noEpicName = 'No Epic'
 export const hiddenAgendaText = 'The Agenda slide is hidden in the Slides list (Edit meeting presentation…).'
 export const hiddenGroupsText = 'The Features per group slide is hidden in the Slides list (Edit meeting presentation…).'
+export const notIncludedText = (leftOut: { features: number; people: number }) => `Not included in the meeting: ${leftOut.features} Feature${leftOut.features === 1 ? '' : 's'}, ${leftOut.people} ${leftOut.people === 1 ? 'person' : 'people'}`
+export const notIncludedRow = (name: string) => `not included in the meeting (${name} is off)`
 export const generalEveryEpic = 'every Epic in no group'
 export const featuresIn = (pi: string) => `Features in ${pi}`
 export const notOnAgenda = (pi: string) => `no Features in ${pi}: not on the Agenda`
@@ -78,11 +81,15 @@ export function meetingConfirmModel({ pi, settings: given, rows, epicTitle, at, 
     loose.set(key, entry)
   }
   const noGroupEpics = [...loose.values()].sort((a, b) => (a.id === undefined ? 1 : 0) - (b.id === undefined ? 1 : 0) || (a.id ?? 0) - (b.id ?? 0))
+  // PIR-276: the people of the Features left out whose Features are all left out (they get no section).
+  const included = general.include === true
+  const keptPeople = new Set(groups.length ? groups.flatMap((_, index) => split.groups[index]).map((row) => personSectionKey(row.item.assignedTo)) : [])
+  const leftOut = !noGroups && !included ? { features: split.rest.length, people: new Set(split.rest.map((row) => personSectionKey(row.item.assignedTo)).filter((key) => !keptPeople.has(key))).size } : null
   return {
     pi, noGroups,
     agenda: fillPlaceholders(settings.agenda, values) || noSentence,
     groups: groups.map((group, index) => ({ order: index + 1, label: groupLabel(group), epics: group.epics.map(epicTitle), count: split.groups[index].length })),
-    general: { name: general.name, epics: [...general.epics.map(epicTitle), generalEveryEpic], count: split.rest.length, shown: split.rest.length > 0 },
+    general: { name: general.name, epics: [...general.epics.map(epicTitle), generalEveryEpic], count: split.rest.length, shown: included && split.rest.length > 0, included, leftOut },
     noGroupEpics,
     hiddenAgenda: !noGroups && hidden.includes('agenda'), hiddenGroups: !noGroups && hidden.includes('groups'),
     groupNotes: settings.teamNotes?.length ? groupNotesNote(settings.teamNotes) : '',

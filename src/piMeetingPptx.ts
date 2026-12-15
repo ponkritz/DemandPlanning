@@ -71,7 +71,7 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'Date', layout: 'Title', filled: 'Date of the title page (default the build’s date)' },
   { name: 'SlideNo', layout: 'Every slide', filled: 'The number of the slide in the deck' },
   { name: 'SlideCount', layout: 'Every slide', filled: 'The number of slides in the deck' },
-  { name: 'GroupName', layout: 'Person divider', filled: 'The person’s name (as {AssignedTo}, for templates made for the Group divider); on a Feature slide the Feature’s group (General / Misc for the rest)' },
+  { name: 'GroupName', layout: 'Person divider', filled: 'The person’s name (as {AssignedTo}, for templates made for the Group divider); on a Feature slide the Feature’s group (General / Misc for the rest, when it is included)' },
   { name: 'GroupShort', layout: 'Person divider', filled: 'Empty on the person divider (the sections are per person)' },
   { name: 'InThePI', layout: 'Person divider', filled: 'The person’s Features in the PI' },
   { name: 'Created', layout: 'Person divider', filled: 'The person’s Features created during the PI' },

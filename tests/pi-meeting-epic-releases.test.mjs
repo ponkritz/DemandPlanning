@@ -8,7 +8,7 @@ import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { defaultSlideOrder, slideKindLabel } from '../src/piMeetingSlides.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
 
 // PIR-158…PIR-165 (product owner, 30 Nov 2026; TC-PIR-160, TC-PIR-162, TC-PIR-164…TC-PIR-166): {ScrumMaster}, the sections per Assigned To, the
 // closing slide and Releases per Epic. Synthetic data only: the groups "Platform Services (PLS)" (Audits #110) and

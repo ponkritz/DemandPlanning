@@ -210,6 +210,8 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
       completedWork: recordedHours(task.completedWork), kind, ...(historical ? { imported: true } : {}) })
   }
 
+  // CAP-79, CAP-86: the month's hours come from imported Historical hours (no ad-hoc mark) — on every row, for its ad-hoc figures.
+  const history = base.monthlyTasks.some(isImportedRow)
   const rows = roster.filter(({ name, region, role }) => matches(filter.people, name) && matches(filter.regions, region) && matches(filter.roles, role)).map((person) => {
     const tasks = taskGroups.get(person.name) ?? []
     const own = live.get(person.name)?.streams ?? []
@@ -237,14 +239,14 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const actualsNotCompleted = actualsBehind(ownPlannedHours, own.reduce((hours, stream) => hours + stream.work, 0), check.open, actualsBelow)
     const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
     const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotCompleted ? 'Actuals not completed' : bandStatus(actualUtil, settings)
-    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks }
+    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks, history }
   }).filter((row) => matches(filter.planStatuses, row.planStatus) && matches(filter.actualStatuses, row.actualStatus))
   const totals = capacitySums(rows)
   return {
     month, workingDays: base.workingDays, rows, deductions, totals,
     // CAP-86: the ad-hoc sums of the rows shown; history — the month's hours come from imported Historical hours (CAP-79),
     // which carry no ad-hoc mark, so its ad-hoc figures are shown as "—".
-    adhocTotals: adhocSums(rows), history: base.monthlyTasks.some(isImportedRow),
+    adhocTotals: adhocSums(rows), history,
     // CAP-82: the window of the check, the threshold, the people flagged, and the team's actual work behind its plan (the Actual work tile).
     actualsWindow: check, actualsBelow, planBelow, actualsNotCompleted: rows.filter((row) => row.actualStatus === 'Actuals not completed').length,
     teamActualsNotCompleted: actualsBehind(totals.plannedHours, totals.actualHours, check.open, actualsBelow),

@@ -84,7 +84,7 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   const content = page.locator('.content')
   // MYD-14: the default My dashboard looks as before — its sections in their order, no block of my own.
   assert.deepEqual(await sections(page), ['hours', 'work', 'streams'])
-  assert.match(await text(content), /My hours.*Planned.*Recorded.*Utilization.*My open work.*Ready to close.*My streams and releases/s)
+  assert.match(await text(content), /My hours.*Overrun.*Ad-hoc planned · recorded.*Role.*Region.*Plan status.*Actual status.*My open work.*Ready to close.*My streams and releases/is)
   // MYD-31: Release counts and Signed by me are no longer sections of My dashboard.
   assert.equal(await content.getByRole('heading', { name: /^(Release counts|Signed by me) · / }).count(), 0)
   assert.equal(await content.locator('.dsh-block').count(), 0)

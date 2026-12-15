@@ -97,3 +97,33 @@ test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+// MYD-34, DF-1313 (TC-MYD-20): My dashboard's My hours table is drawn from the same report items as Team Capacity, so a
+// month before the cut-off shows the Historical hours (and the Azure DevOps April Task of 99 h is left out), "—" in the ad-hoc columns.
+test('TC-MYD-20: My hours on My dashboard shows the Historical hours of a month before the cut-off, as Team Capacity does', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': cachedRoles(), 'history-hours.json': serializeHistory(history) } })
+  const { page, context, errors } = await openPage(app, { roles: true, init: ({ data, name }) => {
+    if (!sessionStorage.getItem('team-capacity-history-fixture')) {
+      localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data))
+      localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
+      localStorage.setItem('demand-planning-git-token-v1', 'test-token')
+      localStorage.setItem('demand-planning-my-name-v1', name)
+      sessionStorage.setItem('team-capacity-history-fixture', 'loaded')
+    }
+  }, initArg: { data, name: ada } })
+  await page.clock.setFixedTime(new Date(Date.UTC(year, 6, 15, 12)))
+  await context.route('https://api.github.com/**', (route) => gh.route(route))
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  await navigate(page, 'My dashboard')
+  await chooseMonth(page, `${year}-07`) // the table: July and the six months before it, April among them
+  const table = page.locator('.content .data-table').first()
+  const aprilName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${april}-01T00:00:00`))
+  const row = table.locator('tbody tr', { has: page.getByRole('cell', { name: aprilName, exact: true }) })
+  await row.waitFor()
+  const heads = (await table.locator('thead th').evaluateAll((list) => list.map((cell) => cell.textContent))).map((head) => head.replace(/\s*[ⓘ▾▴]\s*/g, '').trim())
+  const cells = Object.fromEntries((await row.locator('td').allInnerTexts()).map((cell, index) => [heads[index], cell.trim()]))
+  assert.deepEqual([cells['Planned work (h)'], cells['Actual work (h)'], cells['Ad-hoc plan (h)'], cells['Ad-hoc actual (%)']], ['30', '25', '—', '—'], 'the imported April hours, no ad-hoc mark; the 99 h Azure DevOps Task left out')
+  assert.deepEqual(errors, [])
+  await context.close()
+})

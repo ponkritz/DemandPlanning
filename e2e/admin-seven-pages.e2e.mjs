@@ -225,7 +225,7 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await openAdmin(page, 'PI Review setup')
   await page.getByRole('tab', { name: 'Groups' }).click()
   const groups = page.locator('article.pir-groups-setup')
-  await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (the Features of no group, last)').waitFor()
+  await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (not included in the meeting)').waitFor()
   await shot(page, 'po-team-mapping-3-groups')
   await groups.getByRole('button', { name: 'Edit groups…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit the groups' })

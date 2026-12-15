@@ -12,7 +12,7 @@ import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
 import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
 import { completedRows, monthCounts, windchillLinesOf, type StreamMonthCount, type WindchillInput } from './cumulativeReleases.ts'
 import { connectionDatasets, isConnectionSource, missingConnection, type ConnectionInput } from './azureQuerySources.ts'
-import { completionDated, daysBetween, dueFromText, dueOf, entryState, entryStateLabel, validityOf, type ToolValidationsFile } from './toolValidations.ts'
+import { columnCell, columnsOf, completionDated, daysBetween, dueFromText, dueOf, entryState, entryStateLabel, validityOf, type ToolValidationsFile } from './toolValidations.ts'
 
 // MYD-15…MYD-22 The data sources of My dashboard's blocks, as one registry so that more can be added: each kind of
 // source declares its fields (text, category, date, number, currency), the menu area a role needs to see it
@@ -263,7 +263,10 @@ export const toolFields: SourceField[] = [
   { id: 'tv-status', name: 'Status', type: 'category' }, { id: 'tv-days', name: 'Days left', type: 'number' },
   { id: 'tv-sources', name: 'Sources', type: 'multi' }, { id: 'tv-state', name: 'In source now', type: 'category' },
 ]
-export function toolRows(file: ToolValidationsFile, today: string, expiryOnly = false): SourceRow[] {
+// TVL-50: besides the fields above (unchanged, so blocks built on them keep working), the master list offers one field per column
+// of the team's set — hidden ones too — keyed `tv-col-<column id>` and named by the column, so a rename renames the label only.
+export const toolColumnFields = (file: ToolValidationsFile): SourceField[] => columnsOf(file).map((column) => ({ id: `tv-col-${column.id}`, name: column.name, type: column.type === 'date' ? 'date' : column.type === 'number' ? 'number' : column.type === 'text' ? 'text' : 'category' }))
+export function toolRows(file: ToolValidationsFile, today: string, expiryOnly = false, withColumns = false): SourceRow[] {
   const sourceName = (id: string) => file.sources.find((source) => source.id === id)?.name ?? id
   return file.tools.flatMap((entry) => {
     const { due, from } = dueOf(entry)
@@ -274,6 +277,7 @@ export function toolRows(file: ToolValidationsFile, today: string, expiryOnly = 
       'tv-tool': entry.name, 'tv-version': entry.version, 'tv-validated': entry.validationDate ?? '', 'tv-months': String(validityOf(entry).months ?? ''),
       'tv-due': due ?? '', 'tv-from': from === 'none' ? '' : dueFromText(from, completionDated(file, entry)), 'tv-status': status, 'tv-days': days === undefined ? '' : String(days),
       'tv-sources': Object.keys(entry.sources).map(sourceName), 'tv-state': entryStateLabel[entryState(entry)],
+      ...(withColumns ? Object.fromEntries(columnsOf(file).map((column) => [`tv-col-${column.id}`, column.calculated === 'monthStatus' ? '' : columnCell(file, entry, column, today).text])) : {}),
     } }]
   })
 }
@@ -290,7 +294,7 @@ export function toolDatasets(tools: ToolSourceInput | undefined, allowed: boolea
     if (!tools?.connected) return blocked(key, name, toolKind, 'Connect Git storage (My settings → Servers and PATs) to see the Tool Validations master list.')
     const file = tools.file
     // TVL-26: the window Status is worked out with, for the block pop-up's "Show expiry status" ⓘ.
-    return { ...fieldsDataset(key, name, toolKind, `${note}; the team default window is ${file.defaultDays} days`, toolFields, wanted(key) ? toolRows(file, today, expiryOnly) : []), statusDays: file.defaultDays }
+    return { ...fieldsDataset(key, name, toolKind, `${note}; the team default window is ${file.defaultDays} days`, expiryOnly ? toolFields : [...toolFields, ...toolColumnFields(file)], wanted(key) ? toolRows(file, today, expiryOnly, !expiryOnly) : []), statusDays: file.defaultDays }
   })
 }
 

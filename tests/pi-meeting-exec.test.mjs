@@ -9,7 +9,8 @@ import { personMonths, totals } from '../src/dashboard.ts'
 import { adhocTag } from '../src/workItemEdit.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+// PIR-275: General / Misc is not included by default; these tests are about it, so they include it.
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
 
 // PIR-64: the slide markup without its clamp wrappers ("c lN" boxes that hold each text to its counted lines), so the
 // content can be read as before.

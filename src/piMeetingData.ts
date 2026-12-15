@@ -12,7 +12,7 @@ import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } 
 import { commentsFrom, isNew, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
 import { isSamePi } from './piMeetingMoved.ts'
-import { isLongRunning, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
+import { isLongRunning, leaveOutGeneral, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
 import { assignedName, displayName, hasTag } from './piMeetingText.ts'
 import { personStatus } from './people.ts'
 import type { KnownPerson } from './ownerPeople.ts'
@@ -235,7 +235,7 @@ export function teamInputs(items: AzureWorkItem[], months: readonly string[], fi
 // count its rows, the months from the cut-off on Azure DevOps (withHistory, HIS-05). PIR-153: a month before the cut-off
 // without Historical hours shows "—" with the reason and is left out of the team utilization (its capacity is not set
 // against hours that were never recorded).
-export function hoursAndUtilization(items: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings, history?: HistoryFile | null): { hours: HoursFigures; utilization: UtilizationFigures } {
+export function hoursAndUtilization(items: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings, history?: HistoryFile | null, leftOut?: ReadonlySet<number>): { hours: HoursFigures; utilization: UtilizationFigures } {
   const past = hoursHistoryOf(history, months)
   const missingWhy = past?.missing.length ? missingHistoryWhy(past.missing, past.cutoff) : ''
   const allMissing = Boolean(past && past.missing.length === months.length)
@@ -253,6 +253,8 @@ export function hoursAndUtilization(items: AzureWorkItem[], months: string[], to
     const streams = new Map<string, number>(), historical = Boolean(past?.months.includes(month))
     for (const row of rows.filter((entry) => entry.month === month)) for (const stream of row.streams) {
       const item = byKey.get(stream.key)
+      // PIR-276: an Epic left out of the deck (General / Misc not included) has no row, no share and no month detail.
+      if (leftOut?.size && item?.workItemType === 'Epic' && leftOut.has(item.id)) continue
       // A stand-in Epic of the history (an Epic No not in the fetched data) has no Epic ID of its own (negative ID).
       const entry = epics.get(stream.key) ?? { key: stream.key, title: stream.key === 'unmapped' ? noEpic : stream.title || item?.title || stream.key, ...(item?.workItemType === 'Epic' && item.id > 0 ? { epicId: item.id } : {}), hours: 0 }
       entry.hours += stream.actual; epics.set(stream.key, entry)
@@ -402,7 +404,7 @@ export interface LongRunningFigures { rows: LongRunning[]; byStream: { stream: s
 // deck), whose Created Date plus N calendar months is before the build day (PIR-85; N months per Epic, else the default
 // 6; exactly N months is not yet). Age from the Created Date to the build day, in months (30.44 days), years (365.25
 // days) and PIs (the meeting PI's length in days; "—" when the PI's dates are not known — which Features run long does not depend on them). Oldest first.
-export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpics: Record<string, number[]>; streams: readonly string[]; settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>; span?: PiSpan; spanWhy: string; today: string; moveOf: (item: AzureWorkItem) => string }): LongRunningFigures {
+export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpics: Record<string, number[]>; streams: readonly string[]; settings: Pick<MeetingSettings, 'longRunningMonths' | 'longRunningMonthsDefault'>; span?: PiSpan; spanWhy: string; today: string; moveOf: (item: AzureWorkItem) => string; leftOut?: ReadonlySet<number> }): LongRunningFigures {
   if (!input.streams.length) return { rows: [], byStream: [], piDays: null, why: 'No release-based streams chosen (Admin → PI Review setup → Meeting presentation).' }
   const piDays = input.span ? spanDays(input.span) : null
   const byId = new Map(input.items.map((item) => [item.id, item]))
@@ -415,7 +417,7 @@ export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpic
     for (const item of input.items) {
       if (item.workItemType !== 'Feature' || closedOrRemoved(item.state) || isNew(item)) continue
       const epic = epicOfItem(item)
-      if (!epic || !epics.includes(epic.id)) continue
+      if (!epic || !epics.includes(epic.id) || input.leftOut?.has(epic.id)) continue
       const created = day(item.createdDate)
       if (!created) continue
       const days = Math.max(0, dayNumber(input.today) - dayNumber(created))
@@ -472,7 +474,10 @@ const samePiName = (a: string, b: string) => lower(piName(a)) === lower(piName(b
 export function meetingExec(input: ExecInput): MeetingExec {
   const { span, why: spanWhy } = piSpanOf(input.iterations, input.pi)
   const months = span ? piMonths(span) : []
-  const figures = hoursAndUtilization(input.items, months, input.today, input.capacity, input.history)
+  // PIR-276: the Epics of General / Misc when it is not included (the same leaveOutGeneral as the Features): their hours
+  // and their long-running Features are not in the deck. The team-wide utilization and the Epics without an ID stay.
+  const leftOut = new Set(leaveOutGeneral(input.settings, input.items.filter((item) => item.workItemType === 'Epic').map((item) => item.id), (id) => id).left)
+  const figures = hoursAndUtilization(input.items, months, input.today, input.capacity, input.history, leftOut)
   const { by, trends } = meetingTrends(input.features, span, spanWhy, figures.hours)
   // PIR-52: the previous PI, worked out the same way from the same data.
   const at = input.pis.findIndex((pi) => samePiName(pi, input.pi))
@@ -480,10 +485,11 @@ export function meetingExec(input: ExecInput): MeetingExec {
   let previous: PreviousPi | undefined, previousWhy = ''
   if (at < 0 || !older.length) previousWhy = 'No earlier PI is known in the iterations or the fetched data.'
   else {
-    const pi = piName(older[0]), features = input.previousFeatures ?? []
+    // PIR-276: the previous PI's Features of General / Misc are left out like this PI's, so the comparison is like for like.
+    const pi = piName(older[0]), features = leaveOutGeneral(input.settings, input.previousFeatures ?? [], (feature) => feature.epicId).kept
     const before = piSpanOf(input.iterations, pi)
     const beforeMonths = before.span ? piMonths(before.span) : []
-    const beforeHours = hoursAndUtilization(input.items, beforeMonths, input.today, input.capacity, input.history).hours
+    const beforeHours = hoursAndUtilization(input.items, beforeMonths, input.today, input.capacity, input.history, leftOut).hours
     const tooEarly = Boolean(before.span && before.span.end < input.start)
     const unread = features.filter((feature) => feature.status === 'unread' || feature.status === 'error').length
     // PIR-94: before PI Review started only the moves count (there are no headed reviews); without a moved Feature "—".
@@ -514,6 +520,6 @@ export function meetingExec(input: ExecInput): MeetingExec {
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',
     releaseList: input.settings.streams.length ? piReleaseList(input.releases, span, months) : [],
-    long: longRunning({ items: input.items, streamEpics: input.streamEpics, streams: input.settings.streams, settings: input.settings, span, spanWhy, today: input.today, moveOf: input.moveOf }),
+    long: longRunning({ items: input.items, streamEpics: input.streamEpics, streams: input.settings.streams, settings: input.settings, span, spanWhy, today: input.today, moveOf: input.moveOf, leftOut }),
   }
 }

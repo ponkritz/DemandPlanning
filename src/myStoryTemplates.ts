@@ -1,3 +1,4 @@
+import { secretIn } from './secretText.ts'
 import { cleanStoryTemplate, templatesFor, type EpicSetupFile, type StoryTemplateItem } from './epicSetup.ts'
 import { fillTitle } from './featureSetup.ts'
 
@@ -20,18 +21,8 @@ const owner = (email: string) => email.trim().toLowerCase()
 // Personal ids start with "m-", so they never meet a shared template's id ("t-…").
 const myId = /^m-[a-z0-9-]{1,58}$/
 
-// STT-06: text that looks like a secret is never kept: an Azure DevOps PAT (52 characters a–z, 2–7, or the 84-character
-// form), a GitHub token, a "Bearer …" header or a private key. Returns what was found ('' = nothing).
-const secretPatterns: [RegExp, string][] = [
-  [/(^|[^A-Za-z0-9])[a-z2-7]{52}(?![A-Za-z0-9])/, 'an Azure DevOps PAT'],
-  [/(^|[^A-Za-z0-9])[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}(?![A-Za-z0-9])/, 'an Azure DevOps PAT'],
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/, 'a GitHub token'],
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i, 'a Bearer token'],
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
-]
-export function secretIn(text: string): string {
-  return secretPatterns.find(([pattern]) => pattern.test(text))?.[1] ?? ''
-}
+// STT-06: text that looks like a secret is never kept (secretIn, src/secretText.ts: a PAT, a GitHub token, a Bearer header or a private key).
+export { secretIn }
 
 // One personal template, cleaned as a shared one (STT-01) with a shorter description; null when unusable or when it
 // holds text that looks like a secret.

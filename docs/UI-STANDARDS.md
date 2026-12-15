@@ -249,6 +249,11 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 
 - **Sections of a page**: `SectionTabs`; **views of one result** (Releases / Source data): `ResultTabs`. One look for
   both, with the chosen tab clearly highlighted; the choice is remembered per page.
+- **A nested result row** (approved 15 Dec 2026, TVL-51…TVL-53): a tab of a page may hold a **second `ResultTabs` row** under it
+  for the views of one thing it lists — Tool Validations' **Tool List [Other Source]** has a sub tab per source, and each
+  source (and Tool List [TFS], Validation Documents [TFS]) has **Table | Source** (`mainLabel="Table"`, `rawLabel="Source"`).
+  The nested row has an `id` and a `label` of its own (never "Result", which names the page's own row); the first sub tab opens
+  first; a nested row is never put under another nested row.
 - **Tabs look like tabs** (approved 14 Dec 2026, UI-44): every tab row (`SectionTabs`, `ResultTabs` and every other
   `overview-tabs` row — the dashboard, Pulse Check, Backlog Health and Documents tabs) is drawn by **one shared rule** in
   `src/fresh.css`, never per page: a **visible rule under the row** (`--field-border`, 3:1), each tab a **box with rounded top
@@ -379,6 +384,12 @@ order; a stream leaves out a part it cannot have, and adds its own columns only 
 | then | Planned (h), Booked (h) | Right-aligned |
 | last | QMS-0025 match | Link to the Feature, or ＋ Create Feature |
 
+- **Columns from the QMS-0025 board** (QV-74): Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match are one
+  group — heading and body cells carry the one soft tint `--qms-soft` with a `--qms-line` line under the heading (§11),
+  set with `className` and `cellClassName` of the column (§5, UI-36), and each heading has the hint "From QMS-0025
+  (the Time Writing board)" (`hint`, ⓘ) so the colour is never the only cue. A row's status or due-date tint and the work-item
+  colours stay on the other cells (the QMS tint stays on a tinted row); a hovered row mixes its hover colour into the tint;
+  Total and group rows, the Source data tabs, Export, published tables and the Monthly pack carry no tint, and the tint is not printed.
 - The results of the page's actions (Refresh, Import, Load from Git, Save to Git) go to **Background jobs** (§8); the
   source bar keeps only the warnings about the data shown.
 
@@ -408,6 +419,12 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
   tint of every second panel on the Admin pages. Measured on it: `--text` 16.40:1 light / 13.22:1 dark, `--text-2`
   6.98:1 / 6.82:1 (at least 4.5:1), `--field-border` 3.48:1 / 4.07:1 (at least 3:1, UI-32); against `--surface`
   1.08:1 / 1.09:1 — a light tint, visibly different from a plain panel, not a colour of its own.
+- **QMS-0025 columns** (2026-12-15, QV-74, §10): `--qms-soft` is the tint of the heading and cells of the columns that
+  come from the QMS-0025 board and `--qms-line` the line under their heading (light #e1e5fb / #4f46e5, dark #252a5a /
+  #818cf8). Measured on the tint, light / dark: `--text` 14.19:1 / 11.19:1, `--text-2` 6.05:1 / 5.78:1 (at least 4.5:1),
+  `--qms-line` 5.03:1 / 4.52:1 (at least 3:1); against `--surface` 1.25:1 / 1.29:1; colour distance (CIE76 ΔE) from the
+  status bands `--hl-blue-bg` / `--hl-purple-bg` / `--hl-grey-bg` 6.3 / 5.1 / 10.5 light and 16.3 / 11.0 / 27.4 dark,
+  from `--section-alt` 10.9 / 27.1. Used by the table columns of §10 only; the product owner may change the hue.
 - **Control height** (2026-12-08, UI-40): `--control-height` (36 px, `src/index.css`) is the height of a toolbar's
   fields and buttons — Columns, the density list and Export (KB-241), the whole line of a `oneLine` table and (UI-43) every control of every filter bar, controls row and toolbar. A size,
   not a colour: it is the same in both themes and set once in `:root`.
@@ -457,6 +474,9 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-15 | §10 Release pages and §11 Colours: **the columns from the QMS-0025 board share one soft tint** — Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match, heading and cells, tokens `--qms-soft` / `--qms-line` (light and dark), with the hint "From QMS-0025 (the Time Writing board)" on each heading; QV-74. (Product owner: "In Release details - give a different colour to the column which is pointing to QMS-0025 ID.. it is confusing.") | Product owner, 2026-12-15 |
+| 2026-12-15 | §7 Tabs and filters: **a nested result row** — a tab may hold a second `ResultTabs` row (Tool Validations: Tool List [Other Source] with a sub tab per source, each with Table \| Source; Tool List [TFS] and Validation Documents [TFS] with Table \| Source). ("In tool validation, tool list - where it is both table + source.. can u add it as a sub tab - it is quite confusing." — TVL-51…TVL-54.) | Product owner, 2026-12-15 |
+| 2026-12-15 | §10 Release pages and §11 Colours: **the columns from the QMS-0025 board share one soft tint** — Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match, heading and cells, tokens `--qms-soft` / `--qms-line` (light and dark), with the hint "From QMS-0025 (the Time Writing board)" on each heading; QV-74. (Product owner: "In Release details - give a different colour to the column which is pointing to QMS-0025 ID.. it is confusing.") | Pending — product owner |
 | 2026-12-14 | §7 Tabs and filters: **tabs look like tabs** — one shared look for `SectionTabs`, `ResultTabs` and every `overview-tabs` row: a visible rule under the row, boxed tabs with rounded tops, tinted inactive tabs, the chosen tab on the surface with an accent bar, hover tint and focus ring, tokens only (UI-44). ("sub pages / tabs … must be clearly identifiable as tabs — today they look like plain text".) | Product owner, 2026-12-14 |
 | 2026-12-14 | §7 Tabs and filters and §6 Buttons: **one control height in every row of controls** — every field, select, `MultiSelect`, segmented control and button of a filter bar, controls row or toolbar (a table's toolbar and Group by line, the filter rows of every page, source and period bars, page actions) is `--control-height` (36 px), border-box, bottoms on one line, a button label never wraps, one shared rule in `src/fresh.css`; not in pop-ups, drawers and table cells; §5: **table cells centred, headings on the bottom line with the ⓘ beside the label, row-action buttons one height** (`--row-action-height`, 28 px). ("Ensure all the filters are of the same height, aligned in the same row, neat, clean … It is an issue in every page. Fix it in all places." — UI-43, PIR-250, KB-298.) | Product owner, 2026-12-14 |
 | 2026-12-14 | §2 Panels: **Alternating section highlight** — on every Admin menu page, tab and sub-section tab with two or more panels, every second panel tinted (`Page` `alternatePanels`, `.panel[data-section-alt]`), not on one-panel tabs, pop-ups, drawers, My settings or Look & feel; §11: the token `--section-alt` with its measured contrasts. (Product owner: "an alternating light background on every second panel of every Admin page"; UI-42.) | Product owner, 2026-12-14 |

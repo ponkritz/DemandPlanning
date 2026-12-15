@@ -71,11 +71,15 @@ test('TC-CAP-35, TC-ACT-23: planned leave comes off the capacity at once and sta
   assert.equal(await text(planned), `Planned hours 48${Math.round(48 / capacity * 100)}% Original Estimate without leave and holidays · % of capacity`, 'work 40 h + training 8 h; the 40 h leave is not in Planned')
   assert.equal(await text(tile(page, 'Actual hours')), 'Actual hours — Completed Work without leave and holidays · % of capacity', 'nothing recorded yet; one share, of the capacity (ACT-11), not of the plan')
   await shot(page, 'leave-capacity-1-time-writing')
-  // My dashboard: the same Planned and Capacity; ⓘ of My hours names what was taken off.
+  // My dashboard: the same Planned and Available as Team Capacity's row (MYD-34): the header month's row of the My hours table.
   await navigate(page, 'My dashboard')
-  const plannedMetric = tile(page, 'Planned')
-  await plannedMetric.getByText('48h', { exact: true }).waitFor()
-  assert.equal(await text(plannedMetric), `Planned 48h Capacity ${capacity}h`)
+  const mine = page.locator('.content .data-table tbody tr').first()
+  const heads = await page.locator('.content .data-table thead th').evaluateAll((list) => list.map((cell) => cell.textContent))
+  const cells = await mine.locator('td').allInnerTexts()
+  const at = (label) => cells[heads.findIndex((head) => head.replace(/\s*ⓘ\s*/, '').trim().startsWith(label))].trim()
+  // Team Capacity's Planned work counts the work only: the 8 h of training are Other (NPRA, training), not planned work (CAP-65).
+  assert.equal(at('Planned work (h)'), '40')
+  assert.equal(at('Available (h)'), String(capacity))
   await shot(page, 'leave-capacity-2-my-dashboard')
   assert.deepEqual(errors, [])
   await context.close()

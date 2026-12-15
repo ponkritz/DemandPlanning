@@ -81,9 +81,12 @@ test('CAP-86: Team Capacity page — two tiles next to Planned work / Actual wor
   const tiles = page.slice(page.indexOf('<Metrics people='), page.indexOf('</Metrics>'))
   assert.ok(tiles.indexOf('label="Planned work (h)"') < tiles.indexOf('label="Ad-hoc plan (h)"') && tiles.indexOf('label="Ad-hoc plan (h)"') < tiles.indexOf('label="Actual work (h)"'), 'Ad-hoc plan after Planned work')
   assert.ok(tiles.indexOf('label="Actual work (h)"') < tiles.indexOf('label="Ad-hoc actual (h)"'), 'Ad-hoc actual after Actual work')
+  // MYD-34: the four columns are in the shared definition (right-aligned, the unit in the header) and exported as numbers.
+  const specs = readFileSync(new URL('../src/teamCapacityColumnSpecs.ts', import.meta.url), 'utf8'), builder = readFileSync(new URL('../src/teamCapacityColumns.tsx', import.meta.url), 'utf8')
   for (const [id, label] of [['adhocPlanned', 'Ad-hoc plan (h)'], ['adhocPlanShare', 'Ad-hoc plan (%)'], ['adhocActual', 'Ad-hoc actual (h)'], ['adhocActualShare', 'Ad-hoc actual (%)']]) {
-    assert.match(page, new RegExp(`\\{ id: '${id}', label: '${label.replace(/[()%]/g, '\\$&')}'[^\\n]*exportValue: row => [^\\n]*align: 'right'`), `${label}: a right-aligned column with its unit in the header and an export value`)
+    assert.match(specs, new RegExp(`\\{ id: '${id}', label: '${label.replace(/[()%]/g, '\\$&')}'[^\\n]*kind: 'adhoc', align: 'right'`), `${label}: a right-aligned column with its unit in the header`)
   }
+  assert.match(builder, /spec\.kind === 'adhoc'\) return \{ \.\.\.column, render: row => adhocCell\(String\(spec\.text\(row\)\)\), exportValue: row => spec\.value\(row\) \?\? '—' \}/, 'an export value')
   assert.match(page, /groupTotals=\{rows => \(\{ \.\.\.figures\(capacitySums\(rows\)\), \.\.\.adhocValues\(adhocOf\(adhocSums\(rows\)\)\) \}\)\}/, 'the group subtotals')
   assert.match(page, /values: \{ \.\.\.figures\(totals\), \.\.\.adhocValues\(teamAdhoc\) \}, exportValues: \{ \.\.\.adhocExport\(teamAdhoc\),/, 'the Total / team row, also exported')
   // The CSV goes through the table's one export (tableCsv → csvCell): a formula-like text is neutralised in every column.
@@ -109,14 +112,16 @@ test('MYD-32: My dashboard — the person\'s ad-hoc planned and recorded hours o
   assert.equal(adhocFigures({ planned: september.plan, actual: september.actual, adhocPlanned: september.adhocPlan, adhocActual: september.adhocActual, history: september.imported }).plannedHours, null)
 })
 
-test('MYD-32: My hours replaces the ad-hoc part of "Overrun · ad-hoc" with the ad-hoc planned and recorded figures and their share; the six-month table has four ad-hoc columns with the unit in the header (TC-MYD-17)', () => {
+test('MYD-32: My hours keeps the ad-hoc planned and recorded figures and their share as a tile; the six-month table has the ad-hoc columns of Team Capacity (TC-MYD-17, TC-MYD-21)', () => {
   const page = readFileSync(new URL('../src/pages/MyDashboardPage.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(page, /label="Overrun · ad-hoc"/)
   assert.match(page, /<Metric label="Overrun" value=\{`\$\{formatHours\(problems\.overrun\.total\)\}h`\}/, 'Overrun stays its own figure')
   assert.match(page, /<Metric label="Ad-hoc planned · recorded" value=\{<span className="adhoc-figure">/)
   assert.match(page, /of planned · \$\{adhocShareText\(adhocNow\.actualShare\)\} of recorded/)
-  for (const header of ['Ad-hoc planned (h)', 'Ad-hoc planned (%)', 'Ad-hoc recorded (h)', 'Ad-hoc recorded (%)']) assert.ok(page.includes(`<th className="num">${header}</th>`), header)
-  assert.match(page, /const row = totals\(rows\.filter\(\(item\) => item\.month === entry\)\), adhoc = adhocOf\(row\)/, 'each month of the six-month table')
+  // MYD-33: the table's ad-hoc columns are Team Capacity's own (one definition, units in the headers).
+  const specs = readFileSync(new URL('../src/teamCapacityColumnSpecs.ts', import.meta.url), 'utf8')
+  for (const header of ['Ad-hoc plan (h)', 'Ad-hoc plan (%)', 'Ad-hoc actual (h)', 'Ad-hoc actual (%)']) assert.ok(specs.includes(`label: '${header}'`), header)
+  assert.match(readFileSync(new URL('../src/pages/MyHoursTable.tsx', import.meta.url), 'utf8'), /\.\.\.teamCapacityColumns\(context/)
 })
 
 test('ACT-53: Time Writing — the footer\'s ad-hoc planned and actual hours are the saved hours of the KPI cards (without leave and holidays) and their share; the Ad-hoc mark on ad-hoc rows, also before Save (TC-ACT-47)', () => {

@@ -351,6 +351,13 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   // ↑ moves Quality Tools first.
   await table.getByRole('button', { name: 'Move Quality Tools up' }).click()
   await until(async () => (await names()).join('|') === 'Quality Tools|Platform Services|General / Misc', 'the new order')
+  // PIR-275, PIR-277: General / Misc is off by default; this meeting includes it (the tick box of its editor).
+  await dialog.getByRole('button', { name: 'Edit General / Misc' }).click()
+  const generalOne = page.getByRole('dialog', { name: 'Edit General / Misc' })
+  assert.equal(await generalOne.getByRole('checkbox', { name: 'Include General / Misc in the PI Review Meeting' }).isChecked(), false, 'off by default')
+  await generalOne.getByRole('checkbox', { name: 'Include General / Misc in the PI Review Meeting' }).check()
+  await generalOne.getByRole('button', { name: 'Update group', exact: true }).click()
+  await generalOne.waitFor({ state: 'hidden' })
   await shot(dialog, 'pi-teams-1-editor')
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'hidden' })
@@ -511,7 +518,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   const groupsTab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Groups' })
   if (await groupsTab.count()) await groupsTab.click()
   const groups = page.locator('article.pir-groups-setup')
-  await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (the Features of no group, last)').waitFor()
+  await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (not included in the meeting)').waitFor()
   await groups.getByRole('button', { name: 'Edit groups…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit the groups' })
   await dialog.getByRole('button', { name: '＋ Add group…' }).click()
@@ -531,6 +538,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.equal(await general.getByRole('checkbox', { name: /^Tools \(#100\)/ }).isDisabled(), true)
   await general.getByRole('checkbox', { name: 'Business Management (#130)' }).check()
   await general.getByRole('button', { name: /^Epics: Business Management/ }).click()
+  await general.getByRole('checkbox', { name: 'Include General / Misc in the PI Review Meeting' }).check()
   await general.getByRole('button', { name: 'Update group', exact: true }).click()
   await general.waitFor({ state: 'hidden' })
   await dialog.getByRole('table', { name: 'Groups' }).getByText('Business Management (#130), every Epic in no group, and Features without an Epic').waitFor()
@@ -538,7 +546,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await until(() => /Business Management|"general"/.test(gh.read('pi-review-form.json') ?? '') && /Platform Services/.test(gh.read('pi-review-form.json') ?? ''), 'the groups in Git')
-  assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.general, { name: 'General / Misc', epics: [130] })
+  assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.general, { name: 'General / Misc', epics: [130], include: true })
 
   // Feature & PI setup → PI Review form → Edit meeting presentation…: a dark red Struggles colour is refused with the
   // reason, a light one saved.

@@ -22,7 +22,7 @@ const features = [
   feature(306, '', undefined, ''), feature(307, 'Plans', 120, 'Ken Ito', { movedTo: 'PI 27.1' }),
 ]
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, lab = { name: 'Lab Systems', short: 'LAB', epics: [130, 140] }, qtl = { name: 'Quality Tools', short: '', epics: [100] }
-const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), hiddenSlides: [], teams: [pls, lab, qtl], ...extra })
+const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), hiddenSlides: [], teams: [pls, lab, qtl], general: { name: 'General / Misc', epics: [], include: true }, ...extra })
 const meetingOf = (settings = grouped(), extra = {}, list = features) => ({ pi: 'PI 26.4', builtAt: '14 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: list, settings, ...extra })
 const plain = (html) => html.replace(/ class="([^"]*?) ?c l\d+"(?: title="[^"]*")?/g, (_, cls) => cls ? ` class="${cls}"` : '')
 const teamOf = (slides) => slides.filter((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind))

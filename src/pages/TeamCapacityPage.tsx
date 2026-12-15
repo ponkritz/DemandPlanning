@@ -3,13 +3,15 @@ import { azureEmailsVersion, capacityContext, normalizeProfiles, profileKeyOf, p
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { SamePersonDialog } from '../components/SamePersonDialog'
-import { EmptyState, Metric, MetricPair, Metrics, Notice, Page, Pill, TablePanel, WriteBlocked, type BandTint, type Tone } from '../components/ui'
+import { EmptyState, Metric, MetricPair, Metrics, Notice, Page, TablePanel, WriteBlocked } from '../components/ui'
 import { Util } from '../components/Util'
-import { bandOf, type Bands } from '../dashboard'
+import type { Bands } from '../dashboard'
+import { actualTint, adhocCell, teamCapacityColumns } from '../teamCapacityColumns'
+import { countedFromText, share, utilOf, type TeamCapacityRow } from '../teamCapacityColumnSpecs'
 import { recordJob } from '../backgroundJobs'
 import { formatDate, formatHours, monthName } from '../format'
 import { linkProfile } from '../people'
-import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityStatus, type TeamCapacityTask } from '../teamCapacity'
+import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityTask } from '../teamCapacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { ReadOnlyContext, useWriteBlock } from '../useCan'
@@ -28,21 +30,9 @@ import { BuiltinInsights } from '../components/BuiltinInsights'
 // CAP-79: azure — the report pages' items (the Historical hours merged in before historyCutoff by HIS-05, once in App);
 // historyCutoff — the first month from Azure DevOps when a history file exists.
 type Props = { azure: AzureWorkspace; store: PageProps['store']; month: string; git?: GitStorage; team?: readonly { name: string }[]; historyCutoff?: string }
-// KB-241: a utilization in the colours of the Settings bands, as on Team overview (Util: ↑ red over, green balanced, ↓ blue spare).
-const utilOf = (hours: number, capacity: number) => capacity > 0 ? hours / capacity * 100 : null
-// A table cell: the unit is in the header (UI-STANDARDS §5) — the share with one decimal, '—' without capacity.
-const share = (hours: number, capacity: number) => capacity > 0 ? Math.round(hours / capacity * 1000) / 10 : '—'
-// KB-241: the statuses in the Pill tones of the same statuses on Team overview (MonthOverview): Overloaded red, Balanced green,
-// Capacity blue, No capacity grey; CAP-85: Planning not completed and Actuals not completed amber (the row of Planning not
-// completed is highlighted too, as CAP-72's was).
-const statusTone: Record<TeamCapacityStatus, Tone> = { 'Planning not completed': 'warning', 'Actuals not completed': 'warning', 'Overloaded': 'danger', 'Balanced': 'open', 'Capacity': 'info', 'No capacity': 'neutral' }
 const hours = (value: number | undefined) => value == null ? '—' : formatHours(value)
 const kindLabel: Record<TeamCapacityTask['kind'], string> = { work: 'Work', pto: 'PTO', holiday: 'Holiday', shared: 'Common activity', other: 'Other (NPRA, training)' }
-type Row = ReturnType<typeof teamCapacity>['rows'][number]
-// CAP-69: the day the capacity is counted from and where it comes from — the person's own Time tracking started (and the
-// name it is saved under when CAP-68 found it under another), "(default)" for the default one.
-const countedFromText = (row: Pick<Row, 'countedFrom' | 'countedFromSource' | 'profileName'>) => row.countedFromSource === 'none' ? 'Not set (no default)'
-  : `${formatDate(row.countedFrom)} (${row.countedFromSource === 'default' ? 'default' : row.profileName ? `saved as ${row.profileName}` : 'own'})`
+type Row = TeamCapacityRow
 // CAP-84: one Status filter for both statuses (the filters and Group by stay on one line, UI-37): "Plan: …" and "Actual: …"
 // options; a row matches when it has one of the chosen Plan statuses (any without) and one of the chosen Actual statuses.
 const statusOptions: [string, string][] = [...teamCapacityPlanStatuses.map((status): [string, string] => [`plan:${status}`, `Plan: ${status}`]), ...teamCapacityActualStatuses.map((status): [string, string] => [`actual:${status}`, `Actual: ${status}`])]
@@ -69,12 +59,6 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const utilCell = (hours: number, capacity: number) => <Util value={utilOf(hours, capacity)} bands={bands} unit={false} />
   // CAP-83: the tint of the actual-hours figures — amber while the actuals are not completed (CAP-82, CAP-85), else the band of the
   // actual utilization (over red, balanced green; spare: blue on the tile, none in a row, so the table stays calm).
-  const actualTint = (notCompleted: boolean, actual: number, capacity: number, spare: boolean): BandTint | undefined => {
-    if (notCompleted) return 'warning'
-    const band = bandOf(utilOf(actual, capacity), bands)
-    return band === 'over' ? 'over' : band === 'balanced' ? 'balanced' : band === 'spare' && spare ? 'spare' : undefined
-  }
-  const actualBlock = (row: Row) => { const tint = actualTint(row.actualStatus === 'Actuals not completed', row.actualHours, row.capacityHours, false); return tint ? `band-tint band-tint-${tint}` : undefined }
   // The figures of the Total / team row and (CAP-80) of a group row: the hour sums, the utilizations recomputed from them
   // (sum of planned or actual ÷ sum of available, in the cells' colours); Status and the text columns stay empty.
   const figures = (sums: CapacitySums) => ({
@@ -89,41 +73,13 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   // CAP-86: the ad-hoc planned and actual work of a row, a group or the team, with their share of all planned / actual
   // work ("—" when that total is 0 h, and for a month of imported Historical hours, CAP-79) — highlighted in the ad-hoc colour.
   const adhocOf = (sums: { plannedHours: number; actualHours: number; adhocPlannedHours: number; adhocActualHours: number }): AdhocFigures => adhocFigures({ planned: sums.plannedHours, actual: sums.actualHours, adhocPlanned: sums.adhocPlannedHours, adhocActual: sums.adhocActualHours, history: model.history })
-  const adhocCell = (text: string) => <span className="adhoc-figure">{text}</span>
   const adhocValues = (figures: AdhocFigures) => ({ adhocPlanned: adhocCell(adhocHoursText(figures.plannedHours)), adhocPlanShare: adhocCell(adhocShareText(figures.planShare)), adhocActual: adhocCell(adhocHoursText(figures.actualHours)), adhocActualShare: adhocCell(adhocShareText(figures.actualShare)) })
   const adhocExport = (figures: AdhocFigures) => ({ adhocPlanned: figures.plannedHours ?? '—', adhocPlanShare: figures.planShare ?? '—', adhocActual: figures.actualHours ?? '—', adhocActualShare: figures.actualShare ?? '—' })
-  // CAP-84: the ⓘ of the Plan status and Actual status columns, with this month's window and thresholds.
-  const bandsText = `the Utilization bands (Admin → Capacity & time): Overloaded above ${settings.overloadedAt}%, Capacity below ${settings.availableBelow}%, Balanced between`
-  const planStatusHint = `Planning not completed: planned work below ${model.planBelow}% of the available hours, no planned work included (set in Utilization bands). Otherwise the plan utilization against ${bandsText}; No capacity without available hours.`
-  const actualStatusHint = `Actuals not completed: actual work below ${model.actualsBelow}% of the month's planned work — checked only from ${formatDate(check.from)} (the last seven days of the month) until the actuals closure on ${formatDate(check.until)} (Month locks); set in Utilization bands. Otherwise the actual utilization against ${bandsText}; No capacity without available hours.`
+  // MYD-34: the columns after Team member are the shared ones (the My hours table of My dashboard draws the same).
+  // CAP-80: Group by Role, Region, Plan status or Actual status (CAP-84); not by a person, a date or a figure.
   const columns: DataColumn<Row>[] = [
-    // CAP-80: Group by Role, Region, Plan status or Actual status (CAP-84) (no role / region: "(blank)", last); not by a person, a date or a figure.
     { id: 'person', label: 'Team member', value: row => row.name, groupable: false },
-    { id: 'role', label: 'Role', value: row => row.role ?? '—', shown: row => row.role ?? '' },
-    { id: 'region', label: 'Region', value: row => row.region ?? '—', shown: row => row.region ?? '' },
-    { id: 'countedFrom', label: 'Counted from', value: row => row.countedFrom ?? '', render: row => <span className={row.countedFromSource === 'own' ? undefined : 'muted'}>{countedFromText(row)}</span>, exportValue: row => countedFromText(row), groupable: false },
-    { id: 'gross', label: 'Full capacity (h)', value: row => row.grossHours, align: 'right', groupable: false },
-    { id: 'pto', label: 'PTO (h)', value: row => row.ptoHours, align: 'right', groupable: false },
-    { id: 'holiday', label: 'Holiday (h)', value: row => row.holidayHours, align: 'right', groupable: false },
-    { id: 'deductions', label: 'Standard deductions (h)', value: row => row.sharedHours, align: 'right', groupable: false },
-    { id: 'available', label: 'Available (h)', value: row => row.capacityHours, align: 'right', groupable: false },
-    { id: 'planned', label: 'Planned work (h)', value: row => row.plannedHours, align: 'right', groupable: false },
-    { id: 'planUtil', label: 'Plan utilization (%)', value: row => share(row.plannedHours, row.capacityHours), render: row => utilCell(row.plannedHours, row.capacityHours), align: 'right', groupable: false },
-    { id: 'gap', label: 'Free / gap (h)', value: row => row.remainingHours, align: 'right', groupable: false },
-    // CAP-84: Plan status after the plan figures (the id 'status' kept, so a saved view grouped by Status keeps working);
-    // CAP-72, CAP-85: "Planning not completed" in the warning pill (the row is highlighted too).
-    { id: 'status', label: 'Plan status', hint: planStatusHint, value: row => row.planStatus, render: row => <Pill tone={statusTone[row.planStatus]}>{row.planStatus}</Pill> },
-    // CAP-86: the member's ad-hoc planned work and its share, after Plan status (CAP-84 keeps Plan status right after the plan figures) of their planned work (also in the CSV export, neutralised as every cell).
-    { id: 'adhocPlanned', label: 'Ad-hoc plan (h)', hint: 'Original Estimate of the month Tasks tagged ad-hoc (created after the planning lock), inside Planned work', value: row => adhocOf(row).plannedHours, render: row => adhocCell(adhocHoursText(adhocOf(row).plannedHours)), exportValue: row => adhocOf(row).plannedHours ?? '—', align: 'right', groupable: false },
-    { id: 'adhocPlanShare', label: 'Ad-hoc plan (%)', hint: 'Ad-hoc plan ÷ Planned work; — when no work is planned', value: row => adhocOf(row).planShare, render: row => adhocCell(adhocShareText(adhocOf(row).planShare)), exportValue: row => adhocOf(row).planShare ?? '—', align: 'right', groupable: false },
-    { id: 'actual', label: 'Actual work (h)', value: row => row.actualHours, align: 'right', groupable: false, cellClassName: actualBlock },
-    { id: 'actualUtil', label: 'Actual utilization (%)', value: row => share(row.actualHours, row.capacityHours), render: row => utilCell(row.actualHours, row.capacityHours), align: 'right', groupable: false, cellClassName: actualBlock },
-    { id: 'actualFree', label: 'Actual free (h)', value: row => row.capacityHours - row.actualHours, align: 'right', groupable: false, cellClassName: actualBlock },
-    // CAP-84: Actual status after the actual figures (Plan status after Free / gap). KB-241: every status in its Pill tone.
-    { id: 'actualStatus', label: 'Actual status', hint: actualStatusHint, value: row => row.actualStatus, render: row => <Pill tone={statusTone[row.actualStatus]}>{row.actualStatus}</Pill>, cellClassName: actualBlock },
-    // CAP-86: the member's ad-hoc actual work and its share of their actual work.
-    { id: 'adhocActual', label: 'Ad-hoc actual (h)', hint: 'Completed Work of the month Tasks tagged ad-hoc, inside Actual work', value: row => adhocOf(row).actualHours, render: row => adhocCell(adhocHoursText(adhocOf(row).actualHours)), exportValue: row => adhocOf(row).actualHours ?? '—', align: 'right', groupable: false },
-    { id: 'adhocActualShare', label: 'Ad-hoc actual (%)', hint: 'Ad-hoc actual ÷ Actual work; — when no work is recorded', value: row => adhocOf(row).actualShare, render: row => adhocCell(adhocShareText(adhocOf(row).actualShare)), exportValue: row => adhocOf(row).actualShare ?? '—', align: 'right', groupable: false },
+    ...teamCapacityColumns({ settings, planBelow: model.planBelow, actualsBelow: model.actualsBelow, actualsWindow: check }, bands),
   ]
   const taskColumns: DataColumn<TeamCapacityTask>[] = [
     // CAP-79: an imported row is plain text marked (Historical hours) — it is not in Azure DevOps.
@@ -175,7 +131,7 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
       {/* CAP-86: the ad-hoc part of the planned work and its share, in the ad-hoc colour. */}
       <Metric label="Ad-hoc plan (h)" value={adhocCell(adhocHoursText(teamAdhoc.plannedHours))} hint={model.history ? 'Historical hours carry no ad-hoc mark' : adhocShareHint(teamAdhoc.planShare, 'planned work')} />
       {/* CAP-83: the tile tinted by the team's actual side; CAP-82's threshold is behind its ⚙ (with the bands). */}
-      <Metric label="Actual work (h)" setting={gear('actual')} value={hours(totals.actualHours)} band={actualTint(model.teamActualsNotCompleted, totals.actualHours, totals.capacityHours, true)}
+      <Metric label="Actual work (h)" setting={gear('actual')} value={hours(totals.actualHours)} band={actualTint(model.teamActualsNotCompleted, totals.actualHours, totals.capacityHours, true, bands)}
         hint={<>{model.teamActualsNotCompleted ? 'Actuals not completed · ' : ''}<Util value={utilOf(totals.actualHours, totals.capacityHours)} bands={bands} /></>} />
       <Metric label="Ad-hoc actual (h)" value={adhocCell(adhocHoursText(teamAdhoc.actualHours))} hint={model.history ? 'Historical hours carry no ad-hoc mark' : adhocShareHint(teamAdhoc.actualShare, 'actual work')} />
       {/* CAP-83, CAP-85: one tile, two counts — Planning not completed | Actuals not completed (CAP-82, only in its window). */}

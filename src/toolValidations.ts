@@ -9,6 +9,8 @@ import { completionDateOf } from './toolQueries.ts'
 import type { NamingPattern } from './namingPatterns.ts'
 import type { PageKind } from './menuLayout.ts'
 import type { AzureWorkItem } from './domain'
+import { cleanColumns, normalColumn, cleanValues, columnIdPattern, keepValue, listValue, maxColumns, rawValue, startingColumns, statusColumnId, validationStatuses, valueProblem, type CellValue, type ColumnDef } from './toolColumns.ts'
+export * from './toolColumns.ts'
 
 // TVL-01…TVL-14 Tool Validations master list: every tool the team has validated, kept in the Git data repository next to
 // the planning data (tool-validations.json), with its dates, notes and hand corrections, while a source holds it (TVL-39).
@@ -57,7 +59,7 @@ export const mappingFields: { key: MappingField; label: string; required?: boole
   { key: 'validated', label: 'Validated', help: 'The query’s State column.', azureOnly: true },
   { key: 'type', label: 'Type', help: 'The query’s Type column (else the work item type).', azureOnly: true },
 ]
-export interface ToolMapping { name?: string; version?: string; validationDate?: string; validityPeriod?: string; dueDate?: string; id?: string; usedBy?: string; validated?: string; type?: string; periodUnit: 'months' | 'years'; confirmed: boolean }
+export interface ToolMapping { name?: string; version?: string; validationDate?: string; validityPeriod?: string; dueDate?: string; id?: string; usedBy?: string; validated?: string; type?: string; periodUnit: 'months' | 'years'; confirmed: boolean; columns?: Record<string, string> }
 export const specialFields: { key: string; label: string }[] = [
   { key: '@tool-name', label: 'Tool (the Tool Validations rule: Area Path folder, else the Title)' },
   { key: '@tool-version', label: 'Version (the Tool Validations rule: Iteration Path release, else the Title’s version)' },
@@ -94,18 +96,22 @@ export interface ToolLink { inSource: boolean }
 export type ManualField = 'name' | 'validationDate' | 'validityMonths' | 'dueDate'
 // TVL-34: id, usedBy, validated and type — from an Azure DevOps source only (the work item's ID, its Source, State and
 // Type columns); never entered by hand.
-export interface ToolEntry { key: string; name: string; version: string; validationDate?: string; validityMonths?: number; dueDate?: string; id?: number; usedBy?: string; validated?: string; type?: string; manual: ManualField[]; notes?: string; sources: Record<string, ToolLink>; addedAt: string; addedBy?: string; changedAt?: string; changedBy?: string }
+export interface ToolEntry { key: string; name: string; version: string; validationDate?: string; validityMonths?: number; dueDate?: string; id?: number; usedBy?: string; validated?: string; type?: string; manual: ManualField[]; values?: Record<string, CellValue>; entered?: string[]; notes?: string; sources: Record<string, ToolLink>; addedAt: string; addedBy?: string; changedAt?: string; changedBy?: string }
 // TVL-15, TVL-16: a tab the owners added — an On-Demand page (Table, Table + Insights or On-Demand Dashboard) shown only
 // as a tab of this page, by its page id, with the tab's name and the page type it was created as.
 export interface CustomTab { pageId: string; name: string; kind: PageKind }
 // TVL-27: a due date highlight band — tools due within `days` days (0: overdue or due today) are tinted in `colour`.
 export interface HighlightBand { days: number; colour: HighlightColour }
 // `highlights` absent: the default bands (defaultHighlights); an empty list: no highlighting (the owners removed them all).
-export interface ToolValidationsFile { schema: 1; kind: 'tool-validations'; defaultDays: number; owners: string[]; sources: ToolSource[]; tools: ToolEntry[]; tabs: CustomTab[]; highlights?: HighlightBand[] }
+// TVL-46: schema 2 (schema 1 is read and upgraded at the next save); `columns` absent: the starting set (TVL-44).
+export interface ToolValidationsFile { schema: 2; kind: 'tool-validations'; columns?: ColumnDef[]; defaultDays: number; owners: string[]; sources: ToolSource[]; tools: ToolEntry[]; tabs: CustomTab[]; highlights?: HighlightBand[] }
 
 // ---- matching (TVL-03) ----
 // The same tool: the same name, ignoring letter case and every run of spaces and punctuation, and the same version
 // (a leading "v" and trailing ".0" ignored: "v2.1.0" = "2.1"); no version is a version of its own.
+export const columnsOf = (file: Pick<ToolValidationsFile, 'columns'>): ColumnDef[] => file.columns ?? startingColumns()
+// The file with its column set spelled out (the starting set while none is kept).
+export const withColumns = (file: ToolValidationsFile): ToolValidationsFile & { columns: ColumnDef[] } => ({ ...file, columns: columnsOf(file) })
 export const nameKey = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 export const versionKey = (version: string) => normalizeVersion(version.trim())
 export const toolKey = (name: string, version: string) => `${nameKey(name)}@${versionKey(version)}`
@@ -250,6 +256,37 @@ export function highlightsProblem(bands: { days: string | number; colour: string
 }
 export const setHighlights = (file: ToolValidationsFile, bands: HighlightBand[]): ToolValidationsFile => ({ ...file, highlights: sortBands(bands.map((band) => ({ days: band.days, colour: band.colour }))) })
 
+// ---- TVL-48, TVL-49: the values of the columns as shown ----
+export type PrrOrigin = 'calculated' | 'default' | 'from the source' | 'entered by hand'
+const originOf: Record<DueFrom, PrrOrigin | ''> = { source: 'from the source', entered: 'entered by hand', calculated: 'calculated', default: 'default', none: '' }
+// TVL-48: "Due soon" reaches as far as the largest due date highlight band; with no bands, as far as the team's window of days.
+export const dueSoonDays = (file: Pick<ToolValidationsFile, 'highlights' | 'defaultDays'>) => { const bands = file.highlights ?? defaultHighlights; return bands.length ? Math.max(...bands.map((band) => band.days)) : file.defaultDays }
+export function validationStatus(file: Pick<ToolValidationsFile, 'highlights' | 'defaultDays'>, entry: ToolEntry, today: string, columnId = statusColumnId): { value: string; origin: PrrOrigin; known: boolean } {
+  const given = (entry.values && Object.hasOwn(entry.values, columnId) ? entry.values[columnId] : undefined)
+  if (typeof given === 'string' && given) return { value: given, origin: entry.entered?.includes(columnId) ? 'entered by hand' : 'from the source', known: validationStatuses.includes(given) }
+  const { due } = dueOf(entry)
+  if (!due) return { value: 'New validation', origin: 'calculated', known: true }
+  const left = daysBetween(today, due)
+  return { value: left < 0 ? 'Overdue' : left <= dueSoonDays(file) ? 'Due soon' : 'Later', origin: 'calculated', known: true }
+}
+export interface ColumnCell { text: string; sort: CellValue; origin?: string; unknown?: boolean; alias?: boolean }
+// The value of a column of an entry as the table, the filters, Export and the dashboards show it (the Current Month Status is the page's).
+export function columnCell(file: ToolValidationsFile, entry: ToolEntry, column: ColumnDef, today: string): ColumnCell {
+  if (column.type === 'calculated') {
+    if (column.calculated === 'upcomingPrr') { const due = dueOf(entry); return { text: due.due ?? '', sort: due.due ?? '', ...(originOf[due.from] ? { origin: originOf[due.from] } : {}) } }
+    if (column.calculated === 'validationStatus') { const status = validationStatus(file, entry, today, column.id); return { text: status.value, sort: status.value, origin: status.origin, ...(status.known ? {} : { unknown: true }) } }
+    if (column.calculated === 'source') { const names = Object.entries(entry.sources).map(([id, link]) => `${file.sources.find((source) => source.id === id)?.name ?? id}${link.inSource ? '' : ' (not in it now)'}`).join(', '); return { text: names, sort: names } }
+    if (column.calculated === 'state') { const text = entryStateLabel[entryState(entry)]; return { text, sort: text } }
+    if (column.calculated === 'added') return { text: entry.addedAt, sort: entry.addedAt }
+    return { text: '', sort: '' }
+  }
+  const raw = rawValue(entry, column)
+  if (raw === undefined) return { text: '', sort: '' }
+  if (column.type === 'list' && typeof raw === 'string') { const found = listValue(column, raw); return { text: found.value, sort: found.value, ...(found.known ? {} : { unknown: true }), ...(found.alias ? { alias: true } : {}) } }
+  return { text: String(raw), sort: raw }
+}
+export const notInList = '(not in list)'
+
 // ---- the status of an entry (TVL-04) ----
 // TVL-40: 'manual' — linked to no source — is a legacy entry added by hand before tools came from the sources only; it is
 // removed at the next fetch or merge (inNoSource), so the Master list shows the state only while such entries remain.
@@ -271,6 +308,10 @@ function cleanMapping(value: unknown): ToolMapping {
   const raw = record(value) ?? {}
   const mapping: ToolMapping = { periodUnit: raw.periodUnit === 'years' ? 'years' : 'months', confirmed: raw.confirmed === true }
   for (const field of mappingFields) { const found = text(raw[field.key], 200); if (found) mapping[field.key] = found }
+  // TVL-47: the field of each column that has none of its own, by column id.
+  const given = record(raw.columns), columns: Record<string, string> = {}
+  for (const [id, field] of Object.entries(given ?? {})) { const found = columnIdPattern.test(id) ? text(field, 200) : undefined; if (found && Object.keys(columns).length < maxColumns * 2) columns[id] = found }
+  if (Object.keys(columns).length) mapping.columns = columns
   return mapping
 }
 function cleanSource(value: unknown): ToolSource | string {
@@ -301,7 +342,7 @@ function azureValuesOf(raw: Loose): Pick<ToolEntry, AzureField> {
   for (const field of textFields) { const found = text(raw[field], 200); if (found) values[field] = found }
   return values
 }
-function cleanTool(value: unknown, sources: Set<string>): ToolEntry | string {
+function cleanTool(value: unknown, sources: Set<string>, columns: ColumnDef[] = startingColumns(), problems: string[] = []): ToolEntry | string {
   const raw = record(value)
   if (!raw) return 'not an object'
   const name = text(raw.name, 200)
@@ -323,11 +364,15 @@ function cleanTool(value: unknown, sources: Set<string>): ToolEntry | string {
   // TVL-34: the Azure DevOps ID (a whole number above 0) and the Used by, Validated and Type texts (up to 200 characters).
   if (raw.id != null && !workItemId(raw.id)) return `its ID “${String(raw.id)}” is not an Azure DevOps work item ID`
   for (const field of textFields) if (raw[field] != null && !text(raw[field], 200)) return `its ${field === 'usedBy' ? 'Used by' : field === 'validated' ? 'Validated' : 'Type'} is not a text of 1 to 200 characters`
+  // TVL-46: the values of the columns that have no field of their own — a bad one is not kept and listed.
+  const kept = cleanValues(raw.values, columns)
+  problems.push(...kept.problems.map((problem) => `${name}: ${problem}`))
+  const entered = Array.isArray(raw.entered) ? (raw.entered as unknown[]).filter((id): id is string => typeof id === 'string' && Object.hasOwn(kept.values, id)) : []
   return {
     key: toolKey(name, version), name, version,
     ...(isDay(raw.validationDate) ? { validationDate: raw.validationDate } : {}), ...(typeof months === 'number' ? { validityMonths: months } : {}), ...(isDay(raw.dueDate) ? { dueDate: raw.dueDate } : {}),
     ...azureValuesOf(raw),
-    manual, ...(notes ? { notes } : {}), sources: linked, addedAt, ...(addedBy ? { addedBy } : {}), ...(changedAt ? { changedAt } : {}), ...(changedBy ? { changedBy } : {}),
+    manual, ...(Object.keys(kept.values).length ? { values: kept.values } : {}), ...(entered.length ? { entered } : {}), ...(notes ? { notes } : {}), sources: linked, addedAt, ...(addedBy ? { addedBy } : {}), ...(changedAt ? { changedAt } : {}), ...(changedBy ? { changedBy } : {}),
   }
 }
 // TVL-16: a tab — the page id (as On-Demand page ids), a name of 1 to 40 characters and a known page type.
@@ -345,7 +390,7 @@ function cleanTab(value: unknown): CustomTab | string {
   if (!tabKind) return `unknown page type “${String(raw.kind)}”`
   return { pageId, name, kind: tabKind }
 }
-// TVL-02: a file that is not JSON or not a tool-validations file of schema 1 is refused whole (an Error: the list last
+// TVL-02, TVL-46: a file that is not JSON or not a tool-validations file of schema 1 or 2 is refused whole (an Error: the list last
 // read stays in use); each source and tool is checked on its own and a bad one is refused with why, the others used.
 // The Tool Validations query (source "stream") is always there.
 export function parseToolValidations(input: string | null | undefined): Parsed {
@@ -353,8 +398,12 @@ export function parseToolValidations(input: string | null | undefined): Parsed {
   let raw: unknown
   try { raw = JSON.parse(input) } catch { throw new Error(`${toolValidationsFile} is not valid JSON.`) }
   const top = record(raw)
-  if (!top || top.schema !== 1 || top.kind !== kind) throw new Error(`${toolValidationsFile} is not a Tool Validations master list (schema 1, kind “${kind}”).`)
+  if (!top || (top.schema !== 1 && top.schema !== 2) || top.kind !== kind) throw new Error(`${toolValidationsFile} is not a Tool Validations master list (schema 1 or 2, kind “${kind}”).`)
   const refused: Refused[] = []
+  // TVL-46: schema 1 has no columns (the starting set); schema 2 reads them strictly. Either is written as schema 2.
+  const set = top.schema === 2 ? cleanColumns(top.columns) : { columns: startingColumns(), refused: [] }
+  refused.push(...set.refused)
+  const problems: string[] = []
   const sources: ToolSource[] = []
   for (const value of Array.isArray(top.sources) ? top.sources : []) {
     const source = cleanSource(value)
@@ -367,13 +416,14 @@ export function parseToolValidations(input: string | null | undefined): Parsed {
   const ids = new Set(sources.map((source) => source.id))
   const tools: ToolEntry[] = [], seen = new Set<string>()
   for (const value of Array.isArray(top.tools) ? top.tools : []) {
-    const tool = cleanTool(value, ids)
+    const tool = cleanTool(value, ids, set.columns, problems)
     const label = String(record(value)?.name ?? '?')
     if (typeof tool === 'string') { refused.push({ name: label, reason: tool }); continue }
     if (seen.has(tool.key)) { refused.push({ name: label, reason: 'the same tool and version is listed twice' }); continue }
     if (tools.length >= maxTools) { refused.push({ name: label, reason: `more than ${maxTools} tools` }); continue }
     seen.add(tool.key); tools.push(tool)
   }
+  for (const problem of problems) refused.push({ name: 'Value', reason: problem })
   const tabs: CustomTab[] = []
   for (const value of Array.isArray(top.tabs) ? top.tabs : []) {
     const tab = cleanTab(value)
@@ -401,23 +451,23 @@ export function parseToolValidations(input: string | null | undefined): Parsed {
     highlights = sortBands(highlights)
   }
   const days = cleanDays(top.defaultDays)
-  return { file: { schema: 1, kind, defaultDays: days ?? defaultExpiryDays, owners: ownersOf(top.owners), sources, tools: sortTools(tools), tabs, ...(highlights ? { highlights } : {}) }, refused }
+  return { file: { schema: 2, kind, columns: set.columns, defaultDays: days ?? defaultExpiryDays, owners: ownersOf(top.owners), sources, tools: sortTools(tools), tabs, ...(highlights ? { highlights } : {}) }, refused }
 }
 const sortTools = (tools: ToolEntry[]) => [...tools].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.version.localeCompare(b.version) || a.key.localeCompare(b.key))
 // The key is worked out from the name and version, never stored; fields in a fixed order so a change is a small diff.
 function toolJson(tool: ToolEntry) {
-  return { name: tool.name, version: tool.version, ...(tool.validationDate ? { validationDate: tool.validationDate } : {}), ...(tool.validityMonths ? { validityMonths: tool.validityMonths } : {}), ...(tool.dueDate ? { dueDate: tool.dueDate } : {}), ...azureValuesOf(tool as unknown as Loose), ...(tool.manual.length ? { manual: manualFields.filter((field) => tool.manual.includes(field)) } : {}), ...(tool.notes ? { notes: tool.notes } : {}), sources: Object.fromEntries(Object.keys(tool.sources).sort().map((id) => [id, { inSource: tool.sources[id].inSource }])), addedAt: tool.addedAt, ...(tool.addedBy ? { addedBy: tool.addedBy } : {}), ...(tool.changedAt ? { changedAt: tool.changedAt } : {}), ...(tool.changedBy ? { changedBy: tool.changedBy } : {}) }
+  return { name: tool.name, version: tool.version, ...(tool.validationDate ? { validationDate: tool.validationDate } : {}), ...(tool.validityMonths ? { validityMonths: tool.validityMonths } : {}), ...(tool.dueDate ? { dueDate: tool.dueDate } : {}), ...azureValuesOf(tool as unknown as Loose), ...(tool.values && Object.keys(tool.values).length ? { values: tool.values } : {}), ...(tool.entered?.length ? { entered: tool.entered } : {}), ...(tool.manual.length ? { manual: manualFields.filter((field) => tool.manual.includes(field)) } : {}), ...(tool.notes ? { notes: tool.notes } : {}), sources: Object.fromEntries(Object.keys(tool.sources).sort().map((id) => [id, { inSource: tool.sources[id].inSource }])), addedAt: tool.addedAt, ...(tool.addedBy ? { addedBy: tool.addedBy } : {}), ...(tool.changedAt ? { changedAt: tool.changedAt } : {}), ...(tool.changedBy ? { changedBy: tool.changedBy } : {}) }
 }
 function sourceJson(source: ToolSource) {
-  const mapping = { ...Object.fromEntries(mappingFields.filter((field) => source.mapping[field.key]).map((field) => [field.key, source.mapping[field.key]])), periodUnit: source.mapping.periodUnit, confirmed: source.mapping.confirmed }
+  const mapping = { ...Object.fromEntries(mappingFields.filter((field) => source.mapping[field.key]).map((field) => [field.key, source.mapping[field.key]])), periodUnit: source.mapping.periodUnit, confirmed: source.mapping.confirmed, ...(source.mapping.columns && Object.keys(source.mapping.columns).length ? { columns: source.mapping.columns } : {}) }
   return { id: source.id, kind: source.kind, name: source.name, ...(source.category ? { category: source.category } : {}), ...(source.ref ? { ref: source.ref } : {}), mapping, ...(source.mergedAt ? { mergedAt: source.mergedAt } : {}), ...(source.mergedBy ? { mergedBy: source.mergedBy } : {}) }
 }
 // The tabs are written only when there are some (in their order), so a file without tabs stays as it was; the highlight
 // bands (TVL-27) only once the owners saved them — an empty list too, which means "no highlighting".
-export const serializeToolValidations = (file: ToolValidationsFile) => `${JSON.stringify({ schema: 1, kind, defaultDays: file.defaultDays, owners: file.owners, ...(file.highlights ? { highlights: sortBands(file.highlights).map((band) => ({ days: band.days, colour: band.colour })) } : {}), sources: file.sources.map(sourceJson), ...(file.tabs?.length ? { tabs: file.tabs.map((tab) => ({ pageId: tab.pageId, name: tab.name, kind: tab.kind })) } : {}), tools: sortTools(file.tools).map(toolJson) }, null, 2)}\n`
+export const serializeToolValidations = (file: ToolValidationsFile) => `${JSON.stringify({ schema: 2, kind, columns: (file.columns ?? startingColumns()).map(normalColumn), defaultDays: file.defaultDays, owners: file.owners, ...(file.highlights ? { highlights: sortBands(file.highlights).map((band) => ({ days: band.days, colour: band.colour })) } : {}), sources: file.sources.map(sourceJson), ...(file.tabs?.length ? { tabs: file.tabs.map((tab) => ({ pageId: tab.pageId, name: tab.name, kind: tab.kind })) } : {}), tools: sortTools(file.tools).map(toolJson) }, null, 2)}\n`
 
 // ---- reading a source (TVL-07) ----
-export interface ToolInput { name: string; version: string; validationDate?: string; validityMonths?: number; dueDate?: string; id?: number; usedBy?: string; validated?: string; type?: string }
+export interface ToolInput { columns?: Record<string, string>; name: string; version: string; validationDate?: string; validityMonths?: number; dueDate?: string; id?: number; usedBy?: string; validated?: string; type?: string }
 const later = (a?: string, b?: string) => !a ? b : !b ? a : a >= b ? a : b
 // Rows of one tool (and version) are one entry: the latest validation date and due date; the period of the row with
 // the latest validation date, else the first one given.
@@ -431,7 +481,8 @@ export function aggregate(inputs: ToolInput[]): Map<string, ToolInput> {
     const newer = Boolean(input.validationDate && (!known.validationDate || input.validationDate > known.validationDate))
     // TVL-34: the ID, Used by, Validated and Type of the row with the latest validation date, else the first row's.
     const mine = azureValuesOf(known as unknown as Loose), theirs = azureValuesOf(input as unknown as Loose)
-    byKey.set(key, { ...known, ...(newer ? { ...mine, ...theirs } : { ...theirs, ...mine }), validationDate: later(known.validationDate, input.validationDate), dueDate: later(known.dueDate, input.dueDate), validityMonths: newer && input.validityMonths ? input.validityMonths : known.validityMonths ?? input.validityMonths })
+    const together = { ...known.columns, ...input.columns }, columns = Object.keys(together).length ? { ...(newer ? { ...known.columns, ...input.columns } : { ...input.columns, ...known.columns }) } : undefined
+    byKey.set(key, { ...known, ...(newer ? { ...mine, ...theirs } : { ...theirs, ...mine }), ...(columns ? { columns } : {}), validationDate: later(known.validationDate, input.validationDate), dueDate: later(known.dueDate, input.dueDate), validityMonths: newer && input.validityMonths ? input.validityMonths : known.validityMonths ?? input.validityMonths })
   }
   return byKey
 }
@@ -458,7 +509,10 @@ export function inputsFromRows<R>(rows: R[], mapping: ToolMapping, read: (row: R
     const validationDate = dayOf(read(row, mapping.validationDate)), dueDate = dayOf(read(row, mapping.dueDate)), validityMonths = monthsOf(read(row, mapping.validityPeriod), mapping.periodUnit)
     const clean = (field: string | undefined) => read(row, field)?.replace(/\s+/g, ' ').trim().slice(0, 200)
     const azure = azureValuesOf({ id: clean(mapping.id), usedBy: clean(mapping.usedBy), validated: clean(mapping.validated), type: clean(mapping.type) })
-    return [{ name, version: read(row, mapping.version)?.trim() ?? '', ...(validationDate ? { validationDate } : {}), ...(validityMonths ? { validityMonths } : {}), ...(dueDate ? { dueDate } : {}), ...azure }]
+    // TVL-47: the columns without a field of their own, read as text (kept by the column's type at the merge).
+    const columns: Record<string, string> = {}
+    for (const [id, field] of Object.entries(mapping.columns ?? {})) { const found = field === noField ? undefined : clean(field); if (found) columns[id] = found }
+    return [{ name, version: read(row, mapping.version)?.trim() ?? '', ...(Object.keys(columns).length ? { columns } : {}), ...(validationDate ? { validationDate } : {}), ...(validityMonths ? { validityMonths } : {}), ...(dueDate ? { dueDate } : {}), ...azure }]
   })
 }
 // TVL-29: the tools of an Azure DevOps source (the Tool Validations query or another query) — read with its mapping, the
@@ -491,7 +545,25 @@ export function guessAzureFields(options: [string, string][]): Pick<ToolMapping,
   const type = byColumnName(options, 'type') ?? (has('System.WorkItemType') ? 'System.WorkItemType' : undefined)
   return { id: 'System.Id', ...(usedBy ? { usedBy } : {}), ...(validated ? { validated } : {}), ...(type ? { type } : {}) }
 }
-export function guessMapping(sourceKind: ToolSourceKind, options: [string, string][]): ToolMapping {
+// TVL-47, B9: the columns that a source can fill without a field of the entry — text, list, date and number columns with no
+// field of their own, and the Validation Status override. AI Tool? is typed by the owners (never offered for Azure DevOps).
+export const ownerOnlyColumns = ['ai-tool']
+export const mappableColumns = (columns: ColumnDef[], sourceKind: ToolSourceKind) => columns.filter((column) => !column.field && (column.type !== 'calculated' || column.calculated === 'validationStatus') && !(isAzureKind(sourceKind) && ownerOnlyColumns.includes(column.id)))
+// A column named like the source's field (letter case ignored); Intended Use also "use".
+const columnGuess = (columns: ColumnDef[], sourceKind: ToolSourceKind, options: [string, string][]): Record<string, string> => {
+  const found: Record<string, string> = {}
+  for (const column of mappableColumns(columns, sourceKind)) {
+    const name = column.name.trim().toLowerCase()
+    const hit = byColumnName(options, name) ?? (column.id === 'intended-use' ? guessColumn(options.filter(([key]) => !key.startsWith('@')), /intended\s*use|^use$/i) : undefined)
+    if (hit) found[column.id] = hit
+  }
+  return found
+}
+export function guessMapping(sourceKind: ToolSourceKind, options: [string, string][], columns: ColumnDef[] = startingColumns()): ToolMapping {
+  const own = columnGuess(columns, sourceKind, options), withColumns = (mapping: ToolMapping): ToolMapping => Object.keys(own).length ? { ...mapping, columns: own } : mapping
+  return withColumns(guessBase(sourceKind, options))
+}
+function guessBase(sourceKind: ToolSourceKind, options: [string, string][]): ToolMapping {
   if (sourceKind === 'stream' || sourceKind === 'azure') {
     const has = (ref: string) => options.some(([key]) => key === ref)
     const due = has('Microsoft.VSTS.Scheduling.DueDate') ? 'Microsoft.VSTS.Scheduling.DueDate' : has('Microsoft.VSTS.Scheduling.TargetDate') ? 'Microsoft.VSTS.Scheduling.TargetDate' : undefined
@@ -508,8 +580,8 @@ export function guessMapping(sourceKind: ToolSourceKind, options: [string, strin
 // The mapping a source is read with: the saved one, else the guesses.
 // TVL-34: a mapping saved before the Azure DevOps fields existed names none of them — they are guessed until it is saved
 // again (None is then kept as "@none").
-export function mappingFor(source: ToolSource, options: [string, string][]): ToolMapping {
-  if (!source.mapping.confirmed) return guessMapping(source.kind, options)
+export function mappingFor(source: ToolSource, options: [string, string][], columns: ColumnDef[] = startingColumns()): ToolMapping {
+  if (!source.mapping.confirmed) return guessMapping(source.kind, options, columns)
   if (!isAzureKind(source.kind) || azureFields.some((field) => source.mapping[field])) return source.mapping
   return { ...source.mapping, ...guessAzureFields(options) }
 }
@@ -549,6 +621,24 @@ export function completionDated(file: Pick<ToolValidationsFile, 'sources'>, entr
 export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[]; removed: string[] }
 // TVL-39: in no source any more — linked to sources, none of which holds it now; TVL-40: or linked to no source at all.
 export const inNoSource = (entry: Pick<ToolEntry, 'sources'>) => !Object.values(entry.sources).some((link) => link.inSource)
+// TVL-47: the values a source gives for the columns without a field of their own, kept by the column's type; an owner's value
+// (entered) stays when the source is not Azure DevOps; a value of an Azure DevOps source wins (locked) and a blank never clears.
+function withColumnValues(entry: ToolEntry, input: ToolInput | undefined, columns: ColumnDef[], fromAzure: boolean): ToolEntry {
+  if (!input?.columns) return entry
+  const values = { ...(entry.values ?? {}) }, entered = new Set(entry.entered ?? [])
+  for (const [id, raw] of Object.entries(input.columns)) {
+    const column = columns.find((found) => found.id === id)
+    if (!column || column.field || (entered.has(id) && !fromAzure)) continue
+    const kept = keepValue(column, raw)
+    if (kept === undefined) continue
+    values[id] = kept
+    entered.delete(id)
+  }
+  const next: ToolEntry = { ...entry }
+  if (Object.keys(values).length) next.values = values
+  if (entered.size) next.entered = [...entered]; else delete next.entered
+  return next
+}
 // TVL-41: `addUpdateOnly` — the automatic merge: new tools added and known ones updated, nothing marked "Not in source
 // now" and nothing removed (that stays with the manual merge and the fetch of the Tool Validations query).
 export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs: ToolInput[], at: string, by?: string, addUpdateOnly = false): MergeResult {
@@ -557,6 +647,7 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
   const added: string[] = [], updated: string[] = [], gone: string[] = []
   const kindOfSource = source?.kind
   const fromAzure = Boolean(kindOfSource && isAzureKind(kindOfSource))
+  const columns = columnsOf(file)
   const tools = file.tools.map((entry) => {
     const input = incoming.get(entry.key), link = entry.sources[sourceId]
     if (!input) {
@@ -565,7 +656,7 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
       return { ...entry, sources: { ...entry.sources, [sourceId]: { inSource: false } } }
     }
     incoming.delete(entry.key)
-    const next: ToolEntry = { ...entry, sources: { ...entry.sources, [sourceId]: { inSource: true } } }
+    const next: ToolEntry = withColumnValues({ ...entry, sources: { ...entry.sources, [sourceId]: { inSource: true } } }, input, columns, fromAzure)
     // TVL-30: Azure DevOps is the truth for its tools — a date or period entered by hand (before the tool came from
     // Azure DevOps, or before the lock) is replaced by the source's value, or emptied when the source gives none.
     if (fromAzure) {
@@ -584,7 +675,7 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
   for (const [key, input] of incoming) {
     if (tools.length >= maxTools) break
     added.push(input.name)
-    tools.push({ key, name: input.name, version: input.version, ...(input.validationDate ? { validationDate: input.validationDate } : {}), ...(input.validityMonths ? { validityMonths: input.validityMonths } : {}), ...(input.dueDate ? { dueDate: input.dueDate } : {}), ...(fromAzure ? azureValuesOf(input as unknown as Loose) : {}), manual: [], sources: { [sourceId]: { inSource: true } }, addedAt: at, ...(by ? { addedBy: by } : {}) })
+    tools.push(withColumnValues({ key, name: input.name, version: input.version, ...(input.validationDate ? { validationDate: input.validationDate } : {}), ...(input.validityMonths ? { validityMonths: input.validityMonths } : {}), ...(input.dueDate ? { dueDate: input.dueDate } : {}), ...(fromAzure ? azureValuesOf(input as unknown as Loose) : {}), manual: [], sources: { [sourceId]: { inSource: true } }, addedAt: at, ...(by ? { addedBy: by } : {}) }, input, columns, fromAzure))
   }
   const removed = addUpdateOnly ? [] : tools.filter(inNoSource).map((entry) => entry.name)
   const kept = removed.length ? tools.filter((entry) => !inNoSource(entry)) : tools
@@ -599,7 +690,7 @@ export function pendingMerges(file: ToolValidationsFile, read: (source: ToolSour
     if (source.kind === 'stream' || !feedsMasterList(source) || !source.mapping.confirmed) continue
     const data = read(source)
     if (data.missing) continue
-    const result = mergeSource(file, source.id, data.read(mappingFor(source, data.options)), at, by, true)
+    const result = mergeSource(file, source.id, data.read(mappingFor(source, data.options, file.columns)), at, by, true)
     if (result.file !== file) return { source, result }
   }
   return null
@@ -615,7 +706,8 @@ export const markMerged = (file: ToolValidationsFile, sourceId: string, at: stri
 export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[] }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}`
 
 // ---- changes by hand (TVL-10) ----
-export interface ToolEdit { name: string; version: string; validationDate: string; validityMonths: string; dueDate: string; notes: string }
+// `columns`: the typed text of each column an owner can type (Tool ID, Is Tool Validated, Validation Status override, the columns without a field), by column id.
+export interface ToolEdit { name: string; version: string; validationDate: string; validityMonths: string; dueDate: string; notes: string; columns?: Record<string, string> }
 // TVL-40: no tool is added to the master list by hand — tools come from the sources only (decided by the product owner
 // on 11 Dec 2026). Editing an entry already listed is unchanged.
 export const noHandAddReason = 'Tools come from the sources only: add it to a source, e.g. a manual list (Setup → Sources).'
@@ -626,13 +718,15 @@ export function editProblem(file: ToolValidationsFile, edit: ToolEdit, editing?:
   // TVL-30: a tool from Azure DevOps — only its notes are changed here.
   const locked = editing ? file.tools.find((entry) => entry.key === editing) : undefined
   const lock = azureLock(file, locked).edit
-  if (lock && locked) return notesOnly(locked, edit) ? (edit.notes.length > 2000 ? 'Notes are at most 2000 characters.' : '') : lock
+  if (lock && locked) return notesOnly(locked, edit) ? (edit.notes.length > 2000 ? 'Notes are at most 2000 characters.' : columnProblem(file, locked, edit)) : lock
   if (!nameKey(edit.name) || edit.name.trim().length > 200) return 'Enter the tool name (1 to 200 characters with a letter or digit).'
   if (edit.version.trim().length > 60) return 'The version is at most 60 characters.'
   if (edit.validationDate && !isDay(edit.validationDate)) return 'The validation date is not a date.'
   if (edit.dueDate && !isDay(edit.dueDate)) return 'The due date is not a date.'
   if (edit.validityMonths.trim() && !monthsOf(edit.validityMonths.trim())) return `The validity period is a whole number of months from 1 to ${maxPeriodMonths}.`
   if (edit.notes.length > 2000) return 'Notes are at most 2000 characters.'
+  const columnIssue = columnProblem(file, file.tools.find((entry) => entry.key === editing)!, edit)
+  if (columnIssue) return columnIssue
   const key = toolKey(edit.name, edit.version)
   const same = key !== editing ? file.tools.find((entry) => entry.key === key) : undefined
   // TVL-30: a tool added by hand is matched by name and version (TVL-03), so it never stands beside — or over — a tool of Azure DevOps.
@@ -646,10 +740,11 @@ export function saveTool(file: ToolValidationsFile, edit: ToolEdit, at: string, 
   if (!current) return file
   // TVL-30: of a tool from Azure DevOps only the notes are changed here (any other field: the same file).
   if (azureLock(file, current).edit) {
-    if (!notesOnly(current, edit) || edit.notes.length > 2000) return file
+    if (!notesOnly(current, edit) || edit.notes.length > 2000 || columnProblem(file, current, edit)) return file
     const notes = edit.notes.trim()
-    if (notes === (current.notes ?? '')) return file
-    const next: ToolEntry = { ...current, changedAt: at, changedBy: by }
+    const edited = withEditedColumns(file, current, edit)
+    if (notes === (current.notes ?? '') && JSON.stringify(toolJson(edited)) === JSON.stringify(toolJson(current))) return file
+    const next: ToolEntry = { ...edited, changedAt: at, changedBy: by }
     if (notes) next.notes = notes; else delete next.notes
     return { ...file, tools: file.tools.map((tool) => tool.key === current.key ? next : tool) }
   }
@@ -667,16 +762,52 @@ export function saveTool(file: ToolValidationsFile, edit: ToolEdit, at: string, 
     ...(values.validationDate ? { validationDate: values.validationDate } : {}), ...(values.validityMonths ? { validityMonths: values.validityMonths } : {}), ...(values.dueDate ? { dueDate: values.dueDate } : {}),
     ...azureValuesOf(current as unknown as Loose),
     manual: manualFields.filter((field) => manual.has(field)), ...(edit.notes.trim() ? { notes: edit.notes.trim() } : {}),
+    ...(current.values ? { values: current.values } : {}), ...(current.entered ? { entered: current.entered } : {}),
     sources: current.sources, addedAt: current.addedAt, ...(current.addedBy ? { addedBy: current.addedBy } : {}), changedAt: at, changedBy: by,
   }
-  return { ...file, tools: sortTools([...file.tools.filter((tool) => tool.key !== editing), entry]) }
+  return { ...file, tools: sortTools([...file.tools.filter((tool) => tool.key !== editing), withEditedColumns(file, entry, edit)]) }
+}
+// ---- TVL-50: typing the values of the columns in Edit ----
+// What an owner can type: Tool ID, Is Tool Validated, the Validation Status override and every column without a field of its own.
+export const editableColumn = (column: ColumnDef) => column.field === 'id' || column.field === 'validated' || (!column.field && (column.type !== 'calculated' || column.calculated === 'validationStatus'))
+// Why a column of an entry cannot be typed ('' when it can): its value comes from an Azure DevOps source (TVL-30).
+export function azureColumnLocked(file: Pick<ToolValidationsFile, 'sources'>, entry: ToolEntry, column: ColumnDef): string {
+  const lock = azureLock(file, entry).edit
+  if (!lock) return ''
+  if (column.field === 'id') return entry.id !== undefined ? lock : ''
+  if (column.field) return lock
+  const linked = Object.keys(entry.sources).map((id) => file.sources.find((source) => source.id === id)).filter((source): source is ToolSource => Boolean(source && isAzureKind(source.kind) && source.mapping.columns?.[column.id] && source.mapping.columns[column.id] !== noField))
+  return linked.length ? `Comes from Azure DevOps (${linked.map(azureSourceLabel).join(', ')}): change it there.` : ''
+}
+function columnProblem(file: ToolValidationsFile, entry: ToolEntry, edit: ToolEdit): string {
+  for (const column of columnsOf(file).filter(editableColumn)) {
+    const typed = edit.columns?.[column.id]
+    if (typed === undefined || azureColumnLocked(file, entry, column)) continue
+    const problem = valueProblem(column, typed)
+    if (problem) return problem
+  }
+  return ''
+}
+// The entry with the typed column values applied (a locked column is left as it is; emptied: the value goes and the sources fill it again).
+function withEditedColumns(file: ToolValidationsFile, entry: ToolEntry, edit: ToolEdit): ToolEntry {
+  const next: ToolEntry = { ...entry }, values = { ...(entry.values ?? {}) }, entered = new Set(entry.entered ?? [])
+  for (const column of columnsOf(file).filter(editableColumn)) {
+    const typed = edit.columns?.[column.id]
+    if (typed === undefined || azureColumnLocked(file, entry, column)) continue
+    const kept = keepValue(column, typed)
+    if (column.field === 'validated') { if (typeof kept === 'string') next.validated = kept; else delete next.validated; continue }
+    if (kept === undefined) { delete values[column.id]; entered.delete(column.id) } else { values[column.id] = kept; entered.add(column.id) }
+  }
+  if (Object.keys(values).length) next.values = values; else delete next.values
+  if (entered.size) next.entered = [...entered]; else delete next.entered
+  return next
 }
 // TVL-30: whether a form changes nothing but the notes of an entry (the name and version as matched, TVL-03).
 export function notesOnly(entry: ToolEntry, edit: ToolEdit): boolean {
   const was = editOf(entry)
   return toolKey(edit.name, edit.version) === entry.key && edit.validationDate === was.validationDate && edit.dueDate === was.dueDate && (monthsOf(edit.validityMonths.trim()) ?? '') === (entry.validityMonths ?? '')
 }
-export const editOf = (entry?: ToolEntry): ToolEdit => ({ name: entry?.name ?? '', version: entry?.version ?? '', validationDate: entry?.validationDate ?? '', validityMonths: entry?.validityMonths ? String(entry.validityMonths) : '', dueDate: entry?.dueDate ?? '', notes: entry?.notes ?? '' })
+export const editOf = (entry?: ToolEntry, columns?: ColumnDef[]): ToolEdit => ({ ...(columns && entry ? { columns: Object.fromEntries(columns.filter(editableColumn).map((column) => { const raw = rawValue(entry, column); return [column.id, raw === undefined ? '' : String(raw)] })) } : {}), name: entry?.name ?? '', version: entry?.version ?? '', validationDate: entry?.validationDate ?? '', validityMonths: entry?.validityMonths ? String(entry.validityMonths) : '', dueDate: entry?.dueDate ?? '', notes: entry?.notes ?? '' })
 // TVL-30: a tool Azure DevOps still returns is not removed (the same file comes back).
 export const removeTool = (file: ToolValidationsFile, key: string): ToolValidationsFile => azureLock(file, file.tools.find((entry) => entry.key === key)).remove ? file : ({ ...file, tools: file.tools.filter((entry) => entry.key !== key) })
 // ---- TVL-30: tools from Azure DevOps are changed there ----
@@ -736,14 +867,16 @@ export function removeSource(file: ToolValidationsFile, id: string): ToolValidat
 // it — and Setup last (the sources and the team settings). Tabs of a later kind (e.g. custom pages of the owners) go in
 // `between`: after the source tabs, before Setup. There is no Releases table (TVL-14).
 export const toolTabExpiry = 'tool-expiry', toolTabMaster = 'tool-master', toolTabTools = 'tool-tfs-tools', toolTabDocuments = 'tool-tfs-documents', toolTabSetup = 'tool-setup'
-export const toolListTabLabel = 'Tool List [TFS]', documentsTabLabel = 'Validation Documents [TFS]'
+export const toolListTabLabel = 'Tool List [TFS]', documentsTabLabel = 'Validation Documents [TFS]', otherSourceTabLabel = 'Tool List [Other Source]'
+export const toolTabOther = 'tool-other'
 export const toolSourceTab = (id: string) => `tool-source:${id}`
 export const customTabKey = (pageId: string) => `tool-tab:${pageId}`
-export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab }
+// `sources`: the sub tabs of Tool List [Other Source] (TVL-51) — each its source (key toolSourceTab) and, TVL-37, its table page.
+export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab; sources?: ToolTab[] }
 // TVL-15: the owners' tabs in their order — passed to toolTabs as `between`.
 export const customToolTabs = (file: Pick<ToolValidationsFile, 'tabs'>): ToolTab[] => (file.tabs ?? []).map((tab) => ({ key: customTabKey(tab.pageId), label: tab.name, custom: tab }))
-// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE tab — the source's tab, which
-// also shows the page (`custom`) to enter its rows; the owners' tab of that page is left out.
+// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE sub tab — the source's, whose
+// Table sub tab also shows the page (`custom`) to enter its rows; the owners' tab of that page is left out.
 export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: ToolTab[] = [], documents = true): ToolTab[] => {
   const pageOf = (source: ToolSource) => source.kind === 'ondemand' && source.ref ? between.find((tab) => tab.custom?.pageId === source.ref)?.custom : undefined
   const sources = file.sources.filter((source) => source.id !== streamSourceId)
@@ -751,7 +884,7 @@ export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: To
   return [
     { key: toolTabExpiry, label: 'Expiry list' }, { key: toolTabMaster, label: 'Master list' }, { key: toolTabTools, label: toolListTabLabel },
     ...(documents ? [{ key: toolTabDocuments, label: documentsTabLabel }] : []),
-    ...sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }),
+    ...(sources.length ? [{ key: toolTabOther, label: otherSourceTabLabel, sources: sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }) }] : []),
     ...between.filter((tab) => !tab.custom || !joined.has(tab.custom.pageId)),
     { key: toolTabSetup, label: 'Setup' },
   ]
@@ -759,14 +892,18 @@ export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: To
 // The tabs remembered before v10.13 (Releases "main", Source data "raw") and the Azure tab of v10.13…v10.22
 // ("tool-azure") open Tool List [TFS]; every other kept key that still exists opens its tab ("tool-expiry" the Expiry
 // list, "tool-master" the Master list, "tool-setup" Setup); a tab that no longer exists (a removed source, Validation
-// Documents [TFS] with one query) or an unknown key opens the Expiry list.
+// Documents [TFS] with one query) or an unknown key opens the Expiry list. TVL-54: the one tab per source of before
+// ("tool-source:<id>") opens Tool List [Other Source] (the sub tab row opens that source: openToolSource).
 const oldToolTabs: Record<string, string> = { main: toolTabTools, raw: toolTabTools, 'tool-azure': toolTabTools }
 export function openToolTab(chosen: string, keys: string[]): string {
-  const key = oldToolTabs[chosen] ?? chosen
+  const key = chosen.startsWith('tool-source:') ? toolTabOther : oldToolTabs[chosen] ?? chosen
   return keys.includes(key) ? key : toolTabExpiry
 }
+// TVL-51, TVL-54: the sub tab of Tool List [Other Source] that opens — the remembered one, else the source of an old
+// remembered top tab (`legacy`), else the first source added.
+export const openToolSource = (legacy: string) => (chosen: string, keys: string[]): string => keys.includes(chosen) ? chosen : keys.includes(legacy) ? legacy : keys[0]
 // ---- TVL-15, TVL-16: the owners' tabs — add, rename, reorder (← →), remove ----
-const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), 'setup']
+const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), otherSourceTabLabel.toLowerCase(), 'setup']
 // Why a tab name cannot be used ('' when it can): 1 to 40 characters, not the name of another tab of the page.
 export function tabNameProblem(file: Pick<ToolValidationsFile, 'tabs' | 'sources'>, name: string, except = '') {
   const clean = name.replace(/\s+/g, ' ').trim()
@@ -850,6 +987,30 @@ function mergeTabs(base: Record<string, unknown> | null, mine: Record<string, un
   const rank = (id: string) => { const at = order.indexOf(id); return at < 0 ? order.length : at }
   return Object.keys(entries).map((id, index) => ({ id, index })).sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index).map(({ id }) => entries[id])
 }
+// TVL-46: the columns by id (a column changed by both: the later save's) in the order of the save that changed it; a tool's values per column.
+const keyedColumns = (value: unknown) => Object.fromEntries(list(value).flatMap((column) => { const raw = record(column); return raw && typeof raw.id === 'string' ? [[raw.id, raw]] : [] }))
+const columnIds = (value: unknown) => list(value).flatMap((column) => { const raw = record(column); return raw && typeof raw.id === 'string' ? [raw.id] : [] })
+function mergeColumns(base: Record<string, unknown> | null, mine: Record<string, unknown>, theirs: Record<string, unknown>, mineLater: boolean) {
+  if (mine.columns === undefined && theirs.columns === undefined) return undefined
+  const entries = mergeKeyed(base?.columns === undefined ? null : keyedColumns(base.columns), keyedColumns(mine.columns), keyedColumns(theirs.columns), mineLater)
+  const order = merge3(base?.columns === undefined ? undefined : columnIds(base.columns), columnIds(mine.columns), columnIds(theirs.columns), mineLater) ?? columnIds(mine.columns)
+  const rank = (id: string) => { const at = order.indexOf(id); return at < 0 ? order.length : at }
+  return Object.keys(entries).map((id, index) => ({ id, index })).sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index).map(({ id }) => entries[id])
+}
+function mergeValues(tools: unknown[], base: Record<string, unknown> | null, mine: Record<string, unknown>, theirs: Record<string, unknown>, mineLater: boolean) {
+  const byKey = (file: Record<string, unknown> | null) => file ? keyedTools(file.tools) : {}
+  const [b, m, t] = [byKey(base), byKey(mine), byKey(theirs)]
+  return tools.map((tool) => {
+    const raw = record(tool)
+    if (!raw || typeof raw.name !== 'string') return tool
+    const key = toolKey(raw.name, typeof raw.version === 'string' ? raw.version : '')
+    if (!m[key] || !t[key]) return tool
+    const values = mergeKeyed(base ? (record(b[key]?.values) ?? {}) as Record<string, unknown> : null, (record(m[key].values) ?? {}) as Record<string, unknown>, (record(t[key].values) ?? {}) as Record<string, unknown>, mineLater)
+    const entered = [...new Set([...list(m[key].entered), ...list(t[key].entered)])].filter((id) => typeof id === 'string' && Object.hasOwn(values, id))
+    const { values: _v, entered: _e, ...rest } = raw
+    return { ...rest, ...(Object.keys(values).length ? { values } : {}), ...(entered.length ? { entered } : {}) }
+  })
+}
 export const mergeToolValidationsText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = parse(baseText), mine = parse(mineText), theirs = parse(theirsText)
   if (!mine || !theirs || theirs.kind !== kind) return mineText
@@ -860,7 +1021,8 @@ export const mergeToolValidationsText: Merge = (baseText, mineText, theirsText, 
   const defaultDays = merge3(base?.defaultDays, mine.defaultDays, theirs.defaultDays, mineLater) ?? mine.defaultDays
   const tabs = mergeTabs(base, mine, theirs, mineLater)
   const highlights = merge3(base?.highlights, mine.highlights, theirs.highlights, mineLater)
+  const columns = mergeColumns(base, mine, theirs, mineLater)
   // Written through the parser, so the merged file is as valid as the ones it came from.
-  const merged = JSON.stringify({ schema: 1, kind, defaultDays, owners, sources, tools, tabs, ...(highlights !== undefined ? { highlights } : {}) })
+  const merged = JSON.stringify({ schema: 2, kind, ...(columns ? { columns } : {}), defaultDays, owners, sources, tools: mergeValues(tools, base, mine, theirs, mineLater), tabs, ...(highlights !== undefined ? { highlights } : {}) })
   try { return serializeToolValidations(parseToolValidations(merged).file) } catch { return mineText }
 }

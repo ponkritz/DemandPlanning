@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps, react/immutability -- the refs and functions passed in are
    useGitStorage's own (one hook split into parts): the linter cannot see that and reports what it did not in one hook. */
-import { assertCanManageStreams } from './accessSave'
+import { assertCanChangeTableFormulas, assertCanManageStreams } from './accessSave'
 import { useCallback } from 'react'
 import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, type GitConfig } from './gitStorage'
 import { historyPath } from './history'
@@ -13,6 +13,7 @@ import { customStreamsFile } from './customStreams'
 import { toolValidationsFile } from './toolValidationsBasics'
 import { piFormFile } from './fileNames'
 import { mergeSharedListsText, sharedListsFile } from './sharedLists'
+import { mergeTableFormulasText, tableFormulasFile } from './tableFormulas'
 import { menuLayoutFile, mergeMenuLayoutText } from './menuLayout'
 import { mergeStoryHoursText, storyHoursFile } from './storyHours'
 import { mergeHistoryText, mergeKpiTrackerText, mergeViewsDefaultsText } from './gitSaveQueue'
@@ -125,6 +126,19 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     return queueText(siblingConfig(config, sharedListsFile), token, text, commitMessage, mergeSharedListsText)
+  }
+  // QFC-05: the Formula columns of the view and Release tables (table-formulas.json next to the planning data), read by
+  // everyone with Git storage; saved queued and merged by column (GIT-17), only with the right of Save view for everyone
+  // (QFC-04, checked here too) and never with the sample.
+  const readTableFormulas = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, tableFormulasFile), token)
+  }, [config, token])
+  async function writeTableFormulas(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanChangeTableFormulas()
+    return queueText(siblingConfig(config, tableFormulasFile), token, text, commitMessage, mergeTableFormulasText)
   }
   // BKL-55, BKL-57: the Features that track hours per User Story (story-hours.json next to the planning data). Read by
   // everyone with Git storage; saved queued and merged by Feature (GIT-17). Never with the sample.
@@ -244,5 +258,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readStoryHours, writeStoryHours, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

@@ -141,7 +141,7 @@ test('TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like C
   assert.deepEqual((await tabs.getByRole('tab').allInnerTexts()).map((label) => label.replace(/\s+/g, ' ').trim()), ['Releases', 'Source data (3)'], '(3) the tabs')
   const table = page.locator('.release-register')
   await table.waitFor()
-  const headers = (await table.locator('thead th').allTextContents()).map((label) => label.replace(/[▲▼↕]/g, '').trim()).filter(Boolean)
+  const headers = (await table.locator('thead th').allTextContents()).map((label) => label.replace(/[▲▼↕ⓘ]/g, '').trim()).filter(Boolean)
   assert.deepEqual(headers, ['Select', 'Release name', 'Approved', 'Documents', 'Time Writing Feature', 'Planned (h)', 'Booked (h)', 'QMS-0025 match'], '(4) the common columns in order, Select for bulk Create Features')
   assert.match(await text(table.locator('tbody')), /IFU Patient Monitor Labels \w+ \d+, \d{4} 1 .*Create Feature.*Label Set ABC_RELEASE v4 \w+ \d+, \d{4} 2 .*Create Feature/s, 'each document a release by its Title, with Create Feature')
   await shot(page, 'release-page')
