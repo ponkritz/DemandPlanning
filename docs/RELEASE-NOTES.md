@@ -2,6 +2,20 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v13.2.0 — 2026-12-15
+
+**Changed**
+- **PI Review Meeting** — the main meeting includes question and action slides, focus areas, and the team's action list. Authorized conductors can save actions to Git. The separate PI Review Testing preview is retired, and its links open PI Review (PIR-255–PIR-262).
+- **PI Review filters and meeting setup** — filter Features by review status and the Summary by person and review status. Features in New are excluded from PI Review and its meeting counts. Dates and reminders are grouped in setup, and full meeting decks can show group dividers above per-person sections (PIR-249–PIR-254, PIR-270–PIR-274).
+- **Tool Validations master list** — new and changed tools from eligible sources merge automatically. Source removals still use the explicit merge action (TVL-41–TVL-43).
+- **Shared controls and tabs** — filters, toolbars and buttons use a consistent height, and tabs have a distinct selected state and focus ring (UI-42–UI-44).
+
+**Added**
+- **Formula date functions** — On-Demand formula columns support date construction, extraction, month offsets, month ends, and elapsed date units (OND-152).
+
+**Fixed**
+- **Risks slide** — long risk text wraps in the deck (PIR-204, KB-297).
+
 ## v13.1.0 — 2026-12-14
 
 **Changed**
