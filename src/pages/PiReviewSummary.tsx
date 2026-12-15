@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
+import { MultiSelect } from '../components/MultiSelect'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { EmptyState, Metric, Metrics, Notice, TablePanel } from '../components/ui'
 import { BuiltinInsights } from '../components/BuiltinInsights'
 import { piReviewSummaryDataset } from '../builtinInsights'
 import { discussionOf, piLabel, reviewHeadingNote, reviewHeadingOf } from '../piReview'
 import { localDay, meetingDateOf } from '../piReviewReminder'
-import { daysToMeeting, meetingText, piReviewSummaryOf, unassignedLabel, type SummaryRow } from '../piReviewSummary'
+import { daysToMeeting, filterSummaryRows, meetingText, piReviewSummaryOf, summaryTotalsOf, unassignedLabel, type SummaryReview, type SummaryRow } from '../piReviewSummary'
 import { formatDate, formatDateTime } from '../format'
 import type { PiFormSetup } from '../piReviewSetup'
 import type { StoredComment } from '../piReviewStore'
@@ -18,6 +19,8 @@ import type { AzureWorkItem } from '../domain'
 // Nothing is guessed: a Feature not read yet is counted as Not read and a share that depends on it is "—".
 const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString()} ${count === 1 ? word : many}`
 const percentCell = (value: number | null) => value == null ? '—' : String(value)
+// PIR-250: the Review filter of the Summary (a person with every Feature reviewed, or with one Pending or Not read).
+const reviewOptions: [SummaryReview, string][] = [['reviewed', 'Reviewed'], ['notReviewed', 'Not reviewed']]
 
 export interface PiReviewSummaryProps {
   pi: string; features: AzureWorkItem[]; setup: PiFormSetup; picker: ReactNode
@@ -28,13 +31,20 @@ export interface PiReviewSummaryProps {
 
 export function PiReviewSummary({ pi, features, setup, picker, storedOf, reading, readingNote, problems }: PiReviewSummaryProps) {
   const { rows, totals } = piReviewSummaryOf({ features, pi, setup, entryOf: (item) => discussionOf(item.key), storedOf })
+  // PIR-250: the Person and Review filters (not remembered); the table, its Total row, status, Export, the first three
+  // tiles and the Insights follow the rows shown. Days to the meeting and the not-read warning stay for the whole PI.
+  const [people, setPeople] = useState<string[]>([])
+  const [review, setReview] = useState<SummaryReview[]>([])
+  const filtered = people.length > 0 || review.length > 0
+  const shownRows = filtered ? filterSummaryRows(rows, { people, review }) : rows
+  const shown = filtered ? summaryTotalsOf(shownRows) : totals
   const shownPi = pi ? piLabel(pi) : ''
   // PIR-224: the PI Review meeting date of the PI (PIR-218), in days from today (the viewer's calendar day).
   const meeting = pi ? meetingDateOf(setup, pi) : undefined
   // Today as the viewer's calendar day, taken when the tab opens.
   const [today] = useState(() => localDay(new Date()))
   const days = daysToMeeting(today, meeting)
-  const notReadHint = totals.notRead ? `${plural(totals.notRead, 'Feature')} not read yet` : undefined
+  const notReadHint = shown.notRead ? `${plural(shown.notRead, 'Feature')} not read yet` : undefined
   const columns: DataColumn<SummaryRow>[] = [
     { id: 'person', label: 'Person', value: (row) => row.person, render: (row) => row.key ? row.person : <span className="muted">{unassignedLabel}</span>, hint: `The Features’ Assigned To, by display name (letter case ignored). ${unassignedLabel}: the Features nobody is assigned to — their review is no one’s own, so they stay Pending.` },
     { id: 'features', label: 'Features', align: 'right', firstSortDesc: true, value: (row) => row.features, hint: 'The person’s own Features in the chosen PI — those the Features tab lists (with its “Also Features with User Stories in this PI” toggle), whatever its filters.' },
@@ -45,15 +55,20 @@ export function PiReviewSummary({ pi, features, setup, picker, storedOf, reading
     { id: 'moves', label: 'Moves to next PI (Yes)', align: 'right', firstSortDesc: true, value: (row) => row.moves, hint: 'Reviewed Features whose review answers Move to next PI with Yes (not Partly or No) — those PIR-220 offers to move after the meeting.' },
     { id: 'last-review', label: 'Last review', firstSortDesc: true, value: (row) => row.lastReview, render: (row) => row.lastReview ? formatDateTime(row.lastReview) : <span className="muted">—</span>, hint: 'When the person’s newest counted review was written or last updated, in your time zone.' },
   ]
-  const moves = rows.reduce((sum, row) => sum + row.moves, 0)
-  const totalsRow = { label: 'Total', values: { features: totals.features.toLocaleString(), reviewed: totals.reviewed.toLocaleString(), pending: totals.pending.toLocaleString(), 'not-read': totals.notRead.toLocaleString(), percent: percentCell(totals.percent), moves: moves.toLocaleString() },
-    exportValues: { features: totals.features, reviewed: totals.reviewed, pending: totals.pending, 'not-read': totals.notRead, percent: totals.percent, moves } }
-  const toolbar = <div className="button-row" role="group" aria-label="Summary filters">{picker}</div>
+  const moves = shownRows.reduce((sum, row) => sum + row.moves, 0)
+  const totalsRow = { label: filtered ? 'Total of the people shown' : 'Total', values: { features: shown.features.toLocaleString(), reviewed: shown.reviewed.toLocaleString(), pending: shown.pending.toLocaleString(), 'not-read': shown.notRead.toLocaleString(), percent: percentCell(shown.percent), moves: moves.toLocaleString() },
+    exportValues: { features: shown.features, reviewed: shown.reviewed, pending: shown.pending, 'not-read': shown.notRead, percent: shown.percent, moves } }
+  const personOptions = rows.map((row): [string, string] => [row.key, row.person])
+  const toolbar = <div className="button-row pir-filters" role="group" aria-label="Summary filters">{picker}
+    <MultiSelect label="Person" options={personOptions} value={people} onChange={setPeople} />
+    <MultiSelect label="Review" options={reviewOptions} value={review} onChange={(value) => setReview(value as SummaryReview[])} />
+    <button type="button" className="ghost" disabled={!filtered} onClick={() => { setPeople([]); setReview([]) }}>Reset filters</button>
+  </div>
   return <>
     {pi && features.length > 0 && <Metrics>
-      <Metric label="Review completion (%)" value={percentCell(totals.percent)} hint={notReadHint ?? `${plural(totals.features, 'Feature')} of ${shownPi}`} />
-      <Metric label="Features reviewed" value={`${totals.reviewed.toLocaleString()} of ${totals.features.toLocaleString()}`} hint={notReadHint ?? `${plural(totals.pending, 'Feature')} pending`} />
-      <Metric label="People with pending reviews" value={totals.peoplePending.toLocaleString()} hint={`of ${plural(totals.people, 'person', 'people')}${totals.notRead ? ' · some not read yet' : ''}`} />
+      <Metric label="Review completion (%)" value={percentCell(shown.percent)} hint={notReadHint ?? `${plural(shown.features, 'Feature')} ${filtered ? 'of the people shown' : `of ${shownPi}`}`} />
+      <Metric label="Features reviewed" value={`${shown.reviewed.toLocaleString()} of ${shown.features.toLocaleString()}`} hint={notReadHint ?? `${plural(shown.pending, 'Feature')} pending`} />
+      <Metric label="People with pending reviews" value={shown.peoplePending.toLocaleString()} hint={`of ${plural(shown.people, 'person', 'people')}${shown.notRead ? ' · some not read yet' : ''}`} />
       <Metric label="Days to the PI Review meeting" value={meetingText(days)} hint={meeting ? formatDate(meeting) : 'Admin → PI Review setup → Review start'} />
     </Metrics>}
     <TablePanel title="Review completion by person" info={`One row per person for ${shownPi || 'the chosen PI'}: their own Features (Assigned To) and how many have their review for the PI — Reviewed, Pending (none yet, or only a review for another PI) and Not read (the Discussion is not read yet, nor in the PI review store). The same rule as My PI Review and the PI review reminder: a review counts when the Feature’s Assigned To wrote it headed “${reviewHeadingOf(shownPi || 'PI …')}”. ${reviewHeadingNote} The reviews come from the Discussions read in this page load and the PI review store in Git; ↻ Read all Discussions reads the others. Nothing is saved.`}>
@@ -61,10 +76,10 @@ export function PiReviewSummary({ pi, features, setup, picker, storedOf, reading
       {readingNote && <p className="muted" role="status">{readingNote}</p>}
       {pi && totals.notRead > 0 && !reading && <Notice tone="warning">{plural(totals.notRead, 'Feature')} of {shownPi} {totals.notRead === 1 ? 'is' : 'are'} not read yet: {totals.notRead === 1 ? 'its' : 'their'} review status is not known, so the shares are not worked out. Use ↻ Read all Discussions.</Notice>}
       {reading && <p className="muted" role="status">Reading the Discussions — see Background jobs.</p>}
-      <DataTable id="pireview:summary" columns={columns} rows={pi ? rows : []} rowKey={(row) => row.key || '@unassigned'} exportName={`PI Review summary ${shownPi}`.trim()} toolbar={toolbar} defaultSort={{ id: 'person' }}
-        status={`${rows.length} of ${plural(rows.length, 'person', 'people')} · ${plural(totals.features, 'Feature')}`} totals={rows.length ? totalsRow : undefined}
-        empty={<EmptyState title={!pi ? 'Choose a PI.' : `No Features in ${shownPi}.`} detail={!pi ? 'Pick the PI in the PI list.' : 'Choose another PI, or fetch the data again.'} />} />
+      <DataTable id="pireview:summary" columns={columns} rows={pi ? shownRows : []} rowKey={(row) => row.key || '@unassigned'} exportName={`PI Review summary ${shownPi}`.trim()} toolbar={toolbar} defaultSort={{ id: 'person' }}
+        status={`${shownRows.length} of ${plural(rows.length, 'person', 'people')} · ${plural(shown.features, 'Feature')}`} totals={shownRows.length ? totalsRow : undefined}
+        empty={pi && rows.length ? <EmptyState title="No person matches the filters." detail="Change the filters, or Reset filters." /> : <EmptyState title={!pi ? 'Choose a PI.' : `No Features in ${shownPi}.`} detail={!pi ? 'Pick the PI in the PI list.' : 'Choose another PI, or fetch the data again.'} />} />
     </TablePanel>
-    {pi && <BuiltinInsights page="pireviewsummary" dataset={piReviewSummaryDataset(rows, shownPi)} />}
+    {pi && <BuiltinInsights page="pireviewsummary" dataset={piReviewSummaryDataset(shownRows, shownPi)} />}
   </>
 }

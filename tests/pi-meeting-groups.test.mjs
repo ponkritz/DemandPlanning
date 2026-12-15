@@ -67,7 +67,7 @@ test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Featu
   // in the eyebrow.
   const slides = meetingSlides(meetingOf())
   assert.deepEqual([...plain(slides.find((slide) => slide.kind === 'agenda').body).matchAll(/<li>([^<]*)<\/li>/g)].map((found) => found[1]), ['Platform Services (PLS)', 'Quality Tools (QTL)', 'General / Misc'])
-  assert.equal(slideOf(slides, 'General / Misc'), undefined, 'no group divider')
+  assert.equal(slideOf(slides, 'General / Misc').eyebrow, 'GROUP · 3 OF 3', 'PIR-270: a group divider, General / Misc last')
   assert.equal(slideOf(slides, '#206 Feature 206').eyebrow, 'GENERAL / MISC · REVIEWED · BUSINESS MANAGEMENT · 1 OF 1')
   // The setting: written only when it differs, read back; an Epic of a group or a name of a group refused; tolerant read.
   assert.deepEqual(serializeMeetingSettings(defaultMeetingSettings()).general, { name: defaultGeneralName })
@@ -155,12 +155,16 @@ test('PIR-158, PIR-99: with groups the Feature slides are grouped per Assigned T
   ])
   const slides = meetingSlides(meetingOf())
   const team = slides.filter((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind))
+  // PIR-270: with groups the people follow their first group (then name), each group's divider in front of them.
   assert.deepEqual(team.map((slide) => `${slide.title} · ${slide.eyebrow}`), [
-    'Ana Silva · ASSIGNED TO · 1 OF 5', '#205 Feature 205 · QTL · DISCUSS DURING MEETING · 1 OF 2', '#209 Feature 209 · QTL · DISCUSS DURING MEETING · 2 OF 2', '#208 Feature 208 · GENERAL / MISC · REVIEWED · NO EPIC · 1 OF 1',
-    'Ken Ito · ASSIGNED TO · 2 OF 5', '#204 Feature 204 · QTL · DISCUSS DURING MEETING · 1 OF 1', '#202 Feature 202 · PLS · REVIEWED · AUDITS · 1 OF 1',
-    'Lee Park · ASSIGNED TO · 3 OF 5', '#206 Feature 206 · GENERAL / MISC · REVIEWED · BUSINESS MANAGEMENT · 1 OF 1',
-    'Rita Gomez · ASSIGNED TO · 4 OF 5', '#201 Feature 201 · PLS · DISCUSS DURING MEETING · 1 OF 1',
-    'Unassigned · ASSIGNED TO · 5 OF 5', '#203 Feature 203 · PLS · REVIEWED · AUDITS · 1 OF 1',
+    'Platform Services · GROUP · 1 OF 3',
+    'Ken Ito · ASSIGNED TO · 1 OF 5', '#204 Feature 204 · QTL · DISCUSS DURING MEETING · 1 OF 1', '#202 Feature 202 · PLS · REVIEWED · AUDITS · 1 OF 1',
+    'Rita Gomez · ASSIGNED TO · 2 OF 5', '#201 Feature 201 · PLS · DISCUSS DURING MEETING · 1 OF 1',
+    'Unassigned · ASSIGNED TO · 3 OF 5', '#203 Feature 203 · PLS · REVIEWED · AUDITS · 1 OF 1',
+    'Quality Tools · GROUP · 2 OF 3',
+    'Ana Silva · ASSIGNED TO · 4 OF 5', '#205 Feature 205 · QTL · DISCUSS DURING MEETING · 1 OF 2', '#209 Feature 209 · QTL · DISCUSS DURING MEETING · 2 OF 2', '#208 Feature 208 · GENERAL / MISC · REVIEWED · NO EPIC · 1 OF 1',
+    'General / Misc · GROUP · 3 OF 3',
+    'Lee Park · ASSIGNED TO · 5 OF 5', '#206 Feature 206 · GENERAL / MISC · REVIEWED · BUSINESS MANAGEMENT · 1 OF 1',
   ])
   // The divider names the person (no person heading on the Feature slides) and the groups of their Features.
   assert.equal(team.some((slide) => /class="person/.test(slide.body)), false)

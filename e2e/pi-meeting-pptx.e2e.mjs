@@ -9,12 +9,16 @@ import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { serializeCustomStreams } from '../src/customStreams.ts'
 import { unzip } from '../src/xlsx.ts'
+import { slideKeys, slideTitles } from '../src/piMeetingActions.ts'
 
 // The PI Review Meeting as a PowerPoint deck in the team's template (PIR-110…PIR-118; TC-PIR-119 UAT; PIR-158…PIR-165:
 // TC-PIR-167 UAT) against a mocked
 // GitHub (access.json, the PI Review form setup with two groups and the Org name; the template file kept as bytes) and a
 // fake dev.azure.com (the Time Writing fetch, the iteration tree, the Discussions). Rita Gomez is the Scrum Master ("PI
 // Review: set up the review form"). Synthetic data and a generated template only; every step waits for what it needs.
+// PIR-260: the team's action slides of the whole deck (pi-meeting-actions.e2e.mjs) left out of the meeting's own order.
+const actionTitles = slideKeys.map((key) => slideTitles[key].question)
+const ownSlide = (title) => !actionTitles.includes(title.replace(/ \(\d+ of \d+\)$/, '').replace(/ · .*$/, ''))
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -205,10 +209,14 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   const html = readFileSync(await htmlDownload.path(), 'utf8')
   // PIR-167: with the template in Storage the dividers and Feature slides are drawn from it (no eyebrow of the HTML deck).
   const deck = [...html.matchAll(/<section class="slide slide-([\w-]+)( tpl tpl-\w+)?"[^>]*aria-label="\d+ of \d+: ([^"]*)">\s*(?:<header[^>]*><p class="eyebrow">([^<]*)<\/p>)?/g)].map((found) => ({ kind: found[1], title: found[3], eyebrow: found[4] ?? (found[2] ?? '').replace(' tpl tpl-', 'template ') }))
-  const sections = deck.filter((slide) => ['team', 'discuss', 'reviewed', 'epic-releases'].includes(slide.kind)).map((slide) => `${slide.title} · ${slide.eyebrow}`)
+  const sections = deck.filter((slide) => ['team', 'discuss', 'reviewed', 'epic-releases'].includes(slide.kind) && ownSlide(slide.title)).map((slide) => `${slide.title} · ${slide.eyebrow}`)
+  // PIR-270, PIR-273: with groups a divider per group before its first person, as the deck's own slide (not the template's
+  // slide 2); Platform Services' people were all shown under Quality Tools, so its divider ends the sections.
   assert.deepEqual(sections, [
+    'Quality Tools · GROUP · 1 OF 2',
     'Ken Ito · template divider', '#202 Fixture library refresh · template feature', '#211 Supplier audit pack · template feature',
     'Rita Gomez · template divider', '#201 Lab rig upgrade · template feature',
+    'Platform Services · GROUP · 2 OF 2',
     'Tools (#100) · RELEASES PER EPIC · QUALITY TOOLS (QTL)', 'Audits (#110) · RELEASES PER EPIC · PLATFORM SERVICES (PLS)',
   ])
   assert.match(deck.at(-1).title, /^Thank you · Example Quality Org · PI 2026\.4$/, 'PIR-160, PIR-171: the closing slide closes the HTML deck too')

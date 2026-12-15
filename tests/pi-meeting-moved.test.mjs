@@ -172,7 +172,8 @@ test('PIR-94: a moved Feature counts as carried forward — without a review too
   // The person's divider (PIR-158; until then the group's): their Features in the PI include the moved ones, said in the
   // tile (PIR-98: "In the PI"). Every Feature here is Rita Gomez's.
   const teams = { ...shownSettings(), teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] }
-  const dividers = meetingSlides(meetingOf({ settings: teams })).filter((slide) => slide.kind === 'team').map((slide) => plain(slide.body))
+  // PIR-270: the group dividers (item group:…) are left out here — this is about the person's divider.
+  const dividers = meetingSlides(meetingOf({ settings: teams })).filter((slide) => slide.kind === 'team' && slide.item === 'divider').map((slide) => plain(slide.body))
   assert.equal(dividers.length, 1)
   assert.match(dividers[0], /In the PI<\/dt><dd><strong>4<\/strong><small>2 moved to a later PI<\/small>/)
 })

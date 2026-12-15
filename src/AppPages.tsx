@@ -36,7 +36,7 @@ import type { HistoryStore } from './useHistory'
 import type { RecordsSetupStore } from './useRecordsSetup'
 import type { useLoadJobs } from './useLoadJobs'
 import type { useToolValidationsEnv } from './useToolValidationsEnv'
-import { AdminPage, BaselinesPage, BacklogHealthPage, BoardPage, BritePage, CustomDashboardPage, DashboardPage, DocsPage, KpiTrackerPage, MyActivitiesPage, MyDashboardPage, MyPiReviewPage, MyWorkPage, OnDemandPage, PagesMenuPage, PiGroupsSection, PiReviewPage, PiReviewSetupSection, PiReviewTestingPage, PulseCheckPage, QueryTablePage, RecordsPage, SnapshotsPage, SprintCheckPage, TeamCapacityPage, WindchillExportImport, WindchillPage, isRecordsPage } from './appModules'
+import { AdminPage, BaselinesPage, BacklogHealthPage, BoardPage, BritePage, CustomDashboardPage, DashboardPage, DocsPage, KpiTrackerPage, MyActivitiesPage, MyDashboardPage, MyPiReviewPage, MyWorkPage, OnDemandPage, PagesMenuPage, PiGroupsSection, PiReviewPage, PiReviewSetupSection, PulseCheckPage, QueryTablePage, RecordsPage, SnapshotsPage, SprintCheckPage, TeamCapacityPage, WindchillExportImport, WindchillPage, isRecordsPage } from './appModules'
 
 type WindchillView = WindchillWorkspace['views'][number]
 type RecordKind = 'risks' | 'improvements' | 'initiatives'
@@ -72,8 +72,8 @@ export function AppPages({ page, pageReads, drawKey, homeTiles, recordActions, s
       sources={{ sees: access.sees, viewingAs: Boolean(access.viewingAs), git, onDemand, isDashboard: (id) => isDashboard(menu.layout, id), history, settings: dashboardHoursSettings, items: reportAzure.items }} />}
     {page === 'overview' && <DashboardPage month={month} azure={reportAzure} navigate={setPage} store={store} setMonth={setMonth} my={my} views={personalViews} canSetDefault={access.can('layout.defaults')} canLock={access.can('capacity.periods')} />}
     {page === 'pulse' && <PulseCheckPage month={month} azure={reportAzure} store={store} my={my} navigate={setPage} windchill={windchill} openWindchill={openWindchill} git={git} pack={monthlyPack} views={personalViews} canPickProfile={access.rights.roles.includes('Admin')} />}
-    {page === 'pitesting' && <PiReviewTestingPage azure={azure} store={store} git={git} history={history.file} windchill={windchill} name={saverName} viewingAs={Boolean(access.viewingAs)} isSample={azure.isSample || git.isSample} people={my.people} version={recordsVersion} records={recordsOn} manage={manageOf} onRecordRisk={() => setRiskOpen(true)} onRecordImprovement={() => setRecordOpen('improvements')} piForm={piForm} piFormBlock={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} />}
-    {page === 'pireview' && <PiReviewPage key={piReviewVisit} azure={azure} store={store} self={my.self} git={git} history={history.file} windchill={windchill} piForm={piForm} piFormBlock={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} />}
+    {page === 'pireview' && <PiReviewPage key={piReviewVisit} azure={azure} store={store} self={my.self} git={git} history={history.file} windchill={windchill} piForm={piForm} piFormBlock={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()}
+      actions={{ git, azure, name: saverName, viewingAs: Boolean(access.viewingAs), isSample: azure.isSample || git.isSample, people: my.people, version: recordsVersion, records: recordsOn, manage: manageOf, onRecordRisk: () => setRiskOpen(true), onRecordImprovement: () => setRecordOpen('improvements') }} />}
     {page === 'brite' && <BritePage />}
     {isRecordsPage(page) && <RecordsPage kind={page} git={git} name={saverName} email={saverEmail} viewingAs={Boolean(access.viewingAs)} isSample={azure.isSample || git.isSample} manage={manageOf[page]} fields={recordsOn[page].fields} people={my.people} items={azure.items} version={recordsVersion} views={personalViews} azure={azure}
       onRecord={() => page === 'risks' ? setRiskOpen(true) : setRecordOpen(page)} />}

@@ -330,3 +330,29 @@ test('PIR-233, PIR-219, PIR-221: one start pop-up at a time — the completion p
   const component = readFileSync(new URL('../src/components/PiReviewCompletion.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(component, /runCheck|postAndAudit|updateAzureWorkItem|writeFile|saveFile|\.write\(/)
 })
+
+test('TC-PIR-348: PIR-252 the completion reminder described on PI Review setup — a read-only last panel whose Who / When / How often / One at a time come from the pop-up\'s own values', async () => {
+  const { completionRoles, completionRuleRows, completionWorkingDays } = await import('../src/piReviewCompletion.ts')
+  const rows = completionRuleRows()
+  assert.deepEqual(rows.map(([term]) => term), ['Who', 'When', 'How often', 'One at a time'])
+  const text = Object.fromEntries(rows)
+  assert.equal(text.Who, 'The Scrum Master, Admin and Tool Owner who may open PI Review — not in View as, with the synthetic sample, or without the Azure DevOps connection and its PAT.')
+  assert.match(text.When, /^The last 3 working days before the PI Review meeting \(Monday to Friday; the meeting day not counted; holidays not taken off\) — only for a PI with a meeting date that PI Review offers \(not before the PI Review start date\)\.$/)
+  assert.equal(text['How often'], 'Once a day per person and PI on this computer, and once only at 100% (every Feature reviewed).')
+  assert.equal(text['One at a time'], 'Never together with the Team reminder or the move pop-up.')
+  // Built from the pop-up's values: the roles the audience checks and the days of the window.
+  assert.equal(completionWorkingDays, 3)
+  assert.equal(completionDaysOf('2026-12-15').length, completionWorkingDays, 'the window has as many days as the panel says')
+  for (const role of completionRoles) { assert.ok(text.Who.includes(role), role); assert.equal(completionAudience({ roles: [role], seesPiReview: true, connected: true }), true, role) }
+  const source = readFileSync(new URL('../src/piReviewCompletion.ts', import.meta.url), 'utf8')
+  assert.match(source, /\['Who', `The \$\{andList\(completionRoles\)\}/)
+  assert.match(source, /\['When', `The last \$\{completionWorkingDays\} working days/)
+  // The panel: last on Dates and reminders, read-only (no button, no pop-up), titled with the roles, its rows the rules.
+  const panels = readFileSync(new URL('../src/components/PiFormSetupPanel.tsx', import.meta.url), 'utf8')
+  const panel = panels.slice(panels.indexOf('export function CompletionReminderPanel'))
+  assert.match(panel, /title=\{`Completion reminder — \$\{completionRoles\.join\(', '\)\}`\}/)
+  assert.equal(`Completion reminder — ${completionRoles.join(', ')}`, 'Completion reminder — Scrum Master, Admin, Tool Owner')
+  assert.match(panel, /<SettingsSummary rows=\{completionRuleRows\(\)\} \/>/)
+  assert.match(panel, /fixed in the app and changed only by a new version/)
+  for (const gone of [/<button/, /<Modal/, /store/]) assert.doesNotMatch(panel, gone)
+})

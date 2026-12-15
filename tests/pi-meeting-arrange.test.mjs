@@ -400,8 +400,8 @@ test('CON-151 (D5): Download HTML in Conduct asks before the Git copy — "Also 
   // The deck passes the tick box to the download; the hook writes the copy only when it is ticked.
   const deck = readFileSync(new URL('../src/components/PiMeetingDeck.tsx', import.meta.url), 'utf8'), hook = readFileSync(new URL('../src/usePiMeeting.ts', import.meta.url), 'utf8')
   assert.match(deck, /useState\(true\)/)
-  assert.match(deck, /deckDownload\('html', draft, copy\.checked\)/)
-  assert.match(deck, /deckDownload\('pptx', draft\)/)
+  assert.match(deck, /deckDownload\('html', draft, copy\.checked, shownActions\)/)
+  assert.match(deck, /deckDownload\('pptx', draft, false, shownActions\)/)
   assert.match(hook, /if \(!copy\) return finish\(/)
 })
 

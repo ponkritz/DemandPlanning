@@ -38,8 +38,6 @@ export const BoardPage = lazy(() => import('./pages/BoardPage').then((module) =>
 export const BacklogHealthPage = lazy(() => import('./pages/BacklogHealthPage').then((module) => ({ default: module.BacklogHealthPage })))
 export const PulseCheckPage = lazy(() => import('./pages/PulseCheckPage').then((module) => ({ default: module.PulseCheckPage })))
 export const PiReviewPage = lazy(() => import('./pages/PiReviewPage').then((module) => ({ default: module.PiReviewPage })))
-// PRT-01: the preview PI Review Testing, in a chunk of its own.
-export const PiReviewTestingPage = lazy(() => import('./pages/PiReviewTestingPage').then((module) => ({ default: module.PiReviewTestingPage })))
 export const MyPiReviewPage = lazy(() => import('./pages/MyPiReviewPage').then((module) => ({ default: module.MyPiReviewPage })))
 export const BritePage = lazy(() => import('./pages/BritePage').then((module) => ({ default: module.BritePage })))
 export const KpiTrackerPage = lazy(() => import('./pages/KpiTrackerPage').then((module) => ({ default: module.KpiTrackerPage })))

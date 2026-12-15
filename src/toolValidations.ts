@@ -549,7 +549,9 @@ export function completionDated(file: Pick<ToolValidationsFile, 'sources'>, entr
 export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[]; removed: string[] }
 // TVL-39: in no source any more — linked to sources, none of which holds it now; TVL-40: or linked to no source at all.
 export const inNoSource = (entry: Pick<ToolEntry, 'sources'>) => !Object.values(entry.sources).some((link) => link.inSource)
-export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs: ToolInput[], at: string, by?: string): MergeResult {
+// TVL-41: `addUpdateOnly` — the automatic merge: new tools added and known ones updated, nothing marked "Not in source
+// now" and nothing removed (that stays with the manual merge and the fetch of the Tool Validations query).
+export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs: ToolInput[], at: string, by?: string, addUpdateOnly = false): MergeResult {
   const source = file.sources.find((entry) => entry.id === sourceId)
   const incoming = aggregate(source && !feedsMasterList(source) ? [] : inputs)
   const added: string[] = [], updated: string[] = [], gone: string[] = []
@@ -558,7 +560,7 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
   const tools = file.tools.map((entry) => {
     const input = incoming.get(entry.key), link = entry.sources[sourceId]
     if (!input) {
-      if (!link?.inSource) return entry
+      if (addUpdateOnly || !link?.inSource) return entry
       gone.push(entry.name)
       return { ...entry, sources: { ...entry.sources, [sourceId]: { inSource: false } } }
     }
@@ -584,10 +586,30 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
     added.push(input.name)
     tools.push({ key, name: input.name, version: input.version, ...(input.validationDate ? { validationDate: input.validationDate } : {}), ...(input.validityMonths ? { validityMonths: input.validityMonths } : {}), ...(input.dueDate ? { dueDate: input.dueDate } : {}), ...(fromAzure ? azureValuesOf(input as unknown as Loose) : {}), manual: [], sources: { [sourceId]: { inSource: true } }, addedAt: at, ...(by ? { addedBy: by } : {}) })
   }
-  const removed = tools.filter(inNoSource).map((entry) => entry.name)
+  const removed = addUpdateOnly ? [] : tools.filter(inNoSource).map((entry) => entry.name)
   const kept = removed.length ? tools.filter((entry) => !inNoSource(entry)) : tools
   if (!added.length && !updated.length && !gone.length && !removed.length) return { file, added, updated, gone, removed }
   return { file: { ...file, tools: sortTools(kept) }, added, updated, gone, removed }
+}
+// TVL-41: the next Tool List source (not the Tool Validations query) whose data, as read in this browser with its confirmed
+// mapping, would add or update a tool — merged add-and-update-only. `null` when nothing is pending (idempotent).
+export interface PendingMerge { source: ToolSource; result: MergeResult }
+export function pendingMerges(file: ToolValidationsFile, read: (source: ToolSource) => { missing: string; options: [string, string][]; read: (mapping: ToolMapping) => ToolInput[] }, at: string, by?: string): PendingMerge | null {
+  for (const source of file.sources) {
+    if (source.kind === 'stream' || !feedsMasterList(source) || !source.mapping.confirmed) continue
+    const data = read(source)
+    if (data.missing) continue
+    const result = mergeSource(file, source.id, data.read(mappingFor(source, data.options)), at, by, true)
+    if (result.file !== file) return { source, result }
+  }
+  return null
+}
+// TVL-42: what a Tool List source's tab and its Setup row say about the automatic merge.
+export function mergeStateOf(source: Pick<ToolSource, 'mapping' | 'mergedAt' | 'mergedBy'>, pending: boolean, reason: string, hasData: boolean, when: (iso: string) => string = (iso) => iso): { text: string; waiting: boolean } {
+  if (!source.mapping.confirmed) return { text: 'Not merged yet: confirm the mapping', waiting: true }
+  if (pending) return reason ? { text: 'Not merged yet: the next Tool Owner or co-owner who opens Tool Validations merges it', waiting: true } : { text: 'Merging automatically…', waiting: true }
+  if (source.mergedAt) return { text: `Merged ${when(source.mergedAt)}${source.mergedBy ? ` by ${source.mergedBy}` : ''}`, waiting: false }
+  return { text: hasData ? 'Nothing to merge' : '', waiting: false }
 }
 export const markMerged = (file: ToolValidationsFile, sourceId: string, at: string, by?: string): ToolValidationsFile => ({ ...file, sources: file.sources.map((source) => source.id === sourceId ? { ...source, mergedAt: at, ...(by ? { mergedBy: by } : {}) } : source) })
 export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[] }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}`

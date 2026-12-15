@@ -10,11 +10,15 @@ import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
+import { slideKeys, slideTitles } from '../src/piMeetingActions.ts'
 
 // Conduct PI Meeting (PIR-40…PIR-47; TC-PIR-46 UAT, TC-PIR-47) against a mocked GitHub (access.json, pi-review-form.json
 // with the start date, the meetings written) and a fake dev.azure.com dated around today (the Time Writing fetch, the
 // iteration tree, the Discussions). Rita Gomez is the Scrum Master ("PI Review: set up the review form"); Ken Ito is a
 // Team Member. Synthetic data only; every step waits for what it needs, never for a time.
+// PIR-260: the team's action slides of the whole deck (pi-meeting-actions.e2e.mjs) left out of the meeting's own order.
+const actionTitles = slideKeys.map((key) => slideTitles[key].question)
+const ownSlide = (title) => !actionTitles.includes(title.replace(/ \(\d+ of \d+\)$/, '').replace(/ · .*$/, ''))
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -156,7 +160,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
   // their reviewed Features; each Feature slide once, no Agenda. PIR-203, PIR-204: each person's Learnings and Struggles
   // table right after the sections, the Risks last.
-  assert.deepEqual(titles, ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
+  assert.deepEqual(titles.filter(ownSlide), ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
   const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')
@@ -230,9 +234,13 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   await file.keyboard.press('ArrowRight')
   await file.locator('#counter', { hasText: `${rigAt + 4} / ${total}` }).waitFor()
   assert.match(await text(current(file)), /203 Fixture library refresh DP releases Rita Gomez No review headed for this PI since/)
-  // PIR-204: the Risks slide is the last one — no risk recorded in the data repository.
+  // PIR-204: the Risks slide is the meeting's last one, before the team's action slides (PIR-255) — no risk recorded in
+  // the data repository.
+  const risksAt = titles.lastIndexOf('Risks') + 1
+  assert.deepEqual(titles.slice(risksAt).filter(ownSlide), [])
   await file.keyboard.press('End')
   await file.locator('#counter', { hasText: `${total} / ${total}` }).waitFor()
+  for (let at = total; at > risksAt; at -= 1) { await file.keyboard.press('ArrowLeft'); await file.locator('#counter', { hasText: `${at - 1} / ${total}` }).waitFor() }
   assert.equal(await text(current(file).locator('h2')), 'Risks')
   assert.match(await text(current(file)), /No open risks were recorded for the Features of this PI\./)
   // Print: every slide, one a page.

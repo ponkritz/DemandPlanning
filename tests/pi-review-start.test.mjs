@@ -123,3 +123,35 @@ test('PIR-33: the next PI is never suggested before the date — the Close pop-u
   assert.match(guarded.note, /PI 26\.2 is before PI Review starts \((?:21 Sep\w* 2026|September 21, 2026)\), so it is not suggested: choose the PI\.$/)
   assert.equal(guarded.short, 'The next PI would be before PI Review starts — choose the PI.')
 })
+
+test('TC-PIR-347: PIR-251 the PI Review start date is locked — read-only with a Locked pill, no Edit start date… for anyone, the app never writes a new reviewStart, the other saves and the merge keep it, a date set in Git is still read', async () => {
+  // A setup with no saved date uses the default: locked too, so the default itself must not move (DF-1146).
+  assert.equal(defaultReviewStart, '2026-09-21', 'the locked default is 21 Sep 2026')
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  const panels = read('src/components/PiFormSetupPanel.tsx')
+  const panel = panels.slice(panels.indexOf('export function ReviewStartPanel'), panels.indexOf('// PIR-217'))
+  assert.match(panel, /export function ReviewStartPanel\(\{ store \}: \{ store: PiFormStore \}\)/, 'no rights or author: nothing to save')
+  assert.match(panel, /title="PI Review start date \(locked\)"/)
+  assert.match(panel, /<Pill>Locked<\/Pill>/, 'a neutral Locked pill beside the date')
+  assert.match(panel, /fixed by the product owner on 14 Dec 2026 and cannot be changed in the app/, 'the ⓘ says why')
+  for (const gone of [/Edit start date/, /<button/, /WriteBlocked/, /<Modal/, /store\.save/]) assert.doesNotMatch(panel, gone, `no ${gone}`)
+  assert.doesNotMatch(panels, /ReviewStartEditor|Edit start date/, 'the pop-up is gone')
+  // Nowhere in the app is a new reviewStart written: only the reader, the writer of what was read and the merge name it.
+  const sources = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? sources(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : [])
+  const writers = sources('src').filter((path) => /reviewStart:\s*(?!\s|input\.reviewStart\b|setup\.reviewStart\b)/.test(read(path)))
+  assert.deepEqual(writers, [], 'no source sets reviewStart to a new value')
+  // The other saves carry the saved date along (they spread the setup in use).
+  for (const save of [/reminderDays: value/, /meetingDates: dates/]) assert.match(panels, new RegExp(`\\{ \\.\\.\\.(?:setupOf\\(store\\)|setup), ${save.source}`), `${save} keeps the rest of the setup`)
+  const saved = parsePiFormSetup(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: '2026-10-05' }))
+  assert.equal(parsePiFormSetup(serializePiFormSetup({ ...saved, reminderDays: 20, meetingDates: { 'PI 26.4': '2026-12-15' } })).reviewStart, '2026-10-05')
+  // GIT-17: a date changed in Git by hand (LIM-573) while the reminder was saved here: the merge keeps the hand-edited date, and it is read.
+  const base = serializePiFormSetup(saved)
+  const mine = serializePiFormSetup({ ...saved, reminderDays: 20 })
+  const theirs = serializePiFormSetup({ ...saved, reviewStart: '2026-06-22' })
+  const merged = parsePiFormSetup(mergePiFormText(base, mine, theirs, true))
+  assert.equal(merged.reviewStart, '2026-06-22')
+  assert.equal(merged.reminderDays, 20)
+  assert.equal(reviewStartOf(merged), '2026-06-22', 'still read, strictly as before')
+  assert.throws(() => parsePiFormSetup(JSON.stringify({ ...JSON.parse(base), reviewStart: '2026-02-30' })), /reviewStart \(PI Review starts from\) is not a date/)
+})

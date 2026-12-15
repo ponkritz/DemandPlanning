@@ -1,8 +1,9 @@
 // PIR-91…PIR-95: a Feature counts in a PI of the PI Review Meeting when its Iteration Path
 // WAS in that PI, not only where it is now. A Feature already moved to a later PI in Azure DevOps (PI 26.4 → PI 27.1)
 // stays in the PI 26.4 deck, labelled "Moved to PI 27.1", and counts as carried forward there.
-//  - Candidates: the Features that can be counted in a PI at all (piFeatures' rules: not Removed, not under the absence
-//    Epic) whose current Iteration Path is in a LATER PI than the one built — only those have their history read.
+//  - Candidates: the Features that can be counted in a PI at all (piFeatures' rules: not Removed, not New — PIR-253 —, not
+//    under the absence Epic) whose current Iteration Path is in a LATER PI than the one built — only those have their
+//    history read.
 //  - Their change history is the read that already exists (closedHistory.ts: `read('updates', { workItemId })`, a GET of
 //    the work item's updates); a candidate whose history shows System.IterationPath in the built PI (any update's old or
 //    new value) is a Feature of that PI, moved to the PI it is in now.

@@ -1,0 +1,145 @@
+# U03 — UI/UX report
+
+Commit `93edfda` (v19.9.0). Browser check: yes — `dist/` served by `vite preview` on port 4103, Chromium, 1300 px and 390 px, light and dark; scripts and screenshots in `/tmp/claude-0/s/308997833259/scratchpad/ux/work/U03/` (run1.mjs: guided tour + Look & feel; run2.mjs / run3.mjs: New Feature against a mocked dev.azure.com, Background jobs panel). Everything else is "from the code".
+
+## 1. Coverage
+
+- src/components/DpBulkCreate.tsx — read in full
+- src/components/DpBulkDatesPanel.tsx — read in full
+- src/components/DpMilestoneSprintsPanel.tsx — read in full
+- src/components/DpMonthCounts.tsx — read in full
+- src/components/EditorTabs.tsx — read in full
+- src/components/EpicFeatureEditor.tsx — read in full
+- src/components/EpicSetupPanel.tsx — read in full
+- src/components/ErrorBoundary.tsx — read in full
+- src/components/FeatureEditor.tsx — read in full
+- src/components/FeatureEpicsPanel.tsx — read in full
+- src/components/FixTimeWritingTitles.tsx — read in full
+- src/components/FormulaBar.tsx — read in full
+- src/components/GapsPanel.tsx — read in full
+- src/components/GitStorage.tsx — read in full
+- src/components/GuidedTour.tsx — read in full
+- src/components/HistoryPanel.tsx — read in full
+- src/components/HoursPerStoryPanel.tsx — read in full
+- src/components/InsightCharts.tsx — read in full
+- src/components/InsightThresholdsPanel.tsx — read in full
+- src/components/IoccBulkCreate.tsx — read in full
+- src/components/JobsIndicator.tsx — read in full
+- src/components/LookAndFeel.tsx — read in full
+
+Also read for judging: docs/UI-STANDARDS.md (in full), `.claude/skills/ui-forms`, `ui-guided-tour`, `ui-tabs-filters` SKILL.md (in full), the CSS rules the slice uses (`src/fresh.css` tour, efe, segmented, jobs, modal-full, focus / disabled rules; `src/index.css` tokens), `src/guidedTour.ts` step list, KNOWN-ISSUES OI-22, REQUIREMENTS CON-144.
+
+## 2. Re-check of known problems
+
+| Old Ref | Status | Now at | Note |
+|---|---|---|---|
+| M08-065 focus ring 20 % `--focus` | still open | `src/fresh.css:276` | Browser-checked: **Next** of the tour and **Cancel** of New Feature after Tab: `outline: 3px solid rgba(79,70,229,0.2)` light, `rgba(139,143,248,.333)` dark. → UX-U03-04 |
+| M08-072 disabled main button invisible in dark | still open | `src/fresh.css:62` (`:root[data-theme="dark"] .primary{color:#11132b}`) wins over `:293` | Browser-checked: disabled **Create Feature** in dark = text `#11132b` on `#1f232c`, opacity .8 (≈ 1.1:1). → UX-U03-03 |
+| M08-077 muted `--text-3` | still open | `src/fresh.css:84` (`td small`), `:1127` (`.editor-tab-count`), tour eyebrow | Browser-checked: tour eyebrow "Step n of m" `#8b93a1` at 10.5 px on white (3.09:1). → UX-U03-30 |
+| M03-064/065 hand-built tab strips without tabpanel / arrow keys | still open | `EpicFeatureEditor.tsx:224-226`; `SectionTabs` / `ResultTabs` | Browser-checked on Look & feel: SectionTabs all `tabIndex=0`, no `aria-controls`, → does nothing. `EditorTabs` is the only one with roving focus. → UX-U03-07, UX-U03-08 |
+| §4 `window.confirm` for shared / destructive writes | still open | `HistoryPanel.tsx:75`; `GitStorage.tsx:18,36,52` (`confirmReplace`, `src/gitStorage.ts:374`); `EpicFeatureEditor.tsx:113,150,259`; `EpicSetupPanel.tsx:98` | → UX-U03-11 |
+| T8 one tick writes a shared setting | still open | `FeatureEpicsPanel.tsx:38` | → UX-U03-09 |
+| T8 / §12 other people's items pre-ticked | still open | `FixTimeWritingTitles.tsx:36` | Required by CON-144, but not recorded as a §12 exception. → UX-U03-10 |
+| T21 cut lists without "n of m" | still open | `GapsPanel.tsx:12-14`; `HistoryPanel.tsx:161` | → UX-U03-25, UX-U03-26 |
+| M08-070 / T22 font sizes, hard-coded colours | still open | `fresh.css:749-756, 776, 778` (efe); New Feature measured 10.83 / 12.5 / 13.33 px | → UX-U03-21 |
+| Top-bar pop-ups clipped ≤ 760 px | changed (for my file) | `fresh.css:1414` | The Background jobs panel is `position:fixed` at ≤ 700 px, so it is not clipped; not browser-checked at 390 px. |
+| Raw template code shown to users | still open (new places) | `FeatureEditor.tsx:283, 396`; `src/guidedTour.ts:28, 29, 35, 38` | → UX-U03-14 |
+| OI-22 Epic pickers (not in the brief's list; touches the slice) | still open, partly mis-located | `FeatureEditor.tsx:331` (OI-22 says :306); `FeatureEpicsPanel.tsx:37-38`; OI-22 (g)(h) point at dead code | → UX-U03-17 |
+
+## 3. Findings
+
+| ID | Category | Severity | Location | Finding | Evidence | Recommendation | Confidence |
+|---|---|---|---|---|---|---|---|
+| UX-U03-01 | Weak Design | Medium | src/components/FeatureEditor.tsx:173, 326, 409 | [Usability] **New Feature loses everything typed on Escape, × or Cancel, without asking.** The form holds a title, Acceptance Criteria, description, an own User Story and month hours; closing drops it at once. | `function closeEditor() { if (submitting.current) return; onClose() }`. Browser-checked: Epic chosen, DoD typed, Escape → `form.nf-form` gone, no dialog. | Ask first (**Keep editing** / **Discard changes**) when the form differs from its start, as §4 requires for `full` pop-ups; propose to the product owner to extend that §4 rule to every pop-up form with typed text (Improvement to the standard). | High |
+| UX-U03-02 | Weak Design | Medium | src/components/DpBulkCreate.tsx:94; src/components/IoccBulkCreate.tsx:88; src/components/FixTimeWritingTitles.tsx:63 | [Uniformity] The three `full` pop-ups close on Close / × / Escape without asking, although QE picks, classification picks, the month tick and the rename ticks are unsaved choices. | `<Modal eyebrow="DP RELEASES" full … onClose={onClose}>`; `Modal` (`ui.tsx:200`) has no dirty guard and no caller adds one. | §4 "Unsaved changes in a full-size pop-up": Keep editing (`ghost`) / Discard changes (`danger-button`) once a pick differs from the start. | High |
+| UX-U03-03 | Bug | Medium | src/fresh.css:62, 293; seen at FeatureEditor.tsx:410 | [Readability] **Dark theme: the disabled main button cannot be read** (blocks dark-mode users from seeing which action waits) — M08-072 still open. | Browser-checked: disabled **Create Feature** in dark = `color rgb(17,19,43)` on `rgb(31,35,44)`, opacity .8 (screenshot `nf-dark-bottom.png`). | `:root[data-theme="dark"] .primary:disabled` with the muted disabled colour of §11 (≥ 3:1 as a UI part). | High |
+| UX-U03-04 | Bug | Medium | src/fresh.css:276; GuidedTour.tsx:128; FeatureEditor.tsx:409-410 | [Usability] **Keyboard focus nearly invisible** on every button of the slice (blocks keyboard-only users) — M08-065 still open. | Browser-checked: focused **Next** (tour) and **Cancel** (New Feature): `3px solid rgba(79,70,229,0.2)` (light), `rgba(139,143,248,.333)` (dark). | Opaque focus token at ≥ 3:1 against surface and button. | High |
+| UX-U03-05 | Bug | Medium | src/components/JobsIndicator.tsx:27-37 | [Usability] The **Background jobs panel** is `role="dialog"`, but focus stays on the top-bar button, **Escape does not close it, a click elsewhere does not close it** (keyboard and screen-reader users). | Browser-checked (light, dark): Enter on `.jobs-button` → panel open, `activeElement` = jobs-button; Escape → still open; click at (600,600) → still open. The file has no key or outside-click handler. | A real pop-up (focus in, Escape and outside click close, focus back to the button) or a disclosure without `role="dialog"`. | High |
+| UX-U03-06 | Weak Design | Medium | src/components/LookAndFeel.tsx:30, 37 | [Uniformity] Theme and Start view are hand-built segmented controls, not `Segmented`: three Tab stops, **← → do nothing** (keyboard users). | `<div className="segmented" role="radiogroup" …><button … role="radio" aria-checked=…>`. Browser-checked: `tabIndex [0,0,0]`; ArrowRight on Follow the computer → focus and `aria-checked` unchanged. | `Segmented` (`ui.tsx:135`), as `ui-tabs-filters` requires. | High |
+| UX-U03-07 | Weak Design | Medium | src/components/EpicFeatureEditor.tsx:224-226; src/fresh.css:776 | [Uniformity] The Release Classification tabs of Setup per Epic are a hand-built `tablist`: no `aria-controls` / `tabpanel`, every tab a Tab stop, no arrow keys; the chosen tab is `#fff` on `--accent`, **2.85:1 in dark**; a value with its own set is marked only by " ●". | `<div role="tablist" … className="efe-tabs"><button type="button" role="tab" aria-selected=…>{item}{classSetKey(entry, item) ? ' ●' : ''}`; `.efe-tabs button[aria-selected=true]{background:var(--accent,#3730a3);color:#fff}`; dark `--accent:#8b8ff8`. | `EditorTabs`, token colours, words for the marker ("own set"). §7, §11. | High |
+| UX-U03-08 | Improvement | Medium | docs/UI-STANDARDS.md §7; src/components/EditorTabs.tsx:11-30 vs SectionTabs / ResultTabs | [Uniformity] §7 allows only `SectionTabs` and `ResultTabs`, yet the one tab component with the keyboard of a tab list is a third one, `EditorTabs` (roving `tabIndex`, ← → Home End, `aria-controls`). SectionTabs and ResultTabs have none of it. Minor: the unselected tabs' `aria-controls` name panels that are not rendered. | `tabIndex={active ? 0 : -1}` and `move()` in EditorTabs; no `ArrowRight` / `tabIndex` / `aria-controls` in SectionTabs.tsx or ResultTabs.tsx; browser-checked on Look & feel (→ does nothing). Only `panelId(tabsId, shownTab)` exists (DashboardBlocks.tsx:269, OnDemandInsights.tsx:308). | Name `EditorTabs`'s keyboard model in §7 as the one model (and EditorTabs as the block for pop-up forms), bring SectionTabs / ResultTabs to it; `aria-controls` on the selected tab only. | High |
+| UX-U03-09 | Weak Design | Medium | src/components/FeatureEpicsPanel.tsx:22-38 | [Usability] Epics to match Features in: **each tick changes the shared setting** (and writes an audit entry) at once; **Clear: whole board** does the same in one click; the Epics are an own checkbox list (OI-22 (a)); without the right the boxes are disabled with no reason. | `onChange={(event) => apply(…)}` → `store.update(…)`; `<input type="checkbox" disabled={!canManage} …>`, no `WriteBlocked`. | §3: summary + **Edit…** pop-up with Save; Epic picker `MultiSelect` with search, "#id title"; `WriteBlocked`. | High |
+| UX-U03-10 | Improvement | Medium | src/components/FixTimeWritingTitles.tsx:11-12, 36 | [Uniformity] Fix Time Writing titles pre-ticks renames of **other people's** Azure DevOps items. CON-144 requires it and the code comment calls it "a deliberate exception to UI-STANDARDS §12", but §12's change log records no such exception (only PUB-16, CON-151, Move to next PI). Code comment and standard disagree. | `setSelected(result.rows.filter((row) => row.proven).map(rowKey))`; UI-STANDARDS change table (2026-12-05, 2026-11-30, 2026-11-25). | Record the exception in §12 with the product owner's approval, or start unticked. | High |
+| UX-U03-11 | Weak Design | Medium | src/components/HistoryPanel.tsx:75, 120; src/components/GitStorage.tsx:18, 36, 52 (src/gitStorage.ts:374) | [Usability] `window.confirm` for **Remove history** (removes the historical hours for everyone, in Git) and for **Load latest / Connect & load**, which throw away unsaved local changes; Remove history is a plain `ghost` button. (EpicFeatureEditor.tsx:113, 150, 259 only change the local draft — acceptable under §4.) | `if (!window.confirm('Remove the historical hours for everyone? …')) return`; `confirmReplace(…, ask = (text) => window.confirm(text))`. | §4 confirmation pop-up naming what changes; Remove styled destructive (§6). | High |
+| UX-U03-12 | Weak Design | Medium | src/components/EpicFeatureEditor.tsx:168, 265; src/components/EpicSetupPanel.tsx:49 | [Usability] **Discard** in the unsaved-changes bar drops every unsaved change (fields, DoD, stories, Task — of every Epic edited) in one click, without asking. | `const discard = () => { setShared(null); setPersonal(null); epicSetup.setDraft(null); setResult(null) }` | A pop-up naming what is lost (Keep editing / Discard changes), as §4 / §4a. | High |
+| UX-U03-13 | Weak Design | Low | src/components/GitStorage.tsx:44; src/components/InsightThresholdsPanel.tsx:37-41 | [Uniformity] Main action first, Cancel last; "&" in the verbs. | `<button className="primary">{… 'Update & load' : 'Connect & load'}</button>{onCancel && <button … className="ghost">Cancel</button>}`; thresholds: Save insight thresholds, Use built-in values, Cancel. | §3: Cancel (`ghost`) first, one primary last. | High |
+| UX-U03-14 | Weak Design | Low | src/components/FeatureEditor.tsx:283, 396; src/guidedTour.ts:28-29, 35, 38 (shown by GuidedTour.tsx:119, 122-123); src/components/EpicFeatureEditor.tsx:180 | [Readability] Placeholder notation shown to users: "Review of Deliverables - {feature}" while there is no title; "A month gets the Task “{Month} \| …”"; tour titles "Setup · n/4" and "Close <type>" (also in the dialog's accessible name); tour texts "⟳ n running", "Save n activities"; Setup per Epic writes "<Month> \| <Feature>". Three notations for one thing. | Browser-checked: New Feature shows "Review of Deliverables - {feature} (built-in, in the Sprint)"; tour step 14 is named "Guided tour, step 14 of 15: Close <type>". | Plain words ("the month and the Feature title", "Close Feature / User Story / Task"), the live value where known. | High |
+| UX-U03-15 | Bug | Low | src/components/FeatureEditor.tsx:401 | [Readability] The Task column of New Feature's Time Writing table says **"Created"** before anything is created. | `{row.task ? 'Created' : 'No Task'}`; browser-checked ("December 2026 · ad-hoc … Created"). | "Will be created" / "No Task". | High |
+| UX-U03-16 | Weak Design | Low | src/components/FeatureEditor.tsx:304-305, 308, 317-318 vs 359 | [Usability] Complete Feature children: **Complete missing children** is disabled while no Sprint is chosen, with no visible reason (New Feature has its `.nf-missing` line); ↻ Reload sits inside the Sprint `<label>` (nested interactive); "Use another token" here, "Use another PAT" in New Feature. | `<button className="primary" disabled={creating \|\| iterationLoading \|\| !sprintPath}>`; `<label>…{sprintSelect(…)}<button …>↻ Reload</button>…</label>` | The reason line as New Feature; Reload outside the label; one wording (PAT). | High |
+| UX-U03-17 | Improvement | Low | src/components/EpicSetupPanel.tsx:72-102; src/pages/AdminPage.tsx:493; src/components/EpicFeatureEditor.tsx:186-193, 217; src/components/FeatureEditor.tsx:331; docs/KNOWN-ISSUES.md OI-22 | [Uniformity] OI-22 (g)(h) point at the "Feature fields per Epic" branch of `EpicSetupPanel`, which is **never rendered** (its only use is `section="lists"`). The Epic pickers people meet are Setup per Epic's list (title first, "#id" under it) and its own Copy-fields checkbox list, which OI-22 does not name; New Feature's Parent Epic is still a plain select "#id · title" (OI-22 (i), now line 331; at 390 px the option is cut "#100 · Imaging releases with a rat", browser-checked). | `lists: <><EpicSetupPanel section="lists" …/>` only; `<strong>{epic.title \|\| …}</strong><small>#{epic.id}…`; `<option …>#{epic.id} · {epic.title}</option>` | Update OI-22 to the live places, remove the dead branch, bring the pickers to §3. | High |
+| UX-U03-18 | Weak Design | Low | src/components/FeatureEditor.tsx:344-347, 378-379 | [Readability] Title fields of the Epic setup repeat the * in the placeholder ("Required…") and show "Optional" / "Warns if empty" — §3: no "(optional)"; the Acceptance Criteria section shows the same text twice (h3 and the label). | `const hint = … 'Required' : … 'Warns if empty' : 'Optional'`; `<h3>Acceptance Criteria (Feature DoD)</h3><label><span className="field-label">Acceptance Criteria (Feature DoD)<RequiredMark />`. Browser-checked (nf-light-390-epic.png, nf-dark-1300-epic.png). | "Choose…" as placeholder; "Warns if empty" as help; drop the h3 or shorten the label. | High |
+| UX-U03-19 | Weak Design | Low | src/components/FeatureEditor.tsx:372; src/components/InsightThresholdsPanel.tsx:35-36; src/components/FormulaBar.tsx:28 | [Uniformity] Hand-built error text instead of `Notice tone="error"` above the buttons; the formula status turns into `role="alert"` and is announced again on every keystroke while invalid. | `<p className="error-text nf-months-error" role="alert">`; `<p className="warning-text">Out of range: …`; `<p className="fx-status negative" role="alert">{check.error}</p>` | §3 Errors; keep the formula status `role="status"`. | High |
+| UX-U03-20 | Weak Design | Low | EpicFeatureEditor.tsx:263; EpicSetupPanel.tsx:69, 101; DpBulkDatesPanel.tsx:54; DpMilestoneSprintsPanel.tsx:82; HistoryPanel.tsx:124; InsightThresholdsPanel.tsx:43; GitStorage.tsx:24 | [Uniformity] Results of actions ("Saved to Git.", "Removed.", git status) are Notices in the page, not Background jobs entries (§8). HoursPerStoryPanel.tsx:46 does it the standard way (`recordJob`). | `{result && <Notice tone={result.tone}>{result.text}</Notice>}` | §8: `recordJob` for results; the page keeps only warnings about the data shown. | High |
+| UX-U03-21 | Weak Design | Low | src/components/EpicFeatureEditor.tsx:183, 199, 207-257; src/fresh.css:749-759, 776, 778 | [Uniformity] Setup per Epic is built of hand-made cards (`section.efe-section`), an `h2` outside a panel heading, h3 at 16 px (scale: 14), hard-coded colours (`.efe-preview{background:#1e1b4b;color:#fff}`, `#c7cbf5`, `.efe-track{background:#9aa1ad}` — the off track 2.6:1 on white, below 3:1 for a UI part; `rgba(20,20,40,.08)`). | as quoted | §2 `Panel` with h3 inside; §11 tokens and type scale. | High |
+| UX-U03-22 | Weak Design | Low | EpicFeatureEditor.tsx:281, 307-326; EpicSetupPanel.tsx:46-51, 87 | [Uniformity] The two editors of the Epic fields differ: one has ↑ ↓ and ✕, the other Remove and no reorder; Setup per Epic's User Stories have ↑ only (§6 ↑ / ↓); one save bar asks for a change description, the other not. | `aria-label={`Move User Story ${index + 1} up`}` only; `…>✕</button>` vs `…>Remove</button>`; `<input aria-label="Change description" …>` only in EpicSetupPanel. | One row layout and save bar; ↑ and ↓ (§6). | High |
+| UX-U03-23 | Weak Design | Low | src/components/EpicFeatureEditor.tsx:200; src/components/EpicSetupPanel.tsx:62 | [Usability] Disabled controls whose reason is only a tooltip: **Use my own version** (no work email), **Remove** of a value list in use. (DpBulkDatesPanel:53 and DpMilestoneSprintsPanel:80 add `WriteBlocked` — fine.) | `disabled={!setup.email} title={… 'Set your work email (My settings) to keep your own version'}`; `disabled={used.length > 0} title={… 'Used by a field: change the field first' …}` | §3: the reason in visible text next to it. | High |
+| UX-U03-24 | Weak Design | Low | src/components/ErrorBoundary.tsx:14-24 | [Uniformity] Hand-built `div.notice` and a free `h1`; the raw `error.message` is shown. | `<div className="notice error" role="alert"><p><strong>This view could not be drawn.</strong> {this.state.error.message}</p>` | `Notice tone="error"`; the technical message under a Details fold. | Medium |
+| UX-U03-25 | Weak Design | Low | src/components/GapsPanel.tsx:12-14 | [Readability] Each list is cut at 60 without saying so (the pill gives the total, not that the list is cut); the ⓘ button sits inside `<summary>` (nested interactive). | `.slice(0, 60)`; `<summary>…<Info>…</Info></summary>` | "Showing 60 of n"; ⓘ outside the summary. | High |
+| UX-U03-26 | Weak Design | Low | src/components/HistoryPanel.tsx:116-117, 130-137, 139, 141-150, 161 | [Uniformity] `h4` (§2: never h4); upload is a hidden input with an own button, not `FileButton`; Rows numbers left-aligned in hand-built tables without `scope`; six tiles (5 + 1); "The n rows to check" list cut at 500 without saying so. | `<h4>People</h4>`; `<input ref={upload} type="file" … hidden />`; `<td>{rowsOf(name)}</td>`; `toCheck.slice(0, 500)` | h3; `FileButton`; `num` cells; "500 of n". | High |
+| UX-U03-27 | Weak Design | Low | src/components/InsightCharts.tsx:92, 216-220, 524 | [Usability] Empty chart is a hand-built `div.empty-state` (not `EmptyState`); the arrow-key highlight of a bar / point is not announced (no live region, only the static `<title>`); the donut centre cuts the label at 18 characters without a tooltip. | `<div className="empty-state"><strong>No rows to show.</strong>…`; `${active.label.slice(0, 18)} · …` | `EmptyState`; a polite live region with the highlighted value; the full label. | Medium |
+| UX-U03-28 | Weak Design | Low | src/components/JobsIndicator.tsx:25 | [Uniformity] Symbols outside §6: ⟳, ⚠, ✓. | `running ? `⟳ ${running} running` : failed ? `⚠ ${failed} to check` : '✓ Jobs done'` (browser-checked "✓ Jobs done"). | ↻ while running; words for the states. | High |
+| UX-U03-29 | Weak Design | Low | src/components/DpBulkCreate.tsx:96, 101-115, 119; src/components/IoccBulkCreate.tsx:90-106; src/App.css:1 (`td small{font-size:10px}`) | [Readability] Bulk pop-ups: a long help paragraph above the list (§2: help behind ⓘ); a hand-built table for a long list (no sort, no "n of m", no Export); row warnings in `td small` at 10 px (scale: 11 / 12); actions in a `button-row`, not `.modal-actions`. | as quoted | ⓘ for the rules; `DataTable`; 11–12 px; `.modal-actions`. | Medium |
+| UX-U03-30 | Weak Design | Low | src/components/GuidedTour.tsx:121; src/fresh.css:1471 | [Readability] The tour meets §4c and the `ui-guided-tour` checklist (dialog name "Guided tour, step n of m: {title}", text as description, focus on Next / Finish, Tab kept inside, Escape and Skip tour end at once, focus back to Profile, inside the window at 390 px — browser-checked), but its eyebrow is `--text-3` at 10.5 px (3.09:1, off the 11 px scale), and with no data loaded 9 of 15 steps are centred with nothing to point at. Before it is measured the pop-up sits at `top:50%;left:50%` untransformed for a frame. | Browser-checked: eyebrow `rgb(139,147,161)` 10.5px; steps 5, 7, 9–15 `tour-pop-centred` without the sample. | Eyebrow token at ≥ 4.5:1, 11 px; say on step 1 that the sample shows every step. | High |
+| UX-U03-31 | Weak Design | Low | src/components/FeatureEditor.tsx:277 | [Readability] PI → Sprint options give dates without the year ("PI 1 → Sprint 3 (12-25 – 02-12)"). | `${pair.sprint.attributes?.startDate?.slice(5, 10)}`; browser-checked. | `formatDate` with the year when the range crosses a year. | High |
+| UX-U03-32 | Weak Design | Low | src/components/GitStorage.tsx:19 | [Uniformity] A one-column connection form opened `wide`. | `<Modal … wide form …>` | §4: default size for a form. | High |
+
+## UI defaults register
+
+| Default | Value | Location | Standard / requirement | Verdict |
+|---|---|---|---|---|
+| New Feature Parent Epic | blank; from a DP release the DP bulk creation Epic | FeatureEditor.tsx:52-53 | §12 pre-selected only with one sensible value; BKL-23, DPF-17 | OK, visible with a note |
+| New Feature Assigned to | me; from a DP release the QE of the QE page | FeatureEditor.tsx:56-59, 294 | §12 (never assign what the person did not choose); DPF-17 | Deviation by requirement; note under the field; not recorded as a §12 exception |
+| New Feature Priority | 2 | FeatureEditor.tsx:73 | BKL-52 (Azure DevOps default) | OK |
+| New Feature PI → Sprint | chosen only when exactly one current (or one future) pair, else blank with reason | FeatureEditor.tsx:181-183 | §12 | OK |
+| New Feature Optional User Stories | all ticked (Complete children: none ticked) | FeatureEditor.tsx:142, 151 | §12 own new Feature; BKL-38 | OK |
+| Review of Deliverables story | unticked unless the Epic has no stories; from DP unticked | FeatureEditor.tsx:147, 151 | — | OK |
+| Track hours per User Story | unticked | FeatureEditor.tsx:48 | BKL-55 never pre-ticked | OK |
+| Month Original Estimate | Epic default in every month (DP: first month only) | FeatureEditor.tsx:162-163 | BKL-66, DPF-17 | OK, said in the hint |
+| Start / Target date | empty; from DP the mapped columns | FeatureEditor.tsx:70-71 | DPF-17 | OK (their help only in a tooltip) |
+| Own vs shared Epic setup | own first; from DP the shared | FeatureEditor.tsx:104 | — | OK, switch visible |
+| DP bulk "month Tasks Start → Target" | unticked | DpBulkCreate.tsx:39 | DPF-16 | OK |
+| DP / IOCC bulk PI / Sprint | first of `popupIterationPairs` (index 0) also when several | DpBulkCreate.tsx:49; IoccBulkCreate.tsx:46 | §12 with several, nothing chosen | **Differs** — one of several pre-selected (which pair is first: not verified) |
+| DP / IOCC bulk QE per row | the QE page's person | DpBulkCreate.tsx:43; IoccBulkCreate.tsx:39-40 | DPF-02, DPF-06 | Deviation by requirement; visible per row |
+| Fix Time Writing titles | proven renames ticked (others' items) | FixTimeWritingTitles.tsx:36 | §12 vs CON-144 | **Differs from §12**, exception not recorded (UX-U03-10) |
+| DP bulk creation dates | DRPE Date / DDT Date | DpBulkDatesPanel.tsx:50-51 | DPF-13 | OK, "— default" shown |
+| DP milestone Sprints | Off — preview only | DpMilestoneSprintsPanel.tsx:74 | DMS-14 | OK |
+| Hours per User Story tables | sorted On first | HoursPerStoryPanel.tsx:33 | §12 sort by number for work items | Differs (reasoned: on first); not verified that the header shows it |
+| Supported releases table | no `defaultSort`; Latest sorts newest first when chosen | DpMonthCounts.tsx:8-11 | §12 newest first for dated lists | Not verified |
+| Setup per Epic | All Epics (defaults) first; Epic list by customised count, then title | EpicFeatureEditor.tsx:28, 67 | §12 sort by name | Differs (by use), visible |
+| Epics to match Features in | first stream (DP); whole board | FeatureEpicsPanel.tsx:14 | — | OK |
+| Git connection form | team repository pre-filled; "Remember token in this browser" ticked | GitStorage.tsx:32, 34 | §12 own and safe | OK (own secret, this browser only) |
+| Historical hours cut-off | the saved one, else `defaultCutoff` | HistoryPanel.tsx:54 | HIS-03 | OK, editable and visible |
+| History "Name in the reports" | auto-matched names | HistoryPanel.tsx:59 | — | OK, visible per row |
+| Page layout | 10 / 20 / 10 / 20, border on | LookAndFeel.tsx:19 | NAV-50 | OK |
+| Theme | Follow the computer | LookAndFeel.tsx:27 | — | OK |
+| Chart editor first tab | set by the caller | EditorTabs.tsx | §12 first tab | Not verified |
+| Insight currency | the currency with most rows | InsightCharts.tsx:59-72 | OND-24 | OK, visible picker |
+| Guided tour | starts by itself once per browser | GuidedTour.tsx / guidedTour.ts | TOUR-01, LIM-408 | OK |
+
+## 4. Uniformity summary
+
+| Component type | Follow | Differ | Notes |
+|---|---|---|---|
+| Forms (legend, required, Cancel then primary, reason line) | 7 (New Feature, Complete children legend, DP bulk dates, DP milestone Sprints, Hours per story, Fix titles, History draft) | 3 (Git connection, Insight thresholds, Complete children reason) | New Feature (#186) passes the `ui-forms` checklist on `RequiredLegend`, `RequiredMark` in `field-label`, `required`, tint until filled (browser-checked), Cancel → Create Feature, visible reason line; misses: placeholder "Required… / Optional", hand-built months error, no unsaved guard |
+| Shared settings (summary + Edit… + Save) | 3 (DP bulk dates, DP milestone Sprints, Git storage) | 3 (Epics to match: saves on tick; Insight thresholds: inline; Value lists: inline) | |
+| Pop-ups / full pop-ups | 6 | 4 (3 `full` without unsaved guard; Git form `wide`) | |
+| Tabs | 1 (EditorTabs) | 1 in slice (efe-tabs) + SectionTabs / ResultTabs used by the slice's pages | |
+| Segmented | 0 | 2 (LookAndFeel) | |
+| Tables | 6 `DataTable` (milestone plan, supported releases, fix titles, hours ×2, rows behind) | 4 hand-built for lists (2 bulk, 2 history) | thresholds and pivot are grids, allowed |
+| Messages | 4 to Background jobs (2 bulk, fix titles, hours per story) | 8 in-page result notices; 1 hand-built notice (ErrorBoundary) | |
+| Buttons / symbols | most | ✕ vs Remove; ⟳ ⚠ ✓; ↑ without ↓; Remove history not destructive | |
+| Guided tour (§4c) | every structural rule | eyebrow contrast / size; placeholder titles | |
+| Tokens / type | — | efe colours, `#fff` on accent; 10 / 10.5 / 10.83 / 12.5 / 13.33 px | |
+
+## 5. Not covered
+
+- UI-STANDARDS is silent on: an unsaved-changes guard for pop-up forms that are not `full` (UX-U03-01); which tab block a pop-up form uses (`EditorTabs`, UX-U03-08); switches (`role="switch"`, `.efe-switch`) as a component type; the Background jobs pop-over and its keyboard rules.
+- Not browser-checked: Setup per Epic, Value lists, Historical hours, Fix Time Writing titles, DP / IOCC bulk pop-ups, InsightCharts, Git storage form; their findings are from the code.
+- Contrast of chart labels on pinned "#rrggbb" colours (`labelOn`) not measured.
+- `SectionTabs`, `ResultTabs`, `Modal`, `Segmented`, `src/guidedTour.ts` are outside the slice; used only as evidence.
+
+## 6. Counts
+
+- By severity: Critical 0 · High 0 · Medium 12 · Low 20 (32 findings).
+- By area: Uniformity 15 · Usability 9 · Readability 8.
+- Known problems: 0 fixed, 10 still open, 1 changed (jobs panel no longer clipped at ≤ 700 px); OI-22 still open and partly mis-located.

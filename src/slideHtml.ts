@@ -1,15 +1,15 @@
-// PIR-189, PRT-15 (M10-036; KB-294; SM-642): the one sanitiser for the slide HTML shown in the app. The PI Review Meeting
-// deck (src/components/PiMeetingDeck.tsx) and PI Review Testing's deck (src/pages/PiReviewTestingPage.tsx) show each
+// PIR-189, PIR-260 (M10-036; KB-294; SM-642): the one sanitiser for the slide HTML shown in the app. The PI Review Meeting
+// deck (src/components/PiMeetingDeck.tsx, with the team's action slides of src/piMeetingActions.ts) shows each
 // slide of the meeting's HTML file in a shadow root of the app's own page, so markup there runs with the app's rights
 // (localStorage holds the PATs and the Git token). The slide HTML mixes Azure DevOps data, the shared notes file and
-// the team's .pptx template; every text is escaped where the slide is written (piMeeting.ts text()), and this sanitiser
+// the team's actions file, the records' titles and the team's .pptx template; every text is escaped where the slide is written (piMeeting.ts text()), and this sanitiser
 // is the second line behind that escaping: before a slide is shown it is parsed by the browser's own parser (DOMParser,
 // an inert document: nothing loads or runs there) and only the elements and attributes the slide writers produce are
 // kept (an allow-list); the style sheet keeps only data:image pictures. The nodes are then moved into the shadow root as
 // they are (never serialised and parsed again), so what was checked is exactly what is shown.
 //
 // The allow-list is the markup of piMeeting.ts, piMeetingLayout.ts, piMeetingExec.ts, piMeetingTools.ts,
-// piMeetingHtmlTemplate.ts and piReviewTesting.ts (checked against every slide the unit tests build: no element or
+// piMeetingHtmlTemplate.ts and piMeetingActions.ts (checked against every slide the unit tests build: no element or
 // attribute outside it, so a slide looks exactly as before). There is no link, picture, frame or form on a slide and no
 // URL attribute at all (pictures are data: URIs in the style sheet), so no href, src, xlink:href or action is kept.
 

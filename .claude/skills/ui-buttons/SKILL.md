@@ -73,6 +73,7 @@ const settingsGear = usePageSettingsGear(), gear = useSettingGear()
 ## Checklist
 
 - [ ] One of the four kinds; one primary per form / panel / pop-up.
+- [ ] A button in a filter bar, controls row or toolbar is 36 px (`--control-height`, the shared rule of UI-43), its label on one line; never a height or `white-space` of its own.
 - [ ] Only the allowed symbols, the exact characters.
 - [ ] Icon-only → `aria-label` with action + object.
 - [ ] ↑ / ↓ move buttons are named "Move {item} up" / "Move {item} down".

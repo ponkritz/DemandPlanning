@@ -42,6 +42,13 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
 - **Chart header** (approved 2026-11-23): a chart or table panel's heading shows the **title** and **ⓘ** — no type
   eyebrow; what the chart measures, its type, its filters and the rows counted go in ⓘ; a neutral **"Filtered"** pill
   when its own filters or a filter row narrow it; warnings that affect the numbers stay visible on the chart.
+- **Alternating section highlight** (approved 2026-12-14, UI-42): on every page of the menu group **Admin** and on each
+  of its tabs and sub-section tabs that shows **two or more panels** (`Panel`, `TablePanel`) one under the other,
+  **every second panel** (2nd, 4th, …) has the background `--section-alt` (§11). It is set once: the Admin page's `Page`
+  has `alternatePanels`, which marks every second panel (in document order, a panel inside another not counted)
+  with `data-section-alt`, and the one rule `.panel[data-section-alt]` in `src/fresh.css` paints it — never a
+  background per page or per panel. Not on a page or tab with one panel, not in pop-ups or drawers, not on My settings
+  or Look & feel; the panels' content, order and actions do not change.
 
 **Today:** hand-built cards (Time Writing, Dashboard sections);
 ~35 headings outside panels; 13 loose ⓘ and one fake ⓘ (a tooltip on `<small>`).
@@ -182,6 +189,11 @@ Approved by the product owner on 2026-11-23.
   by position. The class is one of the band tints (`band-tint band-tint-warning | over | balanced`, §9); it is drawn
   over the row stripes, only on body rows (not on group or Total rows), follows the column when it is moved or hidden
   and is never exported. A whole-row highlight stays the row's own class (e.g. the warning row of Planning not completed).
+- **Cells, headings and row actions on one line** (approved 14 Dec 2026, UI-43): in every `DataTable` the cells of a row are
+  **vertically centred**, the headings sit on the **bottom** line of the heading row, and a heading's ⓘ stands **beside its
+  label** (`DataTable` wraps label and ⓘ in `data-table-head`; it never drops to a line of its own). The buttons of a row's
+  Actions column (Edit, Hide …) are all **`--row-action-height` (28 px)**, centred on the row and side by side on one line
+  (never wrapped); one rule in `src/fresh.css`, no page sets a height on a cell or a row button.
 - Inside a `TablePanel` the table's toolbar (filters, search, Columns, Export), its first column and the read-only
   reason line up with the panel's title; the table's lines run the full width (one shared rule, KB-93).
 
@@ -202,6 +214,7 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
   list (a `text-button` whose accessible name is "Move {item} up" / "Move {item} down"), **←** back to the list inside the
   same pop-up ("← All settings for <page>"). No other emoji or symbols in labels.
 - An icon-only button has an `aria-label` naming the action and its object.
+- **Buttons in a row of controls** (approved 14 Dec 2026, UI-43): a button in a filter bar, controls row or toolbar (§7) is 36 px high (`--control-height`) whatever its kind (`ghost`, `text-button`, `primary`), its label on one line (never wrapped), and stands on the same line as the fields beside it.
 - **Setup of a page** (approved 2026-11-25): a page whose setup lives on an Admin page offers it as an icon-only **⚙**
   button (`ghost`) in the **page actions** (§1), last; its `aria-label` and title are the setup page's name (e.g. "PI
   Review Setup"). It is shown exactly when that Admin page is in the viewer's menu (its permission; in View as the
@@ -236,9 +249,27 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 
 - **Sections of a page**: `SectionTabs`; **views of one result** (Releases / Source data): `ResultTabs`. One look for
   both, with the chosen tab clearly highlighted; the choice is remembered per page.
+- **Tabs look like tabs** (approved 14 Dec 2026, UI-44): every tab row (`SectionTabs`, `ResultTabs` and every other
+  `overview-tabs` row — the dashboard, Pulse Check, Backlog Health and Documents tabs) is drawn by **one shared rule** in
+  `src/fresh.css`, never per page: a **visible rule under the row** (`--field-border`, 3:1), each tab a **box with rounded top
+  corners and its own border**, the inactive tabs tinted (`--surface-2`, label `--text-2`), the **chosen tab** on the page
+  surface (`--surface`) with an **accent bar on top** (`--accent`), bold, open towards the content (marked by `aria-selected`,
+  whatever class a page adds), a **hover** tint (`--accent-soft`) and a **focus ring** inside the tab (2 px `--accent`).
+  Tokens only, the same in light and dark; the labels keep 4.5:1 and the borders 3:1. A segmented control (Show: Selected
+  month / All months, Data / Live / Sample) is a choice of a setting, not a tab row, and keeps its own look (§7 Filters).
 - **Filters**: one filter bar under the panel heading: `MultiSelect` for a filter with several values, a segmented
-  control for two to four exclusive options, a search box last, and **Reset filters** (ghost) at the end.
+  control for two to four exclusive options, a search box last, and **Reset filters** (ghost) at the end. Every control of the bar is **36 px high** (`--control-height`), with its label (PI, Person, Review …) **above** it, on one row with the bottoms aligned (product owner, 14 Dec 2026: "all the filters of the same height, aligned in the same row, neat" — "an issue in every page").
   An **Epic** filter is the Epic picker of §3: `MultiSelect`, options "#id title".
+- **One control height in every row of controls** (approved 14 Dec 2026, UI-43): in every filter bar, controls row and toolbar —
+  a table's toolbar and its Group by line, the filter rows of People, PI Review, My PI Review, Tool Validations, Insights and
+  the Release pages, the period and source bars, the page actions and a panel heading's actions — **every** text, number,
+  search and date field, select, `MultiSelect` button, segmented control and button (ghost, text, primary) is
+  **`--control-height` (36 px)** tall, `box-sizing: border-box`, and on one line the **bottoms** line up: a label above a field
+  (PI, Person …) and a label beside it ("Expiring in the next [10] days", "Group by [ ]") both give the same row, a checkbox
+  such as Wrap text stands on it at the same height. A button's label **never wraps** (`white-space: nowrap`); the row wraps
+  onto a further line only when it must. It is **one shared rule** in `src/fresh.css` (the list of rows beside the rule; a new row
+  joins that list, never a height of its own); the pages do not set a height. Not in pop-ups, drawers and table cells (one-column
+  forms, §3).
 - **A table's filters** (approved 2026-12-03): the filter bar of a `DataTable` is passed as its **`toolbar`** — one
   `button-row` with `role="group"` and an `aria-label` ("{Table} filters"), on the table's toolbar line left of
   Columns / Wrap text / density / Export, wrapping onto a further line when it does not fit — never a separate bar
@@ -246,7 +277,7 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   page's tiles and a Total row follow them. Filter by column (§5) is extra, for a table without such a bar.
   **To convert** (each in its own change): **Version history** (a filter bar above the table; Team Capacity's **Team
   workload** converted 2026-12-03, with Group by on its line, §5); People, PI Review, My PI Review and Tool Validations already pass theirs as `toolbar` but in their
-  own wrappers (`people-filters`, `pir-filters`, `tool-filter-bar`) instead of the `button-row` group.
+  own wrappers (`people-filters`, `pir-filters`, `tool-filter-bar`) instead of the `button-row` group; the wrappers are rows of the shared control height above.
 - **Period**: the top-bar month is the default everywhere. A page that needs another period offers one control,
   **Show: Selected month / All months**, or one period picker — the same on every page.
 
@@ -373,8 +404,12 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
   amber `--warning` in each theme and is used by `settings-gear` only. Disabled: the muted colour of every disabled button.
 - **Required fields** (approved 2026-12-12, §3): `--required-soft` (light #fff7e0, dark #2b2410) is the tint of a
   required control until it has a value; the \* and the reason use `--danger-text`, the border of one left empty `--danger`.
+- **Alternating section highlight** (approved 2026-12-14, §2, UI-42): `--section-alt` (light #f4f6fa, dark #1e222b) is the
+  tint of every second panel on the Admin pages. Measured on it: `--text` 16.40:1 light / 13.22:1 dark, `--text-2`
+  6.98:1 / 6.82:1 (at least 4.5:1), `--field-border` 3.48:1 / 4.07:1 (at least 3:1, UI-32); against `--surface`
+  1.08:1 / 1.09:1 — a light tint, visibly different from a plain panel, not a colour of its own.
 - **Control height** (2026-12-08, UI-40): `--control-height` (36 px, `src/index.css`) is the height of a toolbar's
-  fields and buttons — Columns, the density list and Export (KB-241) and the whole line of a `oneLine` table. A size,
+  fields and buttons — Columns, the density list and Export (KB-241), the whole line of a `oneLine` table and (UI-43) every control of every filter bar, controls row and toolbar. A size,
   not a colour: it is the same in both themes and set once in `:root`.
 - **Type scale**, nothing else:
 
@@ -422,6 +457,9 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-14 | §7 Tabs and filters: **tabs look like tabs** — one shared look for `SectionTabs`, `ResultTabs` and every `overview-tabs` row: a visible rule under the row, boxed tabs with rounded tops, tinted inactive tabs, the chosen tab on the surface with an accent bar, hover tint and focus ring, tokens only (UI-44). ("sub pages / tabs … must be clearly identifiable as tabs — today they look like plain text".) | Product owner, 2026-12-14 |
+| 2026-12-14 | §7 Tabs and filters and §6 Buttons: **one control height in every row of controls** — every field, select, `MultiSelect`, segmented control and button of a filter bar, controls row or toolbar (a table's toolbar and Group by line, the filter rows of every page, source and period bars, page actions) is `--control-height` (36 px), border-box, bottoms on one line, a button label never wraps, one shared rule in `src/fresh.css`; not in pop-ups, drawers and table cells; §5: **table cells centred, headings on the bottom line with the ⓘ beside the label, row-action buttons one height** (`--row-action-height`, 28 px). ("Ensure all the filters are of the same height, aligned in the same row, neat, clean … It is an issue in every page. Fix it in all places." — UI-43, PIR-250, KB-298.) | Product owner, 2026-12-14 |
+| 2026-12-14 | §2 Panels: **Alternating section highlight** — on every Admin menu page, tab and sub-section tab with two or more panels, every second panel tinted (`Page` `alternatePanels`, `.panel[data-section-alt]`), not on one-panel tabs, pop-ups, drawers, My settings or Look & feel; §11: the token `--section-alt` with its measured contrasts. (Product owner: "an alternating light background on every second panel of every Admin page"; UI-42.) | Product owner, 2026-12-14 |
 | 2026-12-12 | §3 Forms: **Required fields** replaces "Required and optional" — a red \* (`RequiredMark`) at the end of every required field's label, the legend "\* Required" (`RequiredLegend`) once at the top of each form with a required field, no "(optional)" tag any more; a required control tinted (`--required-soft`) until it has a value and, left empty after use (`:user-invalid`), a red border and its reason; §11: the token `--required-soft`. ("In general highlight all mandatory Fields.. it is not clear today.. add this to ui standards" — chose "Red \* + legend" and "Standard + all forms now"; "I want the input boxes to have different colour so that are cleanly indicative" — chose "Required tinted until filled"; UI-41.) | Product owner, 2026-12-12 |
 | 2026-12-09 | §5 Tables: on the one line of a table's controls (UI-40) **the table's own actions** (`DataTable` `actions`) stand first among its actions on the right — first ↻ "Read the created Features again" of Improvements and AI Initiatives, before on a line of its own above the table (RFE-06). | Product owner, 2026-12-09 |
 | 2026-12-08 | §5 Tables: **a table's controls on one line** (`DataTable` `oneLine`, first the records pages) — filters, Search, Reset filters, Filter by column, Group by, then the table's actions on the right, one wrapping line, a filter's label inside its button (`MultiSelect` `inlineLabel`), 12 px fields on that line; §11: **control height** `--control-height` (36 px). ("Fix the sizing, arrange it in 1 row." — UI-40, REC-10.) | Product owner, 2026-12-08 (asked for the one row on Risks; the rule written with it) |

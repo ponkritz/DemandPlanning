@@ -1,12 +1,14 @@
 import type { OnDemandType, OnDemandValue } from './onDemand.ts'
 
-// OND-145…OND-151 The Formula column of an On-Demand table: a value computed per row from other columns of the same
+// OND-145…OND-152 The Formula column of an On-Demand table: a value computed per row from other columns of the same
 // row, typed Excel-style by those who set up the table's columns. This module is pure (no React, no DOM, nothing of the
 // app imported at run time) so every rule is tested on its own (tests/on-demand-formula.test.mjs).
 //   - Read by our own tokenizer and recursive-descent parser into a small tree, never by eval or new Function (SM-622).
 //   - Operations: + − * / (also −, ×, ÷), unary minus, brackets on numbers (Number and Currency columns, number
 //     literals); [Date A] - [Date B] = the days between, [Date] + n / - n = a date n days later / earlier, TODAY();
 //     IF(condition, then, else), = <> < <= > >=, AND(…), OR(…), NOT(x); text joined with & and "text in quotes".
+//   - Date functions (OND-152): EDATE, EOMONTH, YEAR, MONTH, DAY, DATE, DATEDIF — a fixed list in this parser, whole-month
+//     arithmetic in UTC (the day is kept or cut to the month's last), decimals cut towards zero, as Excel does.
 //   - Column references: [Column name] while edited (any case), {column id} in the page file, so renaming a column keeps
 //     the formula working (formulaToStored / formulaFromStored).
 //   - Every formula is checked when it is saved (compileFormula: syntax, unknown column, wrong types, a cycle between
@@ -41,11 +43,24 @@ export type FormulaNode = { at: number; end: number } & (
   | { k: 'cmp'; op: '=' | '<>' | '<' | '<=' | '>' | '>='; a: FormulaNode; b: FormulaNode }
   | { k: 'if'; c: FormulaNode; t: FormulaNode; e: FormulaNode }
   | { k: 'and' | 'or'; args: FormulaNode[] }
-  | { k: 'not'; a: FormulaNode })
+  | { k: 'not'; a: FormulaNode }
+  | { k: 'fn'; name: DateFunction; args: FormulaNode[] })
 
+type DateFunction = 'EDATE' | 'EOMONTH' | 'YEAR' | 'MONTH' | 'DAY' | 'DATE' | 'DATEDIF'
+// The date functions: the parts each takes (the kinds, in order) and what it gives, for the syntax message.
+const dateFunctions: Record<DateFunction, { parts: FormulaType[]; gives: FormulaType; syntax: string }> = {
+  EDATE: { parts: ['date', 'number'], gives: 'date', syntax: 'EDATE(date, months)' },
+  EOMONTH: { parts: ['date', 'number'], gives: 'date', syntax: 'EOMONTH(date, months)' },
+  YEAR: { parts: ['date'], gives: 'number', syntax: 'YEAR(date)' },
+  MONTH: { parts: ['date'], gives: 'number', syntax: 'MONTH(date)' },
+  DAY: { parts: ['date'], gives: 'number', syntax: 'DAY(date)' },
+  DATE: { parts: ['number', 'number', 'number'], gives: 'date', syntax: 'DATE(year, month, day)' },
+  DATEDIF: { parts: ['date', 'date', 'text'], gives: 'number', syntax: 'DATEDIF(start, end, "M")' },
+}
+const isDateFunction = (name: string): name is DateFunction => Object.hasOwn(dateFunctions, name)
 export class FormulaError extends Error {}
 const fail = (message: string): never => { throw new FormulaError(message) }
-const functions = ['IF', 'AND', 'OR', 'NOT', 'TODAY']
+const functions = ['IF', 'AND', 'OR', 'NOT', 'TODAY', ...Object.keys(dateFunctions)]
 
 // ---- tokenizer ----
 // Positions are of the text as typed (a leading "=" kept), so a part of the formula can be quoted in a message.
@@ -170,7 +185,7 @@ export function parseFormula(text: string): FormulaNode {
       return { ...inner, at: token.at, end: close.end }
     }
     if (token.t === 'word') {
-      if (!functions.includes(token.v)) fail(`${token.v} is not a function a formula knows: use IF, AND, OR, NOT or TODAY — and a column in [brackets].`)
+      if (!functions.includes(token.v)) fail(`${token.v} is not a function a formula knows: use IF, AND, OR, NOT, TODAY, EDATE, EOMONTH, YEAR, MONTH, DAY, DATE or DATEDIF — and a column in [brackets].`)
       const open = next()
       if (open.t !== '(') fail(`${token.v} needs its parts in brackets, e.g. ${token.v === 'TODAY' ? 'TODAY()' : `${token.v}(…)`}.`)
       deeper()
@@ -188,6 +203,11 @@ export function parseFormula(text: string): FormulaNode {
       if (token.v === 'TODAY') { if (args.length) fail('TODAY() takes nothing between its brackets.'); return { k: 'today', at, end } }
       if (token.v === 'IF') { if (args.length !== 3) fail('IF needs 3 parts: IF(condition, value if true, value if false).'); return { k: 'if', c: args[0], t: args[1], e: args[2], at, end } }
       if (token.v === 'NOT') { if (args.length !== 1) fail('NOT needs 1 condition: NOT(condition).'); return { k: 'not', a: args[0], at, end } }
+      if (isDateFunction(token.v)) {
+        const info = dateFunctions[token.v]
+        if (args.length !== info.parts.length) fail(`${token.v} needs ${info.parts.length} ${info.parts.length === 1 ? 'part' : 'parts'}: ${info.syntax}.`)
+        return { k: 'fn', name: token.v, args, at, end }
+      }
       if (!args.length) fail(`${token.v} needs at least 1 condition, e.g. ${token.v}([Cost] > 100, [Status] = "Open").`)
       return { k: token.v === 'AND' ? 'and' : 'or', args, at, end }
     }
@@ -312,6 +332,16 @@ export function compileFormula(text: string, columns: FormulaColumn[], self?: st
         }
         case 'and': case 'or': for (const arg of node.args) want(arg, 'bool', `${node.k.toUpperCase()} takes conditions, such as [Cost] > 100`); return 'bool'
         case 'not': want(node.a, 'bool', 'NOT takes a condition, such as [Cost] > 100'); return 'bool'
+        case 'fn': {
+          const info = dateFunctions[node.name], ordinal = ['first', 'second', 'third']
+          node.args.forEach((arg, i) => {
+            const got = check(arg, path, source, top)
+            if (got !== info.parts[i]) fail(node.name === 'DATEDIF' && i === 2 ? `DATEDIF’s unit must be "M", "Y" or "D": ${part(arg)} is ${kindWord[got]}.` : `${node.name} needs ${kindWord[info.parts[i]]} ${info.parts.length > 1 ? ordinal[i] : 'inside its brackets'}: ${part(arg)} is ${kindWord[got]}.`)
+          })
+          const unit = node.name === 'DATEDIF' ? node.args[2] : null
+          if (unit && unit.k === 'str' && !/^[MYD]$/i.test(unit.v)) fail('DATEDIF’s unit must be "M", "Y" or "D".')
+          return info.gives
+        }
       }
     }
     const type = check(ast, self ? [self] : [], text, true)
@@ -396,6 +426,49 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
     if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, undefined, { sensitivity: 'base' })
     return rowFail('two values of different kinds are compared')
   }
+  // OND-152 Whole-month arithmetic on the calendar in UTC; no local time, so no day is ever shifted.
+  const isLeap = (y: number) => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)
+  const monthDays = (y: number, m: number) => m === 2 ? (isLeap(y) ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  const parts = (day: number) => { const [y, m, d] = isoDay(day).split('-').map(Number); return { y, m, d } }
+  const make = (y: number, m: number, d: number) => ({ day: dayOf(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`) })
+  const whole = (value: Inner) => { const n = Math.trunc(num(value)); return Object.is(n, -0) ? 0 : n }
+  // The date `months` whole months from `day`; the day of the month is kept, or the month's last when it is shorter
+  // (or always the last one for EOMONTH). A month count beyond the calendar is refused before any arithmetic.
+  const shift = (value: Inner, months: number, endOfMonth: boolean) => {
+    if (typeof value !== 'object') return rowFail('a part is not a date')
+    if (Math.abs(months) > 120_000) return rowFail('the date is out of range')
+    const { y, m, d } = parts(value.day), total = y * 12 + (m - 1) + months, ny = Math.floor(total / 12), nm = total - ny * 12 + 1
+    if (ny < 1 || ny > 9999) return rowFail('the date is out of range')
+    return make(ny, nm, endOfMonth ? monthDays(ny, nm) : Math.min(d, monthDays(ny, nm)))
+  }
+  const dateFunction = (name: DateFunction, args: FormulaNode[]): Inner => {
+    const values = args.map(run)
+    const dateOf = (i: number) => { const v = values[i]; return typeof v === 'object' ? v.day : rowFail('a part is not a date') }
+    switch (name) {
+      case 'EDATE': return shift(values[0], whole(values[1]), false)
+      case 'EOMONTH': return shift(values[0], whole(values[1]), true)
+      case 'YEAR': return parts(dateOf(0)).y
+      case 'MONTH': return parts(dateOf(0)).m
+      case 'DAY': return parts(dateOf(0)).d
+      case 'DATE': {
+        const [y, m, d] = values.map(whole)
+        if (y < 1 || y > 9999) return rowFail(`the year ${y} is not between 1 and 9999`)
+        if (m < 1 || m > 12) return rowFail(`the month ${m} is not between 1 and 12`)
+        if (d < 1 || d > monthDays(y, m)) return rowFail(`${d} ${monthNames[m - 1]} ${y} is not a date`)
+        return make(y, m, d)
+      }
+      case 'DATEDIF': {
+        const unit = typeof values[2] === 'string' ? values[2].trim().toUpperCase() : ''
+        if (!['M', 'Y', 'D'].includes(unit)) return rowFail('the unit of DATEDIF must be "M", "Y" or "D"')
+        const from = dateOf(0), to = dateOf(1)
+        if (to < from) return rowFail('the end date is before the start date')
+        if (unit === 'D') return to - from
+        const a = parts(from), b = parts(to), months = (b.y - a.y) * 12 + (b.m - a.m) - (b.d < a.d ? 1 : 0)
+        return unit === 'M' ? months : Math.floor(months / 12)
+      }
+    }
+  }
   const run = (node: FormulaNode): Inner => {
     switch (node.k) {
       case 'num': return node.v
@@ -426,6 +499,7 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
       case 'and': return node.args.every((arg) => bool(run(arg)))
       case 'or': return node.args.some((arg) => bool(run(arg)))
       case 'not': return !bool(run(node.a))
+      case 'fn': return dateFunction(node.name, node.args)
     }
   }
   try {

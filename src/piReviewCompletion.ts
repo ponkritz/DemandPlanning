@@ -44,6 +44,17 @@ export function completionDaysOf(meeting: string | undefined, days = completionW
 // Today (a local calendar day, YYYY-MM-DD) is one of those days: never on the meeting day or after it, never on a weekend.
 export const inCompletionWindow = (today: string, meeting: string | undefined) => completionDaysOf(meeting).includes(today)
 
+// ---- the rules as PI Review setup states them (PIR-252) ----
+// The read-only panel "Completion reminder — Scrum Master, Admin, Tool Owner" on Admin → PI Review setup → Dates and
+// reminders: its rows are built from the values above (the roles, the working days), so the panel cannot drift.
+const andList = (items: readonly string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+export const completionRuleRows = (): [string, string][] => [
+  ['Who', `The ${andList(completionRoles)} who may open PI Review — not in View as, with the synthetic sample, or without the Azure DevOps connection and its PAT.`],
+  ['When', `The last ${completionWorkingDays} working days before the PI Review meeting (Monday to Friday; the meeting day not counted; holidays not taken off) — only for a PI with a meeting date that PI Review offers (not before the PI Review start date).`],
+  ['How often', 'Once a day per person and PI on this computer, and once only at 100% (every Feature reviewed).'],
+  ['One at a time', 'Never together with the Team reminder or the move pop-up.'],
+]
+
 // Which PI: of the PIs (the PI picker's, PIR-02) the one whose meeting date (found by its number, PIR-218) puts today in
 // the window; with two, the sooner meeting.
 // Changed 13 Dec 2026 (product owner): only a PI that PI Review offers — a PI before "PI Review starts from" (PIR-33,

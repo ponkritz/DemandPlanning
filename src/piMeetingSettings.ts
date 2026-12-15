@@ -35,6 +35,8 @@
 //   centre text of the footer (default empty; a footer text saved in the file stays shown).
 // - PIR-106, PIR-107 the order of the slide kinds and the hidden ones (piMeetingSlides.ts; meeting.slideOrder,
 //   meeting.hiddenSlides), read tolerantly.
+// - PIR-272 "Show the counts on group dividers" (meeting.groupDividerCounts, off by default): the four counts on the group
+//   dividers of PIR-270. Written only when ticked; a value that is not true / false takes the default with a note.
 // Pure: nothing here touches the DOM, Git or the network.
 import { defaultHiddenSlides, defaultSlideOrder, readSlides, type SlideKind } from './piMeetingSlides.ts'
 import { sameStream } from './streams.ts'
@@ -84,6 +86,8 @@ export interface MeetingSettings {
   // PIR-106: the slide kinds in the order the deck shows them (the Title first) and the hidden ones.
   slideOrder: SlideKind[]
   hiddenSlides: SlideKind[]
+  // PIR-272: the four counts on the group dividers (PIR-271); off by default. Optional: an older settings object is off.
+  groupDividerCounts?: boolean
   // PIR-107: why the file's slide order or hidden slides were not used. Never written.
   slideNotes?: string[]
   // PIR-58 (PM-59): the other values of the file that could not be used (the default used), and why.
@@ -125,6 +129,8 @@ export const defaultMeetingSettings = (): MeetingSettings => ({
   orgName: '', piTitle: defaultPiTitle, qms: '', author: '', dept: '', titleDate: defaultTitleDate,
   // PIR-203: Sections per person hidden by default (a setup never saved); a saved setup keeps its own list.
   slideOrder: [...defaultSlideOrder], hiddenSlides: [...defaultHiddenSlides],
+  // PIR-272: no counts on the group dividers by default.
+  groupDividerCounts: false,
 })
 // PIR-104: the title-page fields in the order the title slide shows them (Org name above the PI name).
 export const titlePageFields = [
@@ -360,6 +366,8 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
   const learningsColour = colourOf('learningsColour', 'Learnings colour'), strugglesColour = colourOf('strugglesColour', 'Struggles colour')
   // PIR-107: the slide order and the hidden slides — tolerant (unknown kinds left out, missing ones at their place).
   const slides = readSlides(input.slideOrder, input.hiddenSlides)
+  // PIR-272: true / false only; anything else is off, with a note.
+  const groupDividerCounts = () => { const found = input.groupDividerCounts; if (found === undefined || typeof found === 'boolean') return found === true; fieldNotes.push('meeting.groupDividerCounts (Show the counts on group dividers) is not true or false — the default (off) is used.'); return false }
   let agenda = base.agenda
   if (typeof input.agenda === 'string') {
     const problems = meetingSettingsProblems({ ...base, agenda: input.agenda.trim() })
@@ -380,6 +388,7 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     teams, general, agenda, learningsColour, strugglesColour,
     orgName: text('orgName'), piTitle: text('piTitle'), qms: text('qms'), author: text('author'), dept: text('dept'), titleDate: text('titleDate'),
     slideOrder: slides.slideOrder, hiddenSlides: slides.hiddenSlides,
+    groupDividerCounts: groupDividerCounts(),
     ...(slides.notes.length ? { slideNotes: slides.notes } : {}),
     ...(oldPiLimits ? { oldPiLimits: true } : {}),
     ...(notes.length ? { teamNotes: notes } : {}),
@@ -453,6 +462,8 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   // PIR-106: the slide order and the hidden slides (also when none is hidden: what is shown is the team's choice).
   out.slideOrder = [...(settings.slideOrder ?? base.slideOrder ?? [])]
   out.hiddenSlides = [...(settings.hiddenSlides ?? base.hiddenSlides ?? [])]
+  // PIR-272: written only when ticked (an older version ignores the key, LIM-580).
+  if (settings.groupDividerCounts) out.groupDividerCounts = true
   return out
 }
 export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && Boolean(a?.slideNotes?.length) === Boolean(b?.slideNotes?.length) && Boolean(a?.fieldNotes?.length) === Boolean(b?.fieldNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
@@ -485,6 +496,7 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
   if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')
+  if (Boolean(before.groupDividerCounts) !== Boolean(after.groupDividerCounts)) changes.push('counts on group dividers')
   // PM-59: the values of the file that could not be used are written as shown at this save.
   if (Boolean(before.fieldNotes?.length) !== Boolean(after.fieldNotes?.length)) changes.push('values that could not be used')
   return changes

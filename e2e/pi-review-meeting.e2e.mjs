@@ -106,18 +106,18 @@ async function myStatus(page, line) {
   await until(async () => new RegExp(`^${line}( · .*)?$`).test(await text(page.locator('main .data-table-status'))), `My PI Review: ${line}`)
 }
 
-test('TC-PIR-306: the Scrum Master sets the PI Review meeting date of PI 2026.4 in PI Review setup → Review start', async () => {
+test('TC-PIR-306: the Scrum Master sets the PI Review meeting date of PI 2026.4 in PI Review setup → Dates and reminders', async () => {
   const { page, context, errors, gh, state } = await open({ when: at('2026-12-05') })
   await until(async () => state.iterationReads >= 2, 'the iterations read')
   await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review start' }).click()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
   const panel = page.locator('article.pir-meeting-dates')
   await panel.waitFor()
   // The PIs of the PI picker, newest first, without a date yet.
   await until(async () => /PI 2027\.1\s*Not set\s*PI 2026\.4\s*Not set/.test(await text(panel.locator('.settings-summary'))), 'the PIs listed')
   await shot(panel, 'pi-meeting-admin-panel-empty')
   await panel.getByRole('button', { name: 'Edit meeting dates…' }).click()
-  const editor = page.getByRole('dialog', { name: 'PI Review meeting' })
+  const editor = page.getByRole('dialog', { name: 'PI Review meeting dates' })
   const day = editor.getByLabel('PI Review meeting of PI 2026.4')
   assert.equal(await day.inputValue(), '')
   // Nothing changed: Save to Git disabled with the reason.

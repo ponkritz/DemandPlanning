@@ -894,7 +894,7 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
   await navigate(page, 'PI Review setup')
   assert.equal(await text(page.locator('header.topbar h1')), 'PI Review setup')
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Review start', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
   assert.deepEqual(errors, [])
   await context.close()
 })

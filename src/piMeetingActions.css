@@ -1,0 +1,23 @@
+/* PIR-258, PIR-262: the team's actions in the PI Review Meeting's Conduct — the slides themselves are the meeting's (its
+   HTML file in the deck viewer, pir-deck-* of fresh.css); here only the editor under a question → action slide (the
+   Action box, the focus areas, the action list, the improvements with Create Feature…), with the app's tokens so they
+   follow light and dark. Loaded with the meeting deck's chunk only. */
+.pma-editor{display:grid;gap:10px;padding:10px 12px;border:1px solid var(--card-border);border-radius:9px;background:var(--surface-2);min-width:0}
+.pma-editor>h3{margin:0;font-size:14px;color:var(--heading)}
+.pma-subhead{margin:4px 0 6px;font-size:14px;color:var(--text)}
+.pma-table-wrap{overflow:auto;max-width:100%}
+.pma-table{width:100%;border-collapse:collapse;font-size:12px}
+.pma-table thead th{padding:6px 8px;font-size:11px;font-weight:600;color:var(--text-2);background:var(--surface);text-align:left;white-space:nowrap}
+.pma-table td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.pma-table td.pma-row-actions{white-space:nowrap;text-align:right}
+.pma-table td.pma-row-actions .button-row{justify-content:flex-end;flex-wrap:nowrap}
+.pma-focus{display:grid;gap:10px;max-width:760px}
+.pma-focus label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.pma-action{display:grid;gap:4px}
+.pma-action>span{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.pma-action textarea{min-height:56px;resize:vertical}
+
+/* PIR-256: the long question titles of the action slides shorten with … in the arrangement list instead of pushing its
+   buttons out of view. */
+.pma-deck .pir-deck-list,.pma-deck .pir-deck-items{grid-template-columns:minmax(0,1fr)}
+.pma-deck .pir-deck-list li{min-width:0}

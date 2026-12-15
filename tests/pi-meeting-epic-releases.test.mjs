@@ -65,13 +65,14 @@ test('PIR-158, PIR-159: the sections per person — people by name, Unassigned l
   assert.deepEqual(personSections(meeting).map((section) => section.name), ['Ana Silva', 'Ken Ito', 'Lee Park', 'Rita Gomez', 'Unassigned'])
   const lee = personValues(meeting, personSections(meeting)[2])
   assert.deepEqual(lee, { AssignedTo: 'Lee Park', GroupName: 'Lee Park', GroupShort: '', InThePI: '2', Created: '0', Closed: '0', CarriedForward: '0', ReviewedOffline: '' })
+  // PIR-270: with groups the people follow their first group (then name), each group's divider in front of them.
   const html = meetingSlides(meeting).filter((slide) => slide.kind === 'team').map((slide) => slide.title)
-  const pptx = deckPlan(meeting).filter((entry) => entry.from === 'group').map((entry) => entry.values.AssignedTo)
-  assert.deepEqual(html, ['Ana Silva', 'Ken Ito', 'Lee Park', 'Rita Gomez', 'Unassigned'])
-  assert.deepEqual(pptx, html, 'the same people in the same order')
+  const pptx = deckPlan(meeting).filter((entry) => entry.from === 'group' || (entry.from === 'native' && entry.slide.kind === 'team')).map((entry) => entry.from === 'group' ? entry.values.AssignedTo : entry.slide.title)
+  assert.deepEqual(html, ['Platform Services', 'Ana Silva', 'Quality Tools', 'Ken Ito', 'Rita Gomez', 'Unassigned', 'General / Misc', 'Lee Park'])
+  assert.deepEqual(pptx, html, 'the same people and group dividers in the same order')
   // The Feature slides after each divider: the person's reviewed Features; {GroupName} on a Feature slide is its group.
   const plan = deckPlan(meeting).filter((entry) => entry.from === 'group' || entry.from === 'feature').map((entry) => entry.from === 'group' ? `· ${entry.values.AssignedTo}` : `${entry.values.FeatureId} ${entry.values.GroupName}`)
-  assert.deepEqual(plan, ['· Ana Silva', '203 Platform Services', '· Ken Ito', '202 Quality Tools', '· Lee Park', '205 General / Misc', '· Rita Gomez', '201 Quality Tools', '· Unassigned'])
+  assert.deepEqual(plan, ['· Ana Silva', '203 Platform Services', '· Ken Ito', '202 Quality Tools', '· Rita Gomez', '201 Quality Tools', '· Unassigned', '· Lee Park', '205 General / Misc'])
 })
 
 test('PIR-161: the releases of the PI by name — the PI’s dates, each once, Supported only when not also Completed; Features matched by today’s name rule, the longest name winning (TC-PIR-164)', () => {

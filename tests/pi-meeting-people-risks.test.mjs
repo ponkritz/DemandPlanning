@@ -124,7 +124,7 @@ test('PIR-203: the per-person slides take the place of the Feature slides — Se
   assert.deepEqual([defaultSlideOrder.indexOf('person-themes') - defaultSlideOrder.indexOf('team'), defaultSlideOrder.at(-1)], [1, 'risks'])
   const defaults = defaultMeetingSettings()
   assert.deepEqual([defaults.hiddenSlides, [...defaultHiddenSlides]], [['team'], ['team']])
-  assert.equal(slideKindNote.team, 'one divider per Assigned To and their Features, as one block — hidden by default')
+  assert.equal(slideKindNote.team, 'one divider per Assigned To and their Features, as one block (with groups, a divider before each group’s people) — hidden by default')
   assert.equal(slideKindLabel.risks, 'Risks')
   // The default deck (a setup never saved, or no settings at all): no divider and no Feature slide, the per-person tables.
   for (const meeting of [meetingOf(), meetingOf(undefined)]) {
@@ -201,11 +201,20 @@ test('PIR-204: the Risks slide — the open risks that name a Feature of the PI 
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
   assert.match(html, /<td><div class="c l1">Ken Ito<\/div><\/td>/)
   assert.equal(await isMeetingHtml(html), true)
-  // Risk at most 2 lines, Description at most 4, the full text as the tooltip.
+  // Risk at most 2 lines, Description wraps to its full text up to 12 lines (changed 14 Dec 2026, TC-PIR-358), the full
+  // text as the tooltip only when even that is not enough.
   const wordy = [{ title: 'A risk title that is far too long for the two lines the column gives it on the slide of the meeting, so it is cut', description: 'A description that goes on. '.repeat(30).trim(), features: [], by: 'Rita Gomez', at: '2026-12-03T10:00:00Z' }]
   const cut = meetingSlides(meetingOf(undefined, { risks: wordy })).at(-1).body
   assert.match(cut, /<td><div class="c l2" title="A risk title that is far too long[^"]*">/)
-  assert.match(cut, /<td><div class="c l4" title="A description that goes on\.[^"]*">/)
+  assert.match(cut, /<td><div class="c l12" title="A description that goes on\.[^"]*">/)
+  // A description of a few hundred characters (as in the product owner's example) is shown whole: no clamp shorter than
+  // its lines, no tooltip, so nothing is cut.
+  const medium = [{ title: 'Competence & Training', description: 'New teams onboarding to the way of working do not have any trainings. During one of the releases a lot of requirements were found to be mapped incorrectly and the root cause was that new third-party team members had no training on the mapping rules.', features: [], by: 'Rita Gomez', at: '2026-12-03T10:00:00Z' }]
+  const whole = meetingSlides(meetingOf(undefined, { risks: medium })).at(-1).body
+  const cell = whole.match(/<td><div class="c l(\d+)"([^>]*)>New teams onboarding/)
+  assert.ok(cell, 'the description cell')
+  assert.ok(Number(cell[1]) > 4, `more than four lines given (${cell[1]})`)
+  assert.doesNotMatch(cell[2], /title=/, 'not cut: no tooltip')
   // Many risks: the table runs on over further slides, "(n of N)", without a cap; one item in Conduct.
   const many = Array.from({ length: 70 }, (_, index) => ({ id: `r-${String(index).padStart(12, '0')}`, title: `Risk ${index + 1}`, description: 'Something may go wrong.', features: [{ id: 201, title: 'Lab rig upgrade' }], by: 'Rita Gomez', at: '2026-12-03T10:00:00Z' }))
   const run = meetingSlides(meetingOf(undefined, { risks: many })).filter((entry) => entry.kind === 'risks')

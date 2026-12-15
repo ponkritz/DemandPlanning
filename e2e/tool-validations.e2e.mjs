@@ -1080,6 +1080,13 @@ test('TC-TVL-35: the Tool Owner adds a manual list as a new table page from ＋ 
   await tabs.getByRole('tab', { name: 'Other sources' }).waitFor()
   assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Other sources', 'Setup'])
   await tabs.getByRole('tab', { name: 'Other sources' }).click()
+  // TVL-42: the mapping is still Guessed — "Not merged yet: confirm the mapping"; saved with Edit mapping…, rows are merged by themselves.
+  await page.getByText('Not merged yet: confirm the mapping').first().waitFor()
+  await panelTitled(page, 'Other sources').first().getByRole('button', { name: 'Edit mapping…' }).click()
+  const confirm = page.getByRole('dialog', { name: /mapping/i })
+  await confirm.getByRole('button', { name: 'Save to Git' }).click()
+  await confirm.waitFor({ state: 'detached' })
+  await until(() => savedList(writes, (entry) => entry.data.sources.some((entry) => entry.id === 'other-sources' && entry.mapping.confirmed)), 'the mapping saved')
   const table = page.locator('.od-panel')
   const addRow = table.getByRole('button', { name: '＋ Add row' })
   await enabled(addRow)
@@ -1091,6 +1098,68 @@ test('TC-TVL-35: the Tool Owner adds a manual list as a new table page from ＋ 
   await table.locator('tbody tr', { hasText: 'MATLAB' }).waitFor()
   // The source part (first; the page's own table below has the same title) reads the row.
   await panelTitled(page, 'Other sources').first().locator('tbody tr', { hasText: 'MATLAB' }).waitFor()
+  // TVL-41 (TC-TVL-38): the row is merged into the master list without a click — one write of tool-validations.json, "1 new, 0 updated".
+  const automatic = await until(() => savedList(writes, (entry) => entry.data.tools.some((tool) => tool.name === 'MATLAB')), 'the automatic merge')
+  assert.match(automatic.message, /^Tool Validations: merge Other sources automatically — 1 new, 0 updated( \[saved .*\])?$/)
+  assert.ok(automatic.data.sources.find((entry) => entry.id === 'other-sources').mergedAt)
+  await panelTitled(page, 'Other sources').first().locator('tbody tr', { hasText: 'MATLAB' }).getByText('Merged', { exact: true }).waitFor()
+  assert.equal(writes.filter((entry) => entry.path === 'tool-validations.json' && entry.data.tools.some((tool) => tool.name === 'MATLAB')).length, 1, 'one commit, no loop')
+  assert.deepEqual([...new Set(writes.slice(writes.indexOf(automatic) - 0).map((entry) => entry.path))], ['tool-validations.json'], 'nothing else written by the merge')
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+// TVL-41, TVL-42 (TC-TVL-38, TC-TVL-39): a change by someone without the right is merged when the Tool Owner opens Tool Validations;
+// a source with a Guessed mapping is not merged until its mapping is saved.
+const registerPage = (id, name, rows) => JSON.stringify({ schema: 1, kind: 'on-demand-page', id, name, description: '', keyPrefix: 'TR', insights: [],
+  columns: [{ id: 'c-tool', name: 'Tool', type: 'text', options: [], required: true }, { id: 'c-version', name: 'Version', type: 'text', options: [], required: false }],
+  rows: rows.map(([tool, version], index) => ({ id: `r-${index}`, cells: { 'c-tool': tool, 'c-version': version } })) })
+test('TC-TVL-38: a Team Member sees what waits for the Tool Owner; the Tool Owner opening the page merges it without a click; a Guessed mapping is not merged until it is saved', async () => {
+  assert.ok(sharedViews, 'the first scenario shared the connection setup')
+  const source = (id, name, confirmed) => ({ id, kind: 'ondemand', name, ref: id, mapping: { name: 'c-tool', version: 'c-version', periodUnit: 'months', confirmed }, ...(confirmed ? { mergedAt: '2026-01-05T10:00:00Z', mergedBy: 'Diya Sharma' } : {}) })
+  const list = JSON.parse(listWith({ tools: [{ name: 'LabVIEW', version: '2020', sources: { 'tool-register': { inSource: true } }, addedAt: '2026-01-05T10:00:00Z' }] }))
+  list.sources.push(source('tool-register', 'Tool register', true), source('tool-second', 'Second list', false))
+  const files = { 'azure-views.json': sharedViews, 'tool-validations.json': JSON.stringify(list), 'on-demand/tool-register.json': registerPage('tool-register', 'Tool register', [['LabVIEW', '2020'], ['Polyspace', 'R2024a']]), 'on-demand/tool-second.json': registerPage('tool-second', 'Second list', [['Guesswork', '1']]) }
+  const names = (writes) => writes.filter((entry) => entry.path === 'tool-validations.json')
+
+  // A Team Member opens the page: nothing is written, the tabs say who merges.
+  const member = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  member.page.addLocatorHandler(member.page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  const memberWrites = await mock(member.context, files, 'Team Member')
+  await member.page.reload()
+  const memberTabs = await openToolValidations(member.page)
+  await memberTabs.getByRole('tab', { name: 'Tool register' }).click()
+  await member.page.getByText('Not merged yet: the next Tool Owner or co-owner who opens Tool Validations merges it').first().waitFor()
+  await memberTabs.getByRole('tab', { name: 'Second list' }).click()
+  await member.page.getByText('Not merged yet: confirm the mapping').first().waitFor()
+  assert.equal(names(memberWrites).length, 0, 'a Team Member writes nothing')
+  assert.deepEqual(errors0(member), [])
+  await member.context.close()
+
+  // The Tool Owner opens it: Polyspace is merged — one commit, "1 new, 0 updated", only tool-validations.json.
+  const { page, context, errors } = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  const writes = await mock(context, files)
+  await page.reload()
+  const tabs = await openToolValidations(page)
+  const merged = await until(() => savedList(writes, (entry) => entry.data.tools.some((tool) => tool.name === 'Polyspace')), 'the automatic merge')
+  assert.match(merged.message, /^Tool Validations: merge Tool register automatically — 1 new, 0 updated( \[saved .*\])?$/)
+  assert.equal(merged.data.tools.some((tool) => tool.name === 'Guesswork'), false, 'the Guessed mapping is not merged')
+  await tabs.getByRole('tab', { name: 'Tool register' }).click()
+  await page.getByText(/Merged .* by /).first().waitFor()
+  await tabs.getByRole('tab', { name: 'Second list' }).click()
+  await page.getByText('Not merged yet: confirm the mapping').first().waitFor()
+  assert.deepEqual(writes.map((entry) => entry.path), ['tool-validations.json'], 'one commit and nothing else')
+
+  // Edit mapping… → Save to Git confirms the mapping: the source is merged by itself.
+  await panelTitled(page, 'Second list').getByRole('button', { name: 'Edit mapping…' }).click()
+  const mapping = page.getByRole('dialog', { name: /mapping/i })
+  await mapping.getByRole('button', { name: 'Save to Git' }).click()
+  await mapping.waitFor({ state: 'detached' })
+  const second = await until(() => savedList(writes, (entry) => entry.data.tools.some((tool) => tool.name === 'Guesswork')), 'the merge after the mapping')
+  assert.match(second.message, /^Tool Validations: merge Second list automatically — 1 new, 0 updated( \[saved .*\])?$/)
+  assert.equal(names(writes).filter((entry) => entry.data.tools.some((tool) => tool.name === 'Guesswork')).length, 1, 'no loop')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+const errors0 = (opened) => opened.errors

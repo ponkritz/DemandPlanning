@@ -138,7 +138,7 @@ test('ACT-46: Keep editing changes nothing; Discard changes clears what was type
 
 test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person and starts Take the tour through the leave guard (TC-ACT-40)', () => {
   // A page (the menu, Home, a link on a page): the page already shown is not asked for.
-  assert.match(app, /const setPage = \(next: Page\) => \{ if \(next === requested\) setPageNow\(next\); else guarded\(\(\) => setPageNow\(next\), 'page'\) \}/)
+  assert.match(app, /const setPage = \(asked: Page\) => \{ const next = pageFor\(asked\) \?\? 'home'; if \(next === requested\) setPageNow\(next\); else guarded\(\(\) => setPageNow\(next\), 'page'\) \}/)
   // The header's Month: asked before anything changes; the same month is no change.
   assert.match(app, /const setMonth = \(value: string \| \(\(current: string\) => string\)\) => \{ const next = typeof value === 'function' \? value\(month\) : value; if \(next !== month\) guarded\(\(\) => setMonthNow\(next\), 'month'\) \}/)
   // The Person picker: the value shown stays the name in use until Discard changes.
@@ -192,7 +192,7 @@ test('ACT-46, ACT-51: no page, month, person or View-as change in App goes aroun
   // The allowed unguarded calls, exactly: the page already shown (no change), the tour's return and its own steps
   // (ACT-51), and Exit View as from a role view (the person shown does not change).
   assert.deepEqual(raw, [
-    'setPageNow RAW const setPage = (next: Page) => { if (next === requested) setPageNow(n',
+    "setPageNow RAW const setPage = (asked: Page) => { const next = pageFor(asked) ?? 'hom",
     'setPageNow RAW const endTour = () => { if (tour) setPageNow(tour.from); setTour(null)',
     'setPageNow RAW const openTourPage = useCallback((next: Page) => setPageNow(next), [])',
     'setViewAs RAW {access.viewingAs && <div className="view-as-banner" role="status"><sp',

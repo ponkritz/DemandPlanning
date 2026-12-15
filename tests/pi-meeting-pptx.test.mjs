@@ -103,12 +103,17 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
   // PIR-158, PIR-159: one section per person (name order): the divider from slide 2 ({AssignedTo} and {GroupName} the
   // person), then their reviewed Features from slide 3 ({GroupName} the Feature's group).
   const sections = plan.flatMap((entry, at) => entry.from === 'group' || entry.from === 'feature' ? [[at, entry.from, entry.values.GroupName, entry.values.AssignedTo, entry.values.FeatureId ?? '']] : [])
+  // PIR-270: with groups the people follow their first group (Tools team, then General / Misc), then name.
   assert.deepEqual(sections.map(([, from, group, person, id]) => [from, group, person, id]), [
-    ['group', 'Ana Silva', 'Ana Silva', ''], ['feature', 'General / Misc', 'Ana Silva', '203'],
     ['group', 'Ken Ito', 'Ken Ito', ''], ['feature', 'Tools team', 'Ken Ito', '202'],
     ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', 'Tools team', 'Rita Gomez', '201'],
-  ], 'people by name, each divider then their Features; the not-reviewed Feature (211) has no Feature slide')
-  assert.ok(sections.every(([at], index) => index === 0 || at === sections[index - 1][0] + 1), 'the sections per person are one block')
+    ['group', 'Ana Silva', 'Ana Silva', ''], ['feature', 'General / Misc', 'Ana Silva', '203'],
+  ], 'people by first group then name, each divider then their Features; the not-reviewed Feature (211) has no Feature slide')
+  // PIR-273: the group dividers are the deck's own slides in front of each group's first person; with them the sections
+  // per person are one block.
+  const block = plan.flatMap((entry, at) => entry.from === 'group' || entry.from === 'feature' || (entry.from === 'native' && entry.slide.kind === 'team') ? [[at, entry.from === 'native' ? `◆ ${entry.slide.title}` : entry.values.AssignedTo]] : [])
+  assert.deepEqual(block.map(([, label]) => label), ['◆ Tools team', 'Ken Ito', 'Ken Ito', 'Rita Gomez', 'Rita Gomez', '◆ General / Misc', 'Ana Silva', 'Ana Silva'])
+  assert.ok(block.every(([at], index) => index === 0 || at === block[index - 1][0] + 1), 'the sections per person are one block')
   const ken = plan.find((entry) => entry.from === 'group' && entry.values.AssignedTo === 'Ken Ito').values
   assert.deepEqual([ken.GroupShort, ken.InThePI, ken.CarriedForward], ['', '2', '1'], 'Ken Ito: 202 (Move = Yes) and 211')
   // PIR-166: without groups the same sections per person (each divider from slide 2), {GroupName} of a Feature slide empty.

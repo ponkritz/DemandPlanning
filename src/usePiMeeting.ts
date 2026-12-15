@@ -18,7 +18,11 @@ import type { PiFormSetup } from './piReviewSetup'
 import type { ReviewEnv } from './reviewEnv'
 import { rateLimitWait } from './azureClient'
 import { readDiscussionInto } from './piReviewPost'
-import { discussionOf } from './piReview'
+import { discussionOf, piLabel } from './piReview'
+import { GitConflictError } from './gitStorage'
+import { slideKindLabel } from './piMeetingSlides'
+import { recordReason, recordStamp, type AnyRecords, type RecordFields } from './records'
+import { actionsNotRead, emptyNotes, kindList, notReadLine, notesPath, notesSaveBlock, parseNotes, saveNotes, withActions, type KindList, type PiNotes } from './piMeetingActions'
 import type { ConfirmSource } from './piMeetingConfirm'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
@@ -53,7 +57,18 @@ export interface MeetingGit {
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).
   readMeetingArrangement?: (pi: string) => Promise<string | null>; writeMeetingArrangement?: (pi: string, text: string, commitMessage: string, base?: string | null) => Promise<{ text: string }>
+  // PIR-257, PIR-259: the team's actions of a PI (pi-review-testing/PI-<pi>.json) — read for the whole deck, written from Conduct.
+  readMeetingActions?: (pi: string) => Promise<{ text: string | null; sha: string | null }>; writeMeetingActions?: (pi: string, text: string, sha: string | null, commitMessage: string) => Promise<unknown>
+  // PIR-262: the improvements and AI initiatives files (read only) for the Improvements question slide.
+  readRecords?: (kind: 'improvements' | 'initiatives') => Promise<{ text: string | null }>
 }
+// PIR-262: the kinds of records on the Improvements question slide — each only while it is switched on (REC-06).
+export type MeetingKinds = Partial<Record<'improvements' | 'initiatives', { on: boolean; fields: RecordFields }>>
+export type MeetingLists = { improvements?: KindList; initiatives?: KindList }
+// PIR-255…PIR-259: the team's actions of the whole deck — pi: the PI as the file names it; base: the file as read;
+// notRead: why it was not read (a fixed reason, PIR-257; null: read); note: what is said on screen about it; fileError:
+// why nothing may be saved over it (it could not be read or used).
+export interface DeckActions { pi: string; base: PiNotes; notRead: string | null; note: string; fileError: string }
 // PIR-180…PIR-189: the meeting on screen — the snapshot built (scoped or the whole deck: full), its file name and time,
 // what was not read, and this PI's arrangement in Git (who saved it, why none could be read).
 // PIR-172: template — the team's PowerPoint template from Storage (null: none), so the slides on screen have its look.
@@ -61,18 +76,18 @@ export interface MeetingGit {
 // PI is chosen on the page now; base — the arrangement text read when it was built (null: none saved), what a save is
 // compared with; blocked — why this deck must not save (the arrangement could not be read or used); newer — an
 // arrangement someone else saved since, kept in Git, until the person reloads it.
-export interface MeetingDeck { pi: string; meeting: Meeting; at: Date; file: string; readNote: string; full: boolean; arrangement: MeetingArrangement; savedBy: string; note: string; template: Uint8Array | null; base: string | null; blocked: string; newer: { arrangement: MeetingArrangement; savedBy: string; text: string } | null }
+export interface MeetingDeck { pi: string; meeting: Meeting; at: Date; file: string; readNote: string; full: boolean; arrangement: MeetingArrangement; savedBy: string; note: string; template: Uint8Array | null; base: string | null; blocked: string; newer: { arrangement: MeetingArrangement; savedBy: string; text: string } | null; actions: DeckActions | null }
 // PIR-51…PIR-57, PIR-150: the executive context and a row of the PI (src/piMeetingPrepare.ts).
 export type { MeetingContext } from './piMeetingPrepare'
 type Row = MeetingRow
-export interface MeetingInput { pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext; scope: MeetingScope; lists?: boolean }
+export interface MeetingInput { pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext; scope: MeetingScope; lists?: boolean; kinds?: MeetingKinds }
 type Saved = { state: 'idle' | 'loading' | 'done' | 'error'; paths: string[]; error: string }
 const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const sizeText = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 // PIR-181 (PM-60): scope — whose slides Review shows; required, so a new caller that forgets it
 // cannot show the whole deck to anyone (no fail-open default).
-export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, readBlocked, viewer, git, context, scope, lists = true }: MeetingInput) {
+export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, readBlocked, viewer, git, context, scope, lists = true, kinds }: MeetingInput) {
   const jobs = useSyncExternalStore(subscribeJobs, listJobs)
   const building = jobs.some((job) => job.key === meetingJobKey && job.state === 'running')
   const shown = canConductMeeting(viewer.can)
@@ -165,6 +180,38 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
     }
     return { template, templateNote }
   }
+  // PIR-257: the team's actions of the PI, read in the build's job (whole deck only). The reason on a slide is a fixed
+  // text; the Git error is said on screen only (PIR-43).
+  const filePi = piLabel(pi)
+  async function readActions(at: string): Promise<DeckActions> {
+    const none = (notRead: string, note = '', fileError = ''): DeckActions => ({ pi: at, base: emptyNotes(at), notRead, note, fileError })
+    if (viewer.isSample || git?.isSample) return none(actionsNotRead.sample)
+    if (!git?.readMeetingActions || !git.connected) return none(actionsNotRead.noGit)
+    let text: string | null
+    try { text = (await git.readMeetingActions(at)).text }
+    catch (failure) { return none(actionsNotRead.failed, `The team’s actions of ${at} could not be read from Git (${failure instanceof Error ? failure.message : String(failure)}): the action slides say so.`, 'it could not be read, so saving would replace it unseen. Close the meeting and open it again.') }
+    try { return { pi: at, base: text ? parseNotes(text, at) : emptyNotes(at), notRead: null, note: '', fileError: '' } }
+    catch (failure) { const why = failure instanceof Error ? failure.message : String(failure); return none(actionsNotRead.unusable, `The actions file of ${at} (${notesPath(at)}) cannot be used, so nothing is saved over it: ${why}`, why) }
+  }
+  // PIR-262: the open improvements and AI initiatives for the page actions' build (read only, in the job).
+  async function readLists(): Promise<MeetingLists> {
+    const lists: MeetingLists = {}
+    for (const key of ['improvements', 'initiatives'] as const) {
+      const fields = kinds?.[key]
+      if (!fields?.on) continue
+      const kind: AnyRecords = key === 'improvements' ? (await import('./improvements')).improvementRecords.any : (await import('./aiInitiatives')).initiativeRecords.any
+      const isSample = Boolean(viewer.isSample || git?.isSample), connected = Boolean(git?.connected && git.readRecords)
+      const note = (fileError: string) => kind.listNote({ isSample, connected, loaded: true, fileError })
+      if (isSample || !connected || !git?.readRecords) { lists[key] = kindList(kind, { file: kind.empty(), ready: false, note: note('') }, fields.fields); continue }
+      // A file that cannot be read or used is named with a fixed reason (never a Git error on a slide, PIR-43).
+      try { lists[key] = kindList(kind, { file: kind.parse((await git.readRecords(key)).text), ready: true, note: '' }, fields.fields) }
+      catch { lists[key] = kindList(kind, { file: kind.empty(), ready: false, note: note('it could not be read or used') }, fields.fields) }
+    }
+    return lists
+  }
+  // PIR-255, PIR-257, PIR-260: the meeting with the action slides (whole deck), from the notes given and the lists.
+  const actionsOn = (meeting: Meeting, actions: DeckActions, notes: PiNotes, lists: MeetingLists) => withActions(meeting, { full: true }, notes, { labels: slideKindLabel, ...lists, ...(actions.notRead ? { notRead: { pi: actions.pi, reason: actions.notRead } } : {}) })
+  const notReadText = (actions: DeckActions) => actions.notRead === actionsNotRead.failed || actions.notRead === actionsNotRead.unusable ? ` ${notReadLine(actions.pi, actions.notRead)}` : ''
   // PIR-47, PIR-112, PIR-185: deliver a built meeting — the PowerPoint deck (downloaded only, in the template of Storage)
   // or the HTML file (downloaded, then a copy kept in Git) — in the meeting's arrangement.
   // pi: the PI the meeting was built for (PM-01, KB-179) — its folder in Git, never the PI chosen on the page now.
@@ -213,7 +260,10 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
     runInBackground(meetingJobKey, `${meetingName} · ${name}${format === 'pptx' ? ' · .pptx' : ''}`, async (progress) => {
       const { meeting, readNote } = await prepare(progress)
       const saved = await readSaved(pi)
-      return deliver(format, { ...meeting, arrangement: saved.arrangement }, at, file, readNote + (saved.note ? ` ${saved.note}` : ''), progress, target, pi)
+      // PIR-260: the team's actions as saved in Git at the click, and the open improvements and AI initiatives.
+      progress('Reading the team’s actions…')
+      const actions = await readActions(filePi), lists = await readLists()
+      return deliver(format, actionsOn({ ...meeting, arrangement: saved.arrangement }, actions, actions.base, lists), at, file, readNote + (saved.note ? ` ${saved.note}` : '') + notReadText(actions), progress, target, pi)
     })
   }
 
@@ -234,8 +284,10 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       const { meeting, readNote } = await prepare(progress)
       progress('Reading the slide arrangement…')
       const saved = await readSaved(pi, true), { template } = await readTemplate(git, 'html')
+      // PIR-255, PIR-257: the whole deck reads the team's actions; a scoped deck has none (LIM-576).
+      const actions = scoped ? null : await readActions(filePi)
       if (!deckFor({ pi }, chosen.current)) return { text: `${meetingTitle(pi)} was built but not opened: ${chosen.current || 'another PI'} is chosen on the page now. Choose ${pi} and open the meeting again.`, failed: true }
-      setDeck({ pi, meeting, at, file, readNote, full: !scoped, arrangement: saved.arrangement, savedBy: saved.savedBy, note: saved.note, template, base: saved.base, blocked: saved.blocked, newer: null })
+      setDeck({ pi, meeting, at, file, readNote, full: !scoped, arrangement: saved.arrangement, savedBy: saved.savedBy, note: saved.note, template, base: saved.base, blocked: saved.blocked, newer: null, actions })
       return { text: `Opened ${meetingTitle(pi)} on screen (${meetingSlides({ ...meeting, arrangement: saved.arrangement }).length} slides${scoped ? ', your slides only' : ''}).${readNote}${saved.note ? ` ${saved.note}` : ''}` }
     })
   }
@@ -260,10 +312,36 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   const reloadNewer = () => setDeck((now) => now?.newer ? { ...now, arrangement: now.newer.arrangement, savedBy: now.newer.savedBy, base: now.newer.text, newer: null, note: '' } : now)
   // PIR-188: Download HTML / .pptx in Conduct — the same snapshot, in the arrangement shown, for the PI it was built for.
   // CON-151 (D5): copy — the HTML copy goes to Git only when "Also save a copy to Git" is ticked.
-  function deckDownload(format: 'html' | 'pptx', value: MeetingArrangement, copy = false) {
+  // PIR-260: with the actions shown (typed, saved or not) and the lists on the slide.
+  function deckDownload(format: 'html' | 'pptx', value: MeetingArrangement, copy = false, shownActions?: { notes: PiNotes; lists: MeetingLists }) {
     if (!deck || !deck.full || !shown) return
-    const target = git, current = deck
-    runInBackground(meetingJobKey, `${meetingName} · ${current.pi}${format === 'pptx' ? ' · .pptx' : ''}`, async (progress) => deliver(format, { ...current.meeting, arrangement: value }, current.at, current.file, current.readNote, progress, target, current.pi, copy))
+    const target = git, current = deck, arranged = { ...current.meeting, arrangement: value }
+    const meeting = current.actions ? actionsOn(arranged, current.actions, shownActions?.notes ?? current.actions.base, shownActions?.lists ?? {}) : arranged
+    runInBackground(meetingJobKey, `${meetingName} · ${current.pi}${format === 'pptx' ? ' · .pptx' : ''}`, async (progress) => deliver(format, meeting, current.at, current.file, current.readNote, progress, target, current.pi, copy))
+  }
+  // PIR-259: why the deck's actions cannot be saved ('' when they can); checked again in the save itself.
+  const actionsSaveWhy = (now: MeetingDeck | null) => !now?.actions ? 'This deck holds your slides only: the actions are in the whole deck.' : notesSaveBlock({ isSample: Boolean(viewer.isSample || git?.isSample), viewingAs: Boolean(viewer.viewingAs), connected: Boolean(git?.connected && git.readMeetingActions && git.writeMeetingActions), readOnly: Boolean(git?.readOnly),
+    rightWhy: viewer.readOnly ? 'The roles file is not loaded yet: the actions cannot be saved.' : !shown ? 'Only people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager) can write the actions. An Admin can change this in Admin → People & access → Role rights.' : '',
+    fileError: now.actions.fileError, loaded: true })
+  const actionsJob = (at: string) => `pireview:actions:${at}`
+  // PIR-259: Save actions to Git — the actions typed (mine) on the file as the deck read it, merged with what someone
+  // else saved since (saveNotes), for the PI the deck was built for (PM-01).
+  function saveDeckActions(mine: PiNotes) {
+    if (!deck?.actions || actionsSaveWhy(deck)) return
+    const current = deck, from = deck.actions.base, at = deck.actions.pi, by = viewer.env?.name?.trim() || '', target = git
+    const same = (now: MeetingDeck | null): now is MeetingDeck => Boolean(now && now.pi === current.pi && now.at === current.at)
+    runInBackground(actionsJob(current.pi), `${meetingName} · ${current.pi} · actions`, async (progress) => {
+      progress('Saving to Git…')
+      try {
+        // The right and the refusals are checked again before the write.
+        const why = actionsSaveWhy(current)
+        if (why || !target?.readMeetingActions || !target.writeMeetingActions) throw new Error(why || 'Git storage is not connected.')
+        const { readMeetingActions, writeMeetingActions } = target
+        const saved = await saveNotes({ read: () => readMeetingActions(at), write: (text, sha, message) => writeMeetingActions(at, text, sha, message), isConflict: (failure) => failure instanceof GitConflictError }, from, mine, by, recordStamp())
+        setDeck((now) => same(now) && now.actions ? { ...now, actions: { ...now.actions, base: saved } } : now)
+        return { text: `Saved to Git (${notesPath(at)}): the Actions, focus areas and action list of ${current.pi}, for everyone.` }
+      } catch (failure) { return { text: recordReason(failure), failed: true } }
+    })
   }
   // PIR-47: a saved meeting — Open in a new tab (only a file of this app version, isMeetingHtml), or Download.
   async function download(path: string) {
@@ -294,7 +372,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   // PIR-234…PIR-238: what the confirmation before the full deck counts from — the build's own inputs (the moved Features
   // read with the build's step, which the build then does not repeat).
   const source: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: viewer.env?.name?.trim() || 'Unknown', team: context?.team ?? '' }
-  return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload }
+  return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload, saveDeckActions, actionsSaveWhy, actionsJob }
 }
 export type PiMeeting = ReturnType<typeof usePiMeeting>
 

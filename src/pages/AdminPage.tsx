@@ -495,8 +495,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       // BKL-57: the Features that track hours per User Story.
       storyhours: storyHours ? <HoursPerStoryPanel store={storyHours} items={azure.items} me={azure.creatorEmail} /> : null,
     } as Record<string, ReactNode>,
-    // SET-42: PI Review setup — one tab each (PIR-33
-    // Review start, PIR-29 Review form, PIR-58…PIR-62 Meeting presentation, PIR-110 PowerPoint template), and the Groups
+    // SET-42: PI Review setup — one tab each (PIR-33, PIR-251
+    // Dates and reminders, PIR-29 Review form, PIR-58…PIR-62 Meeting presentation, PIR-110 PowerPoint template), and the Groups
     // of the meeting (SET-39).
     pireview: {
       start: piReview?.('start'),
@@ -529,7 +529,8 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     return readOnly(setting.tab === 'home' ? null : nodes[setting.tab as 'capacity'][setting.section])
   }
   // SET-42: PI Review setup says in one sentence what its tabs hold.
-  return <Page intro={tab === 'pireview' ? 'When PI Review starts, the fields of the PI review form and the headings each writes in the Feature’s Discussion, the PI Review Meeting presentation, its groups and its PowerPoint template — shared with everyone through Git.' : undefined}>
+  // UI-42: every second panel tinted on the pages of the Admin menu group — not on My settings or Look & feel.
+  return <Page alternatePanels={tab !== 'my' && tab !== 'look'} intro={tab === 'pireview' ? 'When PI Review starts, the fields of the PI review form and the headings each writes in the Feature’s Discussion, the PI Review Meeting presentation, its groups and its PowerPoint template — shared with everyone through Git.' : undefined}>
     {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={(page, section) => page === 'connections' && section === 'bulk' && !can('streams.options') ? onOpenTab('my', 'bulk') : onOpenTab(page, section)} onSearch={onSearch} />}
     {tab === 'my' && <SectionTabs page="my" sections={[
       { key: 'email', label: 'Your work email', scope: 'you', node: <AzureConnections section="email" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} /> },

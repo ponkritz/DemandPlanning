@@ -20,7 +20,9 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--viz-series-1` — `src/App.css` (chart colours: see `ui-kpi-charts`)
 - `--required-soft` — `src/index.css` (the tint of a required control until it has a value, light and dark; UI-STANDARDS §3, UI-41)
 - `.required-mark` — `src/fresh.css` (the red * of a required field: `--danger-text`, also `.required-legend-mark`; the border of one left empty `--danger`)
-- `--control-height` — `src/index.css` (36 px: the height of a toolbar's fields and buttons, UI-40; a size, set once in `:root`)
+- `--section-alt` — `src/index.css` (the tint of every second panel on the Admin menu pages, light and dark; only through `.panel[data-section-alt]` in `src/fresh.css`, UI-42 — see `ui-panels`)
+- `--control-height` — `src/index.css` (36 px: the height of every field, select, `MultiSelect`, segmented control and button of a filter bar, controls row or toolbar, UI-40, UI-43; a size, set once in `:root`; applied by the one shared rule at the end of `src/fresh.css` — a page never sets a height on such a control)
+- `--row-action-height` — `src/index.css` (28 px: the height of the buttons in a table row's Actions column, UI-43; set once in `:root`, applied by the shared rule at the end of `src/fresh.css`)
 - `--adhoc` — `src/index.css`, also `--adhoc-soft` (the ad-hoc figures and the Ad-hoc mark, CAP-86, MYD-32, ACT-53 — only through the classes `adhoc-figure` and `act-kind act-adhoc`)
 - `--settings-icon` — `src/index.css`, also `--settings-icon-hover`, `--settings-icon-soft` (the orange of the settings icons, SET-54)
 - `.util-over` — `src/fresh.css`, also `.util-balanced`, `.util-spare` (a utilization in the Utilization bands: `--danger`, `--success`, `--viz-series-1` — only through `Util`, see `ui-kpi-charts`)
@@ -33,6 +35,7 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - **Field borders**: inputs, pick lists, text areas and the segmented control use `var(--field-border)` (already set globally — do not override a field's border with `--line` or `--line-soft`, which are too faint for a field outline).
 - Work items: Epic `var(--epic)`, Feature `var(--feature)`, User Story `var(--story)` — never their hex.
 - **Settings icons** (SET-54): a ⚙ that opens settings takes its colour from the class `settings-gear` only — orange: glyph `var(--settings-icon)`, hover and keyboard focus `var(--settings-icon-hover)` on `var(--settings-icon-soft)`, disabled the muted colour of every disabled button; at least 3:1 against its background in both themes (4.30:1 light, 7.69:1 dark on `--surface`). Do not give a ⚙ another colour, do not use the class on other buttons, and do not use the `--settings-icon*` tokens for anything else (they are not the accent and not the amber `--warning`).
+- **Section highlight** (UI-42): `--section-alt` is used only by `.panel[data-section-alt]`; on it `--text` / `--text-2` keep 4.5:1 and `--field-border` 3:1 in both themes (`tests/ui-field-contrast.test.mjs`). Do not use it for anything else.
 - A new token is added to `src/index.css` for light **and** both dark blocks, in the same change, and named in the PR.
 - **Type scale — nothing else:**
 
@@ -67,3 +70,4 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - [ ] No hard-coded colour; fallbacks equal the token.
 - [ ] Font sizes only from the scale.
 - [ ] No inline layout style; no duplicated selector.
+- [ ] A new background token keeps `--text`/`--text-2` at 4.5:1 and `--field-border` at 3:1 on it, light and dark.

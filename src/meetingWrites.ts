@@ -1,7 +1,7 @@
 import { siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
 import { writeQueuedBinary, saveStamp, type QueuedOutcome } from './gitSaveQueue.ts'
 import { viewingAs } from './viewAs.ts'
-import { arrangementPath, isArrangementPath, isMeetingPath, meetingTemplateFile } from './piMeetingFile.ts'
+import { arrangementPath, isArrangementPath, isMeetingPath, isNotesPath, meetingTemplateFile, notesPath } from './piMeetingFile.ts'
 import { packTemplateFile } from './fileNames.ts'
 
 // PIR-47, PIR-110, PIR-187, PCK-08 (PM-49, KB-190; SM-273, SM-430): the one guard of the PI Review Meeting writers in Git
@@ -14,13 +14,14 @@ import { packTemplateFile } from './fileNames.ts'
 // closed (M08-013, M08-101; KB-271): until useAccess has read this Git storage's access.json nobody may — not from the
 // copy cached in this browser, not after a failed read, not before the module is set. Pure apart from that guard: the
 // Git calls take a fetch, so the tests reach the writers.
-export type MeetingWriteKind = 'meeting' | 'arrangement' | 'meetingTemplate' | 'packTemplate'
-export const meetingWriteRights = { meeting: 'pireview.conduct', arrangement: 'pireview.conduct', meetingTemplate: 'pireview.setup', packTemplate: 'pack.setup' } as const
+// PIR-259: and the team's actions of a PI (pi-review-testing/PI-<pi>.json), "PI Review Meeting: conduct" too.
+export type MeetingWriteKind = 'meeting' | 'arrangement' | 'actions' | 'meetingTemplate' | 'packTemplate'
+export const meetingWriteRights = { meeting: 'pireview.conduct', arrangement: 'pireview.conduct', actions: 'pireview.conduct', meetingTemplate: 'pireview.setup', packTemplate: 'pack.setup' } as const
 const rightLabels: Record<MeetingWriteKind, string> = {
-  meeting: 'PI Review Meeting: conduct', arrangement: 'PI Review Meeting: conduct',
+  meeting: 'PI Review Meeting: conduct', arrangement: 'PI Review Meeting: conduct', actions: 'PI Review Meeting: conduct',
   meetingTemplate: 'PI Review: set up the review form', packTemplate: 'Monthly pack: setup',
 }
-const fileLabels: Record<MeetingWriteKind, string> = { meeting: 'the PI Review Meeting', arrangement: 'the slide arrangement', meetingTemplate: 'the PI Review Meeting template', packTemplate: 'the Monthly pack template' }
+const fileLabels: Record<MeetingWriteKind, string> = { meeting: 'the PI Review Meeting', arrangement: 'the slide arrangement', actions: 'the team’s actions', meetingTemplate: 'the PI Review Meeting template', packTemplate: 'the Monthly pack template' }
 
 let allowed: (right: string) => boolean = () => false
 let rolesRead = false
@@ -60,6 +61,14 @@ export function arrangementTarget(writer: MeetingWriter, pi: string): { target: 
   const path = arrangementPath(pi)
   if (!isArrangementPath(path)) throw new Error('Not a PI Review Meeting arrangement file.')
   return { target: siblingConfig(config, path), token }
+}
+
+// PIR-259: the team's actions of a PI — only that path; written with the version read (saveNotes merges and retries).
+export async function writeActionsFile(writer: MeetingWriter, pi: string, text: string, sha: string | null, commitMessage: string) {
+  const { config, token } = checked(writer, 'actions')
+  const path = notesPath(pi)
+  if (!isNotesPath(path)) throw new Error('Not a file of the PI Review Meeting’s actions.')
+  return writeTextFile(siblingConfig(config, path), token, text, sha, commitMessage, writer.fetchImpl)
 }
 
 // PIR-110, PCK-08: a template — only the file of its kind (pi-meeting-template.pptx, monthly-pack-template.pptx), never

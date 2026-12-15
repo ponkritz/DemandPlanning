@@ -1,23 +1,24 @@
-// PRT-01…PRT-21 PI Review Testing (preview): the FULL PI Review Meeting of the chosen PI — the same build, setup, team
-// template, groups, Slides order, executive and Feature slides, Review / Conduct and downloads as PI Review → Conduct PI
-// Meeting — plus the question → action slides of the team, added to the deck through the meeting's one extension point
-// (Meeting.extra, PRT-15; none by default, so the real meeting is unchanged). The meeting's own slides are not drawn
-// twice: a question whose topic the meeting already shows keeps only its question and its Action box (PRT-16). What the
-// team types — the Action of each question, up to three focus areas for the next PI, the action list — and this page's
-// own slide arrangement are kept in a file of its own per PI in the Git data repository: pi-review-testing/PI-<pi>.json
-// (PRT-10, PRT-17), never in the real meeting's arrangement.json. Pure: no React, no DOM, no Git, no network (the page
-// passes the reads and writes in), so the rules are unit-tested (tests/pi-review-testing.test.mjs).
-import { piSlug, meetingStamp } from './piMeetingFile.ts'
+// PIR-255…PIR-262 The team's actions in the PI Review Meeting (moved from the retired preview PI Review Testing, PRT-06,
+// PRT-09…PRT-12, PRT-16…PRT-20): the question → action slides of the whole deck, added through the meeting's one
+// extension point (Meeting.extra; none in a scoped deck, PIR-255), each placed after its topic's slides. The meeting's
+// own slides are not drawn twice: a question whose topic the meeting already shows names those slides and keeps its
+// Action. What the team types — the Action of each question, up to three focus areas for the next PI, the action list —
+// is kept per PI in the Git data repository: pi-review-testing/PI-<pi>.json (PIR-257: the preview's path, kind and
+// schema, so the older app versions still read and merge it, LIM-575). Their order and hiding is the meeting's own
+// arrangement.json (PIR-256). Pure: no React, no DOM, no Git, no network (the meeting hook passes the reads and writes
+// in), so the rules are unit-tested (tests/pi-meeting-actions.test.mjs).
 import { lines } from './piMeetingText.ts'
 import { cellOf, contentWidth, flowSlides, paragraph, section, sectionOf, table, type Block } from './piMeetingLayout.ts'
-import { emptyArrangement, isEmptyArrangement, maxArrangementId, type MeetingArrangement } from './piMeetingArrange.ts'
+import { isEmptyArrangement, maxArrangementId, type MeetingArrangement } from './piMeetingArrange.ts'
 import { formatDate } from './format.ts'
-import { isRecordName, maxRecordDescription, newRecordId } from './records.ts'
+import { isRecordName, maxRecordDescription, newRecordId, type AnyRecords, type RecordFields } from './records.ts'
 import type { ExtraSlide, Slide } from './piMeeting.ts'
-import type { SlideKind } from './piMeetingSlides.ts'
+import { hiddenKindsOf, type SlideKind } from './piMeetingSlides.ts'
+import type { Meeting } from './piMeeting.ts'
+import type { MeetingScope } from './piMeetingArrange.ts'
 
-// ---- the question → action slides (PRT-02, PRT-15, PRT-16) ----
-// PRT-02: the six questions, each with an Action box, then Focus areas for the next PI and the Action list.
+// ---- the question → action slides (PIR-255) ----
+// PIR-255: the six questions, each with an Action box, then Focus areas for the next PI and the Action list.
 export const actionKeys = ['service', 'objectives', 'quality', 'learnings', 'risks', 'improvements'] as const
 export type ActionKey = typeof actionKeys[number]
 export const slideKeys = [...actionKeys, 'focus', 'actions'] as const
@@ -32,29 +33,40 @@ export const slideTitles: Record<SlideKey, { eyebrow: string; question: string }
   focus: { eyebrow: 'NEXT PI', question: 'Focus areas for the next PI' },
   actions: { eyebrow: 'NEXT PI', question: 'Action list' },
 }
-// PRT-16: where each slide goes by default — right after the slides of the meeting's topic it asks about (the setup's
+// PIR-255: where each slide goes by default — right after the slides of the meeting's topic it asks about (the setup's
 // Slides order decides where that is), Focus areas and the Action list after the last slide (before the template's
 // closing slide, which the deck always puts last).
 export const actionPlace: Record<SlideKey, SlideKind | 'end'> = {
   service: 'utilization', objectives: 'repeat', quality: 'long-running', learnings: 'struggles', risks: 'risks', improvements: 'risks', focus: 'end', actions: 'end',
 }
-// PRT-16: the meeting's slides that already show a question's topic — named on the question slide instead of drawn again.
+// PIR-255: the meeting's slides that already show a question's topic — named on the question slide instead of drawn again.
 export const actionTopics: Record<ActionKey, readonly SlideKind[]> = {
   service: ['releases', 'hours', 'utilization'], objectives: ['summary', 'completion', 'repeat'], quality: [], learnings: ['learnings', 'struggles', 'person-themes'], risks: ['risks'], improvements: [],
 }
 export const qualityNote = 'Not in the tool yet. The quality health figures (for example deviations, CAPAs or audit findings over time) are not read by this tool, so no figures are shown here.'
 export const noActionYet = 'No action written yet.'
-// PRT-17: the section of a question → action slide in the arrangement (each moves and hides as a slide of its own).
-export const testingSection = (key: SlideKey) => `testing:${key}`
-export const isTestingSection = (section: string) => section.startsWith('testing:')
-export const testingKeyOf = (section: string): SlideKey | undefined => (slideKeys as readonly string[]).find((key) => testingSection(key as SlideKey) === section) as SlideKey | undefined
+// PIR-256: the section of a question → action slide in the meeting's arrangement (each moves and hides as a section of
+// its own, kept in arrangement.json).
+export const actionSection = (key: SlideKey) => `actions:${key}`
+export const isActionSection = (section: string) => section.startsWith('actions:')
+export const actionKeyOf = (section: string): SlideKey | undefined => (slideKeys as readonly string[]).find((key) => actionSection(key as SlideKey) === section) as SlideKey | undefined
 
-// PRT-18: the open improvements or AI initiatives shown on the Improvements slide (the page reads them): the first
+// PIR-262: the open improvements or AI initiatives shown on the Improvements slide (read for the meeting): the first
 // maxEntries in the order of their page, or why they are not listed (sample, no Git, switched off).
 export const maxEntries = 6
 export interface KindList { label: string; one: string; note?: string; rows: { title: string; status: string; feature?: number }[]; total: number }
+// PIR-262: a kind's list for the slide — the first maxEntries open entries in the order of their page (REC-16), or the
+// note why none are listed (store.note: sample, no Git, a file that cannot be used — fixed texts, never a Git error).
+export function kindList(kind: AnyRecords, store: { file: object; ready: boolean; note: string }, fields: RecordFields): KindList {
+  const { spec } = kind
+  if (store.note) return { label: spec.Many, one: spec.One, note: store.note, rows: [], total: 0 }
+  if (!store.ready) return { label: spec.Many, one: spec.One, note: `The ${spec.many} were not read yet.`, rows: [], total: 0 }
+  const setup = kind.setupOf(store.file, fields)
+  const open = kind.inOrder(store.file).filter((entry) => !kind.isEnded(entry))
+  return { label: spec.Many, one: spec.One, rows: open.slice(0, maxEntries).map((entry) => ({ title: entry.title, status: kind.statusLabel(entry.status, store.file, setup), ...(entry.feature ? { feature: entry.feature.id } : {}) })), total: open.length }
+}
 
-// PRT-15, PRT-16: the slides added to the meeting — each in the deck's own look (eyebrow, title, the meeting's blocks),
+// PIR-255, PIR-260: the slides added to the meeting — each in the deck's own look (eyebrow, title, the meeting's blocks),
 // so the HTML file, the slides on screen and the .pptx draw them like the meeting's own slides, with the typed text.
 const actionBlock = (value: string | undefined) => section(sectionOf('Action', lines(value ?? ''), contentWidth, noActionYet))
 const topicLine = (key: ActionKey, labels: Record<string, string>) => actionTopics[key].length ? [paragraph('muted', `On the meeting’s slides: ${actionTopics[key].map((kind) => labels[kind]).join(', ')}.`, { max: 2 })] : []
@@ -65,12 +77,26 @@ const kindTable = (list: KindList): Block[] => [
       : [table({ label: list.label, columns: [{ label: list.one, width: 56, lines: 2 }, { label: 'Status', width: 22 }, { label: 'Feature', width: 22, num: true }], rows: list.rows.slice(0, maxEntries).map((row) => [cellOf(row.title), cellOf(row.status || '—'), row.feature ? cellOf(`#${row.feature}`, row.feature) : cellOf('—')]) }),
         ...(list.total > maxEntries ? [paragraph('muted', `The first ${maxEntries} of ${list.total} open ${list.label.toLowerCase()}, in the order on the ${list.label} page.`, { max: 1 })] : [])]),
 ]
-// PRT-15: the kind of an added slide — 'reviewed', a kind that is not in the Slides list (PIR-166), so the setup never
-// hides it and no other slide links to it; its own section (testingSection) keeps it apart in the arrangement.
+// PIR-255: the kind of an added slide — 'reviewed', a kind that is not in the Slides list (PIR-166), so the setup never
+// hides it and no other slide links to it; its own section (actionSection) keeps it apart in the arrangement.
 export const addedKind: SlideKind = 'reviewed'
-const keyed = (key: SlideKey, slides: Slide[]): Slide[] => slides.map((slide) => ({ ...slide, section: testingSection(key), item: 'slide' }))
-export function testingSlides(notes: PiNotes, input: { labels: Record<string, string>; improvements?: KindList; initiatives?: KindList }): ExtraSlide[] {
-  const question = (key: ActionKey, body: Block[]): ExtraSlide[] => keyed(key, flowSlides(addedKind, slideTitles[key].eyebrow, slideTitles[key].question, [...body, actionBlock(notes.actions[key])])).map((slide) => ({ after: actionPlace[key], slide }))
+const keyed = (key: SlideKey, slides: Slide[]): Slide[] => slides.map((slide) => ({ ...slide, section: actionSection(key), item: 'slide' }))
+// PIR-257: why the file of the PI was not read — fixed texts only (a Git error can name the repository, PIR-43).
+export const actionsNotRead = { sample: 'synthetic sample data is loaded', noGit: 'Git storage is not connected', failed: 'the read failed', unusable: 'the file cannot be used' } as const
+export const notReadLine = (pi: string, reason: string) => `The team’s actions of ${pi} were not read: ${reason}.`
+// PIR-255: the topics whose slides are not shown — hidden by the setup (and not shown again for this meeting) or by the
+// arrangement; a question about such a topic goes to the end, before Focus areas.
+export function hiddenTopics(setupHidden: readonly SlideKind[], arrangement?: MeetingArrangement): SlideKind[] {
+  const anchors = [...new Set(Object.values(actionPlace).filter((place): place is SlideKind => place !== 'end'))]
+  return anchors.filter((kind) => { const section = `kind:${kind}`; return Boolean(arrangement?.hidden.includes(section)) || (setupHidden.includes(kind) && !arrangement?.shown.includes(section)) })
+}
+// notRead (PIR-257): the fixed line shown on each action slide instead of the team's texts when the file was not read.
+// hidden (PIR-255): the topics not shown (hiddenTopics): their questions go to the end.
+export interface ActionsInput { labels: Record<string, string>; improvements?: KindList; initiatives?: KindList; hidden?: readonly SlideKind[]; notRead?: { pi: string; reason: string } }
+export function actionSlides(notes: PiNotes, input: ActionsInput): ExtraSlide[] {
+  const missing = input.notRead ? [paragraph('warning', notReadLine(input.notRead.pi, input.notRead.reason), { max: 2 })] : null
+  const placeOf = (key: SlideKey) => { const place = actionPlace[key]; return place !== 'end' && input.hidden?.includes(place) ? 'end' : place }
+  const question = (key: ActionKey, body: Block[]): ExtraSlide[] => keyed(key, flowSlides(addedKind, slideTitles[key].eyebrow, slideTitles[key].question, [...body, ...(missing ?? [actionBlock(notes.actions[key])])])).map((slide) => ({ after: placeOf(key), slide }))
   const focus = notes.focus.map((entry) => entry.trim()).filter(Boolean)
   const items = notes.items
   return [
@@ -80,42 +106,40 @@ export function testingSlides(notes: PiNotes, input: { labels: Record<string, st
     ...question('learnings', topicLine('learnings', input.labels)),
     ...question('risks', topicLine('risks', input.labels)),
     ...question('improvements', [...(input.improvements ? kindTable(input.improvements) : []), ...(input.initiatives ? kindTable(input.initiatives) : [])]),
-    ...keyed('focus', flowSlides(addedKind, slideTitles.focus.eyebrow, slideTitles.focus.question, [section(sectionOf('Focus areas', focus, contentWidth, 'None written yet.'))])).map((slide) => ({ after: actionPlace.focus, slide })),
-    ...keyed('actions', flowSlides(addedKind, slideTitles.actions.eyebrow, slideTitles.actions.question, items.length
+    ...keyed('focus', flowSlides(addedKind, slideTitles.focus.eyebrow, slideTitles.focus.question, missing ?? [section(sectionOf('Focus areas', focus, contentWidth, 'None written yet.'))])).map((slide) => ({ after: actionPlace.focus, slide })),
+    ...keyed('actions', flowSlides(addedKind, slideTitles.actions.eyebrow, slideTitles.actions.question, missing ?? (items.length
       ? [table({ label: 'Action list', columns: [{ label: 'Action', width: 52, lines: 3 }, { label: 'Owner', width: 18 }, { label: 'Due', width: 14 }, { label: 'QMS-0025 item', width: 16, num: true }], rows: items.map((item) => [cellOf(item.action), cellOf(item.owner), cellOf(item.due ? formatDate(item.due) : '—', item.due ?? ''), item.feature ? cellOf(`#${item.feature}`, item.feature) : cellOf('—')]) })]
-      : [paragraph('muted', 'No actions yet.', { max: 1 })])).map((slide) => ({ after: actionPlace.actions, slide })),
+      : [paragraph('muted', 'No actions yet.', { max: 1 })]))).map((slide) => ({ after: actionPlace.actions, slide })),
   ]
 }
-// PRT-19: the downloads of this page are named apart from the real meeting's (never one of its saved files).
-export const testingFileName = (pi: string, at: Date) => `PI-Review-Testing-PI-${piSlug(pi)}-${meetingStamp(at)}`
-export const notInGit = 'Downloads from PI Review Testing are not saved to Git: the saved PI Review Meetings stay those of the real meeting.'
+// PIR-255: the meeting with the team's action slides — the whole deck only (a scoped deck has none, LIM-576); the
+// questions whose topic is not shown go to the end (hiddenTopics). The meeting is returned unchanged for a scoped deck.
+export const withActions = (meeting: Meeting, scope: Pick<MeetingScope, 'full'>, notes: PiNotes, input: Omit<ActionsInput, 'hidden'>): Meeting =>
+  scope.full ? { ...meeting, extra: actionSlides(notes, { ...input, hidden: hiddenTopics(hiddenKindsOf(meeting.settings), meeting.arrangement) }) } : meeting
 
-// ---- the file of the PI: pi-review-testing/PI-<pi>.json (PRT-10, PRT-17) ----
-// A file of its own, next to no other file: nothing of the PI Review Meeting (its saved meetings, its arrangement.json),
-// the PI review store or the records is read from it or written to it. Display names only; never an e-mail address, a
-// PAT or a token. PRT-17: arrangement — this page's own slide arrangement (the meeting's shape), only when not empty.
-export const notesFolder = 'pi-review-testing'
-export const notesPath = (pi: string) => `${notesFolder}/PI-${piSlug(pi)}.json`
-export const isNotesPath = (path: string) => /^pi-review-testing\/PI-[A-Za-z0-9](?:[A-Za-z0-9.-]{0,38}[A-Za-z0-9])?\.json$/.test(path) && !path.includes('..')
+// ---- the file of the PI: pi-review-testing/PI-<pi>.json (PIR-257) ----
+// A file of its own: nothing of the meeting's saved files, its arrangement.json, the PI review store or the records is
+// read from it or written to it. Display names only; never an e-mail address, a PAT or a token. arrangement — the
+// retired preview's own slide arrangement (PRT-17): still read strictly and kept as it is on save, never used.
+export { notesFolder, notesPath, isNotesPath } from './piMeetingFile.ts'
 export const maxFocus = 3, maxFocusText = 200, maxItems = 50, maxItemText = 300, maxNotesBytes = 200_000
 export const maxActionText = maxRecordDescription
 export const maxArrangementEntries = 1000
 export interface ActionItem { id: string; action: string; owner: string; due?: string; feature?: number }
 export interface PiNotes { schema: 1; kind: 'pi-review-testing'; pi: string; actions: Partial<Record<ActionKey, string>>; focus: string[]; items: ActionItem[]; arrangement?: MeetingArrangement; changedBy?: string; changedAt?: string }
 export const emptyNotes = (pi: string): PiNotes => ({ schema: 1, kind: 'pi-review-testing', pi, actions: {}, focus: [], items: [] })
-export const arrangementOf = (notes: PiNotes): MeetingArrangement => notes.arrangement ?? emptyArrangement()
 
 const emailPattern = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[A-Za-z]{2,}/
 const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 const isStamp = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
 const isItemId = (value: unknown): value is string => typeof value === 'string' && /^t-[a-z0-9]{12}$/.test(value)
-// PRT-11: what is wrong with a text ('' when nothing): too long, or holding an e-mail address.
+// PIR-257 (PRT-11): what is wrong with a text ('' when nothing): too long, or holding an e-mail address.
 function textProblem(value: string, max: number, what: string): string {
   if (value.length > max) return `${what} is longer than ${max.toLocaleString('en')} characters.`
   if (emailPattern.test(value)) return `${what} holds an e-mail address: write the person’s name instead.`
   return ''
 }
-// PRT-11: the first problem of the notes as they would be saved ('' when they can be saved) — the rules the read applies too.
+// PIR-257 (PRT-11): the first problem of the notes as they would be saved ('' when they can be saved) — the rules the read applies too.
 export function notesProblem(notes: PiNotes): string {
   for (const key of actionKeys) { const value = notes.actions[key]; if (value != null) { const problem = textProblem(value, maxActionText, `The Action of ${slideTitles[key].eyebrow.toLowerCase().replace(/^./, (c) => c.toUpperCase())}`); if (problem) return problem } }
   if (notes.focus.length > maxFocus) return `At most ${maxFocus} focus areas.`
@@ -153,7 +177,7 @@ function readArrangementStrictly(value: unknown): MeetingArrangement {
   return { sections: [...sections], items, hidden: [...hidden], shown: [...shown] }
 }
 
-// PRT-11: read strictly — JSON of this kind and schema, at most 200 KB, only the known keys, every text checked; anything
+// PIR-257 (PRT-11): read strictly — JSON of this kind and schema, at most 200 KB, only the known keys, every text checked; anything
 // else makes the file unusable (said on the page; nothing is saved over it). Built from the checked values only, so a key
 // such as "__proto__" never reaches an object.
 export function parseNotes(text: string, pi: string): PiNotes {
@@ -161,7 +185,7 @@ export function parseNotes(text: string, pi: string): PiNotes {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new Error('the file is not valid JSON.') }
   const input = raw as Record<string, unknown> | null
-  if (!input || typeof input !== 'object' || Array.isArray(input) || input.schema !== 1 || input.kind !== 'pi-review-testing') throw new Error('the file is not a PI Review Testing file (schema 1).')
+  if (!input || typeof input !== 'object' || Array.isArray(input) || input.schema !== 1 || input.kind !== 'pi-review-testing') throw new Error('the file is not an actions file of the PI Review Meeting (kind pi-review-testing, schema 1).')
   const known = ['schema', 'kind', 'pi', 'actions', 'focus', 'items', 'arrangement', 'changedBy', 'changedAt']
   const extra = Object.keys(input).find((key) => !known.includes(key))
   if (extra) throw new Error(`the file has an unknown entry “${extra.slice(0, 40)}”.`)
@@ -205,7 +229,7 @@ export function serializeNotes(notes: PiNotes): string {
 export const sameNotes = (a: PiNotes, b: PiNotes) => serializeNotes({ ...a, changedBy: undefined, changedAt: undefined }) === serializeNotes({ ...b, changedBy: undefined, changedAt: undefined })
 export const newItemId = (random?: (count: number) => ArrayLike<number>) => newRecordId('t', random)
 
-// PRT-12: a save merged with what someone else saved since this page read the file (base): each Action, the focus
+// PIR-259 (PRT-12): a save merged with what someone else saved since the deck read the file (base): each Action, the focus
 // areas and (PRT-17) the arrangement — mine where I changed them, else theirs; the action list by action: mine added and
 // changed, mine removed taken out, theirs kept otherwise (theirs first, in their order, then mine added).
 export function mergeNotes(base: PiNotes, mine: PiNotes, theirs: PiNotes): PiNotes {
@@ -221,35 +245,26 @@ export function mergeNotes(base: PiNotes, mine: PiNotes, theirs: PiNotes): PiNot
   return { ...rest, actions, focus, items, ...(arrangement && !isEmptyArrangement(arrangement) ? { arrangement } : {}) }
 }
 
-// PRT-12: a draft keeps the notes it was typed on (from). When the file as read differs from them — it was still being
+// PIR-258 (PRT-12): a draft keeps the notes it was typed on (from). When the file as read differs from them — it was still being
 // read, Git storage was connected later, or a save changed it — the draft is shown and saved merged onto the file
 // (mergeNotes), so what is in the file and not typed here is kept, never replaced by empty notes.
 export interface NotesDraft { notes: PiNotes; from: PiNotes }
 export const draftNotes = (draft: NotesDraft, base: PiNotes): PiNotes => sameNotes(draft.from, base) ? draft.notes : mergeNotes(draft.from, draft.notes, base)
 
-// PRT-12: why the notes cannot be saved here ('' when they can) — the same refusals as the other shared files of PI
+// PIR-259: why the actions cannot be saved ('' when they can) — the same refusals as the other shared files of PI
 // Review, the right "PI Review Meeting: conduct" (rightWhy: the reason from the role rights, '' when held).
 export function notesSaveBlock(input: { isSample: boolean; viewingAs: boolean; connected: boolean; readOnly: boolean; rightWhy: string; fileError: string; loaded: boolean }): string {
   if (input.viewingAs) return 'Viewing as someone else: read only — nothing is saved.'
   if (input.isSample) return 'Synthetic sample data is loaded. Saving to Git is disabled.'
-  if (!input.connected) return 'Connect Git storage (My settings → Servers and PATs) to save: the Actions, focus areas, action list and slide arrangement are shared with the team through Git.'
+  if (!input.connected) return 'Connect Git storage (My settings → Servers and PATs) to save: the Actions, focus areas and action list are shared with the team through Git.'
   if (input.readOnly) return 'View only: your Git token can read but not save.'
   if (input.rightWhy) return input.rightWhy
-  if (input.fileError) return `The file of this PI cannot be used, so nothing is saved over it: ${input.fileError}`
-  if (!input.loaded) return 'Reading the file of this PI from Git…'
+  if (input.fileError) return `The actions file of this PI cannot be used, so nothing is saved over it: ${input.fileError}`
+  if (!input.loaded) return 'Reading the actions file of this PI from Git…'
   return ''
 }
 
-// PRT-20 (KB-284): what the overview says while the file of the PI is not read — loading (role=status), or why it is
-// not read at all; null once it is read. Never "No action written yet." for a file that was not read.
-export function notesReadNote(input: { isSample: boolean; connected: boolean; loaded: boolean }): { loading: boolean; text: string } | null {
-  if (input.isSample) return { loading: false, text: 'Synthetic sample data is loaded: the file of this PI is not read from Git, so nothing the team wrote is shown.' }
-  if (!input.connected) return { loading: false, text: 'Git storage is not connected: the file of this PI is not read, so nothing the team wrote is shown. Connect it in My settings → Servers and PATs.' }
-  if (!input.loaded) return { loading: true, text: 'Loading the file of this PI from Git…' }
-  return null
-}
-
-// PRT-12: one save — the file read again, merged (mergeNotes), checked and written with the version read; a change by
+// PIR-259 (PRT-12): one save — the file read again, merged (mergeNotes), checked and written with the version read; a change by
 // someone else in between (a conflict) is read and merged once more. Returns the notes as saved.
 export interface NotesIo { read: () => Promise<{ text: string | null; sha: string | null }>; write: (text: string, sha: string | null, message: string) => Promise<unknown>; isConflict: (failure: unknown) => boolean }
 const cleanName = (name: string) => name.replace(/[[\]<>\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -262,12 +277,12 @@ export async function saveNotes(io: NotesIo, base: PiNotes, mine: PiNotes, by: s
     const merged = { ...mergeNotes(base, mine, theirs), changedBy: name, changedAt: at }
     const problem = notesProblem(merged)
     if (problem) throw new Error(`Not saved: ${problem}`)
-    try { await io.write(serializeNotes(merged), latest.sha, `PI Review Testing ${mine.pi}: actions saved by ${name}`); return merged }
+    try { await io.write(serializeNotes(merged), latest.sha, `PI Review Meeting ${mine.pi}: actions saved by ${name}`); return merged }
     catch (failure) { if (attempt >= 1 || !io.isConflict(failure)) throw failure }
   }
 }
 
-// PRT-09: a QMS-0025 item of the action list — the work item's own link when it is in the loaded data, else a link built
+// PIR-258: a QMS-0025 item of the action list — the work item's own link when it is in the loaded data, else a link built
 // from the project's address (base: projectApiBase of the Time Writing connection, '' without one: no link).
 export function itemLink(id: number, items: readonly { id: number; url?: string }[], base: string): string {
   const own = items.find((item) => item.id === id)?.url

@@ -36,6 +36,8 @@ body{background:var(--bg)}
 /* Cards */
 .panel,.metric-grid article{background:var(--surface);border:1px solid var(--card-border);border-radius:12px;box-shadow:var(--card-shadow)}
 .panel{padding:22px 24px}
+/* UI-42: every second panel of an Admin menu page or tab with 2+ panels (marked by Page alternatePanels) */
+.panel[data-section-alt]{background:var(--section-alt)}
 .table-panel{padding:0}
 .table-panel .panel-heading{padding:24px 32px 16px}
 .panel-heading{margin-bottom:16px}
@@ -111,10 +113,15 @@ td small{color:var(--text-3)}
 .tree-controls .button-row button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-text)}
 
 /* Tabs */
-.overview-tabs{border-bottom:1px solid var(--line);gap:22px}
-.overview-tabs .backlog-tab{color:var(--text-2);font-weight:500}
-.overview-tabs .backlog-tab:hover{color:var(--text)}
-.overview-tabs .backlog-tab-active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+/* UI-44: tabs look like tabs — SectionTabs, ResultTabs and every other .overview-tabs row: a visible rule under the row
+   (--field-border, 3:1), each tab a box with rounded top corners, the inactive ones tinted (--surface-2) with their own
+   border, the chosen one on the page surface with an accent bar on top and open towards the content, a hover tint and a
+   focus ring inside the tab (a scrolling row would clip an outer ring). Tokens only, light and dark. */
+.overview-tabs{display:flex;align-items:flex-end;gap:4px;border-bottom:1px solid var(--field-border)}
+.overview-tabs .backlog-tab{box-sizing:border-box;margin-bottom:-1px;padding:9px 16px;border:1px solid var(--line);border-bottom-color:var(--field-border);border-radius:8px 8px 0 0;background:var(--surface-2);color:var(--text-2);font-size:13px;font-weight:500;white-space:nowrap}
+.overview-tabs .backlog-tab:hover{background:var(--accent-soft);border-color:var(--accent-line);border-bottom-color:var(--field-border);color:var(--text)}
+.overview-tabs .backlog-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.overview-tabs .backlog-tab-active,.overview-tabs .backlog-tab.active,.overview-tabs .backlog-tab[aria-selected="true"],.overview-tabs .backlog-tab[aria-selected="true"]:hover{background:var(--surface);border-color:var(--field-border);border-bottom-color:var(--surface);box-shadow:inset 0 3px 0 var(--accent);color:var(--text);font-weight:600}
 
 /* Settings section links: a quiet chip row that stays in view */
 
@@ -403,7 +410,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 @media(max-width:700px){.button-row:has(> .release-controls),.release-controls{width:100%;justify-content:flex-start}.button-row:has(> .release-controls) .record-count{white-space:normal}.release-controls .inline-field{flex:1 1 100%;display:grid;grid-template-columns:minmax(80px,auto) minmax(0,1fr)}.release-controls .inline-field select{min-width:0;width:100%}}
 /* The table design default (UI-07…12): one toolbar, one density switch, the same look for every table. */
 .data-table{display:grid;gap:8px;min-width:0}
-.data-table-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.data-table-toolbar{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
 /* KB-93: in a TablePanel (no padding of its own) the table's toolbar, the first and last column and the read-only reason
    line up with the panel's title (24px, as .table-panel .panel-heading); the table's lines still run full width. */
 .table-panel .data-table>.data-table-toolbar{padding:0 32px}
@@ -427,7 +434,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .table-panel{margin-bottom:24px}
 .metric-grid+.table-panel,.metric-grid+.panel,div:has(>.metric-grid)+.table-panel{margin-top:4px}
 @media(max-width:700px){.table-panel .query-view>.view-summary{margin:0 24px 12px}.table-panel>.query-view:first-child>.view-summary{margin-top:16px}.table-panel .panel-heading{padding:16px 24px 12px}.table-panel .data-table>.data-table-toolbar{padding:0 24px}.table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:24px}.table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:24px}.table-panel>.write-blocked{padding:0 24px 8px}.table-panel>.button-row[role="group"]{padding:0 24px}.table-panel>.notice{margin-inline:24px}}
-.data-table-controls{display:inline-flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap}
+.data-table-controls{display:inline-flex;align-items:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
 .data-table-button{padding:6px 10px}
 /* KB-241: the density pick list as tall as the Columns and Export buttons beside it (36px, .ghost). */
 .data-table-density{padding:5px 8px;font-size:12px;min-height:var(--control-height)}
@@ -1174,7 +1181,7 @@ div.chart-grid:not(.od-insights){margin-bottom:18px}
 .my-dash-tile{display:grid;gap:6px;align-content:start;min-width:0}.my-dash-tile>.ghost{justify-self:start;padding:3px 9px}
 /* TVL-08…TVL-12: the Tool Validations expiry and master list toolbars — the window of days, the status (segmented),
    the search and Reset filters on one wrapping row; the three expiry tiles side by side, stacked on a phone. */
-.tool-filter-bar{display:flex;flex-wrap:wrap;gap:12px 10px;align-items:center}
+.tool-filter-bar{display:flex;flex-wrap:wrap;gap:12px 10px;align-items:flex-end}
 .tool-expiry-window{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;flex-basis:100%;padding-bottom:6px}
 .tool-expiry-window .inline-field{white-space:nowrap}.tool-expiry-window input{width:76px}
 .tool-expiry-counts .metric-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:24px}
@@ -1196,6 +1203,8 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .viz-legend i.viz-key-dashed{width:18px;height:0;border-top:2px dashed;border-radius:0;background:none}
 .dsh-status-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.dsh-status-toggle .check{margin:0}.dsh-status-toggle>small{flex-basis:100%;font-size:11px;font-weight:400;color:var(--muted);line-height:1.4}
 /* PIR-02…PIR-05: PI Review — the filter bar, and the Discussion in the Feature drawer as plain text. */
+/* The PI Review filter row (Features and Summary tabs): labels above, every control the same height on one row, bottoms aligned. */
+.pir-filters,.button-row.pir-filters{align-items:flex-end}.pir-filters .inline-select{display:grid;gap:5px;align-items:start}
 .pir-filters .inline-select select{min-width:9rem}.pir-filters .check{margin-top:0;font-size:12px}
 /* PIR-213: My PI Review's Show switch on the page's own row (Page bar): its options on one line; the row wraps the page
    actions onto a further line when intro, switch and actions do not fit. */
@@ -1474,9 +1483,6 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .tour-step-buttons{display:flex;gap:8px}
 @media(prefers-reduced-motion:no-preference){.tour-spot{transition:top .2s,left .2s,width .2s,height .2s}}
 
-/* Keep the Team Capacity reset aligned with its adjacent filter fields. */
-.team-capacity-striped [aria-label="Team capacity filters"] > button.ghost { min-height: 38px; }
-
 /* RSK-02, RSK-08: the Record risk pop-up — one block per risk, the suggestions' last line, the list of all risks */
 .risk-form{display:grid;gap:12px;min-width:0}.risk-blocks{display:grid;gap:12px;min-width:0;align-content:start}
 .modal-full>.risk-popup>.risk-form{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}.modal-full>.risk-popup>.risk-form>*{flex:none}.modal-full>.risk-popup>.risk-form>.modal-scroll{flex:1 1 auto;min-height:0;overflow:auto}
@@ -1522,3 +1528,22 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 /* PIR-231: the Scrum Master completion pop-up — the "Not reviewed yet" list scrolls inside the pop-up when long. */
 .pir-completion-people>p{margin:0 0 4px}
 .pir-completion-list{margin:0;padding-left:18px;max-height:240px;overflow:auto}
+
+/* UI-43 (UI-STANDARDS §7, §6): one control height for every filter bar, controls row and toolbar. Every field and button in
+   such a row — text, number, search and date fields, selects, MultiSelect buttons, the segmented control, ghost, text and
+   primary buttons — is --control-height (36 px) tall, border-box, and its label never wraps, so the row lines up on one
+   line (bottoms aligned; a label above a field, or beside it, does not change that); the row wraps onto a further line only
+   when it must. Not in pop-ups, drawers or table cells (one-column forms, §3). One rule — a new row joins the list below. */
+:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"],[type="hidden"]),.multi-button,.segmented,button:not(.segmented button,.info-button,[role="menuitem"],.data-table-filter-note button)):not(:is(.modal,.drawer,[role="dialog"],table,.multi-list,.view-actions-menu,[role="menu"],[role="listbox"],[role="tooltip"]) *){box-sizing:border-box;height:var(--control-height);min-height:var(--control-height)}
+:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(button,.segmented label):not(.info-button,[role="menuitem"]){white-space:nowrap}
+:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented{align-items:stretch}
+:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .danger-button{margin-top:0}
+:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented>:is(button,label){display:inline-flex;align-items:center;padding-block:0}
+:where(.pir-filters,.people-filters,.tool-filter-bar,.dash-filters,.data-table-toolbar,.data-table-group-bar,.page-bar,.data-table-controls,.query-toolbar,.team-filter,.home-head-actions,.backlog-toolbar-actions)>:is(.check,.record-count,.muted){display:inline-flex;align-items:center;min-height:var(--control-height);margin:0}
+/* UI-43: a table's cells and headings on one line. Body cells are vertically centred, headings sit on the bottom line of the
+   heading row with their ⓘ beside the label (never on a line of its own); the buttons of a row's Actions column are one
+   height (--row-action-height, 28 px), centred on the row, side by side without wrapping. */
+.data-table td{vertical-align:middle}.data-table th{vertical-align:bottom}
+.data-table-head{display:inline-flex;align-items:center;gap:4px;max-width:100%}.data-table-head>.info-button{flex:none;margin-left:0}
+.data-table td .button-row{align-items:center;flex-wrap:nowrap}
+.data-table td .button-row>button,.data-table td>button.ghost{box-sizing:border-box;height:var(--row-action-height);min-height:var(--row-action-height);padding-block:0;white-space:nowrap}

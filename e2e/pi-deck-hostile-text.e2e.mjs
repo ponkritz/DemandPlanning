@@ -10,8 +10,9 @@ import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { escapeHtml } from '../src/standaloneHtml.ts'
 import { unzip, zipBytes } from '../src/xlsx.ts'
 
-// M10-036 (KB-294; PIR-189, PRT-15; TC-PIR-319, TC-PRT-17): the two decks on screen with hostile markup in a Feature
-// title (from Azure DevOps), in the team template's text and — on PI Review Testing — in a typed Action. Each would run
+// M10-036 (KB-294; PIR-189, PIR-260; TC-PIR-319, TC-PIR-368): the PI Review Meeting on screen with hostile markup in a
+// Feature title (from Azure DevOps), in the team template's text and — on the team's action slides — in the actions file
+// in Git (team-written) and in an Action typed in Conduct. Each would run
 // script if it became markup in the app's page (img onerror, svg onload, a javascript: link, a script element). No
 // handler runs (a window flag stays unset and the page reports no blocked inline script), no slide holds an element or
 // attribute that could run or load, and the slides show the text. Against a mocked GitHub (access.json, the form setup
@@ -66,8 +67,8 @@ const templateRoute = (bytes) => (route) => {
   return route.fallback()
 }
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
-async function open() {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }) } })
+async function open(files = {}) {
+  const gh = fakeGitHub({ files: { ...files, 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }) } })
   const profile = { id: 'tw-hostile', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: rita.uniqueName }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, init: ({ connection }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -147,35 +148,26 @@ test('TC-PIR-319: Open PI Meeting with hostile markup in a Feature title and in 
   await context.close()
 })
 
-test('TC-PRT-17: PI Review Testing — Open PI Meeting with hostile markup in a Feature title, a typed Action and the team template — no handler runs, no slide holds markup that could run or load, the slides show the text', async () => {
-  const { page, context, errors } = await open()
-  await go(page, 'PI Review Testing')
-  await until(() => page.getByRole('combobox', { name: 'PI' }).inputValue().then((value) => value.endsWith('PI 2026.4')), 'PI 2026.4 chosen')
-  const opener = page.locator('.page-actions').getByRole('button', { name: 'Open PI Meeting', exact: true })
-  await until(() => opener.isEnabled(), 'Open PI Meeting enabled')
-  await clickMeeting(opener)
+test('TC-PIR-368: PIR-260 — the action slides of the whole deck with hostile markup in the actions file in Git and in an Action typed in Conduct (and in a Feature title and the team template) — no handler runs, no slide holds markup that could run or load, the slides show the text', async () => {
+  const saved = `Decide on the vendor ${hostile} soon`
+  const file = `${JSON.stringify({ schema: 1, kind: 'pi-review-testing', pi: 'PI 2026.4', actions: { risks: saved }, focus: [`Focus ${hostile}`], items: [{ id: 't-aaaaaaaaaaaa', action: `Book ${hostile}`, owner: 'Rita Gomez' }] }, null, 1)}\n`
+  const { page, context, errors } = await open({ 'pi-review-testing/PI-2026.4.json': file })
+  await go(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
+  await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
-  // The Action is typed under its slide; the slides follow what is typed (a deferred value): wait until the slide shows it.
-  const question = 'Did we serve the teams, within our capacity?', counter = dialog.locator('.pir-deck-counter')
-  await dialog.locator('.pir-deck-stage').focus()
-  await page.keyboard.press('Home')
-  await counter.filter({ hasText: /^1 \/ \d+$/ }).waitFor()
-  const total = Number((await counter.innerText()).split(' / ')[1])
-  let frame
-  for (let at = 1; at <= total && !frame; at += 1) {
-    await counter.filter({ hasText: `${at} / ${total}` }).waitFor()
-    const slide = dialog.locator(`.pir-deck-slide[aria-label^="${at} of ${total}: "]`)
-    await slide.waitFor()
-    if ((await slide.getAttribute('aria-label')).endsWith(`: ${question}`)) frame = slide
-    else await dialog.getByRole('button', { name: 'Next', exact: true }).click()
-  }
-  assert.ok(frame, `no slide ${question}`)
+  await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
+  // The Action is typed under its slide in Conduct; the slides follow what is typed (a deferred value): wait until the slide shows it.
+  const question = 'Did we serve the teams, within our capacity?'
+  await dialog.locator('section[aria-label="Arrange slides"]').getByRole('button', { name: question, exact: true }).click()
+  const frame = dialog.locator('.pir-deck-slide')
+  await until(async () => ((await dialog.locator('.pir-deck-slide').getAttribute('aria-label')) ?? '').endsWith(`: ${question}`), 'the question slide shown')
   await dialog.getByRole('textbox', { name: 'Action of service and capacity' }).fill(note)
   await until(() => frame.evaluate((host) => host.shadowRoot?.querySelector('section.slide')?.textContent.includes('Ask for testers') ?? false), 'the typed Action on its slide')
   const slides = await slidesOnScreen(dialog)
   await assertNothingRan(page)
-  assertSlides(slides, [title, note, templateText])
+  assertSlides(slides, [title, note, saved, `Focus ${hostile}`, `Book ${hostile}`, templateText])
   assert.deepEqual(errors, [])
   await context.close()
 })

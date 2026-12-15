@@ -296,8 +296,9 @@ test('TC-PIR-17: My PI Review lists my Features of the current PI with my review
 // PIR-211 (TC-PIR-289; product owner, 8 Dec 2026: "In my PI review page, add State filter"): My PI Review's State
 // filter — the States of the Features listed, nothing ticked = all; it filters the rows, the count, the ticking for
 // Update review and Export; a State ticked stays ticked in another PI (as on PI Review); Reset filters clears it.
+// (PIR-253: a Feature in the State New is not listed at all, so the second State here is Resolved.)
 test('TC-PIR-289: My PI Review filters my Features by State — only the ticked States shown, counted and tickable; Reset filters shows them all again', async () => {
-  const items = [...world().map((item) => item.id === 205 ? raw(205, 'Feature', 'Lab rig upgrade', 'Project\\PI 2026.4', 100, rita, 'New') : item), raw(206, 'Feature', 'Gauge study', 'Project\\PI 2026.5', 100)]
+  const items = [...world().map((item) => item.id === 205 ? raw(205, 'Feature', 'Lab rig upgrade', 'Project\\PI 2026.4', 100, rita, 'Resolved') : item), raw(206, 'Feature', 'Gauge study', 'Project\\PI 2026.5', 100)]
   const { page, context, errors, state } = await open({ world: items, ...(shots ? { width: 1440, height: 900, scale: 2 } : {}) })
   await navigate(page, 'My PI Review')
   await page.locator('.pir-filters .pill', { hasText: 'Current PI' }).waitFor()
@@ -311,8 +312,8 @@ test('TC-PIR-289: My PI Review filters my Features by State — only the ticked 
   assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
   await stateButton.click()
   const list = page.getByRole('listbox', { name: 'State' })
-  assert.deepEqual(await list.locator('.multi-option').allInnerTexts(), ['Active', 'New'], 'Ben’s Feature and the other PI’s are not listed')
-  await list.getByRole('checkbox', { name: 'New' }).check()
+  assert.deepEqual(await list.locator('.multi-option').allInnerTexts(), ['Active', 'Resolved'], 'Ben’s Feature and the other PI’s are not listed')
+  await list.getByRole('checkbox', { name: 'Resolved' }).check()
   await page.waitForFunction(() => [...document.querySelectorAll('.pir-table tbody tr td:nth-child(2)')].map((cell) => cell.textContent).join() === '205')
   if (shots) {
     mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' })
@@ -323,7 +324,7 @@ test('TC-PIR-289: My PI Review filters my Features by State — only the ticked 
   }
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
-  assert.equal(await stateButton.getAttribute('aria-label'), 'State: New')
+  assert.equal(await stateButton.getAttribute('aria-label'), 'State: Resolved')
   assert.match(await text(page.locator('.data-table-status')), /^0 of 2 reviewed · 1 shown/)
   assert.equal(await page.getByRole('button', { name: 'Reset filters' }).isDisabled(), false)
   // Ticking every row shown ticks the Features of the State chosen only.

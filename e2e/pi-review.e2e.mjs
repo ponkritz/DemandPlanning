@@ -23,7 +23,9 @@ const raw = (id, type, title, iterationPath, parent, state = 'Active') => ({ id,
 export const piWorld = [
   raw(100, 'Epic', 'DP releases', 'Project'),
   raw(201, 'Feature', 'DP 4.2 release review', 'Project\\PI 2026.4', 100),
-  raw(202, 'Feature', 'CP template update', 'Project\\PI 2026.4\\Sprint 2', 100, 'New'),
+  raw(202, 'Feature', 'CP template update', 'Project\\PI 2026.4\\Sprint 2', 100, 'Resolved'),
+  // PIR-253: a Feature in the State New is not in PI Review (not listed, counted or read).
+  raw(205, 'Feature', 'Gauge study kick-off', 'Project\\PI 2026.4', 100, 'New'),
   raw(203, 'Feature', 'IOCC carry-over', 'Project\\PI 2026.3', 100),
   raw(301, 'User Story', 'Finish IOCC docs', 'Project\\PI 2026.4\\Sprint 2', 203),
 ]
@@ -116,7 +118,7 @@ test('TC-PIR-06: the current PI is preselected, its Features listed, a Discussio
   assert.deepEqual(await select.locator('option').allInnerTexts(), ['PI 2026.4 (current)'])
   // PIR-03, PIR-04: the PI's Features by ID; the toggle adds the Feature with a User Story in the PI.
   await page.locator('.pir-table tr[data-row-key="example/project/202"]').waitFor()
-  assert.deepEqual(await rowKeys(page), ['example/project/201', 'example/project/202'])
+  assert.deepEqual(await rowKeys(page), ['example/project/201', 'example/project/202'], 'PIR-253: the New Feature 205 is not listed')
   assert.match(await text(page.locator('.pir-table tr[data-row-key="example/project/201"]')), /^201 DP 4\.2 release review DP releases Active Rita Gomez — PI 2026\.4 — — — — — — — — — — Review…$/) // PIR-77: one more — for Old format
   assert.match(await text(page.locator('.data-table-status')), /^2 of 2 Features$/)
   await page.getByRole('checkbox', { name: 'Also Features with User Stories in this PI' }).check()

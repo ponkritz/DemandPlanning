@@ -1,6 +1,6 @@
 import { setupOf } from '../piReviewSetup'
 import { SaveQueueStatus } from '../components/ui'
-import { PiFormSetupPanel, ReviewMeetingPanel, ReviewReminderPanel, ReviewStartPanel } from '../components/PiFormSetupPanel'
+import { CompletionReminderPanel, PiFormSetupPanel, ReviewMeetingPanel, ReviewReminderPanel, ReviewStartPanel } from '../components/PiFormSetupPanel'
 import { PiGroupsPanel, PiMeetingSettingsPanel } from '../components/PiMeetingSettingsPanel'
 import { PiDeckTemplatePanel, type DeckTemplateGit } from '../components/PiDeckTemplatePanel'
 import { defaultMeetingSettings } from '../piMeetingSettings'
@@ -10,7 +10,8 @@ import type { AzureWorkItem } from '../domain'
 // SET-42: Admin → PI Review setup: each part in a tab of its own, shown inside the page's SectionTabs (with its scope chip) only to the
 // holders of "PI Review: set up the review form" (CON-114: Scrum Master and Tool Owner by default; SET-27). The ⚙ in My
 // PI Review and PI Review opens its Review form (PIR-30). part:
-// - start: "PI Review starts from" (PIR-33), the review reminder (PIR-217) and the PI Review meeting dates (PIR-218);
+// - start (the tab Dates and reminders): the PI Review start date, locked (PIR-33, PIR-251), the Team reminder (PIR-217),
+//   the PI Review meeting dates (PIR-218) and the completion reminder's rules, read-only (PIR-252);
 // - form: the summary of the form in use, Edit form… with the shared column-list editor, Save to Git, the notices and the
 //   read-only state with its reason (PIR-19…PIR-22, PIR-29, PIR-31);
 // - meeting: the Meeting presentation settings (PIR-58…PIR-62; items: the fetched data, for the Epic names);
@@ -20,8 +21,8 @@ import type { AzureWorkItem } from '../domain'
 export type PiSetupPart = 'start' | 'form' | 'meeting' | 'template'
 export function PiReviewSetupSection({ part, store, block, by, items, onOpenGroups, template }: { part: PiSetupPart; store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void; template?: DeckTemplateGit }) {
   const queue = <SaveQueueStatus state={store.queue} onRetry={() => void store.retry()} />
-  // PIR-217, PIR-218: the tab Review start also holds the review reminder and the PI Review meeting dates.
-  if (part === 'start') return <><ReviewStartPanel store={store} block={block} by={by} /><ReviewReminderPanel store={store} block={block} by={by} /><ReviewMeetingPanel store={store} block={block} by={by} />{queue}</>
+  // SET-42: the tab Dates and reminders, its four panels in this order.
+  if (part === 'start') return <><ReviewStartPanel store={store} /><ReviewReminderPanel store={store} block={block} by={by} /><ReviewMeetingPanel store={store} block={block} by={by} /><CompletionReminderPanel />{queue}</>
   if (part === 'form') return <PiFormSetupPanel store={store} block={block} by={by} />
   if (part === 'meeting') return <><PiMeetingSettingsPanel store={store} block={block} by={by} items={items} onOpenGroups={onOpenGroups} />{queue}</>
   return <PiDeckTemplatePanel git={template} block={block} accent={(setupOf(store).meeting ?? defaultMeetingSettings()).accent} fields={setupOf(store).fields} />

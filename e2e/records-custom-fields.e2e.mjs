@@ -239,7 +239,9 @@ test('TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Dat
   const total = await file.locator('.slide').count()
   await file.keyboard.press('End')
   await file.locator('#counter', { hasText: `${total} / ${total}` }).waitFor()
+  // PIR-255: the team's action slides follow the Risks slide (its two questions, Focus areas, the Action list): step back to it.
   const slide = file.locator('.slide.current')
+  for (let at = total; at > 1 && (await text(slide.locator('h2'))) !== 'Risks'; at -= 1) { await file.keyboard.press('ArrowLeft'); await file.locator('#counter', { hasText: `${at - 1} / ${total}` }).waitFor() }
   assert.equal(await text(slide.locator('h2')), 'Risks')
   const columns = (await slide.locator('thead th').allInnerTexts()).map((cell) => cell.trim())
   assert.deepEqual(columns, ['Risk category', 'Severity', 'Description', 'Features', 'Supplier', 'Review by', 'Recorded by', 'Recorded'])
