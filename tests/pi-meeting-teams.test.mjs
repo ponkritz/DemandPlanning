@@ -5,7 +5,8 @@ import { defaultAgenda, defaultMeetingSettings, groupLabel, groupNotesNote, grou
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+// PIR-275: General / Misc is not included by default; these tests are about it, so they include it.
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
 
 // The groups (formerly presenting teams, PIR-96) of the PI Review Meeting (PIR-86…PIR-90; TC-PIR-87…TC-PIR-91). Synthetic data only: the groups
 // "Platform Services (PLS)" and "Quality Tools (QTL)", the Epics Tools #100, Audits #110 and Plans #120.

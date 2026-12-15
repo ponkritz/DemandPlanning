@@ -97,7 +97,8 @@ export interface MeetingSettings {
 // PIR-86, PIR-96: a group — its name, an optional short name ("PLS") and its Epics (IDs; each Epic in one group only).
 export interface MeetingGroup { name: string; short: string; epics: number[] }
 // PIR-97: General / Misc — a name and the Epics ticked for it (none is fine: it still holds the Features of no group).
-export interface GeneralGroup { name: string; epics: number[] }
+// PIR-275, PIR-277: include — General / Misc is part of the PI Review Meeting (only when true; missing or any other value = not included).
+export interface GeneralGroup { name: string; epics: number[]; include?: boolean }
 export const meetingPlaceholders = ['{PI}', '{date}', '{time}', '{builtBy}', '{team}'] as const
 export const defaultLongRunning = 6
 export const maxLongRunning = 120
@@ -161,6 +162,14 @@ export function groupedBy<T>(groups: readonly MeetingGroup[], list: readonly T[]
   const out: T[][] = groups.map(() => []), rest: T[] = []
   for (const entry of list) { const epic = epicOf(entry), at = epic != null ? groupOf.get(epic) : undefined; if (at === undefined) rest.push(entry); else out[at].push(entry) }
   return { groups: out, rest }
+}
+// PIR-275…PIR-278: the one rule that leaves General / Misc out of the meeting — with groups and the tick box off, the
+// Features that fall in General / Misc (groupedBy's rest) are left out of the deck: kept is the rest of the list in its
+// order, left what was left out. Without groups, or with General / Misc included, nothing is left out.
+export function leaveOutGeneral<T>(settings: Pick<MeetingSettings, 'teams' | 'general'> | undefined, list: readonly T[], epicOf: (entry: T) => number | undefined): { kept: T[]; left: T[] } {
+  if (!settings?.teams.length || settings.general?.include === true) return { kept: [...list], left: [] }
+  const left = new Set(groupedBy(settings.teams, list, epicOf).rest)
+  return { kept: list.filter((entry) => !left.has(entry)), left: [...left] }
 }
 export const groupLabel = (group: Pick<MeetingGroup, 'name' | 'short'>) => group.short ? `${group.name} (${group.short})` : group.name
 export const epicOrderLabel: Record<EpicOrder, string> = { id: 'Epic ID (ascending)', features: 'Number of Features (most first)' }
@@ -320,9 +329,11 @@ export function readGeneral(value: unknown, groups: readonly MeetingGroup[]): { 
   if (!input) return { general: base, notes: ['General / Misc: not an object — the default is used.'] }
   if (input.name !== undefined && typeof input.name !== 'string') return { general: base, notes: ['General / Misc: the name is not a text — the default is used.'] }
   if (input.epics !== undefined && !Array.isArray(input.epics)) return { general: base, notes: ['General / Misc: the Epics are not a list — the default is used.'] }
-  const general: GeneralGroup = { name: typeof input.name === 'string' && input.name.trim() ? input.name.trim() : defaultGeneralName, epics: ((input.epics ?? []) as unknown[]).map((epic) => typeof epic === 'number' ? epic : NaN) }
+  const general: GeneralGroup = { name: typeof input.name === 'string' && input.name.trim() ? input.name.trim() : defaultGeneralName, epics: ((input.epics ?? []) as unknown[]).map((epic) => typeof epic === 'number' ? epic : NaN), ...(input.include === true ? { include: true } : {}) }
+  // PIR-275: a value that is not true or false is read as "not included", with a note (the name and Epics stay).
+  const includeNote = input.include !== undefined && typeof input.include !== 'boolean' ? ['General / Misc: “include” is not true or false — it is not included in the meeting.'] : []
   const problem = generalProblem(general, new Set(groups.flatMap((group) => group.epics)), new Set(groups.map((group) => group.name.toLowerCase())))
-  return problem ? { general: base, notes: [`General / Misc: ${problem.replace(/\.$/, '')} — the default is used.`] } : { general, notes: [] }
+  return problem ? { general: base, notes: [`General / Misc: ${problem.replace(/\.$/, '')} — the default is used.`] } : { general, notes: includeNote }
 }
 // PIR-90: the one line while entries of the file were left out (shown in the panel and the pop-up until saved again).
 export const groupNotesNote = (notes: readonly string[]) => `Not all of the groups saved in Git can be used — the meeting leaves out: ${notes.join(' ')} Save the groups to write only the ones shown.`
@@ -455,7 +466,7 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   if (settings.teams.length) out.teams = settings.teams.map((team) => ({ name: team.name, ...(team.short ? { short: team.short } : {}), epics: [...team.epics] }))
   // PIR-97: General / Misc — its name, and its Epics when it has any.
   const general = settings.general ?? base.general
-  out.general = { name: general.name, ...(general.epics.length ? { epics: [...general.epics] } : {}) }
+  out.general = { name: general.name, ...(general.epics.length ? { epics: [...general.epics] } : {}), ...(general.include === true ? { include: true } : {}) }
   out.agenda = settings.agenda
   // PIR-100: the discussion colours.
   for (const key of ['learningsColour', 'strugglesColour'] as const) out[key] = settings[key] || base[key]

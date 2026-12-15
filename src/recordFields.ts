@@ -1,4 +1,5 @@
-import { secretIn } from './myStoryTemplates.ts'
+import { emailPattern, textProblem } from './secretText.ts'
+export { textProblem }
 
 // RCF-01…RCF-17 The fields of a kind of shared record (risks, scopes for improvement, AI initiatives) as its managers set
 // them up: the built-in fields and the fields they add — Text, Long text, Fixed dropdown, Adaptive dropdown, Date, Number,
@@ -48,7 +49,6 @@ export const typeChangeable = (key: string) => key === 'title'
 const typeAllowed = (key: string, type: FieldType) => isBuiltIn(key) ? type === builtInType[key] || (typeChangeable(key) && type === 'adaptive') : (addableTypes as readonly string[]).includes(type)
 const customKey = /^f-[a-z0-9]{12}$/
 const valueKey = /^(?:v-[a-z0-9]{12}|[a-z][a-z0-9-]{0,23})$/
-const emailPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/
 const timePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 const line = (text: unknown) => String(text ?? '').replace(/\s+/g, ' ').trim()
@@ -131,12 +131,6 @@ export function mergePasted(values: readonly FieldValue[], pasted: readonly { la
     } else { list.push({ key: newKey(), label, ...(examples ? { examples } : {}) }); added += 1 }
   }
   return { values: list, added, updated }
-}
-// Why a text cannot be stored ('' = it can): an e-mail address or what looks like a secret (STT-06).
-export function textProblem(text: string): string {
-  if (emailPattern.test(text)) return 'holds an e-mail address'
-  const found = secretIn(text)
-  return found ? `holds what looks like ${found}` : ''
 }
 const textLimit = (field: FieldDef) => (isBuiltIn(field.key) ? builtInLimit[field.key] : undefined) ?? (field.type === 'longtext' ? maxFieldLongText : field.type === 'adaptive' ? maxValueLabel : maxFieldText)
 

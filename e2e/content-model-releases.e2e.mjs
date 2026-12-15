@@ -15,7 +15,7 @@ const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @p
 const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
 const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Example%20Project/_backlogs/backlog/Team%20A/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, view('Content')]
 const releaseDetails = (page) => page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' })
-const headersOf = async (table) => (await table.locator('thead th').allTextContents()).map((label) => label.replace(/[▲▼↕▴▾↑↓]/g, '').trim()).filter(Boolean)
+const headersOf = async (table) => (await table.locator('thead th').allTextContents()).map((label) => label.replace(/[▲▼↕▴▾↑↓ⓘ]/g, '').trim()).filter(Boolean)
 const tileCount = async (page) => Number((await text(page.locator('.release-counts'))).match(/Releases in October 2026 (\d+)/)?.[1] ?? NaN)
 
 async function openContent(page) {

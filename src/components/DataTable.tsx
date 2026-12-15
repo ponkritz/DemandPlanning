@@ -52,6 +52,10 @@ export interface DataColumn<T> {
   exportValue?: (row: T) => CellValue
   // The first click sorts descending (newest / largest first), e.g. a date or a count.
   firstSortDesc?: boolean
+  // QFC-11: a short mark before the heading and in the Columns list (the ƒx of a computed column); never exported.
+  mark?: string
+  // QFC-11: a row without a value stays last in either direction (a Formula column's "—").
+  emptyLast?: boolean
   align?: 'left' | 'right' | 'center'
   // On the column's cells and its heading (e.g. a column hidden on a phone).
   className?: string
@@ -128,6 +132,9 @@ export interface DataTableProps<T> {
   // the count in the first shown columns and each subtotal under its column, following order and hidden columns. Not
   // exported (Export writes the rows and the Total row, UI-25). Without it a group row is one line across the table.
   groupTotals?: (rows: T[]) => Record<string, ReactNode>
+  // QFC-03: the table's own settings of its columns, drawn in the Columns list under "Show all" (e.g. Formula columns…); the
+  // Columns button is offered whenever it is given.
+  columnsExtra?: ReactNode
   // UI-29: kept up to date with the rows actually visible (in the order shown, closed groups left out), for an action
   // outside the row click (e.g. a row's Edit button) that needs Previous / Next in that order.
   shownRef?: { current: T[] }
@@ -139,7 +146,7 @@ export interface DataTableProps<T> {
   publishPeople?: { kind: 'rows' | 'one'; column?: string }
 }
 
-export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, actions, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, filterByColumn = true, defaultGroupBy, oneLine = false, groupTotals, shownRef, onShown, exportOrder, publishPeople }: DataTableProps<T>) {
+export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, actions, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter = false, filterByColumn = true, defaultGroupBy, oneLine = false, columnsExtra, groupTotals, shownRef, onShown, exportOrder, publishPeople }: DataTableProps<T>) {
   const defaults = useTableDefaults()
   // UI-20…UI-23: the viewer's own view (this browser), else the view for everyone (shared views defaults in Git), else
   // the table's built-in one.
@@ -180,7 +187,8 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   const valueOf = (column: DataColumn<T>, row: T): CellValue => column.value ? column.value(row) : undefined
   const sortColumn = controlledSort === undefined && sort ? ownColumns.find((entry) => entry.id === sort.id) : undefined
   const sortValue = sortColumn?.value, sortDesc = Boolean(sort?.desc)
-  const sorted = useMemo(() => sortValue ? [...rows].sort((a, b) => { const order = compareCells(sortValue(a), sortValue(b)); return sortDesc ? -order : order }) : rows, [rows, sortValue, sortDesc])
+  const emptyLast = Boolean(sortColumn?.emptyLast)
+  const sorted = useMemo(() => sortValue ? [...rows].sort((a, b) => { const left = sortValue(a), right = sortValue(b), order = compareCells(left, right); return sortDesc && !(emptyLast && (left == null || left === '' || right == null || right === '')) ? -order : order }) : rows, [rows, sortValue, sortDesc, emptyLast])
   const indexes = useMemo(() => new Map(sorted.map((row, index) => [row, index])), [sorted])
   const keyOf = (row: T) => rowKey(row, indexes.get(row) ?? -1)
 
@@ -344,7 +352,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       {statusText && <span className="muted data-table-status">{statusText}</span>}
       <span className="data-table-controls">
         {actions}
-        {(defaults.chooseColumns || defaults.reorder) && movable.length > 1 && <button type="button" className="ghost data-table-button" aria-expanded={picking} onClick={() => setPicking(!picking)}>Columns{hidden.length ? ` (${shownColumns.length - fixed.length} of ${movable.length})` : ''}</button>}
+        {(defaults.chooseColumns || defaults.reorder || columnsExtra) && (movable.length > 1 || columnsExtra) && <button type="button" className="ghost data-table-button" aria-expanded={picking} onClick={() => setPicking(!picking)}>Columns{hidden.length ? ` (${shownColumns.length - fixed.length} of ${movable.length})` : ''}</button>}
         {defaults.wrapToggle && <label className="check wrap-toggle"><input type="checkbox" checked={wrap} onChange={(event) => setLayout({ wrap: event.target.checked })} />Wrap text</label>}
         {defaults.densityToggle && <select className="data-table-density" aria-label="Row density" value={density} onChange={(event) => setLayout({ density: event.target.value as TableDensity })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>}
         {changed && <button type="button" className="text-button" title={everyone ? `Back to the view for everyone: its widths, order, columns, wrap, density and sort${groupFilter ? columnFilters ? ', grouping and column filters' : ', grouping' : ''}` : `Back to the table\u2019s default widths, order, columns, wrap, density and sort${groupFilter ? `${defaultGroupBy?.length ? ', its default grouping' : ', without grouping'}${columnFilters ? ' and no column filters' : ''}` : ''}`} onClick={() => { setOwn(undefined); setOpenGroups({ sig: '', state: { closed: false, flipped: [] } }) }}>Reset layout</button>}
@@ -359,10 +367,10 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     {picking && <fieldset className="column-chooser"><legend>Columns — {defaults.chooseColumns ? 'tick the ones to show; ' : ''}{defaults.reorder ? 'drag or use ↑ ↓ to move' : ''}</legend>
       <ViewForEveryoneBar entryKey={viewKey} what={what} source={source} hasEveryone={Boolean(everyone)} newer={newerForEveryone(own, everyoneMeta?.at)} canSave={shared.canSave} meta={everyoneMeta}
         onUse={() => setOwn(undefined)} onSave={() => { if (groupFilter) setSavingView({ collapsed: Boolean(everyone?.startCollapsed) }); else saveForEveryone() }} onClear={() => { shared.clear(viewKey, what) }} />
-      {defaults.chooseColumns && <div className="button-row"><button type="button" className="text-button" onClick={() => setLayout({ hidden: [] })}>Show all</button></div>}
+      {(defaults.chooseColumns || columnsExtra) && <div className="button-row">{defaults.chooseColumns && <button type="button" className="text-button" onClick={() => setLayout({ hidden: [] })}>Show all</button>}{columnsExtra}</div>}
       <ol className="column-chooser-list">{ordered.map((column, index) => <li key={column.id} className={`column-choice${dragging === column.id ? ' dragging' : ''}`} {...dragProps(column)} {...dropProps(column)}>
         {defaults.reorder && <span className="drag-grip" aria-hidden="true">⋮⋮</span>}
-        {defaults.chooseColumns ? <label className="check"><input type="checkbox" checked={!hidden.includes(column.id)} disabled={!hidden.includes(column.id) && shownColumns.length - fixed.length < 2} onChange={(event) => setLayout({ hidden: event.target.checked ? hidden.filter((key) => key !== column.id) : [...hidden, column.id] })} />{column.label}</label> : <span>{column.label}</span>}
+        {defaults.chooseColumns ? <label className="check"><input type="checkbox" checked={!hidden.includes(column.id)} disabled={!hidden.includes(column.id) && shownColumns.length - fixed.length < 2} onChange={(event) => setLayout({ hidden: event.target.checked ? hidden.filter((key) => key !== column.id) : [...hidden, column.id] })} />{column.mark && <span className="column-mark" aria-hidden="true">{column.mark}</span>}{column.label}{column.mark && <span className="sr-only"> (Formula column)</span>}</label> : <span>{column.label}</span>}
         {defaults.reorder && <span className="column-move"><button type="button" className="text-button" aria-label={`Move ${column.label} up`} disabled={index === 0} onClick={() => setLayout({ order: moveId(order, column.id, -1) })}>↑</button><button type="button" className="text-button" aria-label={`Move ${column.label} down`} disabled={index === ordered.length - 1} onClick={() => setLayout({ order: moveId(order, column.id, 1) })}>↓</button></span>}
       </li>)}</ol>
     </fieldset>}
@@ -371,7 +379,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       <thead><tr>{shownColumns.map((column) => {
         const active = sort?.id === column.id, canSort = column.sortable !== false && Boolean(column.value)
         return <th key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', dragging && dragging !== column.id && !column.fixed ? 'drop-target' : ''].filter(Boolean).join(' ') || undefined} aria-sort={active ? (sort!.desc ? 'descending' : 'ascending') : canSort ? 'none' : undefined} {...dropProps(column)}>
-          {column.heading ? <>{column.heading}<span className="sr-only">{column.label}</span></> : <span className="data-table-head">{canSort ? <button type="button" className="sort-button" title={defaults.reorder && !column.fixed ? 'Click to sort; drag onto another heading to move the column' : 'Click to sort'} {...dragProps(column)} onClick={() => toggleSort(column)}>{column.label}{active ? (sort!.desc ? ' ▾' : ' ▴') : ''}</button>
+          {column.heading ? <>{column.heading}<span className="sr-only">{column.label}</span></> : <span className="data-table-head">{column.mark && <span className="column-mark" title="Formula column" aria-hidden="true">{column.mark}</span>}{canSort ? <button type="button" className="sort-button" title={defaults.reorder && !column.fixed ? 'Click to sort; drag onto another heading to move the column' : 'Click to sort'} {...dragProps(column)} onClick={() => toggleSort(column)}>{column.label}{active ? (sort!.desc ? ' ▾' : ' ▴') : ''}</button>
             : <span className="sort-button" title={defaults.reorder && !column.fixed ? 'Drag onto another heading to move the column' : undefined} {...dragProps(column)}>{column.label}</span>}{column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}</span>}
           {column.heading && column.hint && <Info iconOnly label={`About ${column.label}`}>{column.hint}</Info>}
           {defaults.resize && widths.handle(column.id, column.label)}

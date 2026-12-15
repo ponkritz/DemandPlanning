@@ -15,7 +15,7 @@ import { BoardMatchCell } from './DpBoardColumn'
 import { windchillOptionsForView } from '../streams'
 import { projectLevels, type WindchillLogic } from '../windchillViews'
 import type { ReleaseScope } from './ReleasePage'
-import { matchedFeatureColumns } from './matchedFeatureColumns'
+import { matchedFeatureColumns, qmsColumn } from './matchedFeatureColumns'
 
 const ordinal = (level: number) => `${level}${level === 2 ? 'nd' : level === 3 ? 'rd' : 'th'}`
 
@@ -77,7 +77,7 @@ export function WindchillReleasesPanel({ view, rows, columns, git, month, scope 
     ...(fromLocation ? [{ id: 'locations', label: 'Locations', value: (entry: WindchillRelease) => entry.locations.length, align: 'right' as const, firstSortDesc: true }] : []),
     { id: 'documentNames', label: 'Document names', value: (entry) => entry.documents.map((doc) => doc.name).join('; '), defaultHidden: true, export: 'always' },
     ...(board ? matchedFeatureColumns<WindchillRelease>((entry) => matches.get(entry.key)?.feature, hoursOf) : []),
-    ...(board ? [{ id: 'match', label: 'QMS-0025 match', value: (entry: WindchillRelease) => boardMatchText(matches.get(entry.key) ?? {}), render: (entry: WindchillRelease) => <BoardMatchCell match={matches.get(entry.key) ?? {}} azure={board.azure} stream={board.stream} title={windchillFeatureTitle(board.stream, entry)} assign={board.assign} featureSetup={board.featureSetup} /> }] : []),
+    ...(board ? [{ id: 'match', label: 'QMS-0025 match', ...qmsColumn, value: (entry: WindchillRelease) => boardMatchText(matches.get(entry.key) ?? {}), render: (entry: WindchillRelease) => <BoardMatchCell match={matches.get(entry.key) ?? {}} azure={board.azure} stream={board.stream} title={windchillFeatureTitle(board.stream, entry)} assign={board.assign} featureSetup={board.featureSetup} /> }] : []),
   ]
   const locationColumns: DataColumn<typeof result.locations[number]>[] = [
     { id: 'location', label: 'Location', value: (entry) => entry.location },

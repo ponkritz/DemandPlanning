@@ -228,7 +228,7 @@ test('TVL-26: “Show expiry status” off — a block on the master list or exp
   assert.notEqual(off.category, 'tv-status', 'the category on Status replaced')
   assert.deepEqual(off.filters, [{ column: 'tv-tool', values: ['LabVIEW'] }], 'the filter on Status removed')
   const seen = blockDataset(master, off)
-  assert.deepEqual(seen.page.columns.map((column) => column.name).filter((name) => name === 'Status' || name === 'Days left'), [], 'not offered, not in the drill-down')
+  assert.deepEqual(seen.page.columns.filter((column) => column.id === 'tv-status' || column.id === 'tv-days').map((column) => column.name), [], 'not offered, not in the drill-down')
   assert.equal(seen.page.rows.length, 2, 'the same tools')
   assert.equal(blockDataset(master, off), seen, 'worked out once per dataset')
   const narrowed = narrowRows(seen, off, ['2026-08'])

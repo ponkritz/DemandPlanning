@@ -8,7 +8,7 @@ import { requestAzure, type AzureConfig } from './azureClient.ts'
 import { type Discussion, commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, waitingText, reviewSplit } from './piReview.ts'
 import { longRunning, meetingExec, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam.ts'
-import { defaultMeetingSettings } from './piMeetingSettings.ts'
+import { defaultMeetingSettings, leaveOutGeneral } from './piMeetingSettings.ts'
 import { meetingReleaseInputs, meetingStreamEpics } from './piMeetingSources.ts'
 import { piName } from './myWork.ts'
 import { meetingOwners, streamOwners } from './epicOwners.ts'
@@ -161,7 +161,9 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     const teamSpan = ctx && span ? teamInputs(ctx.items, piMonths(span), ctx.history) : undefined
     const teams = ctx ? featureTeams(teamSpan?.items ?? ctx.items, own.map((row) => ({ id: row.item.id, assignedTo: row.item.assignedTo })), teamSpan?.months ?? null) : new Map()
     const reviews = storyReviews(stories, discussionOf, setup, start, name)
-    const features = meetingFeatures(own, ownDiscussion, setup, start, name).map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id), ...(teamSpan?.from ? { teamFrom: teamSpan.from } : {}) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
+    // PIR-276: with groups and General / Misc not included (PIR-275) its Features leave the deck here, once: every count and
+    // list of the deck follows; the Summary, Review and My PI Review read their own data and keep counting them.
+    const features = leaveOutGeneral(settings, meetingFeatures(own, ownDiscussion, setup, start, name), (feature) => feature.epicId).kept.map((feature) => ({ ...feature, ...(teams.get(feature.id) ? { team: teams.get(feature.id), ...(teamSpan?.from ? { teamFrom: teamSpan.from } : {}) } : {}), ...(reviews.get(feature.id) ? { storyReviews: reviews.get(feature.id) } : {}) }))
     const keyOf = new Map(own.map((row) => [row.item.id, row.item.key]))
     const exec = ctx && !scoped ? meetingExec({
       pi: name, features, iterations: ctx.iterations, items: ctx.items, capacity: ctx.capacity, today, start, setup, settings, pis,

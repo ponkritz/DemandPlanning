@@ -49,6 +49,8 @@ does not.
 - `Panel` — `src/components/ui.tsx`
 - `TablePanel` — `src/components/ui.tsx`
 - `Info` — `src/components/ui.tsx`
+- `--qms-soft` — `src/index.css`
+- `qmsColumn` — `src/components/matchedFeatureColumns.tsx`
 - `Modal` — `src/components/ui.tsx`
 - `Drawer` — `src/components/ui.tsx`
 - `ChangeHistory` — `src/components/ChangeHistory.tsx`

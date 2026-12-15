@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { gitDataApi, navigate, openPage, rolesFile, startApp, text } from './helpers.mjs'
+import { startingColumns } from '../src/toolColumns.ts'
 
 // Tool Validations master list (TVL-01…TVL-14): the Tool Owner maps the Tool Validations query; its tools are added to
 // the master list in Git when it is fetched; the page opens on its Expiry list tab, which lists what is overdue, due within
@@ -117,6 +118,12 @@ const until = async (check, what) => { for (const end = Date.now() + 30000; Date
 const savedList = (writes, test = () => true) => [...writes].reverse().find((entry) => entry.path === 'tool-validations.json' && test(entry))
 const tabLabels = async (tabs) => (await tabs.getByRole('tab').allInnerTexts()).map((label) => label.trim())
 const selectedTab = async (tabs) => (await tabs.locator('[role=tab][aria-selected=true]').innerText()).trim()
+// TVL-51, TVL-52: a source is a sub tab of Tool List [Other Source], with the sub tabs Table | Source.
+const openSource = async (page, tabs, name, view = 'Table') => {
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).click()
+  await page.getByRole('tablist', { name: 'Other sources' }).getByRole('tab', { name, exact: true }).click()
+  await page.getByRole('tablist', { name: 'Table or source' }).getByRole('tab', { name: view, exact: true }).click()
+}
 const rowsOf = async (panel) => (await panel.locator('tbody tr').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ').trim())
 // The azure-views.json the first scenario shares, so the second one opens with the same Tool Validations connection.
 let sharedViews = null
@@ -151,7 +158,7 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   const minitab = first.data.tools.find((entry) => entry.name === 'Minitab')
   assert.deepEqual([minitab.validationDate, minitab.validityMonths, minitab.sources], [yearsBack(day(30), 2), 24, { stream: { inSource: true } }], 'the latest approval of its two documents and the period')
   assert.equal(first.data.tools.find((entry) => entry.name === 'LabVIEW').dueDate, day(-10))
-  assert.deepEqual([first.data.schema, first.data.kind, first.data.defaultDays, first.data.sources[0].mapping.confirmed], [1, 'tool-validations', 60, false])
+  assert.deepEqual([first.data.schema, first.data.kind, first.data.defaultDays, first.data.sources[0].mapping.confirmed], [2, 'tool-validations', 60, false])
 
   // Release Details → Tool Validations: TVL-14 the tabs Expiry list | Master list | Tool List [TFS] | Setup (one query:
   // no Validation Documents [TFS]); the Expiry list opens
@@ -220,6 +227,16 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   assert.equal(await panelTitled(page, 'Releases').count(), 0, 'no Releases table')
   assert.equal(await page.getByLabel('Days ahead').count(), 0)
   await shot(page, 'tool-list-tfs')
+  // TVL-53: Table (first) | Source — the Source sub tab has Edit mapping… and no Merge / Remove….
+  const sub = page.getByRole('tablist', { name: 'Table or source' })
+  assert.deepEqual((await sub.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Table', 'Source'])
+  assert.equal(await selectedTab(sub), 'Table')
+  await sub.getByRole('tab', { name: 'Source' }).click()
+  await panelTitled(page, 'Source').getByRole('button', { name: 'Edit mapping…' }).waitFor()
+  assert.deepEqual(await panelTitled(page, 'Source').locator('.button-row button').allInnerTexts(), ['Edit mapping…'])
+  assert.equal(await panelTitled(page, 'Tool List \\[TFS\\]').count(), 0, 'Table and Source never stack')
+  await shot(page, 'tool-list-tfs-source')
+  await sub.getByRole('tab', { name: 'Table' }).click()
 
   // TVL-10, TVL-40: the Master list has no ＋ Add tool… — tools come from the sources only; no legacy entry, so no
   // "Added by hand" filter and no notice about it.
@@ -279,19 +296,28 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   assert.match(await text(register), /Guessed Tool name: Tool · Version: Version · Due date: Due date/)
   // TVL-14: the source has its own tab, after Tool List [TFS] and before Setup — its rows as mapped, with Edit mapping… and Merge
   // into master list….
-  await tabs.getByRole('tab', { name: 'Tool register' }).waitFor()
-  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Tool register', 'Setup'])
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).waitFor()
+  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Tool List [Other Source]', 'Setup'])
   assert.equal(await selectedTab(tabs), 'Setup', 'Setup stays open after adding the source')
-  await tabs.getByRole('tab', { name: 'Tool register' }).click()
+  await openSource(page, tabs, 'Tool register')
+  assert.deepEqual(await page.getByRole('tablist', { name: 'Table or source' }).getByRole('tab').allInnerTexts(), ['Table', 'Source'])
+  assert.equal(await page.getByRole('tablist', { name: 'Table or source' }).locator('[aria-selected=true]').innerText(), 'Table', 'Table opens first')
   const own = panelTitled(page, 'Tool register')
   await own.locator('tbody tr').first().waitFor()
   const ownRows = await rowsOf(own)
   assert.equal(ownRows.length, 2)
   assert.match(ownRows[0], /^LabVIEW 2020 .*Not merged yet$/)
   assert.match(ownRows[1], /^Polyspace R2024a — — .*\d{4} \(from the source\) Not merged yet$/, 'its due date read (no period: none needed, no default)')
-  assert.equal(await own.getByRole('button', { name: 'Edit mapping…' }).isDisabled(), false)
   await shot(page, 'source-tab')
-  await own.getByRole('button', { name: 'Merge into master list…' }).click()
+  // TVL-52: the Source sub tab — what it reads from, category, Guessed, merge state and the three actions.
+  await page.getByRole('tablist', { name: 'Table or source' }).getByRole('tab', { name: 'Source' }).click()
+  const details = panelTitled(page, 'Source')
+  assert.match(await text(details), /Reads from .*Tool register.*2 rows Category Tool List Field mapping Guessed .*Master list Not merged yet: confirm the mapping/i)
+  assert.equal(await details.getByRole('button', { name: 'Edit mapping…' }).isDisabled(), false)
+  assert.equal(await details.getByRole('button', { name: 'Remove…' }).isDisabled(), false)
+  assert.equal(await panelTitled(page, 'Tool register').count(), 0, 'Table and Source never stack')
+  await shot(page, 'source-sub-tab')
+  await details.getByRole('button', { name: 'Merge into master list…' }).click()
   const merge = page.getByRole('dialog', { name: 'Merge Tool register into the master list' })
   assert.match(await text(merge), /2 rows of Tool register read with its field mapping: 1 new, 1 updated, 0 no longer in the source\. New: Polyspace/)
   await shot(page, 'merge')
@@ -300,9 +326,10 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   const merged = await until(() => savedList(writes, (entry) => entry.data.tools.some((tool) => tool.name === 'Polyspace')), 'the merge')
   assert.deepEqual(merged.data.tools.find((entry) => entry.name === 'LabVIEW').sources, { stream: { inSource: true }, 'tool-register': { inSource: true } }, 'one entry, both sources')
   assert.ok(merged.data.sources.find((source) => source.id === 'tool-register').mergedAt)
+  await page.getByRole('tablist', { name: 'Table or source' }).getByRole('tab', { name: 'Table' }).click()
   await own.locator('tbody tr', { hasText: 'Polyspace' }).getByText('Merged', { exact: true }).waitFor()
 
-  // TVL-14, TVL-40: removing the source (Setup → Sources) removes its tab and, in the same save, Polyspace (only in it);
+  // TVL-14, TVL-40: removing the source (Setup → Sources) removes its sub tab (and the tab with the last one) and, in the same save, Polyspace (only in it);
   // LabVIEW, which the query holds, stays.
   await tabs.getByRole('tab', { name: 'Master list' }).click()
   await master.locator('tbody tr', { hasText: 'Polyspace' }).waitFor()
@@ -313,7 +340,7 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   assert.match(await text(removeSource), /1 tool of the master list is in no other source: it is removed from the list with this source, with dates and notes — Polyspace\. 1 tool another source holds stays\./)
   await removeSource.getByRole('button', { name: 'Remove Tool register' }).click()
   await removeSource.waitFor({ state: 'detached' })
-  await tabs.getByRole('tab', { name: 'Tool register' }).waitFor({ state: 'detached' })
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).waitFor({ state: 'detached' })
   assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Setup'])
   assert.equal(await sources.locator('tbody tr', { hasText: 'Tool register' }).count(), 0)
   const removed = await until(() => savedList(writes, (entry) => !entry.data.sources.some((source) => source.id === 'tool-register')), 'the source removed')
@@ -349,7 +376,7 @@ test('TC-TVL-06: a Team Member reads the master list and the expiry view — eve
   await tabs.waitFor()
   // TVL-14: the remembered Master list tab ("tool-master") opens the Master list, not the Expiry list; the Windchill
   // source has its tab; Setup is last and shown to everyone.
-  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Windchill tools', 'Setup'])
+  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Tool List [Other Source]', 'Setup'])
   assert.equal(await selectedTab(tabs), 'Master list', 'the remembered tab')
   await panelTitled(page, 'Master list').locator('tbody tr', { hasText: 'LabVIEW' }).waitFor()
   await tabs.getByRole('tab', { name: 'Expiry list' }).click()
@@ -381,9 +408,9 @@ test('TC-TVL-06: a Team Member reads the master list and the expiry view — eve
   await tabs.getByRole('tab', { name: 'Master list' }).click()
   const master = panelTitled(page, 'Master list')
   await master.locator('tbody tr', { hasText: 'LabVIEW' }).waitFor()
-  assert.match(await text(master.locator('tbody tr', { hasText: 'LabVIEW' })), /Not in source now/)
+  assert.match(await text(master.locator('tbody tr', { hasText: 'LabVIEW' })), /Tool Validations \(not in it now\)/, 'the Source column says the tool is no longer in it')
   // TVL-06: the Master list shows the period as "24 (default)" and the due date worked out with it.
-  assert.match(await text(master.locator('tbody tr', { hasText: 'SAS' })), new RegExp(`^SAS 9\\.4 — ${await longDate(page, sasValidated)} \\(completion date\\) 24 \\(default\\) ${await longDate(page, sasDue)} Overdue / today \\(completion date \\+ 24 months \\(default\\)\\) In source`), 'TVL-29: from the Tool Validations query, whose mapping names no validation date: the completion date')
+  assert.match(await text(master.locator('tbody tr', { hasText: 'SAS' })), new RegExp(`^SAS 9\\.4 Overdue ${await longDate(page, sasValidated)} \\(completion date\\) 24 \\(default\\) ${await longDate(page, sasDue)} Overdue / today \\(completion date \\+ 24 months \\(default\\)\\) Tool Validations`), 'TVL-29: from the Tool Validations query, whose mapping names no validation date: the completion date')
   assert.equal(await text(master.locator('.write-blocked')), reason)
   // TVL-40: no ＋ Add tool…; the two legacy entries added by hand (R, Excel Validator) are shown, with the notice that
   // they go at the next fetch or merge and the "Added by hand" filter while they remain.
@@ -411,13 +438,14 @@ test('TC-TVL-06: a Team Member reads the master list and the expiry view — eve
   assert.match(await text(team), /Expiry window \(team default\) 45 days Co-owners co\.owner@example\.com/i)
   await shot(page, 'setup-read-only')
   // TVL-14: the source's tab says how to load its data; its buttons are disabled with the reason too.
-  await tabs.getByRole('tab', { name: 'Windchill tools' }).click()
+  await openSource(page, tabs, 'Windchill tools')
   const own = panelTitled(page, 'Windchill tools')
   await own.getByText('That Windchill export is not in this browser.').waitFor()
   assert.match(await text(own), /Import the Windchill export \(Import Windchill export\)/)
-  assert.equal(await text(own.locator('.write-blocked')), reason)
-  assert.ok(await own.getByRole('button', { name: 'Edit mapping…' }).isDisabled())
-  assert.ok(await own.getByRole('button', { name: 'Merge into master list…' }).isDisabled())
+  await openSource(page, tabs, 'Windchill tools', 'Source')
+  const details = panelTitled(page, 'Source')
+  assert.equal(await text(details.locator('.write-blocked')), reason)
+  for (const name of ['Edit mapping…', 'Merge into master list…', 'Remove…']) assert.ok(await details.getByRole('button', { name }).isDisabled(), name)
   // The Tool List [TFS] tab before a fetch: the usual fetch empty state.
   await tabs.getByRole('tab', { name: 'Tool List [TFS]' }).click()
   await page.getByText('“Tool Validations” has not been fetched yet.').waitFor()
@@ -764,11 +792,11 @@ test('TC-TVL-23: a dashboard block on the Tool Validations master list without t
   const toggle = dialog.getByRole('checkbox', { name: 'Show expiry status' })
   assert.equal(await toggle.isChecked(), true, 'shown unless switched off')
   assert.match(await text(dialog.locator('.dsh-status-toggle')), /team default window of 60 days/)
-  const offered = async () => (await dialog.getByLabel('Categories by').locator('option').allInnerTexts()).map((label) => label.trim())
-  assert.ok((await offered()).includes('Status (Dropdown)'))
+  const offered = async () => (await dialog.getByLabel('Categories by').locator('option').evaluateAll((options) => options.map((option) => option.value)))
+  assert.ok((await offered()).includes('tv-status'))
   await toggle.uncheck()
   await dialog.locator('.dsh-status-toggle', { hasText: 'Status and Days left are left out of this block.' }).waitFor()
-  assert.equal((await offered()).some((label) => /^Status|^Days left/.test(label)), false, 'Status and Days left not offered')
+  assert.equal((await offered()).some((id) => id === 'tv-status' || id === 'tv-days'), false, 'Status and Days left (the expiry status) not offered; the master list’s own columns, e.g. the Status column In source / Not in source, still are')
   assert.notEqual(await dialog.getByLabel('Categories by').inputValue(), 'tv-status', 'the category on Status replaced')
   await dialog.getByLabel('Categories by').selectOption({ label: 'In source now (Dropdown)' })
   await shot(page, 'tvl-hide-expiry-status')
@@ -938,14 +966,16 @@ test('TC-TVL-31: the Tool Owner adds a Validation Documents source — its tab l
   assert.equal(await docsRow.getByRole('button', { name: 'Merge into master list…' }).count(), 0, 'never merged into the master list')
 
   // Its tab: every column of its rows, in the page's order; nothing merged; the master list as it was.
-  await tabs.getByRole('tab', { name: 'Signed documents register' }).click()
+  await openSource(page, tabs, 'Signed documents register')
   const own = panelTitled(page, 'Signed documents register')
   await own.locator('tbody tr').first().waitFor()
   assert.deepEqual((await own.locator('thead th').allTextContents()).map((label) => label.replace(/[▴▾]/g, '').trim()).filter(Boolean), ['Document', 'Tool', 'Signed by', 'Signed on'])
   assert.deepEqual(await rowsOf(own), ['Minitab 21 Validation Plan Minitab 21 Ana Costa 2026-10-14', 'Polyspace R2024a Validation Report Polyspace R2024a Bo Li 2026-10-21'])
   assert.match(await text(own.locator('.record-count')), /^2 rows · not in the master list$/)
-  assert.equal(await own.getByRole('button', { name: 'Merge into master list…' }).count(), 0)
   await shot(page, 'validation-documents-tab')
+  await openSource(page, tabs, 'Signed documents register', 'Source')
+  assert.equal(await panelTitled(page, 'Source').getByRole('button', { name: 'Merge into master list…' }).count(), 0)
+  assert.deepEqual(await panelTitled(page, 'Source').locator('.button-row button').allInnerTexts(), ['Edit mapping…', 'Remove…'])
   await tabs.getByRole('tab', { name: 'Master list' }).click()
   const master = panelTitled(page, 'Master list')
   await master.locator('tbody tr').first().waitFor()
@@ -1019,12 +1049,12 @@ test('TC-TVL-34: a table page that is an owners’ tab and is then added as a ma
   await until(() => savedList(writes, (entry) => entry.data.sources.some((source) => source.ref === 'tool-register')), 'the source saved')
 
   // TVL-37: one tab for the page — the source's, in the place of the source tabs; the owners' tab of the page is gone.
-  await tabs.getByRole('tab', { name: 'Other tools' }).waitFor()
-  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Other tools', 'Setup'], 'the page once')
-  await tabs.getByRole('tab', { name: 'Other tools' }).click()
-  // The source part (its rows as mapped, Edit mapping…, Merge into master list…) and below it the page to enter rows.
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).waitFor()
+  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Tool List [Other Source]', 'Setup'], 'the page once')
+  await openSource(page, tabs, 'Other tools')
+  // The Table sub tab: the source's rows as mapped and below it the page to enter rows; its Source sub tab has the actions.
   const sourcePanel = panelTitled(page, 'Other tools')
-  await sourcePanel.getByRole('button', { name: 'Edit mapping…' }).waitFor()
+  await sourcePanel.locator('tbody tr').first().waitFor()
   const table = page.locator('.od-panel')
   await table.locator('tbody tr', { hasText: 'Polyspace' }).waitFor()
   await enabled(table.getByRole('button', { name: '＋ Add row' }))
@@ -1077,16 +1107,18 @@ test('TC-TVL-35: the Tool Owner adds a manual list as a new table page from ＋ 
   assert.deepEqual(pageFile.data.columns.map((column) => `${column.name}:${column.type}`), ['Tool:text', 'Version:text', 'Validation date:date', 'Validity (months):number'])
   assert.equal(lastWrite(writes, 'menu-layout.json').data.pages['other-sources'].hidden, true, 'hidden from the menu')
   // One tab, the source's; a row entered in its table is read by the source.
-  await tabs.getByRole('tab', { name: 'Other sources' }).waitFor()
-  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Other sources', 'Setup'])
-  await tabs.getByRole('tab', { name: 'Other sources' }).click()
-  // TVL-42: the mapping is still Guessed — "Not merged yet: confirm the mapping"; saved with Edit mapping…, rows are merged by themselves.
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).waitFor()
+  assert.deepEqual(await tabLabels(tabs), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Tool List [Other Source]', 'Setup'])
+  await openSource(page, tabs, 'Other sources')
+  // TVL-42: the mapping is still Guessed — "Not merged yet: confirm the mapping"; saved with Edit mapping… (Source sub tab), rows are merged by themselves.
   await page.getByText('Not merged yet: confirm the mapping').first().waitFor()
-  await panelTitled(page, 'Other sources').first().getByRole('button', { name: 'Edit mapping…' }).click()
+  await openSource(page, tabs, 'Other sources', 'Source')
+  await panelTitled(page, 'Source').getByRole('button', { name: 'Edit mapping…' }).click()
   const confirm = page.getByRole('dialog', { name: /mapping/i })
   await confirm.getByRole('button', { name: 'Save to Git' }).click()
   await confirm.waitFor({ state: 'detached' })
   await until(() => savedList(writes, (entry) => entry.data.sources.some((entry) => entry.id === 'other-sources' && entry.mapping.confirmed)), 'the mapping saved')
+  await openSource(page, tabs, 'Other sources')
   const table = page.locator('.od-panel')
   const addRow = table.getByRole('button', { name: '＋ Add row' })
   await enabled(addRow)
@@ -1128,9 +1160,9 @@ test('TC-TVL-38: a Team Member sees what waits for the Tool Owner; the Tool Owne
   const memberWrites = await mock(member.context, files, 'Team Member')
   await member.page.reload()
   const memberTabs = await openToolValidations(member.page)
-  await memberTabs.getByRole('tab', { name: 'Tool register' }).click()
+  await openSource(member.page, memberTabs, 'Tool register')
   await member.page.getByText('Not merged yet: the next Tool Owner or co-owner who opens Tool Validations merges it').first().waitFor()
-  await memberTabs.getByRole('tab', { name: 'Second list' }).click()
+  await openSource(member.page, memberTabs, 'Second list')
   await member.page.getByText('Not merged yet: confirm the mapping').first().waitFor()
   assert.equal(names(memberWrites).length, 0, 'a Team Member writes nothing')
   assert.deepEqual(errors0(member), [])
@@ -1145,14 +1177,15 @@ test('TC-TVL-38: a Team Member sees what waits for the Tool Owner; the Tool Owne
   const merged = await until(() => savedList(writes, (entry) => entry.data.tools.some((tool) => tool.name === 'Polyspace')), 'the automatic merge')
   assert.match(merged.message, /^Tool Validations: merge Tool register automatically — 1 new, 0 updated( \[saved .*\])?$/)
   assert.equal(merged.data.tools.some((tool) => tool.name === 'Guesswork'), false, 'the Guessed mapping is not merged')
-  await tabs.getByRole('tab', { name: 'Tool register' }).click()
+  await openSource(page, tabs, 'Tool register', 'Source')
   await page.getByText(/Merged .* by /).first().waitFor()
-  await tabs.getByRole('tab', { name: 'Second list' }).click()
+  await openSource(page, tabs, 'Second list')
   await page.getByText('Not merged yet: confirm the mapping').first().waitFor()
   assert.deepEqual(writes.map((entry) => entry.path), ['tool-validations.json'], 'one commit and nothing else')
 
   // Edit mapping… → Save to Git confirms the mapping: the source is merged by itself.
-  await panelTitled(page, 'Second list').getByRole('button', { name: 'Edit mapping…' }).click()
+  await openSource(page, tabs, 'Second list', 'Source')
+  await panelTitled(page, 'Source').getByRole('button', { name: 'Edit mapping…' }).click()
   const mapping = page.getByRole('dialog', { name: /mapping/i })
   await mapping.getByRole('button', { name: 'Save to Git' }).click()
   await mapping.waitFor({ state: 'detached' })
@@ -1163,3 +1196,214 @@ test('TC-TVL-38: a Team Member sees what waits for the Tool Owner; the Tool Owne
   await context.close()
 })
 const errors0 = (opened) => opened.errors
+
+// TVL-44…TVL-50 (TC-TVL-41, UAT): the Tool Owner defines the master list's columns — Setup → Columns lists the starting set, a list
+// column is added with its values, a value renamed, the column hidden and moved, a value typed for a tool — saved to Git as
+// schema 2; the Master list follows. A Team Member reads the columns with every change disabled and the reason shown.
+const masterHeads = async (panel) => (await panel.locator('thead th').allTextContents()).map((head) => head.replace(/\s+/g, ' ').trim())
+test('TC-TVL-41: the Tool Owner defines the master list’s columns — adds a list column with values, renames a value, hides and moves it, types a value for a tool; the Master list follows; a Team Member sees every change disabled with the reason', async () => {
+  assert.ok(sharedViews, 'the first scenario shared the connection setup')
+  const files = { 'azure-views.json': sharedViews, 'tool-validations.json': listWith() }
+  const { page, context, errors } = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  const writes = await mock(context, files)
+  await page.reload()
+  const tabs = await openToolValidations(page)
+
+  // The starting set: ten columns shown (Version and the older ones hidden) — a file of schema 1 is read as it is.
+  await tabs.getByRole('tab', { name: 'Master list' }).click()
+  const master = panelTitled(page, 'Master list')
+  await rowOf(master, 'LabVIEW').waitFor()
+  const heads = await masterHeads(master)
+  for (const name of ['Tool ID', 'Tool Name', 'Intended Use', 'Is Tool Validated', 'Validation Status', 'AI Tool?', 'Last Validation Date', 'Frequency of Validation', 'Upcoming PRR', 'Source']) assert.ok(heads.some((head) => head.startsWith(name)), `${name} is a column`)
+  assert.ok(!heads.some((head) => head.startsWith('Version')), 'Version is hidden to start with')
+  assert.match(await text(rowOf(master, 'LabVIEW')), /LabVIEW\s+2020.*Overdue/, 'the version after the name; Overdue calculated from the Upcoming PRR')
+
+  // Setup → Columns: ＋ Add column… a list with two values.
+  await tabs.getByRole('tab', { name: 'Setup' }).click()
+  const panel = panelTitled(page, 'Columns')
+  await panel.locator('tbody tr').first().waitFor()
+  assert.equal(await panel.locator('tbody tr').count(), 17)
+  await shot(page, 'tvl-setup-columns', panel)
+  assert.equal(await panel.locator('.write-blocked').count(), 0, 'nothing blocked for the Tool Owner')
+  await panel.getByRole('button', { name: '＋ Add column…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add column' })
+  await dialog.getByLabel(/^Name/).fill('Risk level')
+  await dialog.getByLabel('Type').selectOption('list')
+  await dialog.getByRole('button', { name: '＋ Add value' }).click()
+  await dialog.getByRole('textbox', { name: 'Value 1', exact: true }).fill('High')
+  await dialog.getByRole('button', { name: '＋ Add value' }).click()
+  await dialog.getByRole('textbox', { name: 'Value 2', exact: true }).fill('Low')
+  await shot(page, 'tvl-add-column', dialog)
+  await dialog.getByRole('button', { name: 'Add column' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  const added = await until(() => savedList(writes, (entry) => entry.data.columns?.some((column) => column.id === 'risk-level')), 'the column saved to Git')
+  assert.equal(added.data.schema, 2, 'saved as schema 2')
+  assert.deepEqual(added.data.columns.find((column) => column.id === 'risk-level'), { id: 'risk-level', name: 'Risk level', type: 'list', values: ['High', 'Low'] })
+  assert.match(added.message, /^Tool Validations: add the column Risk level \[saved /)
+
+  // Edit…: rename High to Critical; the pop-up says no tool changes (none has a value).
+  await panel.locator('tbody tr', { hasText: 'Risk level' }).getByRole('button', { name: 'Edit…' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit Risk level' })
+  await edit.getByRole('textbox', { name: 'Value 1', exact: true }).fill('Critical')
+  await edit.getByText('Saving changes no tool.').waitFor()
+  await edit.getByRole('button', { name: 'Save to Git' }).click()
+  await edit.waitFor({ state: 'detached' })
+  await until(() => savedList(writes, (entry) => entry.data.columns?.find((column) => column.id === 'risk-level')?.values[0] === 'Critical'), 'the renamed value saved')
+
+  // ← moves it one place left.
+  await panel.getByRole('button', { name: 'Move Risk level left' }).click()
+  await until(() => savedList(writes, (entry) => entry.data.columns?.at(-2)?.id === 'risk-level'), 'the column moved')
+
+  // Master list: type a value for Python (in no Azure DevOps source) with Edit — the new column offers the list.
+  await tabs.getByRole('tab', { name: 'Master list' }).click()
+  await rowOf(master, 'Python').getByRole('button', { name: 'Edit', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Edit Python' })
+  await form.getByLabel('Risk level').selectOption('Critical')
+  await form.getByLabel('AI Tool?').selectOption('Yes')
+  await form.getByRole('button', { name: 'Save to Git' }).click()
+  await form.waitFor({ state: 'detached' })
+  const typed = await until(() => savedList(writes, (entry) => entry.data.tools?.some((tool) => tool.name === 'Python' && tool.values)), 'the values saved to Git')
+  assert.deepEqual(typed.data.tools.find((tool) => tool.name === 'Python').values, { 'ai-tool': 'Yes', 'risk-level': 'Critical' })
+  assert.match(await text(rowOf(master, 'Python')), /Yes/, 'AI Tool? Yes in the table')
+  assert.ok((await masterHeads(master)).some((head) => head.startsWith('Risk level')), 'the new column is in the Master list')
+
+  // Hide it again: Edit… → Shown unticked.
+  await tabs.getByRole('tab', { name: 'Setup' }).click()
+  await panel.locator('tbody tr', { hasText: 'Risk level' }).getByRole('button', { name: 'Edit…' }).click()
+  const hide = page.getByRole('dialog', { name: 'Edit Risk level' })
+  await hide.getByLabel('Shown in the master list').uncheck()
+  await hide.getByRole('button', { name: 'Save to Git' }).click()
+  await hide.waitFor({ state: 'detached' })
+  await until(() => savedList(writes, (entry) => entry.data.columns?.find((column) => column.id === 'risk-level')?.hidden === true), 'the column hidden')
+  // Remove… asks first and names the number of tools whose value goes with the column (Python has one).
+  await panel.locator('tbody tr', { hasText: 'Risk level' }).getByRole('button', { name: 'Remove…' }).click()
+  const removal = page.getByRole('dialog', { name: 'Remove Risk level' })
+  await removal.getByText('1 tool has a value in it: it is deleted with the column.').waitFor()
+  await removal.getByRole('button', { name: 'Cancel' }).click()
+  await removal.waitFor({ state: 'detached' })
+  assert.equal(await savedList(writes, (entry) => !entry.data.columns?.some((column) => column.id === 'risk-level')), undefined, 'Cancel removes nothing')
+  await panel.locator('tbody tr', { hasText: 'Risk level' }).getByRole('button', { name: 'Remove…' }).click()
+  await removal.getByRole('button', { name: 'Remove Risk level' }).click()
+  await removal.waitFor({ state: 'detached' })
+  const removed = await until(() => savedList(writes, (entry) => !entry.data.columns?.some((column) => column.id === 'risk-level')), 'the column removed')
+  assert.deepEqual(removed.data.tools.find((tool) => tool.name === 'Python').values, { 'ai-tool': 'Yes' }, 'its values went with it, the others stayed')
+  assert.deepEqual(errors, [], 'no console errors')
+
+  // A Team Member: the columns are read only, with the reason.
+  const reader = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  reader.page.addLocatorHandler(reader.page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialogue) => { await dialogue.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  await mock(reader.context, { ...files }, 'Team Member')
+  await reader.page.reload()
+  const readerTabs = await openToolValidations(reader.page)
+  await readerTabs.getByRole('tab', { name: 'Setup' }).click()
+  const readerPanel = panelTitled(reader.page, 'Columns')
+  await readerPanel.locator('tbody tr').first().waitFor()
+  assert.equal(await readerPanel.getByRole('button', { name: '＋ Add column…' }).isDisabled(), true)
+  assert.equal(await readerPanel.getByRole('button', { name: 'Edit…' }).first().isDisabled(), true)
+  assert.match(await text(readerPanel), /Only a Tool Owner/, 'the reason is shown')
+})
+
+// TVL-46 (DF-1272, TC-TVL-43): a column set the app cannot use as a whole is shown as the starting set and listed as not used; the
+// Tool Owner cannot save over it — Add column… and Edit… are disabled with the reason — so the team's columns in Git stay.
+test('TC-TVL-43: a damaged column set in Git is listed as not used and nothing can be saved over it — the Tool Owner’s Add column… and Edit… are disabled with the reason', async () => {
+  assert.ok(sharedViews, 'the first scenario shared the connection setup')
+  const damaged = JSON.parse(listWith())
+  damaged.schema = 2
+  damaged.columns = startingColumns().filter((column) => column.id !== 'upcoming-prr')
+  const files = { 'azure-views.json': sharedViews, 'tool-validations.json': JSON.stringify(damaged) }
+  const { page, context, errors } = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  const writes = await mock(context, files)
+  await page.reload()
+  const tabs = await openToolValidations(page)
+  await tabs.getByRole('tab', { name: 'Setup' }).click()
+  const panel = panelTitled(page, 'Columns')
+  await panel.locator('tbody tr').first().waitFor()
+  await page.getByText(/Not used — tool-validations\.json in Git: .*upcoming-prr is missing/).waitFor()
+  assert.equal(await panel.getByRole('button', { name: '＋ Add column…' }).isDisabled(), true)
+  assert.equal(await panel.getByRole('button', { name: 'Edit…' }).first().isDisabled(), true)
+  assert.match(await text(panel), /a save would replace the team's columns with the starting set/, 'the reason is shown')
+  assert.equal(savedList(writes), undefined, 'nothing was written to Git')
+  assert.deepEqual(errors, [], 'no console errors')
+})
+
+// TVL-52, TVL-54 (DF-1300, DF-1305): the sub tabs of Tool List [Other Source] share one place, so each source keeps its own
+// Table / Source choice and pop-up; a Validation Documents source has no Merge into master list….
+const twoSources = () => {
+  const source = (id, name, category) => ({ id, kind: 'ondemand', name, ref: id, ...(category ? { category } : {}), mapping: { name: 'c-tool', version: 'c-version', periodUnit: 'months', confirmed: true }, ...(category ? {} : { mergedAt: '2026-01-05T10:00:00Z', mergedBy: 'Diya Sharma' }) })
+  const base = JSON.parse(listWith())
+  base.sources.push(source('tool-register', 'Tool register'), source('lab-tools', 'Lab tools'), source('signed-docs', 'Signed documents register', 'documents'))
+  return { 'azure-views.json': sharedViews, 'tool-validations.json': JSON.stringify(base), 'on-demand/tool-register.json': toolRegister(), 'on-demand/lab-tools.json': toolRegister().replace('"id":"tool-register"', '"id":"lab-tools"').replace('"name":"Tool register"', '"name":"Lab tools"'), 'on-demand/signed-docs.json': signedDocs() }
+}
+
+test('TC-TVL-52: the Source sub tab belongs to its source — switching sources shows the other source’s own sub tab and no pop-up; a Validation Documents source has no Merge into master list…', async () => {
+  assert.ok(sharedViews, 'the first scenario shared the connection setup')
+  const { page, context, errors } = await openPage(app, { init: setupOwnTabs, width: 1440, height: 1000 })
+  page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  await mock(context, twoSources())
+  await page.reload()
+  const tabs = await openToolValidations(page)
+  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).click()
+  const sourceTabs = page.getByRole('tablist', { name: 'Other sources' })
+  const views = page.getByRole('tablist', { name: 'Table or source' })
+  assert.deepEqual(await tabLabels(sourceTabs), ['Tool register', 'Lab tools', 'Signed documents register'])
+
+  // Source of the first source: its pop-up opens and is cancelled.
+  await openSource(page, tabs, 'Tool register', 'Source')
+  assert.equal(await selectedTab(views), 'Source')
+  const source = panelTitled(page, 'Source')
+  await source.getByRole('button', { name: 'Remove…' }).click()
+  const removeFirst = page.getByRole('dialog', { name: 'Remove the source Tool register' })
+  await removeFirst.getByRole('button', { name: 'Cancel' }).click()
+  await removeFirst.waitFor({ state: 'detached' })
+
+  // The second source opens on its own Table sub tab (not on the Source of the first one), without any pop-up.
+  await sourceTabs.getByRole('tab', { name: 'Lab tools', exact: true }).click()
+  await panelTitled(page, 'Lab tools').waitFor()
+  assert.equal(await selectedTab(views), 'Table', 'the Source choice of Tool register does not carry over')
+  assert.equal(await page.getByRole('dialog').count(), 0, 'no pop-up of the other source')
+  await views.getByRole('tab', { name: 'Source', exact: true }).click()
+  assert.match(await text(source.locator('.settings-summary, dl').first()), /Lab tools|lab-tools/, 'its own reading')
+  assert.equal(await page.getByRole('dialog').count(), 0, 'no pop-up carried over')
+  await source.getByRole('button', { name: 'Remove…' }).click()
+  const removeSecond = page.getByRole('dialog', { name: 'Remove the source Lab tools' })
+  await removeSecond.waitFor()
+  assert.equal(await page.getByRole('dialog', { name: 'Remove the source Tool register' }).count(), 0, 'the pop-up names the source in view')
+  await removeSecond.getByRole('button', { name: 'Cancel' }).click()
+  await removeSecond.waitFor({ state: 'detached' })
+
+  // The first source keeps its own choice (Source); the Validation Documents source has no Merge into master list….
+  await sourceTabs.getByRole('tab', { name: 'Tool register', exact: true }).click()
+  assert.equal(await selectedTab(views), 'Source', 'each source keeps its own choice')
+  assert.deepEqual(await source.locator('.button-row button').allInnerTexts(), ['Edit mapping…', 'Merge into master list…', 'Remove…'])
+  await sourceTabs.getByRole('tab', { name: 'Signed documents register', exact: true }).click()
+  assert.equal(await selectedTab(views), 'Table', 'a source not opened before opens on Table')
+  await views.getByRole('tab', { name: 'Source', exact: true }).click()
+  assert.equal(await source.getByRole('button', { name: 'Merge into master list…' }).count(), 0)
+  assert.deepEqual(await source.locator('.button-row button').allInnerTexts(), ['Edit mapping…', 'Remove…'])
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-TVL-53: a Team Member cannot Remove… a source from its Source sub tab — disabled with the reason of Setup → Sources', async () => {
+  assert.ok(sharedViews, 'the first scenario shared the connection setup')
+  const { page, context, errors } = await openPage(app, { init: setupReader })
+  page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
+  await mock(context, twoSources(), 'Team Member')
+  await page.reload()
+  const tabs = await openToolValidations(page)
+  await openSource(page, tabs, 'Tool register', 'Source')
+  const remove = panelTitled(page, 'Source').getByRole('button', { name: 'Remove…' })
+  assert.ok(await remove.isDisabled(), 'disabled without the right')
+  const reason = await remove.getAttribute('title')
+  assert.match(reason, /^Only a Tool Owner/)
+  assert.ok(await panelTitled(page, 'Source').getByRole('button', { name: 'Edit mapping…' }).isDisabled())
+  await tabs.getByRole('tab', { name: 'Setup' }).click()
+  const row = panelTitled(page, 'Sources').locator('tbody tr', { hasText: 'Tool register' })
+  await row.waitFor()
+  assert.ok(await row.getByRole('button', { name: 'Remove' }).isDisabled())
+  assert.equal(await row.getByRole('button', { name: 'Remove' }).getAttribute('title'), reason, 'the same reason as Setup → Sources')
+  assert.deepEqual(errors, [])
+  await context.close()
+})

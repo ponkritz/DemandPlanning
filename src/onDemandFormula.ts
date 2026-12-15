@@ -390,7 +390,9 @@ const rowFail = (message: string): never => { throw new RowError(message) }
 
 // The context of one evaluation: the columns, today (YYYY-MM-DD, the viewer's date) and, per row, the results of the
 // formula columns already computed (a formula using another one computes it once).
-export interface FormulaContext { columns: FormulaColumn[]; today: string; compiled: Map<string, Compiled>; memo: Map<string, Evaluated> }
+// maxText (QFC-14): set only by the tables of Source data and Releases — a text result longer than it is an error, instead of
+// the 2,000 characters On-Demand cuts at; On-Demand leaves it unset, so nothing changes there.
+export interface FormulaContext { columns: FormulaColumn[]; today: string; compiled: Map<string, Compiled>; memo: Map<string, Evaluated>; maxText?: number }
 export function formulaContext(columns: FormulaColumn[], today: string): FormulaContext {
   const compiled = new Map<string, Compiled>()
   for (const column of columns) if (column.type === 'formula') compiled.set(column.id, compileFormula(column.formula ?? '', columns, column.id))
@@ -507,6 +509,7 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
     if (typeof value === 'number') return Number.isFinite(value) ? { value: { type: 'number', value } } : { error: 'the result is not a number' }
     if (typeof value === 'object') return { value: { type: 'date', value: isoDay(value.day) } }
     if (typeof value === 'boolean') return { error: 'the formula gives a condition, not a value' }
+    if (context.maxText) return value.length > context.maxText ? { error: `the result is longer than ${context.maxText.toLocaleString('en-US')} characters` } : { value: { type: 'text', value } }
     return { value: { type: 'text', value: value.slice(0, 2000) } }
   } catch (failure) {
     if (failure instanceof RowError) return { error: failure.message }

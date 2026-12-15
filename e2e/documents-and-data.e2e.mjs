@@ -466,7 +466,7 @@ test('TC-QV-43: every Release page has the source bar, counts, Releases | Source
   await loadSample(page)
   const open = async (name) => { await page.locator('.sidebar nav button').filter({ hasText: new RegExp(`(^|[^A-Za-z])${shownName(name)}$`) }).first().click(); await page.locator('.page-loading').waitFor({ state: 'detached' }); await page.locator('.release-source').getByRole('button', { name: `More actions: ${name}`, exact: true }).waitFor() }
   const releases = () => page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
-  const headers = async () => (await releases().locator('thead').waitFor(), await releases().locator('thead th').allTextContents()).map((header) => header.replace(/[▴▾▲▼↑↓]/g, '').trim().toLowerCase())
+  const headers = async () => (await releases().locator('thead').waitFor(), await releases().locator('thead th').allTextContents()).map((header) => header.replace(/[▴▾▲▼↑↓ⓘ]/g, '').trim().toLowerCase())
   const show = page.getByRole('radiogroup', { name: 'Show' })
   // counts: the tiles after Releases in {Month} (QV-58, QV-64; at most three, UI-STANDARDS §9).
   const parts = async (name, { counts }) => {
@@ -617,6 +617,115 @@ test('TC-QV-55: every Release page shows Show, Product Owner, ↻, ⋯ and ⚙ o
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
   await page.getByRole('tab', { name: /^Source data/ }).waitFor()
   await check('S&S IT', { owner: false })
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-QV-56 / UAT: the four columns from the QMS-0025 board share one soft tint with a hint on every heading — DP, Content and a Windchill page, light and dark, hovered and ticked rows', async () => {
+  // The same synthetic release pages as TC-QV-55 (nothing is fetched: Azure DevOps answers 401). QV-74.
+  const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
+  const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Example%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'Content'].map(view)]
+  const { page, context, errors } = await openPage(app, { width: 1536, roles: true, scale: 1, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
+  await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  const guide = page.getByRole('dialog').filter({ hasText: 'Get started' })
+  if (await guide.waitFor({ timeout: 10000 }).then(() => true, () => false)) await guide.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await loadSample(page)
+  const four = ['Time Writing Feature', 'Planned (h)', 'Booked (h)', 'QMS-0025 match']
+  const releases = () => page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
+  // What a colour token resolves to in the theme in use (a probe element, so it is the computed rgb).
+  const token = (name) => page.evaluate((property) => { const probe = document.createElement('i'); probe.style.background = `var(${property})`; document.body.append(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour }, name)
+  const setTheme = async (theme) => { await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme); await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve()))) }
+  const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor)
+  // QMS_SHOTS=<folder>: a picture of the table scrolled to its right end (where the four columns are), for a look by eye.
+  const shoot = async (name, theme) => {
+    if (!process.env.QMS_SHOTS) return
+    const scroll = releases().locator('.data-table-scroll').first()
+    await scroll.evaluate((element) => { element.scrollLeft = element.scrollWidth; element.scrollIntoView({ block: 'start' }); window.scrollBy(0, -200) })
+    await page.screenshot({ path: `${process.env.QMS_SHOTS}/${name}-${theme}.png` })
+    await scroll.evaluate((element) => { element.scrollLeft = 0 })
+  }
+  const check = async (name) => {
+    const table = releases().locator('table').first()
+    await table.locator('tbody tr').first().waitFor()
+    const heads = table.locator('thead th')
+    const labels = (await heads.allTextContents()).map((label) => label.replace(/[▴▾▲▼↑↓]/g, '').trim())
+    for (const label of four) {
+      const head = heads.filter({ hasText: label }).first()
+      assert.match(await head.getAttribute('class'), /\bqms-head\b/, `${name}: ${label} heading is in the group`)
+      assert.equal(await head.getByRole('button', { name: `About ${label}` }).count(), 1, `${name}: ${label} has the ⓘ hint`)
+      const at = labels.findIndex((entry) => entry.startsWith(label))
+      assert.match(await table.locator('tbody tr').first().locator('td').nth(at).getAttribute('class'), /\bqms-cell\b/, `${name}: a ${label} cell is in the group`)
+    }
+    const others = labels.map((label, at) => ({ label, at })).filter(({ label }) => label && !four.some((entry) => label.startsWith(entry)))
+    for (const { label, at } of others) {
+      assert.doesNotMatch(await heads.nth(at).getAttribute('class') ?? '', /qms/, `${name}: ${label} heading has no tint`)
+      assert.doesNotMatch(await table.locator('tbody tr').first().locator('td').nth(at).getAttribute('class') ?? '', /qms/, `${name}: ${label} cell has no tint`)
+    }
+    assert.ok(others.length > 0, `${name}: columns outside the group`)
+    const first = table.locator('tbody tr').first()
+    for (const theme of ['light', 'dark']) {
+      await page.mouse.move(0, 0)
+      await setTheme(theme)
+      const soft = await token('--qms-soft'), surface = await token('--surface')
+      assert.notEqual(soft, surface)
+      for (const label of four) {
+        const at = labels.findIndex((entry) => entry.startsWith(label))
+        assert.equal(await background(heads.nth(at)), soft, `${name} ${theme}: ${label} heading tint`)
+        assert.equal(await background(first.locator('td').nth(at)), soft, `${name} ${theme}: ${label} cell tint`)
+      }
+      const plain = others.find(({ label }) => label !== 'Select')
+      assert.notEqual(await background(first.locator('td').nth(plain.at)), soft, `${name} ${theme}: ${plain.label} cell is not tinted`)
+      // The heading's line under it, and the text still readable (the heading colour is a token, not the tint).
+      assert.equal(await heads.nth(labels.findIndex((entry) => entry.startsWith(four[0]))).evaluate((element) => getComputedStyle(element).boxShadow.includes('inset')), true, `${name} ${theme}: the line under the heading`)
+      // A hovered row: its colour mixes into the tint, the group stays tinted (no transparent cell).
+      const at = labels.findIndex((entry) => entry.startsWith('Planned'))
+      await first.hover()
+      const hovered = await background(first.locator('td').nth(at))
+      assert.notEqual(hovered, 'rgba(0, 0, 0, 0)', `${name} ${theme}: hovered cell keeps a background`)
+      await page.mouse.move(0, 0)
+      await shoot(name.replace(/\W+/g, '-'), theme)
+    }
+    await setTheme('light')
+  }
+  // The DP table, with a row ticked (Select): the tint stays; Total and group rows have none (no cell class on them).
+  const open = async (name) => { await page.locator('.sidebar nav button').filter({ hasText: new RegExp(`(^|[^A-Za-z])${shownName(name)}$`) }).first().click(); await page.locator('.page-loading').waitFor({ state: 'detached' }); await page.locator('.release-source').getByRole('button', { name: `More actions: ${name}`, exact: true }).waitFor(); await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click() }
+  await open('DP')
+  await releases().locator('tbody tr').first().waitFor()
+  const dpRow = releases().locator('tbody tr').first()
+  await dpRow.getByRole('checkbox').check()
+  assert.match(await text(releases()), /1 selected/, 'a row is ticked')
+  await check('DP')
+  const planned = releases().locator('thead th').filter({ hasText: 'Planned (h)' })
+  await page.mouse.move(0, 0)
+  await setTheme('dark')
+  assert.equal(await background(dpRow.locator('td').nth((await releases().locator('thead th').allTextContents()).findIndex((label) => label.includes('Planned')))), await token('--qms-soft'), 'DP dark: a ticked row keeps the tint')
+  await setTheme('light')
+  // The hint says where the colour comes from.
+  await page.mouse.move(0, 0)
+  await planned.getByRole('button', { name: 'About Planned (h)' }).scrollIntoViewIfNeeded()
+  // Focus opens the hint; a scroll closes it again, so focus again until it stays (not a wait on time).
+  const aboutPlanned = planned.getByRole('button', { name: 'About Planned (h)' }), tip = page.getByRole('tooltip')
+  for (let attempt = 0; attempt < 5 && !(await tip.isVisible()); attempt += 1) { await aboutPlanned.blur(); await aboutPlanned.focus(); await tip.waitFor({ timeout: 2000 }).catch(() => undefined) }
+  assert.equal(await text(page.getByRole('tooltip')), 'From QMS-0025 (the Time Writing board)', 'the hint text')
+  await page.keyboard.press('Escape')
+  await page.getByRole('tooltip').waitFor({ state: 'detached' })
+  // Export carries no colour, no hint and the same headings (QV-74: the hint is not a heading).
+  const csv = readFileSync(await (await exportFrom(page, releases())).path(), 'utf8')
+  assert.match(csv.split('\n')[0], /Time Writing Feature.*Planned \(h\).*Booked \(h\).*QMS-0025 match/, 'Export: the same headings')
+  assert.doesNotMatch(csv.split('\n')[0], /From QMS-0025|ⓘ|About /, 'Export: no hint text')
+  // CP's table needs the signed documents of a release-folder tree, which the sample does not hold: its columns are covered by tests/qms-columns.test.mjs.
+  await open('Content')
+  await check('Content')
+  await navigate(page, 'Import Windchill export')
+  await page.getByLabel(/^Name/).first().fill('S&S IT')
+  await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
+  await page.getByRole('tab', { name: /^Source data/ }).waitFor()
+  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await check('S&S IT')
+  // The Source data tab has no tint.
+  await page.getByRole('tab', { name: /^Source data/ }).click()
+  assert.equal(await page.locator('th.qms-head, td.qms-cell').count(), 0, 'Source data: no tint')
   assert.deepEqual(errors, [])
   await context.close()
 })

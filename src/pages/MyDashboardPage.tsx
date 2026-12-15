@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { WindchillWorkspace } from '../useWindchill'
-import { capacityContext, capacityGap, capacityModel, itemsForPerson, problemBreakdown, type CapacitySettings } from '../capacity'
-import { absenceRuleText, capacityParts, capacityText, monthRange, narrowPeriod, offeredMonths, offeredQuarters, periodMonths, periodOf, periodQuarters, periodYears, personMonths, streamTotals, totals, type Period } from '../dashboard'
+import { capacityContext, itemsForPerson, problemBreakdown, type CapacitySettings } from '../capacity'
+import { monthRange, narrowPeriod, offeredMonths, offeredQuarters, periodMonths, periodOf, periodQuarters, periodYears, personMonths, streamTotals, totals, type Period } from '../dashboard'
 import { isMine, isPending, myNames, stateChecks } from '../myWork'
-import { formatDate, formatHours, formatPercent, monthName } from '../format'
+import { formatDate, formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
+import { MyHoursTable } from './MyHoursTable'
 import { EmptyState, Metric, Metrics, Modal, Notice, Page, Pill, TablePanel } from '../components/ui'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
@@ -149,8 +150,6 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   // CAP-56: the person's rows under every name they go by (their work email's Assigned To names too).
   const names = myNames(azure.items, my.me)
   const rows = names.length ? personMonths(azure.items, sixMonths, today, capacity).filter((row) => names.includes(row.person)) : []
-  // CAP-56: when I am not counted in the month, say why instead of showing 0h.
-  const notCounted = names.length && !rows.some((row) => row.month === month) ? capacityGap(capacityModel(azure.items, month, capacity), names) : undefined
   const now = totals(rows.filter((row) => row.month === month))
   const problems = problemBreakdown(itemsForPerson(azure.items, my.me, capacity), [month], capacity)
   const checks = stateChecks(azure.items, my.me, my.absenceEpicId)
@@ -167,20 +166,14 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const adhocNow = adhocOf(now)
   const open = (page: PageId, text: string) => <button type="button" className="text-button" onClick={() => navigate(page)}>{text} →</button>
   const sectionNode: Record<string, ReactNode> = {
-    hours: <TablePanel title={`My hours · ${label}`} info={<ul><li>Planned = Original Estimate and recorded = Completed Work of your month Time Writing Tasks, without leave and holidays (they come off the capacity instead); capacity = your working days less absence, as on the Dashboard and Time Writing.</li>{rows.some((row) => row.month === month) && <li>Capacity {label}: {capacityText(capacityParts(rows.filter((row) => row.month === month)), formatHours)} = {formatHours(now.capacity)}h ({absenceRuleText}).</li>}<li>Overrun = hours recorded above the estimate. Ad-hoc = the Original Estimate (planned) and Completed Work (recorded) of your month Tasks tagged ad-hoc (created after the month's planning lock), inside Planned and Recorded, with their share of them; — when there is nothing to share, or for a month of Historical hours. A Task can count in both.</li></ul>} action={open('activities', 'Time Writing')}>
-      {notCounted && <Notice tone="info">Not counted in {label}: {notCounted}.</Notice>}
+    hours: <TablePanel title={`My hours · ${label}`} setting={<>{gear('planned')}{gear('utilization')}</>} info={<ul><li>The columns of Team Capacity's table without Team member — the same names, units, colours and figures, one row per month from the same calculation for you (live figures, not the locked ones of the Dashboard), {label} first and the six months before it. A month you are not counted in says why.</li><li>Overrun = hours recorded above the estimate. Ad-hoc = the Original Estimate (planned) and Completed Work (recorded) of your month Tasks tagged ad-hoc (created after the month's planning lock), inside Planned and Recorded, with their share of them; — when there is nothing to share, or for a month of Historical hours. A Task can count in both.</li><li>Overrun and Ad-hoc count all your recorded work, training and NPRA hours too; the table's Planned work and Actual work leave those out (they are standard deductions on Team Capacity), so a share in a tile can differ from the share in the table.</li></ul>} action={open('activities', 'Time Writing')}>
       <Metrics>
-        <Metric label="Planned" setting={gear('planned')} value={`${formatHours(now.plan)}h`} hint={`Capacity ${formatHours(now.capacity)}h`} />
-        <Metric label="Recorded" value={`${formatHours(now.actual)}h`} hint={now.absence ? `${formatHours(now.absence)}h absence` : 'No absence booked'} />
-        <Metric label="Utilization" setting={gear('utilization')} value={formatPercent(now.actualUtil ?? now.planUtil)} hint={now.actualUtil != null ? 'Recorded ÷ capacity' : 'Planned ÷ capacity'} tone={(now.actualUtil ?? now.planUtil ?? 0) > capacity.overloadedAt ? 'negative' : undefined} />
         <Metric label="Overrun" value={`${formatHours(problems.overrun.total)}h`} hint="Recorded above the estimate" />
         {/* MYD-32: the ad-hoc part of Planned and Recorded and its share, in the ad-hoc colour (replaces the ad-hoc part of "Overrun · ad-hoc"). */}
         <Metric label="Ad-hoc planned · recorded" value={<span className="adhoc-figure">{adhocNow.plannedHours == null ? '—' : `${adhocHoursText(adhocNow.plannedHours)}h`} · {adhocNow.actualHours == null ? '—' : `${adhocHoursText(adhocNow.actualHours)}h`}</span>} hint={now.imported ? 'Historical hours carry no ad-hoc mark' : `${adhocShareText(adhocNow.planShare)} of planned · ${adhocShareText(adhocNow.actualShare)} of recorded`} />
       </Metrics>
-      {rows.length > 0 ? <div className="azure-table my-hours-table"><table><thead><tr><th>Month</th><th>Planned</th><th>Recorded</th><th>Capacity</th><th>Utilization</th><th className="num">Ad-hoc planned (h)</th><th className="num">Ad-hoc planned (%)</th><th className="num">Ad-hoc recorded (h)</th><th className="num">Ad-hoc recorded (%)</th></tr></thead><tbody>
-        {sixMonths.slice().reverse().map((entry) => { const row = totals(rows.filter((item) => item.month === entry)), adhoc = adhocOf(row); return <tr key={entry} className={entry === month ? 'row-current' : ''}><td>{monthName(entry)}</td><td>{formatHours(row.plan)}h</td><td>{formatHours(row.actual)}h</td><td>{formatHours(row.capacity)}h</td><td>{formatPercent(row.actualUtil ?? row.planUtil)}</td>
-          <td className="num adhoc-figure">{adhocHoursText(adhoc.plannedHours)}</td><td className="num adhoc-figure">{adhocShareText(adhoc.planShare)}</td><td className="num adhoc-figure">{adhocHoursText(adhoc.actualHours)}</td><td className="num adhoc-figure">{adhocShareText(adhoc.actualShare)}</td></tr> })}
-      </tbody></table></div> : <EmptyState title="No Time Writing hours for you yet." detail={notCounted ? `${notCounted}.` : 'Refresh Time Writing from Azure, or check that your name on My Tasks [Board] matches your Tasks.'} />}
+      {/* MYD-33, MYD-34: Team Capacity's columns, one row per month, from the same function and column builder. */}
+      <MyHoursTable items={azure.items} month={month} settings={capacity} names={names} />
     </TablePanel>,
     work: <TablePanel title="My open work" setting={gear('openWork')} info="Your New and Active work items (work under the absence Epic left out), and the state checks of Sprint check." action={open('mywork', 'My Tasks [Board]')}>
       <Metrics>

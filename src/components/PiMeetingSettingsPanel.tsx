@@ -116,7 +116,7 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
     <SettingsSummary rows={[
       ['Groups', settings.teams.length ? [...settings.teams.map((team, at) => `${at + 1}. ${groupLabel(team)} (${team.epics.length} Epic${team.epics.length === 1 ? '' : 's'})`), `${settings.teams.length + 1}. ${generalSummary(general)}`].join(' · ') : 'None (no Agenda slide; the sections per person without group names)'],
       ...settings.teams.map((team): [string, string] => [groupLabel(team), team.epics.map(epicTitle).join(', ')]),
-      ...(settings.teams.length ? [[general.name, [...general.epics.map(epicTitle), 'every Epic in no group'].join(', ')] as [string, string]] : []),
+      ...(settings.teams.length ? [[general.name, general.include === true ? [...general.epics.map(epicTitle), 'every Epic in no group'].join(', ') : `Not included in the meeting (its Features are left out of the deck)`] as [string, string]] : []),
     ]} />
     {editing && <GroupsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle}
       onSave={async (next, changes) => { await save(next, changes); setEditing(false) }}
@@ -143,7 +143,7 @@ export function PiMeetingSettingsEditorFor({ store, block, by, items = [], onClo
 }
 
 // PIR-97: General / Misc as the summary names it.
-const generalSummary = (general: GeneralGroup) => `${general.name} (${general.epics.length ? `${general.epics.length} Epic${general.epics.length === 1 ? '' : 's'} and ` : ''}the Features of no group, last)`
+const generalSummary = (general: GeneralGroup) => general.include !== true ? `${general.name} (not included in the meeting)` : `${general.name} (${general.epics.length ? `${general.epics.length} Epic${general.epics.length === 1 ? '' : 's'} and ` : ''}the Features of no group, last)`
 
 function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, knownEpics, onSave, onClose }: { settings: MeetingSettings; blocked: string; streamEpics: (streams: string[]) => Record<string, number[]>; epicTitle: (id: number) => string; knownEpics: number[]; onSave: (next: MeetingSettings, changes: string[]) => Promise<void>; onClose: () => void }) {
   // PIR-85: the PI-based limits of an older file are dropped at this save (the note says so), so it can be saved as is.
@@ -313,7 +313,7 @@ function GroupsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClos
     {failure && <Notice tone="error">Not saved: {failure}</Notice>}
     <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={Boolean(blocked) || busy} onClick={() => void save()}>Save to Git</button></div>
     {team && 'general' in team && <GroupEditor general={general} others={teams} knownEpics={knownEpics} epicTitle={epicTitle}
-      onDone={(entry) => { set({ general: { name: entry.name, epics: entry.epics } }); setTeam(null) }} onClose={() => setTeam(null)} />}
+      onDone={(entry, include) => { set({ general: { name: entry.name, epics: entry.epics, ...(include ? { include: true } : {}) } }); setTeam(null) }} onClose={() => setTeam(null)} />}
     {team && 'at' in team && <GroupEditor team={editing >= 0 ? teams[editing] : undefined} others={teams.filter((_, index) => index !== editing)} generalOf={general} knownEpics={knownEpics} epicTitle={epicTitle}
       onDone={(entry) => { set({ teams: editing >= 0 ? teams.map((current, index) => index === editing ? entry : current) : [...teams, entry] }); setTeam(null) }} onClose={() => setTeam(null)} />}
   </Modal>
@@ -322,15 +322,16 @@ function GroupsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClos
 // PIR-86, PIR-89, PIR-97: one group — Name, Short name (optional) and its Epics (the Epics of the fetched data and the ones
 // already chosen; an Epic of another group, or of General / Misc, cannot be ticked, the list says which has it). For
 // General / Misc (general): its Name and the Epics ticked for it (optional), no short name.
-function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, onDone, onClose }: { team?: MeetingGroup; general?: GeneralGroup; generalOf?: GeneralGroup; others: MeetingGroup[]; knownEpics: number[]; epicTitle: (id: number) => string; onDone: (team: MeetingGroup) => void; onClose: () => void }) {
+function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, onDone, onClose }: { team?: MeetingGroup; general?: GeneralGroup; generalOf?: GeneralGroup; others: MeetingGroup[]; knownEpics: number[]; epicTitle: (id: number) => string; onDone: (team: MeetingGroup, include?: boolean) => void; onClose: () => void }) {
   const [draft, setDraft] = useState<MeetingGroup>(() => general ? { name: general.name, short: '', epics: [...general.epics] } : team ? { ...team, epics: [...team.epics] } : { name: '', short: '', epics: [] })
+  const [include, setInclude] = useState(general?.include === true)
   const [tried, setTried] = useState(false)
   const owner = useMemo(() => new Map<number, string>([...others.flatMap((entry) => entry.epics.map((epic) => [epic, groupLabel(entry)] as const)), ...(generalOf ? generalOf.epics.map((epic) => [epic, generalOf.name] as const) : [])]), [others, generalOf])
   const epics = [...new Set([...knownEpics, ...draft.epics, ...owner.keys()])].sort((a, b) => a - b)
   const clean = { ...draft, name: draft.name.trim(), short: draft.short.trim() }
   const names = new Set([...others.map((entry) => entry.name.trim().toLowerCase()), ...(generalOf ? [generalOf.name.trim().toLowerCase()] : [])])
   const problem = general ? generalProblem({ name: clean.name, epics: clean.epics }, new Set(owner.keys()), names) : groupProblem(clean, new Set(owner.keys()), names)
-  const done = () => { setTried(true); if (!problem) onDone(clean) }
+  const done = () => { setTried(true); if (!problem) onDone(clean, include) }
   const title = general ? `Edit ${general.name}` : team ? `Edit ${team.name}` : 'Add a group'
   return <Modal title={title} eyebrow="SETTINGS · GROUP" onClose={onClose}>
     <div className="pir-teams-editor">
@@ -338,6 +339,8 @@ function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, 
       <label><span className="field-label">Name<RequiredMark /></span><input aria-label="Name" required maxLength={maxGroupName} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /><small>{general ? `Default “${defaultGeneralName}”; always the last group.` : 'For example “Platform Services”.'}</small></label>
       {!general && <label>Short name<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>}
       <MultiSelect label="Epics" required={!general} options={epics.map((epic) => [String(epic), epicTitle(epic)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${other} (an Epic belongs to one group only)` : '' }} />
+      {general && <><label className="check"><input type="checkbox" checked={include} onChange={(event) => setInclude(event.target.checked)} />Include General / Misc in the PI Review Meeting</label>
+      <small>Off by default: its Features are then left out of the meeting’s Agenda, Features per group, sections per person and Releases per Epic. The PI Review Summary, Review and My PI Review still count them.</small></>}
       <small>{general ? 'Its Epics (e.g. Business Management) and every Feature whose Epic is in no group.' : 'A Feature of the PI belongs to the group of its Epic.'}{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
     </div>
     {tried && problem && <Notice tone="error">{problem}</Notice>}

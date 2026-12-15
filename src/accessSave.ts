@@ -20,3 +20,10 @@ let streamsAllowed = false
 export function setStreamsGuard(allowed: boolean) { streamsAllowed = allowed }
 export const streamsBlockedText = 'Not saved: only a Tool Owner (“Change the stream mapping”) can change the shared stream mapping in Git (CON-93). Nothing was changed in Git.'
 export function assertCanManageStreams() { if (!streamsAllowed) throw new Error(streamsBlockedText) }
+
+// QFC-04: the shared Formula columns (table-formulas.json) are written only while the viewer may save a view for everyone
+// (layout.defaults, UI-20), checked again where the file is written; useAccess sets it, fail closed until a policy is loaded.
+let tableFormulasAllowed = false
+export function setTableFormulasGuard(allowed: boolean) { tableFormulasAllowed = allowed }
+export const tableFormulasBlockedText = 'Not saved: only people with “Table, chart and page defaults” can change the Formula columns of the tables. Nothing was changed in Git.'
+export function assertCanChangeTableFormulas() { if (!tableFormulasAllowed) throw new Error(tableFormulasBlockedText) }

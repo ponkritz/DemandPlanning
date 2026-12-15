@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { cachedRoles, infoText, navigate, openPage, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
+import { startingColumns } from '../src/toolColumns.ts'
 
 // Tool Validations from two queries (TVL-19…TVL-22, TVL-31; TC-TVL-18, UAT): the Tool Owner adds the Tools query and the
 // Signed documents query as two connections of the stream in Stream mapping, sees which is which in the Tool
@@ -20,6 +21,9 @@ after(async () => { await app.stop() })
 const shots = process.env.E2E_SHOTS
 const shot = async (page, name, locator) => { if (!shots) return; mkdirSync(shots, { recursive: true }); if (locator) await locator.screenshot({ path: `${shots}/${name}.png` }); else await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }) }
 
+// TVL-44: the starting set hides Used by, Type, Current Month Status and Notes (and Version, shown after the name); these scenarios read
+// them, so the team's list starts with those four shown (the Tool Owner's choice in Setup → Columns).
+const allShown = () => startingColumns().map((column) => ['used-by', 'type', 'month-status', 'notes'].includes(column.id) ? { ...column, hidden: undefined } : column).map(({ hidden, ...column }) => hidden ? { ...column, hidden } : column)
 const setup = () => {
   localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
   localStorage.setItem('demand-planning-git-token-v1', 'test-token')
@@ -71,7 +75,7 @@ async function fakeAzure(context, data = { tools, documents }) {
 const until = async (check, what) => { for (const end = Date.now() + 30000; Date.now() < end;) { const value = check(); if (value) return value; await new Promise((resolve) => setTimeout(resolve, 50)) } throw new Error(`Timed out waiting for ${what}`) }
 const panelTitled = (page, title) => page.locator('.panel').filter({ has: page.locator('h2', { hasText: new RegExp(`^${title}`) }) })
 const releaseDetails = (page) => page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' })
-const masterRow = (page, name) => panelTitled(page, 'Master list').locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${name}$`) }) })
+const masterRow = (page, name) => panelTitled(page, 'Master list').locator('tbody tr').filter({ has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${name}$`) }) })
 const cells = async (row, ...labels) => { const heads = (await row.page().locator('.panel').filter({ has: row.page().locator('h2', { hasText: /^Master list/ }) }).locator('thead th').allTextContents()).map((label) => label.replace(/[▴▾]/g, '').trim()); const values = await row.locator('td').allInnerTexts(); return labels.map((label) => values[heads.indexOf(label)]?.replace(/\s+/g, ' ').trim()) }
 const tile = (page, label) => page.locator('.release-counts article').filter({ has: page.locator('span', { hasText: new RegExp(`^${label}$`) }) }).locator('strong')
 
@@ -92,7 +96,7 @@ async function addQuery(page, rowName, query, category) {
 }
 
 test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queries, picks the completion date and sees Completed and Supported on the Tool Validations page and in Pulse Check', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': cachedRoles('Tool Owner') } })
+  const gh = fakeGitHub({ files: { 'access.json': cachedRoles('Tool Owner'), 'tool-validations.json': JSON.stringify({ schema: 2, kind: 'tool-validations', defaultDays: 60, owners: [], sources: [], tools: [], columns: allShown() }) } })
   const { page, context, errors } = await openPage(app, { init: setup, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   page.addLocatorHandler(page.getByRole('dialog', { name: /Could not fetch from Azure DevOps/ }), async (dialog) => { await dialog.getByRole('button', { name: /Close|Not now|Dismiss/ }).first().click() })
   await context.route('https://api.github.com/**', gh.route)
@@ -136,10 +140,10 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   await shot(page, 'tool-validations-tabs', tabs)
   // TVL-34, TVL-35: the master list's ID, Used by, Validated, Type and Current Month Status (October, UTC).
   await masterRow(page, 'Minitab 21').getByText('Completed').first().waitFor()
-  const columnsOf = (name) => cells(masterRow(page, name), 'ID', 'Used by', 'Validated', 'Type', 'Current Month Status')
+  const columnsOf = (name) => cells(masterRow(page, name), 'Tool ID', 'Used by', 'Is Tool Validated', 'Type', 'Current Month Status')
   assert.deepEqual(await columnsOf('Minitab 21'), ['501', 'Lab A', 'Validated', 'Statistics', 'Completed Supported'])
-  assert.deepEqual(await columnsOf('JMP 17'), ['503', 'Lab A', 'Active', 'Statistics', 'Completed'])
-  assert.deepEqual(await columnsOf('LabVIEW 2020'), ['502', 'Lab B', 'Active', 'Test bench', ''])
+  assert.deepEqual(await columnsOf('JMP 17'), ['503', 'Lab A', 'Active Not in list', 'Statistics', 'Completed'])
+  assert.deepEqual(await columnsOf('LabVIEW 2020'), ['502', 'Lab B', 'Active Not in list', 'Test bench', ''])
   await shot(page, 'tool-validations-master-list', panelTitled(page, 'Master list'))
   await tabs.getByRole('tab', { name: 'Tool List [TFS]' }).click()
   assert.equal(await page.locator('.release-counts').count(), 0, 'TVL-23: no counts on the Tool List [TFS] tab')
@@ -241,7 +245,7 @@ const azureTool = (id, title, tool, release, changed) => base(id, 'Tool', title,
 const azureTools = () => [azureTool(701, 'Minitab 21 Validation', 'Minitab', '21', day(-700)), azureTool(702, 'LabVIEW 2020 Validation', 'LabVIEW', '2020', day(-20))]
 // In Git before the fetch: Polyspace from the query (no longer returned by it), JMP from a Windchill export and Excel
 // Validator added by hand by an older version (no source, TVL-40).
-const lockedList = () => JSON.stringify({ schema: 1, kind: 'tool-validations', defaultDays: 60, owners: [], sources: [{ id: 'stream', kind: 'stream', name: 'Tool Validations', mapping: { periodUnit: 'months', confirmed: false } }, { id: 'windchill-tools', kind: 'windchill', name: 'Windchill tools', ref: 'wc-tools', mapping: { periodUnit: 'months', confirmed: true, name: 'Name' } }],
+const lockedList = () => JSON.stringify({ schema: 2, kind: 'tool-validations', defaultDays: 60, owners: [], columns: allShown(), sources: [{ id: 'stream', kind: 'stream', name: 'Tool Validations', mapping: { periodUnit: 'months', confirmed: false } }, { id: 'windchill-tools', kind: 'windchill', name: 'Windchill tools', ref: 'wc-tools', mapping: { periodUnit: 'months', confirmed: true, name: 'Name' } }],
   tools: [
     { name: 'Polyspace', version: 'R2024a', validationDate: day(-300), sources: { stream: { inSource: true } }, addedAt: '2026-01-05T10:00:00Z' },
     { name: 'JMP', version: '17', dueDate: day(400), sources: { 'windchill-tools': { inSource: true } }, addedAt: '2026-01-05T10:00:00Z' },
@@ -279,7 +283,7 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   const row = (name) => master.locator('tbody tr', { hasText: name })
   await row('Minitab').waitFor()
   const due = plusMonths(day(-700), 24)
-  assert.match(await text(row('Minitab')), new RegExp(`^Minitab 21 701 ${escape(await longDate(page, day(-700)))} \\(completion date\\) 24 \\(default\\) ${escape(await longDate(page, due))} .*\\(completion date \\+ 24 months \\(default\\)\\) In source`))
+  assert.match(await text(row('Minitab')), new RegExp(`^701 Minitab 21 Due soon ${escape(await longDate(page, day(-700)))} \\(completion date\\) 24 \\(default\\) ${escape(await longDate(page, due))} .*\\(completion date \\+ 24 months \\(default\\)\\) Tool Validations`))
   // TVL-30: Edit and Remove disabled with the reason (each button's tooltip, and the line above the table).
   const lock = 'Comes from Azure DevOps (Tool Validations query): change it there.'
   for (const name of ['Minitab', 'LabVIEW']) {

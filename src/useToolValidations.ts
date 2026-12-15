@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { readSource } from './toolSources'
-import { emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
+import { columnsReason, emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
 import type { Refused, ToolValidationsFile } from './toolValidations'
 import { loadModule, useModule } from './useModule'
 import type { AzureWorkItem } from './domain'
@@ -82,7 +82,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const options = useMemo(() => tv ? tv.azureFieldOptions(items ?? []) : [], [tv, items])
   const auto = useMemo(() => {
     if (!tv || !items?.length || !streamSource) return null
-    const mapping = tv.mappingFor(streamSource, options)
+    const mapping = tv.mappingFor(streamSource, options, tv.columnsOf(state.file))
     if (!mapping.name) return null
     return tv.mergeSource(state.file, streamSourceId, tv.azureInputs(items, mapping, patterns, completionField), fetchedAt ?? openedAt, writer.by || undefined)
   }, [tv, items, streamSource, options, patterns, completionField, state.file, fetchedAt, openedAt, writer.by])
@@ -91,7 +91,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const tried = useRef('')
   const { by } = writer
   // TVL-11: why the viewer cannot change the list ('' when they can) — fail closed while it is not read.
-  const reason = writer.blocked || (!scope ? 'Connect Git storage (My settings → Servers and PATs) to change the master list; it is shared through Git.' : state.error && fresh ? `${toolValidationsFile} could not be read from Git, so it cannot be changed here: ${state.error}` : !loaded ? 'The master list is still being read from Git.' : listReason(writer.viewer, state.file))
+  const reason = writer.blocked || (!scope ? 'Connect Git storage (My settings → Servers and PATs) to change the master list; it is shared through Git.' : state.error && fresh ? `${toolValidationsFile} could not be read from Git, so it cannot be changed here: ${state.error}` : !loaded ? 'The master list is still being read from Git.' : listReason(writer.viewer, state.file) || columnsReason(state.refused))
   const allowed = !reason
   useEffect(() => {
     if (!tv || !pending || !allowed || !loaded) return

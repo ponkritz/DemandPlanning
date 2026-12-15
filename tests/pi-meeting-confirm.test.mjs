@@ -25,7 +25,7 @@ const byId = new Map(items.map((item) => [item.id, item]))
 const rowOf = (item) => ({ item, epic: item.parentId ? byId.get(item.parentId) : undefined })
 const rows = inPi.map(rowOf)
 const context = { items, iterations: [], capacity: { absenceEpicId: 999 }, absenceEpicId: 999, withStories: false, history: null, releaseState: { azureSources: [], releaseSource: { kind: 'none' } }, profiles: [], epicFile: null, team: 'Quality' }
-const groups = (extra = {}) => ({ ...defaultMeetingSettings(), teams: [{ name: 'Platform', short: 'PLS', epics: [100] }, { name: 'Compliance', short: '', epics: [110] }], general: { name: 'General / Misc', epics: [130] }, ...extra })
+const groups = (extra = {}) => ({ ...defaultMeetingSettings(), teams: [{ name: 'Platform', short: 'PLS', epics: [100] }, { name: 'Compliance', short: '', epics: [110] }], general: { name: 'General / Misc', epics: [130], include: true }, ...extra })
 const titles = new Map(epics.map((epic) => [epic.id, epic.title]))
 const at = new Date('2026-12-13T09:30:00Z')
 const modelOf = (settings, list = rows, more = {}) => meetingConfirmModel({ pi: 'PI 26.4', settings, rows: list, epicTitle: epicNameOf(titles), at, builtBy: 'Rita Gomez', team: 'Quality', ...more })
@@ -58,7 +58,7 @@ test('TC-PIR-328: PIR-235 — the counts per group are the deck’s own (groupSe
   assert.deepEqual(model.groups[0].epics, ['Tools (#100)'])
   assert.deepEqual(model.groups.map((group) => group.count), [2, 1])
   // General / Misc: its ticked Epic Misc, every Epic in no group; 3 Features (Labs, Misc, no Epic).
-  assert.deepEqual(model.general, { name: 'General / Misc', epics: ['Misc (#130)', 'every Epic in no group'], count: 3, shown: true })
+  assert.deepEqual(model.general, { name: 'General / Misc', epics: ['Misc (#130)', 'every Epic in no group'], count: 3, shown: true, included: true, leftOut: null })
   // The Epics in no group (Misc is ticked, so not listed), then "No Epic".
   assert.deepEqual(model.noGroupEpics.map((epic) => [epic.name, epic.count]), [['Labs (#120)', 1], [noEpicName, 1]])
   // The Agenda: {PI} the number, {team} the setup's else the project, {builtBy}, {date}.

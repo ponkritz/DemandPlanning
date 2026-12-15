@@ -17,6 +17,7 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--danger` — `src/index.css`, also `--danger-soft`, `--danger-line`, `--danger-text`
 - `--epic` — `src/index.css`, `--feature` — `src/index.css`, `--story` — `src/index.css` (work-item types)
 - `--hl-green-bg` — `src/index.css` (row highlights: `--hl-{green,red,amber,blue,grey,orange,purple,yellow}-{bg,line}`)
+- `--qms-soft` — `src/index.css`, also `--qms-line` (the tint of the heading and cells of the columns from the QMS-0025 board and the line under their heading, light and dark; only through `qmsColumn`, UI-STANDARDS §10, §11, QV-74)
 - `--viz-series-1` — `src/App.css` (chart colours: see `ui-kpi-charts`)
 - `--required-soft` — `src/index.css` (the tint of a required control until it has a value, light and dark; UI-STANDARDS §3, UI-41)
 - `.required-mark` — `src/fresh.css` (the red * of a required field: `--danger-text`, also `.required-legend-mark`; the border of one left empty `--danger`)

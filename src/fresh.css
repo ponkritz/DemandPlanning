@@ -500,7 +500,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .act-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;vertical-align:1px}.act-leave .act-kind,.act-kind.act-leave{background:var(--warning-soft);color:var(--warning-text)}.act-kind.act-training{background:var(--accent-soft);color:var(--accent-text)}
 /* CAP-86, MYD-32, ACT-53: the ad-hoc figures and the Ad-hoc mark in the one ad-hoc colour (--adhoc, light and dark). */
 .adhoc-figure,.metric-grid strong .adhoc-figure{color:var(--adhoc)}.act-kind.act-adhoc{background:var(--adhoc-soft);color:var(--adhoc)}
-.act-adhoc-footer{margin-top:12px}.my-hours-table .num{text-align:right}
+.act-adhoc-footer{margin-top:12px}
 .act-table td strong .act-kind,.act-table td strong+.act-kind{display:inline-block}
 /* ACT-31, ACT-33: the section "Leave and holidays" of Your activities (training stays with the work rows) — a divider row, then the absence rows in
    the table's own columns, drawn as one grouped block in one contrasting colour.
@@ -989,6 +989,7 @@ th .info-button{margin-left:4px;padding:0 6px;font-size:10px}
 .od-multi>.od-help{flex-basis:100%;font-size:11px;color:var(--muted)}
 .od-currency-default{max-width:32rem}.od-description textarea{min-height:2.6em}
 /* OND-147…OND-150: a Formula column — its formula field, the columns to insert, the preview, the read-only value in the row drawer */
+.column-mark{text-transform:none;color:var(--accent-text,var(--accent));font-weight:600;font-style:italic;margin-right:4px;cursor:help}
 .od-formula{display:grid;gap:6px}
 .od-formula textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;min-height:2.6em}
 .od-formula-columns{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
@@ -1547,3 +1548,17 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .data-table-head{display:inline-flex;align-items:center;gap:4px;max-width:100%}.data-table-head>.info-button{flex:none;margin-left:0}
 .data-table td .button-row{align-items:center;flex-wrap:nowrap}
 .data-table td .button-row>button,.data-table td>button.ghost{box-sizing:border-box;height:var(--row-action-height);min-height:var(--row-action-height);padding-block:0;white-space:nowrap}
+
+/* MYD-33 (DF-1317): the My hours table has about twenty columns — it scrolls sideways inside its panel (the DataTable's own
+   scroll area) and the Month column stays in view, on the stripe, the highlight and the hover of its row. */
+.my-hours-table th:first-child, .my-hours-table td:first-child { position: sticky; left: 0; z-index: 2; }
+.my-hours-table thead th:first-child { background: var(--surface); }
+.my-hours-table td:first-child { box-shadow: 1px 0 0 var(--line); }
+/* QV-74: the columns that come from the QMS-0025 board (Time Writing Feature, Planned (h), Booked (h), QMS-0025 match) share one
+   soft tint: the heading (th.qms-head) with a line under it, the body cells (td.qms-cell, so never the Total or group rows). The
+   cell rule is more specific than a row tint (tr.tvl-hl-*), so the group stays visible on a tinted row; a hovered row mixes its
+   hover colour into the tint. Colour only explains the group: the heading's hint says it too, and Export carries no colour. */
+.data-table th.qms-head{background:var(--qms-soft);color:var(--text-2);box-shadow:inset 0 -2px 0 var(--qms-line)}
+.data-table tbody tr td.qms-cell{background:var(--qms-soft)}
+.data-table tbody tr:hover td.qms-cell{background:color-mix(in srgb,var(--accent-soft) 45%,var(--qms-soft))}
+@media print{.data-table th.qms-head,.data-table tbody tr td.qms-cell{background:transparent;box-shadow:none}}

@@ -315,12 +315,13 @@ test('TC-SET-35: the item ⚙s of My dashboard and Team overview — the tiles, 
   // Step 1: My dashboard — Planned → Standard deductions, Utilization → Utilization bands, My open work → the Epic.
   await navigate(page, 'My dashboard')
   await page.locator('.content').getByRole('heading', { name: /^My hours · / }).waitFor()
-  const planned = tile(page, 'Planned')
+  // MYD-35: the Planned and Utilization tiles are the table now; their item ⚙s sit on the My hours panel title.
+  const planned = panel(page, /^My hours/)
   await change(planned, 'Standard deductions').waitFor()
   const deductions = await openSetting(page, change(planned, 'Standard deductions'), 'Standard deductions', 'My dashboard')
   assert.deepEqual(await fieldLabels(deductions), ['Travel (h)', 'Breaks (h)', 'Meetings (h)'])
   await closeSetting(page, deductions, 'Change Standard deductions')
-  const bands = await openSetting(page, change(tile(page, 'Utilization'), 'Utilization bands'), 'Utilization bands', 'My dashboard')
+  const bands = await openSetting(page, change(planned, 'Utilization bands'), 'Utilization bands', 'My dashboard')
   assert.deepEqual(await fieldLabels(bands), ['Overloaded above (%)', 'Has capacity below (%)', 'Planning not completed below (% of available)', 'Actuals not completed below (% of plan)'], 'the bands only (CAP-82, CAP-84: with Planning not completed and Actuals not completed below)')
   await closeSetting(page, bands, 'Change Utilization bands')
   const openWork = panel(page, /^My open work/)
@@ -480,7 +481,7 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
   const deductions = 'Travel 0 h · Breaks 0 h · Meetings 0 h', bands = 'Overloaded above 100% · has capacity below 80% · planning not completed below 50% of available · actuals not completed below 50% of plan'
   const expected = {
     'My dashboard': [
-      ['Standard deductions', deductions, 'My hours: the capacity under Planned'], ['Funded hours per day', '8 h', 'My hours: the capacity'], ['Utilization bands', bands, 'My hours: when Utilization turns red'],
+      ['Standard deductions', deductions, 'My hours: the Standard deductions (h) and Available (h) columns'], ['Funded hours per day', '8 h', 'My hours: the Full capacity (h) and Available (h) columns'], ['Utilization bands', bands, 'My hours: Plan status, Actual status and when the utilization turns red'],
       ['Calculation profiles', 'Default: v3 — Current with standard deductions', 'How the capacity is worked out'], ['Hour classification', 'Built-in words and tags', 'Which hours count as absence, training or NPRA'],
       ['Holidays and common activities', '0 entries', 'Holidays taken off the capacity'], ['Team Holidays and Training Epic', '#37778', 'My open work: work under it is left out'],
     ],

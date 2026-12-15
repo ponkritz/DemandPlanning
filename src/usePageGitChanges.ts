@@ -15,6 +15,7 @@ import type { EpicSetupStore } from './useEpicSetup'
 import type { CustomStreamsStore } from './useCustomStreams'
 import type { PiFormStore } from './usePiFormSetup'
 import type { SharedListsStore } from './useSharedLists'
+import type { TableFormulasStore } from './useTableFormulas'
 import type { MonthlyPackStore } from './useMonthlyPack'
 import type { HistoryStore } from './useHistory'
 import type { RecordsSetupStore } from './useRecordsSetup'
@@ -24,11 +25,11 @@ import type { useToolValidations } from './useToolValidations'
 export interface PageGitChangesInput {
   pageKey: string; dash: Awaited<ReturnType<typeof dashboardAppCore>> | undefined; git: GitStorage; azure: AzureWorkspace; access: Access
   onDemand: OnDemandStore; menu: MenuLayoutStore; personalViews: PersonalViewsStore; featureSetup: FeatureSetup; epicSetup: EpicSetupStore
-  customStreams: CustomStreamsStore; toolValidations: ReturnType<typeof useToolValidations>; piForm: PiFormStore; sharedLists: SharedListsStore
+  customStreams: CustomStreamsStore; toolValidations: ReturnType<typeof useToolValidations>; piForm: PiFormStore; sharedLists: SharedListsStore; tableFormulas: TableFormulasStore
   monthlyPack: MonthlyPackStore; history: HistoryStore; recordsSetup: RecordsSetupStore
 }
 
-export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand, menu, personalViews, featureSetup, epicSetup, customStreams, toolValidations, piForm, sharedLists, monthlyPack, history, recordsSetup }: PageGitChangesInput) {
+export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand, menu, personalViews, featureSetup, epicSetup, customStreams, toolValidations, piForm, sharedLists, tableFormulas, monthlyPack, history, recordsSetup }: PageGitChangesInput) {
   // The dashboards whose blocks or filters read an On-Demand page (from the definitions last read in this browser).
   const dashboardsReading = (pageId: string) => !dash ? [] : Object.entries(menu.layout.pages).filter(([, entry]) => entry.type === 'dashboard').map(([id]) => id).filter((id) => { const dashboard = dash.cachedDashboard(id); return Boolean(dashboard && [...dashboard.blocks, ...dashboard.filters].some((entry) => dash.pageOfSource(entry.source) === pageId)) })
   const targetOf = (path: string): FilePages => pagesOfFile(path, git.config?.path ?? '', dashboardsReading)
@@ -63,6 +64,7 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
       else if (loader === 'toolValidations') await toolValidations.reload()
       else if (loader === 'piForm') await piForm.reload()
       else if (loader === 'sharedLists') await sharedLists.reload()
+      else if (loader === 'tableFormulas') await tableFormulas.reload()
       else if (loader === 'connections') { await git.syncViews(azure.creatorEmail); azure.reloadConnectionProfiles() }
       else if (loader === 'monthlyPack') { await monthlyPack.reloadSetup(); await monthlyPack.reloadNotes() }
       else if (loader === 'history') await history.reload()

@@ -11,7 +11,8 @@ import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src
 import { assigneeOf, comparePeople } from '../src/piMeetingText.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+// PIR-275: General / Misc is not included by default; these tests are about it, so they include it.
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
 
 // PIR-96…PIR-103 (product owner, 29 Nov 2026; TC-PIR-99…TC-PIR-107): the groups of the PI Review Meeting with General /
 // Misc, the Features per group slide, the slides by Assigned To, the discussion colours, the Team and the Story reviews.
@@ -47,7 +48,7 @@ const node = (path, from, to) => ({ name: path.split('\\').at(-1), path: `\\p\\I
 const iterations = [node('PI 26.3', '2026-06-08', '2026-09-06'), node('PI 26.4', '2026-09-07', '2026-11-29')]
 const exec = meetingExec({ pi: 'PI 26.4', features, iterations, items: Object.values(epics), today: '2026-11-27', start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], previousFeatures: [], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '' })
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, qtl = { name: 'Quality Tools', short: 'QTL', epics: [100] }
-const grouped = (extra = {}) => ({ ...shownSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130] }, ...extra })
+const grouped = (extra = {}) => ({ ...shownSettings(), teams: [pls, qtl], general: { name: defaultGeneralName, epics: [130], include: true }, ...extra })
 const meetingOf = (settings = grouped(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features, settings, exec, ...extra })
 // PIR-247: Topics for discussion is titled by person too — the person's divider is the slide of kind team.
 const slideOf = (slides, title) => slides.find((slide) => slide.title === title && slide.kind !== 'topics')
@@ -59,7 +60,7 @@ test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Featu
   ], 'Business Management (ticked), Plans (in no group) and a Feature without an Epic')
   assert.equal(sections.at(-1).general.name, 'General / Misc')
   // The name is editable; no Feature left for it: no section.
-  assert.equal(groupSections(meetingOf(grouped({ general: { name: 'Other work', epics: [130] } }))).at(-1).label, 'Other work')
+  assert.equal(groupSections(meetingOf(grouped({ general: { name: 'Other work', epics: [130], include: true } }))).at(-1).label, 'Other work')
   assert.deepEqual(groupSections(meetingOf(grouped({ teams: [pls, { ...qtl, epics: [100, 120, 130] }] }), { features: features.filter((entry) => entry.id !== 208) })).map((section) => section.label), ['Platform Services (PLS)', 'Quality Tools (QTL)'])
   // No groups: no sections, whatever General / Misc holds.
   assert.deepEqual(groupSections(meetingOf(grouped({ teams: [] }))), [])
@@ -71,10 +72,10 @@ test('PIR-96, PIR-97: General / Misc — the Epics ticked for it and every Featu
   assert.equal(slideOf(slides, '#206 Feature 206').eyebrow, 'GENERAL / MISC · REVIEWED · BUSINESS MANAGEMENT · 1 OF 1')
   // The setting: written only when it differs, read back; an Epic of a group or a name of a group refused; tolerant read.
   assert.deepEqual(serializeMeetingSettings(defaultMeetingSettings()).general, { name: defaultGeneralName })
-  assert.deepEqual(serializeMeetingSettings(grouped()).general, { name: defaultGeneralName, epics: [130] })
+  assert.deepEqual(serializeMeetingSettings(grouped()).general, { name: defaultGeneralName, epics: [130], include: true }, 'PIR-277: include written only when true')
   assert.deepEqual(serializeMeetingSettings(grouped({ general: { name: 'Other work', epics: [] } })).general, { name: 'Other work' })
   const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped() })
-  assert.deepEqual(parsePiFormSetup(saved).meeting.general, { name: 'General / Misc', epics: [130] })
+  assert.deepEqual(parsePiFormSetup(saved).meeting.general, { name: 'General / Misc', epics: [130], include: true })
   assert.deepEqual(JSON.parse(saved).meeting.teams, [{ name: 'Platform Services', short: 'PLS', epics: [110] }, { name: 'Quality Tools', short: 'QTL', epics: [100] }], 'the groups keep the stored key `teams`')
   assert.match(generalProblem({ name: 'General / Misc', epics: [110] }, new Set([110])), /Epic #110 already belongs to another group/)
   assert.match(generalProblem({ name: 'quality tools', epics: [] }, new Set(), new Set(['quality tools'])), /is used twice/)
@@ -93,7 +94,7 @@ test('SET-39: the Agenda sentence is a change of its own, apart from the groups;
   assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl, pls] })), ['groups'], 'the order of the groups')
   assert.deepEqual(meetingSettingsChanges(grouped(), grouped({ teams: [qtl], agenda: '' })), ['groups', 'Agenda sentence'])
   const saved = JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), meeting: grouped({ agenda: 'The groups of PI {PI}' }) })).meeting
-  assert.deepEqual([saved.teams.length, saved.general, saved.agenda], [2, { name: defaultGeneralName, epics: [130] }, 'The groups of PI {PI}'], 'no migration: the same keys of pi-review-form.json')
+  assert.deepEqual([saved.teams.length, saved.general, saved.agenda], [2, { name: defaultGeneralName, epics: [130], include: true }, 'The groups of PI {PI}'], 'no migration: the same keys of pi-review-form.json')
 })
 
 test('PIR-98: the four counts per group — In the PI (moved too), Created during the PI (both ends), Closed (Closed / Done in the PI), Carried forward once; the slide with the chart beside the table and the divider’s KPI cards (TC-PIR-100)', async () => {

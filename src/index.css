@@ -7,7 +7,7 @@
   --success:#15803d; --success-soft:#ecfaf1; --success-line:#b5e8c8; --success-text:#166534;
   --warning:#b45309; --warning-soft:#fff7e8; --warning-line:#f6d9a4; --warning-text:#92400e;
   --danger:#dc2626; --danger-soft:#fef1f1; --danger-line:#f8c4c4; --danger-text:#b91c1c;
-  --required-soft:#fff7e0; --section-alt:#f4f6fa;
+  --required-soft:#fff7e0; --section-alt:#f4f6fa; --qms-soft:#e1e5fb; --qms-line:#4f46e5;
   --epic:#e07a12; --feature:#7e3fa3; --story:#0b8fc2; --shadow:#1018280a; --shadow-strong:#10182833; --overlay:#11182766;
   --card-border:#e6e8ed; --card-shadow:0 1px 2px #1018280a; --card-shadow-hover:0 4px 12px #10182814;
   color:var(--text); background:var(--bg); }
@@ -19,7 +19,7 @@
   --success:#4ade80; --success-soft:#12291c; --success-line:#1f5b37; --success-text:#86efac;
   --warning:#fbbf24; --warning-soft:#2f2410; --warning-line:#6b4f14; --warning-text:#fcd34d;
   --danger:#f87171; --danger-soft:#33171a; --danger-line:#6b2a30; --danger-text:#fca5a5;
-  --required-soft:#2b2410; --section-alt:#1e222b;
+  --required-soft:#2b2410; --section-alt:#1e222b; --qms-soft:#252a5a; --qms-line:#818cf8;
   --epic:#f0a35e; --feature:#c58df0; --story:#53c5f5; --shadow:#00000040; --shadow-strong:#000000aa; --overlay:#000000b3;
   --card-border:var(--line-soft); --card-shadow:none; --card-shadow-hover:0 4px 14px #00000055; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme:dark;
@@ -30,7 +30,7 @@
   --success:#4ade80; --success-soft:#12291c; --success-line:#1f5b37; --success-text:#86efac;
   --warning:#fbbf24; --warning-soft:#2f2410; --warning-line:#6b4f14; --warning-text:#fcd34d;
   --danger:#f87171; --danger-soft:#33171a; --danger-line:#6b2a30; --danger-text:#fca5a5;
-  --required-soft:#2b2410; --section-alt:#1e222b;
+  --required-soft:#2b2410; --section-alt:#1e222b; --qms-soft:#252a5a; --qms-line:#818cf8;
   --epic:#f0a35e; --feature:#c58df0; --story:#53c5f5; --shadow:#00000040; --shadow-strong:#000000aa; --overlay:#000000b3;
   --card-border:var(--line-soft); --card-shadow:none; --card-shadow-hover:0 4px 14px #00000055; }
  }

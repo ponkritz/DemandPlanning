@@ -39,8 +39,8 @@ export function CustomizableSections({ page, sections, views, canSetDefault }: {
 }
 
 // Menu pins and hidden pages (MYD-07): pages listed by menu group, each with Pinned and In menu boxes; pinned pages appear first in the menu, hidden ones leave it (they still open
-// from links). Only the pages this person's roles allow are listed.
-export function MenuCustomizer({ pages, menu, onChange, onClose }: { pages: { id: string; label: string; group: string }[]; menu: MenuLayout; onChange: (menu: MenuLayout) => void; onClose: () => void }) {
+// from links). Only the pages this person's roles allow are listed. Release Details entries (MYD-36) have the Pinned box only (pinOnly).
+export function MenuCustomizer({ pages, menu, onChange, onClose }: { pages: { id: string; label: string; group: string; pinOnly?: boolean; notSetUp?: boolean }[]; menu: MenuLayout; onChange: (menu: MenuLayout) => void; onClose: () => void }) {
   const flip = (list: string[], id: string) => list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]
   const groups = [...new Set(pages.map((page) => page.group))]
   return <Modal title="Customize menu" eyebrow="YOUR VIEWS" onClose={onClose}>
@@ -48,9 +48,9 @@ export function MenuCustomizer({ pages, menu, onChange, onClose }: { pages: { id
     <div className="menu-customizer"><table><thead><tr><th>Page</th><th>Pinned</th><th>In menu</th></tr></thead>
       {groups.map((group) => <tbody key={group}><tr className="menu-group"><th colSpan={3} scope="colgroup">{group}</th></tr>
         {pages.filter((page) => page.group === group).map((page) => <tr key={page.id} className={menu.hidden.includes(page.id) ? 'menu-hidden' : undefined}>
-          <td>{page.label}</td>
-          <td><input type="checkbox" aria-label={`Pin ${page.label}`} checked={menu.pinned.includes(page.id)} onChange={() => onChange({ pinned: flip(menu.pinned, page.id), hidden: menu.hidden.filter((entry) => entry !== page.id) })} /></td>
-          <td><input type="checkbox" aria-label={`Show ${page.label} in the menu`} checked={!menu.hidden.includes(page.id)} onChange={() => onChange({ pinned: menu.pinned.filter((entry) => entry !== page.id), hidden: flip(menu.hidden, page.id) })} /></td></tr>)}
+          <td>{page.label}{page.notSetUp && <small className="muted"> — not set up</small>}</td>
+          <td><input type="checkbox" aria-label={`Pin ${page.label}`} checked={menu.pinned.includes(page.id)} disabled={page.notSetUp && !menu.pinned.includes(page.id)} onChange={() => onChange({ pinned: flip(menu.pinned, page.id), hidden: menu.hidden.filter((entry) => entry !== page.id) })} /></td>
+          {page.pinOnly ? <td className="muted" aria-hidden="true">—</td> : <td><input type="checkbox" aria-label={`Show ${page.label} in the menu`} checked={!menu.hidden.includes(page.id)} onChange={() => onChange({ pinned: menu.pinned.filter((entry) => entry !== page.id), hidden: flip(menu.hidden, page.id) })} /></td>}</tr>)}
       </tbody>)}
     </table></div>
     <div className="modal-actions"><button type="button" className="ghost" onClick={() => onChange({ pinned: [], hidden: [] })}>Reset menu</button><button type="button" className="primary" onClick={onClose}>Done</button></div>

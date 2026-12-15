@@ -11,7 +11,7 @@ import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [] })
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
 
 // PIR-110…PIR-118 (TC-PIR-115…TC-PIR-120): the PI Review Meeting as a PowerPoint deck in the team's template. Synthetic
 // data only: a quality organisation "Example Quality Org", Features of two synthetic Epics, generated templates.

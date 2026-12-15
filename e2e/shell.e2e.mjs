@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionRow, cachedRoles, loadSample, navigate, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, cachedRoles, infoText, loadSample, navigate, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 
 // Shell, navigation and first-run scenarios of the UAT (TC-NAV-01, TC-NAV-03, TC-NAV-37, TC-NAV-52, TC-NAV-53, TC-HIS-01, TC-ACC-04, TC-NAV-31, TC-NAV-33, TC-UI-01, TC-SMP-01,
@@ -516,7 +516,7 @@ test('TC-CAP-13: Pulse Check shows Utilization = utilized ÷ (contractual − ab
   await page.getByRole('tablist', { name: 'Pulse Check sections' }).getByRole('tab', { name: /^Last month/ }).click()
   const table = page.locator('.panel', { has: page.locator('h2, h3', { hasText: /^Who has capacity/ }) }).first().locator('table')
   await table.waitFor()
-  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.trim().toLowerCase()), ['person', 'status', 'funded hours', 'absence', 'available hours', 'project work', 'training', 'other npra', 'common activities', 'total planned', 'total actual', 'actual utilization', 'main stream'])
+  assert.deepEqual((await table.locator('thead th').evaluateAll((list) => list.map((cell) => cell.textContent))).map((label) => label.trim().toLowerCase()), ['person', 'status', 'funded hours', 'absence', 'available hours', 'project work', 'training', 'other npra', 'common activities', 'total planned', 'total actual', 'actual utilization', 'main stream'])
   // Every row: Available hours = Contractual − Absence hours (at least 0) and Total actual = Project work + Training + Other NPRA + Common activities.
   const number = (value) => Number(value.replace(/[^\d.]/g, '') || 0)
   for (const row of await table.locator('tbody tr').all()) {
@@ -549,7 +549,7 @@ test('TC-CAP-14: Team overview shows the utilization split in Workload by person
   await content.getByRole('tab', { name: 'Utilization', exact: true }).click()
   const table = content.locator('.panel', { has: page.locator('h2, h3', { hasText: /UTILIZATION|·/ }) }).locator('table').first()
   await table.waitFor()
-  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.trim().toLowerCase()), ['person', 'status', 'funded hours', 'absence', 'available hours', 'project work', 'training', 'other npra', 'common activities', 'total planned', 'total actual', 'actual utilization', 'main stream'])
+  assert.deepEqual((await table.locator('thead th').evaluateAll((list) => list.map((cell) => cell.textContent))).map((label) => label.trim().toLowerCase()), ['person', 'status', 'funded hours', 'absence', 'available hours', 'project work', 'training', 'other npra', 'common activities', 'total planned', 'total actual', 'actual utilization', 'main stream'])
   assert.match(await text(content.getByRole('note').filter({ hasText: /^Team:/ })), /h total actual ÷ .*h available hours = /)
   assert.equal(await content.getByRole('combobox', { name: 'Month' }).count(), 1, 'a month is chosen')
   assert.deepEqual(errors, [])
@@ -938,7 +938,7 @@ test('TC-MYD-01: My dashboard — my hours, my open work and my streams, no Rele
   await content.locator('h2, h3', { hasText: /^My hours/ }).first().waitFor()
   const shown = await text(content)
   assert.match(shown, /Ana Costa/)
-  assert.match(shown, /My hours.*Planned.*Recorded.*Utilization.*My open work.*Ready to close.*My streams and releases/s)
+  assert.match(shown, /My hours.*Overrun.*Ad-hoc planned · recorded.*Role.*Region.*Plan status.*Actual status.*My open work.*Ready to close.*My streams and releases/is)
   // MYD-31 (TC-MYD-16): Release counts and Signed by me were removed from My dashboard for everyone.
   assert.deepEqual(await content.locator('.layout-section').evaluateAll((sections) => sections.map((section) => section.getAttribute('data-section'))), ['hours', 'work', 'streams'])
   assert.doesNotMatch(shown, /Release counts ·|Signed by me/)
@@ -951,6 +951,61 @@ test('TC-MYD-01: My dashboard — my hours, my open work and my streams, no Rele
   assert.match(await text(page.locator('.content')), /Work closed and opened · Q\d \d{4}/)
   await page.locator('.pulse-period select').first().selectOption('month')
   await page.getByRole('tab', { name: /^Releases · / }).waitFor()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// TC-MYD-19, TC-MYD-20, TC-MYD-21: My hours has the columns of Team Capacity (MYD-33…MYD-35) — seven month rows, this month first, and the
+// header month's figures equal the person's row on Team Capacity (MYD-34).
+test('TC-MYD-19, TC-MYD-20, TC-MYD-21: My hours — the Team Capacity columns without Team member, seven months newest first, the same figures as the person\'s Team Capacity row', async () => {
+  const { page, context, errors } = await openPage(app, { init: () => { localStorage.setItem('demand-planning-my-name-v1', 'Chen Wei') } })
+  await loadSample(page)
+  await navigate(page, 'My dashboard')
+  const content = page.locator('.content')
+  const table = content.locator('.data-table').first()
+  await table.locator('tbody tr').first().waitFor()
+  const headsOf = async (scope) => (await scope.locator('thead th').evaluateAll((list) => list.map((cell) => cell.textContent))).map((head) => head.replace(/\s*[ⓘ▾▴]\s*/g, '').trim())
+  const heads = await headsOf(table)
+  assert.deepEqual(heads, ['Month', 'Role', 'Region', 'Counted from', 'Full capacity (h)', 'PTO (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Plan utilization (%)', 'Free / gap (h)', 'Plan status', 'Ad-hoc plan (h)', 'Ad-hoc plan (%)', 'Actual work (h)', 'Actual utilization (%)', 'Actual free (h)', 'Actual status', 'Ad-hoc actual (h)', 'Ad-hoc actual (%)'])
+  assert.equal(await table.locator('tbody tr').count(), 7, 'the header month and the six before it')
+  const cellsOf = async (row, names) => Object.fromEntries((await row.locator('td').allInnerTexts()).map((cell, index) => [names[index], cell.trim()]))
+  const first = table.locator('tbody tr').first()
+  const mine = await cellsOf(first, heads)
+  assert.match(mine.Month, /^[A-Z][a-z]+ \d{4}$/, 'this month on top')
+  // Overrun and Ad-hoc planned · recorded stay above the table.
+  assert.ok(await content.locator('.metric-grid article', { hasText: 'Overrun' }).count() > 0)
+  assert.ok(await content.locator('.metric-grid article', { hasText: 'Ad-hoc planned · recorded' }).count() > 0)
+  // DF-1315: the information text names the training and NPRA hours the tiles count and the table leaves out.
+  assert.match(await infoText(page, content.locator('.table-panel', { hasText: 'My hours ·' }).first()), /Overrun and Ad-hoc count all your recorded work, training and NPRA hours too; the table's Planned work and Actual work leave those out/)
+  await navigate(page, 'Team Capacity')
+  const team = page.locator('.content .data-table').first()
+  await team.locator('tbody tr').first().waitFor()
+  const teamHeads = await headsOf(team)
+  assert.deepEqual(teamHeads.filter((head) => head !== 'Team member'), heads.slice(1), 'the same columns in the same order')
+  const row = team.locator('tbody tr', { has: page.locator('td', { hasText: /^Chen Wei$/ }) }).first()
+  await row.waitFor()
+  const theirs = await cellsOf(row, teamHeads)
+  for (const head of heads.slice(1)) assert.equal(mine[head], theirs[head], head)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// DF-1317 (TC-MYD-19): at a phone width the My hours table scrolls sideways inside its panel, not the page, and the Month column stays in view.
+test('TC-MYD-19: My hours at a phone width scrolls inside its panel and keeps the Month column in view', async () => {
+  const { page, context, errors } = await openPage(app, { width: 390, height: 900, init: () => { localStorage.setItem('demand-planning-my-name-v1', 'Chen Wei') } })
+  await loadSample(page)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await navigate(page, 'My dashboard')
+  const table = page.locator('.content .data-table').first()
+  await table.locator('tbody tr').first().waitFor()
+  const scroller = page.locator('.content .data-table-scroll').first()
+  const sizes = await page.evaluate(() => { const box = document.querySelector('.content .data-table-scroll'); return { page: document.documentElement.scrollWidth, window: innerWidth, scroll: box.scrollWidth, client: box.clientWidth } })
+  assert.equal(sizes.page, sizes.window, 'the page itself does not scroll sideways')
+  assert.ok(sizes.scroll > sizes.client, 'the table scrolls inside its panel')
+  await scroller.evaluate((box) => { box.scrollLeft = box.scrollWidth })
+  const month = table.locator('tbody tr').first().locator('td').first()
+  const [cell, box] = await Promise.all([month.boundingBox(), scroller.boundingBox()])
+  assert.ok(Math.abs(cell.x - box.x) <= 1, 'the Month cell stays at the left edge of the scrolled table')
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -976,6 +1031,43 @@ test('TC-MYD-04: a person hides and moves the sections of My dashboard and pins 
   await navigate(page, 'My dashboard')
   assert.deepEqual(await order(), ['streams', 'hours'], 'kept after a reload')
   assert.match(await text(page.locator('.nav-pinned')), /Pulse Check/)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-MYD-18: a Release Details entry (DP) is pinned in Customize menu with the Pinned box only; it shows under Pinned with the same label, opens the same page, survives a reload, and unpins', async () => {
+  // DP has a connection (so its entry opens its view); CP and the others have none ("not set up").
+  const profile = { id: 'dp', url: 'https://azure.example.com/tfs/Collection/DP', baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: 'DP', viewName: 'DP', role: 'release-source', query: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project", showInMenu: true }
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 1000, roles: true, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: [profile] })
+  await context.route(/azure\.example\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  for (const name of ['Get started', 'Could not fetch from Azure DevOps']) {
+    const dialog = page.getByRole('dialog').filter({ hasText: name })
+    await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click())
+  }
+  const section = page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' })
+  await section.locator('.nav-items button', { hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.page-loading').waitFor({ state: 'detached' })
+  const title = await text(page.locator('h1'))
+  await navigate(page, 'My dashboard')
+  await profileItem(page, 'Customize menu')
+  const dialog = page.getByRole('dialog')
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Show DP in the menu' }).count(), 0, 'Release Details entries have no In menu box')
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Pin CP' }).isDisabled(), true, 'a stream that is not set up cannot be pinned')
+  assert.match(await text(dialog.locator('tr', { hasText: 'CP' })), /not set up/)
+  await dialog.getByRole('checkbox', { name: 'Pin DP' }).check()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  const pinned = page.locator('.nav-pinned')
+  assert.match(await text(pinned), /Pinned.*DP/s)
+  await pinned.getByRole('button', { name: /DP/ }).click()
+  assert.equal(await text(page.locator('h1')), title, 'opens the same page')
+  assert.equal(await pinned.locator('button.nav-active').count(), 1)
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  assert.match(await text(page.locator('.nav-pinned')), /DP/, 'kept after a reload')
+  await profileItem(page, 'Customize menu')
+  await page.getByRole('dialog').getByRole('checkbox', { name: 'Pin DP' }).uncheck()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  assert.equal(await page.locator('.nav-pinned').count(), 0)
   assert.deepEqual(errors, [])
   await context.close()
 })

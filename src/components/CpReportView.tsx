@@ -8,7 +8,7 @@ import type { AzureWorkItem } from '../domain'
 import type { CpMonthReport, CpReleaseRow } from '../cpReporting'
 import { boardMatch, boardMatchText, dpBoardCandidates } from '../dpBoardMatch'
 import { releaseOnlyTitle, timeWritingHours } from '../releaseSource'
-import { matchedFeatureColumns } from './matchedFeatureColumns'
+import { matchedFeatureColumns, qmsColumn } from './matchedFeatureColumns'
 import { formatDate, formatDateTime, monthName } from '../format'
 import { csvCell } from '../csv'
 import { downloadCsv } from '../download'
@@ -55,7 +55,7 @@ export function CpReportView({ report, azure, assign, featureSetup, threshold, e
           { id: 'container', label: 'Container', value: (row) => row.container.id, render: (row) => <a href={row.container.url} target="_blank" rel="noreferrer">{row.container.id}</a> },
           { id: 'completed', label: 'Completed', value: (row) => row.completed ? 'Completed' : '', render: (row) => <>{row.completed ? <Pill tone="open">Completed</Pill> : '—'}{row.completionReview && <Pill tone="warning">review</Pill>}</> },
           ...matchedFeatureColumns<CpReleaseRow>((row) => matches.get(row.container.id)?.feature, hoursOf),
-          { id: 'match', label: 'QMS-0025 match', value: (row) => boardMatchText(matches.get(row.container.id) ?? {}), render: (row) => <BoardMatchCell match={matches.get(row.container.id) ?? {}} azure={azure} stream="CP" title={titleOf(row)} assign={assign} featureSetup={featureSetup} /> },
+          { id: 'match', label: 'QMS-0025 match', ...qmsColumn, value: (row) => boardMatchText(matches.get(row.container.id) ?? {}), render: (row) => <BoardMatchCell match={matches.get(row.container.id) ?? {}} azure={azure} stream="CP" title={titleOf(row)} assign={assign} featureSetup={featureSetup} /> },
         ]} />}
     </TablePanel>
     {report.shared.length > 0 && <TablePanel title={`Shared activity · ${month}`} count={`${report.shared.length} shared container${report.shared.length === 1 ? '' : 's'}, not in the release counts`}>

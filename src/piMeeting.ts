@@ -25,7 +25,7 @@ import { assigneeOf, comparePeople, displayName, hasTag, lines, plural, text, un
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
-import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupedBy, groupLabel, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
+import { defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fillPlaceholders, groupedBy, groupLabel, leaveOutGeneral, safeDiscussionColour, usesTitlePage, type GeneralGroup, type MeetingGroup, type MeetingSettings } from './piMeetingSettings.ts'
 import { completeOrder, defaultSlideOrder, hiddenKindsOf, shownKinds, type SlideKind } from './piMeetingSlides.ts'
 import { similarity } from './releaseSource.ts'
 import { arrangeEntries, personKey, unitOf, type MeetingArrangement } from './piMeetingArrange.ts'
@@ -353,10 +353,14 @@ export function groupSections(meeting: Meeting): GroupSection[] {
   const settings = settingsOf(meeting), groups = settings.teams
   if (!groups.length) return []
   const general = settings.general ?? defaultMeetingSettings().general
-  const split = groupedBy(groups, meeting.features, (feature) => feature.epicId), rest = split.rest
+  const split = groupedBy(groups, meeting.features, (feature) => feature.epicId), rest = general.include === true ? split.rest : []
   const sections: GroupSection[] = groups.map((team, at) => ({ team, label: groupLabel(team), features: split.groups[at] }))
   return rest.length ? [...sections, { general, label: general.name, features: rest }] : sections
 }
+// PIR-276, PIR-278: the Features the meeting's sections are made of — all of them, but with groups and General / Misc not
+// included (PIR-275) without the Features that fall in General / Misc. The build already leaves them out of the deck's
+// Features (piMeetingPrepare.ts, the same leaveOutGeneral), so this only matters for a Meeting made another way.
+export const deckFeaturesOf = (meeting: Meeting): MeetingFeature[] => leaveOutGeneral(settingsOf(meeting), meeting.features, (feature) => feature.epicId).kept
 // PIR-87: the Agenda slide — the sentence of the template (placeholders filled, then escaped) and the groups as a
 // bulleted list in their order, "Name (SHORT)" with a short name, General / Misc last when it has Features. Many groups
 // run on to "Agenda (n of N)".
@@ -384,7 +388,7 @@ export function personSectionKey(assignedTo: string | undefined): string {
 // ignored), "Unassigned" last (PIR-99). PIR-166: with or without groups.
 export function personSections(meeting: Meeting): PersonSection[] {
   const byKey = new Map<string, PersonSection>()
-  for (const feature of meeting.features) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
+  for (const feature of deckFeaturesOf(meeting)) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
   return [...byKey.values()].sort((a, b) => comparePeople(a.name, b.name) || a.key.localeCompare(b.key))
 }
 // PIR-158: the group of each Feature of the PI (its section, General / Misc for the rest), for the eyebrows and {GroupName}.

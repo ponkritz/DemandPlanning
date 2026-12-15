@@ -1,7 +1,8 @@
 import { BrandMark } from './components/BrandMark'
 import { navKeyOf, pages, pageGroups, pageMeta, type Page } from './pages/registry'
 import { settingsPagesFor, type SettingsTab } from './settingsTabs'
-import { profileForStream, releaseMenuEntries } from './streams'
+import { releaseMenuEntries } from './streams'
+import { isReleasePinId, releaseEntryTarget, releasePins } from './releasePins'
 import { addPageReason, builtInGroupOf, isHidden, placementOf, type menuGroups, type Viewer } from './menuLayout'
 import type { StartView } from './homeTiles'
 import type { BacklogView, otherMenuViews } from './backlogViews'
@@ -51,7 +52,15 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
       <div className="nav-fold" role="group" aria-label="Menu headings"><button type="button" className="text-button" disabled={!collapsed.length} onClick={() => setCollapsed(saveCollapsed([]))}>Expand all</button><button type="button" className="text-button" disabled={allCollapsed} onClick={() => setCollapsed(saveCollapsed(navKeys))}>Collapse all</button></div>
       <nav aria-label="Primary navigation"><div className="nav-section nav-home"><div className="nav-items">{startView === 'tiles' && navButton('home', pageMeta('home').icon, 'Home', page === 'home', () => setPage('home'))}{access.sees('board') && !personalViews.menu.hidden.includes('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : null}</div></div>{(() => {
         // MYD-08, PGB-04: pinned pages — built-in ones by their id, added pages as ondemand:<page id>.
+        // MYD-36: a pinned Release Details entry (release:<stream>, view:<id>, windchill:<id>) opens its view; one not set up or not allowed is shown nowhere.
+        const releaseEntries = releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees })
         const pinned = personalViews.menu.pinned.flatMap((id) => {
+          if (isReleasePinId(id)) {
+            const entry = releaseEntries.find((item) => item.id === id), target = entry?.target
+            if (!entry || !target) return []
+            return target.page === 'board' ? [{ key: id, icon: pageMeta('board').icon, label: entry.label, active: page === 'board' && view.id === target.viewId, open: () => openView(target.viewId) }]
+              : [{ key: id, icon: pageMeta('windchill').icon, label: entry.label, active: page === 'windchill' && windchillView?.id === target.viewId, open: () => openWindchill(target.viewId) }]
+          }
           const added = id.startsWith('ondemand:') ? onDemand.pages.find((entry) => `ondemand:${entry.id}` === id) : undefined
           if (added) return allowed('ondemand') && !isHidden(menu.layout, added.id) ? [{ key: id, icon: placementOf(menu.layout, added.id).icon, label: added.name, active: page === 'ondemand' && onDemandPage?.id === added.id, open: () => openOnDemand(added.id) }] : []
           const item = pages.find((entry) => entry.id === id)
@@ -68,8 +77,8 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
         const sections: { key: string; entries: React.ReactNode[] }[] = group === 'Release Details' ? [
           { key: 'release:root', entries: access.sees('release') ? [navButton('brite', pageMeta('brite').icon, 'BRITE', page === 'brite', () => setPage('brite'))] : [] },
           { key: 'release:streams', entries: access.sees('release') ? [...releaseMenuEntries(windchillViews).map((entry) => {
-            if (entry.kind === 'azure') { const profile = profileForStream(entry.stream, azure.connectionProfiles), found = profile && views.find((item) => item.id === profile.id); return found ? navButton(`view:${found.id}`, pageMeta('board').icon, entry.label, page === 'board' && view.id === found.id, () => openView(found.id)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not set up: add a connection named “${entry.stream.name}”`} onClick={openConnection}><span className="nav-icon">＋</span>{entry.label}</button> }
-            if (entry.kind === 'windchill') { const shown = entry.view; return shown ? navButton(shown.id, windchillMeta.icon, entry.label, page === 'windchill' && windchillView?.id === shown.id, () => openWindchill(shown.id)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not imported yet: import the ${entry.stream.name} export`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button> }
+            if (entry.kind === 'azure') { const found = releaseEntryTarget(entry, azure.connectionProfiles, views); return found ? navButton(`view:${found.viewId}`, pageMeta('board').icon, entry.label, page === 'board' && view.id === found.viewId, () => openView(found.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not set up: add a connection named “${entry.stream.name}”`} onClick={openConnection}><span className="nav-icon">＋</span>{entry.label}</button> }
+            if (entry.kind === 'windchill') { const shown = releaseEntryTarget(entry, azure.connectionProfiles, views); return shown ? navButton(shown.viewId, windchillMeta.icon, entry.label, page === 'windchill' && windchillView?.id === shown.viewId, () => openWindchill(shown.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not imported yet: import the ${entry.stream.name} export`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button> }
             // Several ECP exports (CON-87): "＋ ECP export" adds another with its own name and setup.
             return <button key={`stream:${entry.stream.name}:add`} className="nav-missing" title={`Import another ${entry.stream.name} export (its own name and project folder)`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button>
           }), ...(access.can('windchill.import') ? [navButton('windchill', '＋', windchillMeta.label, page === 'windchill' && !windchillView, () => openWindchill(''))] : [])] : [] },
