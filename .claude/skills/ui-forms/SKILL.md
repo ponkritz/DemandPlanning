@@ -70,7 +70,7 @@ const why = block || (busy ? 'Saving the template to Git — see Background jobs
 
 ## Do not
 
-- Inline editing of shared settings, or saving on change.
+- Inline editing of shared settings, or saving on change. The one named exception (2026-12-16, PIR-280): the "Show the counts on team dividers" tick in the Conduct PI Meeting confirmation, a pending choice saved by Continue.
 - Primary first, two primaries, or the verbs Apply / OK / Done / Confirm.
 - A hand-built error box (`div.error`, red text).
 - A disabled button with only a `title` tooltip, or a write button hidden because of a permission.

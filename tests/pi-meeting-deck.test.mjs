@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildMeetingHtml, meetingSlides, meetingSlideTitle, slideOrder } from '../src/piMeeting.ts'
 import { defaultMeetingSettings, defaultPiTitle, defaultTitleDate, maxAuthor, maxDept, maxOrgName, maxPiTitle, maxQms, maxTitleDate, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, slideNotesNote, titlePageFields, usesTitlePage } from '../src/piMeetingSettings.ts'
-import { completeHidden, completeOrder, defaultSlideOrder, moveKind, readSlides, shownKinds, slideKindLabel } from '../src/piMeetingSlides.ts'
+import { completeHidden, completeOrder, defaultHiddenSlides, defaultSlideOrder, legacySlideOrder, moveKind, readSlides, shownKinds, slideKindLabel } from '../src/piMeetingSlides.ts'
 import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 
 // PIR-104…PIR-107 (TC-PIR-109…TC-PIR-111, TC-PIR-113): the title page, the footer, and the slides rearranged and hidden.
@@ -130,42 +130,43 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   assert.equal(slideKindLabel['epic-releases'], 'Releases per Epic')
   const defaults = defaultMeetingSettings()
   assert.deepEqual(defaults.slideOrder, [...defaultSlideOrder])
-  // PIR-203: Sections per person hidden by default; every other kind shown.
-  assert.deepEqual(defaults.hiddenSlides, ['team'])
-  assert.deepEqual(shownKinds(defaults), defaultSlideOrder.filter((kind) => kind !== 'team'), 'all but the sections per person shown by default')
+  // PIR-281: the default flow — the kinds hidden by default (PIR-203: the Sections per person among them); the others shown.
+  assert.deepEqual(defaults.hiddenSlides, [...defaultHiddenSlides])
+  assert.deepEqual(shownKinds(defaults), ['title', 'agenda', 'group-flow', 'closure', 'topics', 'tools', 'risks', 'improvements', 'ai-initiatives', 'epic-pages', 'actions'], 'the default flow')
   assert.deepEqual(kinds(meetingSlides(meetingOf())), kinds(meetingSlides(meetingOf(undefined))), 'no settings: the same deck')
   // ↑ ↓: the Title never moves and nothing moves above it.
   assert.deepEqual(moveKind(defaultSlideOrder, 'title', 1), [...defaultSlideOrder])
   assert.deepEqual(moveKind(defaultSlideOrder, 'agenda', -1), [...defaultSlideOrder])
-  assert.deepEqual(moveKind(defaultSlideOrder, 'risks', 1), [...defaultSlideOrder])
+  assert.deepEqual(moveKind(defaultSlideOrder, 'actions', 1), [...defaultSlideOrder])
   const moved = moveKind(defaultSlideOrder, 'learnings', -1)
-  assert.deepEqual(moved.slice(-5), ['learnings', 'not-reviewed', 'struggles', 'tools', 'risks'])
+  assert.deepEqual(moved.slice(moved.indexOf('epic-releases'), moved.indexOf('insights') + 1), ['epic-releases', 'learnings', 'not-reviewed', 'struggles', 'insights'])
   // The deck follows the order; a hidden kind is left out; the Title cannot be hidden.
   const order = ['title', 'struggles', 'summary', 'executive', 'not-reviewed']
-  const settings = { ...defaults, slideOrder: completeOrder(order), hiddenSlides: completeHidden(['title', 'completion', 'learnings']) }
-  assert.deepEqual(settings.hiddenSlides, ['completion', 'learnings'], 'never the Title')
+  const settings = { ...defaults, slideOrder: completeOrder(order), hiddenSlides: completeHidden(['title', 'completion', 'learnings', 'closure']) }
+  assert.deepEqual(settings.hiddenSlides, ['closure', 'completion', 'learnings'], 'never the Title')
   const deck = kinds(meetingSlides(meetingOf(settings)))
   // The kinds the list does not name keep their default place (Summary by Epic after the Summary, …).
-  assert.deepEqual(deck.slice(0, 7), ['title', 'struggles', 'tools', 'risks', 'summary', 'summary-epics', 'executive'], 'a kind the order does not name after its default predecessor')
+  assert.deepEqual(deck.slice(0, 8), ['title', 'struggles', 'topics', 'tools', 'risks', 'summary', 'summary-epics', 'executive'], 'a kind the order does not name after its default predecessor')
   assert.equal(deck.at(-1), 'not-reviewed')
   assert.ok(!deck.includes('completion') && !deck.includes('learnings'))
   assert.equal(shownKinds({ hiddenSlides: ['title'] })[0], 'title')
   // Review completion hidden is fine; Features not reviewed hidden: the completion number opens nothing.
   const noList = meetingSlides(meetingOf({ ...defaults, hiddenSlides: ['not-reviewed'] }))
+  const everyKind = { ...defaults, hiddenSlides: [] }
   assert.doesNotMatch(noList.find((slide) => slide.kind === 'completion').body, /data-goto/)
-  assert.match(meetingSlides(meetingOf()).find((slide) => slide.kind === 'completion').body, /data-goto="not-reviewed"/)
+  assert.match(meetingSlides(meetingOf(everyKind)).find((slide) => slide.kind === 'completion').body, /data-goto="not-reviewed"/)
   // The sections per person are one kind (PIR-158): moved as one block (each person's divider with their Features).
-  const grouped = { ...defaults, hiddenSlides: [], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], slideOrder: completeOrder(['title', 'team', ...defaultSlideOrder.filter((kind) => kind !== 'team')]) }
+  const grouped = { ...defaults, hiddenSlides: ['group-flow'], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }], slideOrder: completeOrder(['title', 'team', ...defaultSlideOrder.filter((kind) => kind !== 'team')]) }
   const titles = meetingSlides(meetingOf(grouped)).map((slide) => slide.title)
   // PIR-270: with groups a divider per group in front of its first person (Platform Services: its people all shown under
-  // Quality Tools, so its divider is the last item of the sections).
-  assert.deepEqual(titles.slice(0, 9), ['PI Review Meeting — PI 26.4', 'Quality Tools', 'Ken Ito', '#202 Fixture library', 'Rita Gomez', '#201 Lab rig upgrade', 'Platform Services', 'Agenda', 'Features per group'])
+  // Quality Tools, so its divider is the last item of the sections). PIR-282: while Team dividers and Releases per team is hidden.
+  assert.deepEqual(titles.slice(0, 10), ['PI Review Meeting — PI 26.4', 'Quality Tools', 'Ken Ito', '#202 Fixture library', 'Rita Gomez', '#201 Lab rig upgrade', 'Platform Services', 'Agenda', 'Closure', 'Features per team'])
   // Read tolerantly: unknown kinds left out, repeated ones once, the Title first, missing ones (e.g. a kind added by a later
   // version, or one this file never named) at their default place.
   const read = readSlides(['summary', 'pie-chart', 'summary', 'title', 'struggles', 42], ['learnings', 'confetti', 'title'])
   assert.deepEqual(read.notes, [])
   assert.equal(read.slideOrder[0], 'title')
-  assert.deepEqual(read.slideOrder.slice(0, 5), ['title', 'agenda', 'groups', 'summary', 'summary-epics'], 'the Agenda and Features per group at their default place after the Title')
+  assert.deepEqual(read.slideOrder.slice(0, 7), ['title', 'agenda', 'group-flow', 'closure', 'groups', 'summary', 'summary-epics'], 'the Agenda, the teams’ blocks, Closure and Features per team at their default place after the Title')
   assert.ok(read.slideOrder.indexOf('struggles') > read.slideOrder.indexOf('summary'), 'the file’s order of the kinds it names kept (each missing kind goes right after its default predecessor)')
   assert.equal(read.slideOrder.filter((kind) => kind === 'summary').length, 1)
   assert.ok(!read.slideOrder.includes('pie-chart'))
@@ -175,17 +176,19 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   const missing = completeOrder(defaultSlideOrder.filter((kind) => kind !== 'groups' && kind !== 'learnings'))
   assert.deepEqual(missing, [...defaultSlideOrder])
   const shuffled = completeOrder(['title', 'struggles', 'summary'])
-  assert.deepEqual(shuffled.slice(0, 8), ['title', 'agenda', 'groups', 'struggles', 'tools', 'risks', 'summary', 'summary-epics'])
+  assert.deepEqual(shuffled.slice(0, 17), ['title', 'agenda', 'group-flow', 'closure', 'groups', 'struggles', 'insights', 'topics', 'tools', 'risks', 'improvements', 'ai-initiatives', 'epic-pages', 'questions', 'actions', 'summary', 'summary-epics'])
   assert.equal(shuffled.indexOf('learnings'), shuffled.indexOf('not-reviewed') + 1)
   // Not a list: the default, with a note (shown until saved again); a file that names them reads the same back.
   const bad = parseMeetingSettings({ slideOrder: 'summary', hiddenSlides: { learnings: true } })
-  assert.deepEqual(bad.slideOrder, [...defaultSlideOrder])
+  // PIR-281: no usable stored order — the default order of the version before this one, the new kinds placed by PIR-107.
+  assert.deepEqual(bad.slideOrder, completeOrder(legacySlideOrder))
+  assert.deepEqual(bad.slideOrder.filter((kind) => !legacySlideOrder.includes(kind)), ['group-flow', 'closure', 'improvements', 'ai-initiatives', 'epic-pages', 'questions', 'actions'])
   assert.deepEqual(bad.hiddenSlides, [])
-  assert.deepEqual(bad.slideNotes, ['The slide order is not a list — the default order is used.', 'The hidden slides are not a list — every slide is shown.'])
+  assert.deepEqual(bad.slideNotes, ['The slide order is not a list — the earlier default order is used.', 'The hidden slides are not a list — every slide is shown.'])
   assert.match(slideNotesNote(bad.slideNotes), /^Not all of the slide setup saved in Git can be used: The slide order is not a list/)
-  assert.deepEqual([serializeMeetingSettings(defaults).slideOrder, serializeMeetingSettings(defaults).hiddenSlides], [defaults.slideOrder, ['team']], 'PIR-200, PIR-203: the default order and the default hidden kind are written')
+  assert.deepEqual([serializeMeetingSettings(defaults).slideOrder, serializeMeetingSettings(defaults).hiddenSlides], [defaults.slideOrder, [...defaultHiddenSlides]], 'PIR-200, PIR-203: the default order and the default hidden kinds are written')
   const out = serializeMeetingSettings(settings)
-  assert.deepEqual(out.hiddenSlides, ['completion', 'learnings'])
+  assert.deepEqual(out.hiddenSlides, ['closure', 'completion', 'learnings'])
   assert.deepEqual(out.slideOrder, settings.slideOrder, 'the whole order written')
   const back = parsePiFormSetup(serializePiFormSetup({ ...builtInFormSetup(), meeting: settings })).meeting
   assert.deepEqual(back.slideOrder, settings.slideOrder)

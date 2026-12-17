@@ -88,13 +88,15 @@ test('TC-PIR-356: PIR-254 — the meeting\'s figures follow (Features in the PI,
   assert.ok(!meeting.features.some((entry) => isNew(entry)), 'no New Feature in the deck')
   // The previous PI (PIR-52) by the same rule: the New ad-hoc 151 is not counted.
   assert.deepEqual([meeting.exec.previous.pi, meeting.exec.previous.closed, meeting.exec.previous.adhoc], ['PI 26.3', 1, 0])
-  const text = meetingSlides(meeting).map((slide) => slide.title + slide.body).join('\n')
+  // (Every kind shown: the default flow of PIR-281 hides the slides that list the Features.)
+  const everyKind = { ...defaultMeetingSettings(), hiddenSlides: [] }
+  const text = meetingSlides({ ...meeting, settings: everyKind }).map((slide) => slide.title + slide.body).join('\n')
   for (const id of [202, 203, 204, 151, 261]) assert.ok(!text.includes(`Feature ${id}<`), `Feature ${id} is on no slide`)
   // A meeting saved before this version (its rows still held the New Features) keeps its snapshot: opening it shows
   // what was built, nothing is filtered again.
   const saved = await build([...kept, ...newOnes].sort((a, b) => a.id - b.id).map((item) => ({ item, epic: tools })))
   assert.ok(saved.features.some((entry) => entry.id === 202))
-  const html = await buildMeetingHtml(saved)
+  const html = await buildMeetingHtml({ ...saved, settings: everyKind })
   assert.equal(await isMeetingHtml(html), true)
   assert.ok(html.includes('Feature 202'), 'the saved snapshot still lists its New Feature')
   assert.ok(meeting.features.length < saved.features.length, 'a deck built again can count fewer')

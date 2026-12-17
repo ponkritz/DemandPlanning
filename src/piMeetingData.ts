@@ -11,6 +11,7 @@ import { withHistory, type HistoryFile } from './history.ts'
 import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } from './capacity.ts'
 import { commentsFrom, isNew, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
+import { allStreams, sameStream } from './streams.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, leaveOutGeneral, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
 import { assignedName, displayName, hasTag } from './piMeetingText.ts'
@@ -449,6 +450,9 @@ export interface MeetingExec {
   hours: HoursFigures; utilization: UtilizationFigures
   trendsBy: string; trends: Trend[]
   releases: StreamReleases[]; releasesWhy: string
+  // PIR-285: the same rows (piReleases) for the streams ticked for a team (PIR-284), in the stream order of the app —
+  // for the Releases slide of each team. None in a meeting built before, or while no team has a stream.
+  teamReleases?: StreamReleases[]
   // PIR-161: the releases of the ticked streams in the PI by name (Completed, then Supported), for Releases per Epic.
   releaseList?: PiRelease[]
   long: LongRunningFigures
@@ -471,6 +475,16 @@ export interface ExecInput {
   history?: HistoryFile | null
 }
 const samePiName = (a: string, b: string) => lower(piName(a)) === lower(piName(b))
+// PIR-284, PIR-285: the streams ticked for any team, each once, in the stream order of the app (a name that is no stream
+// of the app any more: last, as written).
+export function teamStreamsOf(settings: Pick<MeetingSettings, 'groupStreams'>): string[] {
+  const names: string[] = []
+  for (const entry of settings.groupStreams ?? []) for (const name of entry.streams) if (!names.some((known) => sameStream(known, name))) names.push(name)
+  const order = allStreams().map((stream) => stream.name), rank = (name: string) => { const at = order.findIndex((known) => sameStream(known, name)); return at < 0 ? order.length : at }
+  return names.map((name, at) => ({ name, at })).sort((a, b) => rank(a.name) - rank(b.name) || a.at - b.at).map((entry) => entry.name)
+}
+// PIR-285: the streams the build reads the releases of — "Release-based streams", then the teams' streams not among them.
+export const releaseStreamsOf = (settings: Pick<MeetingSettings, 'streams' | 'groupStreams'>): string[] => [...settings.streams, ...teamStreamsOf(settings).filter((name) => !settings.streams.some((known) => sameStream(known, name)))]
 export function meetingExec(input: ExecInput): MeetingExec {
   const { span, why: spanWhy } = piSpanOf(input.iterations, input.pi)
   const months = span ? piMonths(span) : []
@@ -513,13 +527,21 @@ export function meetingExec(input: ExecInput): MeetingExec {
   const allLong = longRunningInPi(input.features, input.settings, input.today)
   const part = (reason: string) => ({ streaks: allStreaks.filter((entry) => (reasonOf.get(entry.id) ?? '') === reason), longInPi: allLong.filter((entry) => (reasonOf.get(entry.id) ?? '') === reason) })
   const kept = part('')
-  const releases = input.settings.streams.length ? piReleases(input.releases, span, months, spanWhy) : []
+  // PIR-285: the release inputs hold the streams ticked under "Release-based streams" and those ticked for a team (the
+  // same read). Releases in the PI, the release list and the long-running Features keep the first only, as before; the
+  // teams' streams get the same rows from the same function.
+  const inputOf = (name: string) => input.releases.find((entry) => entry.stream === name) ?? input.releases.find((entry) => sameStream(entry.stream, name))
+  const teamStreams = teamStreamsOf(input.settings)
+  const ownInputs = teamStreams.length ? input.settings.streams.flatMap((name) => inputOf(name) ?? []) : input.releases
+  const releases = input.settings.streams.length ? piReleases(ownInputs, span, months, spanWhy) : []
+  const teamReleases = piReleases(teamStreams.map((name) => inputOf(name) ?? { stream: name, why: span ? 'The release data was not given to this meeting.' : spanWhy, releases: [] }), span, months, spanWhy)
   return {
     ...(span ? { span } : {}), spanWhy, ...(previous ? { previous } : {}), previousWhy, ...(input.history ? { historyCutoff: input.history.cutoff } : {}),
     streaks: kept.streaks, longInPi: kept.longInPi, repeatLeftOut: { epic: part('epic'), tag: part('tag') }, streakWhy: chain.length < 2 ? 'No earlier PI is known, so a carry-over cannot repeat yet.' : '',
     hours: figures.hours, utilization: figures.utilization, trendsBy: by, trends,
     releases, releasesWhy: input.settings.streams.length ? '' : 'No release-based streams chosen',
-    releaseList: input.settings.streams.length ? piReleaseList(input.releases, span, months) : [],
+    releaseList: input.settings.streams.length ? piReleaseList(ownInputs, span, months) : [],
+    ...(teamStreams.length ? { teamReleases } : {}),
     long: longRunning({ items: input.items, streamEpics: input.streamEpics, streams: input.settings.streams, settings: input.settings, span, spanWhy, today: input.today, moveOf: input.moveOf, leftOut }),
   }
 }

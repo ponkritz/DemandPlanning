@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { actionKeyOf, actionKeys, actionPlace, actionSection, actionSlides, actionTopics, actionsNotRead, addedKind, emptyNotes, hiddenTopics, isActionSection, isNotesPath, itemLink, kindList, maxActionText, maxEntries, maxFocus, maxFocusText, maxItemText, maxItems, mergeNotes, draftNotes, newItemId, noActionYet, notReadLine, notesPath, notesProblem, notesSaveBlock, parseNotes, qualityNote, sameNotes, saveNotes, serializeNotes, slideKeys, slideTitles, withActions } from '../src/piMeetingActions.ts'
+import { actionKeyOf, actionKeys, actionPlace, actionSection, actionSlides, actionTopics, actionsNotRead, actionsKind, questionsKind, listKinds, emptyNotes, hiddenTopics, isActionSection, isNotesPath, itemLink, kindList, maxActionText, maxEntries, maxFocus, maxFocusText, maxItemText, maxItems, mergeNotes, draftNotes, newItemId, noActionYet, notReadLine, notesPath, notesProblem, notesSaveBlock, parseNotes, qualityNote, sameNotes, saveNotes, serializeNotes, slideKeys, slideTitles, withActions } from '../src/piMeetingActions.ts'
 import { buildMeetingHtml, deckSlides, meetingFeatures, meetingSlides, setupHiddenKinds } from '../src/piMeeting.ts'
 import { arrangedPlan, buildMeetingPptx, deckPlan } from '../src/piMeetingPptx.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { arrangeRows, deckModel, emptyArrangement, mergeOrder, moveSection, readArrangement, serializeArrangement, showSection, unitOf } from '../src/piMeetingArrange.ts'
-import { slideKindLabel, hiddenKindsOf } from '../src/piMeetingSlides.ts'
+import { defaultHiddenSlides, defaultSlideOrder, slideKindLabel, hiddenKindsOf } from '../src/piMeetingSlides.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 import { unzip } from '../src/xlsx.ts'
@@ -47,13 +47,18 @@ test('TC-PIR-359: PIR-255 — the question → action slides: six questions with
   assert.equal(slideTitles.objectives.question, 'Did we do what we committed to?')
   assert.equal(slideTitles.quality.question, 'Is quality getting better or worse?')
   assert.equal(slideTitles.learnings.question, 'What do we keep, what do we change?')
-  assert.deepEqual(actionPlace, { service: 'utilization', objectives: 'repeat', quality: 'long-running', learnings: 'struggles', risks: 'risks', improvements: 'risks', focus: 'end', actions: 'end' })
+  assert.deepEqual(actionPlace, { service: 'utilization', objectives: 'repeat', quality: 'long-running', learnings: 'struggles', risks: 'risks', improvements: 'ai-initiatives', focus: 'questions', actions: 'actions' })
   // PIR-255: the meeting's own slides are named, not drawn again.
   assert.deepEqual(actionTopics.service, ['releases', 'hours', 'utilization'])
   assert.deepEqual(actionTopics.quality, [])
   const extra = actionSlides(typed(), lists)
-  assert.deepEqual([...new Set(extra.map((entry) => unitOf(entry.slide).section))], slideKeys.map(actionSection))
-  assert.ok(extra.every((entry) => entry.slide.kind === addedKind && isActionSection(entry.slide.section)))
+  // PIR-287, PIR-288: the questions and Focus areas are of the kind questions, the Action list of the kind actions, each in
+  // its own section as before; the two lists are slides of their own kinds, in their kind's section.
+  const asked = extra.filter((entry) => isActionSection(unitOf(entry.slide).section))
+  assert.deepEqual([...new Set(asked.map((entry) => unitOf(entry.slide).section))], slideKeys.map(actionSection))
+  assert.ok(asked.every((entry) => entry.slide.kind === (entry.slide.section === 'actions:actions' ? actionsKind : questionsKind)))
+  assert.deepEqual(extra.filter((entry) => !isActionSection(unitOf(entry.slide).section)).map((entry) => [entry.slide.kind, entry.after, unitOf(entry.slide).section, entry.slide.eyebrow, entry.slide.title]), [['improvements', 'improvements', 'kind:improvements', 'IMPROVEMENTS', 'Improvements'], ['ai-initiatives', 'ai-initiatives', 'kind:ai-initiatives', 'AI INITIATIVES', 'AI initiatives']])
+  assert.deepEqual(listKinds, { improvements: 'improvements', initiatives: 'ai-initiatives' })
   assert.equal(actionKeyOf('actions:focus'), 'focus'); assert.equal(actionKeyOf('kind:summary'), undefined)
   const bodyOf = (key) => extra.filter((entry) => entry.slide.section === actionSection(key)).map((entry) => entry.slide.body).join('\n')
   assert.match(bodyOf('service'), /On the meeting’s slides: Releases in the PI, Hours per Epic, Utilization\./)
@@ -61,12 +66,21 @@ test('TC-PIR-359: PIR-255 — the question → action slides: six questions with
   assert.match(bodyOf('objectives'), /&lt;b&gt;Finish&lt;\/b&gt; the audit pack/, 'typed text is escaped, never markup')
   assert.match(bodyOf('quality'), new RegExp(qualityNote.slice(0, 30)))
   assert.match(bodyOf('learnings'), new RegExp(noActionYet))
-  assert.match(bodyOf('improvements'), /Faster rig booking[\s\S]*#900[\s\S]*Synthetic sample data is loaded: the AI initiatives/)
+  // PIR-287: the question names the two slides and no longer draws the lists; each list is on the slide of its kind.
+  assert.match(bodyOf('improvements'), /On the meeting’s slides: Improvements, AI initiatives\./)
+  assert.doesNotMatch(bodyOf('improvements'), /Faster rig booking|Synthetic sample data/)
+  const listBody = (kind) => extra.filter((entry) => entry.slide.kind === kind).map((entry) => entry.slide.body).join('\n')
+  assert.match(listBody('improvements'), /Faster rig booking[\s\S]*#900/)
+  assert.match(listBody('ai-initiatives'), /Synthetic sample data is loaded: the AI initiatives/)
+  // A kind of record switched off (REC-06) has no slide, and the question does not name it.
+  const noInitiatives = actionSlides(typed(), { labels: slideKindLabel, improvements: lists.improvements })
+  assert.ok(!noInitiatives.some((entry) => entry.slide.kind === 'ai-initiatives'))
+  assert.match(noInitiatives.find((entry) => entry.slide.section === 'actions:improvements').slide.body, /On the meeting’s slides: Improvements\./)
   assert.match(bodyOf('focus'), /Shorter rig bookings/)
   assert.match(bodyOf('actions'), /Book the rig for PI 27\.1[\s\S]*Rita Gomez[\s\S]*#4711/)
   // PIR-262: at most six of each kind, the rest named.
   const many = actionSlides(emptyNotes('PI 26.4'), { labels: slideKindLabel, improvements: { label: 'Improvements', one: 'Improvement', rows: Array.from({ length: 9 }, (_, at) => ({ title: `I${at}`, status: 'Open' })), total: 9 } })
-  const improvementText = many.filter((entry) => entry.slide.section === 'actions:improvements').map((entry) => entry.slide.body).join('')
+  const improvementText = many.filter((entry) => entry.slide.kind === 'improvements').map((entry) => entry.slide.body).join('')
   assert.ok(improvementText.includes('I5') && !improvementText.includes('I6'))
   assert.match(improvementText, new RegExp(`The first ${maxEntries} of 9 open improvements`))
   // A topic hidden by the setup (and not shown again) or by the arrangement: its question goes to the end, before Focus areas.
@@ -76,7 +90,9 @@ test('TC-PIR-359: PIR-255 — the question → action slides: six questions with
   assert.deepEqual(movedTitles.slice(-3), [slideTitles.service.question, slideTitles.focus.question, slideTitles.actions.question])
   const hiddenRisks = { ...emptyArrangement(), hidden: ['kind:risks'] }
   const arrangedTitles = titles(meetingSlides(withExtra(meetingOf({}, { arrangement: hiddenRisks }))))
-  assert.deepEqual(arrangedTitles.slice(-4), [slideTitles.risks.question, slideTitles.improvements.question, slideTitles.focus.question, slideTitles.actions.question])
+  // PIR-288: the question of a topic not shown stands at the row Question slides and Focus areas, before Focus areas; the
+  // Improvements question stays after its two slides.
+  assert.deepEqual(arrangedTitles.slice(-6), ['Improvements', 'AI initiatives', slideTitles.improvements.question, slideTitles.risks.question, slideTitles.focus.question, slideTitles.actions.question])
   // PIR-255 (LIM-576): a scoped deck (My PI Review, Review of a person's own slides) has no action slides at all.
   const scoped = meetingOf({}, { only: ['title', 'team', 'person-themes', 'not-reviewed', 'risks'] })
   assert.equal(withActions(scoped, { full: false }, typed(), lists), scoped)
@@ -103,13 +119,14 @@ test('TC-PIR-364: PIR-260 — the whole deck with the action slides: after their
   const plain = meetingOf(), meeting = withExtra(plain)
   const slides = meetingSlides(meeting), all = titles(slides)
   // Every slide of the meeting is there, in its order; the action slides in between.
-  assert.deepEqual(all.filter((title) => !slideTitles[slideKeys.find((key) => slideTitles[key].question === title.replace(/ \(\d+ of \d+\)$/, ''))]), titles(meetingSlides(plain)))
+  assert.deepEqual(slides.filter((slide) => !isActionSection(unitOf(slide).section) && slide.kind !== 'improvements' && slide.kind !== 'ai-initiatives').map((slide) => slide.title), titles(meetingSlides(plain)))
   const at = (title) => all.indexOf(title), lastOf = (kind) => slides.map((slide) => slide.kind).lastIndexOf(kind)
   assert.equal(at(slideTitles.service.question), lastOf('utilization') + 1)
   assert.equal(at(slideTitles.objectives.question), lastOf('repeat') + 1)
   assert.equal(at(slideTitles.learnings.question), lastOf('struggles') + 1)
   assert.equal(at(slideTitles.risks.question), lastOf('risks') + 1)
-  assert.equal(at(slideTitles.improvements.question), at(slideTitles.risks.question) + 1)
+  // PIR-287: Improvements and AI initiatives each on a slide of its own after Risks, then the question about them.
+  assert.deepEqual(all.slice(at(slideTitles.risks.question) + 1, at(slideTitles.improvements.question) + 1), ['Improvements', 'AI initiatives', slideTitles.improvements.question])
   assert.deepEqual(all.slice(-2), [slideTitles.focus.question, slideTitles.actions.question])
   // The setup's own order moves them with their topic; a kind hidden by the setup sends its question to the end.
   const moved = meetingSlides(withExtra(meetingOf({ slideOrder: ['title', 'risks', 'summary'], hiddenSlides: ['utilization'] })))
@@ -147,7 +164,8 @@ test('TC-PIR-360: PIR-256 — the action slides in the meeting’s arrangement: 
   assert.ok(!shown.includes(slideTitles.quality.question) && !shown.includes('Summary'))
   // Each action section is labelled by its question (the pill Action in Conduct), never hidden by the setup.
   assert.deepEqual(rows_.filter((row) => isActionSection(row.section)).map((row) => row.label).sort(), slideKeys.map((key) => slideTitles[key].question).sort())
-  assert.ok(!Object.keys(slideKindLabel).some((kind) => kind.startsWith('actions')), 'not kinds of the setup’s Slides list')
+  // PIR-288: they are two kinds of the Slides list — the questions with Focus areas, and the Action list.
+  assert.deepEqual([slideKindLabel.questions, slideKindLabel.actions], ['Question slides and Focus areas', 'Action list'])
   // Kept in the meeting's own arrangement.json (PIR-183), read back as written.
   const file = serializeArrangement('PI 26.4', value, 'Rita Gomez'), read = readArrangement(file, 'PI 26.4')
   assert.deepEqual(read.arrangement, value)
@@ -167,7 +185,7 @@ test('TC-PIR-360: PIR-256 — the action slides in the meeting’s arrangement: 
   assert.deepEqual([merged.arrangement, merged.focus], [value, ['Theirs']], 'mine changed, theirs kept elsewhere')
   assert.equal(mergeNotes(typed(), typed(), { ...typed(), arrangement: value }).arrangement, value, 'theirs kept when I did not change it')
   // The setup's hidden kinds stay as they are (the default hides the sections per person).
-  assert.deepEqual(hiddenKindsOf(undefined), ['team'])
+  assert.deepEqual(hiddenKindsOf(undefined), [...defaultHiddenSlides])
 })
 
 test('TC-PIR-361: PIR-257 — the same file per PI (path, kind, schema, strict read, stable write, display names only); not read: the fixed line on every action slide, never a Git error', () => {
@@ -201,8 +219,9 @@ test('TC-PIR-361: PIR-257 — the same file per PI (path, kind, schema, strict r
   assert.equal(notReadLine('PI 26.4', actionsNotRead.failed), 'The team’s actions of PI 26.4 were not read: the read failed.')
   for (const reason of Object.values(actionsNotRead)) {
     const extra = actionSlides(typed(), { ...lists, notRead: { pi: 'PI 26.4', reason } })
-    assert.equal([...new Set(extra.map((entry) => entry.slide.section))].length, slideKeys.length)
-    for (const entry of extra) {
+    assert.equal([...new Set(extra.map((entry) => entry.slide.section).filter(Boolean))].length, slideKeys.length)
+    // PIR-287: the two list slides do not come from the actions file — they keep their lists.
+    for (const entry of extra.filter((slide) => slide.slide.section)) {
       assert.ok(entry.slide.body.includes(`were not read: ${reason}.`), `${reason}: ${entry.slide.title}`)
       assert.ok(!entry.slide.body.includes(noActionYet) && !entry.slide.body.includes('Ask for two more testers') && !entry.slide.body.includes('Book the rig'), 'no text of the file, no “No action written yet.”')
     }
@@ -317,7 +336,10 @@ test('TC-PIR-366: PIR-262 — Record risk…, Record improvement… and Create F
   assert.match(editors, /manage: manage\[kindKey\]/, 'Create Feature… takes the kind’s manage right')
   // Record risk… / Record improvement…: only where the kind is on, opening the app’s own pop-up with its own refusals.
   assert.match(editors, /slide === 'risks' && records\.risks\.on && .*onClick=\{onRecordRisk\}>Record risk…/)
-  assert.match(editors, /slide === 'improvements' && records\.improvements\.on && .*onClick=\{onRecordImprovement\}>Record improvement…/)
+  // PIR-287: Record improvement… and the open entries are under the slide of their kind (ListEditor), where the kind is on.
+  assert.match(editors, /if \(!records\[which\]\.on\) return null/)
+  assert.match(editors, /which === 'improvements' && <div className="button-row"><button type="button" className="ghost" onClick=\{onRecordImprovement\}>Record improvement…/)
+  assert.doesNotMatch(editors, /slide === 'improvements' &&/, 'the question slide keeps only its Action')
   // They live in ActionEditor, drawn by the deck only in Conduct (never Review, never reviewOnly) and only with editors,
   // which only a whole deck with actions has (a scoped deck reads none).
   const deck = readFileSync(new URL('../src/components/PiMeetingDeck.tsx', import.meta.url), 'utf8')
@@ -325,6 +347,8 @@ test('TC-PIR-366: PIR-262 — Record risk…, Record improvement… and Create F
   assert.match(deck, /const conducting = mode === 'conduct' && canConduct/)
   assert.match(deck, /const slideKey = conducting && editors && notes && unit && isActionSection\(unit\.section\)/)
   assert.match(deck, /\{slideKey && editors && notes && <ActionEditor /)
+  assert.match(deck, /const listKey = conducting && editors && unit \? unit\.kind === 'improvements' \? 'improvements' as const : unit\.kind === 'ai-initiatives' \? 'initiatives' as const : undefined : undefined/)
+  assert.match(deck, /\{listKey && editors && <ListEditor which=\{listKey\} editors=\{editors\} \/>\}/)
   assert.match(deck, /if \(props\.meeting\.deck\?\.actions && props\.actions\) return <WithMeetingLists/)
   assert.match(deck, /return <DeckView \{\.\.\.props\} lists=\{noLists\} editors=\{null\} \/>/)
   const hook = readFileSync(new URL('../src/usePiMeeting.ts', import.meta.url), 'utf8')
@@ -342,7 +366,7 @@ test('TC-PIR-366: PIR-262 — the open improvements on the Improvements slide: a
   assert.match(kindList(kind, { file, ready: false, note: '' }, fields).note, /not read yet/)
   // A record's title is text on the slide, escaped like every other slide text (PIR-43, PIR-260).
   const hostile = actionSlides(emptyNotes('PI 26.4'), { labels: slideKindLabel, improvements: { label: 'Improvements', one: 'Improvement', rows: [{ title: '<img src=x onerror=alert(1)> Faster rig booking', status: 'Open' }], total: 1 } })
-  const body = hostile.filter((entry) => entry.slide.section === 'actions:improvements').map((entry) => entry.slide.body).join('')
+  const body = hostile.filter((entry) => entry.slide.kind === 'improvements').map((entry) => entry.slide.body).join('')
   assert.ok(body.includes('&lt;img src=x onerror=alert(1)&gt; Faster rig booking') && !body.includes('<img'), 'escaped, never markup')
   // An arrangement saved by a version without the action sections drops their ids when it moves a section (mergeOrder
   // keeps only the sections of its deck): the action slides then fall back to their default places (LIM-575).
@@ -399,4 +423,46 @@ test('TC-PIR-362: PIR-258 — the actions typed in Conduct are a draft on the fi
   assert.match(deck, /meeting\.saveDeckActions\(notes\)/)
   // Close, × and Escape ask first with actions or an arrangement not saved.
   assert.match(deck, /const close = \(\) => \{ if \(dirty \|\| notesDirty\) setAsking\(true\)/)
+})
+
+test('PIR-288: the question slides and Focus areas are the kind questions (hidden by default) and the Action list the kind actions (shown, last) — Show and the place follow the Slides list; Conduct shows a hidden question again for one PI (TC-PIR-396)', () => {
+  assert.equal(defaultSlideOrder.at(-1), 'actions')
+  assert.ok(defaultHiddenSlides.includes('questions') && !defaultHiddenSlides.includes('actions'))
+  // The default deck: no question and no Focus areas; the Action list is the last slide.
+  const fresh = withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides] }))
+  const shown = titles(meetingSlides(fresh))
+  assert.equal(shown.at(-1), slideTitles.actions.question)
+  for (const key of slideKeys.filter((entry) => entry !== 'actions')) assert.ok(!shown.includes(slideTitles[key].question), key)
+  // In Conduct each question is still a section of its own, hidden by the setup and shown again for this PI.
+  const model = deckModel(deckSlides(fresh), unitOf, (slide) => slide.title), rows_ = arrangeRows(model, emptyArrangement(), setupHiddenKinds(fresh))
+  const row = (key) => rows_.find((entry) => entry.section === actionSection(key))
+  assert.deepEqual(slideKeys.map((key) => [row(key).hidden, row(key).bySetup]), [...actionKeys.map(() => [true, true]), [true, true], [false, false]])
+  const again = showSection(emptyArrangement(), actionSection('risks'), true, true)
+  assert.ok(titles(meetingSlides({ ...fresh, arrangement: again })).includes(slideTitles.risks.question))
+  assert.ok(!titles(meetingSlides({ ...fresh, arrangement: again })).includes(slideTitles.focus.question), 'one question shown again, the others stay hidden')
+  // The place: the Action list at its row — moved before Risks in the Slides list, it stands there.
+  const order = ['title', 'actions', 'risks']
+  const early = titles(meetingSlides(withExtra(meetingOf({ slideOrder: order, hiddenSlides: [...defaultHiddenSlides] }))))
+  assert.ok(early.indexOf(slideTitles.actions.question) < early.indexOf('Risks'))
+  // The kind questions shown: a question follows its topic while the topic is shown, else it stands at the row of its kind with Focus areas.
+  const all = meetingSlides(withExtra(meetingOf({ hiddenSlides: defaultHiddenSlides.filter((kind) => kind !== 'questions') }))), names = titles(all)
+  assert.equal(names.indexOf(slideTitles.risks.question), all.map((slide) => slide.kind).lastIndexOf('risks') + 1)
+  assert.deepEqual(names.slice(-6), [slideTitles.service.question, slideTitles.objectives.question, slideTitles.quality.question, slideTitles.learnings.question, slideTitles.focus.question, slideTitles.actions.question])
+})
+
+test('PIR-287: Improvements and AI initiatives are two kinds after Risks, each one slide with its list — shown by default, hidden and moved in the Slides list, none in a scoped deck, in the .pptx as native tables (TC-PIR-395)', async () => {
+  assert.deepEqual(defaultSlideOrder.slice(defaultSlideOrder.indexOf('risks'), defaultSlideOrder.indexOf('risks') + 3), ['risks', 'improvements', 'ai-initiatives'])
+  assert.ok(!defaultHiddenSlides.includes('improvements') && !defaultHiddenSlides.includes('ai-initiatives'))
+  assert.deepEqual([slideKindLabel.improvements, slideKindLabel['ai-initiatives']], ['Improvements', 'AI initiatives'])
+  const fresh = withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides] })), slides = meetingSlides(fresh)
+  const after = slides.map((slide) => slide.kind).lastIndexOf('risks')
+  assert.deepEqual(slides.slice(after + 1, after + 3).map((slide) => [slide.kind, slide.eyebrow, slide.title]), [['improvements', 'IMPROVEMENTS', 'Improvements'], ['ai-initiatives', 'AI INITIATIVES', 'AI initiatives']])
+  // Hidden in the Slides list: left out; the other stays.
+  const hidden = titles(meetingSlides(withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides, 'improvements'] }))))
+  assert.ok(!hidden.includes('Improvements') && hidden.includes('AI initiatives'))
+  // Without the actions (a scoped deck) the kinds give no slide.
+  assert.ok(!meetingSlides(meetingOf()).some((slide) => slide.kind === 'improvements' || slide.kind === 'ai-initiatives'))
+  // The .pptx holds the list as a native table.
+  const files = await unzip((await buildMeetingPptx(fresh, null, now)).bytes), text = [...files].filter(([name]) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([, bytes]) => new TextDecoder().decode(bytes)).join('')
+  assert.ok(text.includes('Faster rig booking') && text.includes('AI INITIATIVES'))
 })

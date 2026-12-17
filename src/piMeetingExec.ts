@@ -22,7 +22,7 @@ import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
 // for Created during the PI and a darker grey for In the PI).
 export const chartColours = { closed: '#257de0', carried: '#f47230', created: '#1baf7a', total: '#8a96a8', other: '#c4ccd6', bar: '#257de0', line: '#257de0', spike: '#c62828', grid: '#e3e7ec', axis: '#8a96a8' }
 const settingsOf = (meeting: Meeting): MeetingSettings => meeting.settings ?? defaultMeetingSettings()
-const noData = 'Not worked out: the executive figures were not given to this meeting.'
+export const noData = 'Not worked out: the executive figures were not given to this meeting.'
 const execOf = (meeting: Meeting): MeetingExec | undefined => meeting.exec
 const number = (value: number, digits = 0) => value.toLocaleString('en', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 const hours = (value: number) => `${number(value, 1)} h`
@@ -118,8 +118,8 @@ export function lineChart(trend: Trend, width = W): Block {
 // count rows shared by both; chart(start, n) and sheet(start, n, last) draw rows start…start+n−1 (the table's totals row
 // with the last part); after — what follows the last part (the note). As many rows as fit, the next ones on the next
 // slide, each slide the same rows in both.
-const pieceOfBlock = (block: Block): Piece => block.take(Number.MAX_SAFE_INTEGER, true).piece!
-function sideBySide(count: number, chart: (start: number, size: number) => Piece, sheet: (start: number, size: number, last: boolean) => Piece, after?: Block): Block {
+export const pieceOfBlock = (block: Block): Piece => block.take(Number.MAX_SAFE_INTEGER, true).piece!
+export function sideBySide(count: number, chart: (start: number, size: number) => Piece, sheet: (start: number, size: number, last: boolean) => Piece, after?: Block): Block {
   const tail = after ? pieceOfBlock(after) : undefined
   const pieceOf = (start: number, size: number): Piece => {
     const last = start + size >= count, left = chart(start, size), right = sheet(start, size, last)
@@ -273,7 +273,7 @@ export const groupCounts = (features: readonly MeetingFeature[], span: { start: 
 const spanWhyOf = (meeting: Meeting) => { const exec = execOf(meeting); return !exec ? noData : exec.span ? '' : exec.spanWhy }
 // PIR-98: the KPI cards of a group's divider — the same four numbers.
 // PIR-158: whose — whose Features the cards count (a group's, or a person's on their divider).
-export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[], moved = features.filter((feature) => feature.movedTo).length, whose = 'the group'): Tile[] {
+export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[], moved = features.filter((feature) => feature.movedTo).length, whose = 'the team'): Tile[] {
   const counts = groupCounts(features, execOf(meeting)?.span), why = spanWhyOf(meeting)
   return [
     { label: 'In the PI', value: number(counts.inPi), detail: moved ? `${moved} moved to a later PI` : `Features of ${whose}` },
@@ -282,52 +282,77 @@ export function groupTiles(meeting: Meeting, features: readonly MeetingFeature[]
     { label: 'Carried forward', value: number(counts.carried), detail: 'moved, or Move to next PI = Yes' },
   ]
 }
-// The four measures in their colours (the deck's categorical colours; Closed and Carried forward as on the executive
-// summary).
-export const groupSeries = [
-  { name: 'In the PI', colour: chartColours.total, pick: (counts: GroupCounts) => counts.inPi },
-  { name: 'Created during the PI', colour: chartColours.created, pick: (counts: GroupCounts) => counts.created },
-  { name: 'Closed', colour: chartColours.closed, pick: (counts: GroupCounts) => counts.closed },
-  { name: 'Carried forward', colour: chartColours.carried, pick: (counts: GroupCounts) => counts.carried },
-] as const
-// The chart beside the table: legend, data labels, the axis name (PIR-109: no frame), one cluster of four horizontal bars
-// per group, the value at each bar's end ("—" when not known), the same scale on every slide.
-const frameInner = halfWidth, clusterBar = 10, clusterGap = 2, clusterRow = 4 * clusterBar + 3 * clusterGap + 12
-export const groupChartHeight = (count: number) => legendHeight + count * clusterRow + chartFoot
-function groupChart(rows: readonly { label: string; short?: string; counts: GroupCounts }[], max: number): string {
-  const left = 132, right = 36, area = frameInner - left - right, height = legendHeight + rows.length * clusterRow + chartFoot
-  const bars = rows.map((row, at) => {
-    const y = legendHeight + 4 + at * clusterRow
-    const label = `<text x="${left - 8}" y="${y + 2 * clusterBar + clusterGap + 4}" text-anchor="end" class="label">${text(clip(row.short || row.label, fits(left - 12)))}<title>${text(row.label)}</title></text>`
-    return label + groupSeries.map((series, index) => {
-      const value = series.pick(row.counts), top = y + index * (clusterBar + clusterGap)
-      const width = value ? Math.max(2, value / max * area) : 0
-      return `${value ? `<rect x="${left}" y="${top}" width="${width.toFixed(1)}" height="${clusterBar}" rx="2" fill="${series.colour}"><title>${text(`${row.label}: ${series.name} ${value}`)}</title></rect>` : ''}<text x="${(left + width + 4).toFixed(1)}" y="${top + clusterBar - 1}" class="value small">${value == null ? '—' : text(number(value))}</text>`
-    }).join('')
+// PIR-279: a pie chart — the one pie drawer of the deck (the Insights slides, PIS-05, and Features per group). Slices are the
+// parts with a value above 0, in order, sized by value / sum (never a division by 0: no slice, no figure without a sum);
+// the legend lists them. Default (the Insights pie): the full content width, at most 8 legend entries, the legend text and
+// slice titles as given. all: half width beside a table, EVERY slice in the legend (in up to 3 columns, clipped to the
+// column, the full text in a tooltip). Every text goes through text().
+// suffix — the end of the legend text that is never clipped (the count and the percentage): only the name before it is cut.
+export interface PiePart { category: string; value: number; legend?: string; title?: string; suffix?: string }
+export interface PieOptions { colour: (at: number) => string; all?: boolean }
+export function pieChart(label: string, chartParts: readonly PiePart[], opts: PieOptions): Piece {
+  const compact = opts.all === true, width = compact ? halfWidth : contentWidth, r = 84, cx = compact ? r + 8 : 110
+  const parts = chartParts.filter((part) => part.value > 0)
+  const sum = parts.reduce((total, part) => total + part.value, 0)
+  const rowH = compact ? 20 : 22, columns = compact ? Math.min(3, Math.max(1, Math.ceil(parts.length / 12))) : 1, perColumn = Math.max(1, Math.ceil(parts.length / columns))
+  const height = compact ? Math.max(200, 14 + perColumn * rowH + 6) : 200, cy = height / 2
+  let angle = -Math.PI / 2
+  const slices = parts.map((part, at) => {
+    const share = sum > 0 ? part.value / sum : 0, next = angle + share * 2 * Math.PI, large = share > 0.5 ? 1 : 0
+    const point = (a: number) => `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`
+    const title = text(part.title ?? part.category)
+    const path = parts.length === 1 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${opts.colour(at)}"><title>${text(part.category)}</title></circle>` : `<path d="M ${cx} ${cy} L ${point(angle)} A ${r} ${r} 0 ${large} 1 ${point(next)} Z" fill="${opts.colour(at)}" stroke="#ffffff" stroke-width="1"><title>${title}</title></path>`
+    angle = next
+    return path
   }).join('')
-  const legend = legendSvg(groupSeries.map((series) => ({ name: series.name, colour: series.colour })))
-  return `<figure class="chart"><svg class="chart" viewBox="0 0 ${frameInner} ${height}" width="${frameInner}" height="${height}" role="img" aria-label="Features per group: In the PI, Created during the PI, Closed, Carried forward — bar chart">${legend}<line x1="${left}" y1="${legendHeight}" x2="${left}" y2="${height - chartFoot}" stroke="${chartColours.axis}" stroke-width="1"></line>${bars}<text x="${left + area / 2}" y="${height - 6}" text-anchor="middle" class="label">Number of Features</text></svg></figure>`
+  const legendX = compact ? 2 * r + 24 : 240, columnWidth = compact ? (width - legendX) / columns : 0
+  const chars = compact ? fits(columnWidth - 26) : 0
+  const legend = (compact ? parts : parts.slice(0, 8)).map((part, at) => {
+    const column = Math.floor(at / perColumn), row = at % perColumn, x = legendX + column * columnWidth, y = 14 + row * rowH
+    const shown = part.legend ?? part.category
+    const suffix = compact ? part.suffix ?? '' : '', clipped = compact ? `${clip(shown.slice(0, shown.length - suffix.length), Math.max(1, chars - [...suffix].length))}${suffix}` : shown
+    return `<rect x="${x}" y="${y}" width="12" height="12" rx="2" fill="${opts.colour(at)}"></rect><text x="${x + 20}" y="${y + 10}" class="label">${text(clipped)}${compact && clipped !== shown ? `<title>${text(shown)}</title>` : ''}</text>`
+  }).join('')
+  return { html: `<figure class="chart"><svg class="chart" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${text(label)}">${slices}${legend}</svg></figure>`, height }
 }
-// The chart (left) and the table (right) side by side, split by groups when they do not fit (each slide the same groups
-// in both); the totals row and the note with the last part.
-function chartAndTable(rows: readonly { label: string; short?: string; counts: GroupCounts }[], total: GroupCounts, noteText: string): Block {
-  const max = Math.max(1, ...rows.flatMap((row) => groupSeries.map((series) => series.pick(row.counts) ?? 0)))
-  const cell = (value: number | null) => value == null ? cellOf('—', -1) : cellOf(value)
-  const foot = `<tr><th scope="row">All groups</th>${groupSeries.map((series) => `<td class="num">${series.pick(total) == null ? '—' : series.pick(total)}</td>`).join('')}</tr>`
-  const tableOf = (part: typeof rows, last: boolean) => pieceOfBlock(table({ label: 'Features per group', width: halfWidth, columns: [{ label: 'Group', width: 24 }, ...groupSeries.map((series) => ({ label: series.name, width: 19, num: true }))], rows: part.map((row) => [cellOf(row.label), ...groupSeries.map((series) => cell(series.pick(row.counts)))]), ...(last ? { foot } : {}) }))
-  return sideBySide(rows.length, (start, size) => ({ html: groupChart(rows.slice(start, start + size), max), height: groupChartHeight(size) }), (start, size, last) => tableOf(rows.slice(start, start + size), last), note(noteText))
+// PIR-279: the shares of a group in whole per cent — the largest remainder: each share rounded down, the points left over
+// (100 − the sum) go one each to the largest remainders (the earlier group first on a tie), so the shares always add up
+// to 100. The pie, its legend and the table use these same numbers. A total of 0: every share 0 (never a division by 0).
+export function wholeShares(counts: readonly number[]): number[] {
+  const total = counts.reduce((sum, value) => sum + Math.max(0, value), 0)
+  if (total <= 0) return counts.map(() => 0)
+  const floors = counts.map((value) => Math.floor(Math.max(0, value) * 100 / total))
+  const order = counts.map((value, at) => ({ at, rest: Math.max(0, value) * 100 % total })).sort((a, b) => b.rest - a.rest || a.at - b.at)
+  let left = 100 - floors.reduce((sum, value) => sum + value, 0)
+  for (const entry of order) { if (left <= 0) break; floors[entry.at] += 1; left -= 1 }
+  return floors
 }
-// PIR-98: the Features per group slide — after the Agenda, with groups only.
+// Twelve distinct, print-friendly slice colours (the deck's categorical colours first, then more hues); beyond twelve, a hue
+// stepped round the colour wheel by the golden angle.
+const pieColours = [chartColours.bar, chartColours.carried, chartColours.created, '#8e5bb5', '#d9a400', '#2a9bb8', '#c2406e', '#7a8a2e', '#5a6bd6', '#a0522d', chartColours.total, chartColours.other]
+export const pieColourOf = (at: number) => pieColours[at] ?? `hsl(${Math.round((at * 137.508) % 360)} 55% 45%)`
+// PIR-279: the Features per group slide — after the Agenda, with groups only. One KPI card In the PI; a pie of In the PI per
+// group (one slice per group with Features) beside the table Group | In the PI | Share (%) with an "All groups" row; no
+// note at the bottom. The pie cannot be split: it is on the first of the "(n of N)" slides, the table runs on.
 export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { label: string; team?: { short: string }; features: MeetingFeature[] }[]): Slide[] {
   if (!sections.length) return []
-  const span = execOf(meeting)?.span, why = spanWhyOf(meeting)
-  const rows = sections.map((section) => ({ label: section.label, ...(section.team?.short ? { short: section.team.short } : {}), counts: groupCounts(section.features, span) }))
-  const total = groupCounts(sections.flatMap((section) => section.features), span)
-  // PIR-108: the totals of all groups as KPI cards (the numbers of the totals row).
-  const known = (value: number | null) => value == null ? '—' : number(value)
-  const cards = tiles([{ label: 'In the PI', value: known(total.inPi), detail: 'Features of all groups' }, { label: 'Created during the PI', value: known(total.created), detail: total.created == null ? why : 'Created Date in the PI' }, { label: 'Closed', value: known(total.closed), detail: total.closed == null ? why : 'Closed / Done, Closed Date in the PI' }, { label: 'Carried forward', value: known(total.carried), detail: 'moved, or Move to next PI = Yes' }])
-  return single('groups', `FEATURES PER GROUP · ${plural(sections.length, 'GROUP', 'GROUPS')}`, 'Features per group', [cards, ...(why ? [missingBlock(`Created during the PI and Closed: ${why}`)] : []),
-    chartAndTable(rows, total, `In the PI: every Feature of the group in ${meeting.pi}, moved ones included. Created during the PI: the Created Date within the PI’s dates. Closed: Closed / Done with the Closed Date within the PI. Carried forward: moved to a later PI or Move to next PI = Yes, counted once.`)])
+  const rows = sections.map((section) => ({ label: section.label, name: section.team?.short || section.label, count: section.features.length }))
+  const total = rows.reduce((sum, row) => sum + row.count, 0), withFeatures = rows.filter((row) => row.count > 0).length
+  const shares = wholeShares(rows.map((row) => row.count)), shareOf = (at: number) => total > 0 ? shares[at] : null
+  const cards = tiles([{ label: 'In the PI', value: number(total), detail: 'Features of all teams' }])
+  const cell = (value: number | null) => value == null ? cellOf('—', -1) : cellOf(value)
+  const foot = `<tr><th scope="row">All teams</th><td class="num">${number(total)}</td><td class="num">${total > 0 ? 100 : '—'}</td></tr>`
+  const columns: Column[] = [{ label: 'Team', width: 50 }, { label: 'In the PI', width: 25, num: true }, { label: 'Share (%)', width: 25, num: true }]
+  const tableOf = (start: number, size: number, last: boolean, width?: number) => pieceOfBlock(table({ label: 'Features per team', ...(width ? { width } : {}), columns, rows: rows.slice(start, start + size).map((row, at) => [cellOf(row.label), cellOf(row.count), cell(shareOf(start + at))]), ...(last ? { foot } : {}) }))
+  const title = `FEATURES PER TEAM · ${plural(sections.length, 'TEAM', 'TEAMS')}`
+  if (withFeatures < 2) {
+    const sentence = total === 0 ? `No team has Features in ${meeting.pi}.` : `A pie chart needs at least two teams with Features: one team holds all ${plural(total, 'Feature')}.`
+    return single('groups', title, 'Features per team', [cards, paragraph('', sentence, { font: 15, lineHeight: 21, max: 2 }), table({ label: 'Features per team', columns, rows: rows.map((row, at) => [cellOf(row.label), cellOf(row.count), cell(shareOf(at))]), foot })])
+  }
+  const pie = pieChart('Features per team: In the PI per team — pie chart', rows.map((row, at) => ({ category: row.name, value: row.count, legend: `${row.name} — ${row.count} (${shares[at]} %)`, suffix: ` — ${row.count} (${shares[at]} %)`, title: `${row.label}: ${row.count} (${shares[at]} %)` })), { colour: pieColourOf, all: true })
+  // The pie's colour is the position among the groups with Features (the order of its slices).
+  const none: Piece = { html: '', height: 0 }
+  return single('groups', title, 'Features per team', [cards, sideBySide(rows.length, (start) => start === 0 ? pie : none, (start, size, last) => tableOf(start, size, last, halfWidth))])
 }
 // PIR-54, PIR-242…PIR-245, PIR-248: Releases in the PI — per ticked stream its Completed and Supported releases, a column
 // per month of the PI ("C / S") and its breakdown by its own category; a total row. Layout exception (PIR-109): the

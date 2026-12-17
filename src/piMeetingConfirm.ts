@@ -15,7 +15,9 @@ import type { AzureConfig } from './azureClient.ts'
 
 // What the pop-up counts from: the build's own inputs (the PI path, its rows, the context, the connection), the viewer's
 // display name ({builtBy}) and the Azure DevOps project ({team} when the settings name none).
-export interface ConfirmSource { pi: string; rows: readonly MeetingRow[]; settings: MeetingSettings | undefined; context?: MeetingContext; config: AzureConfig | null; pat: string; readBlocked: string; builtBy: string; team: string }
+export interface ConfirmSource { pi: string; rows: readonly MeetingRow[]; settings: MeetingSettings | undefined; context?: MeetingContext; config: AzureConfig | null; pat: string; readBlocked: string; builtBy: string; team: string
+  // PIS-04: the number of Insight slides the Insights panel gives (null: not known) — "Insights: n slides".
+  insightSlides?: () => Promise<number | null> }
 
 // PIR-234: the pop-up is shown only before the whole deck — a scoped deck (a Team Member's or Product Owner's own slides,
 // My PI Review) is built at the click without it. Fail closed: only an explicit full scope asks.
@@ -36,20 +38,28 @@ export interface ConfirmModel {
   noGroupEpics: ConfirmEpic[]
   // PIR-236: the setup's Slides list hides the Agenda / Features per group (with groups only).
   hiddenAgenda: boolean; hiddenGroups: boolean
+  // PIR-280: the Slides list hides Sections per person (the 'team' kind), the only slides with group dividers (with groups only).
+  hiddenTeam: boolean
   // PIR-90: the groups of the file left out, as the Groups panel says it ('' when none).
   groupNotes: string
 }
-export const noGroupsText = 'No groups are set up: the meeting has no Agenda slide and no Features per group slide.'
+export const insightsLineText = (count: number) => `Insights: ${count.toLocaleString('en')} slide${count === 1 ? '' : 's'} (the Insights ticked as slides in PI Review → Summary).`
+export const noGroupsText = 'No teams are set up: the meeting has no Agenda slide, no team dividers and no Features per team slide.'
 export const noSentence = '(no sentence)'
 export const noEpicName = 'No Epic'
 export const hiddenAgendaText = 'The Agenda slide is hidden in the Slides list (Edit meeting presentation…).'
-export const hiddenGroupsText = 'The Features per group slide is hidden in the Slides list (Edit meeting presentation…).'
+export const hiddenGroupsText = 'The Features per team slide is hidden in the Slides list (Edit meeting presentation…).'
+export const hiddenTeamText = 'The team dividers are hidden in the Slides list (Edit meeting presentation…).'
+// PIR-280: what the tick of the pop-up shows beside it while it differs from the saved value, and the failed save.
+export const savedOnContinueText = 'Saved for everyone when you continue'
+export const notSavedText = (reason: string) => `Not saved: ${reason}`
+export const savingWhy = 'Saving the setting to Git…'
 export const notIncludedText = (leftOut: { features: number; people: number }) => `Not included in the meeting: ${leftOut.features} Feature${leftOut.features === 1 ? '' : 's'}, ${leftOut.people} ${leftOut.people === 1 ? 'person' : 'people'}`
 export const notIncludedRow = (name: string) => `not included in the meeting (${name} is off)`
-export const generalEveryEpic = 'every Epic in no group'
+export const generalEveryEpic = 'every Epic in no team'
 export const featuresIn = (pi: string) => `Features in ${pi}`
 export const notOnAgenda = (pi: string) => `no Features in ${pi}: not on the Agenda`
-export const everyFeatureGrouped = (pi: string) => `None: every Feature of ${pi} is in a group.`
+export const everyFeatureGrouped = (pi: string) => `None: every Feature of ${pi} is in a team.`
 export const readingText = (pi: string, done: number, total: number) => `Reading the moved Features of ${pi}… ${done} of ${total}`
 export const readingWhy = (pi: string) => `The moved Features of ${pi} are still being read.`
 
@@ -91,7 +101,7 @@ export function meetingConfirmModel({ pi, settings: given, rows, epicTitle, at, 
     groups: groups.map((group, index) => ({ order: index + 1, label: groupLabel(group), epics: group.epics.map(epicTitle), count: split.groups[index].length })),
     general: { name: general.name, epics: [...general.epics.map(epicTitle), generalEveryEpic], count: split.rest.length, shown: included && split.rest.length > 0, included, leftOut },
     noGroupEpics,
-    hiddenAgenda: !noGroups && hidden.includes('agenda'), hiddenGroups: !noGroups && hidden.includes('groups'),
+    hiddenAgenda: !noGroups && hidden.includes('agenda'), hiddenGroups: !noGroups && hidden.includes('groups'), hiddenTeam: !noGroups && hidden.includes('team') && hidden.includes('group-flow'),
     groupNotes: settings.teamNotes?.length ? groupNotesNote(settings.teamNotes) : '',
   }
 }
@@ -99,6 +109,14 @@ export function meetingConfirmModel({ pi, settings: given, rows, epicTitle, at, 
 // PIR-237, PIR-238: why Continue is disabled ('' when it is not) — the moved Features still being read, else the reason
 // the clicked button has now (e.g. a build started meanwhile).
 export const continueWhy = ({ pi, reading, actionWhy }: { pi: string; reading: boolean; actionWhy: string }) => reading ? readingWhy(pi) : actionWhy
+
+// PIR-280: Continue saves the pending tick first and only a successful save lets the clicked build run. `save` is the
+// editor's own save (saveGroupDividerCounts: false when there was nothing to write). Unchanged: nothing is written.
+export type TickSave = { proceed: true; saved: boolean } | { proceed: false; reason: string }
+export async function saveTickFirst(changed: boolean, save: () => Promise<boolean>): Promise<TickSave> {
+  if (!changed) return { proceed: true, saved: false }
+  try { return { proceed: true, saved: await save() } } catch (failure) { return { proceed: false, reason: failure instanceof Error ? failure.message : String(failure) } }
+}
 
 // ---- PIR-238: one pending read per PI and candidate set ----
 // Cancel only stops listening: a read already started goes on (its results land in the history kept in memory). A new

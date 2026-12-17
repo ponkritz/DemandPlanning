@@ -418,7 +418,7 @@ test('PIR-59, PIR-158, PIR-166 (PM-10, PM-24): the Meeting presentation help say
   assert.match(panel, /Kept dark in print and PDF\./)
   assert.doesNotMatch(panel, /group sections move as one block|then each has a section/)
   assert.match(panel, /the sections per person \(a divider and the Feature slides of each Assigned To\) move as one block/)
-  assert.match(panel, /The sections are per person, not per group/)
+  assert.match(panel, /The sections are per person, not per team/)
 })
 
 test('PIR-183 (KB-231): a hidden person with a long display name stays hidden after a reload — what is written is what is read (TC-PIR-259)', () => {

@@ -71,7 +71,7 @@ const repeatFeatures = [longFeature(301, 100), longFeature(302, 110), longFeatur
 const items = repeatFeatures.map((feature) => ({ id: feature.id, key: `o/p/${feature.id}`, workItemType: 'Feature', title: feature.title, state: 'Active', tags: feature.id >= 304 ? 'Release; not a carry-over ' : 'Release', assignedTo: '', areaPath: 'p', iterationPath: 'p\\PI 26.4', organization: 'o', project: 'p', url: '', syncedAt: '' }))
 const node = (name, from, to) => ({ name, path: `\\p\\Iteration\\${name}`, attributes: { startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` } })
 const execWith = (settings) => meetingExec({ pi: 'PI 26.4', features: repeatFeatures, iterations: [node('PI 26.3', '2026-06-08', '2026-09-06'), node('PI 26.4', '2026-09-07', '2026-11-29')], items, today: '2026-11-27', start: '2026-09-01', setup: builtInFormSetup(), settings: { ...defaultMeetingSettings(), ...settings }, pis: ['p\\PI 26.4', 'p\\PI 26.3'], previousFeatures: [], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '' })
-const meetingOf = (exec, settings = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [], settings: { ...defaultMeetingSettings(), ...settings }, exec })
+const meetingOf = (exec, settings = {}) => ({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [], settings: { ...defaultMeetingSettings(), hiddenSlides: [], ...settings }, exec })
 const plainBody = (slides) => slides.map((slide) => slide.body).join('').replace(/<(div|span) class="c l\d+"(?: title="[^"]*")?>([\s\S]*?)<\/\1>(?=<\/t[dh]>|<\/li>|<span class="arrow")/g, '$2').replace(/ class="c l\d+"(?: title="[^"]*")?/g, '').replace(/ class="([^"]*?) c l\d+"(?: title="[^"]*")?/g, ' class="$1"')
 
 test('TC-PIR-335: Repeat carry-overs filtered by the Epics and the tag, both reasons; the note counts what the slide would list under the current N, a Feature caught by both once under the Epics; none for an old snapshot', () => {
@@ -247,9 +247,13 @@ test('TC-PIR-342: Topics takes only the advice meaning Discuss during Meeting �
     topicFeature(507, 'Ana Silva', reviewOf('both', 'not reviewed', ''), 'none'),
     topicFeature(508, 'Ana Silva', reviewOf(undefined, 'words', '', '', { reviewMode: 'Discuss during Meeting' })),
   ]
-  assert.deepEqual(rowsOf(topicSlides({ pi: 'PI 26.4', features })), ['Ana Silva | tone-learnings | both point | Feature 501', 'Ana Silva | tone-learnings | renamed point | Feature 502', 'Ana Silva | tone-learnings | words | Feature 508'])
+  // PIR-246 as changed by PIR-281: the advice that shows the Learnings, the Struggles or both — a Feature's Learnings only
+  // when its advice shows them (503: its Struggles "hidden" stay out), its Struggles likewise (504); Review Offline (505),
+  // no advice (506) and not reviewed (507) stay out.
+  assert.deepEqual(rowsOf(topicSlides({ pi: 'PI 26.4', features })), ['Ana Silva | tone-learnings | both point | Feature 501', 'Ana Silva | tone-learnings | renamed point | Feature 502', 'Ana Silva | tone-learnings | learnings only | Feature 503', 'Ana Silva | tone-learnings | words | Feature 508', 'Ana Silva | tone-struggles | struggles only | Feature 504'])
+  assert.equal(noTopicsText, 'No point was raised in a review whose advice shows Learnings or Struggles.')
   // None left: the sentence, still one slide of the kind.
-  assert.deepEqual(topicSlides({ pi: 'PI 26.4', features: features.slice(2, 7) }).map((slide) => [slide.kind, slide.title, slide.body.includes(noTopicsText.replace('“', '&ldquo;')) || slide.body.includes(noTopicsText)]), [['topics', 'Topics for discussion', true]])
+  assert.deepEqual(topicSlides({ pi: 'PI 26.4', features: features.slice(4, 7) }).map((slide) => [slide.kind, slide.title, slide.body.includes(noTopicsText.replace('“', '&ldquo;')) || slide.body.includes(noTopicsText)]), [['topics', 'Topics for discussion', true]])
 })
 
 test('TC-PIR-343: Topics — one page per person in name order, grouped as Learnings and Struggles per person with the Additional Remarks, nothing cut, "(n of N)", every point once, escaped, one arrangement item', () => {
@@ -269,17 +273,17 @@ test('TC-PIR-343: Topics — one page per person in name order, grouped as Learn
   assert.deepEqual(ana.map((slide) => slide.title), ana.map((_, at) => `Ana Silva (${at + 1} of ${ana.length})`))
   assert.match(plainBody([ana[1]]), /colspan="2">Learnings <small>\(continued\)<\/small>/)
   const rows = rowsOf(slides)
-  // Every point once: Ana's 40 Learnings, her Struggle and Remark; Ken's same points joined with both titles; "None" left out.
+  // Every point once: Ana's 40 Learnings and her Struggle; Ken's same points joined with both titles; "None" left out.
+  // PIR-247 as changed by PIR-281: no Additional Remarks.
   for (let at = 1; at <= 40; at += 1) assert.equal(rows.filter((row) => row.includes(`distinct point number ${at} about`)).length, 1, `point ${at}`)
-  assert.equal(rows.length, 40 + 2 + 4 + 1)
+  assert.equal(rows.length, 40 + 1 + 3 + 1)
   assert.deepEqual(rows.filter((row) => row.startsWith('Ken Ito')), [
     'Ken Ito | tone-learnings | book the rig early | Feature 601, Feature 602',
     'Ken Ito | tone-learnings | &lt;script&gt;alert(1)&lt;/script&gt; | Feature 601',
     'Ken Ito | tone-struggles | vendor late | Feature 601, Feature 602',
-    'Ken Ito | remark | order spares | Feature 601',
   ])
   assert.ok(slides.every((slide) => !/Raised by|<script>/.test(slide.body)))
-  assert.match(plainBody(slides.filter((slide) => slide.title.startsWith('Ken Ito'))), /colspan="2">Additional Remarks<\/th>/)
+  assert.ok(slides.every((slide) => !/Additional Remarks|order spares|one remark/.test(slide.body)), 'the Additional Remarks are never on the slide')
   // One item in Conduct's arrangement (PIR-183), as before.
   assert.deepEqual([...new Set(slides.map((slide) => slide.item))], ['slide:topics for discussion'])
   const shown = meetingSlides({ pi: 'PI 26.4', builtAt: '', builtBy: '', start: '2026-09-01', features, settings: defaultMeetingSettings() }).filter((slide) => slide.kind === 'topics')

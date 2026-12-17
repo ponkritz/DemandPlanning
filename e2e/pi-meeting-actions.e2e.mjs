@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { cachedRoles, loadSample, openPage, startApp, text, clickMeeting } from './helpers.mjs'
+import { cachedRoles, loadSample, openPage, startApp, text, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -156,7 +156,7 @@ const questions = ['Did we serve the teams, within our capacity?', 'Did we do wh
 const path = 'pi-review-testing/PI-2026.4.json'
 const checkedPath = 'pi-review/discussions/checked.json'
 const checkedAt = (at) => JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at, by: 'Rita Gomez' }, features: {} })
-const seeded = (extra = {}) => ({ 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }), [checkedPath]: checkedAt(new Date().toISOString()), 'improvements/improvements.json': improvements(), ...extra })
+const seeded = (extra = {}) => ({ 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }), [checkedPath]: checkedAt(new Date().toISOString()), 'improvements/improvements.json': improvements(), ...extra })
 async function openMeeting(page) {
   await go(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -186,9 +186,11 @@ test('TC-PIR-367: The Scrum Master writes and saves the team’s actions in the 
   assert.match((await slideNow(dialog)).text, /On the meeting’s slides: .*Action No action written yet\./i)
   // PIR-258: Review is read only — no editor under the slide.
   assert.equal(await dialog.getByRole('textbox', { name: 'Action of service and capacity' }).count(), 0)
-  // PIR-262: the open improvement is on the Improvements slide.
-  await slideTo(dialog, questions[5])
+  // PIR-287: the open improvement is on the slide Improvements; the question slide names the two list slides.
+  await slideTo(dialog, 'Improvements')
   assert.match((await slideNow(dialog)).text, /Faster rig booking/)
+  await slideTo(dialog, questions[5])
+  assert.match((await slideNow(dialog)).text, /On the meeting’s slides: Improvements, AI initiatives\./)
 
   // PIR-256, PIR-258: Conduct — the action slides as sections of their own (the pill Action), the editors under them.
   await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
@@ -208,8 +210,9 @@ test('TC-PIR-367: The Scrum Master writes and saves the team’s actions in the 
   await risk.waitFor()
   await risk.getByRole('button', { name: 'Cancel', exact: true }).click()
   await risk.waitFor({ state: 'detached' })
-  await arrange.getByRole('button', { name: questions[5], exact: true }).click()
-  const editor = dialog.locator('section[aria-label="Write into Which improvements do we take on?"]')
+  // PIR-287: the controls of the open improvements are under the slide Improvements.
+  await arrange.getByRole('button', { name: 'Improvements', exact: true }).click()
+  const editor = dialog.locator('section[aria-label="The open improvements"]')
   await editor.locator('tr', { hasText: 'Faster rig booking' }).waitFor()
   assert.equal(await editor.getByRole('button', { name: 'Record improvement…', exact: true }).count(), 1)
   assert.equal(await editor.getByRole('button', { name: 'Create Feature for Faster rig booking…', exact: true }).count(), 1, 'Create Feature… of the Improvements page')
@@ -321,17 +324,21 @@ test('TC-PIR-369: PIR-257, PIR-259 — with the synthetic sample the action slid
   await clickMeeting(opener)
   const dialog = deckOf(page)
   await dialog.locator('.pir-deck-slide').waitFor()
+  // PIR-288: the question slides are hidden by default (the sample has no saved setup) — shown again for this PI in Conduct.
+  await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
+  const arrange = dialog.locator('section[aria-label="Arrange slides"]')
+  await arrange.waitFor()
+  await arrange.getByRole('checkbox', { name: `Show ${questions[1]}`, exact: true }).check()
   await slideTo(dialog, questions[1])
   assert.match((await slideNow(dialog)).text, /The team’s actions of PI 2026\.4 were not read: synthetic sample data is loaded\./)
   assert.doesNotMatch((await slideNow(dialog)).text, /No action written yet/)
-  await dialog.getByRole('radio', { name: 'Conduct', exact: true }).click()
-  await dialog.locator('section[aria-label="Arrange slides"]').waitFor()
   await dialog.getByRole('textbox', { name: 'Action of our objectives' }).fill('Try it out')
   const save = dialog.locator('.modal-actions').getByRole('button', { name: 'Save actions to Git', exact: true })
   await until(async () => (await dialog.locator('.modal-actions .write-blocked').allInnerTexts()).some((line) => line.trim() === 'Synthetic sample data is loaded. Saving to Git is disabled.'), 'the reason shown')
   assert.equal(await save.isDisabled(), true)
   await dialog.locator('.modal-actions').getByRole('button', { name: 'Close', exact: true }).click()
-  const ask = page.getByRole('dialog', { name: 'Discard the changes to the actions?' })
+  // (The question shown again for this PI is a change to the arrangement too, so the pop-up names both.)
+  const ask = page.getByRole('dialog', { name: 'Discard the changes not saved?' })
   await ask.waitFor()
   await ask.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })

@@ -33,15 +33,17 @@ export const slideTitles: Record<SlideKey, { eyebrow: string; question: string }
   focus: { eyebrow: 'NEXT PI', question: 'Focus areas for the next PI' },
   actions: { eyebrow: 'NEXT PI', question: 'Action list' },
 }
-// PIR-255: where each slide goes by default — right after the slides of the meeting's topic it asks about (the setup's
-// Slides order decides where that is), Focus areas and the Action list after the last slide (before the template's
-// closing slide, which the deck always puts last).
-export const actionPlace: Record<SlideKey, SlideKind | 'end'> = {
-  service: 'utilization', objectives: 'repeat', quality: 'long-running', learnings: 'struggles', risks: 'risks', improvements: 'risks', focus: 'end', actions: 'end',
+// PIR-255, PIR-288: where each slide goes — a question right after the slides of the meeting's topic it asks about (the
+// setup's Slides order decides where that is; the Improvements question after the two list slides, PIR-287), Focus areas
+// at the place of the row "Question slides and Focus areas" and the Action list at the place of its own row.
+export const questionsKind: SlideKind = 'questions'
+export const actionsKind: SlideKind = 'actions'
+export const actionPlace: Record<SlideKey, SlideKind> = {
+  service: 'utilization', objectives: 'repeat', quality: 'long-running', learnings: 'struggles', risks: 'risks', improvements: 'ai-initiatives', focus: questionsKind, actions: actionsKind,
 }
 // PIR-255: the meeting's slides that already show a question's topic — named on the question slide instead of drawn again.
 export const actionTopics: Record<ActionKey, readonly SlideKind[]> = {
-  service: ['releases', 'hours', 'utilization'], objectives: ['summary', 'completion', 'repeat'], quality: [], learnings: ['learnings', 'struggles', 'person-themes'], risks: ['risks'], improvements: [],
+  service: ['releases', 'hours', 'utilization'], objectives: ['summary', 'completion', 'repeat'], quality: [], learnings: ['learnings', 'struggles', 'person-themes'], risks: ['risks'], improvements: ['improvements', 'ai-initiatives'],
 }
 export const qualityNote = 'Not in the tool yet. The quality health figures (for example deviations, CAPAs or audit findings over time) are not read by this tool, so no figures are shown here.'
 export const noActionYet = 'No action written yet.'
@@ -69,34 +71,40 @@ export function kindList(kind: AnyRecords, store: { file: object; ready: boolean
 // PIR-255, PIR-260: the slides added to the meeting — each in the deck's own look (eyebrow, title, the meeting's blocks),
 // so the HTML file, the slides on screen and the .pptx draw them like the meeting's own slides, with the typed text.
 const actionBlock = (value: string | undefined) => section(sectionOf('Action', lines(value ?? ''), contentWidth, noActionYet))
-const topicLine = (key: ActionKey, labels: Record<string, string>) => actionTopics[key].length ? [paragraph('muted', `On the meeting’s slides: ${actionTopics[key].map((kind) => labels[kind]).join(', ')}.`, { max: 2 })] : []
+const topicLine = (key: ActionKey, labels: Record<string, string>, topics: readonly SlideKind[] = actionTopics[key]) => topics.length ? [paragraph('muted', `On the meeting’s slides: ${topics.map((kind) => labels[kind]).join(', ')}.`, { max: 2 })] : []
 const kindTable = (list: KindList): Block[] => [
-  paragraph('rule', list.label, { max: 1 }),
   ...(list.note ? [paragraph('muted', list.note, { max: 2 })]
     : !list.rows.length ? [paragraph('muted', `No open ${list.label.toLowerCase()}.`, { max: 1 })]
       : [table({ label: list.label, columns: [{ label: list.one, width: 56, lines: 2 }, { label: 'Status', width: 22 }, { label: 'Feature', width: 22, num: true }], rows: list.rows.slice(0, maxEntries).map((row) => [cellOf(row.title), cellOf(row.status || '—'), row.feature ? cellOf(`#${row.feature}`, row.feature) : cellOf('—')]) }),
         ...(list.total > maxEntries ? [paragraph('muted', `The first ${maxEntries} of ${list.total} open ${list.label.toLowerCase()}, in the order on the ${list.label} page.`, { max: 1 })] : [])]),
 ]
-// PIR-255: the kind of an added slide — 'reviewed', a kind that is not in the Slides list (PIR-166), so the setup never
-// hides it and no other slide links to it; its own section (actionSection) keeps it apart in the arrangement.
-export const addedKind: SlideKind = 'reviewed'
+// PIR-288: the kind of an added slide — the question slides and Focus areas are of the kind "Question slides and Focus
+// areas" (questionsKind), the Action list of the kind "Action list" (actionsKind): the Slides list shows or hides them
+// (PIR-106) and Conduct shows a hidden one again per section; its own section (actionSection) keeps each apart in the
+// arrangement, as before. PIR-287: the two list slides are of their own kinds, in their kind's section.
+export const listKinds = { improvements: 'improvements', initiatives: 'ai-initiatives' } as const satisfies Record<string, SlideKind>
+export const listTitles = { improvements: { eyebrow: 'IMPROVEMENTS', title: 'Improvements' }, initiatives: { eyebrow: 'AI INITIATIVES', title: 'AI initiatives' } } as const
 const keyed = (key: SlideKey, slides: Slide[]): Slide[] => slides.map((slide) => ({ ...slide, section: actionSection(key), item: 'slide' }))
 // PIR-257: why the file of the PI was not read — fixed texts only (a Git error can name the repository, PIR-43).
 export const actionsNotRead = { sample: 'synthetic sample data is loaded', noGit: 'Git storage is not connected', failed: 'the read failed', unusable: 'the file cannot be used' } as const
 export const notReadLine = (pi: string, reason: string) => `The team’s actions of ${pi} were not read: ${reason}.`
-// PIR-255: the topics whose slides are not shown — hidden by the setup (and not shown again for this meeting) or by the
-// arrangement; a question about such a topic goes to the end, before Focus areas.
+// PIR-255, PIR-288: the topics whose slides are not shown — hidden by the setup (and not shown again for this meeting) or
+// by the arrangement; a question about such a topic stands at the place of the row "Question slides and Focus areas".
 export function hiddenTopics(setupHidden: readonly SlideKind[], arrangement?: MeetingArrangement): SlideKind[] {
-  const anchors = [...new Set(Object.values(actionPlace).filter((place): place is SlideKind => place !== 'end'))]
+  const anchors = [...new Set([...Object.values(actionPlace), listKinds.improvements])].filter((place) => place !== questionsKind && place !== actionsKind)
   return anchors.filter((kind) => { const section = `kind:${kind}`; return Boolean(arrangement?.hidden.includes(section)) || (setupHidden.includes(kind) && !arrangement?.shown.includes(section)) })
 }
 // notRead (PIR-257): the fixed line shown on each action slide instead of the team's texts when the file was not read.
-// hidden (PIR-255): the topics not shown (hiddenTopics): their questions go to the end.
+// hidden (PIR-255, PIR-288): the topics not shown (hiddenTopics): their questions stand at the row of their kind.
 export interface ActionsInput { labels: Record<string, string>; improvements?: KindList; initiatives?: KindList; hidden?: readonly SlideKind[]; notRead?: { pi: string; reason: string } }
 export function actionSlides(notes: PiNotes, input: ActionsInput): ExtraSlide[] {
   const missing = input.notRead ? [paragraph('warning', notReadLine(input.notRead.pi, input.notRead.reason), { max: 2 })] : null
-  const placeOf = (key: SlideKey) => { const place = actionPlace[key]; return place !== 'end' && input.hidden?.includes(place) ? 'end' : place }
-  const question = (key: ActionKey, body: Block[]): ExtraSlide[] => keyed(key, flowSlides(addedKind, slideTitles[key].eyebrow, slideTitles[key].question, [...body, ...(missing ?? [actionBlock(notes.actions[key])])])).map((slide) => ({ after: placeOf(key), slide }))
+  const shown = (kind: SlideKind) => !input.hidden?.includes(kind)
+  // PIR-287: the Improvements question follows the AI initiatives slide, else the Improvements slide, while one is shown.
+  const placeOf = (key: SlideKey): SlideKind => { const place = actionPlace[key]; return shown(place) ? place : key === 'improvements' && shown(listKinds.improvements) ? listKinds.improvements : questionsKind }
+  const list = (which: keyof typeof listKinds, found: KindList | undefined): ExtraSlide[] => found ? flowSlides(listKinds[which], listTitles[which].eyebrow, listTitles[which].title, kindTable(found)).map((slide) => ({ after: listKinds[which], slide })) : []
+  const listed = [...(input.improvements ? [listKinds.improvements] : []), ...(input.initiatives ? [listKinds.initiatives] : [])]
+  const question = (key: ActionKey, body: Block[]): ExtraSlide[] => keyed(key, flowSlides(questionsKind, slideTitles[key].eyebrow, slideTitles[key].question, [...body, ...(missing ?? [actionBlock(notes.actions[key])])])).map((slide) => ({ after: placeOf(key), slide }))
   const focus = notes.focus.map((entry) => entry.trim()).filter(Boolean)
   const items = notes.items
   return [
@@ -105,15 +113,18 @@ export function actionSlides(notes: PiNotes, input: ActionsInput): ExtraSlide[] 
     ...question('quality', [paragraph('missing', qualityNote, { max: 3 })]),
     ...question('learnings', topicLine('learnings', input.labels)),
     ...question('risks', topicLine('risks', input.labels)),
-    ...question('improvements', [...(input.improvements ? kindTable(input.improvements) : []), ...(input.initiatives ? kindTable(input.initiatives) : [])]),
-    ...keyed('focus', flowSlides(addedKind, slideTitles.focus.eyebrow, slideTitles.focus.question, missing ?? [section(sectionOf('Focus areas', focus, contentWidth, 'None written yet.'))])).map((slide) => ({ after: actionPlace.focus, slide })),
-    ...keyed('actions', flowSlides(addedKind, slideTitles.actions.eyebrow, slideTitles.actions.question, missing ?? (items.length
+    // PIR-287: each list on a slide of its own kind (none while its kind of record is switched off); the question names them.
+    ...list('improvements', input.improvements),
+    ...list('initiatives', input.initiatives),
+    ...question('improvements', topicLine('improvements', input.labels, listed)),
+    ...keyed('focus', flowSlides(questionsKind, slideTitles.focus.eyebrow, slideTitles.focus.question, missing ?? [section(sectionOf('Focus areas', focus, contentWidth, 'None written yet.'))])).map((slide) => ({ after: actionPlace.focus, slide })),
+    ...keyed('actions', flowSlides(actionsKind, slideTitles.actions.eyebrow, slideTitles.actions.question, missing ?? (items.length
       ? [table({ label: 'Action list', columns: [{ label: 'Action', width: 52, lines: 3 }, { label: 'Owner', width: 18 }, { label: 'Due', width: 14 }, { label: 'QMS-0025 item', width: 16, num: true }], rows: items.map((item) => [cellOf(item.action), cellOf(item.owner), cellOf(item.due ? formatDate(item.due) : '—', item.due ?? ''), item.feature ? cellOf(`#${item.feature}`, item.feature) : cellOf('—')]) })]
       : [paragraph('muted', 'No actions yet.', { max: 1 })]))).map((slide) => ({ after: actionPlace.actions, slide })),
   ]
 }
 // PIR-255: the meeting with the team's action slides — the whole deck only (a scoped deck has none, LIM-576); the
-// questions whose topic is not shown go to the end (hiddenTopics). The meeting is returned unchanged for a scoped deck.
+// questions whose topic is not shown stand at the row of their kind (hiddenTopics). The meeting is returned unchanged for a scoped deck.
 export const withActions = (meeting: Meeting, scope: Pick<MeetingScope, 'full'>, notes: PiNotes, input: Omit<ActionsInput, 'hidden'>): Meeting =>
   scope.full ? { ...meeting, extra: actionSlides(notes, { ...input, hidden: hiddenTopics(hiddenKindsOf(meeting.settings), meeting.arrangement) }) } : meeting
 
@@ -253,6 +264,10 @@ export const draftNotes = (draft: NotesDraft, base: PiNotes): PiNotes => sameNot
 
 // PIR-259: why the actions cannot be saved ('' when they can) — the same refusals as the other shared files of PI
 // Review, the right "PI Review Meeting: conduct" (rightWhy: the reason from the role rights, '' when held).
+// PIR-289: ＋ Add action… under every slide in Conduct — why the button is disabled ('' when it can be used): the reason
+// the actions cannot be saved (PIR-259), else the list is full; and the one way an item enters the list (PIR-258).
+export const addActionBlock = (count: number, saveWhy: string): string => saveWhy || (count >= maxItems ? `At most ${maxItems} actions.` : '')
+export const withItem = (notes: PiNotes, item: ActionItem): PiNotes => ({ ...notes, items: notes.items.some((entry) => entry.id === item.id) ? notes.items.map((entry) => entry.id === item.id ? item : entry) : [...notes.items, item] })
 export function notesSaveBlock(input: { isSample: boolean; viewingAs: boolean; connected: boolean; readOnly: boolean; rightWhy: string; fileError: string; loaded: boolean }): string {
   if (input.viewingAs) return 'Viewing as someone else: read only — nothing is saved.'
   if (input.isSample) return 'Synthetic sample data is loaded. Saving to Git is disabled.'

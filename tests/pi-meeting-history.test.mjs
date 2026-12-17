@@ -97,7 +97,7 @@ test('PIR-153: a month before the cut-off without Historical hours shows "—" w
   assert.equal(utilization.capacity, Math.round(counted.reduce((sum, entry) => sum + entry.capacity, 0) * 100) / 100, 'September’s capacity is not set against hours never recorded')
   // The slides: "—" with the reason on Hours per Epic, Utilization (actual and utilization) and the hours trend.
   const exec = meetingExec({ pi: 'PI 26.4', features: [], iterations, items, capacity, today, start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '', history: october })
-  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: defaultMeetingSettings(), exec })
+  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: shownSettings(), exec })
   const body = (kind) => slides.filter((slide) => slide.kind === kind).map((slide) => slide.body).join('')
   assert.match(body('hours'), /class="missing[^"]*"><strong>—<\/strong> <span>No Historical hours for Sep 2026/)
   assert.match(body('utilization'), /class="missing[^"]*"><strong>—<\/strong> <span>No Historical hours for Sep 2026/)
@@ -116,7 +116,7 @@ test('PIR-151: the slide says once "Hours before {cut-off month} from Historical
   assert.equal(historyNote('2026-11'), 'Hours before Nov 2026 from Historical hours')
   const exec = meetingExec({ pi: 'PI 26.4', features: [], iterations, items, capacity, today, start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 26.4', 'p\\PI 26.3'], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '', history: full })
   assert.equal(exec.historyCutoff, '2026-11')
-  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: defaultMeetingSettings(), exec })
+  const slides = meetingSlides({ pi: 'PI 26.4', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: shownSettings(), exec })
   const body = (kind) => slides.filter((slide) => slide.kind === kind).map((slide) => slide.body).join('')
   for (const kind of ['hours', 'utilization', 'pi-trend']) assert.equal(body(kind).split('Hours before Nov 2026 from Historical hours').length - 1, 1, `${kind}: the note once`)
   assert.equal(slides.filter((slide) => slide.kind === 'trends' && slide.title === 'Actual hours (team, by month)').map((slide) => slide.body).join('').split('Hours before Nov 2026 from Historical hours').length - 1, 1, 'the hours trend: the note once')
@@ -127,7 +127,7 @@ test('PIR-151: the slide says once "Hours before {cut-off month} from Historical
   // A PI wholly from the cut-off on: no note, no mark — the deck as before.
   const later = meetingExec({ pi: 'PI 27.1', features: [], iterations, items, capacity, today, start, setup, settings: defaultMeetingSettings(), pis: ['p\\PI 27.1', 'p\\PI 26.4'], discussionOf: () => undefined, releases: [], streamEpics: {}, moveOf: () => '', history: full })
   assert.equal(later.hours.history, undefined)
-  const laterSlides = meetingSlides({ pi: 'PI 27.1', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: defaultMeetingSettings(), exec: later })
+  const laterSlides = meetingSlides({ pi: 'PI 27.1', builtAt: '29 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start, features: [], settings: shownSettings(), exec: later })
   const laterHours = laterSlides.filter((slide) => slide.kind === 'hours').map((slide) => slide.body).join('')
   assert.doesNotMatch(laterHours, /Historical hours|incl\. historical/)
   // …but its PI-over-PI trend compares with PI 26.4, whose hours hold history: the note there, once.

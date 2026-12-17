@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { loadSample, navigate, openPage, startApp, text, clickMeeting } from './helpers.mjs'
+import { loadSample, navigate, openPage, startApp, text, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -113,7 +113,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // Learnings and Struggles per person and the Risks.
   // DSC-10: a check done just now, so the weekly check of the PI reviews in Git storage does not start during this scenario.
   const checked = JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date().toISOString() }, features: {} })
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }), 'pi-review/discussions/checked.json': checked } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting({ hiddenSlides: ['group-flow', 'closure'] }) }), 'pi-review/discussions/checked.json': checked } })
   const { page, context, errors, state } = await open(gh)
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -160,7 +160,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // PIR-166: without groups the Feature slides are grouped per Assigned To too — a divider per person (name order), then
   // their reviewed Features; each Feature slide once, no Agenda. PIR-203, PIR-204: each person's Learnings and Struggles
   // table right after the sections, the Risks last.
-  assert.deepEqual(titles.filter(ownSlide), ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks'])
+  assert.deepEqual(titles.filter(ownSlide), ['PI Review Meeting — PI 2026.4', 'Summary', ...executive, 'Ken Ito', '#202 Supplier audit pack', 'Rita Gomez', '#201 Lab rig upgrade', 'Ken Ito', 'Rita Gomez', 'Releases per Epic', 'Features not reviewed', 'Learnings', 'Struggles', 'Tools', 'Risks', 'Improvements', 'AI initiatives'])
   const rigAt = titles.indexOf('#201 Lab rig upgrade') + 1, kenAt = titles.indexOf('Ken Ito') + 1
   // Home and End, ← back, the overview with O (Escape closes it), a click on a slide in it.
   await file.keyboard.press('Home')
@@ -237,7 +237,8 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   // PIR-204: the Risks slide is the meeting's last one, before the team's action slides (PIR-255) — no risk recorded in
   // the data repository.
   const risksAt = titles.lastIndexOf('Risks') + 1
-  assert.deepEqual(titles.slice(risksAt).filter(ownSlide), [])
+  // PIR-287: then Improvements and AI initiatives, each a slide of its own.
+  assert.deepEqual(titles.slice(risksAt).filter(ownSlide), ['Improvements', 'AI initiatives'])
   await file.keyboard.press('End')
   await file.locator('#counter', { hasText: `${total} / ${total}` }).waitFor()
   for (let at = total; at > risksAt; at -= 1) { await file.keyboard.press('ArrowLeft'); await file.locator('#counter', { hasText: `${at - 1} / ${total}` }).waitFor() }

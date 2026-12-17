@@ -10,6 +10,8 @@ import { chromium } from 'playwright'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { normalizeCapacitySettings } from '../src/capacity.ts'
 import { planningData } from '../src/gitStorage.ts'
+import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
+import { completeOrder, legacySlideOrder } from '../src/piMeetingSlides.ts'
 import { planningParts, splitPlanning } from '../src/planningSplit.ts'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { sampleDataset, sampleProfiles } from '../src/sampleData.ts'
@@ -295,7 +297,7 @@ export async function openGitStorage(page) {
 // Testing) first open the confirmation of the Agenda and the groups — click the button, then Continue once it is enabled
 // (it waits for the moved Features' history read), and wait for the pop-up to close. A scoped deck (Team Member,
 // Product Owner, My PI Review) has no pop-up: click its button directly.
-export const meetingConfirm = (page) => page.getByRole('dialog', { name: /^Check the Agenda and the groups of / })
+export const meetingConfirm = (page) => page.getByRole('dialog', { name: /^Check the Agenda and the teams of / })
 export async function clickMeeting(button) {
   const page = button.page()
   await button.click()
@@ -304,3 +306,10 @@ export async function clickMeeting(button) {
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 60000 })
   await dialog.waitFor({ state: 'detached', timeout: 60000 })
 }
+
+// PIR-281: the Meeting presentation as a team saved it before the default flow — the earlier default order, the kinds
+// new with the default flow at their place, and Team dividers and Releases per team, Closure and Sections per person
+// hidden. The scenarios about the earlier slides (Summary, the executive slides, the question slides, …) seed it: a setup
+// never saved now gets the default flow, which hides them (e2e/pi-meeting-default-flow.e2e.mjs covers that deck).
+export const classicHidden = ['group-flow', 'closure', 'team']
+export const classicMeeting = (extra = {}) => ({ ...defaultMeetingSettings(), slideOrder: completeOrder(legacySlideOrder), hiddenSlides: [...classicHidden], ...extra })

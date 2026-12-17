@@ -1,7 +1,8 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, text, toggleFilter, clickMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, text, toggleFilter, clickMeeting, classicMeeting } from './helpers.mjs'
+import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -83,7 +84,8 @@ const rowKeys = (page) => page.locator('.pir-table tbody tr[data-row-key]').eval
 const rowOf = (page, id) => page.locator('.pir-table tbody tr').filter({ has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${id}$`) }) })
 
 test('TC-PIR-68: the Tool Owner sets an Epic’s Product Owner; PI Review filters by it and the meeting names her; the Product Owner (a Team Member) posts the review of a Feature of her Epic assigned to someone else from My PI Review → My Epics', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy() } })
+  // PIR-281: a setup saved before the default flow (classicMeeting) — Features not reviewed is hidden by default now.
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), meeting: classicMeeting() }) } })
 
   // 1. The Tool Owner: Admin → PO & Team mapping → Product Owners → DP releases → Edit → Rita Gomez, Save to Git.
   const owner = await open(gh, 'owner@example.com')

@@ -38,7 +38,7 @@ test('PIR-227, PIR-229: two slides of one kind when it does not fit — total, p
   // 1 and 2: the total and the tools per source, with the note; 3: completed in the PI, the latest first, as many as fit.
   assert.deepEqual(tilesOf(first), ['Total tools: 40', 'Completed in the PI: 11'])
   assert.match(first, /Validation date 7 Sept? 2026 – 29 Nov 2026/)
-  assert.deepEqual(rowsOf(first, 'tools-sources'), [['Tool Validations', '30'], ['Lab list', '12']])
+  assert.deepEqual(rowsOf(first, 'tools-sources').filter((row) => row[0] !== 'Source'), [['Tool Validations', '30'], ['Lab list', '12']])
   assert.ok(first.includes(twoSourcesNote))
   assert.doesNotMatch(first, /Added by hand/)
   const done = rowsOf(first, 'tools-completed')
@@ -48,19 +48,21 @@ test('PIR-227, PIR-229: two slides of one kind when it does not fit — total, p
   // 4: the expiry tiles and the list.
   assert.deepEqual(tilesOf(second), ['Overdue: 5', 'Due in the next 30 days: 6', 'No due date: 3'])
   assert.match(second, /Due by 10 Jan 2027 \(team default window\)/)
-  const rows = rowsOf(second, 'tools')
-  assert.equal(rows.length, maxToolRows)
-  assert.deepEqual(rows.map((row) => `${row[0]} ${row[1]} | ${row[3]} | ${row[4]}`), [
+  // PIR-294: under the charts the list is shortened to what fits (at most 8), the same order, the rest in "+ n more".
+  const rows = rowsOf(second, 'tools').filter((row) => row[0] !== 'Tool')
+  assert.ok(rows.length >= 1 && rows.length <= maxToolRows, `${rows.length} expiring rows`)
+  assert.equal(maxToolRows, 8)
+  assert.deepEqual(rows.map((row) => `${row[0]} ${row[1]} | ${row[4]} | ${row[5]}`), [
     'Tool J 7 | 200 days overdue | Overdue', 'Tool B — | 40 days overdue | Overdue', 'Tool C 1.2 | 15 days overdue | Overdue', 'Tool A 2.1 | 3 days overdue | Overdue', 'Tool G 4 | 1 day overdue | Overdue',
     'Tool E 3 | Due today | Due soon', 'Tool K 8 | 2 days left | Due soon', 'Tool H 5 | 5 days left | Due soon',
-  ])
-  assert.equal(rows[0][2], '25 May 2026')
+  ].slice(0, rows.length))
+  assert.equal(rows[0][3], '25 May 2026')
   assert.match(second, /<span class="pill overdue">Overdue<\/span>/)
-  assert.match(second, /<span class="pill due">Due soon<\/span>/)
+  assert.match(plain(toolSlides({ tools: status([tool('Tool H', '5', 5)]) }).at(-1).body), /<span class="pill due">Due soon<\/span>/)
   assert.equal(moreToolsText(3), '+ 3 more — see Tool Validations → Expiry list.')
-  assert.ok(second.includes(moreToolsText(3)))
-  // Exactly 8 expiring: no "+ n more".
-  assert.doesNotMatch(plain(toolSlides({ tools: status(eleven.slice(0, 8)) }).at(-1).body), /more — see Tool Validations → Expiry/)
+  assert.ok(second.includes(moreToolsText(11 - rows.length)))
+  // As many expiring as rows shown: no "+ n more".
+  assert.doesNotMatch(plain(toolSlides({ tools: status(eleven.slice(0, rows.length)) }).at(-1).body), /more — see Tool Validations → Expiry/)
   // A tool name is text, never markup.
   const hostile = toolSlides({ tools: status([tool('<img src=x onerror=alert(1)>', '1', -2)]) }).map((slide) => slide.body).join('')
   assert.doesNotMatch(hostile, /<img/)
@@ -69,12 +71,13 @@ test('PIR-227, PIR-229: two slides of one kind when it does not fit — total, p
 
 test('PIR-227, PIR-229: one slide when it all fits; PI dates unknown instead of a number (TC-PIR-316)', () => {
   const small = toolSlides({ tools: status([tool('Tool A', '1', -2), tool('Tool B', '2', 4)], { total: 5, completed: [{ name: 'Tool C', version: '3', date: '2026-10-01' }] }) })
-  assert.equal(small.length, 1, 'one slide')
+  // PIR-293, PIR-294: with the two pies the overview and the expiry no longer fit on one slide — never more than two.
+  assert.ok(small.length <= 2, 'at most two slides')
   assert.deepEqual([small[0].eyebrow, small[0].title], [toolsEyebrow, 'Tools'])
-  const body = plain(small[0].body)
+  const body = plain(small.map((slide) => slide.body).join(''))
   assert.deepEqual(tilesOf(body), ['Total tools: 5', 'Completed in the PI: 1', 'Overdue: 1', 'Due in the next 30 days: 1', 'No due date: 3'])
-  assert.deepEqual(rowsOf(body, 'tools-completed'), [['Tool C', '3', '1 Oct 2026']])
-  assert.deepEqual(rowsOf(body, 'tools').map((row) => row[0]), ['Tool A', 'Tool B'])
+  assert.deepEqual(rowsOf(body, 'tools-completed').filter((row) => row[0] !== 'Completed in the PI'), [['Tool C', '3', '1 Oct 2026']])
+  assert.deepEqual(rowsOf(body, 'tools').map((row) => row[0]).filter((name) => name !== 'Tool'), ['Tool A', 'Tool B'])
   // No PI dates: the tile says so, no completed list.
   const unknown = plain(toolSlides({ tools: status([], { total: 5, period: undefined, completed: [] }) })[0].body)
   assert.ok(tilesOf(unknown).includes(`Completed in the PI: ${piDatesUnknown}`))
@@ -88,7 +91,7 @@ test('PIR-227, PIR-228: not read, no tools and nothing expiring — one sentence
   assert.equal(sentence({}), `<p class="muted">${toolsNotRead.missing}</p>`, 'a meeting built without the read never says “nothing expiring”')
   assert.equal(sentence({ tools: status([], { total: 0, none: 0 }) }), `<p class="muted">${noToolsText}</p>`)
   // Nothing expiring: the tiles and a short positive sentence, no expiry table.
-  const none = sentence({ tools: status([], { total: 12, none: 2 }) })
+  const none = plain(toolSlides({ tools: status([], { total: 12, none: 2 }) }).map((slide) => slide.body).join(''))
   assert.ok(none.includes(nothingExpiringText(30)))
   assert.match(none, /Overdue<\/dt><dd><strong>0</)
   assert.doesNotMatch(none, /<table class="t tools"/)
@@ -127,7 +130,7 @@ test('PIR-228, PIR-229: the read — the master list with the team default windo
   const git = (read) => ({ connected: true, isSample: false, readToolValidations: read })
   const read = await toolsReader(git(async () => ({ text: serializeToolValidations(file) })), false)(today, period)
   // 45 days ahead: B (40 days) is due, C (50 days) is later; E has no due date; D later.
-  assert.deepEqual(read.tools, { today, days: 45, total: 5, overdue: 1, due: 1, none: 1, expiring: [{ name: 'Tool A', version: '1', due: '2026-12-01', days: -10 }, { name: 'Tool B', version: '2', due: '2027-01-20', days: 40 }],
+  assert.deepEqual(read.tools, { today, days: 45, total: 5, overdue: 1, due: 1, none: 1, later: 2, expiring: [{ name: 'Tool A', version: '1', due: '2026-12-01', days: -10, sources: ['Tool Validations'] }, { name: 'Tool B', version: '2', due: '2027-01-20', days: 40, sources: ['Tool Validations'] }],
     sources: [{ name: 'Tool Validations', count: 5 }], completed: [{ name: 'Tool B', version: '2', date: '2026-10-01' }], period })
   assert.doesNotMatch(JSON.stringify(read), /internal note|Rita Gomez/, 'no notes or people in the snapshot')
   // No file yet: an empty master list.
@@ -145,7 +148,8 @@ test('PIR-228, PIR-229: the read — the master list with the team default windo
 })
 
 test('PIR-227, PIR-228: the Tools slides before the Risks, arrangeable and hidable as one kind, in the HTML deck and the .pptx; read once per full build with the PI’s dates, not for a scoped Review (TC-PIR-317)', async () => {
-  assert.deepEqual(defaultSlideOrder.slice(-3), ['struggles', 'tools', 'risks'])
+  // PIR-281, PIR-293: after Topics for discussion, right before the Risks.
+  assert.deepEqual(defaultSlideOrder.slice(defaultSlideOrder.indexOf('topics'), defaultSlideOrder.indexOf('risks') + 1), ['topics', 'tools', 'risks'])
   assert.equal(slideKindLabel.tools, 'Tools')
   assert.match(slideKindNote.tools, /at most 2 slides/)
   assert.equal(typeof slideMakers.tools, 'function')
@@ -158,9 +162,9 @@ test('PIR-227, PIR-228: the Tools slides before the Risks, arrangeable and hidab
   const kinds = meetingSlides(meetingOf({ tools, arrangement: savedArrangement })).map((slide) => slide.kind)
   assert.deepEqual(kinds.slice(kinds.indexOf('tools'), kinds.indexOf('risks') + 1), ['tools', 'tools', 'risks'])
   // Moved as one: both slides before the Summary.
-  const moved = meetingSlides(meetingOf({ tools, arrangement: { ...emptyArrangement(), sections: ['kind:title', 'kind:tools', 'kind:summary'] } })).map((slide) => slide.kind)
+  const moved = meetingSlides(meetingOf({ tools, arrangement: { ...emptyArrangement(), sections: ['kind:title', 'kind:tools', 'kind:summary'] } })).map((slide) => slide.kind).filter((kind) => kind !== 'closure')
   assert.deepEqual(moved.slice(0, 3), ['title', 'tools', 'tools'])
-  assert.ok(moved.indexOf('summary') > 2)
+  assert.ok(moved.indexOf('risks') > 2)
   // Hidden in the setup, or for one PI: both left out.
   assert.ok(!meetingSlides(meetingOf({ tools, settings: { ...defaultMeetingSettings(), hiddenSlides: ['tools'] } })).some((slide) => slide.kind === 'tools'))
   assert.ok(!meetingSlides(meetingOf({ tools, arrangement: { ...emptyArrangement(), hidden: ['kind:tools'] } })).some((slide) => slide.kind === 'tools'))

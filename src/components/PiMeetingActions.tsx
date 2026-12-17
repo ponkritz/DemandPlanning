@@ -4,7 +4,7 @@ import { PersonPicker } from './PersonPicker'
 import { useRecordFeatures, type RecordsAzure } from './RecordFeatures'
 import { projectApiBase } from '../azureClient'
 import { formatDate } from '../format'
-import { emptyNotes, itemLink, kindList, maxActionText, maxEntries, maxFocus, maxFocusText, maxItemText, maxItems, newItemId, notesProblem, slideTitles, type ActionItem, type ActionKey, type PiNotes, type SlideKey } from '../piMeetingActions'
+import { addActionBlock, emptyNotes, itemLink, kindList, maxActionText, maxEntries, maxFocus, maxFocusText, maxItemText, maxItems, newItemId, notesProblem, slideTitles, withItem, type ActionItem, type ActionKey, type PiNotes, type SlideKey } from '../piMeetingActions'
 import type { AnyRecords, RecordFields, RecordItem } from '../records'
 import { improvementRecords } from '../improvements'
 import { initiativeRecords } from '../aiInitiatives'
@@ -16,8 +16,8 @@ import '../piMeetingActions.css'
 
 // PIR-258, PIR-262 The editors of the team's actions in the PI Review Meeting's Conduct (moved from the retired PI Review
 // Testing page): under a question → action slide its Action, under Focus areas the three focus areas, under the Action
-// list the list with its Add / Change / Remove pop-ups; under Risks Record risk…, under Improvements the open
-// improvements and AI initiatives with Create Feature… and Record improvement… — each the app's own, unchanged, for the
+// list the list with its Add / Change / Remove pop-ups; under Risks Record risk…, under the slides Improvements and AI
+// initiatives (PIR-287) their open entries with Create Feature… and Record improvement… — each the app's own, unchanged, for the
 // people with its existing right. On screen only: the slides show what is typed, never these controls.
 type Kinds = 'risks' | 'improvements' | 'initiatives'
 // What the PI Review page passes for the actions (AppPages): Git storage, the Time Writing connection (Create Feature…,
@@ -56,23 +56,29 @@ export function WithMeetingLists({ env, children }: { env: MeetingActionsEnv; ch
 
 // PIR-258: under a question → action slide in Conduct, what is written into it (the slide shows the text).
 export function ActionEditor({ slide, notes, change, editors }: { slide: SlideKey; notes: PiNotes; change: Change; editors: MeetingEditors }) {
-  const { records, onRecordRisk, onRecordImprovement } = editors.env
+  const { records, onRecordRisk } = editors.env
   return <section className="pma-editor" aria-label={`Write into ${slideTitles[slide].question}`}>
     <h3>{slideTitles[slide].question}</h3>
     {slide === 'focus' ? <FocusEditor notes={notes} change={change} />
       : slide === 'actions' ? <ActionsEditor notes={notes} change={change} editors={editors} />
         : <>
-          {slide === 'improvements' && <>
-            {records.improvements.on && <KindTable editors={editors} store={editors.improvementStore} kindKey="improvements" kind={improvementRecords.any} />}
-            {records.initiatives.on && <KindTable editors={editors} store={editors.initiativeStore} kindKey="initiatives" kind={initiativeRecords.any} />}
-          </>}
           <label className="pma-action"><span>Action</span>
             <textarea aria-label={`Action of ${slideTitles[slide].eyebrow.toLowerCase()}`} maxLength={maxActionText} value={notes.actions[slide as ActionKey] ?? ''} placeholder="What do we do about it — who, by when?" onChange={(event) => { const text = event.target.value; change((value) => ({ ...value, actions: { ...value.actions, [slide]: text } })) }} />
           </label>
           {/* PIR-262: the app's own record pop-ups (RSK-01, IMP-01), each with its own refusals. */}
           {slide === 'risks' && records.risks.on && <div className="button-row"><button type="button" className="ghost" onClick={onRecordRisk}>Record risk…</button></div>}
-          {slide === 'improvements' && records.improvements.on && <div className="button-row"><button type="button" className="ghost" onClick={onRecordImprovement}>Record improvement…</button></div>}
         </>}
+  </section>
+}
+// PIR-287: under the slide Improvements or AI initiatives in Conduct, the controls of PIR-262 of that kind — the open
+// entries with Create Feature…, and Record improvement… under Improvements (the same pop-ups and rights).
+export function ListEditor({ which, editors }: { which: 'improvements' | 'initiatives'; editors: MeetingEditors }) {
+  const { records, onRecordImprovement } = editors.env
+  if (!records[which].on) return null
+  return <section className="pma-editor" aria-label={which === 'improvements' ? 'The open improvements' : 'The open AI initiatives'}>
+    {which === 'improvements' ? <KindTable editors={editors} store={editors.improvementStore} kindKey="improvements" kind={improvementRecords.any} />
+      : <KindTable editors={editors} store={editors.initiativeStore} kindKey="initiatives" kind={initiativeRecords.any} />}
+    {which === 'improvements' && <div className="button-row"><button type="button" className="ghost" onClick={onRecordImprovement}>Record improvement…</button></div>}
   </section>
 }
 
@@ -129,12 +135,26 @@ function ActionsEditor({ notes, change, editors }: { notes: PiNotes; change: Cha
     </table></div>}
     <div className="button-row"><button type="button" className="ghost" disabled={full} title={full ? `At most ${maxItems} actions.` : undefined} onClick={() => setEditing('new')}>＋ Add action…</button>{full && <WriteBlocked reason={`At most ${maxItems} actions.`} />}</div>
     {editing && <ItemDialog item={editing === 'new' ? null : editing} people={people} name={name} onClose={() => setEditing(null)}
-      onDone={(item) => { change((value) => ({ ...value, items: value.items.some((entry) => entry.id === item.id) ? value.items.map((entry) => entry.id === item.id ? item : entry) : [...value.items, item] })); setEditing(null) }} />}
+      onDone={(item) => { change((value) => withItem(value, item)); setEditing(null) }} />}
     {removing && <Modal eyebrow="PI REVIEW MEETING · ACTION LIST" title="Remove this action?" form={false} onClose={() => setRemoving(null)}>
       <p>“{removing.action}” is taken out of the action list when you save the actions to Git.</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setRemoving(null)}>Cancel</button><button type="button" className="danger-button" onClick={() => { const id = removing.id; change((value) => ({ ...value, items: value.items.filter((entry) => entry.id !== id) })); setRemoving(null) }}>Remove</button></div>
     </Modal>}
   </>
+}
+
+// PIR-289: ＋ Add action… under every slide of the deck in Conduct — the pop-up of the Action list, adding one item to
+// the same draft (written only by Save actions to Git). Disabled with the reason where the actions cannot be saved
+// (saveWhy: the reasons of PIR-259) and at 50 actions. Not on the Action list slide, whose editor has the button.
+export function AddAction({ notes, change, editors, saveWhy }: { notes: PiNotes; change: Change; editors: MeetingEditors; saveWhy: string }) {
+  const [adding, setAdding] = useState(false)
+  const why = addActionBlock(notes.items.length, saveWhy)
+  return <div className="button-row pma-add-action">
+    <button type="button" className="ghost" disabled={Boolean(why)} title={why || undefined} onClick={() => setAdding(true)}>＋ Add action…</button>
+    <WriteBlocked reason={why} />
+    {!why && <small className="muted">{notes.items.length ? `${notes.items.length} on the Action list.` : 'Adds to the Action list.'}</small>}
+    {adding && <ItemDialog item={null} people={editors.env.people} name={editors.env.name} onClose={() => setAdding(false)} onDone={(item) => { change((value) => withItem(value, item)); setAdding(false) }} />}
+  </div>
 }
 
 function ItemDialog({ item, people, name, onClose, onDone }: { item: ActionItem | null; people: string[]; name: string; onClose: () => void; onDone: (item: ActionItem) => void }) {
