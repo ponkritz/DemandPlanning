@@ -2,6 +2,15 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v15.0.0 — 2026-12-17
+
+**Changed**
+- **PI Review Meeting** — updated default meeting flow, team dividers, per-team release and closure slides, discussion topics, tool insights, per-Epic slides, and actions from any slide (PIR-246…294).
+- **Insights and reporting** — added PI Review insight slides and refinements to built-in reporting and dashboard presentation.
+- **Maintenance** — synchronized source updates and dependency fixes through Test v21.0.0.
+
+DF-1353…1364; SM-698…703; TC-PIR-385…404.
+
 ## v14.0.0 — 2026-12-15
 
 **Added**
