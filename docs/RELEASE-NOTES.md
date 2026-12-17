@@ -2,6 +2,19 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v15.3.0 — 2026-12-17
+
+**Added**
+- **My Dashboard** — personal tabs and insights now use work assigned to the current user (MYD-37…MYD-44).
+- **Period comparisons and PI reporting** — previous-period and year-over-year comparison, PI/date-range release pages, and a PI Summary dashboard over the available data sources (QV-84…QV-86, QV-101…QV-102, PIS-14…PIS-19).
+- **Simple Table charts** — choose columns, filter, sort and limit rows (CHT-84…CHT-89).
+
+**Changed**
+- **Interoperability release reporting** — refined release-tree naming, counting and the Release Notes completion rule (QV-97…QV-100).
+- **PI Review** — Learnings and Struggles include every reviewed Feature (PIR-297).
+
+DF-1526, DF-1530…DF-1548; SM-746…SM-753; TC-MYD-22…25, TC-QV-84…92, TC-CHT-73…79, TC-PIS-22…27, TC-PIR-407.
+
 ## v15.2.1 — 2026-12-17
 
 **Fixed**
