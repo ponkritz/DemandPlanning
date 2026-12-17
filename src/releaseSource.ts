@@ -10,7 +10,7 @@ import { mapAzureWorkItem } from './azureRead.ts'
 import { requestAzure, type AzureConfig, type AzureRequest } from './azureClient.ts'
 import { pickFields, queryLayout } from './queryView.ts'
 import { releaseFor } from './releasePath.ts'
-import { labelOf, modelStream, type ReleaseRule } from './streams.ts'
+import { labelOf, modelStream, sitStream, type ReleaseRule } from './streams.ts'
 import { isMonthTask, timeWritingStoryIds } from './azureInsights.ts'
 
 // Read-only release source: a second Azure project (e.g. DHFI) queried with a saved WIQL query.
@@ -126,7 +126,7 @@ export function modelFilterSummary(settings: unknown) {
   const found = normalizeReleaseSourceSettings(settings).modelReleases
   const level = found?.level ?? defaultModelFolderLevel
   const depth = modelReleaseDepth(found?.depth)
-  return found?.folders?.length ? `S&S IT export · ${levelLabel(level)} of the Location: ${found.folders.join(', ')} · release folder: ${depthLabel(depth)} (folder ${level + depth} of the Location)` : `Not set: ${labelOf(modelStream())} reads Azure DevOps only (folder level ${levelLabel(level)})`
+  return found?.folders?.length ? `${labelOf(sitStream())} export · ${levelLabel(level)} of the Location: ${found.folders.join(', ')} · release folder: ${depthLabel(depth)} (folder ${level + depth} of the Location)` : `Not set: ${labelOf(modelStream())} reads Azure DevOps only (folder level ${levelLabel(level)})`
 }
 
 // CMR-03: a change by the Tool Owner, audited like the other release source settings (and saved to Git with them).

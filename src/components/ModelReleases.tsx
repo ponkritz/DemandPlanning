@@ -4,7 +4,7 @@ import { windchillCell } from '../windchillViews'
 import { betterModelDepth, windchillDateValue, type ModelBreakdown, type ModelDocument } from '../windchillReleases'
 import type { ModelFolderFilter } from '../releaseSource'
 import { monthName } from '../format'
-import { labelOf, modelStream, sitStream } from '../streams'
+import { labelForView, labelOf, modelStream, sitStream } from '../streams'
 import type { PageProps } from '../pages/types'
 import { DataTable, type DataColumn } from './DataTable'
 import { Info, Modal, Notice, TablePanel } from './ui'
@@ -33,7 +33,7 @@ export function ModelReleaseSettingsDialog({ store, onClose }: { store: PageProp
   }
   return <Modal eyebrow="STREAM MAPPING · MODEL RELEASES" title="Edit model releases from Windchill" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); save() }}>
-      <p className="muted">Documents of the {sitStream().name} Windchill export whose Location has one of these group folders at this level count for {labelOf(modelStream())}: each release folder below a group folder is a release, its sub folder (e.g. “1.0”, “v2.0”) the release number. They no longer count for {sitStream().name}.</p>
+      <p className="muted">Documents of the {labelOf(sitStream())} Windchill export whose Location has one of these group folders at this level count for {labelOf(modelStream())}: each release folder below a group folder is a release, its sub folder (e.g. “1.0”, “v2.0”) the release number. They no longer count for {sitStream().name}.</p>
       <label>Folder level<select aria-label="Folder level" value={level} onChange={(event) => setLevel(Number(event.target.value))}>
         {modelFolderLevels.map((value) => <option key={value} value={value}>{levelLabel(value)}{value === defaultModelFolderLevel ? ' (default)' : ''}</option>)}
       </select></label>
@@ -68,7 +68,7 @@ export function WindchillDocumentsTable({ documents, columns, exportName, dateCo
     ...columns.map((column): DataColumn<ModelDocument> => ({ id: column, label: column, value: (document) => windchillDateValue(windchillCell(document.row, column)), render: (document) => windchillCell(document.row, column) })),
   ], [columns, grouped])
   const notRelease = documents.filter((document) => !document.model).length
-  return <TablePanel title="Windchill documents" count={`${documents.length} document${documents.length === 1 ? '' : 's'}`} detail={`Rows of the ${sitStream().name} export${exportName && exportName !== sitStream().name ? ` “${exportName}”` : ''} counted for ${labelOf(modelStream())}${notRelease ? `; ${notRelease} directly in a group${grouped ? ' or grouping' : ''} folder: not a release, not counted` : ''}.${dateColumn ? ` Dated by: ${dateColumn} — a release is in every month one of its documents’ ${dateColumn} is in (as written, UTC), as for ${sitStream().name}.` : ''}`}>
+  return <TablePanel title="Windchill documents" count={`${documents.length} document${documents.length === 1 ? '' : 's'}`} detail={`Rows of the ${labelOf(sitStream())} export${exportName && exportName !== sitStream().name ? ` “${labelForView(exportName, 'windchill')}”` : ''} counted for ${labelOf(modelStream())}${notRelease ? `; ${notRelease} directly in a group${grouped ? ' or grouping' : ''} folder: not a release, not counted` : ''}.${dateColumn ? ` Dated by: ${dateColumn} — a release is in every month one of its documents’ ${dateColumn} is in (as written, UTC), as for ${sitStream().name}.` : ''}`}>
     {zero}
     {!dateColumn && documents.length > 0 && <Notice tone="warning">The export has no date column (a column named like Last Modified, Modified, Released or Date): no Windchill release is counted in any month. Export the list with its Last Modified column.</Notice>}
     {dateColumn && undated > 0 && <Notice tone="warning">{undated} document{undated === 1 ? '' : 's'} without a readable {dateColumn} date: not counted in any month{undatedExample ? <> — for example “{undatedExample}”. If this is a date, tell the app’s maintainers its format.</> : ' — the cell is empty.'}</Notice>}
@@ -112,7 +112,7 @@ export function ModelZeroBreakdown({ result, filter, month, exportName }: { resu
   ]
   // The setup is right and only the month has no release: a short line, the steps and months behind ⓘ (owner, 17 Dec 2026).
   const onlyMonth = funnel.inGroup > 0 && !allLoose && !depthHint && Boolean(dateColumn) && funnel.dated > 0
-  const explain = <>Each step counts the documents of the {sitStream().name} export that are left: a document counts for {labelOf(modelStream())} when the folder at level {level} of its Location is one of the group folder names, the folder {depthLabel(depth)} (folder {position} of the Location) is the release, and the release is in every month one of its documents is dated in. The first step that drops to 0 is where to look.</>
+  const explain = <>Each step counts the documents of the {labelOf(sitStream())} export that are left: a document counts for {labelOf(modelStream())} when the folder at level {level} of its Location is one of the group folder names, the folder {depthLabel(depth)} (folder {position} of the Location) is the release, and the release is in every month one of its documents is dated in. The first step that drops to 0 is where to look.</>
   const details = <>
       <ol className="model-zero-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
       {allLoose && <p>{docs(funnel.inGroup)} {funnel.inGroup === 1 ? 'is' : 'are'} in {names}, but none has a folder {depth === 1 ? '1 level' : `${depth} levels`} below it (folder {position} of the Location): no release.</p>}
@@ -124,7 +124,7 @@ export function ModelZeroBreakdown({ result, filter, month, exportName }: { resu
   </>
   if (onlyMonth) return <div className="muted model-zero model-zero-quiet">No Windchill release in {monthName(month)}. <Info label="Why no release"><p>{explain}</p>{details}</Info></div>
   return <Notice tone="warning" className="model-zero">
-    <strong>{funnel.inGroup ? `No Windchill release in ${monthName(month)}.` : `No document of the ${exportName || sitStream().name} export has the folder ${names} at level ${level}.`}</strong>{' '}
+    <strong>{funnel.inGroup ? `No Windchill release in ${monthName(month)}.` : `No document of the ${exportName ? labelForView(exportName, 'windchill') : labelOf(sitStream())} export has the folder ${names} at level ${level}.`}</strong>{' '}
     <Info label="What the steps count">{explain}</Info>
     {details}
   </Notice>

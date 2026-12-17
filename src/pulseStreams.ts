@@ -2,6 +2,7 @@
 // excluded stream names (so a stream added later is counted), compared case-insensitively; a name no stream has any
 // more is ignored. The team default is an entry of the shared views defaults (personal-views-defaults.json), each
 // person's own choice an entry of their personal views (UI-23), both under the key below.
+import { streamLabel } from './streams.ts'
 export const pulseStreamsKey = 'pulse-streams'
 export interface PulseStreamsChoice { excluded: string[] }
 
@@ -47,8 +48,9 @@ export function withChosen(excluded: string[], names: string[], chosen: string[]
   return readPulseStreams({ excluded: [...chosen, ...unknown] }) ?? { excluded: [] }
 }
 
-// The sentence for ⓘ and exports: "Not counted (Streams filter): ECP, S&S IT." or '' when every stream counts.
+// The sentence for ⓘ and exports: "Not counted (Streams filter): ECP, Service Platform." or '' when every stream counts;
+// each stream by its shown name (STR-11, STR-15), the filter keeps the keys.
 export function notCountedNote(excluded: string[], names: string[]) {
   const list = notCounted(excluded, names)
-  return list.length ? `Not counted (Streams filter): ${list.join(', ')}.` : ''
+  return list.length ? `Not counted (Streams filter): ${list.map(streamLabel).join(', ')}.` : ''
 }

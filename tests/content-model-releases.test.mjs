@@ -72,7 +72,7 @@ test('CMR-03: the folder filter is read strictly — level 1–6, names text, tr
   assert.deepEqual(modelFolderFilter({ modelReleases: { folders: ['GRP-A'] } }), { level: 2, folders: ['GRP-A'] }, 'the 2nd folder by default')
   assert.equal(modelFolderFilter({ modelReleases: { level: 4 } }), undefined, 'without a name: Azure DevOps only')
   assert.deepEqual(normalizeReleaseSourceSettings({ modelReleases: { level: 4, folders: ['GRP-A'] }, matchThreshold: 90 }).modelReleases, { level: 4, folders: ['GRP-A'] }, 'part of the shared release-source settings (GIT-14)')
-  assert.match(modelFilterSummary({ modelReleases: { level: 3, folders: ['GRP-A', 'GRP-B'] } }), /S&S IT export · 3rd folder of the Location: GRP-A, GRP-B/)
+  assert.match(modelFilterSummary({ modelReleases: { level: 3, folders: ['GRP-A', 'GRP-B'] } }), /Service Platform export · 3rd folder of the Location: GRP-A, GRP-B/)
   assert.match(modelFilterSummary({}), /^Not set: Content \/ Model Releases reads Azure DevOps only/)
 })
 
@@ -89,14 +89,14 @@ test('CMR-03: a change of the folder filter is saved with the release-source set
 test('CMR-01, CMR-02: the stream is shown as “Content / Model Releases”; “Content” stays its key and finds its connections (TC-CMR-01, TC-CMR-02)', () => {
   assert.deepEqual([modelStream().name, labelOf(modelStream())], ['Content', 'Content / Model Releases'])
   assert.equal(streamLabel('Content'), 'Content / Model Releases')
-  assert.equal(streamLabel('S&S IT'), 'S&S IT', 'a stream without a label by its name')
+  assert.equal(streamLabel('ECP'), 'ECP', 'a stream without a label by its name')
   assert.equal(streamLabel('Unknown'), 'Unknown')
   for (const name of ['Content', 'content', 'Content [Completed Releases]', 'Content / Model Releases', 'Content / Model Releases [x]']) assert.equal(streamNamedBy([name], 'azure')?.name, 'Content', name)
   assert.equal(streamNamed('Content / Model Releases')?.name, 'Content', 'found by its shown name')
   assert.equal(labelForView('Content'), 'Content / Model Releases')
   assert.equal(labelForView('Content [Completed Releases]'), 'Content / Model Releases [Completed Releases]')
   assert.equal(labelForView('Content / Model Releases [x]'), 'Content / Model Releases [x]', 'already the shown name')
-  assert.equal(labelForView('S&S IT export'), 'S&S IT export')
+  assert.equal(labelForView('S&S IT export'), 'S&S IT export', 'S&S IT is a Windchill stream: an Azure DevOps view of that name is not its')
 })
 
 test('CMR-11: rows counted for Content / Model Releases leave S&S IT’s releases and counts; other exports keep them (TC-CMR-11)', () => {

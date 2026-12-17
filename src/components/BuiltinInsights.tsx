@@ -10,10 +10,10 @@ import type { AzureIteration } from '../azureRead'
 import type { AppState } from '../domain'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
 import type { WindchillInput } from '../cumulativeReleases'
-import { piMonths, piSpanOf } from '../piMeetingData'
+import { piSpanOf, spanMonths } from '../piSpan'
 import { meetingPi } from '../piMeeting'
 import { defaultStreamReleases } from '../releaseOverview'
-import { utcToday } from '../businessTime'
+import { utcToday, type DayRange } from '../businessTime'
 import { blockChartId, factoryOf, parseGridBox, sizeFromOptions, sizeText, type ChartSize } from '../chartSize'
 import type { Layout } from '../chartGrid'
 import { withBlockBox, withBlockSize } from '../dashboardBlockLayout'
@@ -51,12 +51,16 @@ function InsightsPanel({ page, dataset, env, sources, tools }: { page: BuiltinPa
   const arrange = arranging && !reason
   const addReason = reason || (dashboard.blocks.length >= maxBlocks ? `At most ${maxBlocks} charts: remove one first.` : '')
   // PIS-01: the datasets of the six sources of PI Review's Insights (the page's own only on the other pages); each block reads its own.
-  const months = useMemo(() => { const span = sources ? piSpanOf(sources.iterations, meetingPi(sources.pi)).span : undefined; return span ? piMonths(span) : [] }, [sources?.iterations, sources?.pi])
+  // PIS-13: every month the PI's dates touch, each counted only on the PI's own days (start and finish day, UTC).
+  const iterationList = sources?.iterations, piPath = sources?.pi
+  const span = useMemo(() => piPath != null ? piSpanOf(iterationList, meetingPi(piPath)).span : undefined, [iterationList, piPath])
+  const months = useMemo(() => span ? spanMonths(span) : [], [span])
+  const days = useMemo(() => span ? { from: span.start, to: span.end } : undefined, [span])
   const releaseLoaded = Boolean(sources && (sources.state.releaseSource || sources.state.azureSources?.length || (sources.windchill?.sources.length ?? 0) > 0))
   const datasets = useMemo(() => !sources ? [dataset] : piReviewDatasets({ sees: sources.sees, today: utcToday(), months, summary: dataset, tools: { file: tools.shown, connected: tools.connected, loaded: tools.loaded },
-    releases: { loaded: releaseLoaded, input: { state: sources.state, profiles: sources.profiles, streamsOf: (month: string) => defaultStreamReleases(sources.state, sources.profiles, month), ...(sources.windchill ? { windchill: sources.windchill } : {}), excluded: [] } } }),
+    releases: { loaded: releaseLoaded, input: { state: sources.state, profiles: sources.profiles, streamsOf: (month: string, range?: DayRange) => defaultStreamReleases(sources.state, sources.profiles, month, undefined, range), ...(sources.windchill ? { windchill: sources.windchill } : {}), excluded: [], ...(days ? { days } : {}) } } }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [dataset, sources?.state, sources?.profiles, sources?.windchill, months, releaseLoaded, tools.shown, tools.connected, tools.loaded])
+  [dataset, sources?.state, sources?.profiles, sources?.windchill, months, days, releaseLoaded, tools.shown, tools.connected, tools.loaded])
   const datasetOf = (block: DashboardBlock) => datasets.find((entry) => entry.key === block.source) ?? dataset
   const narrow = (source: Dataset, block: DashboardBlock) => source.problem ? null : narrowRows(source, block, null)
   const topics = [...new Set([...insightTopicSuggestions, ...slideTopicsUsed(dashboard.blocks)])]

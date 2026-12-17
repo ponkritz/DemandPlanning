@@ -70,7 +70,7 @@ test('MYD-36: two streams whose names give the same key get distinct, stable pin
   const pins = releasePins(base).filter((pin) => pin.group === 'Release Details')
   assert.equal(new Set(pins.map((pin) => pin.id)).size, pins.length, 'one pin id per entry in the Customize menu')
   assert.equal(pins.find((pin) => pin.label === 'S S IT').id, 'release:s-s-it-2')
-  assert.equal(pins.find((pin) => pin.label === 'S&S IT').id, 'release:s-s-it')
+  assert.equal(pins.find((pin) => pin.label === 'Service Platform').id, 'release:s-s-it', 'STR-15: shown as Service Platform, the pin id keeps the key')
   const long = streamPinIds([{ name: 'x'.repeat(100) }, { name: 'x'.repeat(90) }])
   assert.equal(new Set(long.values()).size, 2, 'names that agree up to the 70-character cut')
   assert.ok([...long.values()].every((id) => valid.test(id)))

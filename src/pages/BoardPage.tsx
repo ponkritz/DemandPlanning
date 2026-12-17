@@ -33,7 +33,8 @@ import { matchedFeatureColumns } from '../components/matchedFeatureColumns'
 import { countedColumn, CountedFilterLine, countedKeeps, CountedMissing, PeriodSelect, ReleaseCounts, ReleaseSourceBar, type CountingView, type CountValue, type ReleaseScope } from '../components/ReleasePage'
 import { useDpBoardColumn } from '../useDpBoardColumn'
 import { CpReportView } from '../components/CpReportView'
-import { completedCount, countedRows, cpReportFor, defaultStreamReleases, type CountedAs, modelMonth, modelPartOf, supportedCount, toolReportFor } from '../releaseOverview'
+import { IoccTreeView } from '../components/IoccTreeView'
+import { completedCount, countedRows, cpReportFor, defaultStreamReleases, type CountedAs, ioccTreeReportFor, modelMonth, modelPartOf, supportedCount, toolReportFor } from '../releaseOverview'
 import { releasesInMonth } from '../windchillReleases'
 import type { ModelPartView } from '../components/ReleaseView'
 import { ToolListTable, ValidationDocumentsTable } from '../components/ToolQueriesView'
@@ -63,7 +64,7 @@ import { predecessorRef, successorRef, type AzureConfig } from '../azureDevOps'
 import type { PageProps } from './types'
 import type { GitStorage } from '../useGitStorage'
 import { columnName, queryLayout, type QueryColumn, type QueryOrder } from '../queryView'
-import { dataSetOfProfile, defaultMatchThreshold, streamArea, streamOfProfile } from '../streams'
+import { dataSetOfProfile, defaultMatchThreshold, profileForStream, streamArea, streamOfProfile } from '../streams'
 import { myStreamPatterns, normalizeReleaseSourceSettings, streamPatterns } from '../releaseSource'
 import { myPatternsFor } from '../myNamingPatterns'
 import { usePageSettingsGear } from '../usePageSettingsGear'
@@ -107,6 +108,8 @@ const countRules: Record<string, { completed: string; supported: string }> = {
   CP: { completed: 'Main Release Notes signed by QA/QE in the month (also supported)', supported: 'Any document under the release signed by QA/QE in the month' },
   IOCC: { completed: 'Release Notes or Verification Report signed in the month', supported: 'Release Plan, Release Notes or Verification Report signed in the month, each release once' },
 }
+// QV-92, QV-98: IOCC (or a custom stream "Like IOCC") with a release tree query.
+const ioccTreeRules = { completed: 'Release Notes or Verification Report under the release signed by QA/QE in the month, the first of those signatures deciding the month (also supported)', supported: 'Any Document, Artifact or Artifact Review under the release signed by QA/QE in the month, each Release container once' }
 
 // DP: each row's QMS-0025 match once per data set (the Select box, the Time Writing Feature and its hours read it).
 function useDpMatches(rows: AzureWorkItem[] | undefined, candidates: ReturnType<typeof dpBoardCandidates> | null, threshold: number) {
@@ -196,6 +199,15 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // QV-72: All months on CP lists every release container with a QA/QE signature in any month; the counts stay the header month's.
   const cpShown = cp && allMonths ? cpReportFor(store.state, listAzureConnectionProfiles(), cpAllMonths) : cp
   const isCp = Boolean(cp && cp.profile.id === id)
+  // QV-90…QV-92: IOCC (or "Like IOCC") whose query is a release tree is counted by its Release containers (ioccTree).
+  const ioccConnections = azure.connectionProfiles.filter((entry) => entry.role === 'release-source').length
+  // The stream's connection decides the rule (a tree connection is preferred, as for CP); this page shows the tree's
+  // Releases table only when it is that connection's page.
+  const ioccProfile = stream?.rule === 'iocc' ? profileForStream(stream, azure.connectionProfiles) : undefined
+  const ioccTreeOf = (at: string) => ioccProfile ? ioccTreeReportFor(store.state, ioccProfile, ioccConnections, at, undefined, undefined, area) : undefined
+  const ioccTree = ioccTreeOf(month)
+  const isIoccTree = Boolean(ioccTree && ioccTree.profile.id === id)
+  const ioccTreeShown = isIoccTree && allMonths ? ioccTreeOf('all') : ioccTree
   // TVL-19…TVL-22: Tool Validations with its two queries — this page is its Tools query's (counts on the Master list tab,
   // the Tool List [TFS] and Validation Documents [TFS] tabs, TVL-14, TVL-31); the Signed documents query's own page,
   // opened from Other views, is a plain view.
@@ -214,8 +226,8 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const toolMonthItems = toolPage && !toolTwo && source ? source.items.filter((item) => viewMonthOf(item) === month) : noItems
   const toolStatus = !toolPage ? undefined : toolTwo ? toolMonthStatus(masterFile?.tools, { report: toolTwo.report }) : toolMonthStatus(masterFile?.tools ?? [], { supportedKeys: masterFile ? monthToolKeys(masterFile, toolMonthItems, sharedPatterns) : new Set<string>() })
   const completionName = toolTwo ? completionFieldOptions(toolTwo.toolSource && 'columns' in toolTwo.toolSource ? toolTwo.toolSource.columns : undefined, toolTwo.toolSource?.items).find((option) => option.ref === toolTwo.report.completionField)?.name ?? toolTwo.report.completionField : ''
-  const monthItems = source ? isCp ? source.items : source.items.filter((item) => isDp ? dpListedIn(item, month) : viewMonthOf(item) === month) : noItems
-  const items = source ? allMonths || isCp ? source.items : monthItems : noItems
+  const monthItems = source ? isCp || isIoccTree ? source.items : source.items.filter((item) => isDp ? dpListedIn(item, month) : viewMonthOf(item) === month) : noItems
+  const items = source ? allMonths || isCp || isIoccTree ? source.items : monthItems : noItems
   // CMR-04…CMR-09: Content / Model Releases' Windchill part — the S&S IT export's rows in the folder filter's group folders.
   const isModels = Boolean(stream?.models && !stream.custom)
   const exportsData = store.state.windchillSources, sourceSettings = store.state.releaseSourceSettings
@@ -227,7 +239,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // CMR-14: no Windchill release in the month while the export has documents — where they drop out.
   const modelZero = useMemo(() => modelPart?.result && modelPart.result.funnel.documents > 0 && !windchillMonth ? <ModelZeroBreakdown result={modelPart.result} filter={modelPart.filter} month={month} exportName={modelPart.source?.name ?? ''} /> : undefined, [modelPart, windchillMonth, month])
   const modelView = useMemo<ModelPartView | undefined>(() => !modelPart ? undefined : { releases: modelPart.result ? allMonths ? modelPart.result.releases : releasesInMonth(modelPart.result.releases, month) : [], documents: modelPart.result?.documents ?? [], columns: modelPart.columns ?? [], exportName: modelPart.source?.name ?? '', filter: modelPart.filter, dateColumn: modelPart.result?.dateColumn, undated: modelPart.result?.undated ?? 0, undatedExample: modelPart.result?.undatedExample ?? '', zero: modelZero }, [modelPart, allMonths, month, modelZero])
-  const modelWhere = modelPart ? `${sitStream().name} export${modelPart.source ? ` “${modelPart.source.name}”` : ''}, group folders at level ${modelPart.filter.level}: ${modelPart.filter.folders.join(', ')}, releases at folder ${releaseFolderPosition(modelPart.filter.level, modelPart.filter.depth)}` : ''
+  const modelWhere = modelPart ? `${labelOf(sitStream())} export${modelPart.source ? ` “${labelForView(modelPart.source.name, 'windchill')}”` : ''}, group folders at level ${modelPart.filter.level}: ${modelPart.filter.folders.join(', ')}, releases at folder ${releaseFolderPosition(modelPart.filter.level, modelPart.filter.depth)}` : ''
   // PIR-69: the Product Owner filter of this Release Details page (remembered per page): a release row is kept when the
   // Epic of its QMS-0025 Feature has a chosen Product Owner. The counts stay the stream's.
   const owners = useOwnerFilter(`release:${id}`)
@@ -311,8 +323,9 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     source && isDp ? `Month filter: by DDT Date in UTC; a release without one is listed in the months of its Planned / ToBePlanned milestones (not counted).${undated > 0 ? ` ${undated} of ${source.items.length} releases have no DDT Date and no Planned / ToBePlanned milestone date: they show only with Show: All months.` : ''}` : '',
     toolTwo && (isToolTwo || isToolDocuments) ? `Tool Validations reads two queries: Tools “${toolTwo.tools.viewName || toolTwo.tools.reason}” and Signed documents “${toolTwo.documents.viewName || toolTwo.documents.reason}” (${toolQueryHowLabel[toolTwo.how]}).${isToolDocuments ? ' This is the Signed documents query: its documents are listed on the Tool Validations page (Validation Documents [TFS] tab) and give the Supported status of the master list.' : ''}` : '',
     source && isCp ? `Clinical Platform: the whole release-folder tree is read; the month is the QA/QE signature date in UTC (header month). ${cp!.enrichmentName ? `Release names come from “${cp!.enrichmentName}”.` : 'Add a second Clinical Platform connection (e.g. “CP Releases”, with Release and Content) for the release names.'}` : '',
-    source && !isDp && !isCp && undated > 0 ? `Month filter: by Author Approval Date in UTC. ${undated} of ${source.items.length} items have no approval date${role === 'release-source' ? '' : ' in the query’s columns'}, so their Changed Date is used.` : '',
-    source ? `${source.items.length} items fetched${isCp || isToolTwo || isToolDocuments ? '' : `; ${monthItems.length} in ${monthName(month)}`}.` : '',
+    source && isIoccTree ? `${streamName}: the whole release tree is read; each Release container is one release, Completed when its Release Notes or Verification Report is QA/QE-signed; the month is the QA/QE signature date in UTC (header month).` : '',
+    source && !isDp && !isCp && !isIoccTree && undated > 0 ? `Month filter: by Author Approval Date in UTC. ${undated} of ${source.items.length} items have no approval date${role === 'release-source' ? '' : ' in the query’s columns'}, so their Changed Date is used.` : '',
+    source ? `${source.items.length} items fetched${isCp || isIoccTree || isToolTwo || isToolDocuments ? '' : `; ${monthItems.length} in ${monthName(month)}`}.` : '',
     // CMR-06: ⋯ names both sources of Content / Model Releases.
     modelPart ? `Model releases from Windchill: ${modelWhere}${modelPart.source ? `, imported ${formatDateTime(modelPart.source.fetchedAt)}; ${modelPart.result?.documents.length ?? 0} documents counted, ${modelPart.result?.releases.length ?? 0} releases` : ' — not imported'}. Set by the Tool Owner in Admin → Streams → Stream mapping.` : '',
     isDp ? dpMilestones.map(([milestone]) => `${dpMilestoneNames[milestone].short} = ${dpMilestoneNames[milestone].long} (${milestone})`).join(' · ') : '',
@@ -325,7 +338,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // STR-03: a custom stream "Like IOCC" counts its Completed and Supported releases by IOCC's rules.
   const dpCounts = useMemo(() => isDp && source ? dpMonthCounts(source.items, month) : null, [isDp, source, month])
   const isIocc = stream?.rule === 'iocc'
-  const ioccItems = isIocc ? monthItems : noItems
+  const ioccItems = isIocc && !isIoccTree ? monthItems : noItems
   const ioccMonth = useMemo(() => ioccItems.length ? releaseRegister(ioccItems, [], { rule: 'iocc', patterns: namingPatterns, area }).length : 0, [ioccItems, namingPatterns, area])
   // QV-64: Content and Tool Validations count the releases (Tool Validations: the tools) the Releases table lists for
   // the month, as Pulse Check does; Tool Validations' Supported is the same list (Pulse Check's Supported line).
@@ -372,14 +385,14 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
       </ul>} />
   }
   if (countStream && counted) {
-    const rules = countRules[countStream] ?? countRules.IOCC
+    const rules = ioccTree ? ioccTreeRules : countRules[countStream] ?? countRules.IOCC
     const value = (count: number | undefined, hint: ReactNode): CountValue => counted.noData && !counted.entered ? { value: '—', hint: `No data (${counted.noData}) — placeholder` } : counted.noData ? { value: count ?? '—', hint: `Entered by an Admin · no data (${counted.noData})` } : { value: count ?? '—', hint }
-    const listed = isDp ? monthItems.length : isCp && cp ? cp.report.rows.length : ioccMonth
+    const listed = isDp ? monthItems.length : isCp && cp ? cp.report.rows.length : ioccTree ? ioccTree.report.rows.length : ioccMonth
     counts = <ReleaseCounts inline={toolPage} month={month} pick={counting}
       releases={counted.noData ? { value: '—', hint: `No data (${counted.noData})` } : { value: listed, hint: `${streamLabel(countStream)} releases the Releases table lists for the month` }}
       completed={value(completedCount(counted), rules.completed)}
       supported={value(supportedCount(counted), dpCounts ? `${rules.supported} · ${dpCounts.milestones.length} milestone${dpCounts.milestones.length === 1 ? '' : 's'}: ${dpMilestones.map(([milestone]) => `${dpMilestoneNames[milestone].short} ${dpCounts.byMilestone[milestone]}`).join(' · ')}` : rules.supported)}
-      counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the releases the Releases table lists for the month{isDp ? ' (by DDT Date, else by Planned / ToBePlanned milestones)' : isCp ? ' (each Release container with a QA/QE signature in the month)' : ' (by Author Approval Date, else Changed Date)'}.</li><li><strong>Completed</strong>: {rules.completed}.</li><li><strong>Supported</strong>: {rules.supported}.{isCp ? ' Completed releases are part of the supported ones; do not add them.' : ''}</li><li>The same counts as Pulse Check, My dashboard and the Monthly pack. While {countStream} has no data for the month (not set up or not fetched), the counts an Admin entered are shown (Admin → Streams → Stream mapping → Release counts), else —.</li></ul>}>
+      counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the releases the Releases table lists for the month{isDp ? ' (by DDT Date, else by Planned / ToBePlanned milestones)' : isCp || ioccTree ? ' (each Release container with a QA/QE signature in the month)' : ' (by Author Approval Date, else Changed Date)'}.</li>{isIocc && <li><strong>Rule in use</strong>: {ioccTree ? 'release tree — Release Notes or Verification Report QA/QE-signed (the query is a tree, FROM WorkItemLinks)' : 'document titles (the query is a flat list): the document type is read from the Title, signed by its Author Approval Date'}.</li>}<li><strong>Completed</strong>: {rules.completed}.</li><li><strong>Supported</strong>: {rules.supported}.{isCp || ioccTree ? ' Completed releases are part of the supported ones; do not add them.' : ''}</li><li>The same counts as Pulse Check, My dashboard and the Monthly pack. While {countStream} has no data for the month (not set up or not fetched), the counts an Admin entered are shown (Admin → Streams → Stream mapping → Release counts), else —.</li></ul>}>
       {dpCounts && dpCounts.supported.length > 0 && <details className="dp-counted"><summary>Supported releases counted ({dpCounts.supported.length} release{dpCounts.supported.length === 1 ? '' : 's'}, {dpCounts.milestones.length} milestone{dpCounts.milestones.length === 1 ? '' : 's'})</summary>
         <SupportedReleasesTable releases={dpCounts.supported} />
       </details>}
@@ -411,6 +424,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
         <QueryView formulaView={id} name={name} items={dpShown} columns={columns} orderBy={orderBy} unresolved={unresolved} queryOnly choose lead={dpLead} more={dpColumns} extra={boardColumn} actions={dpBulk} />
         {dpJoined && <CountedMissing missing={dpJoined.missing} />}
       </TablePanel>} raw={raw(items)} />
+    : isIoccTree && ioccTreeShown ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<IoccTreeView counting={counting} keep={keepRelease} report={ioccTreeShown.report} stream={streamName} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} />} raw={raw(source.items)} />
     : isCp && cp ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<CpReportView counting={counting} keep={keepRelease} report={(cpShown ?? cp).report} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} enrichment={cp.enrichmentName} />} raw={raw(source.items)} />
     : role === 'release-source' || stream ? <ReleaseView counting={isIocc ? counting : undefined} countedReason={isIocc ? (release) => ioccListedReason(release.items, month) : undefined} formulaView={id} models={modelView} empty={modelView ? modelEmpty : undefined} keep={keepRelease} name={name} stream={stream?.name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
     : <TablePanel><QueryView formulaView={id} name={name} items={items} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
@@ -423,8 +437,8 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The data shown is from {formatDateTime(source.fetchedAt)}.</Notice>}
       {!azure.isSample && gitNote?.tone === 'error' && <Notice tone="error">{gitNote.text}</Notice>}
       {/* CMR-09: what is missing of the Windchill part, below the source bar. */}
-      {modelPart && !modelPart.source && <Notice tone="warning">The {sitStream().name} Windchill export is not imported: Model releases from Windchill are not included.{onOpenImport && <> <button type="button" className="text-button" onClick={onOpenImport}>Import the {sitStream().name} export →</button></>}</Notice>}
-      {modelPart?.result && !modelPart.result.documents.length && !modelZero && <Notice tone="warning">No document of the {sitStream().name} export has the folder {modelPart.filter.folders.join(', ')} at level {modelPart.filter.level}.</Notice>}
+      {modelPart && !modelPart.source && <Notice tone="warning">The {labelOf(sitStream())} Windchill export is not imported: Model releases from Windchill are not included.{onOpenImport && <> <button type="button" className="text-button" onClick={onOpenImport}>Import the {sitStream().name} export →</button></>}</Notice>}
+      {modelPart?.result && !modelPart.result.documents.length && !modelZero && <Notice tone="warning">No document of the {labelOf(sitStream())} export has the folder {modelPart.filter.folders.join(', ')} at level {modelPart.filter.level}.</Notice>}
       {modelZero}
       {stale && !busy && <Notice tone="warning">The saved data was fetched with different columns than the connection's query now has. Refresh from Azure to load every column's values.</Notice>}
     {/* TVL-64: on Tool Validations the counts are compact tiles in the header row, beside ↻ and Publish (until TVL-64 on

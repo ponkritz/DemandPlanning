@@ -852,7 +852,7 @@ test('TC-PIR-285: the Scrum Master imports the S&S IT export and conducts the me
   const row = slide.locator('table[aria-label="Releases per stream"] tbody tr').first()
   // PIR-242…PIR-245: Completed 2, Supported = Completed (PIR-244), each month "C / S" (Remote Viewer 1.6 once, in its first
   // month), the breakdown "—" with no note.
-  assert.deepEqual(await row.locator('td').evaluateAll((cells) => cells.map((cell) => cell.textContent.trim())), ['S&S IT', '2', '2', ...months.map((_, index) => index === 0 || index === months.length - 1 ? '1 / 1' : '0 / 0'), '—'])
+  assert.deepEqual(await row.locator('td').evaluateAll((cells) => cells.map((cell) => cell.textContent.trim())), ['Service Platform', '2', '2', ...months.map((_, index) => index === 0 || index === months.length - 1 ? '1 / 1' : '0 / 0'), '—'])
   assert.match(await text(slide), /a month whose 15th day is inside the PI’s dates/)
   if (shots) { await file.keyboard.press('Home'); await file.locator('#counter', { hasText: `1 / ${total}` }).waitFor(); for (let step = 0; step < at; step += 1) await file.keyboard.press('ArrowRight'); await file.locator('#counter', { hasText: `${at + 1} / ${total}` }).waitFor(); await shot(file, 'pi-windchill-1-releases-in-the-pi') }
   await close()

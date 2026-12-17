@@ -84,13 +84,14 @@ function windchillRow(stream: string, label: string, kind: CountedKind, month: s
 // (two queries) Tool Validations' Supported Releases; the tools of a Tool Validations stream read from one query; then
 // each Windchill export's releases with a document dated in the month. `releases` are the texts the summary shows.
 export interface SupportedLineRows { name: string; releases: string[]; rows: Row[]; stream?: ReleaseStream }
-export function supportedLinesOf(streams: ReleaseStream[], windchill: WindchillData, month: string, profiles: readonly SourceProfile[] = []): SupportedLineRows[] {
+// days (PIS-13): only the days of the month kept (the PI's days in PI Review's Insights); the streams were counted with them.
+export function supportedLinesOf(streams: ReleaseStream[], windchill: WindchillData, month: string, profiles: readonly SourceProfile[] = [], days?: DayRange): SupportedLineRows[] {
   return [
     ...streams.filter((stream) => stream.supportedEntries).map((stream) => ({ name: stream.name, stream, releases: stream.supportedEntries!.map((entry) => entry.label), rows: stream.supportedEntries!.map((entry) => supportedRow(stream, entry, month, profiles)) })),
     // Tool Validations: the unique tools with a document in the month (validated or supported), one entry per tool;
     // with its two queries (TVL-21) its Supported tools are listed above, as supportedEntries.
     ...streams.filter((stream) => { const rule = allStreams().find((def) => def.name === stream.name)?.rule; return rule === 'tool' && !stream.supportedEntries }).map((stream) => ({ name: stream.name, stream, releases: stream.releases.map(nameOf), rows: stream.releases.map((entry) => releaseRow(stream, entry, 'Supported', month, profiles)) })),
-    ...windchillMonth(windchill, month).map((line) => ({ name: line.name, releases: line.releases, rows: line.releases.map((_, at) => line.rowOf(at, 'Supported')) })),
+    ...windchillMonth(windchill, month, days).map((line) => ({ name: line.name, releases: line.releases, rows: line.releases.map((_, at) => line.rowOf(at, 'Supported')) })),
   ]
 }
 
@@ -99,8 +100,9 @@ const keyed = (rows: Row[]): CountedReleaseRow[] => rows.map((row, index) => ({ 
 // A Month tab's rows: per stream its Completed rows (completedCount: the Releases list, or the entered number as marked
 // rows) and its Supported rows (supportedCount: the Supported summary's line, or the entered number as marked rows),
 // then the Windchill exports' lines (Supported, as the summary counts them).
-export function monthReleaseRows(streams: ReleaseStream[], windchill: WindchillData, month: string, profiles: readonly SourceProfile[] = []): CountedReleaseRow[] {
-  const lines = supportedLinesOf(streams, windchill, month, profiles)
+// days (PIS-13): the days of the month kept, as the streams were counted with (undefined: the whole month).
+export function monthReleaseRows(streams: ReleaseStream[], windchill: WindchillData, month: string, profiles: readonly SourceProfile[] = [], days?: DayRange): CountedReleaseRow[] {
+  const lines = supportedLinesOf(streams, windchill, month, profiles, days)
   const rows: Row[] = []
   for (const stream of streams) {
     const completed = completedCount(stream), supported = supportedCount(stream)

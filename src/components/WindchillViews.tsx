@@ -2,7 +2,7 @@ import { useRef, useState, useSyncExternalStore } from 'react'
 import { useExportActions, type OtherViewEnv } from './OtherViewActions'
 import { isRunning, recordJob, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { projectLevels, windchillCell, windchillNextLink, type WindchillLogic, type WindchillView } from '../windchillViews'
-import { labelOf, modelStream, streamNamed, windchillOptionsForView } from '../streams'
+import { labelForView, labelOf, modelStream, streamLabel, streamNamed, windchillOptionsForView } from '../streams'
 import { ResultTabs } from './ResultTabs'
 import { DataTable, type DataColumn } from './DataTable'
 import { releasesInMonth, windchillDateValue } from '../windchillReleases'
@@ -20,7 +20,7 @@ import { usePageSettingsGear } from '../usePageSettingsGear'
 // is a Background jobs entry, like the import's result.
 function WindchillImport({ view, windchill }: { view: WindchillView; windchill: WindchillWorkspace }) {
   const source = windchill.sources.find((entry) => entry.viewId === view.id), url = windchill.searchUrl(view.id)
-  const setError = (text: string) => { recordJob(`windchill:${view.id}`, `Import Windchill results · ${view.name}`, { text, failed: true }) }
+  const setError = (text: string) => { recordJob(`windchill:${view.id}`, `Import Windchill results · ${labelForView(view.name, 'windchill')}`, { text, failed: true }) }
   const take = (text: string, nextPage: boolean) => windchill.importView(view.id, text, nextPage)
   const file = (nextPage: boolean) => (event: React.ChangeEvent<HTMLInputElement>) => {
     const chosen = event.currentTarget.files?.[0]
@@ -47,6 +47,8 @@ function WindchillImport({ view, windchill }: { view: WindchillView; windchill: 
 export function WindchillPage({ view, windchill, git, gitNote, month, board, otherView }: { otherView?: OtherViewEnv; view: WindchillView; windchill: WindchillWorkspace; git?: GitStorage; gitNote?: { tone: string; text: string }; month?: string; board?: ReleaseBoard }) {
   // SET-32: ⚙ Settings for this page (page actions, last), for the people who may change one of its settings.
   const settingsGear = usePageSettingsGear()
+  // STR-15: the export's name as shown (S&S IT → Service Platform); view.name stays the stored name and file name.
+  const shown = labelForView(view.name, 'windchill')
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState<ReleaseScope>('month')
   const gitKey = `windchill-git:${view.id}`
@@ -54,7 +56,7 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   // Load from Git: the results saved to Git (from this or another computer), like the on-prem views.
   function loadFromGit() {
     if (!git) return
-    runInBackground(gitKey, `Load from Git · ${view.name}`, async (progress) => {
+    runInBackground(gitKey, `Load from Git · ${shown}`, async (progress) => {
       progress('Loading from Git…')
       try {
         const result = await git.pullWindchillOne(view.id)
@@ -70,19 +72,19 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   // UI-07…12: the raw rows follow the table default; a date written by Windchill ("27-Oct-2026 09:15") is exported as a date-time.
   const rawColumns: DataColumn<Record<string, unknown>>[] = columns.map((column) => ({ id: column, label: column, value: (row) => windchillDateValue(windchillCell(row, column)), render: (row) => windchillCell(row, column) }))
   // QV-48: a small main action (↻ import a newer file, or refresh a search) and the rest in a ⋯ menu.
-  const importError = (text: string) => { if (text) recordJob(`windchill:${view.id}`, `Import Windchill export · ${view.name}`, { text, failed: true }) }
+  const importError = (text: string) => { if (text) recordJob(`windchill:${view.id}`, `Import Windchill export · ${shown}`, { text, failed: true }) }
   const primary = view.exportFile ? <ExportFileButton label="↻" title="Import newer export" className="primary" onFile={(text, file) => windchill.importExport(text, file, '', view.id)} onError={importError} />
     : <button type="button" className="primary" aria-label={source ? 'Refresh from Windchill' : 'Fetch from Windchill'} title={source ? 'Refresh from Windchill' : 'Fetch from Windchill'} disabled={status?.state === 'busy'} onClick={() => void windchill.fetchView(view.id)}>↻{status?.state === 'busy' ? <small>Searching…</small> : null}</button>
   // CON-108: ⋯ → Upload latest export… replaces this page's results with a newer export file (the same as ↻), named so
   // it is found; the page, its name and its setup (Standard / ECP) stay.
   const uploadInput = useRef<HTMLInputElement>(null)
-  const upload = view.exportFile ? <input ref={uploadInput} type="file" hidden aria-label={`Upload latest export: ${view.name}`} accept=".csv,.txt,text/csv,text/plain" onChange={(event) => {
+  const upload = view.exportFile ? <input ref={uploadInput} type="file" hidden aria-label={`Upload latest export: ${shown}`} accept=".csv,.txt,text/csv,text/plain" onChange={(event) => {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!file) return
     void file.text().then((text) => { try { windchill.importExport(text, file.name, '', view.id) } catch (failure) { importError(failure instanceof Error ? failure.message : String(failure)) } }, () => importError('The file could not be read.'))
   }} /> : null
-  const menu = [...(view.exportFile ? [{ key: 'upload', label: 'Upload latest export…', onClick: () => uploadInput.current?.click() }] : []), ...(git?.connected ? [{ key: 'git', label: 'Load from Git', disabled: loading, onClick: loadFromGit }] : []), ...(view.exportFile && !otherView?.other ? [{ key: 'remove', label: 'Remove this export…', danger: true, onClick: () => { if (window.confirm(`Remove the Windchill export “${view.name}” from this app?`)) windchill.removeView(view.id) } }] : [])]
+  const menu = [...(view.exportFile ? [{ key: 'upload', label: 'Upload latest export…', onClick: () => uploadInput.current?.click() }] : []), ...(git?.connected ? [{ key: 'git', label: 'Load from Git', disabled: loading, onClick: loadFromGit }] : []), ...(view.exportFile && !otherView?.other ? [{ key: 'remove', label: 'Remove this export…', danger: true, onClick: () => { if (window.confirm(`Remove the Windchill export “${shown}” from this app?`)) windchill.removeView(view.id) } }] : [])]
   // CON-118: an export under Other views has Delete this export… (its files in Git too) in place of Remove this export….
   const exportActions = useExportActions(view, windchill, git, otherView)
   // (2) QV-64: the releases (ECP: projects) with a document dated in the header month, as the Releases table lists
@@ -101,7 +103,7 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   // ⋯ → About this source… (QV-70): the Git copy of the results (saved, unchanged); a failed save to Git stays on the page as a warning.
   const about = gitNote && gitNote.tone !== 'error' ? <p>{gitNote.text}</p> : undefined
   // QV-73: the source bar on the row of the page actions (⚙ last); the import form and the warnings under that row.
-  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={view.name} source={view.exportFile ? `Windchill export ${view.exportFile}` : view.entitySet}
+  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={shown} source={view.exportFile ? `Windchill export ${view.exportFile}` : view.entitySet}
       fetched={source ? `${source.rows.length} results · ${view.exportFile ? 'imported' : 'fetched'} ${formatDateTime(source.fetchedAt)}${source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
       about={about} period={source && month ? <PeriodSelect month={month} value={scope} onChange={setScope} /> : undefined} primary={primary} menu={menu} last={exportActions.items} />}>
       {upload}
@@ -110,10 +112,10 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The results shown are from {formatDateTime(source.fetchedAt)}.</Notice>}
       {gitNote?.tone === 'error' && <Notice tone="warning">{gitNote.text}</Notice>}
     {counts}
-    {!source ? <Panel><EmptyState title={`“${view.name}” has not been fetched yet.`} detail="Fetch it from Windchill, or Open in browser, save the results (Ctrl+S) or copy them, then Import file or Paste results. Results saved to Git from another computer also appear here." /></Panel>
+    {!source ? <Panel><EmptyState title={`“${shown}” has not been fetched yet.`} detail="Fetch it from Windchill, or Open in browser, save the results (Ctrl+S) or copy them, then Import file or Paste results. Results saved to Git from another computer also appear here." /></Panel>
       // QV-47: the consolidation (the releases; ECP's projects) and the source data (the imported rows) are two tabs of the page.
       : <ResultTabs id={`wc:${view.id}`} rawCount={source.rows.length} main={<WindchillReleasesPanel view={view} rows={source.rows} columns={columns} git={git} month={month} scope={scope} board={board} reading={reading} onSetup={view.exportFile ? (setup) => windchill.setSetup(view.id, setup) : undefined} />} raw={<TablePanel><DataTable id={`wc:${view.id}`} columns={rawColumns} rows={rows} rowKey={(_, index) => String(index)} exportName={view.name} limit={1000}
-        toolbar={<>{!view.exportFile && <Pill tone="info">{view.filters.length} filter{view.filters.length === 1 ? '' : 's'}</Pill>}<input className="search" aria-label={`Search ${view.name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /></>}
+        toolbar={<>{!view.exportFile && <Pill tone="info">{view.filters.length} filter{view.filters.length === 1 ? '' : 's'}</Pill>}<input className="search" aria-label={`Search ${shown}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /></>}
         status={`${rows.length} of ${source.rows.length}`} /></TablePanel>} />}
     {exportActions.dialog}
   </Page>
@@ -141,7 +143,7 @@ export function WindchillExportImport({ windchill, git, onImported, stream = '' 
   const [projectLevel, setProjectLevel] = useState(2)
   const [error, setErrorText] = useState('')
   // An import that fails stays in the form above its button until fixed (§8) and is a Background jobs entry too.
-  const setError = (text: string) => { setErrorText(text); if (text) recordJob('windchill-import', `Import Windchill export · ${name.trim() || stream || 'new export'}`, { text, failed: true }) }
+  const setError = (text: string) => { setErrorText(text); if (text) recordJob('windchill-import', `Import Windchill export · ${labelForView(name.trim() || stream, 'windchill') || 'new export'}`, { text, failed: true }) }
   const loading = useSyncExternalStore(subscribeJobs, () => isRunning('windchill-git:all'))
   // Restore every export saved to Git (e.g. on a new computer): missing ones are added, newer results replace older.
   // QV-63: a Background job; its result names what was loaded.
@@ -156,16 +158,16 @@ export function WindchillExportImport({ windchill, git, onImported, stream = '' 
       } catch (failure) { return { text: `Load from Git failed: ${failure instanceof Error ? failure.message : String(failure)}`, failed: true } }
     })
   }
-  return <Panel className="connection-panel" eyebrow="RELEASE DETAILS" title={stream ? `Import the ${stream} export` : 'Import a Windchill export'} info="In Windchill, run your search (e.g. a saved search), export the result list to a CSV file, then import it here. The columns are kept as in the file; with Git storage connected the export is also saved to Git for the web app.">
+  return <Panel className="connection-panel" eyebrow="RELEASE DETAILS" title={stream ? `Import the ${streamLabel(stream)} export` : 'Import a Windchill export'} info="In Windchill, run your search (e.g. a saved search), export the result list to a CSV file, then import it here. The columns are kept as in the file; with Git storage connected the export is also saved to Git for the web app.">
     <div className="connection-form">
-      <label>Logic<select value={logic} onChange={(event) => setLogic(event.target.value as WindchillLogic)}><option value="standard">Standard (releases, e.g. S&amp;S IT)</option><option value="ecp">ECP setup (projects)</option></select></label>
+      <label>Logic<select value={logic} onChange={(event) => setLogic(event.target.value as WindchillLogic)}><option value="standard">Standard (releases, e.g. {streamLabel('S&S IT')})</option><option value="ecp">ECP setup (projects)</option></select></label>
       {logic === 'ecp' && <label>Project details at<select value={projectLevel} onChange={(event) => setProjectLevel(Number(event.target.value))}>{projectLevels.map((level) => <option key={level} value={level}>{level}{level === 2 ? 'nd' : level === 3 ? 'rd' : 'th'} folder of the Location</option>)}</select></label>}
       <label>Name<input value={name} onChange={(event) => setName(event.target.value)} placeholder={logic === 'ecp' ? 'e.g. ECP - Type 1' : 'e.g. GSS_BST released documents (default: the file name)'} /></label>
       <div className="connection-actions"><ExportFileButton label="Choose CSV export…" onFile={(text, file) => { onImported(windchill.importExport(text, file, name, undefined, { logic, ...(logic === 'ecp' ? { projectLevel } : {}) })); setName(stream) }} onError={setError} />{git?.connected && <button type="button" className="ghost" disabled={loading} onClick={loadAll}>Load all exports from Git</button>}{loading && <small className="muted" role="status">Loading from Git… (Background jobs)</small>}</div>
     </div>
     {error && <Notice tone="error">{error}</Notice>}
     {logic === 'ecp' ? <p className="muted">ECP: each project is the Location's {projectLevel}{projectLevel === 2 ? 'nd' : projectLevel === 3 ? 'rd' : 'th'} folder, "Project number Project name" (e.g. Parent folder/123456 Patient Monitor/Phase), with every document under it. Each ECP export is listed on its own under Windchill exports, in Pulse Check and in the Monthly pack — name it after its type, e.g. "ECP - Type 1".</p>
-      : stream && <p className="muted">Saved as <strong>{name.trim() || stream}</strong>: keep the name starting with “{stream}” so that the export is the {stream} page, Pulse Check and Monthly pack use it.</p>}
+      : stream && <p className="muted">Saved as <strong>{name.trim() || stream}</strong>: keep the name starting with “{stream}” so that the export is the {streamLabel(stream)} page, Pulse Check and Monthly pack use it.</p>}
     <p className="muted">CSV or tab-separated text. Excel files: open them and save as CSV first.</p>
   </Panel>
 }

@@ -47,7 +47,7 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
 test('STR-01, STR-06: add, rename (the old name kept as an earlier name) and remove; the offered rules by plain names (TC-STR-03)', () => {
   assert.deepEqual(ruleOptions.map((option) => option.label), [
     'Like Digital Platform — release from Area/Iteration path', 'Like Interoperability — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title',
-    'Like Tool Validations — one per tool', 'Like S&S IT — Windchill path', 'Like ECP — Windchill projects',
+    'Like Tool Validations — one per tool', 'Like Service Platform — Windchill path', 'Like ECP — Windchill projects',
   ])
   assert.ok(ruleOptions.every((option) => option.example && option.gives), 'each with an example')
   let list = addCustomStream([], { name: 'Labeling', rule: 'title', fuzzy: false })
@@ -135,10 +135,10 @@ test('NAV-52: Release Details is one list — every stream A–Z (case ignored),
     { id: 'ecp2', name: 'ECP - Type 2', exportFile: 'e2.csv', logic: 'ecp', projectLevel: 3 },
   ]
   const shown = (entries) => entries.map((entry) => `${entry.kind}:${entry.label}${entry.kind === 'windchill' ? `:${entry.view?.id ?? '+'}` : ''}`)
-  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:Interoperability', 'azure:labeling', 'windchill:S&S IT:ss', 'azure:Tool Validations', 'add-export:ECP export'])
-  // Without exports: each Windchill stream is listed by its name (＋, not imported yet) and nothing is added after them.
+  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:Interoperability', 'azure:labeling', 'windchill:Service Platform:ss', 'azure:Tool Validations', 'add-export:ECP export'])
+  // Without exports: each Windchill stream is listed by its shown name (＋, not imported yet; S&S IT as Service Platform, STR-15) and nothing is added after them.
   setCustomStreams([])
-  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP:+', 'azure:Interoperability', 'windchill:S&S IT:+', 'azure:Tool Validations'])
+  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP:+', 'azure:Interoperability', 'windchill:Service Platform:+', 'azure:Tool Validations'])
 })
 
 import * as customStreamsModule from '../src/customStreams.ts'

@@ -1,16 +1,18 @@
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { addCustomStream, changeCustomStream, customStreamProblem, parseCustomStreams, serializeCustomStreams, shownNameOwner } from '../src/customStreams.ts'
+import { addCustomStream, changeCustomStream, customStreamProblem, parseCustomStreams, ruleOptions, serializeCustomStreams, shownNameOwner } from '../src/customStreams.ts'
 import { defaultStreams, labelForView, labelOf, releaseMenuEntries, setCustomStreams, streamLabel, streamNamed, streamNamedBy, streamOfProfile } from '../src/streams.ts'
 import { bulkStreams } from '../src/bulkEpics.ts'
 import { bulkStreams as settingBulkStreams, changeSettingLabel } from '../src/pageSettings.ts'
-import { countStreams, epicMatchStreams, releaseFeatureTitle } from '../src/releaseSource.ts'
+import { countStreams, epicMatchStreams, modelFilterSummary, releaseFeatureTitle } from '../src/releaseSource.ts'
 import { personalPatternStreams } from '../src/myNamingPatterns.ts'
 import { completedFields, fieldsDataset, releaseFields } from '../src/dashboardSources.ts'
 import { displayText, optionLabel } from '../src/onDemand.ts'
 import { bucketsOf, passesFilter } from '../src/onDemandInsights.ts'
 import { defaultPackSetup } from '../src/monthlyPackBasics.ts'
+import { streamPinIds } from '../src/releasePins.ts'
+import { meetingReleaseInputs } from '../src/piMeetingSources.ts'
 
 // STR-11…STR-14 (product owner, 16 Dec 2026): DP, CP and IOCC are shown as Digital Platform, Clinical Platform and
 // Interoperability — by the stream's label only. The keys stay what is stored and compared, the new names claim no
@@ -27,7 +29,7 @@ test('STR-11: DP, CP and IOCC are shown as Digital Platform, Clinical Platform a
     assert.equal(labelForView(key), shown)
   }
   assert.equal(streamLabel('Content'), 'Content / Model Releases', 'CMR-01 as before')
-  assert.deepEqual([streamLabel('Tool Validations'), streamLabel('S&S IT'), streamLabel('ECP'), streamLabel('My stream')], ['Tool Validations', 'S&S IT', 'ECP', 'My stream'], 'the others by their name')
+  assert.deepEqual([streamLabel('Tool Validations'), streamLabel('ECP'), streamLabel('My stream')], ['Tool Validations', 'ECP', 'My stream'], 'the others by their name (S&S IT: Service Platform, STR-15)')
   // The Release Details menu: sorted A–Z by the shown name (NAV-52).
   assert.deepEqual(releaseMenuEntries([]).filter((entry) => entry.kind === 'azure').map((entry) => entry.label), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'Interoperability', 'Tool Validations'])
   assert.equal(changeSettingLabel('counts', 'CP'), 'Change Release counts of Clinical Platform')
@@ -106,4 +108,40 @@ test('STR-13: a custom stream saved as “Digital Platform” is still read, edi
   assert.deepEqual(changeCustomStream(parsed.streams, 'Labeling', { name: 'Labels', rule: 'title', fuzzy: false, aliases: ['Interoperability'] })[1].aliases, ['Labeling', 'Interoperability'], 'an earlier name it already had is kept')
   // The keys and CMR-10's name stay refused when read, as before.
   assert.deepEqual(parseCustomStreams(file([{ name: 'dp', rule: 'title' }, { name: 'Content / Model Releases', rule: 'title' }])).streams, [])
+})
+
+// STR-15 (product owner, 17 Dec 2026): S&S IT is shown as Service Platform by its label, as STR-11 does for DP, CP and
+// IOCC. "S&S IT" stays the key: what is stored and compared, and the name its Windchill export is matched by.
+test('STR-15: S&S IT is shown as Service Platform — menu, export page title, jobs, rule name, help; the key S&S IT stays what is stored and matched; the label claims nothing (TC-STR-17)', () => {
+  const stream = defaultStreams.find((entry) => entry.name === 'S&S IT')
+  assert.deepEqual([labelOf(stream), streamLabel('S&S IT'), streamLabel('s&s it'), streamLabel('S S IT')], ['Service Platform', 'Service Platform', 'Service Platform', 'Service Platform'])
+  assert.equal(stream.labelClaims, undefined, 'the label claims nothing (as STR-13)')
+  assert.match(readFileSync(new URL('../src/streams.ts', import.meta.url), 'utf8'), /\{ name: 'S&S IT', label: 'Service Platform', source: 'windchill'/, 'one definition: the label on the stream')
+  // The export page's title and the jobs: the export's stored name with the key replaced; other exports as named.
+  assert.deepEqual(['S&S IT', 'S&S IT export', 'S&S IT [Oct]', 'ECP - Type 1', 'GSS_BST released documents', 'Service Platform'].map((name) => labelForView(name, 'windchill')), ['Service Platform', 'Service Platform export', 'Service Platform [Oct]', 'ECP - Type 1', 'GSS_BST released documents', 'Service Platform'])
+  // The Release Details menu, A–Z by the shown name: imported or not (＋), the entry is Service Platform.
+  const views = [{ id: 'ss', name: 'S&S IT', exportFile: 'ss.csv' }, { id: 'e1', name: 'ECP - Type 1', exportFile: 'e1.csv', logic: 'ecp' }]
+  const menu = (list) => releaseMenuEntries(list).map((entry) => entry.label)
+  assert.deepEqual(menu(views), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP - Type 1', 'Interoperability', 'Service Platform', 'Tool Validations', 'ECP export'])
+  assert.deepEqual(menu([]), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP', 'Interoperability', 'Service Platform', 'Tool Validations'])
+  // Texts: the rule of a custom Windchill stream, the folder filter summary, the PI Review Meeting's reason.
+  assert.equal(ruleOptions.find((option) => option.key === 'windchill').label, 'Like Service Platform — Windchill path')
+  assert.match(modelFilterSummary({ modelReleases: { level: 2, folders: ['GRP-A'] } }), /^Service Platform export · 2nd folder of the Location: GRP-A/)
+  assert.equal(meetingReleaseInputs(['S&S IT'], ['2026-10'], { azureSources: [] }, [], null, { views: [], sources: [] })[0].why, 'No Windchill export imported for Service Platform (Release Details → Service Platform).')
+  // Keys unchanged: the stream's name, its export matched by "S&S IT …", the Monthly pack line, the pin id, the PI input.
+  assert.deepEqual(defaultStreams.map((entry) => entry.name), ['DP', 'CP', 'IOCC', 'Content', 'Tool Validations', 'S&S IT', 'ECP'])
+  assert.deepEqual(['S&S IT', 'S&S IT export', 's&s it'].map((name) => streamNamedBy([name], 'windchill')?.name), ['S&S IT', 'S&S IT', 'S&S IT'])
+  assert.deepEqual(defaultPackSetup.lines.find((line) => line.id === 'serviceability').streams, ['S&S IT'])
+  assert.equal(streamPinIds(defaultStreams).get('S&S IT'), 'release:s-s-it')
+  assert.equal(meetingReleaseInputs(['S&S IT'], ['2026-10'], { azureSources: [] }, [], null)[0].stream, 'S&S IT')
+  // The new name claims nothing: an export named "Service Platform …" is not S&S IT's; a lookup by the name finds no stream.
+  for (const name of ['Service Platform', 'Service Platform export', 'service platform']) {
+    assert.equal(streamNamedBy([name], 'windchill'), undefined, name)
+    assert.equal(streamNamedBy([name]), undefined, name)
+  }
+  assert.equal(streamNamed('Service Platform'), undefined)
+  // A custom stream: a new one or a rename to "Service Platform" is refused; one saved before is read and named in the note.
+  assert.match(customStreamProblem({ name: 'Service Platform', rule: 'windchill' }), /“Service Platform” is the name of the built-in stream or page “Service Platform”: choose another name/)
+  const saved = parseCustomStreams(file([{ name: 'Service Platform', rule: 'windchill', fuzzy: false }]))
+  assert.deepEqual([saved.refused, saved.streams.map((entry) => entry.name), shownNameOwner('Service Platform')], [[], ['Service Platform'], 'S&S IT'])
 })

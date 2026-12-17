@@ -32,7 +32,7 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   await page.locator('header.topbar input[type=month]').fill('2026-11')
   // The Month tab of October: S&S IT's releases dated in the month (its Supported line).
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
-  await page.locator('.supported-summary li', { hasText: 'S&S IT [4]' }).waitFor()
+  await page.locator('.supported-summary li', { hasText: 'Service Platform [4]' }).waitFor()
 
   // Year: the panel after the period table, only in the Year view.
   const select = page.locator('.pulse-period select').first()
@@ -44,7 +44,7 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   await panel.waitFor()
   const year = (await text(panel.locator('h2').first())).match(/· (\d{4}),/)[1]
   const legend = panel.locator('.viz-legend')
-  await legend.getByText('S&S IT', { exact: true }).waitFor()
+  await legend.getByText('Service Platform', { exact: true }).waitFor()
   for (const name of ['Digital Platform', 'Tool Validations', 'Month sum']) await legend.getByText(name, { exact: true }).waitFor()
   assert.equal(await legend.getByText('All streams (cumulative)').count(), 0, 'All streams off by default')
   assert.equal(await panel.locator('svg.viz-fixed path[stroke]').count() >= 5, true, 'a line per stream')
@@ -54,8 +54,8 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   const headers = (await table.locator('thead th').allTextContents()).map((header) => header.replace(/[▴▾▲▼↑↓]/g, '').trim())
   assert.equal(headers[0], 'Month')
   assert.deepEqual(headers.slice(-2), ['Month total', 'Cumulative total'])
-  const column = headers.indexOf('S&S IT')
-  assert.ok(column > 0, `S&S IT has a column: ${headers.join(' | ')}`)
+  const column = headers.indexOf('Service Platform')
+  assert.ok(column > 0, `Service Platform has a column: ${headers.join(' | ')}`)
   const cells = async (month) => table.locator('tbody tr', { hasText: `${month} ${year}` }).first().locator('td').allInnerTexts()
   if (year === '2026') {
     assert.equal((await cells('October'))[column].trim(), '4', 'October as its Month tab counts it')
@@ -72,7 +72,7 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   let sum = 0
   for (const at of ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']) sum += Number((await cells(at))[column].trim() || 0)
   const releases = page.locator('.panel').filter({ has: page.locator('h2', { hasText: new RegExp(`^Releases · ${year} vs`) }) }).first()
-  const yearRow = Number((await releases.locator('tbody tr', { hasText: 'S&S IT' }).first().locator('td').allInnerTexts())[1])
+  const yearRow = Number((await releases.locator('tbody tr', { hasText: 'Service Platform' }).first().locator('td').allInnerTexts())[1])
   assert.ok(sum >= yearRow, `the month sums (${sum}) are at least the Year row (${yearRow})`)
   if (year === '2026') assert.ok(sum > yearRow, 'a release in two months counts in both')
   const info = await infoText(page, panel)
@@ -83,8 +83,8 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   const chartTable = panel.locator('.viz-table')
   await chartTable.waitFor()
   const chartHeaders = await chartTable.locator('thead th').allTextContents()
-  const filled = (await chartTable.locator('tbody tr').allInnerTexts()).map((row) => row.split('\t')).filter((row) => row[chartHeaders.indexOf('S&S IT')]?.trim() !== '—')
-  assert.equal(Number(filled[filled.length - 1][chartHeaders.indexOf('S&S IT')]), sum)
+  const filled = (await chartTable.locator('tbody tr').allInnerTexts()).map((row) => row.split('\t')).filter((row) => row[chartHeaders.indexOf('Service Platform')]?.trim() !== '—')
+  assert.equal(Number(filled[filled.length - 1][chartHeaders.indexOf('Service Platform')]), sum)
   await panel.getByRole('button', { name: 'Chart', exact: true }).click()
   await panel.locator('svg.viz-fixed').waitFor()
 
@@ -97,13 +97,13 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   const csv = readFileSync(await (await download).path(), 'utf8').replace(/\r\n/g, '\n')
   assert.match(csv, /Month total/)
   assert.match(csv, /Cumulative total/)
-  assert.match(csv, /S&S IT/)
+  assert.match(csv, /Service Platform/)
 
   // Switches: lines per stream off, All streams on — remembered after a reload.
   await panel.getByRole('checkbox', { name: 'Per stream', exact: true }).uncheck()
   await panel.getByRole('checkbox', { name: 'All streams', exact: true }).check()
   await legend.getByText('All streams (cumulative)').waitFor()
-  await legend.getByText('S&S IT', { exact: true }).waitFor({ state: 'detached' })
+  await legend.getByText('Service Platform', { exact: true }).waitFor({ state: 'detached' })
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, 'Pulse Check')
@@ -118,14 +118,14 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
 
   // Streams not counted: S&S IT has no line and no column, the sums leave it out, ⓘ names it.
   const totalBefore = await text(again.locator('.record-count').first())
-  await toggleFilter(page, 'Streams not counted', 'S&S IT')
-  await again.locator('.viz-legend').getByText('S&S IT', { exact: true }).waitFor({ state: 'detached' })
+  await toggleFilter(page, 'Streams not counted', 'Service Platform')
+  await again.locator('.viz-legend').getByText('Service Platform', { exact: true }).waitFor({ state: 'detached' })
   const after = (await again.locator('table').last().locator('thead th').allTextContents()).map((header) => header.replace(/[▴▾▲▼↑↓]/g, '').trim())
-  assert.equal(after.includes('S&S IT'), false)
-  assert.match(await infoText(page, again), /Not counted \(Streams filter\): S&S IT\. They have no line and are not in the sums\./)
-  assert.notEqual(await text(again.locator('.record-count').first()), totalBefore, 'the total without S&S IT')
+  assert.equal(after.includes('Service Platform'), false)
+  assert.match(await infoText(page, again), /Not counted \(Streams filter\): Service Platform\. They have no line and are not in the sums\./)
+  assert.notEqual(await text(again.locator('.record-count').first()), totalBefore, 'the total without Service Platform')
   await page.getByRole('button', { name: 'Reset filters' }).click()
-  await again.locator('.viz-legend').getByText('S&S IT', { exact: true }).waitFor()
+  await again.locator('.viz-legend').getByText('Service Platform', { exact: true }).waitFor()
   await select.selectOption('month')
   assert.deepEqual(errors, [])
   await context.close()

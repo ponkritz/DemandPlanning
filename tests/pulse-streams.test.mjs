@@ -12,7 +12,7 @@ test('QV-66: the streams not counted — names compared case-insensitively, unkn
   assert.equal(isCounted(excluded, 'DP'), true)
   assert.equal(isCounted(excluded, 'New custom'), true, 'a stream added later is counted')
   assert.deepEqual(notCounted(excluded, names), ['S&S IT'], 'in the stream’s own spelling; the unknown name is ignored')
-  assert.equal(notCountedNote(excluded, names), 'Not counted (Streams filter): S&S IT.')
+  assert.equal(notCountedNote(excluded, names), 'Not counted (Streams filter): Service Platform.', 'by the shown name (STR-15); the filter keeps the key')
   assert.equal(notCountedNote([], names), '')
   assert.deepEqual(streamNames(['DP', 'CP'], ['cp', 'S&S IT'], [' DP ', '']), ['DP', 'CP', 'S&S IT'], 'each stream once, first spelling kept')
   assert.deepEqual(countedOnly([{ name: 'DP' }, { name: 'S&S IT' }], excluded), [{ name: 'DP' }])

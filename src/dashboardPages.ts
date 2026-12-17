@@ -49,6 +49,9 @@ export interface Dashboard { schema: 1; kind: 'dashboard'; id: string; tabs: Das
 import { dashboardFolder, dashboardPath } from './fileNames.ts'
 export { dashboardFolder, dashboardPath }
 // PIS-01: the six data sources (QV-77: with Pulse Check · Counted releases) of the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — exactly these.
+// PIS-13: the release sources' Month fields — a date that stands for its whole month (its first day), so a period of days
+// keeps a row when the row's month is one of the period's months (the rows were already counted on the period's days).
+export const monthFields: ReadonlySet<string> = new Set(['rl-month', 'cr-month', 'cc-month'])
 export const piReviewSourcePattern = /^(builtin:pireviewsummary|tools:master|tools:expiry|releases:streams|releases:completed|releases:counted)$/
 // A file read only to merge two saves keeps every source either save may hold.
 const mergeSourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|builtin:[a-z][a-z-]{0,29}|hours:time-writing|tools:master|tools:expiry|releases:streams|releases:completed|releases:counted|azq:[A-Za-z0-9][\w-]{0,39}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/

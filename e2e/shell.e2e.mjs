@@ -89,7 +89,7 @@ test('TC-NAV-42: Home is the start page — a tile per area with links to its pa
   const release = page.locator('article[aria-label="Release Details"]')
   assert.equal(await release.locator('.home-link').count(), 7, 'six links and “+n more”')
   await release.getByRole('button', { name: /^Show \d+ more Release Details pages$/ }).click()
-  assert.ok(await release.getByRole('button', { name: 'S&S IT' }).isVisible(), 'the rest of the links are shown in the tile')
+  assert.ok(await release.getByRole('button', { name: 'Service Platform' }).isVisible(), 'the rest of the links are shown in the tile')
   // Search: a tile whose title matches keeps all its links; otherwise only its matching links stay.
   await page.getByLabel('Search pages').fill('people & access')
   assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['Admin'])
@@ -180,7 +180,7 @@ test('TC-NAV-52: Release Details is one list — BRITE, every stream A–Z, then
   await section.locator('.nav-items button', { hasText: 'Tool Validations' }).waitFor()
   assert.equal(await section.locator('.nav-subgroup, .nav-subsection').count(), 0, 'no Azure DevOps Server / Windchill exports sub-headings')
   const labels = (await section.locator('.nav-items button').allInnerTexts()).map((entry) => entry.replace(/^\s*\S+\s*/u, '').replace(/\s+/g, ' ').trim())
-  assert.deepEqual(labels, ['BRITE', 'Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP', 'Interoperability', 'S&S IT', 'Tool Validations', 'Import Windchill export'])
+  assert.deepEqual(labels, ['BRITE', 'Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP', 'Interoperability', 'Service Platform', 'Tool Validations', 'Import Windchill export'])
   assert.ok(await page.getByRole('button', { name: 'Expand all', exact: true }).isDisabled(), 'nothing is collapsed: the old keys do not count')
   // A stream not set up yet still leads to its setup: ＋ ECP opens the import named after it (CON-85).
   await section.locator('button.nav-missing', { hasText: 'ECP' }).click()
