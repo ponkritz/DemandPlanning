@@ -8,6 +8,7 @@
 import { daysUntil, reviewStatusOf } from './piReviewReminder.ts'
 import { reviewPeriodOf } from './piReviewPost.ts'
 import { shownDateOf } from './azureDevOps.ts'
+import { inSpan, type PiSpan } from './piSpan.ts'
 import type { Discussion, ReviewStatusState } from './piReview.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { StoredComment } from './piReviewStore.ts'
@@ -32,6 +33,9 @@ export interface SummaryRow {
   moves: number
   // The newest counted review (its shown date: when it was last updated, else written, PIR-38); '' without one.
   lastReview: string
+  // PIS-19: the Features (work item type Feature) of the row whose Closed Date falls in the PI's start and finish dates
+  // (UTC days, both included); closed: their count, null while the PI's dates are not known (nothing is guessed).
+  closed: number | null; closedItems: AzureWorkItem[]
 }
 export interface SummaryTotals { features: number; reviewed: number; pending: number; notRead: number; percent: number | null; people: number; peoplePending: number }
 export interface PiReviewSummary { rows: SummaryRow[]; totals: SummaryTotals }
@@ -43,7 +47,11 @@ export interface ClassContext {
   entryOf: (item: AzureWorkItem) => Discussion | undefined
   storedOf?: (item: AzureWorkItem) => StoredComment[] | undefined
 }
-export interface SummaryInput extends ClassContext { features: readonly AzureWorkItem[] }
+// span: the PI's dates (piSpanOf); without it the Features closed in the PI are not worked out.
+export interface SummaryInput extends ClassContext { features: readonly AzureWorkItem[]; span?: Pick<PiSpan, 'start' | 'end'> }
+// PIS-19: a Feature closed in the PI — a Feature (not a User Story) whose Closed Date (with its fallbacks, closedDateFrom)
+// is a day from the PI's start to its finish. Counted for its Assigned To, the owner of the Feature (not Closed By).
+export const closedInPi = (item: AzureWorkItem, span: Pick<PiSpan, 'start' | 'end'>) => item.workItemType.trim().toLowerCase() === 'feature' && inSpan(span, item.closedDate)
 
 // PIR-223, PIR-249: the one rule for a single Feature — its Assigned To's review for the PI (reviewStatusOf), used by the
 // Summary's rows and by the Features tab's Review filter, so a Feature counts the same on both.
@@ -53,13 +61,14 @@ export const featureClassOf = (item: AzureWorkItem, context: ClassContext): Summ
 
 // PIR-223, PIR-224: one row per person (Assigned To, the name's letter case and spaces ignored), sorted by name, the
 // Unassigned row last; the totals over every Feature. people / peoplePending count named people only (not Unassigned).
-export function piReviewSummaryOf({ features, now = Date.now(), ...rest }: SummaryInput): PiReviewSummary {
+export function piReviewSummaryOf({ features, now = Date.now(), span, ...rest }: SummaryInput): PiReviewSummary {
   const context: ClassContext = { ...rest, now }
   const byPerson = new Map<string, SummaryRow>()
   for (const item of features) {
     const person = item.assignedTo.trim(), key = person.toLowerCase()
-    const row = byPerson.get(key) ?? { key, person: person || unassignedLabel, features: 0, reviewed: 0, pending: 0, notRead: 0, percent: null, moves: 0, lastReview: '' }
+    const row = byPerson.get(key) ?? { key, person: person || unassignedLabel, features: 0, reviewed: 0, pending: 0, notRead: 0, percent: null, moves: 0, lastReview: '', closed: span ? 0 : null, closedItems: [] }
     byPerson.set(key, row)
+    if (span && closedInPi(item, span)) { row.closed! += 1; row.closedItems.push(item) }
     const status = featureStatusOf(item, context)
     row.features += 1
     const kind = summaryClassOf(status.state)

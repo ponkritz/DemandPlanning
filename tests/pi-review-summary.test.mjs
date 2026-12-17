@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
-import { daysToMeeting, featureClassOf, filterSummaryRows, meetingText, percentOf, piReviewSummaryOf, summaryClassOf, summaryTotalsOf } from '../src/piReviewSummary.ts'
+import { closedInPi, daysToMeeting, featureClassOf, filterSummaryRows, meetingText, percentOf, piReviewSummaryOf, summaryClassOf, summaryTotalsOf } from '../src/piReviewSummary.ts'
 import { pendingReviewsOf, reviewStatusOf } from '../src/piReviewReminder.ts'
 import { reviewPeriodOf } from '../src/piReviewPost.ts'
 import { builtinDashboardId, builtinInsightsReason, builtinPages, builtinSource, piReviewSummaryDataset } from '../src/builtinInsights.ts'
@@ -87,8 +87,8 @@ test('PIR-225: the Summary rows as a chart source, its builders and its file —
     { person: 'Unassigned', features: 1, reviewed: 0, pending: 0, notRead: 1, percent: null, moves: 0, lastReview: '' },
   ], 'PI 26.4')
   assert.equal(dataset.key, 'builtin:pireviewsummary')
-  assert.deepEqual(dataset.page.columns.map((column) => column.name), ['Person', 'Features', 'Reviewed', 'Pending', 'Not read', 'Complete (%)', 'Moves to next PI (Yes)', 'Last review'])
-  assert.deepEqual(dataset.page.rows[0].cells, { person: 'Ana Costa', features: '2', reviewed: '1', pending: '1', notRead: '0', percent: '50', moves: '1', lastReview: '2026-12-05' })
+  assert.deepEqual(dataset.page.columns.map((column) => column.name), ['Person', 'Features', 'Reviewed', 'Pending', 'Not read', 'Complete (%)', 'Moves to next PI (Yes)', 'Last review', 'Features closed in the PI'])
+  assert.deepEqual(dataset.page.rows[0].cells, { person: 'Ana Costa', features: '2', reviewed: '1', pending: '1', notRead: '0', percent: '50', moves: '1', lastReview: '2026-12-05', closed: '' })
   assert.equal(dataset.page.rows[1].cells.percent, '', 'no share while not read')
   assert.equal(builtinPages.pireviewsummary, 'PI Review summary')
   assert.equal(builtinDashboardId('pireviewsummary'), 'builtin-pireviewsummary')
@@ -175,4 +175,35 @@ test('TC-PIR-345: the Summary filters by Person and Review; the totals are those
   // A shown row with a Not read Feature: the percent is not worked out; peoplePending counts named people only.
   assert.deepEqual(summaryTotalsOf(filterSummaryRows(rows, { people: [], review: ['notReviewed'] })), { features: 4, reviewed: 1, pending: 2, notRead: 1, percent: null, people: 2, peoplePending: 1 })
   assert.deepEqual(summaryTotalsOf(filterSummaryRows(rows, { people: ['rita gomez', ''], review: [] })), { features: 3, reviewed: 1, pending: 2, notRead: 0, percent: 33, people: 1, peoplePending: 1 })
+})
+
+test('TC-PIS-27: Features closed in the PI per person — a Feature assigned to the person, its Closed Date on a day of the PI; none without the PI’s dates (PIS-19)', () => {
+  const span = { start: '2026-09-21', end: '2026-12-20' }
+  const closed = (id, assignedTo, closedDate, type = 'Feature') => ({ ...feature(id, assignedTo), workItemType: type, ...(closedDate ? { closedDate } : {}) })
+  const features = [
+    closed(801, 'Ana Costa', '2026-10-05T12:00:00Z'), // in the PI
+    closed(802, 'Ana Costa', '2026-09-21T00:30:00Z'), // the PI's first day (UTC)
+    closed(803, 'Ana Costa', '2026-12-20T23:00:00Z'), // the PI's last day (UTC)
+    closed(804, 'Ana Costa', '2026-09-20T23:59:00Z'), // before the start
+    closed(805, 'Ana Costa', '2026-12-21T00:00:00Z'), // after the finish
+    closed(806, 'Ana Costa', undefined), // no Closed Date
+    closed(807, 'Ana Costa', '2026-10-05T12:00:00Z', 'User Story'), // not a Feature
+    { ...closed(808, 'Ana Costa', '2026-11-02T12:00:00Z'), closedDateFrom: 'state-change' }, // the fallback date counts
+    closed(901, 'Ben Okafor', '2026-11-01T12:00:00Z'), // another person
+    closed(902, '', '2026-11-01T12:00:00Z'), // nobody assigned
+  ]
+  const { rows } = piReviewSummaryOf({ features, pi, setup: builtInFormSetup(), now, entryOf: () => undefined, span })
+  assert.deepEqual(rows.map((row) => [row.person, row.closed, row.closedItems.map((item) => item.id)]), [['Ana Costa', 4, [801, 802, 803, 808]], ['Ben Okafor', 1, [901]], ['Unassigned', 1, [902]]])
+  assert.deepEqual([closedInPi(features[3], span), closedInPi(features[4], span), closedInPi(features[5], span), closedInPi(features[6], span)], [false, false, false, false])
+  // Without the PI's dates nothing is guessed: null, shown as "—" and an empty cell of the people source.
+  const unknown = piReviewSummaryOf({ features, pi, setup: builtInFormSetup(), now, entryOf: () => undefined })
+  assert.ok(unknown.rows.every((row) => row.closed === null && row.closedItems.length === 0))
+  assert.equal(piReviewSummaryDataset(unknown.rows, 'PI 26.4').page.rows[0].cells.closed, '')
+  assert.equal(piReviewSummaryDataset(rows, 'PI 26.4').page.rows[0].cells.closed, '4')
+  // The column on the Summary table (counted for Assigned To, not Closed By) with the Total row, and the list pop-up.
+  const tab = readFileSync(new URL('../src/pages/PiReviewSummary.tsx', import.meta.url), 'utf8')
+  assert.match(tab, /id: 'closed', label: 'Features closed in the PI'/)
+  assert.match(tab, /not who closed it \(Closed By\)/)
+  assert.match(tab, /moves, closed \}/)
+  assert.match(tab, /<Modal eyebrow="PI REVIEW · SUMMARY" title=\{`Features \$\{closedOf\.person\} closed in/)
 })

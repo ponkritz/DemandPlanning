@@ -1211,6 +1211,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .not-counted .positive,.not-counted .negative{color:var(--muted)!important}
 /* QV-68: Pulse Check → Year, the cumulative Completed releases — the switches above the chart, a dashed key for the
    sixth stream and later (the palette again with a dashed line). */
+.pulse-compare-with{gap:8px;align-items:center}
 .pulse-cumulative-switches{gap:16px;margin:2px 0 6px;flex-wrap:wrap}.pulse-cumulative-switches .check{margin:0;font-size:12px;color:var(--text)}
 .viz-legend i.viz-key-dashed{width:18px;height:0;border-top:2px dashed;border-radius:0;background:none}
 .dsh-status-toggle{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.dsh-status-toggle .check{margin:0}.dsh-status-toggle>small{flex-basis:100%;font-size:11px;font-weight:400;color:var(--muted);line-height:1.4}

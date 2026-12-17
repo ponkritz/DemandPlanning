@@ -71,7 +71,7 @@ export function teamCapacityDataset(rows: readonly TeamCapacityChartRow[], month
 
 // ---- PI Review summary (PIR-223…PIR-225): one row per person of the chosen PI ----
 // Only the row figures of the Summary table; the chart file holds the blocks' settings, never these rows.
-export interface PiReviewSummaryChartRow { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string }
+export interface PiReviewSummaryChartRow { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string; closed?: number | null }
 export const piReviewSummaryFields: SourceField[] = [
   { id: 'person', name: 'Person', type: 'category' },
   { id: 'features', name: 'Features', type: 'number' },
@@ -81,11 +81,13 @@ export const piReviewSummaryFields: SourceField[] = [
   { id: 'percent', name: 'Complete (%)', type: 'number' },
   { id: 'moves', name: 'Moves to next PI (Yes)', type: 'number' },
   { id: 'lastReview', name: 'Last review', type: 'date' },
+  // PIS-19: the person's Features closed in the PI ('' while the PI's dates are not known).
+  { id: 'closed', name: 'Features closed in the PI', type: 'number' },
 ]
 export function piReviewSummaryDataset(rows: readonly PiReviewSummaryChartRow[], piText: string): Dataset {
   return fieldsDataset(builtinSource('pireviewsummary'), 'PI Review summary', 'this page', `The people of ${piText || 'the chosen PI'} as the Summary table shows them`, piReviewSummaryFields, rows.map((row) => ({ key: row.person, cells: {
     person: row.person, features: String(row.features), reviewed: String(row.reviewed), pending: String(row.pending), notRead: String(row.notRead),
-    percent: row.percent == null ? '' : String(row.percent), moves: String(row.moves), lastReview: row.lastReview.slice(0, 10),
+    percent: row.percent == null ? '' : String(row.percent), moves: String(row.moves), lastReview: row.lastReview.slice(0, 10), closed: row.closed == null ? '' : String(row.closed),
   } })))
 }
 

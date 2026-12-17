@@ -22,6 +22,7 @@ import { coloredColumnOf, editorCounts, editorTabLabels, editorTabsFor, filterEr
 import { narrativeInfo } from '../narratives'
 import { blankInsight, categoryColumns, filterColumns, filterText, insightError, insightProblems, insightRules, insightSubject, insightTypeLabel, insightTypes, measureColumns, measuresFor, noneKey, noneLabel, secondColumns, secondLabel, withPivotFields, withType } from '../onDemandInsights'
 import { PivotFields } from '../components/PivotFields'
+import { SimpleTableFields } from '../components/SimpleTable'
 
 // CHT-36: a KPI (one number) is a card in the row above the charts unless its owners show it as a panel.
 const isCard = (insight: Insight) => insight.type === 'kpi' && insight.options?.view !== 'panel'
@@ -168,7 +169,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
         </ChartPanel>
       })}
     </ChartGrid>}
-    {sizing && <SizeDialog eyebrow={eyebrow} title={sizing.title} kind={kindOf(sizing.type)} size={sizeOf(sizing).base} card={isCard(sizing)} row={rowMates(sizing)} heightReason={isCard(sizing) ? '' : sizing.type === 'kpi' || sizing.type === 'table' || sizing.type === 'narrative' ? 'A KPI, a summary table or a narrative takes the height of its content.' : ''} onCancel={() => setSizing(null)} onSave={(size, match) => { ownerSize(sizing, size, match); setSizing(null) }} />}
+    {sizing && <SizeDialog eyebrow={eyebrow} title={sizing.title} kind={kindOf(sizing.type)} size={sizeOf(sizing).base} card={isCard(sizing)} row={rowMates(sizing)} heightReason={isCard(sizing) ? '' : sizing.type === 'kpi' || sizing.type === 'table' || sizing.type === 'narrative' || sizing.type === 'list' ? 'A KPI, a table or a narrative takes the height of its content.' : ''} onCancel={() => setSizing(null)} onSave={(size, match) => { ownerSize(sizing, size, match); setSizing(null) }} />}
     {exporting && <PdfExport eyebrow={eyebrow} pageName={page.name} sample={Boolean(page.sample)} items={printItems()} onClose={() => setExporting(false)}
       filtersLine={(filters) => narrowed.active ? filters ? `Filter row: ${scopeText(setup, choice, narrowed, currentYear)}` : `Without the filter row: all ${page.rows.length} row${page.rows.length === 1 ? '' : 's'} of ${page.name}.` : ''} />}
     {editing && <InsightDialog eyebrow={eyebrow} page={page} insight={editing.insight} isNew={editing.isNew} onCancel={() => setEditing(null)} onSave={(insight, colors) => {
@@ -235,7 +236,9 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
       </fieldset>
       {/* CHT-78: a Pivot table's Rows and Columns, each with ＋ then by. */}
       {draft.type === 'table' && <PivotFields page={page} insight={{ ...draft, type: 'table' }} onChange={(rows, columns) => { setDraft(withPivotFields(draft, rows, columns)); setError('') }} />}
-      {draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && <label>{draft.type === 'line' ? 'Months of' : 'Categories by'}
+      {/* CHT-84: a Simple table's columns, sort and row limit take the place of the fields and the measure. */}
+      {draft.type === 'list' && <SimpleTableFields page={page} spec={draft.list} onChange={(list) => edit({ list })} />}
+      {draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && draft.type !== 'list' && <label>{draft.type === 'line' ? 'Months of' : 'Categories by'}
         <select aria-label={draft.type === 'line' ? 'Months of' : 'Categories by'} value={draft.category} onChange={(event) => edit({ category: event.target.value, second: draft.second === event.target.value ? '' : draft.second })}>
           {!categoryColumns(page, draft.type).some((column) => column.id === draft.category) && <option value={draft.category}>— Choose —</option>}
           {categoryColumns(page, draft.type).map((column) => <option key={column.id} value={column.id}>{column.name} ({column.type === 'date' ? 'by month' : column.type === 'multi' ? 'Multi-select' : column.type === 'dropdown' ? 'Dropdown' : 'Text'})</option>)}
@@ -244,7 +247,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
       </label>}
       {/* CHT-66: a Narrative's Group by takes the place of Categories by. */}
       {draft.type === 'narrative' && <NarrativeFields part="data" page={page} insight={draft} onChange={(next) => { setDraft(next); setError('') }} />}
-      {draft.type !== 'pie' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && <label>{secondLabel(draft.type)}
+      {draft.type !== 'pie' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && draft.type !== 'list' && <label>{secondLabel(draft.type)}
         <select aria-label={secondLabel(draft.type)} value={draft.second} onChange={(event) => edit({ second: event.target.value })}>
           <option value="">— None —</option>
           {draft.second && !seconds.some((column) => column.id === draft.second) && <option value={draft.second}>(not available)</option>}
@@ -252,7 +255,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
         </select>
         <small>A Dropdown or Multi-select column.</small>
       </label>}
-      <div className="form-row">
+      {draft.type !== 'list' && <div className="form-row">
         <label>Measure
           <select aria-label="Measure" value={draft.measure} onChange={(event) => { const measure = event.target.value as InsightMeasure; const fits = measureColumns(page, measure); setDraft(withType(page, { ...draft, measure, value: measure === 'count' ? '' : fits.some((column) => column.id === draft.value) ? draft.value : fits[0]?.id || '' }, draft.type)); setError('') }}>
             {measuresFor(draft.type).map((measure) => { const none = measure.key !== 'count' && !measureColumns(page, measure.key).length; return <option key={measure.key} value={measure.key} disabled={none}>{measure.label}{none ? measure.key === 'distinct' ? ' (needs a column other than Long text)' : ' (needs a Number or Currency column)' : ''}</option> })}
@@ -264,9 +267,9 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
             {numbers.map((column) => <option key={column.id} value={column.id}>{column.name}{column.type === 'currency' ? ' (Currency)' : ''}</option>)}
           </select>
         </label>}
-      </div>
-      {draft.type !== 'narrative' && <ChartOptionsFields part="data" page={page} insight={draft} pins={pins} onPins={setPins} onOptions={onOptions} />}
-      {draft.type !== 'line' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && <label>Sort
+      </div>}
+      {draft.type !== 'narrative' && draft.type !== 'list' && <ChartOptionsFields part="data" page={page} insight={draft} pins={pins} onPins={setPins} onOptions={onOptions} />}
+      {draft.type !== 'line' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'list' && <label>Sort
         <select aria-label="Sort" value={draft.sort} onChange={(event) => edit({ sort: event.target.value === 'label' ? 'label' : 'value' })}>
           <option value="value">Largest first</option>
           <option value="label">By option order, month or name</option>

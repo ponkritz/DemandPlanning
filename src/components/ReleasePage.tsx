@@ -10,13 +10,9 @@ import { useSettingGear } from '../usePageSettingsGear'
 // ECP) shows in the same order — (1) the source bar, (2) the counts, (3) the Releases | Source data tabs
 // (ResultTabs) and (4) the Releases table. A stream leaves out a part it cannot have.
 
-// The period of a Release page (§7): the header month, or every month — a toggle **Selected month | All months**
-// (QV-71); the month itself is in the top bar, so it is not repeated here (named in the Selected month tooltip).
+// The period of a Release page (§7): the header month, or every month (QV-71); QV-84: also a PI or a Date range — the
+// control is useReleasePeriod (PeriodPickers.tsx), shared with Pulse Check's PI and Date range.
 export type ReleaseScope = 'month' | 'all'
-export function PeriodSelect({ month, value, onChange }: { month: string; value: ReleaseScope; onChange: (next: ReleaseScope) => void }) {
-  const options: [ReleaseScope, string, string][] = [['month', 'Selected month', `Only ${monthName(month)} (the month in the top bar)`], ['all', 'All months', 'Every month']]
-  return <div className="segmented" role="radiogroup" aria-label="Show">{options.map(([key, label, title]) => <button key={key} type="button" role="radio" aria-checked={value === key} className={value === key ? 'active' : ''} title={title} onClick={() => onChange(key)}>{label}</button>)}</div>
-}
 
 // (1) The source bar (QV-62, QV-70): only the controls, right-aligned — Show, ↻ and ⋯ (the page title already names
 // the view). Where the data comes from and when it was fetched or imported is the first line of the ⋯ menu (not an
@@ -51,17 +47,19 @@ export interface CountValue { value: number | string; hint?: ReactNode }
 // TVL-64: `inline` — compact tiles (the number and a short label) for the page's header row, beside ↻ and Publish; each
 // tile's sentence goes with "What was counted" into one ⓘ next to them (the Tool Validations page).
 // pick: Completed and Supported filter the Releases table (a second click, or Clear, shows every row again).
-export function ReleaseCounts({ month, releases, completed, supported, counted, noun, inline = false, pick, children }: { month: string; releases: CountValue; completed?: CountValue; supported?: CountValue; counted: ReactNode; noun?: 'validations'; inline?: boolean; pick?: CountedPick; children?: ReactNode }) {
+// QV-84, QV-86: period — the PI or Date range counted (its name in "Releases in …"), about — the ⓘ line that names it and its rule.
+export function ReleaseCounts({ month, period, about, releases, completed, supported, counted, noun, inline = false, pick, children }: { month: string; period?: string; about?: ReactNode; releases: CountValue; completed?: CountValue; supported?: CountValue; counted: ReactNode; noun?: 'validations'; inline?: boolean; pick?: CountedPick; children?: ReactNode }) {
   // SET-46: the item ⚙ of the figure a shared setting drives (null on other pages and without the right, SET-53).
   const gear = useSettingGear()
-  const label = monthName(month)
+  const label = period ?? monthName(month)
+  const info = about ? <><ul>{about}</ul>{counted}</> : counted
   const tool = noun === 'validations'
   if (inline) {
     const tiles = [[`${tool ? 'Validations' : 'Releases'} in ${label}`, releases], ...(completed ? [['Completed', completed]] : []), ...(supported ? [['Supported', supported]] : [])] as [string, CountValue][]
     const full = (short: string) => tool && short !== tiles[0][0] ? `${short} validations` : short
     return <div className="release-counts release-counts-inline" role="group" aria-label={`Counts of ${label}`}>
       <Metrics>{tiles.map(([short, count], index) => <Metric key={short} label={short} setting={index === 1 && completed ? gear('counts', { month }) : undefined} value={count.value} />)}</Metrics>
-      <Info label="What was counted" iconOnly><ul>{tiles.map(([short, count]) => <li key={short}><strong>{full(short)}</strong>: {count.value}{count.hint ? <> — {count.hint}</> : null}</li>)}</ul>{counted}</Info>
+      <Info label="What was counted" iconOnly><ul>{tiles.map(([short, count]) => <li key={short}><strong>{full(short)}</strong>: {count.value}{count.hint ? <> — {count.hint}</> : null}</li>)}{about}</ul>{counted}</Info>
       {children}
     </div>
   }
@@ -71,7 +69,7 @@ export function ReleaseCounts({ month, releases, completed, supported, counted, 
       {completed && <Metric label={tool ? 'Completed validations' : 'Completed'} setting={gear('counts', { month })} value={completed.value} hint={completed.hint} {...pressOf(pick, 'completed')} />}
       {supported && <Metric label={tool ? 'Supported validations' : 'Supported'} value={supported.value} hint={supported.hint} {...pressOf(pick, 'supported')} />}
     </Metrics>
-    <p className="release-counts-info"><Info label="What was counted">{counted}</Info></p>
+    <p className="release-counts-info"><Info label="What was counted">{info}</Info></p>
     {children}
   </div>
 }
@@ -79,19 +77,19 @@ export function ReleaseCounts({ month, releases, completed, supported, counted, 
 // The Releases table's "Counted as" column and its filter by the Completed / Supported tiles: counted — the releases
 // behind the tiles (ReleaseStream.counted, the tiles' own counting), only — the tile pressed ('' none).
 export type CountedPick = { only: CountedAs | ''; onPick: (next: CountedAs | '') => void }
-export interface CountingView extends CountedPick { month: string; counted: readonly CountedRelease[] }
+export interface CountingView extends CountedPick { month: string; label?: string; counted: readonly CountedRelease[] }
 const pickNames: Record<CountedAs, string> = { completed: 'Completed', supported: 'Supported' }
 const pressOf = (pick: CountedPick | undefined, as: CountedAs) => pick ? { pressed: pick.only === as, onPress: () => pick.onPick(pick.only === as ? '' : as), pressLabel: pick.only === as ? `Show every release again` : `Show only the ${pickNames[as]} releases in the Releases table` } : {}
 // Whether a row stays with the tile pressed: Completed — the Completed rows; Supported — the Completed and the Supported only.
 export const countedKeeps = (only: CountedAs | '', as: CountedAs | undefined) => !only || (only === 'completed' ? as === 'completed' : Boolean(as))
 const countedText = (as: CountedAs | undefined, reason: string) => as === 'completed' ? 'Completed' : as === 'supported' ? 'Supported' : `Listed only — not counted${reason ? ` (${reason})` : ''}`
 export function countedColumn<R>(as: (row: R) => CountedAs | undefined, reason: (row: R) => string = () => ''): DataColumn<R> {
-  return { id: 'counted', label: 'Counted as', value: (row) => countedText(as(row), as(row) ? '' : reason(row)), title: () => 'How the Completed and Supported tiles above counted this release in the header month; Supported = Supported only (not Completed)',
+  return { id: 'counted', label: 'Counted as', value: (row) => countedText(as(row), as(row) ? '' : reason(row)), title: () => 'How the Completed and Supported tiles above counted this release in the period shown; Supported = Supported only (not Completed)',
     render: (row) => { const found = as(row); if (found) return pickNames[found]; const why = reason(row); return <>Listed only — not counted{why && <small>{why}</small>}</> } }
 }
 // Under the table: the tile pressed ("Showing: Completed · Clear") and the counted releases without a row of their own.
 export function CountedFilterLine({ view }: { view: CountingView }) {
-  return view.only ? <p className="counted-filter">Showing: {pickNames[view.only]}{view.only === 'supported' ? ' (Completed and Supported only)' : ''} in {monthName(view.month)} · <button type="button" className="text-button" onClick={() => view.onPick('')}>Clear</button></p> : null
+  return view.only ? <p className="counted-filter">Showing: {pickNames[view.only]}{view.only === 'supported' ? ' (Completed and Supported only)' : ''} in {view.label ?? monthName(view.month)} · <button type="button" className="text-button" onClick={() => view.onPick('')}>Clear</button></p> : null
 }
 export function CountedMissing({ missing }: { missing: readonly CountedRelease[] }) {
   return missing.length ? <p className="muted counted-filter">{missing.length} counted release{missing.length === 1 ? ' is' : 's are'} not in this list as a row of {missing.length === 1 ? 'its' : 'their'} own: {missing.map((release) => `${release.label} (${release.completed ? 'Completed' : 'Supported'})`).join('; ')}.</p> : null

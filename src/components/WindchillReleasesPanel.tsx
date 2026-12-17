@@ -15,6 +15,8 @@ import { BoardMatchCell } from './DpBoardColumn'
 import { labelForView, windchillOptionsForView } from '../streams'
 import { projectLevels, type WindchillLogic } from '../windchillViews'
 import type { ReleaseScope } from './ReleasePage'
+import { releasesInRange } from '../releasePeriod'
+import type { DayRange } from '../businessTime'
 import { matchedFeatureColumns, qmsColumn } from './matchedFeatureColumns'
 
 const ordinal = (level: number) => `${level}${level === 2 ? 'nd' : level === 3 ? 'rd' : 'th'}`
@@ -40,7 +42,8 @@ type SortKey = 'name' | 'release' | 'documents' | 'locations' | 'latest' | 'matc
 const sortValue = (entry: WindchillRelease, key: SortKey, matches: Map<string, BoardMatch>) => key === 'match' ? matches.get(entry.key)?.feature?.score ?? matches.get(entry.key)?.story?.score ?? -1 : key === 'name' ? entry.name : key === 'release' ? entry.release : key === 'documents' ? entry.documents.length : key === 'locations' ? entry.locations.length : entry.latestAt ?? -Infinity
 
 // onSetup: changes how the export is read — Standard or ECP logic and the ECP project folder (CON-87).
-export function WindchillReleasesPanel({ view, rows, columns, git, month, scope = 'month', board, onSetup, reading }: { view: { id: string; name: string; logic?: WindchillLogic; projectLevel?: number }; rows: Record<string, unknown>[]; columns: string[]; git?: GitStorage; month?: string; scope?: ReleaseScope; board?: ReleaseBoard; onSetup?: (setup: { logic: WindchillLogic; projectLevel?: number }) => void; reading: WindchillReading }) {
+// range, periodName (QV-84): a PI or Date range chosen in the source bar — the releases with a document dated on a day of it.
+export function WindchillReleasesPanel({ view, rows, columns, git, month, scope = 'month', range, periodName, board, onSetup, reading }: { view: { id: string; name: string; logic?: WindchillLogic; projectLevel?: number }; rows: Record<string, unknown>[]; columns: string[]; git?: GitStorage; month?: string; scope?: ReleaseScope; range?: DayRange; periodName?: string; board?: ReleaseBoard; onSetup?: (setup: { logic: WindchillLogic; projectLevel?: number }) => void; reading: WindchillReading }) {
   const { source, setSource, nameColumn, setNameColumn, locationColumn, setLocationColumn, result } = reading
   const [open, setOpen] = useState('')
   const [showLocations, setShowLocations] = useState(false)
@@ -58,14 +61,15 @@ export function WindchillReleasesPanel({ view, rows, columns, git, month, scope 
   // The list shown: the header month's releases (any document dated in it) unless "All months" is chosen; then the chosen sort.
   const inMonth = Boolean(month) && scope === 'month'
   const shown = useMemo(() => {
-    const list = inMonth && month ? releasesInMonth(result.releases, month) : result.releases
+    const list = inMonth && range ? releasesInRange(result.releases, result.dateColumn, range) : inMonth && month ? releasesInMonth(result.releases, month) : result.releases
     const compare = (a: WindchillRelease, b: WindchillRelease) => {
       const x = sortValue(a, sort.key, matches), y = sortValue(b, sort.key, matches)
       const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
       return (sort.desc ? -order : order) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     }
     return [...list].sort(compare)
-  }, [result.releases, inMonth, month, sort, matches])
+  }, [result.releases, result.dateColumn, inMonth, month, range, sort, matches])
+  const shownPeriod = periodName ?? monthName(month ?? '')
   const shownDocuments = new Set(shown.flatMap((entry) => entry.documents.map((doc) => doc.row))).size
   const fromLocation = result.source === 'location'
   // UI-07…12: the release (or project) table and the locations follow the shared design default; one Export each.
@@ -99,7 +103,7 @@ export function WindchillReleasesPanel({ view, rows, columns, git, month, scope 
   }
   const columnLabel = fromLocation ? `“${result.locationColumn}”` : `“${result.nameColumn}”`
   return <TablePanel title="Releases" info={<><p><strong>Location</strong> (the folder path) is the preferred source: the releases are read from the deepest folder that holds a version — the name and number in one folder ("Remote Diagnostics 1.6"), a clubbed folder ("Ser1 Rel1_Ser2 Rel2": one release, as written, counted once), or a version folder under the name folder ("Remote Diagnostics/1.6", "CareLink/R3.2"); the folders after it (document type) are ignored, and the number is kept exactly as the folder writes it. <strong>Document name</strong> is the fallback: the name holds the release name(s), the release number(s) and then the document name, with any delimiters; a clubbed name ("Ser1 Rel1_Ser2 Rel2") is one release.</p><p>Each release is listed once (name and number; case and trailing zeros ignored, 3.1 = 3.1.0). <strong>Save locations to Git</strong> writes every distinct Location with its document count and the release read from it to the Git data repository (windchill-analysis/{view.id}-locations.json), for analysis of the folder naming; no document contents.</p></>}
-    count={inMonth && month ? `${shown.length} of ${result.releases.length} release${result.releases.length === 1 ? '' : 's'} with a document ${result.dateColumn ?? 'date'} in ${monthName(month)} · ${shownDocuments} document${shownDocuments === 1 ? '' : 's'}${result.clubbed ? ` · ${result.clubbed} clubbed` : ''} · from ${fromLocation ? 'Location' : 'Document name'}` : `${result.releases.length} release${result.releases.length === 1 ? '' : 's'} · ${rows.length - result.unmatched.length} of ${rows.length} documents${result.clubbed ? ` · ${result.clubbed} clubbed` : ''} · from ${fromLocation ? 'Location' : 'Document name'}`}
+    count={inMonth && month ? `${shown.length} of ${result.releases.length} release${result.releases.length === 1 ? '' : 's'} with a document ${result.dateColumn ?? 'date'} in ${shownPeriod} · ${shownDocuments} document${shownDocuments === 1 ? '' : 's'}${result.clubbed ? ` · ${result.clubbed} clubbed` : ''} · from ${fromLocation ? 'Location' : 'Document name'}` : `${result.releases.length} release${result.releases.length === 1 ? '' : 's'} · ${rows.length - result.unmatched.length} of ${rows.length} documents${result.clubbed ? ` · ${result.clubbed} clubbed` : ''} · from ${fromLocation ? 'Location' : 'Document name'}`}
     action={<div className="button-row release-controls">
       {onSetup && <label className="inline-field">Logic<select aria-label="Logic" value={isProject ? 'ecp' : 'standard'} onChange={(event) => onSetup({ logic: event.target.value as WindchillLogic, ...(view.projectLevel ? { projectLevel: view.projectLevel } : {}) })}><option value="standard">Standard (releases)</option><option value="ecp">ECP (projects)</option></select></label>}
       {onSetup && isProject && <label className="inline-field">Project details at<select aria-label="Project details at" value={view.projectLevel ?? 2} onChange={(event) => onSetup({ logic: 'ecp', projectLevel: Number(event.target.value) })}>{projectLevels.map((level) => <option key={level} value={level}>{ordinal(level)} folder</option>)}</select></label>}
@@ -109,7 +113,7 @@ export function WindchillReleasesPanel({ view, rows, columns, git, month, scope 
       {fromLocation && git?.connected && !git.readOnly && <button type="button" className="primary" disabled={!result.locations.length || saving} onClick={saveToGit}>Save locations to Git</button>}
       {saving && <small className="muted" role="status">Saving to Git… (Background jobs)</small>}
     </div>}
-    empty={result.releases.length ? (shown.length ? undefined : `No release has its latest ${result.dateColumn ?? 'date'} in ${monthName(month ?? '')}. Choose another month in the header, or choose All months (next to ↻).`) : `No release found in the ${columnLabel} column. Choose the column that holds the ${fromLocation ? 'folder paths' : 'document names'}, or read from the ${fromLocation ? 'document names' : 'Location'} instead.`}>
+    empty={result.releases.length ? (shown.length ? undefined : `No release has a document ${result.dateColumn ?? 'date'} in ${shownPeriod}. Choose another month in the header, or choose All months (next to ↻).`) : `No release found in the ${columnLabel} column. Choose the column that holds the ${fromLocation ? 'folder paths' : 'document names'}, or read from the ${fromLocation ? 'document names' : 'Location'} instead.`}>
     {shown.length > 0 && <DataTable id={`windchill-releases:${view.id}`} columns={releaseColumns} rows={shown} rowKey={(entry) => entry.key} exportName={`${fileName}-${isProject ? 'projects' : 'releases'}`}
       sort={{ id: sort.key, desc: sort.desc }} onSort={(next) => setSort({ key: next.id as SortKey, desc: next.desc })}
       expand={(entry) => open === entry.key ? <><ul>{entry.documents.map((doc, index) => <li key={index}>{doc.name}</li>)}</ul>{entry.locations.length > 0 && <ul className="muted">{entry.locations.map((location) => <li key={location}>{location}</li>)}</ul>}</> : null} />}

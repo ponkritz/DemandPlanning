@@ -106,6 +106,8 @@ input,select,textarea{background:var(--surface);color:var(--text)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--viz-series-4:#c98500;--viz-series-5:#d55181;--viz-other:#5f5e58}}
 .viz-legend{flex-wrap:wrap;row-gap:6px}.viz-legend i.viz-key-bar{width:10px;height:10px;border-radius:2px}.viz-legend i.viz-key-tick{width:2px;height:12px;border-radius:1px;background:var(--text)}
 .viz-bar{opacity:.88}.viz-bar-active{opacity:1}
+/* QV-101: the period compared with — its measure's colour, lighter (Pulse Check's period-over-period chart). */
+.viz-bar.viz-bar-compare{opacity:1;fill-opacity:.4;stroke-width:1.5}.viz-bar.viz-bar-compare.viz-bar-active{fill-opacity:.6}.viz-legend i.viz-key-compare{opacity:.42}
 .viz-reference{stroke:var(--text-3);stroke-width:1}.viz-reference-label{fill:var(--text-2);font-size:11px}
 .viz-value-label{fill:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .viz-row-label{fill:var(--text);font-size:12px}.viz-row-hit{fill:transparent}.viz-row-active{fill:var(--accent);opacity:.07}

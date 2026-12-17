@@ -3,7 +3,7 @@ import { arcPath, barPath, columnPath, epicSlots, niceTicks, otherColor, useElem
 import { useDataLabels } from '../useDataLabels'
 import { useHeightFactor } from '../useChartSize'
 import { additive, displayText, hiddenFigure, isHiddenFigure, rowId, type ColorPins as Pins, type Insight, type OnDemandPage, type OnDemandRow } from '../onDemand'
-import { chartData, countLines, currencyText, dateGroupLabels, drillRows, formatShown, formatValue, grainOf, insightProblems, isGrouped, isNestedPivot, ownValueName, measureText, noneKey, otherKey, valueText, type Bucket, type ChartData, type InsightData } from '../onDemandInsights'
+import { chartData, listData, countLines, currencyText, dateGroupLabels, drillRows, formatShown, formatValue, grainOf, insightProblems, isGrouped, isNestedPivot, ownValueName, measureText, noneKey, otherKey, valueText, type Bucket, type ChartData, type InsightData } from '../onDemandInsights'
 import { darkText, labelOn, pinColor } from '../chartColors'
 import { AxisTitles, WrappedLabel } from './chartLabels'
 import { barLabelAt, chartKind, dataTableModel, fitText, groupedRowHeight, groupedSlots, inside, keepApart, labelNumber, labelPercent, labelText, lineLabelAt, minorTicks, pieLabels, resolveElements, shortName, textWidth, trendLines, trendName, type LabelContent, type ResolvedElements } from '../chartElements'
@@ -13,6 +13,7 @@ import { Info, Metric, Modal, Notice } from './ui'
 import { ChartFrame, LegendBar, LegendLine, Tooltip, TooltipRow } from './WorkloadCharts'
 import { NarrativeView } from './NarrativeView'
 import { NestedPivot } from './NestedPivot'
+import { SimpleTableView } from './SimpleTable'
 
 // OND-12 The charts and the summary table of an On-Demand insight, drawn from aggregate() (src/onDemandInsights.ts) in
 // the app's chart frame (UI-STANDARDS §9: legend, Data labels, Table / Chart, axis names) with the --viz-series-*
@@ -72,9 +73,11 @@ export function InsightView({ page, insight, colors: pins, drill = true, narrowe
   const setCurrency = (code: string) => setPick({ base: preferred, code })
   const [drilled, setDrilled] = useState<{ category: number; series: number | null } | null>(null)
   const problems = insightProblems(page, insight)
-  if (problems.length) return <Notice tone="warning"><strong>This {insight.type === 'table' ? 'table' : insight.type === 'narrative' ? 'narrative' : 'chart'} cannot be shown:</strong> {problems.join(' ')} {' '}Edit it to choose the columns again, or remove it.</Notice>
+  if (problems.length) return <Notice tone="warning"><strong>This {insight.type === 'table' || insight.type === 'list' ? 'table' : insight.type === 'narrative' ? 'narrative' : 'chart'} cannot be shown:</strong> {problems.join(' ')} {' '}Edit it to choose the columns again, or remove it.</Notice>
   // CHT-60: a Narrative is text, drawn by its own component.
   if (insight.type === 'narrative') return <NarrativeView page={page} insight={insight} compare={compare} currency={currency} onCurrency={setCurrency} />
+  // CHT-84: a Simple table lists the rows themselves.
+  if (insight.type === 'list') return <SimpleTableView page={page} insight={insight} drill={drill} narrowed={narrowed} />
   const data = chartData(page, insight, currency)
   const notes = [
     data.rows.noNumber ? `${data.rows.noNumber} row${data.rows.noNumber === 1 ? '' : 's'} without a number left out.` : '',
@@ -582,5 +585,6 @@ export function KpiCard({ page, insight, currency: preferred = '', info, action,
 // CHT-25: the "rows counted" lines of a chart as items of its ⓘ list — computed only when the ⓘ opens.
 export function ChartCountInfo({ page, insight, currency = '' }: { page: OnDemandPage; insight: Insight; currency?: string }) {
   if (insightProblems(page, insight).length) return null
+  if (insight.type === 'list') { const data = listData(page, insight); return <li>{data.matched} of {data.all} row{data.all === 1 ? '' : 's'} match the filters{data.rows.length < data.matched ? `; the first ${data.rows.length} listed` : ''}.</li> }
   return <>{countLines(chartData(page, insight, currency)).map((line) => <li key={line}>{line}</li>)}</>
 }

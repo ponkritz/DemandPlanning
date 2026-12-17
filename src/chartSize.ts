@@ -44,7 +44,7 @@ export const narrowScreen = 720
 // CHT-46: the columns of a chart grid at its width (px) on a screen of `screen` px: 12; 6 on a medium-wide screen
 // (a grid under 880 px); 1 on a phone (a screen under 720 px or a grid under 560 px).
 export const gridColsFor = (width: number, screen: number) => screen < narrowScreen || width < 560 ? 1 : width < 880 ? 6 : gridColumns
-export const kindOf = (type: string): GridKind => type === 'pie' ? 'pie' : type === 'table' ? 'table' : type === 'kpi' ? 'kpi' : 'chart'
+export const kindOf = (type: string): GridKind => type === 'pie' ? 'pie' : type === 'table' || type === 'list' ? 'table' : type === 'kpi' ? 'kpi' : 'chart'
 
 export const isWidth = (value: unknown): value is ChartWidth => typeof value === 'string' && (chartWidths as string[]).includes(value)
 export const isHeight = (value: unknown): value is ChartHeight => typeof value === 'string' && (chartHeights as string[]).includes(value)

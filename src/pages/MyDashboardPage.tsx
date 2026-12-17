@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { WindchillWorkspace } from '../useWindchill'
 import { capacityContext, itemsForPerson, problemBreakdown, type CapacitySettings } from '../capacity'
 import { monthRange, narrowPeriod, offeredMonths, offeredQuarters, periodMonths, periodOf, periodQuarters, periodYears, personMonths, streamTotals, totals, type Period } from '../dashboard'
@@ -6,7 +6,9 @@ import { isMine, isPending, myNames, stateChecks } from '../myWork'
 import { formatDate, formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
 import { MyHoursTable } from './MyHoursTable'
-import { EmptyState, Metric, Metrics, Modal, Notice, Page, Pill, TablePanel } from '../components/ui'
+import { EmptyState, Metric, Metrics, Modal, Notice, Page, Pill, RequiredLegend, RequiredMark, TablePanel } from '../components/ui'
+import { SectionTabs } from '../components/SectionTabs'
+import { maxPageTabName } from '../pageTabs'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
 import type { Page as PageId } from './registry'
@@ -27,7 +29,8 @@ import { defaultStreamReleases } from '../releaseOverview'
 import { pulseStreamsKey, readPulseStreams } from '../pulseStreams'
 import { entryOf, removedSourceOf, sourceEntries, type LoadAction, type SourceInput } from '../dashboardSources'
 import { useToolValidationsEnv } from '../useToolValidations'
-import { arrangeMyItems, isSection, maxMyBlocks, myBlankBlock, myDashboardKey, myDashboardOut, myDashboardPage, myDashboardViewKey, mySections, parseMyDashboard, sectionKindSize, withBlock, withoutBlock, type MyDashboard } from '../myDashboard'
+import { addMyTabReason, moveBlock, moveMyTab, myOpenTabKey, myTabKey, myTabNameProblem, myTabOut, myTabsKey, myTabsOut, openTabOf, overviewLabel, overviewTab, parseMyTab, parseMyTabs, removeMyTab, renameMyTab, withMyTab, type MyTab } from '../myDashboard'
+import { arrangeMyItems, isSection, limitToMe, maxMyBlocks, myBlankBlock, myDashboardKey, myDashboardOut, myDashboardPage, myDashboardViewKey, mySections, parseMyDashboard, sectionKindSize, withBlock, withoutBlock, type MyDashboard } from '../myDashboard'
 import { cleanOptions, insightKindOf as kindOf, withoutHidden } from '../onDemand'
 import { parseTracker, type KpiTracker } from '../kpiTracker'
 import { runInBackground } from '../backgroundJobs'
@@ -78,7 +81,17 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const months = periodMonths(period, currentYear)
   const monthsKey = months.join(',')
   const arranged = arrangeMyItems(mine, layout)
-  const shownBlocks = mine.blocks.filter((block) => arranged.shown.includes(block.id))
+  // MYD-41…MYD-44: the person's own tabs after Overview (their own entries only; none in View as), the one last opened.
+  const tabs = readOnly ? [] : parseMyTabs(views.ownFilter(myTabsKey))
+  const openTab = readOnly ? overviewTab : openTabOf(views.ownFilter(myOpenTabKey), tabs)
+  const onOverview = openTab === overviewTab
+  const tabRead = useMemo(() => onOverview ? null : parseMyTab(views.ownFilter(myTabKey(openTab))), [onOverview, openTab, views])
+  // The blocks being shown and changed: Overview's (My dashboard's own) or the open tab's.
+  const current = tabRead?.dashboard ?? mine
+  const shownBlocks = onOverview ? mine.blocks.filter((block) => arranged.shown.includes(block.id)) : current.blocks
+  const [tabEdit, setTabEdit] = useState<{ id: string; name: string } | null>(null)
+  const [tabError, setTabError] = useState('')
+  const [removingTab, setRemovingTab] = useState<MyTab | null>(null)
 
   // MYD-15: the sources — rows worked out only for those a shown block (or the open editor) reads.
   const used = new Set(shownBlocks.map((block) => block.source))
@@ -105,7 +118,9 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
       // MYD-26: the Azure DevOps queries the app reads (streams, Tool Validations, the person's own My views).
       connections: { profiles: azure.connectionProfiles, state: store.state, viewingAs: readOnly },
     }
-    return sourceEntries(input, (key) => usedKey === '*' || usedKey.split(',').includes(key))
+    // MYD-37…MYD-40: every source limited to the viewer (resolved now, never stored in a block); a source without a
+    // person field stays team-wide and says so.
+    return limitToMe(sourceEntries(input, (key) => usedKey === '*' || usedKey.split(',').includes(key)), my.me, myNames(items, my.me))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaKey, usedKey, monthsKey, items, settings, store.state, azure.connectionProfiles, kpi, history?.file, history?.loaded, onDemand?.pages, toolStore?.shown, toolStore?.connected, toolStore?.loaded, my.me.email, my.me.name, sources?.git.connected, windchill?.views, windchill?.sources, excludedKey, readOnly])
   const sourceOf = (key: string) => entryOf(entries, key, sees)
@@ -115,19 +130,35 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
 
   // Saving: at once in this browser, in Git with the personal views (MYD-09).
   const save = (next: MyDashboard) => { views.setFilter(myDashboardKey, myDashboardOut(next)) }
+  const saveCurrent = (next: MyDashboard) => { if (onOverview) save(next); else views.setFilter(myTabKey(openTab), myTabOut(next)) }
+  // MYD-42: choosing a tab is remembered with the person's views (Overview: nothing kept).
+  const chooseTab = (key: string) => { setEditing(false); if (key === overviewTab) views.clearFilter(myOpenTabKey); else views.setFilter(myOpenTabKey, key) }
+  const openTabName = tabs.find((tab) => tab.id === openTab)?.name ?? overviewLabel
+  const tabReason = readOnly ? 'View as is read only.' : addMyTabReason(tabs)
+  const saveTab = (event: FormEvent) => {
+    event.preventDefault()
+    if (!tabEdit) return
+    try {
+      if (tabEdit.id) { const problem = myTabNameProblem(tabs, tabEdit.name, tabEdit.id); if (problem) throw new Error(problem); views.setFilter(myTabsKey, myTabsOut(renameMyTab(tabs, tabEdit.id, tabEdit.name))) }
+      else { const id = dashId('t'); views.setFilter(myTabsKey, myTabsOut(withMyTab(tabs, { id, name: tabEdit.name }))); chooseTab(id) }
+      setTabEdit(null); setTabError('')
+    } catch (failure) { setTabError(failure instanceof Error ? failure.message : String(failure)) }
+  }
+  const moveTab = (by: -1 | 1) => views.setFilter(myTabsKey, myTabsOut(moveMyTab(tabs, openTab, by)))
+  const removeTab = (tab: MyTab) => { views.setFilter(myTabsKey, myTabsOut(removeMyTab(tabs, tab.id))); views.clearFilter(myTabKey(tab.id)); chooseTab(overviewTab); setRemovingTab(null) }
   const setOrder = (order: string[], hidden: string[]) => views.setSections(myDashboardPage, { order, hidden })
   const move = (id: string, by: -1 | 1) => { const order = [...arranged.order], from = order.indexOf(id), to = from + by; if (from < 0 || to < 0 || to >= order.length) return; [order[from], order[to]] = [order[to], order[from]]; setOrder(order, arranged.hidden) }
   const toggle = (id: string) => setOrder(arranged.order, arranged.hidden.includes(id) ? arranged.hidden.filter((entry) => entry !== id) : [...arranged.hidden, id])
   const resize = (id: string, size: GridSize | undefined) => {
     if (isSection(id)) { const sizes = { ...mine.sizes }; if (size) sizes[id] = size; else delete sizes[id]; save({ ...mine, sizes }); return }
-    const block = mine.blocks.find((entry) => entry.id === id)
+    const block = current.blocks.find((entry) => entry.id === id)
     if (!block || block.type === 'kpi') return
     const kind = kindOf(block.type)
     const rest = { ...block.options }; delete rest.size; delete rest.height; delete rest.grid
     const options = cleanOptions(block.type, block.measure, size ? withSizeOptions(block.options, size, factoryOf(kind), false, kind) : rest)
     const out: DashboardBlock = { ...block }
     if (options) out.options = options; else delete out.options
-    save(withBlock(mine, out))
+    saveCurrent(withBlock(current, out))
   }
   const reset = () => { views.resetSections(myDashboardPage); views.clearFilter(myDashboardKey); views.clearFilter(myDashboardViewKey); setStatus('The default My dashboard is back: your blocks, order and sizes are removed.') }
   const setPeriod = (next: Period) => views.setFilter(myDashboardViewKey, narrowPeriod(next, currentYear))
@@ -139,7 +170,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     if (action === 'azure') runInBackground('mydash:fetch', 'Fetch Azure DevOps', async () => { const result = await azure.fetchCloud(); return { text: result.skipped || `${result.ok} of ${result.targets} connection${result.targets === 1 ? '' : 's'} fetched.`, failed: Boolean(result.skipped) || result.ok < result.targets } })
   }
   const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', kpi: 'Load the KPI tracker', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
-  const addReason = readOnly ? 'View as is read only.' : mine.blocks.length >= maxMyBlocks ? `My dashboard holds at most ${maxMyBlocks} blocks of your own: remove one first.` : !sources ? 'No data sources here.' : ''
+  const addReason = readOnly ? 'View as is read only.' : current.blocks.length >= maxMyBlocks ? `${onOverview ? 'My dashboard' : 'A tab'} holds at most ${maxMyBlocks} blocks of your own: remove one first.` : !sources ? 'No data sources here.' : ''
   const addBlock = () => { const first = firstSource ?? datasets[0]; if (first) setBlockEdit({ block: myBlankBlock(first, dashId('b'), 'bar'), isNew: true }) }
 
   if (!my.known) return <Page><EmptyState title="Who are you in Azure DevOps?" detail="Set your work email in Admin → Streams → Your work email, or choose your name on My Tasks [Board]. My dashboard then shows your own hours and work." /></Page>
@@ -194,14 +225,16 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     </TablePanel>,
   }
 
-  const labelOf = (id: string) => mySections.find((section) => section.id === id)?.label ?? mine.blocks.find((block) => block.id === id)?.title ?? id
+  const labelOf = (id: string) => mySections.find((section) => section.id === id)?.label ?? current.blocks.find((block) => block.id === id)?.title ?? id
   const blockSize = (block: DashboardBlock) => { const kind = kindOf(block.type), own = sizeFromOptions(block.options, kind); const factory = factoryOf(kind); return { size: { w: own?.w ?? factory.w, h: own?.h ?? factory.h }, own: Boolean(own) } }
   const sectionSize = (id: string) => mine.sizes[id] ?? sectionKindSize
-  const tiles = arranged.shown.flatMap((id) => { const block = mine.blocks.find((entry) => entry.id === id); return block?.type === 'kpi' ? [block] : [] })
-  const panels = arranged.shown.filter((id) => isSection(id) || mine.blocks.some((block) => block.id === id && block.type !== 'kpi'))
+  const tiles = onOverview ? arranged.shown.flatMap((id) => { const block = mine.blocks.find((entry) => entry.id === id); return block?.type === 'kpi' ? [block] : [] }) : current.blocks.filter((block) => block.type === 'kpi')
+  const panels = onOverview ? arranged.shown.filter((id) => isSection(id) || mine.blocks.some((block) => block.id === id && block.type !== 'kpi')) : current.blocks.filter((block) => block.type !== 'kpi').map((block) => block.id)
+  const at = (id: string) => current.blocks.findIndex((block) => block.id === id)
+  const moveItem = (id: string, by: -1 | 1) => { if (onOverview) move(id, by); else saveCurrent(moveBlock(current, id, by)) }
   const blockMenu = (block: DashboardBlock) => readOnly ? undefined : <ViewActions label={block.title} items={[
-    { key: 'up', label: 'Move up', disabled: arranged.order.indexOf(block.id) === 0, onClick: () => move(block.id, -1) },
-    { key: 'down', label: 'Move down', disabled: arranged.order.indexOf(block.id) === arranged.order.length - 1, onClick: () => move(block.id, 1) },
+    { key: 'up', label: 'Move up', disabled: onOverview ? arranged.order.indexOf(block.id) === 0 : at(block.id) === 0, onClick: () => moveItem(block.id, -1) },
+    { key: 'down', label: 'Move down', disabled: onOverview ? arranged.order.indexOf(block.id) === arranged.order.length - 1 : at(block.id) === current.blocks.length - 1, onClick: () => moveItem(block.id, 1) },
     { key: 'edit', label: 'Edit…', onClick: () => setBlockEdit({ block, isNew: false }) },
     { key: 'remove', label: 'Remove…', danger: true, onClick: () => setRemoving(block) },
   ]} />
@@ -212,20 +245,32 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const years = [...new Set([currentYear - 3, currentYear - 2, currentYear - 1, currentYear, ...period.years])].sort((a, b) => a - b)
   const filtered = JSON.stringify(period) !== JSON.stringify(emptyPeriod())
 
+  // MYD-41: the tab row (SectionTabs, UI-STANDARDS §7) once the person has a tab of their own; only the open tab is drawn.
+  // The choice is kept with the person's views (chooseTab), so SectionTabs remembers nothing itself (`page` unused then).
+  const tabbed = (node: ReactNode) => tabs.length ? <SectionTabs page="my" remember={false} label="Tabs of My dashboard" chosen={openTab} onChoose={chooseTab}
+    sections={[{ key: overviewTab, label: overviewLabel, node: onOverview ? node : null }, ...tabs.map((tab) => ({ key: tab.id, label: tab.name, node: tab.id === openTab ? node : null }))]} /> : node
+
   // UI-STANDARDS §1: who and which month as the intro, ＋ Add block… and Customize as the page actions.
   return <Page intro={`${name || my.me.email} · ${label}${arranged.hidden.length ? ` · ${arranged.hidden.length} hidden` : ''}`} actions={readOnly ? settingsGear ?? undefined : <>
     <button type="button" className="primary" disabled={Boolean(addReason)} title={addReason || undefined} onClick={addBlock}>＋ Add block…</button>
-    <button type="button" className="ghost" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Customize'}</button>
+    <button type="button" className="ghost" disabled={Boolean(tabReason)} title={tabReason || undefined} onClick={() => { setTabError(''); setTabEdit({ id: '', name: '' }) }}>＋ Add tab…</button>
+    {onOverview ? <button type="button" className="ghost" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Customize'}</button>
+      : <ViewActions label={`Tab ${openTabName}`} items={[
+        { key: 'rename', label: 'Rename tab…', onClick: () => { setTabError(''); setTabEdit({ id: openTab, name: openTabName }) } },
+        { key: 'left', label: 'Move tab left', disabled: tabs[0]?.id === openTab, onClick: () => moveTab(-1) },
+        { key: 'right', label: 'Move tab right', disabled: tabs[tabs.length - 1]?.id === openTab, onClick: () => moveTab(1) },
+        { key: 'remove', label: 'Remove tab…', danger: true, onClick: () => setRemovingTab(tabs.find((tab) => tab.id === openTab) ?? null) },
+      ]} />}
     {settingsGear}
   </>}>
     {readOnly && <Notice tone="info">View as shows the default My dashboard of the viewed role. A person’s own blocks and layout are private: nobody else sees them.</Notice>}
     {parsed.dropped.length > 0 && <Notice tone="warning">{parsed.dropped.join(' ')}</Notice>}
     {loadNote && <Notice tone="warning">{loadNote}</Notice>}
-    {editing && !readOnly && <div className="layout-editor my-dash-editor" role="group" aria-label="Blocks of My dashboard">
+    {editing && !readOnly && onOverview && <div className="layout-editor my-dash-editor" role="group" aria-label="Blocks of My dashboard">
       <ol>{arranged.order.map((id, index) => { const block = mine.blocks.find((entry) => entry.id === id); const text = labelOf(id); return <li key={id}>
         <label className="checkbox-label"><input type="checkbox" checked={!arranged.hidden.includes(id)} onChange={() => toggle(id)} />{text}</label>
         <small className="muted">{block ? `${blockTypeLabel(block.type)} · ${sourceOf(block.source).dataset.name}` : 'Built-in section'}</small>
-        {block?.type !== 'kpi' && <SizeFields label={text} kind={block ? kindOf(block.type) : 'table'} size={block ? blockSize(block).size : sectionSize(id)} heightReason={!block || block.type === 'table' || block.type === 'narrative' ? 'Takes the height of its content.' : ''} onChange={(size) => resize(id, size)} />}
+        {block?.type !== 'kpi' && <SizeFields label={text} kind={block ? kindOf(block.type) : 'table'} size={block ? blockSize(block).size : sectionSize(id)} heightReason={!block || block.type === 'table' || block.type === 'narrative' || block.type === 'list' ? 'Takes the height of its content.' : ''} onChange={(size) => resize(id, size)} />}
         <span className="button-row nowrap">
           <button type="button" className="ghost" aria-label={`Move ${text} up`} disabled={index === 0} onClick={() => move(id, -1)}>↑</button>
           <button type="button" className="ghost" aria-label={`Move ${text} down`} disabled={index === arranged.order.length - 1} onClick={() => move(id, 1)}>↓</button>
@@ -241,6 +286,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     </div>}
     {status && <Notice tone={status.startsWith('Not saved') ? 'warning' : 'info'}>{status}</Notice>}
     {views.note && <Notice tone="warning">{views.note}</Notice>}
+    {tabbed(<>
     {/* MYD-24: the period of the blocks (Year / Quarter / Month as On-Demand Dashboards); the sections keep the header month. */}
     {shownBlocks.length > 0 && <div className="ins-bar"><div className="dash-filters compact-filters" role="group" aria-label="Period of your blocks">
       <MultiSelect label="Year" emptyLabel={String(currentYear)} options={years.map((year) => [String(year), String(year)])} value={period.years.map(String)} onChange={(value) => setPeriod({ ...period, years: value.map(Number) })} />
@@ -249,10 +295,10 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
       <button type="button" className="text-button" disabled={!filtered || readOnly} onClick={() => views.clearFilter(myDashboardViewKey)}>Reset filters</button>
     </div><p className="muted dsh-scope" role="status">Your blocks: {months.length === periodYears(period, currentYear).length * 12 ? `${periodYears(period, currentYear).join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((entry) => `${monthNames[Number(entry.slice(5)) - 1]} ${entry.slice(0, 4)}`).join(', ')}. The built-in sections show {label}.</p></div>}
     {tiles.length > 0 && <Metrics>{tiles.map((block) => { const dataset = blockDataset(sourceOf(block.source).dataset, block); return <div key={block.id} className="my-dash-tile" data-block={block.id}><KpiTile dataset={dataset} block={block} narrowed={narrow(dataset, block)} />{loadButton(block.source)}{removedButton(block)}</div> })}</Metrics>}
-    {panels.length > 0 && <ChartGrid className="od-insights my-dash-grid" entries={panels.map((id) => { const block = mine.blocks.find((entry) => entry.id === id); return block ? { id, kind: kindOf(block.type), size: blockSize(block).size } : { id, kind: 'table' as const, size: sectionSize(id) } })} titleOf={labelOf}
+    {panels.length > 0 && <ChartGrid className="od-insights my-dash-grid" entries={panels.map((id) => { const block = current.blocks.find((entry) => entry.id === id); return block ? { id, kind: kindOf(block.type), size: blockSize(block).size } : { id, kind: 'table' as const, size: sectionSize(id) } })} titleOf={labelOf}
       onResize={(id, size) => { if (!readOnly) resize(id, size) }}>
       {panels.map((id) => {
-        const block = mine.blocks.find((entry) => entry.id === id)
+        const block = current.blocks.find((entry) => entry.id === id)
         if (!block) return <GridCell key={id} id={id} kind="table" title={labelOf(id)} size={sectionSize(id)} source={mine.sizes[id] ? 'viewer' : 'factory'} onResize={readOnly ? undefined : (size) => resize(id, size)} onReset={readOnly ? undefined : () => resize(id, undefined)}>
           {(cell) => <div className={`layout-section ${cell.className}`} style={{ ...cell.style, minWidth: 0 }} data-section={id}>{sectionNode[id]}{cell.footer}</div>}
         </GridCell>
@@ -262,15 +308,31 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
           onResize={readOnly ? undefined : (size) => resize(id, size)} onReset={readOnly ? undefined : () => resize(id, undefined)} action={extra || blockMenu(block) ? <>{extra}{blockMenu(block)}</> : undefined} />
       })}
     </ChartGrid>}
-    {!arranged.shown.length && <p className="muted">Everything is hidden. Use Customize to show the sections again, or Reset to the default My dashboard.</p>}
+    {!onOverview && !current.blocks.length && <EmptyState title="No blocks on this tab yet." detail="Choose ＋ Add block… to add a tile, chart or table over your data. Only you see this tab." />}
+    {onOverview && !arranged.shown.length && <p className="muted">Everything is hidden. Use Customize to show the sections again, or Reset to the default My dashboard.</p>}
+    </>)}
 
-    {blockEdit && <BlockDialog datasets={datasets} dashboard={{ schema: 1, kind: 'dashboard', id: 'my-dashboard', tabs: [], filters: [], blocks: mine.blocks, ...(mine.colors ? { colors: mine.colors } : {}) }} block={blockEdit.block} isNew={blockEdit.isNew} preview={narrow}
+    {blockEdit && <BlockDialog datasets={datasets} dashboard={{ schema: 1, kind: 'dashboard', id: 'my-dashboard', tabs: [], filters: [], blocks: current.blocks, ...(current.colors ? { colors: current.colors } : {}) }} block={blockEdit.block} isNew={blockEdit.isNew} preview={narrow}
       saveNote="Kept with your personal views — only you see it." saveLabel="Save" onCancel={() => setBlockEdit(null)}
-      onSave={async (block, colors) => { const next: MyDashboard = withBlock(mine, block); if (colors) next.colors = colors; else delete next.colors; save(next); setBlockEdit(null) }} />}
+      onSave={async (block, colors) => { const next: MyDashboard = withBlock(current, block); if (colors) next.colors = colors; else delete next.colors; saveCurrent(next); setBlockEdit(null) }} />}
     {removing && <Modal eyebrow="MY DASHBOARD · BLOCK" title="Remove the block" onClose={() => setRemoving(null)}>
-      <form onSubmit={(event) => { event.preventDefault(); const next = withoutBlock(mine, layout, removing.id); save(next.dashboard); setOrder(next.layout.order, next.layout.hidden); setRemoving(null) }}>
+      <form onSubmit={(event) => { event.preventDefault(); if (!onOverview) { saveCurrent({ ...current, blocks: current.blocks.filter((block) => block.id !== removing.id) }); setRemoving(null); return } const next = withoutBlock(mine, layout, removing.id); save(next.dashboard); setOrder(next.layout.order, next.layout.hidden); setRemoving(null) }}>
         <p>Remove <strong>{removing.title}</strong> ({blockTypeLabel(removing.type)}) from your dashboard? Its data source is not changed.</p>
         <div className="modal-actions"><button type="button" className="ghost" onClick={() => setRemoving(null)}>Cancel</button><button className="danger-button">Remove block</button></div>
+      </form>
+    </Modal>}
+    {tabEdit && <Modal eyebrow="MY DASHBOARD · TAB" title={tabEdit.id ? 'Rename the tab' : 'Add a tab'} onClose={() => setTabEdit(null)}>
+      <form onSubmit={saveTab}>
+        <RequiredLegend />
+        <label><span className="field-label">Tab name<RequiredMark /></span><input aria-label="Tab name" autoFocus required maxLength={maxPageTabName} value={tabEdit.name} onChange={(event) => { setTabEdit({ ...tabEdit, name: event.target.value }); setTabError('') }} /><small>Up to {maxPageTabName} characters, unique on My dashboard. Only you see your tabs: they are kept with your personal views, never shared.</small></label>
+        {tabError && <Notice tone="error">{tabError}</Notice>}
+        <div className="modal-actions"><button type="button" className="ghost" onClick={() => setTabEdit(null)}>Cancel</button><button className="primary">{tabEdit.id ? 'Rename' : 'Add tab'}</button></div>
+      </form>
+    </Modal>}
+    {removingTab && <Modal eyebrow="MY DASHBOARD · TAB" title="Remove the tab" onClose={() => setRemovingTab(null)}>
+      <form onSubmit={(event) => { event.preventDefault(); removeTab(removingTab) }}>
+        <p>Remove the tab <strong>{removingTab.name}</strong> and its {current.blocks.length} block{current.blocks.length === 1 ? '' : 's'}? Its data sources are not changed.</p>
+        <div className="modal-actions"><button type="button" className="ghost" onClick={() => setRemovingTab(null)}>Cancel</button><button className="danger-button">Remove tab</button></div>
       </form>
     </Modal>}
   </Page>

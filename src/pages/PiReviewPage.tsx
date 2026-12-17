@@ -22,6 +22,7 @@ import { cutoffNote, reviewStartLabel, reviewStartOf, shownFrom } from '../piRev
 import { MeetingButton, MeetingOpenButton, SavedMeetings } from './PiMeeting'
 import { hasFullScope, type MeetingScope } from '../piMeetingArrange'
 import { usePiMeeting, type MeetingContext, type MeetingGit } from '../usePiMeeting'
+import { usePiSummarySite, type SummarySiteEnv } from '../usePiSummarySite'
 import type { MeetingActionsEnv } from '../components/PiMeetingActions'
 import type { PiFormStore } from '../usePiFormSetup'
 import { useEpicSetupFile } from '../useEpicSetup'
@@ -107,7 +108,7 @@ const Suggested = ({ text }: { text: string }) => <span className="pir-clip pir-
 // form setup the confirmation's Edit groups… and Edit meeting presentation… save, as Admin → PI Review setup does.
 // PIR-255…PIR-262: actions — what the meeting's whole deck needs for the team's actions (the records setup, the record
 // pop-ups, Create Feature…), passed by AppPages.
-export function PiReviewPage({ sees, azure, store, self, git, history, windchill, piForm, piFormBlock, by, actions }: { sees?: (area: Area) => boolean; azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null; windchill?: WindchillInput; piForm: PiFormStore; piFormBlock: string; by: string; actions?: MeetingActionsEnv }) {
+export function PiReviewPage({ sees, azure, store, self, git, history, windchill, piForm, piFormBlock, by, actions, site: siteEnv }: { site?: SummarySiteEnv; sees?: (area: Area) => boolean; azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null; windchill?: WindchillInput; piForm: PiFormStore; piFormBlock: string; by: string; actions?: MeetingActionsEnv }) {
   const { config, pat, items, isSample } = azure
   const poster = useReviewViewer()
   // PIR-19, PIR-20: the form setup in use — its headings split the comments, its added fields are columns of their own.
@@ -282,7 +283,9 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   // PIR-198: the known people resolve the Scrum Master assignments of the meeting's title slide.
   const people = useContext(OwnerPeopleContext)
   const capacity = capacityContext(store.state)
-  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people, ...(sees ? { sees } : {}), ...(windchill ? { windchill } : {}) }
+  // PIS-14, PIS-17: the other data sources of the Summary dashboard — for its blocks and for those marked as slides.
+  const summarySite = usePiSummarySite(siteEnv, { sees, me: self?.me, state: store.state, profiles: azure.connectionProfiles, windchill, gitConnected: Boolean(git?.connected), readKpiTracker: git?.readKpiTracker, fetchAzure: azure.fetchCloud })
+  const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people, ...(sees ? { sees } : {}), ...(windchill ? { windchill } : {}), ...(summarySite.site ? { site: summarySite.site } : {}) }
   // PIR-181: whose slides Review shows — the whole deck for the holders of pireview.conduct or pireview.post, else the
   // Features assigned to me and those of the Epics I am the Product Owner of.
   const ownEmail = poster.email || me?.email || ''
@@ -311,7 +314,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
       {pi && <SavedMeetings meeting={meeting} git={git} />}
       </> },
       { key: 'summary', label: 'Summary', node: <Suspense fallback={<p className="muted" role="status">Loading the summary…</p>}>
-        <PiReviewSummary pi={pi} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, ...(windchill ? { windchill } : {}) }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
+        <PiReviewSummary pi={pi} iterations={iterations.list} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, ...(windchill ? { windchill } : {}), ...summarySite }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
           readingNote={[reviewStore.progress?.firstTime ? backfillText(reviewStore.progress) : '', ownReading > 0 ? (ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${ownReading.toLocaleString()} Features’ Discussions…`) : ''].filter(Boolean).join(' · ')} />
       </Suspense> },
     ]} />}

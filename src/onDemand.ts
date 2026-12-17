@@ -79,7 +79,7 @@ export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; n
 // to by id, so a renamed column is followed; a removed one (or one whose type no longer fits) is kept as written and
 // the insight says so instead of drawing (OND-17).
 // CHT-01…: 'pareto' and 'kpi' are chart types of their own; 'min', 'max' and 'distinct' further measures.
-export type InsightType = 'bar' | 'line' | 'pie' | 'table' | 'pareto' | 'kpi' | 'narrative'
+export type InsightType = 'bar' | 'line' | 'pie' | 'table' | 'pareto' | 'kpi' | 'narrative' | 'list'
 export type InsightMeasure = 'count' | 'sum' | 'average' | 'min' | 'max' | 'distinct'
 // A filter on a Dropdown / Multi-select column (values: the options kept; '' is "(none)") or on a Date column (from / to
 // month, YYYY-MM, either may be open).
@@ -110,7 +110,10 @@ export interface ChartOptions {
 // `rows2` / `rows3` the next ones, `second` the outer column field and `second2` the inner one. All optional and written
 // only when set; an older app reads such a file as the one-level table of
 // `category` × `second` and drops the three fields when it saves the insight (LIM-104).
-export interface Insight { id: string; title: string; type: InsightType; category: string; second: string; measure: InsightMeasure; value: string; filters: InsightFilter[]; sort: 'value' | 'label'; options?: ChartOptions; narrative?: Narrative; rows2?: string; rows3?: string; second2?: string }
+// CHT-84, CHT-87: a Simple table (type 'list') keeps its owners' columns in `list.fields` (column ids, in their order),
+// an optional sort column (`sortBy`, `desc`) and row limit; written only for that type (an older app drops it, LIM-692).
+export interface ListSpec { fields: string[]; sortBy?: string; desc?: true; limit?: number }
+export interface Insight { id: string; title: string; type: InsightType; category: string; second: string; measure: InsightMeasure; value: string; filters: InsightFilter[]; sort: 'value' | 'label'; options?: ChartOptions; narrative?: Narrative; rows2?: string; rows3?: string; second2?: string; list?: ListSpec }
 // CHT-79: the nested fields of a Pivot table as read from a file — only for type 'table', each a column id; a level is
 // kept only under the level before it (rows3 only with rows2, second2 only with second).
 export function pivotLevels(type: unknown, item: Record<string, unknown>, ref: (value: unknown) => string): { rows2?: string; rows3?: string; second2?: string } {
@@ -127,7 +130,7 @@ export const pivotLevelsOut = ({ type, rows2, rows3, second2 }: Pick<Insight, 't
 export type ColorPin = number | string
 export type ColorPins = Record<string, ColorPin>
 export const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value)
-export const insightTypeKeys: InsightType[] = ['bar', 'line', 'pie', 'table', 'pareto', 'kpi', 'narrative']
+export const insightTypeKeys: InsightType[] = ['bar', 'line', 'pie', 'table', 'pareto', 'kpi', 'narrative', 'list']
 export const measureKeys: InsightMeasure[] = ['count', 'sum', 'average', 'min', 'max', 'distinct']
 // Count and Sum add up; the others cannot be stacked, shown as shares, summed into a running total or a Pareto.
 export const additive = (measure: InsightMeasure) => measure === 'count' || measure === 'sum'
@@ -148,7 +151,7 @@ export function cleanOptions(type: InsightType, measure: InsightMeasure, raw: un
   if (type === 'bar' && item.orientation === 'vertical') out.orientation = 'vertical'
   // CHT-40: grouped bars (only a bar chart; drawn only with a second field — stacked when absent).
   if (type === 'bar' && item.grouping === 'grouped') out.grouping = 'grouped'
-  if (type !== 'kpi' && type !== 'narrative' && typeof item.dateGroup === 'string' && item.dateGroup !== 'month' && dateGroups.includes(item.dateGroup as DateGroup)) out.dateGroup = item.dateGroup as DateGroup
+  if (type !== 'kpi' && type !== 'narrative' && type !== 'list' && typeof item.dateGroup === 'string' && item.dateGroup !== 'month' && dateGroups.includes(item.dateGroup as DateGroup)) out.dateGroup = item.dateGroup as DateGroup
   if (type === 'bar' || type === 'pie' || type === 'pareto' || type === 'table') {
     if (item.top === 'all') out.top = 'all'
     else if (typeof item.top === 'number' && Number.isFinite(item.top) && item.top >= 1) out.top = Math.min(maxTop, Math.round(item.top))
@@ -161,11 +164,11 @@ export function cleanOptions(type: InsightType, measure: InsightMeasure, raw: un
   }
   // CHT-15, CHT-16: a width of ⅓, ½, ⅔ or Full (v10 knew half and full and drops the others: LIM-36) and a height.
   if (item.size === 'third' || item.size === 'half' || item.size === 'twothirds' || item.size === 'full') out.size = item.size
-  if (type !== 'kpi' && type !== 'table' && type !== 'narrative' && (item.height === 'small' || item.height === 'large')) out.height = item.height
+  if (type !== 'kpi' && type !== 'table' && type !== 'narrative' && type !== 'list' && (item.height === 'small' || item.height === 'large')) out.height = item.height
   // CHT-24: the axis titles of a chart with axes, plain text of up to 60 characters; empty means automatic.
   if (type === 'bar' || type === 'line' || type === 'pareto') for (const key of ['xTitle', 'yTitle'] as const) { const text = typeof item[key] === 'string' ? (item[key] as string).trim().replace(/\s+/g, ' ').slice(0, maxAxisTitle) : ''; if (text) out[key] = text }
   // CHT-83: the value's own name — plain text of up to 60 characters, for every type with a measure shown by name.
-  if (type !== 'kpi' && type !== 'narrative' && typeof item.valueName === 'string') { const name = item.valueName.trim().replace(/\s+/g, ' ').slice(0, maxValueName); if (name) out.valueName = name }
+  if (type !== 'kpi' && type !== 'narrative' && type !== 'list' && typeof item.valueName === 'string') { const name = item.valueName.trim().replace(/\s+/g, ' ').slice(0, maxValueName); if (name) out.valueName = name }
   // CHT-35: the chart elements, each checked against the type (and its orientation and Percent of total).
   const elements = cleanElements(type, out, item.elements)
   if (elements) out.elements = elements
@@ -194,6 +197,15 @@ export const maxInsights = 40, maxFilters = 10
 // CHT-60: the grid kind of an insight — a Narrative is sized like a summary table (a width on the grid, the height of
 // its content).
 export const insightKindOf = (type: string): GridKind => kindOf(type === 'narrative' ? 'table' : type)
+// CHT-87: a Simple table's settings as read and written — known-looking column ids once each (at most 30), the sort column
+// and Descending, a whole row limit 1…10,000; anything else dropped.
+export function parseList(raw: unknown): ListSpec {
+  const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const id = (value: unknown) => typeof value === 'string' && idPattern.test(value) ? value : ''
+  const fields = [...new Set((Array.isArray(item.fields) ? item.fields : []).map(id).filter(Boolean))].slice(0, 30)
+  const sortBy = id(item.sortBy), limit = item.limit
+  return { fields, ...(sortBy ? { sortBy, ...(item.desc === true ? { desc: true as const } : {}) } : {}), ...(Number.isInteger(limit) && (limit as number) >= 1 ? { limit: Math.min(limit as number, 10000) } : {}) }
+}
 
 // ---- Narratives (CHT-60…CHT-69) ----
 // A Narrative is text, deterministic and computed in the browser: automatic sentences the owners tick (the total, the
@@ -797,7 +809,7 @@ export function parseInsights(list: unknown): Insight[] {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !idPattern.test(item.id) || seen.has(item.id) || !insightTypeKeys.includes(item.type as InsightType)) return []
     seen.add(item.id)
     const type = item.type as InsightType
-    const measure: InsightMeasure = measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
+    const measure: InsightMeasure = type !== 'list' && measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
     const filters = (Array.isArray(item.filters) ? item.filters : []).flatMap((raw): InsightFilter[] => {
       const filter = raw as Partial<Record<keyof InsightFilter, unknown>> | null
       const column = ref(filter?.column)
@@ -811,11 +823,11 @@ export function parseInsights(list: unknown): Insight[] {
     const options = cleanOptions(type, measure, item.options)
     // CHT-60, CHT-68: a Narrative's sentences and rules, validated (unknown sentences, operators and placeholders dropped).
     const narrative = type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}
-    return [{ id: item.id, title: cleanName(text(item.title, 120)) || 'Untitled', type, category: type === 'kpi' ? '' : ref(item.category), second: type === 'pie' || type === 'pareto' || type === 'kpi' || type === 'narrative' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters, sort: type === 'line' ? 'label' : type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', ...(options ? { options } : {}), ...narrative, ...pivotLevels(type, item as Record<string, unknown>, ref) }]
+    return [{ id: item.id, title: cleanName(text(item.title, 120)) || 'Untitled', type, category: type === 'kpi' || type === 'list' ? '' : ref(item.category), second: type === 'pie' || type === 'pareto' || type === 'kpi' || type === 'narrative' || type === 'list' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters, sort: type === 'line' ? 'label' : type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', ...(options ? { options } : {}), ...narrative, ...pivotLevels(type, item as Record<string, unknown>, ref), ...(type === 'list' ? { list: parseList((item as { list?: unknown }).list) } : {}) }]
   }).slice(0, maxInsights)
 }
 // CHT: the options are written only when an insight has any.
-export const insightOut = ({ id, title, type, category, second, measure, value, filters, sort, options, narrative, rows2, rows3, second2 }: Insight) => ({ id, title, type, category, ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}) })
+export const insightOut = ({ id, title, type, category, second, measure, value, filters, sort, options, narrative, rows2, rows3, second2, list }: Insight) => ({ id, title, type, category, ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}), ...(type === 'list' ? { list: parseList(list) } : {}) })
 // Schema 1: the fields (a column's description and currency, a row's seq, addedBy, addedAt and log) are
 // optional, so an older file still reads; an older app version drops them when it saves (LIM-19).
 const logOut = ({ id, at, by, added, action, comment, changes }: LogEntry) => ({ id, at, by, ...(added ? { added } : {}), ...(action ? { action } : {}), ...(comment ? { comment } : {}), changes })

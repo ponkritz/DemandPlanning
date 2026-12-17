@@ -491,7 +491,8 @@ test('TC-QV-43: every Release page has the source bar, counts, Releases | Source
       monthLabel = await page.locator('header.topbar input[type=month]').inputValue().then((value) => new Date(`${value}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }))
       assert.equal(await show.count(), 0, `${name}: no Show`)
     } else {
-      assert.deepEqual(await show.getByRole('radio').allInnerTexts(), ['Selected month', 'All months'], `${name}: Show: Selected month / All months`)
+      // QV-84: Selected month | PI | Date range | All months.
+      assert.deepEqual(await show.getByRole('radio').allInnerTexts(), ['Selected month', 'PI', 'Date range', 'All months'], `${name}: Show: Selected month / PI / Date range / All months`)
       assert.equal(await show.getByRole('radio', { name: 'Selected month' }).getAttribute('aria-checked'), 'true', `${name}: the selected month by default`)
       monthLabel = (await show.getByRole('radio', { name: 'Selected month' }).getAttribute('title')).replace(/^Only (.+) \(the month in the top bar\)$/, '$1')
       assert.match(monthLabel, /^\w+ \d{4}$/, `${name}: the tooltip names the header month`)

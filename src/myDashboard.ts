@@ -1,6 +1,8 @@
 import { clampSize, type GridSize } from './chartSize.ts'
 import { blankBlock, parseDashboard, type BlockType, type DashboardBlock, type Dataset } from './dashboardPages.ts'
-import { capacitySource, completedSource, countedSource, historySource, kpiSource, mySourcePattern, releasesSource } from './dashboardSources.ts'
+import { capacitySource, completedSource, countedSource, historySource, kpiSource, mySourcePattern, personFieldOf, releasesSource, type SourceEntry } from './dashboardSources.ts'
+import type { Me } from './myWork.ts'
+import { maxPageTabs, movePageTab, parsePageTabs, removePageTab, renamePageTab, tabNameProblem, type PageTab } from './pageTabs.ts'
 import { arrangeSections, type SectionLayout } from './personalViews.ts'
 import type { ColorPins } from './onDemand.ts'
 
@@ -85,4 +87,89 @@ export function myBlankBlock(dataset: Dataset, id: string, type: BlockType = 'kp
   if (dataset.key === kpiSource) return { ...block, measure: 'sum', value: 'kp-value', period: '' }
   if (dataset.key === 'azure:work') return { ...block, period: '', ...(type !== 'kpi' && type !== 'line' && dataset.page.columns.some((column) => column.id === 'aw-state') ? { category: 'aw-state' } : {}) }
   return block
+}
+
+// ---- MYD-37…MYD-40 Everything on My dashboard is the viewer's own ("Assigned to = Me") ----
+// "Me" is the person using the app, resolved when the page is drawn (MYD-01: their work email, else the name they chose)
+// — never stored in a block: the same saved block shows each person their own rows. names: every name the person goes
+// by (myNames: the display name and the Assigned To names their work email carries in the fetched data).
+const emailOf = (text: string) => /<\s*([^<>\s@]+@[^<>\s@]+)\s*>/.exec(text)?.[1] ?? (/^[^\s@<>]+@[^\s@<>]+$/.test(text) ? text : '')
+// A cell value names the person: its email (alone or as "Name <email>") is theirs, else its name is one of their names
+// (any case), the part of their email before @ (as written or read as a name), or the same person
+// by the source's own rule (samePerson, the Time Writing hours). An empty cell is nobody's.
+export function isMeValue(value: string, me: Me, names: readonly string[], same?: (name: string) => string): boolean {
+  const text = value.trim().toLowerCase()
+  if (!text) return false
+  const email = me.email?.trim().toLowerCase() ?? ''
+  const found = emailOf(text)
+  if (found) return Boolean(email) && found === email
+  const wanted = new Set(names.map((name) => name.trim().toLowerCase()).filter(Boolean))
+  if (me.name?.trim()) wanted.add(me.name.trim().toLowerCase())
+  // The part before @ as written ("ana.costa", an identity shown without its email) and read as a name ("ana costa", as
+  // the Time Writing hours read an email, DSH-16) — for data that carries no email (cached or sample items).
+  if (email) { const local = email.slice(0, email.indexOf('@')); wanted.add(local); wanted.add(local.replace(/[._-]+/g, ' ').trim()) }
+  if (wanted.has(text)) return true
+  if (!same) return false
+  const key = same(value)
+  return Boolean(key) && [...wanted].some((name) => same(name) === key)
+}
+export const unknownMe = 'Who you are is not known, so your own rows cannot be picked: set your work email in Admin → Streams → Your work email, or choose your name on My Tasks [Board].'
+// The one place the rule is applied (MYD-39): every source of My dashboard's blocks — so the blocks, the block editor's
+// preview, Rows behind, exports and the KPI tiles — keeps only the rows whose person field names the viewer; a source
+// without such a field (MYD-38) keeps all its rows and says so (scope 'team'). A source with a problem is left as it is.
+// Without an identity a person-limited source shows why instead of the team's rows.
+export function limitToMe(entries: readonly SourceEntry[], me: Me, names: readonly string[]): SourceEntry[] {
+  const known = Boolean(me.email?.trim() || me.name?.trim() || names.length)
+  return entries.map((entry) => {
+    const dataset = entry.dataset
+    if (dataset.problem) return entry
+    const field = personFieldOf(dataset)
+    if (!field) return { ...entry, dataset: { ...dataset, scope: { kind: 'team' } } }
+    if (!known) return { ...entry, dataset: { ...dataset, problem: unknownMe } }
+    const fieldName = dataset.page.columns.find((column) => column.id === field)?.name ?? 'Assigned To'
+    const mine = (cell: string | string[] | undefined) => (Array.isArray(cell) ? cell : [cell ?? '']).some((value) => isMeValue(String(value), me, names, dataset.samePerson))
+    const rows = dataset.page.rows.filter((row) => mine(row.cells[field] as string | string[] | undefined))
+    // The person field offers only the viewer's own values (other people's names are not listed in its filter).
+    const columns = dataset.page.columns.map((column) => column.id === field && column.options.length ? { ...column, options: column.options.filter((option) => isMeValue(option, me, names, dataset.samePerson)) } : column)
+    return { ...entry, dataset: { ...dataset, page: { ...dataset.page, rows, columns }, scope: { kind: 'mine', field: fieldName, total: dataset.page.rows.length } } }
+  })
+}
+
+// ---- MYD-41…MYD-44 Tabs of the person's own on My dashboard ----
+// The person's My dashboard content is its first tab, Overview (not removable); after it up to 8 tabs of their own (the
+// cap of a page's tabs, PGB-34), each with up to 20 blocks (MYD-14) over the same sources and the same Assigned to = Me
+// rule (MYD-37). Each is kept with the person's own personal views (MYD-09), apart from the `my-dashboard` entry so that
+// an older app version — which knows only that entry — keeps them as they are: the list as `my-dashboard-tabs`, each
+// tab's blocks as `my-dashboard-tab:<id>` (the shape and limits of `my-dashboard`, MYD-23), the tab last opened as
+// `my-dashboard-open`. Only the person's own entries are read (never the shared defaults, and none in View as); Use as
+// default for everyone writes sections and menu only, so tabs are never shared.
+export const overviewTab = 'overview', overviewLabel = 'Overview'
+export const myTabsKey = 'my-dashboard-tabs', myOpenTabKey = 'my-dashboard-open'
+export const myTabKey = (id: string) => `my-dashboard-tab:${id}`
+export const maxMyTabs = maxPageTabs
+export type MyTab = PageTab
+// The list as written: valid ids (letters and digits, as dashId gives them), a name of 1–40 characters, no repeated id
+// or name, not Overview, at most 8.
+export const parseMyTabs = (value: unknown): MyTab[] => parsePageTabs(value && typeof value === 'object' && !Array.isArray(value) ? (value as { tabs?: unknown }).tabs : undefined, overviewTab)
+  .filter((tab) => tab.name.trim().toLowerCase() !== overviewLabel.toLowerCase())
+export const myTabsOut = (tabs: MyTab[]) => ({ tabs: tabs.map(({ id, name }) => ({ id, name })) })
+export const myTabNameProblem = (tabs: MyTab[], name: string, except = '') => tabNameProblem(tabs, name, overviewLabel, except).replace(' on Overview.', ' on My dashboard.')
+export const addMyTabReason = (tabs: MyTab[]) => tabs.length >= maxMyTabs ? `My dashboard has at most ${maxMyTabs} tabs of your own: remove one first.` : ''
+export function withMyTab(tabs: MyTab[], tab: MyTab): MyTab[] {
+  const problem = addMyTabReason(tabs) || myTabNameProblem(tabs, tab.name)
+  if (problem) throw new Error(problem)
+  return [...tabs, { id: tab.id, name: tab.name.trim().replace(/\s+/g, ' ') }]
+}
+export const renameMyTab = renamePageTab, moveMyTab = movePageTab, removeMyTab = removePageTab
+// The tab that opens: the one last opened when it is still there, else Overview.
+export const openTabOf = (value: unknown, tabs: MyTab[]) => typeof value === 'string' && tabs.some((tab) => tab.id === value) ? value : overviewTab
+// A tab's blocks as kept (`my-dashboard-tab:<id>`): read and written like My dashboard's own (no section sizes).
+export const parseMyTab = (value: unknown) => { const parsed = parseMyDashboard(value); return { dashboard: { ...parsed.dashboard, sizes: {} }, dropped: parsed.dropped } }
+export const myTabOut = (dashboard: MyDashboard) => { const out = myDashboardOut({ ...dashboard, sizes: {} }); return { blocks: out.blocks, ...(out.colors ? { colors: out.colors } : {}) } }
+// Blocks of a tab moved up or down (a tab has no sections: its blocks' order is the order shown).
+export function moveBlock(dashboard: MyDashboard, id: string, by: -1 | 1): MyDashboard {
+  const blocks = [...dashboard.blocks], from = blocks.findIndex((block) => block.id === id), to = from + by
+  if (from < 0 || to < 0 || to >= blocks.length) return dashboard
+  ;[blocks[from], blocks[to]] = [blocks[to], blocks[from]]
+  return { ...dashboard, blocks }
 }

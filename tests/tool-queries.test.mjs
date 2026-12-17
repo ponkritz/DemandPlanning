@@ -310,3 +310,35 @@ test('TVL-36: the counts and Pulse Check’s Tool Validations list come from the
     assert.equal(completedCount(defaultStreamReleases(twoState(), profiles, '2026-10', 'UTC').find((entry) => entry.name === 'Tool Validations')), 1)
   } finally { setToolMasterList(undefined) }
 })
+
+test('QV-97: the dashboard data sources — a tool Completed in the month is not also Supported in it; Supported-only stays; a tool Completed in the period is not Supported in an earlier or later month of it; one query has no Supported-only tool; the page keeps its counts (TC-QV-82)', async () => {
+  const { releaseCountsOf, releaseRows, supportedOnly } = await import('../src/dashboardSources.ts')
+  const { monthReleaseRows } = await import('../src/pulseReleaseRows.ts')
+  const profiles = [toolsProfile, docsProfile]
+  const none = { views: [], sources: [] }
+  const tv = (state, month, list = profiles) => defaultStreamReleases(state, list, month, 'UTC').find((entry) => entry.name === 'Tool Validations')
+  const kinds = (rows) => rows.filter((row) => row.stream === 'Tool Validations').map((row) => `${row.kind} ${row.release}`)
+  for (const master of [undefined, masterOf()]) {
+    setToolMasterList(master)
+    try {
+      // October: LabVIEW Completed, Minitab Completed and Supported — Minitab is Completed only in the sources.
+      const october = tv(twoState(), '2026-10')
+      assert.deepEqual([completedCount(october), supportedCount(october)], [2, 1], 'Pulse Check and the Release page keep their counts (TVL-21)')
+      assert.deepEqual(releaseCountsOf(october), { completed: 2, supported: 0 })
+      assert.deepEqual(kinds(monthReleaseRows([supportedOnly(october)], none, '2026-10')).sort(), ['Completed LabVIEW 2020', 'Completed Minitab 21'])
+      assert.deepEqual(kinds(monthReleaseRows([october], none, '2026-10')).filter((entry) => entry.startsWith('Supported')), ['Supported Minitab 21'], 'Pulse Check’s own table is unchanged')
+      // November: LabVIEW only Supported (Completed in October) — Supported in a period of November alone, not in October–November.
+      const november = tv(twoState(), '2026-11')
+      assert.equal(releaseCountsOf(november).supported, supportedCount(november))
+      const labview = (months) => releaseRows(months, (month) => [month === '2026-10' ? october : november]).filter((row) => row.cells['rl-release'] === 'LabVIEW 2020').map((row) => `${row.cells['rl-month'].slice(0, 7)} ${row.cells['rl-status']}`)
+      assert.deepEqual(labview(['2026-11']), ['2026-11 Supported'])
+      assert.deepEqual(labview(['2026-10', '2026-11']), ['2026-10 Completed'], 'Completed in the period: never Supported in it')
+      assert.equal(october.supported, 1, 'the cached stream is not changed')
+    } finally { setToolMasterList(undefined) }
+  }
+  // One query: each tool with a document in the month is the stream's release and its Supported line — Completed only here.
+  const single = { azureSources: [source('tv', [{ ...doc(1, undefined, 'Minitab 21 Validation Report'), areaPath: 'DHP\\Tool Validations\\Minitab', approvalDate: '2026-10-05T10:00:00Z' }])] }
+  const one = tv(single, '2026-10', [toolsProfile])
+  assert.deepEqual(kinds(monthReleaseRows([one], none, '2026-10')).map((entry) => entry.split(' ')[0]), ['Completed', 'Supported'], 'Pulse Check lists it twice')
+  assert.deepEqual(kinds(monthReleaseRows([supportedOnly(one)], none, '2026-10')).map((entry) => entry.split(' ')[0]), ['Completed'])
+})

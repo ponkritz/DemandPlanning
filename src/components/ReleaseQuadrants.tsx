@@ -1,6 +1,6 @@
 import { streamLabel } from '../streams'
 import { formatDate, formatDateTime, monthName } from '../format'
-import { completedCount, supportedCount, type ReleaseStream } from '../releaseOverview'
+import { completedCount, completedText, supportedCount, type ReleaseStream } from '../releaseOverview'
 import { Panel, Pill } from './ui'
 import { useSettingGear } from '../usePageSettingsGear'
 
@@ -29,7 +29,7 @@ export function ReleaseQuadrants({ streams, month, supported = [], counted = all
   return <>
     <div className="release-summaries">
     <Panel className="release-summary" eyebrow="RELEASES" title={`${monthName(month)} · ${releases} release${releases === 1 ? '' : 's'}`} info={`Releases with documents approved in the month (Author Approval Date in UTC), per default stream: Digital Platform (name from the Area Path, number from the Iteration Path), Clinical Platform, Interoperability (Type of Release = the Area Path segment after IOCC, shown in brackets; name from the Title; Completed Releases = Release Notes or Verification Report signed in the month, Supported Releases = also a Release Plan signed — each release once; with a release tree query (FROM WorkItemLinks) instead each Release container once, Completed when every document under it is QA/QE-signed, in the month of the last of those first signatures, QV-90…QV-92), Content / Model Releases (its Azure DevOps releases by Title, and its model releases from the Service Platform Windchill export — each model folder in a group folder named under Stream mapping, counted once; its Windchill documents listed without a link, and no longer counted for Service Platform), Tool Validations (a “Release x.y.z” path segment). Digital Platform counts from its own query: Completed Releases (DT, Design Transfer: DDT Done with its DDT Date in the month) and Supported Releases (DT, SFV = Start of Verification / Hardening, PRD = PRD Milestone and RPE = Release Planning Event, Done in the month — each release once).${note ? ` ${note}` : ''}`}>
-      <ul>{streams.map((stream) => <li key={stream.id} className={out(stream)}>{!counted(stream.name) && <><NotCounted />{' '}</>}<strong>{streamLabel(stream.name)} [{completedCount(stream)}]</strong> : {stream.noData && stream.entered ? <span className="muted">entered by an Admin ({stream.noData})</span> : stream.releases.length ? stream.releases.map((entry) => `${[entry.name, entry.release].filter(Boolean).join(' ')}${entry.type ? ` (${entry.type})` : ''}`).join(', ') : <span className="muted">—</span>}</li>)}</ul>
+      <ul>{streams.map((stream) => <li key={stream.id} className={out(stream)}>{!counted(stream.name) && <><NotCounted />{' '}</>}<strong>{streamLabel(stream.name)} [{completedCount(stream)}]</strong> : {stream.noData && stream.entered ? <span className="muted">entered by an Admin ({stream.noData})</span> : stream.releases.length ? stream.releases.map(completedText).join(', ') : <span className="muted">—</span>}</li>)}</ul>
     </Panel>
     {supported.length > 0 && <SupportedSummary lines={supported} month={month} counted={counted} note={note} />}
     </div>

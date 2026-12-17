@@ -56,6 +56,8 @@ export interface MeetingGit {
   readToolValidations?: () => Promise<{ text: string | null }>
   // PIS-07: the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — read only, for the Insight slides.
   readDashboard?: (id: string) => Promise<{ text: string | null }>
+  // PIS-17: the KPI tracker's Git copy, read at the build for a Summary block over it that is marked as a slide.
+  readKpiTracker?: () => Promise<{ text: string | null }>
   // PIR-110: the PowerPoint template kept in Storage (null: none).
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).

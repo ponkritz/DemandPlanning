@@ -50,10 +50,10 @@ test('PIS-02: the slide mark is validated when read — only a tick counts, the 
   assert.equal(cleanPage(0), 1); assert.equal(cleanTopic('  a  b '), 'a b')
 })
 
-test('PIS-01, QV-77: the file allows exactly six data sources (Pulse Check · Counted releases the sixth); an Insight naming another is left out with the message of DSH-08', () => {
+test('PIS-01, PIS-14, PIS-18, QV-77: the file allows the six data sources (Pulse Check · Counted releases the sixth) and every source of My dashboard’s registry but a personal My view; an Insight naming another is left out with the message of DSH-08', () => {
   const file = (source) => JSON.stringify({ schema: 1, kind: 'dashboard', id: 'builtin-pireviewsummary', tabs: [], filters: [], blocks: [{ id: 'b1', title: 'T', type: 'kpi', source, measure: 'count' }] })
-  for (const source of piReviewSources) assert.equal(parseDashboard(file(source), 'builtin-pireviewsummary', piReviewSourcePattern).dashboard.blocks.length, 1, source)
-  for (const source of ['hours:time-writing', 'azure:work', 'page:x', 'builtin:teamcapacity', 'capacity:people', 'tools:other']) {
+  for (const source of [...piReviewSources, 'hours:time-writing', 'azure:work', 'page:x', 'capacity:people', 'kpi:tracker', 'history:hours', 'windchill:w1', 'azv:c1']) assert.equal(parseDashboard(file(source), 'builtin-pireviewsummary', piReviewSourcePattern).dashboard.blocks.length, 1, source)
+  for (const source of ['builtin:teamcapacity', 'tools:other', 'azm:mine', 'azq:saved']) {
     const parsed = parseDashboard(file(source), 'builtin-pireviewsummary', piReviewSourcePattern)
     assert.equal(parsed.dashboard.blocks.length, 0, source)
     assert.match(parsed.dropped[0], /no known data source/)
