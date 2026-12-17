@@ -238,7 +238,7 @@ test('TC-PIR-341: each stream’s breakdown by its own category — Release Clas
   assert.equal(cell('Interoperability'), 'Type of Release: &lt;b&gt;Software&lt;/b&gt; 2 · Service 1 · no type 1', 'by count then name; escaped')
   assert.equal(cell('Digital Platform'), 'Release Classification: Major 2 · Minor 1 · not classified 1')
   assert.equal(cell('Rigs'), `— (${toolTypeWhy})`)
-  assert.equal(cell('S&amp;S IT'), '—', 'Windchill: "—" with no note')
+  assert.equal(cell('Service Platform'), '—', 'Windchill: "—" with no note (S&S IT shown as Service Platform, STR-15)')
   assert.equal(cell('Platform'), '— (No Epic of Platform has a Release Classification list (Admin → Feature setup).)')
   assert.doesNotMatch(body, /<b>Software/)
 }))

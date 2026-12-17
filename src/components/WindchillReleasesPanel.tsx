@@ -12,7 +12,7 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { FeatureSetups } from '../featureSetup'
 import { boardMatchText, dpBoardCandidates, type BoardMatch, windchillBoardMatch, windchillFeatureTitle } from '../dpBoardMatch'
 import { BoardMatchCell } from './DpBoardColumn'
-import { windchillOptionsForView } from '../streams'
+import { labelForView, windchillOptionsForView } from '../streams'
 import { projectLevels, type WindchillLogic } from '../windchillViews'
 import type { ReleaseScope } from './ReleasePage'
 import { matchedFeatureColumns, qmsColumn } from './matchedFeatureColumns'
@@ -89,7 +89,7 @@ export function WindchillReleasesPanel({ view, rows, columns, git, month, scope 
   const saveToGit = () => {
     if (!git) return
     const file = windchillLocationsFile(view, result, rows.length), locations = result.locations.length, releases = result.releases.length
-    runInBackground(saveKey, `Save locations to Git · ${view.name}`, async (progress) => {
+    runInBackground(saveKey, `Save locations to Git · ${labelForView(view.name, 'windchill')}`, async (progress) => {
       progress('Saving to Git…')
       try {
         const path = await git.pushWindchillAnalysis(view.id, `${JSON.stringify(file, null, 2)}\n`, `Windchill ${view.name}: ${locations} unique locations, ${releases} releases (${rows.length} documents)`)

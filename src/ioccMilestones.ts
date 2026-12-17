@@ -10,7 +10,7 @@ import { inDays, type DayRange } from './businessTime.ts'
 // so, as for DP, the Completed Releases are also Supported. The document type is read from the Title.
 export type IoccDocument = 'release-plan' | 'release-notes' | 'verification-report'
 export const ioccDocumentNames: Record<IoccDocument, string> = { 'release-plan': 'Release Plan', 'release-notes': 'Release Notes', 'verification-report': 'Verification Report' }
-const completing: IoccDocument[] = ['release-notes', 'verification-report']
+export const ioccCompleting: IoccDocument[] = ['release-notes', 'verification-report']
 
 export function ioccDocumentOf(title: string | undefined): IoccDocument | undefined {
   const text = (title ?? '').toLowerCase()
@@ -55,7 +55,7 @@ export function ioccMonthCounts(items: AzureWorkItem[], month: string, timeZone?
     if (document && date && approvalMonthOf(date, timeZone) === month && inDays(date, days)) signed.push({ item, document, date })
   }
   signed.sort((a, b) => a.date.localeCompare(b.date) || a.item.id - b.item.id)
-  return { completed: unique(signed.filter((entry) => completing.includes(entry.document)), patterns, area), supported: unique(signed, patterns, area), documents: signed }
+  return { completed: unique(signed.filter((entry) => ioccCompleting.includes(entry.document)), patterns, area), supported: unique(signed, patterns, area), documents: signed }
 }
 
 // Why a release the Releases table lists in the month is not counted (its "Counted as" column): no document type the

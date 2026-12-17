@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { actionRow, fixture, loadSample, navigate, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
 // CMR-01: the menu shows Content as “Content / Model Releases” (its stored name stays “Content”; STR-11: ⋯, ⚙ and About show the name too).
-const shownName = (name) => ({ Content: 'Content \\/ Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability' })[name] ?? name
+const shownName = (name) => ({ Content: 'Content \\/ Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability', 'S&S IT': 'Service Platform' })[name] ?? name
 // STR-11: the name as the page shows it (⋯, ⚙, About, the bulk creation rows).
-const shownAs = (name) => ({ Content: 'Content / Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability' })[name] ?? name
+const shownAs = (name) => ({ Content: 'Content / Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability', 'S&S IT': 'Service Platform' })[name] ?? name
 
 // UI-10: every table has one Export that offers Excel or CSV.
 const exportFrom = async (page, scope, format = 'CSV (.csv)') => { await scope.getByRole('button', { name: /^Export/ }).first().click(); const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: format }).click()]); return download }
@@ -393,9 +393,9 @@ test('TC-QV-18: Pulse Check shows the Supported summary next to Releases, with t
   const body = await text(supported)
   assert.match(body, /SUPPORTED/)
   assert.match(body, /October 2026 · 4 supported releases/)
-  assert.match(body, /S&S IT \[4\] : Service1_rel1_Service2_rel2 1 \+ 2, IntelliSpace Portal 12\.1, Remote Diagnostics 1\.7, Remote Diagnostics 1\.6/)
+  assert.match(body, /Service Platform \[4\] : Service1_rel1_Service2_rel2 1 \+ 2, IntelliSpace Portal 12\.1, Remote Diagnostics 1\.7, Remote Diagnostics 1\.6/)
   await page.locator('header.topbar input[type=month]').fill('2026-09')
-  assert.match(await text(supported), /S&S IT \[1\] : CareLink 3\.2/)
+  assert.match(await text(supported), /Service Platform \[1\] : CareLink 3\.2/)
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -799,7 +799,7 @@ test('TC-QV-44: the result of an action on a Release page — a Windchill import
   const jobs = page.locator('.jobs-button')
   await jobs.click()
   const panel = page.getByRole('dialog', { name: 'Background jobs' })
-  const imported = panel.locator('li.job', { hasText: 'Import Windchill export · S&S IT' })
+  const imported = panel.locator('li.job', { hasText: 'Import Windchill export · Service Platform' })
   assert.match(await text(imported), /Done .*7 results imported from windchill-export\.csv\./)
   assert.match(await imported.getAttribute('class'), /\bjob-done\b/)
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
@@ -808,21 +808,21 @@ test('TC-QV-44: the result of an action on a Release page — a Windchill import
   await page.locator('.jobs-button.jobs-failed').waitFor()
   assert.match(await text(jobs), /1 to check/, 'the top-bar button says how many need a look')
   await jobs.click()
-  const failed = panel.locator('li.job-error', { hasText: 'Import Windchill export · S&S IT' })
+  const failed = panel.locator('li.job-error', { hasText: 'Import Windchill export · Service Platform' })
   assert.match(await text(failed), /Needs a look .*This is a web page \(HTML\), not a CSV export\./)
   assert.equal(await notices.filter({ hasText: /web page|could not be read/ }).count(), 0, 'no error notice on the page')
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
   await panel.waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'More actions: S&S IT', exact: true }).click()
-  assert.match(await text(page.getByRole('menu', { name: 'S&S IT' }).locator('.view-actions-note')), /7 results · imported/, 'the data shown is unchanged')
+  await page.getByRole('button', { name: 'More actions: Service Platform', exact: true }).click()
+  assert.match(await text(page.getByRole('menu', { name: 'Service Platform' }).locator('.view-actions-note')), /7 results · imported/, 'the data shown is unchanged')
   // CON-108: ⋯ → Upload latest export… takes a newer export for this page (the same page, its name kept).
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('menu', { name: 'S&S IT' }).getByRole('menuitem', { name: 'Upload latest export…' }).click()
+  await page.getByRole('menu', { name: 'Service Platform' }).getByRole('menuitem', { name: 'Upload latest export…' }).click()
   await (await chooser).setFiles(fixture('windchill-export.csv'))
   await jobs.click()
-  await panel.locator('li.job-done', { hasText: 'Import Windchill export · S&S IT' }).nth(1).waitFor()
+  await panel.locator('li.job-done', { hasText: 'Import Windchill export · Service Platform' }).nth(1).waitFor()
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
-  assert.equal(await text(page.locator('header.topbar h1')), 'S&S IT', 'the same page')
+  assert.equal(await text(page.locator('header.topbar h1')), 'Service Platform', 'the same page')
   assert.deepEqual(errors, [])
   await context.close()
 })

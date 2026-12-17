@@ -105,7 +105,7 @@ test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream a
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
   const october = await monthEquals(page, 'October 2026')
   // The data set really counts something for every kind of stream (so the comparison is not 0 = 0).
-  assert.deepEqual(['Digital Platform', 'Clinical Platform', 'Interoperability', 'Tool Validations', 'S&S IT'].map((name) => [name, october.expected[name].Completed, october.expected[name].Supported]), [['Digital Platform', 2, 2], ['Clinical Platform', 3, 2], ['Interoperability', 1, 1], ['Tool Validations', 2, 2], ['S&S IT', 0, 4]])
+  assert.deepEqual(['Digital Platform', 'Clinical Platform', 'Interoperability', 'Tool Validations', 'Service Platform'].map((name) => [name, october.expected[name].Completed, october.expected[name].Supported]), [['Digital Platform', 2, 2], ['Clinical Platform', 3, 2], ['Interoperability', 1, 1], ['Tool Validations', 2, 2], ['Service Platform', 0, 4]])
   // QV-58: CP's counts were entered by an Admin — that many rows, marked.
   const entered = october.rows.filter((row) => row.stream === 'Clinical Platform')
   assert.equal(entered.length, 5)
@@ -119,14 +119,14 @@ test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream a
   await shot(october.panel, 'pulse-counted-releases-month')
 
   // Streams not counted: S&S IT's rows stay, greyed, with Counted = Not counted; the panel's count leaves them out.
-  await toggleFilter(page, 'Streams not counted', 'S&S IT')
+  await toggleFilter(page, 'Streams not counted', 'Service Platform')
   await october.panel.locator('tbody tr.not-counted').first().waitFor()
   const greyed = (await tableRows(october.panel)).filter((row) => row.greyed)
-  assert.deepEqual([greyed.length, [...new Set(greyed.map((row) => row.stream))]], [4, ['S&S IT']])
+  assert.deepEqual([greyed.length, [...new Set(greyed.map((row) => row.stream))]], [4, ['Service Platform']])
   assert.match(await text(october.panel.locator('tbody tr.not-counted').first()), /Not counted/)
-  const counted = totalOf(october.expected, Object.keys(october.expected).filter((name) => name !== 'S&S IT'))
+  const counted = totalOf(october.expected, Object.keys(october.expected).filter((name) => name !== 'Service Platform'))
   await october.panel.locator('.record-count', { hasText: `${counted.completed} completed · ${counted.supported} supported` }).waitFor()
-  assert.match(await infoText(page, october.panel), /Not counted \(Streams filter\): S&S IT\. Their rows stay in the table, greyed, with Counted = Not counted\./)
+  assert.match(await infoText(page, october.panel), /Not counted \(Streams filter\): Service Platform\. Their rows stay in the table, greyed, with Counted = Not counted\./)
 
   // Export: one file, named after the panel, with every row of the table (the stream not counted included).
   const exportButton = october.panel.getByRole('button', { name: /^Export/ }).first()
@@ -140,7 +140,7 @@ test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream a
   const csv = readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim().split('\n')
   assert.match(csv[0], /Stream.*Counted as.*Release.*Date.*Month.*Source.*Data from.*Documents.*Details.*Counted/)
   assert.equal(csv.length - 1, october.rows.length, 'every row of the table')
-  assert.equal(csv.filter((line) => /S&S IT/.test(line) && /Not counted/.test(line)).length, 4)
+  assert.equal(csv.filter((line) => /Service Platform/.test(line) && /Not counted/.test(line)).length, 4)
   assert.equal(csv.filter((line) => line.includes('(entered by an Admin)')).length, 5)
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await october.panel.locator('tbody tr.not-counted').first().waitFor({ state: 'detached' })
@@ -173,8 +173,8 @@ test('TC-QV-57: Pulse Check — in the Quarter view the Counted releases table�
   const rows = await tableRows(panel)
   assert.deepEqual(perStream(rows), withRows(expected), 'Q4 2026: the table’s rows per stream and kind are the period table’s numbers')
   // The Windchill export's releases are among the Completed here; CP's entered count is not part of the period table.
-  assert.deepEqual([expected['Digital Platform'], expected['Clinical Platform'], expected['S&S IT'].Supported], [{ Completed: 3, Supported: 3 }, { Completed: 0, Supported: 0 }, 0])
-  assert.ok(expected['S&S IT'].Completed > 0)
+  assert.deepEqual([expected['Digital Platform'], expected['Clinical Platform'], expected['Service Platform'].Supported], [{ Completed: 3, Supported: 3 }, { Completed: 0, Supported: 0 }, 0])
+  assert.ok(expected['Service Platform'].Completed > 0)
   assert.equal(rows.some((row) => row.release === '(entered by an Admin)'), false)
   const total = totalOf(expected)
   assert.match(await text(panel.locator('.record-count')), new RegExp(`^${total.completed} completed · ${total.supported} supported$`))

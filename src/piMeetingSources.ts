@@ -9,7 +9,7 @@
 // modelMonth) — both by their month, without a date.
 import { defaultStreamReleases, modelMonth, modelPartOf } from './releaseOverview.ts'
 import { windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
-import { allStreams, sameStream, type StreamDef } from './streams.ts'
+import { allStreams, labelOf, sameStream, type StreamDef } from './streams.ts'
 import { normalizeReleaseSourceSettings, streamEpics } from './releaseSource.ts'
 import { bulkEpicFor, bulkStreams, loadMyBulkEpics, type BulkStream } from './bulkEpics.ts'
 import { classificationOf, detectClassification, type EpicSetupFile } from './epicSetup.ts'
@@ -29,7 +29,7 @@ export function meetingStreamEpics(streams: readonly string[], settings: unknown
 function windchillInput(name: string, stream: StreamDef, months: readonly string[], windchill: WindchillInput | undefined): ReleaseInput {
   if (!windchill) return { stream: name, why: 'The Windchill exports were not given to this meeting.', releases: [] }
   const perMonth = months.map((month) => ({ month, lines: windchillReleasesOf(windchill, month).filter((line) => line.stream.name === stream.name) }))
-  if (!perMonth.some(({ lines }) => lines.some((line) => line.imported))) return { stream: name, why: `No Windchill export imported for ${name} (Release Details → ${name}).`, releases: [] }
+  if (!perMonth.some(({ lines }) => lines.some((line) => line.imported))) return { stream: name, why: `No Windchill export imported for ${labelOf(stream)} (Release Details → ${labelOf(stream)}).`, releases: [] }
   return { stream: name, noClasses: true, sameSupported: true, releases: perMonth.flatMap(({ month, lines }) => lines.flatMap((line) => line.releases.map((release) => ({ key: `${line.name}|${release.key}`.toLowerCase(), release: release.release, name: release.name, month })))) }
 }
 // PIR-248 (b), OI-27: where Tool Validations' Periodic Review / New Validation are kept is not known yet.

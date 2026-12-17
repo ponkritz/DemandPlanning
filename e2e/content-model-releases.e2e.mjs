@@ -64,7 +64,7 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
   await row.getByText('Folder filter set').waitFor()
-  assert.match(await text(row), /S&S IT export · 2nd folder of the Location: GRP-A, GRP-B/, 'a repeated name kept once')
+  assert.match(await text(row), /Service Platform export · 2nd folder of the Location: GRP-A, GRP-B/, 'a repeated name kept once')
 
   // CMR-06, CMR-07: one Releases table with Source and Group; one count (Model X 1.0 once, Model Y; Model Z is August).
   await openContent(page)
@@ -101,7 +101,7 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
   await page.locator('.release-summary h2', { hasText: /^October 2026/ }).first().waitFor()
   await page.locator('.release-summary li', { hasText: `Content / Model Releases [${azureOnly + 2}]` }).waitFor()
-  const sit = page.locator('.supported-summary li', { hasText: 'S&S IT [2]' })
+  const sit = page.locator('.supported-summary li', { hasText: 'Service Platform [2]' })
   await sit.waitFor()
   assert.match(await text(sit), /Model Q 1\.0, Service Tool Release 3\.1$/, 'S&S IT keeps the rows outside the group folders ("GRP-A 2" included), not Model X or Model Y')
   const quadrant = page.locator('.release-quadrant', { has: page.locator('h2', { hasText: /^Content \/ Model Releases$/ }) })
@@ -210,7 +210,7 @@ test('TC-CMR-14: Model releases from Windchill at 0 — the page shows where the
   await zero.waitFor()
   assert.equal(await tileCount(page), azureOnly, 'no Windchill release counted')
   const said = await text(zero)
-  assert.match(said, /No document of the S&S IT export has the folder GRP-A, GRP B at level 3\./)
+  assert.match(said, /No document of the Service Platform export has the folder GRP-A, GRP B at level 3\./)
   assert.match(said, /5 documents read; 5 with a Location\. 5 documents with a folder at level 3\. 0 documents in a group folder \(GRP-A, GRP B\)\./, 'the steps')
   assert.match(said, /Most common folders at level 3: Model X \(2\), Model Y \(1\), Model Z \(1\), Release 3\.1 \(1\)\./, 'what is at the level')
   assert.match(said, /Dated by: Last Modified\./, '"Last Modified", not "Modified By"')

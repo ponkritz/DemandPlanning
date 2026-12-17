@@ -86,6 +86,24 @@ export const qualifyingRoles = (roles: string[] = defaultCpReportingSettings.rol
 export const qualifyingSlots = (slots: ApproverSlot[], roles: Set<string>) => slots.filter((entry) => entry.rawDate && entry.name && entry.role && validDate(entry.rawDate) && roles.has(normalRole(entry.role))) as (ApproverSlot & { name: string; role: string; rawDate: string })[]
 export const signatureDate = (entry: Pick<ApproverSlot, 'rawDate'>) => validDate(entry.rawDate)
 
+// The release-container finder, shared with IOCC's release tree (QV-90): an item's nearest Release ancestor (Parent →
+// ID), with the path of work items from it down to the item, or why there is none.
+export const isReleaseContainer = isRelease
+export function releaseAncestry(byId: Map<number, AzureWorkItem>) {
+  return (item: AzureWorkItem): { release?: AzureWorkItem; path: AzureWorkItem[]; problem?: 'missing-parent' | 'cycle' } => {
+    const path: AzureWorkItem[] = [item], seen = new Set([item.id])
+    let current = item
+    while (!isRelease(current)) {
+      if (current.parentId == null) return { path }
+      const parent = byId.get(current.parentId)
+      if (!parent) return { path, problem: 'missing-parent' }
+      if (seen.has(parent.id)) return { path, problem: 'cycle' }
+      seen.add(parent.id); path.unshift(parent); current = parent
+    }
+    return { release: current, path }
+  }
+}
+
 export interface CpSignature { releaseId: number; documentId: number; documentTitle: string; documentType: string; state: string; path: string[]; slot: number; name: string; role: string; date: string; month: string; authorApprovalDate?: string; mainReleaseNotes: boolean; url: string }
 export interface CpIssue { kind: 'missing-parent' | 'cycle' | 'no-release' | 'slot-incomplete' | 'qaqe-on-other-type' | 'multiple-release-notes' | 'completion-conflict' | 'version-unavailable' | 'name-conflict'; ids: number[]; text: string }
 export interface CpContainer { id: number; title: string; url: string; excluded?: string }
@@ -99,19 +117,7 @@ export function cpSignatures(items: AzureWorkItem[], columns: FieldColumns, sett
   const issues: CpIssue[] = []
   const containers = new Map<number, CpContainer>()
   for (const item of items) if (isRelease(item)) containers.set(item.id, { id: item.id, title: item.title, url: item.url, ...(settings.excluded[String(item.id)] ? { excluded: settings.excluded[String(item.id)] } : {}) })
-  // Nearest Release ancestor, with the path of titles from it down to the item.
-  const ancestry = (item: AzureWorkItem): { release?: AzureWorkItem; path: AzureWorkItem[]; problem?: 'missing-parent' | 'cycle' } => {
-    const path: AzureWorkItem[] = [item], seen = new Set([item.id])
-    let current = item
-    while (!isRelease(current)) {
-      if (current.parentId == null) return { path }
-      const parent = byId.get(current.parentId)
-      if (!parent) return { path, problem: 'missing-parent' }
-      if (seen.has(parent.id)) return { path, problem: 'cycle' }
-      seen.add(parent.id); path.unshift(parent); current = parent
-    }
-    return { release: current, path }
-  }
+  const ancestry = releaseAncestry(byId)
   const signatures: CpSignature[] = []
   const missing: number[] = [], cycles: number[] = [], orphans: number[] = []
   for (const item of items) {

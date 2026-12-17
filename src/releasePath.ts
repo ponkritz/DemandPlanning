@@ -54,9 +54,13 @@ const withoutDocumentWords = (name: string) => name.replace(ioccDocumentWords, '
 // area (STR-03): a custom stream "Like IOCC" groups by the segment after its own name (or an earlier name) in the Area
 // Path, else by the Area Path's last segment below the project.
 const segmentKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+// The Type of Release: the Area Path segment after the stream's area (shared with IOCC's release tree, QV-98).
+export function ioccReleaseType(areaPath: string | undefined, area?: string[]) {
+  const path = segments(areaPath), anchors = (area ?? ['iocc']).map(segmentKey), at = path.findIndex((part) => anchors.includes(segmentKey(part)))
+  return at >= 0 ? path[at + 1] : area && path.length > 1 ? path.at(-1) : undefined
+}
 export function ioccRelease(item: Pick<AzureWorkItem, 'areaPath' | 'title'>, area?: string[]): StreamRelease | undefined {
-  const path = segments(item.areaPath), anchors = (area ?? ['iocc']).map(segmentKey), at = path.findIndex((part) => anchors.includes(segmentKey(part)))
-  const group = at >= 0 ? path[at + 1] : area && path.length > 1 ? path.at(-1) : undefined
+  const group = ioccReleaseType(item.areaPath, area)
   const title = (item.title ?? '').trim()
   if (!group || !title) return undefined
   const found = versionPart.exec(title)

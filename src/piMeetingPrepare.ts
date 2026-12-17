@@ -7,6 +7,7 @@ import { rateLimitWait } from './azureDevOps.ts'
 import { requestAzure, type AzureConfig } from './azureClient.ts'
 import { type Discussion, commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, waitingText, reviewSplit } from './piReview.ts'
 import { longRunning, meetingExec, releaseStreamsOf, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
+import { spanMonths } from './piSpan.ts'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam.ts'
 import { defaultMeetingSettings, leaveOutGeneral } from './piMeetingSettings.ts'
 import { meetingReleaseInputs, meetingStreamEpics } from './piMeetingSources.ts'
@@ -190,12 +191,13 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     // has no Tools slide, PIR-181); the counts on the build's UTC day with the team default window; PIR-229: the validations
     // completed in the PI's dates (span: piSpanOf, the same dates as the executive figures), none when it has no dates.
     if (tools && !scoped) { progress('Reading the Tool Validations master list…'); const read = await tools(today, span ? { start: span.start, end: span.end } : undefined); meeting.tools = read.tools; if (read.note) meeting.toolsNote = read.note }
-    // PIS-03…PIS-07: the Insights ticked as slides, worked out now with the builder's rights (the full deck only: a scoped
+    // PIS-03…PIS-07: the Insights ticked as slides (PIS-13: the release sources over every month the PI's dates touch, counted
+    // on the PI's days only), worked out now with the builder's rights (the full deck only: a scoped
     // Review has no Insight slides, PIR-181); the people rows are the Summary tab's, from the Discussions read above.
     if (insights && !scoped) {
       progress('Reading the Insights…')
       const summary = piReviewSummaryOf({ features: rows.map((row) => row.item), pi, setup, entryOf: (item) => ownDiscussion(item.key) }).rows
-      const read = await insights({ pi, piText: name, today, ...(span ? { period: { start: span.start, end: span.end }, months: piMonths(span) } : { months: [] }), summaryRows: summary.map((row) => ({ person: row.person, features: row.features, reviewed: row.reviewed, pending: row.pending, notRead: row.notRead, percent: row.percent, moves: row.moves, lastReview: row.lastReview })),
+      const read = await insights({ pi, piText: name, today, ...(span ? { period: { start: span.start, end: span.end }, months: spanMonths(span) } : { months: [] }), summaryRows: summary.map((row) => ({ person: row.person, features: row.features, reviewed: row.reviewed, pending: row.pending, notRead: row.notRead, percent: row.percent, moves: row.moves, lastReview: row.lastReview })),
         ...(ctx ? { releases: { state: ctx.releaseState, profiles: ctx.profiles, ...(ctx.windchill ? { windchill: ctx.windchill } : {}) } } : {}) })
       if (read.insights?.items.length) meeting.insights = read.insights
       if (read.note) readNote += ` ${read.note}`

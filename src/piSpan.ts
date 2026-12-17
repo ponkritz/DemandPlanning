@@ -38,3 +38,11 @@ export function piMonths(span: Pick<PiSpan, 'start' | 'end'>): string[] {
   }
   return months
 }
+// PIS-13: every month the PI's dates touch, from its start month to its finish month — the months the PI Review Insights'
+// release sources are built for, each counted only on the PI's own days (so a PI ending on 9 Dec keeps 1–9 Dec).
+export function spanMonths(span: Pick<PiSpan, 'start' | 'end'>): string[] {
+  const months: string[] = []
+  const at = new Date(`${span.start.slice(0, 7)}-01T00:00:00Z`)
+  while (at.toISOString().slice(0, 7) <= span.end.slice(0, 7)) { months.push(at.toISOString().slice(0, 7)); at.setUTCMonth(at.getUTCMonth() + 1) }
+  return months
+}

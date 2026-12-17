@@ -20,6 +20,8 @@ export type ReleaseRule = 'path' | 'dp' | 'iocc' | 'tool' | 'cp' | 'title'
 // `name` stays what is stored and compared (STR-12). labelClaims (CMR-02, STR-13): only a label with it is also a name
 // a connection, view or export may carry to belong to the stream ("Content / Model Releases [Approved]") and a name a
 // custom stream can never have; the three labels of STR-11 claim nothing — membership stays by key and earlier names.
+// STR-15: S&S IT is shown as Service Platform the same way (its label claims nothing; "S&S IT" stays the key and the
+// name its Windchill export is matched by).
 // models (CMR-03…CMR-07): the stream also counts the model releases of the S&S IT Windchill export (Content / Model
 // Releases), by the folder filter of the shared settings.
 export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; labelClaims?: boolean; models?: boolean }
@@ -30,7 +32,7 @@ export const defaultStreams: StreamDef[] = [
   // CMR-01, CMR-02: shown as "Content / Model Releases"; "Content" stays the stored key and its earlier name.
   { name: 'Content', label: 'Content / Model Releases', labelClaims: true, source: 'azure', rule: 'title', fuzzy: false, models: true },
   { name: 'Tool Validations', source: 'azure', rule: 'tool', fuzzy: false },
-  { name: 'S&S IT', source: 'windchill', rule: 'path', fuzzy: false },
+  { name: 'S&S IT', label: 'Service Platform', source: 'windchill', rule: 'path', fuzzy: false },
   // ECP: projects "<number> <name>" from the Location's second folder (CON-83).
   { name: 'ECP', source: 'windchill', rule: 'path', fuzzy: false, project: true, aliases: ['QRE'] },
 ]
@@ -81,8 +83,10 @@ export const streamLabel = (name: string) => { const stream = allStreams().find(
 export const labelOf = (stream: Pick<StreamDef, 'name' | 'label'>) => stream.label ?? stream.name
 // CMR-01: a connection's view name as the page title shows it — a view named after a stream with a label shows the label
 // in place of the stored name ("Content [Completed Releases]" → "Content / Model Releases [Completed Releases]").
-export function labelForView(name: string) {
-  const stream = streamNamedBy([name], 'azure')
+// STR-15: the same for a Windchill export (source 'windchill'): "S&S IT" → "Service Platform", "S&S IT export" →
+// "Service Platform export"; the export's stored name is unchanged.
+export function labelForView(name: string, source: StreamDef['source'] = 'azure') {
+  const stream = streamNamedBy([name], source)
   if (!stream?.label || (stream.labelClaims && namesStream(name, stream.label))) return name
   if (sameStream(name, stream.name)) return stream.label
   return name.trim().toLowerCase().startsWith(stream.name.toLowerCase()) ? `${stream.label}${name.trim().slice(stream.name.length)}` : name
@@ -107,12 +111,16 @@ export function streamNamedBy(names: (string | undefined)[], source?: StreamDef[
 
 // The connection of an Azure stream: a non-Time-Writing connection whose view name (or name) is the stream's name.
 // CP's is its release-folder tree: the CP connection with a tree / links query (FROM WorkItemLinks), else the first one.
+// IOCC's likewise (QV-90).
 // Tool Validations' is its Tools query (TVL-19): never the Signed documents query.
 export function profileForStream<P extends AzureConnectionProfileSummary>(stream: StreamDef, profiles: P[]): P | undefined {
   if (stream.rule === 'tool' && !stream.custom) return toolQueries(stream, profiles).tools
   const all = sharedFirst(profilesForStream(stream, profiles))
-  return stream.rule === 'cp' ? all.find((profile) => /\bFROM\s+WorkItemLinks\b/i.test(profile.query ?? '')) ?? all[0] : all[0]
+  // QV-90: IOCC (and a custom stream "Like IOCC") prefers its release tree too, else its flat query as before.
+  return stream.rule === 'cp' || stream.rule === 'iocc' ? all.find((profile) => isTreeQuery(profile.query)) ?? all[0] : all[0]
 }
+// A tree or links query (FROM WorkItemLinks): CP's release-folder tree, IOCC's release tree (QV-90).
+export const isTreeQuery = (query: string | undefined) => /\bFROM\s+WorkItemLinks\b/i.test(query ?? '')
 // The shared setup's connection (from Git) comes before one set up only here, so the admin's mapping is used.
 const sharedFirst = <P extends Pick<AzureConnectionProfileSummary, 'shared'>>(found: P[]) => [...found.filter((profile) => profile.shared), ...found.filter((profile) => !profile.shared)]
 
@@ -305,7 +313,8 @@ export const byLabel = (a: string, b: string) => a.localeCompare(b, 'en', { sens
 export function releaseMenuEntries<T extends SetupView & { id: string }>(views: T[]): ReleaseMenuEntry<T>[] {
   const azure: ReleaseMenuEntry<T>[] = allStreams().filter((stream) => stream.source === 'azure').map((stream) => ({ kind: 'azure', stream, label: labelOf(stream) }))
   const exports = windchillStreamExports(views)
-  const windchill: ReleaseMenuEntry<T>[] = exports.map(({ stream, name, view }) => ({ kind: 'windchill', stream, label: name, view }))
+  // STR-15: a stream's one export is listed under the stream's label (S&S IT → Service Platform); an ECP export by its name.
+  const windchill: ReleaseMenuEntry<T>[] = exports.map(({ stream, name, view }) => ({ kind: 'windchill', stream, label: stream.project ? name : labelOf(stream), view }))
   // After the last export of a stream read by project, one entry adds another (only once it has an export).
   const adds: ReleaseMenuEntry<T>[] = exports.filter(({ stream, view }, index) => view && stream.project && exports[index + 1]?.stream !== stream).map(({ stream }) => ({ kind: 'add-export', stream, label: `${stream.name} export` }))
   return [...[...azure, ...windchill].sort((a, b) => byLabel(a.label, b.label)), ...adds]

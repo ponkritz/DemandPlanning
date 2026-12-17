@@ -8,6 +8,9 @@ import { parseWindchillExport } from './windchillExport'
 import type { GitStorage } from './useGitStorage'
 import type { PageProps } from './pages/types'
 import { recordJob, runInBackground, type JobResult } from './backgroundJobs'
+import { labelForView } from './streams'
+// STR-15: a job names the export as shown (S&S IT → Service Platform); the stored name is kept.
+const shownName = (view: { name: string }) => labelForView(view.name, 'windchill')
 
 // Windchill views: their searches (this browser), fetching them (desktop app, the browser itself with its own Windchill
 // sign-in, or a Windchill tab with the "Windchill → app" bookmark), and importing the results opened in the browser. Each result is stored with the app data and, with Git storage
@@ -42,7 +45,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const view = views.find((entry) => entry.id === id)
     if (!view) return
     const settings = loadWindchillSettings()
-    const key = `windchill:${id}`, label = `Fetch from Windchill · ${view.name}`
+    const key = `windchill:${id}`, label = `Fetch from Windchill · ${shownName(view)}`
     const fail = (message: string): JobResult => { setStatus((current) => ({ ...current, [id]: { state: 'error', message } })); return { text: message, failed: true } }
     if (!settings.host) { recordJob(key, label, fail('Set the Windchill host in Settings → Windchill first.')); return }
     let path: string
@@ -72,7 +75,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const view = views.find((entry) => entry.id === id)
     if (!view) return
     const settings = loadWindchillSettings()
-    const label = `${nextPage ? 'Import next page' : 'Import Windchill results'} · ${view.name}`
+    const label = `${nextPage ? 'Import next page' : 'Import Windchill results'} · ${shownName(view)}`
     const fail = (message: string) => { setStatus((current) => ({ ...current, [id]: { state: 'error', message } })); recordJob(`windchill:${id}`, label, { text: message, failed: true }) }
     if (!settings.host) { fail('Set the Windchill host in Settings → Windchill first.'); return }
     let page: ReturnType<typeof parseWindchillPage>, query: string
@@ -101,7 +104,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const message = `${rows.length} result${rows.length === 1 ? '' : 's'} imported from ${fileName}.`
     saveResults(view, `file:${fileName}`, rows, message)
     // A file that is not an export throws above; the caller records that (the import form also keeps it, §8).
-    recordJob(`windchill:${view.id}`, `Import Windchill export · ${view.name}`, { text: message })
+    recordJob(`windchill:${view.id}`, `Import Windchill export · ${shownName(view)}`, { text: message })
     return view.id
   }
   // How an export is read (CON-87): Standard or ECP, and the ECP project folder; saved here and, with Git, with its results.
@@ -121,7 +124,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
   function fetchViaTab(ids: string[]) {
     const settings = loadWindchillSettings()
     const targets = views.filter((view) => ids.includes(view.id))
-    const key = `windchill-tab:${targets.map((view) => view.id).join(',')}`, label = `Fetch via Windchill tab · ${targets.map((view) => view.name).join(', ')}`
+    const key = `windchill-tab:${targets.map((view) => view.id).join(',')}`, label = `Fetch via Windchill tab · ${targets.map(shownName).join(', ')}`
     const mark = (state: 'busy' | 'error', message: string) => setStatus((current) => Object.fromEntries([...Object.entries(current), ...targets.map((view) => [view.id, { state, message }])]))
     const failNow = (message: string) => { mark('error', message); recordJob(key, label, { text: message, failed: true }) }
     if (!settings.host) { failNow('Set the Windchill host in Settings → Windchill first.'); return }
@@ -164,8 +167,8 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
       for (const result of results) {
         const view = views.find((entry) => entry.id === result.id), query = request.views.find((entry) => entry.id === result.id)?.path ?? ''
         if (!view) continue
-        if ('error' in result) { failed = true; lines.push(`${view.name}: ${result.error}`); setStatus((current) => ({ ...current, [view.id]: { state: 'error', message: `Windchill tab: ${result.error}` } })) }
-        else { const message = `${result.rows.length} result${result.rows.length === 1 ? '' : 's'} from the Windchill tab.`; lines.push(`${view.name}: ${message}`); saveResults(view, query, result.rows, message) }
+        if ('error' in result) { failed = true; lines.push(`${shownName(view)}: ${result.error}`); setStatus((current) => ({ ...current, [view.id]: { state: 'error', message: `Windchill tab: ${result.error}` } })) }
+        else { const message = `${result.rows.length} result${result.rows.length === 1 ? '' : 's'} from the Windchill tab.`; lines.push(`${shownName(view)}: ${message}`); saveResults(view, query, result.rows, message) }
       }
       request.finish({ text: lines.join(' ') || 'No results came back.', failed: failed || !lines.length })
     }

@@ -10,6 +10,7 @@ import type { MeetingInsights } from './piMeetingInsights.ts'
 
 export interface InsightsGit { connected: boolean; isSample?: boolean; readDashboard?: (id: string) => Promise<{ text: string | null }>; readToolValidations?: () => Promise<{ text: string | null }> }
 export interface InsightsInput {
+  // PIS-13: months — every month the PI's dates touch; the release sources count each on the period's days only.
   pi: string; piText: string; today: string; period?: { start: string; end: string }; months: string[]
   summaryRows: { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string }[]
   releases?: { state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput }
@@ -37,7 +38,7 @@ export function insightsReader(git: InsightsGit | undefined, isSample: boolean, 
       const [{ piReviewDatasets, piReviewSummaryDataset }, { buildInsights }, { defaultStreamReleases }] = await Promise.all([import('./builtinInsights.ts'), import('./piMeetingInsightsBuild.ts'), import('./releaseOverview.ts')])
       const state = input.releases?.state
       const loaded = Boolean(state && (state.releaseSource || state.azureSources?.length || (input.releases?.windchill?.sources.length ?? 0) > 0))
-      const releases = input.releases && state ? { loaded, input: { state, profiles: input.releases.profiles, streamsOf: (month: string) => defaultStreamReleases(state, input.releases!.profiles, month), ...(input.releases.windchill ? { windchill: input.releases.windchill } : {}), excluded: [] } } : undefined
+      const releases = input.releases && state ? { loaded, input: { state, profiles: input.releases.profiles, streamsOf: (month: string, range?: { from: string; to: string }) => defaultStreamReleases(state, input.releases!.profiles, month, undefined, range), ...(input.releases.windchill ? { windchill: input.releases.windchill } : {}), excluded: [], ...(input.period ? { days: { from: input.period.start, to: input.period.end } } : {}) } } : undefined
       const datasets = piReviewDatasets({ sees: can, today: input.today, months: input.months, summary: piReviewSummaryDataset(input.summaryRows, input.piText), ...(tools ? { tools } : {}), ...(releases ? { releases } : {}) }, (key) => used.has(key))
       return { insights: buildInsights({ blocks, datasets, pi: input.piText, ...(input.period ? { period: input.period } : {}) }) }
     } catch { return { note: insightsNotRead } }

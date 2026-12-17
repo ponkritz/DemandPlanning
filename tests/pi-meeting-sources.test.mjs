@@ -119,13 +119,13 @@ test('PIR-208: a Windchill stream counts its releases over the PI’s months, ea
 
 test('PIR-208: a Windchill stream without an imported export says why instead of a count (TC-PIR-286)', () => {
   const none = { views: [], sources: [] }
-  assert.deepEqual(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, none)[0], { stream: 'S&S IT', why: 'No Windchill export imported for S&S IT (Release Details → S&S IT).', releases: [] })
+  assert.deepEqual(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, none)[0], { stream: 'S&S IT', why: 'No Windchill export imported for Service Platform (Release Details → Service Platform).', releases: [] })
   const notImported = { views: [wcView('w1', 'S&S IT')], sources: [] }
-  assert.match(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, notImported)[0].why, /^No Windchill export imported for S&S IT/)
+  assert.match(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, notImported)[0].why, /^No Windchill export imported for Service Platform/)
   assert.match(meetingReleaseInputs(['ECP'], touching, { azureSources: [] }, [], null, none)[0].why, /^No Windchill export imported for ECP/)
   assert.equal(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null)[0].why, 'The Windchill exports were not given to this meeting.')
   const row = counted(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, none)[0])
-  assert.deepEqual([row.releases, row.why], [null, 'No Windchill export imported for S&S IT (Release Details → S&S IT).'])
+  assert.deepEqual([row.releases, row.why], [null, 'No Windchill export imported for Service Platform (Release Details → Service Platform).'])
 })
 
 test('PIR-209: Content counts the releases of its Content / Model Releases page over the PI; S&S IT leaves the matched documents out, one count per document (TC-PIR-287)', () => {
@@ -174,7 +174,7 @@ test('PIR-210: a Windchill row’s Release Classification is "—" without a not
   const releases = [counted(sns), piReleases([platform], span, piMonths(span), '')[0]]
   const meeting = { pi: 'PI 26.4', builtAt: '', builtBy: '', start: '2026-09-01', features: [], settings: defaultMeetingSettings(), exec: { span, spanWhy: '', releases, releasesWhy: '' } }
   const body = releaseSlides(meeting).map((slide) => slide.body).join('').replace(/<div class="c l\d+">([^<]*)<\/div>/g, '$1')
-  assert.match(body, /<td[^>]*>S&amp;S IT<\/td><td class="num" data-value="3">3<\/td><td class="num" data-value="3">3<\/td>(?:<td class="num"[^>]*>[^<]*<\/td>){3}<td[^>]*>—<\/td>/, 'S&S IT: 3, "—" with no note')
+  assert.match(body, /<td[^>]*>Service Platform<\/td><td class="num" data-value="3">3<\/td><td class="num" data-value="3">3<\/td>(?:<td class="num"[^>]*>[^<]*<\/td>){3}<td[^>]*>—<\/td>/, 'S&S IT: 3, "—" with no note')
   assert.match(body, /<td[^>]*>Platform<\/td><td class="num" data-value="1">1<\/td><td class="num" data-value="-1">(?:<div[^>]*>)?— Counts releases only, no Supported \(STR-03\)\.(?:<\/div>)?<\/td><td class="num" data-value="0">0 \/ —<\/td><td class="num" data-value="1">1 \/ —<\/td><td class="num" data-value="0">0 \/ —<\/td><td[^>]*>Release Classification: Release 1<\/td>/)
   assert.match(body, /a month whose 15th day is inside the PI’s dates/, 'the note says which month a release counts in')
 }))

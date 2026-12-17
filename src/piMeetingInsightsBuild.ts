@@ -2,7 +2,7 @@
 // panel (narrowRows, blockData, kpiValue, narrativeLines) over the datasets the builder's rights give (builtinInsights.ts
 // piReviewDatasets). A source the builder may not see gives the fixed sentence and no row is worked out or kept; a source
 // not read gives the other fixed sentence (PIS-07). The snapshot keeps figures, never rows. Loaded on demand at the build.
-import { asInsight, blockData, blockProblems, blockSubject, kpiText, kpiValue, narrowRows, summaryRows, type DashboardBlock, type Dataset } from './dashboardPages.ts'
+import { asInsight, blockData, blockProblems, blockSubject, kpiText, kpiValue, monthFields, narrowRows, summaryRows, type DashboardBlock, type Dataset } from './dashboardPages.ts'
 import { formatShown, isNestedPivot, valueText } from './onDemandInsights.ts'
 import { narrativeLines } from './narratives.ts'
 import { notAvailable } from './dashboardHours.ts'
@@ -24,7 +24,9 @@ function limited(dataset: Dataset, block: DashboardBlock, period: InsightPeriod)
   const rows = base.page.rows.filter((row) => {
     const day = dayOf(row.cells[column.id])
     if (!day) { noDate += 1; return false }
-    if (day < period.start || day > period.end) { outside += 1; return false }
+    // PIS-13: a release source's Month (the first day standing for its month, its rows already counted on the PI's days)
+    // is inside when its month is one of the PI's months.
+    if (monthFields.has(column.id) ? day.slice(0, 7) < period.start.slice(0, 7) || day.slice(0, 7) > period.end.slice(0, 7) : day < period.start || day > period.end) { outside += 1; return false }
     return true
   })
   return { narrowed: { ...base, page: { ...base.page, rows }, outside, noDate, byPeriod: true }, applies: true }
