@@ -1,3 +1,4 @@
+import { streamLabel } from './streams.ts'
 import type { Action } from './access.ts'
 import { adminSections, type AdminTab } from './settingsTabs.ts'
 import type { Scope } from './components/ScopeChip'
@@ -148,7 +149,7 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
     row('capacityRoles', 'Who is left out of the capacity'), row('absenceEpic', 'Leave under it counts as PTO'),
     row('bands', 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'),
   ],
-  pulse: [row('counts', 'Releases: the counts of CP, DP and IOCC'), row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
+  pulse: [row('counts', 'Releases: the counts of Clinical Platform, Digital Platform and Interoperability'), row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
   // SET-51: a Release Details page — its stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and the
   // Release Classification of its bulk creation Epic (Setup per Epic opened on that Epic; DP, IOCC, Content).
   release: [row('mapping', 'The stream’s queries and data sets'), row('counts', 'The Completed / Supported counts'), row('releaseClass', 'The Release Classification of its Features')],
@@ -211,7 +212,7 @@ export function itemSettingFor(page: SettingsPage | null, item: string, can: Can
 // UI-STANDARDS §6: the accessible name and title of the page ⚙ and its pop-up, and of an item ⚙.
 export const pageSettingsLabel = (pageName: string) => `Settings for ${pageName}`
 // stream: the stream of a row with its own ⚙ (Pulse Check's Releases), so each ⚙ of the table has its own name.
-export const settingTitle = (id: SettingId, stream?: string) => stream ? `${settingsCatalogue[id].label} of ${stream}` : settingsCatalogue[id].label
+export const settingTitle = (id: SettingId, stream?: string) => stream ? `${settingsCatalogue[id].label} of ${streamLabel(stream)}` : settingsCatalogue[id].label
 export const changeSettingLabel = (id: SettingId, stream?: string) => `Change ${settingTitle(id, stream)}`
 export const settingsEyebrow = (pageName: string) => `SETTINGS · ${pageName.toUpperCase()}`
 

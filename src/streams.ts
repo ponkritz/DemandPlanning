@@ -16,15 +16,19 @@ export type ReleaseRule = 'path' | 'dp' | 'iocc' | 'tool' | 'cp' | 'title'
 // QMS-0025 Epics its releases are matched in (STR-04; [] or none = the whole board).
 // label (CMR-01): the name the app shows, where it differs from the stored key `name` — every saved setting, Git file and
 // stored value stays keyed by `name` (CMR-02: "Content"), so earlier app versions reading the same setup still find it.
+// STR-11: DP, CP and IOCC are shown as Digital Platform, Clinical Platform and Interoperability by their label; the key
+// `name` stays what is stored and compared (STR-12). labelClaims (CMR-02, STR-13): only a label with it is also a name
+// a connection, view or export may carry to belong to the stream ("Content / Model Releases [Approved]") and a name a
+// custom stream can never have; the three labels of STR-11 claim nothing — membership stays by key and earlier names.
 // models (CMR-03…CMR-07): the stream also counts the model releases of the S&S IT Windchill export (Content / Model
 // Releases), by the folder filter of the shared settings.
-export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; models?: boolean }
+export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; labelClaims?: boolean; models?: boolean }
 export const defaultStreams: StreamDef[] = [
-  { name: 'DP', source: 'azure', rule: 'dp', fuzzy: true },
-  { name: 'CP', source: 'azure', rule: 'cp', fuzzy: true },
-  { name: 'IOCC', source: 'azure', rule: 'iocc', fuzzy: true },
+  { name: 'DP', label: 'Digital Platform', source: 'azure', rule: 'dp', fuzzy: true },
+  { name: 'CP', label: 'Clinical Platform', source: 'azure', rule: 'cp', fuzzy: true },
+  { name: 'IOCC', label: 'Interoperability', source: 'azure', rule: 'iocc', fuzzy: true },
   // CMR-01, CMR-02: shown as "Content / Model Releases"; "Content" stays the stored key and its earlier name.
-  { name: 'Content', label: 'Content / Model Releases', source: 'azure', rule: 'title', fuzzy: false, models: true },
+  { name: 'Content', label: 'Content / Model Releases', labelClaims: true, source: 'azure', rule: 'title', fuzzy: false, models: true },
   { name: 'Tool Validations', source: 'azure', rule: 'tool', fuzzy: false },
   { name: 'S&S IT', source: 'windchill', rule: 'path', fuzzy: false },
   // ECP: projects "<number> <name>" from the Location's second folder (CON-83).
@@ -71,7 +75,7 @@ export function streamArea(stream: StreamDef | undefined) {
   if (!area) { area = [stream.name, ...(stream.aliases ?? [])]; areas.set(stream, area) }
   return area
 }
-export const streamNamed = (name: string | undefined) => allStreams().find((stream) => sameStream(stream.name, name)) ?? allStreams().find((stream) => sameStream(stream.label, name))
+export const streamNamed = (name: string | undefined) => allStreams().find((stream) => sameStream(stream.name, name)) ?? allStreams().find((stream) => stream.labelClaims && sameStream(stream.label, name))
 // CMR-01: the name shown for a stream (its label, else its name); any other text is returned as it is.
 export const streamLabel = (name: string) => { const stream = allStreams().find((entry) => sameStream(entry.name, name)); return stream?.label ?? name }
 export const labelOf = (stream: Pick<StreamDef, 'name' | 'label'>) => stream.label ?? stream.name
@@ -79,7 +83,7 @@ export const labelOf = (stream: Pick<StreamDef, 'name' | 'label'>) => stream.lab
 // in place of the stored name ("Content [Completed Releases]" → "Content / Model Releases [Completed Releases]").
 export function labelForView(name: string) {
   const stream = streamNamedBy([name], 'azure')
-  if (!stream?.label || namesStream(name, stream.label)) return name
+  if (!stream?.label || (stream.labelClaims && namesStream(name, stream.label))) return name
   if (sameStream(name, stream.name)) return stream.label
   return name.trim().toLowerCase().startsWith(stream.name.toLowerCase()) ? `${stream.label}${name.trim().slice(stream.name.length)}` : name
 }
@@ -87,12 +91,13 @@ export function labelForView(name: string) {
 export const modelStream = () => defaultStreams.find((stream) => stream.models)!
 // The stream a name (a connection's view name or name, an export's name) belongs to: the stream whose name — or an
 // earlier name (alias) — it is or starts with as whole words; where several fit, the longest name wins, so a custom
-// stream "DP Labels" keeps its connection "DP Labels" from DP (STR-02).
+// stream "DP Labels" keeps its connection "DP Labels" from DP (STR-02). STR-13: a label counts only with labelClaims
+// (Content / Model Releases) — a view named "Digital Platform …" is not DP's.
 export function streamNamedBy(names: (string | undefined)[], source?: StreamDef['source'], streams: StreamDef[] = allStreams()): StreamDef | undefined {
   let best: StreamDef | undefined, bestLength = 0
   for (const stream of streams) {
     if (source && stream.source !== source) continue
-    for (const known of [stream.name, ...(stream.label ? [stream.label] : []), ...(stream.aliases ?? [])]) {
+    for (const known of [stream.name, ...(stream.label && stream.labelClaims ? [stream.label] : []), ...(stream.aliases ?? [])]) {
       const length = tokens(known).length
       if (length > bestLength && names.some((name) => namesStream(name, known))) { best = stream; bestLength = length }
     }

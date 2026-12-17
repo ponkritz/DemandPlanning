@@ -51,17 +51,17 @@ export const actions = [
   { key: 'work.move', group: 'Work items in Azure DevOps', label: 'Move to another Sprint or PI (Sprint check, PI check)', legacy: 'azure.write' },
   { key: 'work.hours', group: 'Work items in Azure DevOps', label: 'Enter planned and actual hours (Time Writing)', legacy: 'azure.write' },
   { key: 'work.comment', group: 'Work items in Azure DevOps', label: 'Add a comment', legacy: 'azure.write' },
-  { key: 'work.bulk', group: 'Work items in Azure DevOps', label: 'Bulk create Features (DP, IOCC, Content)', legacy: 'azure.write' },
+  { key: 'work.bulk', group: 'Work items in Azure DevOps', label: 'Bulk create Features (Digital Platform, Interoperability, Content)', legacy: 'azure.write' },
   // DMS-13 (permissions 13): let this person's app move and close the milestone User Stories of DP releases by itself
   // (with Change the state and Move to another Sprint or PI). A file older than permissions 13 gives it as the starting
   // matrix does (Tool Owner, Admin) to the roles it lists.
-  { key: 'work.milestoneSprints', group: 'Work items in Azure DevOps', label: 'DP milestone Sprints: move and close the milestone User Stories of DP releases automatically', legacy: 'work.milestoneSprints', since: 13 },
+  { key: 'work.milestoneSprints', group: 'Work items in Azure DevOps', label: 'Digital Platform milestone Sprints: move and close the milestone User Stories of Digital Platform releases automatically', legacy: 'work.milestoneSprints', since: 13 },
   // CON-113 (permissions 7, PIR-13): post the PI Review of any Feature as a new comment (the leads). A Feature's own
   // assignee posts its review with "Add a comment". A file older than permissions 7 gives it as the starting matrix does
   // (Tool Owner, Admin, People Manager) to the roles it lists.
   { key: 'pireview.post', group: 'Work items in Azure DevOps', label: 'PI Review: post the review of a Feature', legacy: 'pireview.post', since: 7 },
   { key: 'windchill.import', group: 'Release data', label: 'Import Windchill exports', legacy: 'windchill.import' },
-  { key: 'release.counts', group: 'Release data', label: 'Enter release counts (placeholders for CP, DP, IOCC)', legacy: 'settings.manage' },
+  { key: 'release.counts', group: 'Release data', label: 'Enter release counts (placeholders for Clinical Platform, Digital Platform, Interoperability)', legacy: 'settings.manage' },
   { key: 'baselines.edit', group: 'Release data', label: 'Edit baselines (rules and release scope)', legacy: 'baselines.edit' },
   { key: 'data.export', group: 'Release data', label: 'Export tables (Excel, CSV)', legacy: '*' },
   { key: 'streams.manage', group: 'Streams', label: 'Change the stream mapping and its query logic: servers, projects and queries of the streams, their data sets, release naming (Tool Owner)', legacy: 'streams.manage' },

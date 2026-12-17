@@ -119,7 +119,7 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
     const totals = [counts.closed ? `${counts.closed} moved and closed` : '', counts.iqoq ? `${counts.iqoq} IQOQ moved` : '', counts.moved ? `${counts.moved} moved, not closed` : '', counts.failed ? `${counts.failed} failed` : ''].filter(Boolean).join(', ')
     return { text: `${totals}. ${lines.join(' · ')}`, failed: counts.failed > 0, totals }
   }
-  const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'DP milestone Sprints', async (progress) => {
+  const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'Digital Platform milestone Sprints', async (progress) => {
     try {
       const { totals, ...result } = await work(progress)
       input.onRun?.({ state: result.failed ? 'failed' : 'done', result: totals })

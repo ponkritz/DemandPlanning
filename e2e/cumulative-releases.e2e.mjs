@@ -45,7 +45,7 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   const year = (await text(panel.locator('h2').first())).match(/· (\d{4}),/)[1]
   const legend = panel.locator('.viz-legend')
   await legend.getByText('S&S IT', { exact: true }).waitFor()
-  for (const name of ['DP', 'Tool Validations', 'Month sum']) await legend.getByText(name, { exact: true }).waitFor()
+  for (const name of ['Digital Platform', 'Tool Validations', 'Month sum']) await legend.getByText(name, { exact: true }).waitFor()
   assert.equal(await legend.getByText('All streams (cumulative)').count(), 0, 'All streams off by default')
   assert.equal(await panel.locator('svg.viz-fixed path[stroke]').count() >= 5, true, 'a line per stream')
 
@@ -114,7 +114,7 @@ test('TC-QV-49: Pulse Check → Year — Completed releases cumulative per strea
   assert.equal(await again.getByRole('checkbox', { name: 'All streams', exact: true }).isChecked(), true)
   assert.equal(await again.getByRole('checkbox', { name: 'Month sum', exact: true }).isChecked(), true)
   await again.getByRole('checkbox', { name: 'Per stream', exact: true }).check()
-  await again.locator('.viz-legend').getByText('DP', { exact: true }).waitFor()
+  await again.locator('.viz-legend').getByText('Digital Platform', { exact: true }).waitFor()
 
   // Streams not counted: S&S IT has no line and no column, the sums leave it out, ⓘ names it.
   const totalBefore = await text(again.locator('.record-count').first())

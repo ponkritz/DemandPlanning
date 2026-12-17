@@ -144,7 +144,7 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
   assert.doesNotMatch(text(`ppt/slides/slide${kenAt}.xml`), /type="sldNum"/, 'its own {SlideNo}: no second footer')
   const ritaAt = plan.findIndex((entry) => entry.from === 'group' && entry.values.AssignedTo === 'Rita Gomez') + 1
   const feature = text(`ppt/slides/slide${ritaAt + 1}.xml`)
-  assert.match(texts(feature).join('|'), /#201 Lab rig upgrade\|Tools · Rita Gomez · Active · PO \|Calibrate first\|Keep spares\|Story review · Ken Ito · #301 Rig drivers\|Driver docs help\|Vendor late/)
+  assert.match(texts(feature).join('|'), /#201 Lab rig upgrade\|#100 Tools · Rita Gomez · Active · PO \|Calibrate first\|Keep spares\|Story review · Ken Ito · #301 Rig drivers\|Driver docs help\|Vendor late/)
   assert.match(feature, /<p:ph type="sldNum" idx="12"\/>[\s\S]*<a:fld [^>]*type="slidenum"><a:rPr lang="en-US"\/><a:t>\d+<\/a:t><\/a:fld><a:r><a:rPr lang="en-US"\/><a:t> \/ \d+<\/a:t>/, 'the layout’s slide number placeholder: n / N')
   assert.match(feature, /<p:ph type="ftr" idx="11"\/>[\s\S]*<a:t>Example Quality Org<\/a:t>/, 'the layout’s footer placeholder: the Org name')
   assert.match(feature, /<a:srgbClr val="E8F5E9"\/>/, 'the Learnings box filled')

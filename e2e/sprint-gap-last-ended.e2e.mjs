@@ -139,7 +139,7 @@ test('TC-NAV-59: between Sprints the last ended Sprint — Time Writing creates 
   assert.match(await text(target.locator('option:checked')), /^PI 99 › Sprint 99\.1 \(.*\) \(today is between Sprints\)$/)
 
   // (4) DP Create Features: the last ended Sprint first (preselected) and the next dated Sprint, nothing later.
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
@@ -147,7 +147,7 @@ test('TC-NAV-59: between Sprints the last ended Sprint — Time Writing creates 
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   await table.getByRole('button', { name: 'Select all shown', exact: true }).click()
   await table.getByRole('button', { name: 'Create Features (1)' }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Create Features for 1 DP release' })
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Create Features for 1 Digital Platform release' })
   const pick = dialog.getByRole('combobox', { name: 'PI / Sprint' })
   await pick.waitFor()
   assert.deepEqual(await pick.locator('option').allInnerTexts(), ['PI 99 / Sprint 99.1 (today is between Sprints)', 'PI 99 / Sprint 99.2'])

@@ -21,7 +21,7 @@ test('My naming patterns: IOCC, Content and Tool Validations only, kept here, us
   assert.deepEqual(JSON.parse(storage.getItem('demand-planning-my-naming-patterns-v1'))['Tool Validations'], [{ label: 'Mine', pattern: 'TOOL {*}' }])
   setMyNamingPatterns('Content', undefined, storage)
   assert.deepEqual(myStreamPatterns(shared, 'Content'), [{ label: '', pattern: 'SHARED_{*}' }], 'back to the shared ones')
-  assert.throws(() => setMyNamingPatterns('CP', [{ label: '', pattern: '{*}' }], storage), /IOCC, Content and Tool Validations only/)
+  assert.throws(() => setMyNamingPatterns('CP', [{ label: '', pattern: '{*}' }], storage), /Interoperability, Content and Tool Validations only/)
   setMyNamingPatterns('Tool Validations', undefined, storage)
 })
 

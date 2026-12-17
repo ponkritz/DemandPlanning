@@ -12,7 +12,7 @@ const bugs = starter('starter-bugs', 'Open bugs', ['Team Member']), leads = star
 
 test('SET-21, SET-22: the starter views file — checked like a My view, roles only from the access roles, never a PAT (TC-SET-11)', () => {
   assert.equal(starterProblem(bugs), '')
-  assert.match(starterProblem({ ...bugs, name: 'DP' }), /names the stream DP/)
+  assert.match(starterProblem({ ...bugs, name: 'DP' }), /names the stream Digital Platform/)
   assert.match(starterProblem({ ...bugs, roles: [] }), /at least one access role/)
   assert.match(starterProblem({ ...bugs, query: 'nothing' }), /WIQL/)
   assert.match(starterProblem({ ...bugs, id: 'starter-other' }, [bugs]), /already exists/)

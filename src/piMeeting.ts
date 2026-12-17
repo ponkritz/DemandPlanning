@@ -21,7 +21,7 @@ import { piName } from './myWork.ts'
 import { formatDate, formatDateTime, formatShortDate } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
-import { assigneeOf, comparePeople, displayName, hasTag, lines, plural, text, unassigned, unknown as unknownName } from './piMeetingText.ts'
+import { assigneeOf, comparePeople, displayName, epicWithId, hasTag, lines, plural, text, unassigned, unknown as unknownName } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { epicRank, monthLabel, ownerOfEpic, showsOwners } from './piMeetingData.ts'
 import { editableText, isAdhocTask, splitDoD } from './workItemEdit.ts'
@@ -317,7 +317,7 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
     ...(person ? [paragraph('person', person, { font: 14, lineHeight: 20, max: 1, padding: 8 })] : []),
     // PIR-92: a Feature moved to a later PI says so first.
     ...(feature.movedTo ? [paragraph('moved', movedLabel(feature.movedTo), { font: 14, lineHeight: 20, max: 1, padding: 6 })] : []),
-    facts([{ label: 'Epic', value: feature.epic || noEpic }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: assigneeOf(feature.assignedTo) }, { label: 'State', value: feature.state }], 'facts', 1),
+    facts([{ label: 'Epic', value: epicWithId(feature.epicId, feature.epic, noEpic) }, ...(owner ? [{ label: 'Product Owner', value: owner }] : []), { label: 'Assigned to', value: assigneeOf(feature.assignedTo) }, { label: 'State', value: feature.state }], 'facts', 1),
     ...(feature.team?.length ? [teamBlock(feature.team, feature.teamFrom)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
@@ -470,6 +470,16 @@ export function groupEpicNames(meeting: Meeting, group: GroupSection): string[] 
     ? [...group.team.epics].sort((a, b) => rank({ epicId: a, epic: '' }) - rank({ epicId: b, epic: '' }) || a - b).map(named)
     : [...new Set([...group.features].sort(order).map(epicName))].sort((a, b) => Number(a === noEpic) - Number(b === noEpic))
 }
+// PIR-296: the Epics of a team divider of the default flow (PIR-283) with their IDs — "#110 Audits": a team's as set up (in
+// the chosen Epic order), General / Misc those of its Features by Epic ID (two Epics of one name are two lines), "No Epic" last.
+export function groupEpicLabels(meeting: Meeting, group: GroupSection): string[] {
+  const order = epicOrderOf(meeting)
+  const named = (id: number) => epicWithId(id, meeting.features.find((feature) => feature.epicId === id)?.epic, noEpic)
+  const rank = epicRank(meeting.features, settingsOf(meeting).epicOrder)
+  return group.team
+    ? [...group.team.epics].sort((a, b) => rank({ epicId: a, epic: '' }) - rank({ epicId: b, epic: '' }) || a - b).map(named)
+    : [...new Set([...group.features].sort(order).map((feature) => epicWithId(feature.epicId, feature.epic, noEpic)))].sort((a, b) => Number(a === noEpic) - Number(b === noEpic))
+}
 export function groupDividerSlides(meeting: Meeting, group: GroupSection, at: number, total: number, earlier: readonly string[]): Slide[] {
   const epics = groupEpicNames(meeting, group)
   const people = [...new Set(group.features.map((feature) => assigneeOf(feature.assignedTo)))].sort(comparePeople)
@@ -511,7 +521,7 @@ export const teamFlowSection = (group: GroupSection) => `${teamFlowPrefix}${(gro
 const teamFlowSlides = (meeting: Meeting): Slide[] => {
   const groups = groupSections(meeting)
   return groups.flatMap((group, at) => { const section = teamFlowSection(group); return [
-    ...teamDividerSlides(meeting, group, at, groups.length, groupEpicNames(meeting, group)).map((slide) => ({ ...slide, section, item: 'divider' })),
+    ...teamDividerSlides(meeting, group, at, groups.length, groupEpicLabels(meeting, group)).map((slide) => ({ ...slide, section, item: 'divider' })),
     ...teamReleaseSlides(meeting, group, at, groups.length).map((slide) => ({ ...slide, section, item: 'releases' })),
   ] })
 }
@@ -583,13 +593,15 @@ export function moreThemesText(meeting: Meeting, which: 'learnings' | 'struggles
 const themeColumns = [{ label: 'Point', width: 58, lines: 4 }, { label: 'Features', width: 42, lines: 4 }]
 const spanCell = (label: string): Cell => ({ html: text(label), plain: label, span: true })
 // PIR-247: label — the table's name (Topics for discussion); the Additional Remarks on white.
-function themeTable(meeting: Meeting, name: string, lists: { which: ThemeKind; label: string; items: readonly GroupedTheme[]; more: number }[], label = 'Learnings and Struggles of'): Block {
+// PIR-296: withIds — the Features cell names each Feature by its ID and title ("#204 Title, #210 Title"; Topics for discussion).
+const featuresText = (item: GroupedTheme, withIds: boolean) => withIds ? item.ids.map((id, at) => { const title = item.titles[at]; return title === `#${id}` ? title : `#${id} ${title}` }).join(', ') : item.titles.join(', ')
+function themeTable(meeting: Meeting, name: string, lists: { which: ThemeKind; label: string; items: readonly GroupedTheme[]; more: number }[], label = 'Learnings and Struggles of', withIds = false): Block {
   const rows: Cell[][] = [], rowClass: string[] = []
   for (const { which, label, items, more } of lists) {
     if (!items.length && !more) continue
     rows.push([spanCell(label)]); rowClass.push('')
     for (const item of items) {
-      rows.push([{ html: `${text(item.text)}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, plain: `${item.text}${item.suggested ? ' (suggested)' : ''}` }, cellOf(item.titles.join(', '))])
+      rows.push([{ html: `${text(item.text)}${item.suggested ? ' <small class="muted">(suggested)</small>' : ''}`, plain: `${item.text}${item.suggested ? ' (suggested)' : ''}` }, cellOf(featuresText(item, withIds))])
       rowClass.push(which === 'remarks' ? '' : `tone-${which}`)
     }
     if (more && which !== 'remarks') { rows.push([cellOf(moreThemesText(meeting, which, more)), cellOf('')]); rowClass.push(`tone-${which} more`) }
@@ -625,7 +637,7 @@ export function topicSlides(meeting: Meeting): Slide[] {
   const sections = personSections({ ...meeting, features }).map((section) => ({ section, lists: ([['learnings', 'Learnings'], ['struggles', 'Struggles']] as const).map(([which, label]) => ({ which, label, items: groupedThemes(section.features.filter((feature) => shows[which](feature.review)), which), more: 0 })) })).filter((entry) => entry.lists.some((list) => list.items.length))
   const item = 'slide:topics for discussion'
   if (!sections.length) return [{ kind: 'topics', eyebrow: 'TOPICS FOR DISCUSSION', title: 'Topics for discussion', body: `<p class="muted">${text(noTopicsText)}</p>`, item }]
-  return sections.flatMap(({ section, lists }, at) => flowSlides('topics', `TOPICS FOR DISCUSSION · ${at + 1} OF ${sections.length}`, section.name, [themeTable(meeting, section.name, lists, 'Topics for discussion of')]).map((slide) => ({ ...slide, item })))
+  return sections.flatMap(({ section, lists }, at) => flowSlides('topics', `TOPICS FOR DISCUSSION · ${at + 1} OF ${sections.length}`, section.name, [themeTable(meeting, section.name, lists, 'Topics for discussion of', true)]).map((slide) => ({ ...slide, item })))
 }
 // PIR-204: the Risks slide — one table of the open risks that name a Feature of this PI or no Feature (a risk that names
 // only Features of other PIs is left out): Risk, Description, Features (their titles by Feature ID — the title in this
@@ -694,7 +706,7 @@ export const slideMakers: Record<SlideKind, (meeting: Meeting) => Slide[]> = {
   'not-reviewed': notReviewedSlides, learnings: themeSlides('learnings', 'Learnings'), struggles: themeSlides('struggles', 'Struggles'),
   'person-themes': personThemeSlides, tools: toolSlides, insights: insightSlides, risks: riskSlides,
   // PIR-281…PIR-286: the teams' blocks and the Closure slide; PIR-291: the Per-Epic slides.
-  'group-flow': teamFlowSlides, closure: (meeting) => closureSlides(meeting, groupSections(meeting), deckFeaturesOf(meeting)), 'epic-pages': (meeting) => epicPageSlides(meeting, deckFeaturesOf(meeting)),
+  'group-flow': teamFlowSlides, closure: (meeting) => closureSlides(meeting, groupSections(meeting), deckFeaturesOf(meeting)), 'epic-pages': (meeting) => epicPageSlides(meeting, meeting.features),
   // PIR-287, PIR-288: the two list slides, the question slides with Focus areas and the Action list come with the
   // meeting's actions (withActions, piMeetingActions.ts) as slides of these kinds — nothing without them.
   improvements: () => [], 'ai-initiatives': () => [], questions: () => [], actions: () => [],
@@ -866,6 +878,9 @@ ${widthStyle()}
 .part li{margin:0 0 3px}
 .part li.more,.themes li.more{list-style:none}
 .themes{margin:0;padding:0;list-style:none}
+.epics{margin:0;padding:0 0 0 22px;list-style:disc}
+.epics li{padding:2px 0}
+.epics-head{font-weight:700;margin-bottom:4px}
 .themes li{padding:5px 0;border-bottom:1px solid #e3e7ec}
 .fid{display:inline-block;min-width:64px;font-weight:700;color:#0b5394}
 .big{font-size:20px;--lh:28px}

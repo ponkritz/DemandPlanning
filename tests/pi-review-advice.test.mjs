@@ -121,7 +121,7 @@ test('PIR-195: the template pages and the .pptx follow the same rule — {Learni
   const topics = topicSlides(meeting)
   assert.equal(topics.length, 1)
   assert.deepEqual([...topics[0].body.matchAll(/<tr(?: class="([\w-]+)")?><td><div class="c l\d">([^<]*)<\/div><\/td><td><div class="c l\d">([^<]*)</g)].map((found) => `${found[1] ?? 'remark'}: ${found[2]} (${found[3]})`), [
-    'tone-learnings: calibrate first (Feature 301, Feature 303)', 'tone-struggles: vendor late (Feature 302, Feature 303)',
+    'tone-learnings: calibrate first (#301 Feature 301, #303 Feature 303)', 'tone-struggles: vendor late (#302 Feature 302, #303 Feature 303)',
   ])
 })
 

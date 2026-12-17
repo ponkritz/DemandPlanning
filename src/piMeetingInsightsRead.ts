@@ -1,5 +1,5 @@
 // PIS-07 The read of the Insights when the meeting is built: the Insights ticked as slides in the PI Review Insights file
-// (dashboards/builtin-pireviewsummary.json) over the five sources, worked out with the rights of the person who builds the
+// (dashboards/builtin-pireviewsummary.json) over the six sources, worked out with the rights of the person who builds the
 // meeting (a source that person may not see: the fixed sentence, no row worked out or kept), read only — nothing is written,
 // no Git or Azure DevOps error text reaches the deck (PIR-43). Pure apart from the reads given; the heavy modules load here.
 import type { Area } from './access.ts'

@@ -11,6 +11,7 @@
 // side by side, split together by rows over "(n of N)" slides; no frame or shading around a chart — its axis, axis name,
 // values and legend only.
 import { movedLabel } from './piMeetingMoved.ts'
+import { streamLabel } from './streams.ts'
 import { carriedForward, carriedTo, classLabel, closedInPi, epicGroups, historicalTag, historyNote, inSpan, monthLabel, ownerOfEpic, piMonths, repeatRows, showsOwners, spikeFactor, typeLabel, type EpicGroup, type MeetingExec, type Trend } from './piMeetingData.ts'
 import { defaultMeetingSettings, isHexColour, monthsLabel, repeatCarryPisOf, type MeetingSettings } from './piMeetingSettings.ts'
 import { shownKinds } from './piMeetingSlides.ts'
@@ -357,7 +358,7 @@ export function featuresPerGroupSlides(meeting: Meeting, sections: readonly { la
 // PIR-54, PIR-242…PIR-245, PIR-248: Releases in the PI — per ticked stream its Completed and Supported releases, a column
 // per month of the PI ("C / S") and its breakdown by its own category; a total row. Layout exception (PIR-109): the
 // table (up to 9 columns, a 3-line Breakdown) does not fit at half width, so the chart is full width above it.
-export const releasesNote = 'Completed and Supported as each stream’s Release page and Pulse Check count them, each release once over the PI, in the first month of the PI it is counted in; a release counts in a month of the PI — a month whose 15th day is inside the PI’s dates. Supported “—”: the stream has no Supported count; (entered): the counts an Admin entered for a month without data. Breakdown: the Completed releases by the stream’s own category — Release Classification, Type of Release (IOCC) or Validation type (Tool Validations).'
+export const releasesNote = 'Completed and Supported as each stream’s Release page and Pulse Check count them, each release once over the PI, in the first month of the PI it is counted in; a release counts in a month of the PI — a month whose 15th day is inside the PI’s dates. Supported “—”: the stream has no Supported count; (entered): the counts an Admin entered for a month without data. Breakdown: the Completed releases by the stream’s own category — Release Classification, Type of Release (Interoperability) or Validation type (Tool Validations).'
 export const unnumberedNote = 'A release without a number x.y.z.w cannot be classified and counts as not classified.'
 export const oldReleasesWhy = 'Built before 13 Dec 2026: rebuild the meeting for Supported and the months.'
 type StreamRow = MeetingExec['releases'][number]
@@ -388,7 +389,7 @@ export function releaseSlides(meeting: Meeting): Slide[] {
   const head: Tile[] = [
     { label: 'Completed in the PI', value: known.length ? number(sum(known, (entry) => entry.releases)) : '—', detail: dates },
     { label: 'Supported in the PI', value: withSupported.length ? number(sum(withSupported, (entry) => entry.supported)) : '—', detail: dates },
-    { label: 'Streams', value: number(rows.length), detail: rows.map((entry) => entry.stream).join(', ') },
+    { label: 'Streams', value: number(rows.length), detail: rows.map((entry) => streamLabel(entry.stream)).join(', ') },
   ]
   const pair = (completed: number, supported: number | null | undefined) => `${number(completed)} / ${isCount(supported) ? number(supported) : '—'}`
   const monthCell = (entry: StreamRow, month: string): Cell => {
@@ -404,12 +405,12 @@ export function releaseSlides(meeting: Meeting): Slide[] {
   const monthWidth = months.length ? (100 - fixedWidth) / months.length : 0
   const columns: Column[] = [{ label: 'Stream', width: streamPo ? 13 : 17 }, ...(streamPo ? [{ label: 'Product Owner', width: 12 }] : []), { label: 'Completed', width: streamPo ? 8 : 9, num: true }, { label: 'Supported', width: streamPo ? 8 : 9, num: true, lines: 3 }, ...months.map((month) => ({ label: monthLabel(month), width: monthWidth, num: true, lines: 3 })), { label: 'Breakdown', width: months.length ? 23 : 100 - fixedWidth + 23, lines: 3 }]
   const foot = `<tr><th scope="row">All streams</th>${streamPo ? '<td></td>' : ''}<td class="num">${known.length ? text(number(sum(known, (entry) => entry.releases))) : '—'}</td><td class="num">${withSupported.length ? text(number(sum(withSupported, (entry) => entry.supported))) : '—'}</td>${months.map((month) => { const list = known.filter((entry) => isCount(monthOf(entry, month)?.completed)); const supported = list.filter((entry) => isCount(monthOf(entry, month)?.supported)); return `<td class="num">${list.length ? text(pair(sum(list, (entry) => monthOf(entry, month)?.completed), supported.length ? sum(supported, (entry) => monthOf(entry, month)?.supported) : null)) : '—'}</td>` }).join('')}<td></td></tr>`
-  const spec = sortableSpec('Releases per stream', columns, rows.map((entry) => [cellOf(entry.stream), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), cellOf(isCount(entry.releases) ? entry.releases : '—', isCount(entry.releases) ? entry.releases : -1), supportedCell(entry), ...months.map((month) => monthCell(entry, month)), cellOf(breakdownText(entry))]), foot)
+  const spec = sortableSpec('Releases per stream', columns, rows.map((entry) => [cellOf(streamLabel(entry.stream)), ...(streamPo ? [cellOf(meeting.streamOwners?.[entry.stream] || '—')] : []), cellOf(isCount(entry.releases) ? entry.releases : '—', isCount(entry.releases) ? entry.releases : -1), supportedCell(entry), ...months.map((month) => monthCell(entry, month)), cellOf(breakdownText(entry))]), foot)
   const unnumbered = rows.some((entry) => entry.breakdown?.label === classLabel && entry.breakdown.unclassified > 0)
   const notes = note(`${releasesNote}${unnumbered ? ` ${unnumberedNote}` : ''}${old ? ` ${oldReleasesWhy}` : ''}`)
   // PIR-245: a bar per stream (a stream without a figure "—", no bar), the same scale on every part; then the table.
   return single('releases', 'RELEASES', 'Releases in the PI', [tiles(head),
-    ...(known.length ? [barChart('Completed releases per stream', rows.map((entry) => ({ label: entry.stream, parts: [entry.releases ?? 0], total: isCount(entry.releases) ? number(entry.releases) : '—' })), [{ name: 'Completed', colour: chartColours.bar }], { axis: 'Completed releases' })] : []),
+    ...(known.length ? [barChart('Completed releases per stream', rows.map((entry) => ({ label: streamLabel(entry.stream), parts: [entry.releases ?? 0], total: isCount(entry.releases) ? number(entry.releases) : '—' })), [{ name: 'Completed', colour: chartColours.bar }], { axis: 'Completed releases' })] : []),
     table(spec), notes])
 }
 
@@ -474,7 +475,7 @@ export function longRunningSlides(meeting: Meeting): Slide[] {
   if (!exec) return single('long-running', 'LONG-RUNNING', 'Long-running Features', [missingBlock(noData)])
   const figures = exec.long
   if (figures.why) return single('long-running', 'LONG-RUNNING', 'Long-running Features', [missingBlock(figures.why)])
-  const counts = sortable('Long-running Features by stream', [{ label: 'Stream', width: 70 }, { label: 'Long-running', width: 30, num: true }], figures.byStream.map((entry) => [cellOf(entry.stream), entry.why ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.count)]))
+  const counts = sortable('Long-running Features by stream', [{ label: 'Stream', width: 70 }, { label: 'Long-running', width: 30, num: true }], figures.byStream.map((entry) => [cellOf(streamLabel(entry.stream)), entry.why ? html(`— <small class="muted">${text(entry.why)}</small>`, `— ${entry.why}`, -1) : cellOf(entry.count)]))
   const head = note(`Not Closed / Done and created more than N months ago (N per Epic, set in PI setup). Age from the Created Date to the build, in months · years · PIs (${figures.piDays ? `one PI = ${figures.piDays} days, the length of ${meeting.pi}` : `PIs —: the dates of ${meeting.pi} are not known`}).`)
   if (!figures.rows.length) return single('long-running', 'LONG-RUNNING', 'Long-running Features', [counts, head, paragraph('', 'None: no open Feature of these streams is older than its limit.')])
   // PIR-207: the Assigned To (always shown) instead of the Product Owner.

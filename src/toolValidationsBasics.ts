@@ -11,7 +11,13 @@ export const defaultExpiryDays = 60
 export const maxExpiryDays = 730
 export const streamSourceId = 'stream'
 export const emptyMapping = (): ToolMapping => ({ periodUnit: 'months', confirmed: false })
-export const streamSource = (): ToolSource => ({ id: streamSourceId, kind: 'stream', name: 'Tool Validations', mapping: emptyMapping() })
+export const streamSourceName = 'Tool Validations'
+export const streamSource = (): ToolSource => ({ id: streamSourceId, kind: 'stream', name: streamSourceName, mapping: emptyMapping() })
+// TVL-57: the built-in source (id "stream") is shown as "Tool List [TFS]" — the name of its tab — wherever a source's name
+// is shown; the file keeps the stored name ("Tool Validations", never rewritten) and a name stored differently is shown
+// as stored. Display only: the source id, the stream "Tool Validations" and the connection matching are unchanged.
+export const toolListTabLabel = 'Tool List [TFS]'
+export const sourceLabel = (source: { id: string; name: string }) => source.id === streamSourceId && source.name === streamSourceName ? toolListTabLabel : source.name
 export const emptyFile = (): ToolValidationsFile => ({ schema: 2, kind: toolValidationsKind, defaultDays: defaultExpiryDays, owners: [], sources: [streamSource()], tools: [], tabs: [] })
 // TVL-09: the number of days a viewer looks ahead — their own (personal views), else the team default from the file.
 export function cleanDays(value: unknown): number | undefined {

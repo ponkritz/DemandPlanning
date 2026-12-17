@@ -11,7 +11,8 @@ import { isOtherView, otherViewsPath } from '../otherViews'
 // repository; the app cannot know how many people that is (anyone with Git storage connected to it), so it says so.
 // The view's definition is backed up in Git first (never a PAT), so Removed connections can restore it (CON-112).
 
-export function RemoveViewForEveryone({ view, mode, git, azure, onClose, onDone }: { view: AzureConnectionProfileSummary; mode: RemovalMode; git: GitStorage; azure: AzureWorkspace; onClose: () => void; onDone: (result: { tone: 'success' | 'warning'; text: string }) => void }) {
+// CON-155: consequence — for a connection of a stream, its stream and role and what the stream reads afterwards.
+export function RemoveViewForEveryone({ view, mode, git, azure, consequence, onClose, onDone }: { view: AzureConnectionProfileSummary; mode: RemovalMode; git: GitStorage; azure: AzureWorkspace; consequence?: string[]; onClose: () => void; onDone: (result: { tone: 'success' | 'warning'; text: string }) => void }) {
   const name = viewNameOf(view)
   const [files, setFiles] = useState<string[] | null>(mode === 'delete' ? null : [])
   const [busy, setBusy] = useState(false)
@@ -42,6 +43,7 @@ export function RemoveViewForEveryone({ view, mode, git, azure, onClose, onDone 
   return <Modal title={`${verb} “${name}” for everyone?`} eyebrow="SETTINGS · SHARED SETUP" onClose={() => { if (!busy) onClose() }}>
     <form className="remove-for-everyone" onSubmit={(event) => { event.preventDefault(); void run() }}>
       <p>This affects <strong>everyone who uses the shared setup in Git ({repository})</strong> — the app cannot tell how many people that is. At their next start every browser and desktop app removes “{name}” with its saved data, also where someone changed it.</p>
+      {consequence && consequence.length > 0 && <Notice tone="warning"><strong>What this changes for its stream</strong><ul className="role-consequences">{consequence.map((line) => <li key={line}>{line}</li>)}</ul></Notice>}
       <ul>
         <li>The shared setup in Git (azure-views.json) no longer lists it, and it is marked removed (azure-views-removed.json).</li>
         <li>A backup of its definition — never a PAT — is saved to Git (azure-views-backups/). <strong>Admin → Streams → Removed connections</strong> can restore it for everyone.</li>

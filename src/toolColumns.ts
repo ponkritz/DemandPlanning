@@ -12,33 +12,42 @@ export const columnTypes: { key: ColumnType; label: string }[] = [
   { key: 'text', label: 'Text' }, { key: 'list', label: 'List of values' }, { key: 'date', label: 'Date' }, { key: 'number', label: 'Number' }, { key: 'calculated', label: 'Calculated' },
 ]
 export const typeLabel = (type: ColumnType) => columnTypes.find((entry) => entry.key === type)?.label ?? type
-// The formulas of the app (owners do not write formulas): Upcoming PRR, Validation Status and Source are the three an owner
-// can add; Status (In source / Not in source now), Current Month Status and Added in are the built-in hidden ones.
+// The formulas of the app (owners do not write formulas): Upcoming PRR, Validation Status, Source, Status (In source / Not in
+// source now), Current Month Status and Added in. TVL-61: the starting set has them again (TVL-59 had none); the owners may
+// add or choose one.
 export type Calc = 'upcomingPrr' | 'validationStatus' | 'source' | 'state' | 'monthStatus' | 'added'
 export const calcLabel: Record<Calc, string> = { upcomingPrr: 'Upcoming PRR', validationStatus: 'Validation Status', source: 'Source', state: 'Status', monthStatus: 'Current Month Status', added: 'Added in' }
-export const addableCalcs: Calc[] = ['upcomingPrr', 'validationStatus', 'source']
+export const addableCalcs: Calc[] = ['upcomingPrr', 'validationStatus', 'source', 'state', 'monthStatus', 'added']
 // The entry's own fields a built-in column shows.
 export type ColumnField = 'id' | 'name' | 'version' | 'usedBy' | 'type' | 'validated' | 'validationDate' | 'validityMonths' | 'notes'
-const fieldType: Record<ColumnField, ColumnType> = { id: 'text', name: 'text', version: 'text', usedBy: 'text', type: 'text', notes: 'text', validated: 'list', validationDate: 'date', validityMonths: 'number' }
+const fieldType: Record<ColumnField, ColumnType> = { id: 'text', name: 'text', version: 'text', usedBy: 'text', type: 'text', notes: 'text', validated: 'text', validationDate: 'date', validityMonths: 'number' }
 export interface ColumnDef { id: string; name: string; type: ColumnType; hidden?: boolean; values?: string[]; aliases?: Record<string, string>; calculated?: Calc; field?: ColumnField }
 export type CellValue = string | number
 export interface ColumnValues { values?: Record<string, CellValue>; entered?: string[] }
 
 export const maxColumns = 30, maxColumnName = 40, maxListValues = 50, maxListValue = 60, maxText = 200, maxNumber = 1_000_000_000, maxAliases = 50
-export const validationStatuses = ['New validation', 'Overdue', 'Due soon', 'Later']
+// TVL-60 (the product owner, 17 Dec 2026): the statuses an owner can choose; a tool with no due date is Validation In-Progress
+// (from the Tool List [TFS] source) or Need Info. "New validation" (the rule before TVL-60) stays a known legacy value, so a
+// stored override or a saved filter keeps working (not marked Not in list), but it is no longer offered or produced.
+export const validationStatuses = ['Overdue', 'Due soon', 'Later', 'Validation In-Progress', 'Need Info']
+export const legacyValidationStatuses = ['New validation']
+export const knownValidationStatuses = [...validationStatuses, ...legacyValidationStatuses]
 export const requiredColumnIds = ['tool-name', 'version', 'last-validation-date', 'frequency', 'upcoming-prr']
 export const columnIdPattern = /^[a-z0-9][a-z0-9-]{0,39}$/
 export const toolIdColumn = 'tool-id', statusColumnId = 'validation-status', versionColumn = 'version'
 const lower = (value: string) => value.trim().toLowerCase()
 
-// TVL-44: the starting set, in order; Version and the old columns hidden.
+// TVL-44, TVL-61: the starting set, in order; Version and the old columns hidden. No list of values (the product owner,
+// 17 Dec 2026: "I don't want the Master list of Tools to have any Dropdowns are list"): Is Tool Validated and AI Tool? are text.
+// The calculated columns are kept (the product owner, 17 Dec 2026: "those calculated fields should be retained" — the set of
+// before TVL-59, same ids, so saved mappings and values match).
 export const startingColumns = (): ColumnDef[] => [
   { id: 'tool-id', name: 'Tool ID', type: 'text', field: 'id' },
   { id: 'tool-name', name: 'Tool Name', type: 'text', field: 'name' },
   { id: 'intended-use', name: 'Intended Use', type: 'text' },
-  { id: 'is-tool-validated', name: 'Is Tool Validated', type: 'list', field: 'validated', values: ['Validated', 'Not Validated', 'Validation In-Progress'] },
+  { id: 'is-tool-validated', name: 'Is Tool Validated', type: 'text', field: 'validated' },
   { id: 'validation-status', name: 'Validation Status', type: 'calculated', calculated: 'validationStatus' },
-  { id: 'ai-tool', name: 'AI Tool?', type: 'list', values: ['Yes', 'No'] },
+  { id: 'ai-tool', name: 'AI Tool?', type: 'text' },
   { id: 'last-validation-date', name: 'Last Validation Date', type: 'date', field: 'validationDate' },
   { id: 'frequency', name: 'Frequency of Validation', type: 'number', field: 'validityMonths' },
   { id: 'upcoming-prr', name: 'Upcoming PRR', type: 'calculated', calculated: 'upcomingPrr' },
@@ -64,7 +73,7 @@ export function valueProblem(column: Pick<ColumnDef, 'type' | 'name' | 'values' 
   const text = value.trim()
   if (!text) return ''
   if (column.type === 'list') return column.values?.some((entry) => lower(entry) === lower(text)) ? '' : `${column.name}: “${text}” is not in the list.`
-  if (column.type === 'calculated') return column.calculated === 'validationStatus' && !validationStatuses.some((entry) => lower(entry) === lower(text)) ? `${column.name}: choose ${validationStatuses.join(', ')}.` : ''
+  if (column.type === 'calculated') return column.calculated === 'validationStatus' && !knownValidationStatuses.some((entry) => lower(entry) === lower(text)) ? `${column.name}: choose ${validationStatuses.join(', ')}.` : ''
   if (column.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`)) ? '' : `${column.name}: not a date.`
   if (column.type === 'number') { const number = Number(text.replace(',', '.')); return Number.isFinite(number) && Math.abs(number) <= maxNumber ? '' : `${column.name}: a number with an absolute value up to ${maxNumber.toLocaleString('en-US')}.` }
   return text.length > maxText ? `${column.name}: at most ${maxText} characters.` : ''
@@ -76,7 +85,7 @@ export function keepValue(column: Pick<ColumnDef, 'type' | 'name' | 'values' | '
   if (!text) return undefined
   if (column.type === 'number') { if (valueProblem(column, text)) return undefined; return Number(text.replace(',', '.')) }
   if (column.type === 'date') return valueProblem(column, text) ? undefined : text
-  if (column.type === 'calculated') { const found = validationStatuses.find((entry) => lower(entry) === lower(text)); return column.calculated === 'validationStatus' ? found ?? text.slice(0, maxText) : undefined }
+  if (column.type === 'calculated') { const found = knownValidationStatuses.find((entry) => lower(entry) === lower(text)); return column.calculated === 'validationStatus' ? found ?? text.slice(0, maxText) : undefined }
   if (column.type === 'list') return column.values?.find((entry) => lower(entry) === lower(text)) ?? text.slice(0, maxText)
   return text.slice(0, maxText)
 }
@@ -139,7 +148,8 @@ function cleanColumn(value: unknown): ColumnDef | string {
   if (raw.field !== undefined) {
     const field = (Object.keys(fieldType) as ColumnField[]).find((entry) => entry === raw.field)
     if (!field) return `unknown field “${String(raw.field)}”`
-    if (!(fieldType[field] === type || (field === 'validated' && type === 'text'))) return `the field “${field}” does not fit the type ${type}`
+    // Is Tool Validated: text (the starting set since TVL-61) or a list of values (a set saved before; TVL-49).
+    if (!(fieldType[field] === type || (field === 'validated' && type === 'list'))) return `the field “${field}” does not fit the type ${type}`
     column.field = field
   }
   return normalColumn(column)
@@ -188,7 +198,9 @@ export function valuesCount(file: ColumnFile, id: string): number {
   const column = file.columns.find((entry) => entry.id === id)
   return column ? file.tools.filter((entry) => (column.field && column.field !== 'id' ? rawValue(entry, column) : ownValue(entry.values, column.id)) !== undefined).length : 0
 }
-export const columnRemoveReason = (column: ColumnDef) => requiredColumnIds.includes(column.id) ? `${column.name} cannot be removed (the counts and due dates depend on it); it can be renamed, hidden and moved.` : ''
+// TVL-59: Upcoming PRR stays (an older app refuses a set without it), whatever its type; the due dates are worked out from the
+// tool's own dates, never from the column.
+export const columnRemoveReason = (column: ColumnDef) => requiredColumnIds.includes(column.id) ? `${column.name} cannot be removed (${column.id === 'upcoming-prr' ? 'an older app version needs it in the column set' : 'the counts and due dates depend on it'}); it can be renamed, hidden and moved.` : ''
 export function removeColumn<E extends EntryFields, F extends ColumnFile<E>>(file: F, id: string): F {
   const column = file.columns.find((entry) => entry.id === id)
   if (!column || columnRemoveReason(column)) return file
@@ -220,6 +232,8 @@ export function draftProblem(columns: ColumnDef[], given: ColumnDraft): string {
   if (columns.some((column) => column.id !== draft.id && lower(column.name) === lower(name))) return `The list already has a column named “${name}”.`
   if (!draft.id && columns.length >= maxColumns) return `At most ${maxColumns} columns: remove one first.`
   if (draft.type === 'calculated' && !draft.calculated) return 'Choose what is calculated.'
+  const old = draft.id ? columns.find((column) => column.id === draft.id) : undefined
+  if (old && typeLocked(old) && draft.type !== old.type) return typeLocked(old)
   if (draft.type === 'list') {
     const texts = draft.values.map((value) => value.text.replace(/\s+/g, ' ').trim())
     if (texts.length > maxListValues) return `At most ${maxListValues} values.`
@@ -237,13 +251,42 @@ export function draftProblem(columns: ColumnDef[], given: ColumnDraft): string {
 // TVL-49: what saving a draft does to the tools — the values renamed (old → new) and removed, and how many tools change.
 export function draftRewrite(file: ColumnFile, draft: ColumnDraft): { renamed: [string, string][]; removed: string[]; tools: number } {
   const column = draft.id ? file.columns.find((entry) => entry.id === draft.id) : undefined
-  if (!column || column.type !== 'list') return { renamed: [], removed: [], tools: 0 }
+  if (!column || column.type !== 'list' || draft.type !== 'list') return { renamed: [], removed: [], tools: 0 }
   const kept = new Map(draft.values.filter((value) => value.was !== undefined).map((value) => [value.was!, value.text.replace(/\s+/g, ' ').trim()]))
   const renamed = [...kept].filter(([was, now]) => was !== now)
   const removed = (column.values ?? []).filter((value) => !kept.has(value))
   const hit = new Set([...renamed.map(([was]) => was), ...removed].map(lower))
   const tools = file.tools.filter((entry) => { const raw = rawValue(entry, column); return typeof raw === 'string' && hit.has(lower(raw)) }).length
   return { renamed, removed, tools }
+}
+// TVL-59: why the type of a column cannot be changed ('' when it can) — a column that shows the tool's own field keeps its type.
+export const typeLocked = (column: ColumnDef) => column.field ? `${column.name} shows the tool's own ${column.field === 'id' ? 'ID' : 'field'}, so its type stays ${typeLabel(column.type)}.` : ''
+// The column a draft saves as (the type, the calculated value, a list's values and aliases).
+function columnOf(columns: ColumnDef[], draft: ColumnDraft): ColumnDef {
+  const name = draft.name.replace(/\s+/g, ' ').trim()
+  const old = draft.id ? columns.find((entry) => entry.id === draft.id) : undefined
+  const type = old && typeLocked(old) ? old.type : draft.type
+  const values = type === 'list' ? draft.values.map((value) => value.text.replace(/\s+/g, ' ').trim()) : undefined
+  const aliases = Object.fromEntries(draft.aliases.map((alias) => [alias.from.trim(), alias.to.trim()]))
+  const calculated = type === 'calculated' ? draft.calculated ?? old?.calculated : undefined
+  const column: ColumnDef = { ...(old ?? {}), id: old?.id ?? newId(columns, name), name, type, ...(draft.hidden ? { hidden: true } : {}), ...(calculated ? { calculated } : {}), ...(values ? { values } : {}), ...(Object.keys(aliases).length ? { aliases } : {}) }
+  if (!draft.hidden) delete column.hidden
+  if (!calculated) delete column.calculated
+  if (!values) { delete column.values; delete column.aliases }
+  else if (!Object.keys(aliases).length) delete column.aliases
+  return column
+}
+// TVL-59: what a change of type does to the values typed or read into the column — each value the new type can hold is kept
+// (converted: a list value written as the list has it), the others are cleared in the same save. A calculated column keeps
+// none but the Validation Status override an owner typed (TVL-63). The pop-up asks first when `cleared` is above 0.
+export function typeChange(file: ColumnFile, draft: ColumnDraft): { from: ColumnType; to: ColumnType; kept: number; cleared: number } | null {
+  const old = draft.id ? file.columns.find((entry) => entry.id === draft.id) : undefined
+  if (!old || draftProblem(file.columns, draft)) return null
+  const next = columnOf(file.columns, settleAliases(file.columns, draft))
+  if (next.type === old.type && next.calculated === old.calculated) return null
+  let kept = 0, cleared = 0
+  for (const entry of file.tools) { const raw = ownValue(entry.values, old.id); if (raw === undefined) continue; if (!keptInCalculated(next, entry.entered, old.id) || keepValue(next, raw) === undefined) cleared++; else kept++ }
+  return { from: old.type, to: next.type, kept, cleared }
 }
 const newId = (columns: ColumnDef[], name: string) => {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'column'
@@ -256,22 +299,29 @@ const newId = (columns: ColumnDef[], name: string) => {
 export function saveColumn<E extends EntryFields, F extends ColumnFile<E>>(file: F, given: ColumnDraft): F {
   if (draftProblem(file.columns, given)) return file
   const draft = settleAliases(file.columns, given)
-  const name = draft.name.replace(/\s+/g, ' ').trim()
-  const values = draft.type === 'list' ? draft.values.map((value) => value.text.replace(/\s+/g, ' ').trim()) : undefined
   const old = draft.id ? file.columns.find((entry) => entry.id === draft.id) : undefined
   if (draft.id && !old) return file
+  const column = columnOf(file.columns, draft)
   const rename = new Map<string, string>(), gone = new Set<string>()
-  if (old?.type === 'list') {
+  if (old?.type === 'list' && column.type === 'list') {
     const rewrite = draftRewrite(file, draft)
     for (const [was, now] of rewrite.renamed) rename.set(lower(was), now)
     for (const was of rewrite.removed) gone.add(lower(was))
   }
-  const aliases = Object.fromEntries(draft.aliases.map((alias) => [alias.from.trim(), alias.to.trim()]))
-  const column: ColumnDef = { ...(old ?? {}), id: old?.id ?? newId(file.columns, name), name, type: old?.type ?? draft.type, ...(draft.hidden ? { hidden: true } : {}), ...(draft.type === 'calculated' ? { calculated: old?.calculated ?? draft.calculated } : {}), ...(values ? { values } : {}), ...(Object.keys(aliases).length ? { aliases } : {}) }
-  if (!draft.hidden) delete column.hidden
-  if (!values) { delete column.values; delete column.aliases }
-  else if (!Object.keys(aliases).length) delete column.aliases
-  const tools = !rename.size && !gone.size ? file.tools : file.tools.map((entry) => {
+  const retyped = old && (old.type !== column.type || old.calculated !== column.calculated)
+  // TVL-59: a new type keeps the values it can hold (converted) and clears the others with their "entered" mark.
+  const converted = !retyped ? file.tools : file.tools.map((entry) => {
+    const raw = ownValue(entry.values, column.id)
+    if (raw === undefined) return entry
+    const kept = keptInCalculated(column, entry.entered, column.id) ? keepValue(column, raw) : undefined
+    if (kept === raw) return entry
+    const next: E = { ...entry }, values = { ...(entry.values ?? {}) }
+    if (kept === undefined) { delete values[column.id]; const entered = (entry.entered ?? []).filter((id) => id !== column.id); if (entered.length) next.entered = entered; else delete next.entered }
+    else values[column.id] = kept
+    if (Object.keys(values).length) next.values = values; else delete next.values
+    return next
+  })
+  const tools = !rename.size && !gone.size ? converted : converted.map((entry) => {
     const raw = rawValue(entry, column)
     if (typeof raw !== 'string') return entry
     const key = lower(raw)
@@ -284,3 +334,15 @@ export function saveColumn<E extends EntryFields, F extends ColumnFile<E>>(file:
   const columns = old ? file.columns.map((entry) => entry.id === old.id ? column : entry) : [...file.columns, column]
   return { ...file, columns, tools }
 }
+
+// TVL-62: Setup → Columns → "Remove the value lists" — every list column becomes a text column (its values and aliases go;
+// each tool keeps the text it holds, also in Is Tool Validated, whose type is otherwise locked). Calculated columns are not
+// touched. The tools are not changed.
+export const listColumns = (columns: ColumnDef[]): ColumnDef[] => columns.filter((column) => column.type === 'list')
+export function removeValueLists<F extends { columns: ColumnDef[] }>(file: F): F {
+  if (!listColumns(file.columns).length) return file
+  return { ...file, columns: file.columns.map((column) => column.type !== 'list' ? column : normalColumn({ id: column.id, name: column.name, type: 'text', ...(column.field ? { field: column.field } : {}), ...(column.hidden ? { hidden: true } : {}) })) }
+}
+// TVL-63: a calculated column holds only a value an owner typed (the Validation Status override, marked `entered`); a value a
+// source wrote into it before is not kept (it is no longer mapped, TVL-47).
+export const keptInCalculated = (column: Pick<ColumnDef, 'type'>, entered: readonly string[] | undefined, id: string) => column.type !== 'calculated' || Boolean(entered?.includes(id))

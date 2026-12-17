@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { cachedRoles, infoText, navigate, openPage, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
-import { startingColumns } from '../src/toolColumns.ts'
 
 // Tool Validations from two queries (TVL-19…TVL-22, TVL-31; TC-TVL-18, UAT): the Tool Owner adds the Tools query and the
 // Signed documents query as two connections of the stream in Stream mapping, sees which is which in the Tool
@@ -23,7 +22,19 @@ const shot = async (page, name, locator) => { if (!shots) return; mkdirSync(shot
 
 // TVL-44: the starting set hides Used by, Type, Current Month Status and Notes (and Version, shown after the name); these scenarios read
 // them, so the team's list starts with those four shown (the Tool Owner's choice in Setup → Columns).
-const allShown = () => startingColumns().map((column) => ['used-by', 'type', 'month-status', 'notes'].includes(column.id) ? { ...column, hidden: undefined } : column).map(({ hidden, ...column }) => hidden ? { ...column, hidden } : column)
+// TVL-59, TVL-61: the column set a team stored before v21.5 (calculated Validation Status, Upcoming PRR and Source, the hidden Status,
+// Current Month Status and Added in, and the lists Is Tool Validated and AI Tool?) — a file that stores it keeps it exactly.
+const storedSet = () => [
+  { id: 'tool-id', name: 'Tool ID', type: 'text', field: 'id' }, { id: 'tool-name', name: 'Tool Name', type: 'text', field: 'name' }, { id: 'intended-use', name: 'Intended Use', type: 'text' },
+  { id: 'is-tool-validated', name: 'Is Tool Validated', type: 'list', field: 'validated', values: ['Validated', 'Not Validated', 'Validation In-Progress'] },
+  { id: 'validation-status', name: 'Validation Status', type: 'calculated', calculated: 'validationStatus' }, { id: 'ai-tool', name: 'AI Tool?', type: 'list', values: ['Yes', 'No'] },
+  { id: 'last-validation-date', name: 'Last Validation Date', type: 'date', field: 'validationDate' }, { id: 'frequency', name: 'Frequency of Validation', type: 'number', field: 'validityMonths' },
+  { id: 'upcoming-prr', name: 'Upcoming PRR', type: 'calculated', calculated: 'upcomingPrr' }, { id: 'source', name: 'Source', type: 'calculated', calculated: 'source' },
+  { id: 'version', name: 'Version', type: 'text', field: 'version', hidden: true }, { id: 'used-by', name: 'Used by', type: 'text', field: 'usedBy', hidden: true }, { id: 'type', name: 'Type', type: 'text', field: 'type', hidden: true },
+  { id: 'status', name: 'Status', type: 'calculated', calculated: 'state', hidden: true }, { id: 'month-status', name: 'Current Month Status', type: 'calculated', calculated: 'monthStatus', hidden: true },
+  { id: 'notes', name: 'Notes', type: 'text', field: 'notes', hidden: true }, { id: 'added', name: 'Added in', type: 'calculated', calculated: 'added', hidden: true },
+]
+const allShown = () => storedSet().map((column) => ['used-by', 'type', 'month-status', 'notes'].includes(column.id) ? { ...column, hidden: undefined } : column).map(({ hidden, ...column }) => hidden ? { ...column, hidden } : column)
 const setup = () => {
   localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
   localStorage.setItem('demand-planning-git-token-v1', 'test-token')
@@ -77,6 +88,8 @@ const panelTitled = (page, title) => page.locator('.panel').filter({ has: page.l
 const releaseDetails = (page) => page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' })
 const masterRow = (page, name) => panelTitled(page, 'Master list').locator('tbody tr').filter({ has: page.locator('td:nth-child(2)', { hasText: new RegExp(`^${name}$`) }) })
 const cells = async (row, ...labels) => { const heads = (await row.page().locator('.panel').filter({ has: row.page().locator('h2', { hasText: /^Master list/ }) }).locator('thead th').allTextContents()).map((label) => label.replace(/[▴▾]/g, '').trim()); const values = await row.locator('td').allInnerTexts(); return labels.map((label) => values[heads.indexOf(label)]?.replace(/\s+/g, ' ').trim()) }
+// TVL-64: the text of an ⓘ (shown on focus, in a pop-up of its own), closed again with Escape.
+const tipOf = async (scope, name) => { const page = scope.page ? scope.page() : scope; await scope.getByRole('button', { name, exact: true }).first().focus(); const tip = page.getByRole('tooltip'); await tip.waitFor(); const shown = await text(tip); await page.keyboard.press('Escape'); await tip.waitFor({ state: 'detached' }); return shown }
 const tile = (page, label) => page.locator('.release-counts article').filter({ has: page.locator('span', { hasText: new RegExp(`^${label}$`) }) }).locator('strong')
 
 // TVL-33: Add query on a Tool Validations row asks the category — Tool List or Validation Documents — pre-selected by
@@ -132,9 +145,9 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   const tabs = page.getByRole('tablist', { name: 'Result' })
-  // TVL-23: the counts are on the Master list tab only, as Validations.
+  // TVL-64: the counts are compact tiles in the header row (until TVL-64 on the Master list tab only, TVL-23).
   await tabs.getByRole('tab', { name: 'Master list' }).click()
-  assert.deepEqual([await text(tile(page, 'Validations in October 2026')), await text(tile(page, 'Completed validations')), await text(tile(page, 'Supported validations'))], ['2', '2', '1'])
+  assert.deepEqual([await text(tile(page, 'Validations in October 2026')), await text(tile(page, 'Completed')), await text(tile(page, 'Supported'))], ['2', '2', '1'])
   // TVL-14: the tabs — Tool List [TFS] and Validation Documents [TFS] after Master list; no Azure tab, no Releases table.
   assert.deepEqual(await tabs.getByRole('tab').allInnerTexts(), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Setup'])
   await shot(page, 'tool-validations-tabs', tabs)
@@ -146,7 +159,8 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   assert.deepEqual(await columnsOf('LabVIEW 2020'), ['502', 'Lab B', 'Active Not in list', 'Test bench', ''])
   await shot(page, 'tool-validations-master-list', panelTitled(page, 'Master list'))
   await tabs.getByRole('tab', { name: 'Tool List [TFS]' }).click()
-  assert.equal(await page.locator('.release-counts').count(), 0, 'TVL-23: no counts on the Tool List [TFS] tab')
+  assert.equal(await page.getByRole('tabpanel').locator('.release-counts').count(), 0, 'TVL-64: no counts on the Tool List [TFS] tab')
+  await page.locator('.page-toolbar .release-counts-inline').waitFor()
   assert.equal(await page.locator('.panel h2', { hasText: /^Releases/ }).count(), 0, 'TVL-14: no Releases table')
   // TVL-31: Tool List (Azure) and Validation Documents, every column in the query's SELECT order; no "Not linked to a
   // tool" table. ↻ fetches both queries, then reads the retired Parent's title by ID (999), read only; a Parent Azure
@@ -206,8 +220,8 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await tabs.getByRole('tab', { name: 'Master list' }).click()
   await masterRow(page, 'LabVIEW 2020').getByText('Completed').waitFor()
-  assert.deepEqual([await text(tile(page, 'Validations in October 2026')), await text(tile(page, 'Completed validations')), await text(tile(page, 'Supported validations'))], ['2', '1', '1'])
-  assert.match(await text(page.locator('.release-counts')), /Completed validations 1 Master list tools whose Validation Completed is in the month/)
+  assert.deepEqual([await text(tile(page, 'Validations in October 2026')), await text(tile(page, 'Completed')), await text(tile(page, 'Supported'))], ['2', '1', '1'], 'TVL-64: compact tiles in the header row')
+  assert.match(await tipOf(page.locator('.release-counts'), 'What was counted'), /Completed validations: 1 — Master list tools whose Validation Completed is in the month/)
   assert.deepEqual([(await columnsOf('LabVIEW 2020'))[4], (await columnsOf('Minitab 21'))[4], (await columnsOf('JMP 17'))[4]], ['Completed', 'Supported', ''])
 
   // TVL-22: Pulse Check counts the same — Current month releases · October 2026.
@@ -265,15 +279,30 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   // TVL-04, TVL-29: the fetch appends the tools with the completion date (Changed Date) as their validation date.
   await navigate(page, /Streams$/)
   await addQuery(page, 'Tool Validations', "SELECT [System.Id], [System.Title], [System.AreaPath], [System.IterationPath], [System.ChangedDate] FROM WorkItems WHERE [System.WorkItemType] = 'Tool'")
+  // TVL-56: this list was saved before TVL-55 (no remembered Tool List connection) and the fetch would remove tools, so
+  // the append is skipped until the Tool Owner confirms the connection after the preview; nothing is written before.
+  await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
+  await page.locator('.page-loading').waitFor({ state: 'detached' })
+  await page.getByRole('tablist', { name: 'Result' }).getByRole('tab', { name: 'Master list' }).click()
+  const guard = page.locator('.tool-list-guard')
+  await guard.locator('button:not([disabled])', { hasText: 'Use this connection as the Tool List…' }).waitFor()
+  assert.match(await text(guard), /The master list does not say yet which connection its Tool List is, and “Tool Validations” no longer holds 2 of its tools\. Nothing was merged\./)
+  assert.equal(gh.writes.some((entry) => entry.paths.includes('tool-validations.json')), false, 'nothing written before a person confirms')
+  await guard.getByRole('button', { name: 'Use this connection as the Tool List…' }).click()
+  const confirmList = page.getByRole('dialog', { name: 'Use “Tool Validations” as the Tool List?' })
+  assert.match(await text(confirmList), /Removed from the master list — in no source any more, with their dates and notes: /)
+  await confirmList.getByRole('button', { name: 'Use as the Tool List' }).click()
+  await confirmList.waitFor({ state: 'detached' })
   const appended = await until(() => { const data = saved(); return data?.tools.some((entry) => entry.name === 'Minitab') ? data : null }, 'the tools of the query appended')
+  assert.ok(appended.sources.find((entry) => entry.id === 'stream').ref, 'the confirmed connection is remembered in the same save')
   const minitab = appended.tools.find((entry) => entry.name === 'Minitab')
   assert.deepEqual([minitab.version, minitab.validationDate, minitab.validityMonths, minitab.dueDate, minitab.sources], ['21', day(-700), undefined, undefined, { stream: { inSource: true } }], 'the completion date written as a source value; the default period never written')
   assert.equal(appended.tools.some((entry) => entry.name === 'Polyspace'), false, 'no longer returned by the query and in no other source: removed (TVL-39)')
   // TVL-40: the legacy tool added by hand (no source) is removed at that fetch, with its dates and notes; JMP, held by the
   // Windchill export, stays.
   assert.deepEqual(appended.tools.map((entry) => entry.name), ['JMP', 'LabVIEW', 'Minitab'])
-  const fetchCommit = [...gh.writes].reverse().find((entry) => entry.paths.includes('tool-validations.json') && /from the Tool Validations query/.test(entry.message))
-  assert.match(fetchCommit.message, /^Tool Validations: 2 new, 0 updated, 1 no longer in the source \(2 removed from the master list: in no source any more\) from the Tool Validations query/)
+  const fetchCommit = [...gh.writes].reverse().find((entry) => entry.paths.includes('tool-validations.json') && /confirmed as the Tool List/.test(entry.message))
+  assert.match(fetchCommit.message, /^Tool Validations: Tool Validations confirmed as the Tool List — 2 new, 0 updated, 1 no longer in the source \(2 removed from the master list: in no source any more\)/)
 
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
@@ -283,22 +312,23 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   const row = (name) => master.locator('tbody tr', { hasText: name })
   await row('Minitab').waitFor()
   const due = plusMonths(day(-700), 24)
-  assert.match(await text(row('Minitab')), new RegExp(`^701 Minitab 21 Due soon ${escape(await longDate(page, day(-700)))} \\(completion date\\) 24 \\(default\\) ${escape(await longDate(page, due))} .*\\(completion date \\+ 24 months \\(default\\)\\) Tool Validations`))
+  assert.match(await text(row('Minitab')), new RegExp(`^701 Minitab 21 Due soon ${escape(await longDate(page, day(-700)))} \\(completion date\\) 24 \\(default\\) ${escape(await longDate(page, due))} .*\\(completion date \\+ 24 months \\(default\\)\\) Tool List \\[TFS\\]`))
   // TVL-30: Edit and Remove disabled with the reason (each button's tooltip, and the line above the table).
-  const lock = 'Comes from Azure DevOps (Tool Validations query): change it there.'
+  const lock = 'Comes from Azure DevOps (Tool List [TFS]): change it there.'
   for (const name of ['Minitab', 'LabVIEW']) {
     const edit = row(name).getByRole('button', { name: 'Edit', exact: true }), remove = row(name).getByRole('button', { name: 'Remove' })
     assert.deepEqual([await edit.isDisabled(), await edit.getAttribute('title')], [true, lock], `${name}: Edit`)
-    assert.deepEqual([await remove.isDisabled(), await remove.getAttribute('title')], [true, 'Comes from Azure DevOps (Tool Validations query): change it there; it can be removed here once Azure DevOps no longer returns it.'], `${name}: Remove`)
+    assert.deepEqual([await remove.isDisabled(), await remove.getAttribute('title')], [true, 'Comes from Azure DevOps (Tool List [TFS]): change it there; it can be removed here once Azure DevOps no longer returns it.'], `${name}: Remove`)
   }
-  assert.equal(await text(master.locator('.write-blocked')), 'Tools from Azure DevOps are changed there: Edit is disabled for them (Edit notes… changes their notes here), and Remove until Azure DevOps no longer returns them.')
+  assert.equal(await master.locator('.write-blocked').count(), 0, 'TVL-64: nothing blocked is shown above the table')
+  assert.match(await infoText(page, master), /Tools from Azure DevOps are changed there: Edit is disabled for them \(Edit notes… changes their notes here\), and Remove until Azure DevOps no longer returns them\./, 'TVL-64: the sentence is in the ⓘ')
   await shot(page, 'master-list-azure-locked')
   if (shots) { await row('Minitab').getByRole('button', { name: 'Remove' }).scrollIntoViewIfNeeded(); await shot(page, 'master-list-azure-locked-actions') }
 
   // Its notes are kept here: Edit notes… saves only the notes to Git; Edit stays disabled.
   await row('Minitab').getByRole('button', { name: 'Edit notes…' }).click()
   const notes = page.getByRole('dialog', { name: 'Edit notes of Minitab' })
-  assert.match(await text(notes), /comes from Azure DevOps \(Tool Validations\): its dates are changed there/)
+  assert.match(await text(notes), /comes from Azure DevOps \(Tool List \[TFS\]\): its dates are changed there/)
   await notes.getByLabel('Notes', { exact: true }).fill('Re-check the macro library')
   await notes.getByRole('button', { name: 'Save to Git' }).click()
   await notes.waitFor({ state: 'detached' })

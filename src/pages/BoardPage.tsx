@@ -30,16 +30,16 @@ import { useToolValidationsEnv } from '../useToolValidations'
 import { monthToolKeys } from '../toolValidations'
 import { SupportedReleasesTable } from '../components/DpMonthCounts'
 import { matchedFeatureColumns } from '../components/matchedFeatureColumns'
-import { PeriodSelect, ReleaseCounts, ReleaseSourceBar, type CountValue, type ReleaseScope } from '../components/ReleasePage'
+import { countedColumn, CountedFilterLine, countedKeeps, CountedMissing, PeriodSelect, ReleaseCounts, ReleaseSourceBar, type CountingView, type CountValue, type ReleaseScope } from '../components/ReleasePage'
 import { useDpBoardColumn } from '../useDpBoardColumn'
 import { CpReportView } from '../components/CpReportView'
-import { completedCount, cpReportFor, defaultStreamReleases, modelMonth, modelPartOf, supportedCount, toolReportFor } from '../releaseOverview'
+import { completedCount, countedRows, cpReportFor, defaultStreamReleases, type CountedAs, modelMonth, modelPartOf, supportedCount, toolReportFor } from '../releaseOverview'
 import { releasesInMonth } from '../windchillReleases'
 import type { ModelPartView } from '../components/ReleaseView'
 import { ToolListTable, ValidationDocumentsTable } from '../components/ToolQueriesView'
 import { completionFieldOptions, fetchParentTitles, parentIdsToRead, selectColumns, toolMonthStatus, type ParentTitles } from '../toolQueries'
 import { cpAllMonths, defaultCpReportingSettings } from '../cpReporting'
-import { labelOf, sitStream, streamsVersion, subscribeStreams, toolQueryHowLabel } from '../streams'
+import { labelForView, labelOf, sitStream, streamLabel, streamsVersion, subscribeStreams, toolQueryHowLabel } from '../streams'
 import { ModelZeroBreakdown } from '../components/ModelReleases'
 import type { AzureWorkItem } from '../domain'
 import { ddtMonthOf, dpListedIn, dpMilestoneNames, dpMilestones, dpMilestoneText, dpMonthCounts, dpMonthText, dpPlannedMilestones } from '../dpMilestones'
@@ -52,6 +52,7 @@ import { useEpicSetupFile } from '../useEpicSetup'
 import { dpBoardCandidates, dpBoardMatch } from '../dpBoardMatch'
 import { DpBulkCreate } from '../components/DpBulkCreate'
 import { formatDate, formatDateTime, monthName } from '../format'
+import { ioccListedReason } from '../ioccMilestones'
 import { approvalDateFrom, viewMonthOf } from '../releaseSource'
 import { viewSource } from '../viewSources'
 import { listAzureConnectionProfiles } from '../azureCredentials'
@@ -252,7 +253,15 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const dpMatches = useDpMatches(isDp ? source?.items : undefined, dpCandidates, threshold)
   const featureMatch = useMemo(() => (row: AzureWorkItem) => dpCandidates ? (dpMatches?.get(row.id) ?? dpBoardMatch(row, dpCandidates, threshold)).feature : undefined, [dpCandidates, dpMatches, threshold])
   // PIR-69: the DP releases the Product Owner filter keeps, by the QMS-0025 Feature matched.
-  const dpShown = isDp && keepRelease ? items.filter((item) => keepRelease([featureMatch(item)?.item])) : items
+  const countStream = stream && ((countStreams as readonly string[]).includes(stream.name) || (stream.custom && stream.rule === 'iocc')) ? stream.name : undefined
+  const counted = countStream ? defaultStreamReleases(store.state, azure.connectionProfiles, month).find((entry) => entry.name === countStream) : undefined
+  // The Releases table's "Counted as" column and the Completed / Supported tiles as its filter: the releases behind the
+  // tiles (the same counting), joined to the rows by their work items; none while the counts are entered or missing.
+  const [onlyCounted, setOnlyCounted] = useState<CountedAs | ''>('')
+  const countedList = counted && !counted.noData ? counted.counted : undefined
+  const counting = useMemo<CountingView | undefined>(() => countedList ? { month, counted: countedList, only: onlyCounted, onPick: setOnlyCounted } : undefined, [countedList, month, onlyCounted])
+  const dpJoined = useMemo(() => isDp && counting ? countedRows(counting.counted, items, (item) => String(item.id), (item) => [item.id]) : undefined, [isDp, counting, items])
+  const dpShown = (isDp && keepRelease ? items.filter((item) => keepRelease([featureMatch(item)?.item])) : items).filter((item) => !dpJoined || countedKeeps(onlyCounted, dpJoined.byRow.get(String(item.id))))
   // QV-65: the hours of the matched Feature's Time Writing Tasks (as IOCC, Content and Tool Validations show them).
   const hoursOf = useMemo(() => timeWritingHours(azure.items), [azure.items])
   const allDp = source?.items ?? noItems
@@ -264,16 +273,17 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const dpLead: DataColumn<AzureWorkItem>[] = isDp ? [
     { id: '@dp-name', label: 'Release name', value: (item) => dpRowName(item) },
     { id: '@dp-version', label: 'Version', value: (item) => dpRowVersion(item), render: (item) => dpRowVersion(item) || '—' },
-    { id: '@dp-class', label: `${dpClasses.label} (detected)`, value: (item) => dpBulkEpic ? detectClassification(dpClasses, dpRowVersion(item)) : '', render: (item) => (dpBulkEpic && detectClassification(dpClasses, dpRowVersion(item))) || '—', title: () => !dpBulkEpic ? 'No DP bulk creation Epic is set (Admin → Streams → Bulk creation)' : !dpClasses.values.length ? `Epic #${dpBulkEpic} has no ${dpClasses.label} List field (Admin → Feature setup)` : dpClasses.rules.length ? `Detected from the version by the rules of Epic #${dpBulkEpic} (Admin → Feature setup)` : `Epic #${dpBulkEpic} has no rules yet: the value named like the release type (Major, Minor, MLD, Platform Update)` },
+    { id: '@dp-class', label: `${dpClasses.label} (detected)`, value: (item) => dpBulkEpic ? detectClassification(dpClasses, dpRowVersion(item)) : '', render: (item) => (dpBulkEpic && detectClassification(dpClasses, dpRowVersion(item))) || '—', title: () => !dpBulkEpic ? 'No Digital Platform bulk creation Epic is set (Admin → Streams → Bulk creation)' : !dpClasses.values.length ? `Epic #${dpBulkEpic} has no ${dpClasses.label} List field (Admin → Feature setup)` : dpClasses.rules.length ? `Detected from the version by the rules of Epic #${dpBulkEpic} (Admin → Feature setup)` : `Epic #${dpBulkEpic} has no rules yet: the value named like the release type (Major, Minor, MLD, Platform Update)` },
   ] : []
   const dpColumns: DataColumn<AzureWorkItem>[] = isDp ? [
     { id: '@dp-pick', label: 'Select', fixed: true, sortable: false, export: false, value: (item) => picked.includes(item.id) ? 'yes' : '', render: (item) => { const full = fullMatch(featureMatch(item)); return <input type="checkbox" aria-label={`Select ${item.title}`} disabled={full} title={full ? `Feature #${featureMatch(item)!.item.id} on QMS-0025 matches this release 100%: nothing to create` : undefined} checked={!full && picked.includes(item.id)} onChange={() => setPicked((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} /> } },
-    { id: '@dp-qe', label: 'QE', sortable: false, value: (item) => qeFor(item, qeSource)?.qe ?? '', title: () => 'rows' in qeSource ? 'From the QE page set in the Feature setup of the DP bulk Epic' : `Set the QE page and its columns in Feature setup → Epic ${dpBulkEpic}` },
+    { id: '@dp-qe', label: 'QE', sortable: false, value: (item) => qeFor(item, qeSource)?.qe ?? '', title: () => 'rows' in qeSource ? 'From the QE page set in the Feature setup of the Digital Platform bulk Epic' : `Set the QE page and its columns in Feature setup → Epic ${dpBulkEpic}` },
     { id: '@dp-backup', label: 'Possible QEs', sortable: false, value: (item) => possibleQes(item, allDp, qeFor(item, qeSource)?.qe ?? '').join(', '), title: () => 'Assigned to the earlier releases of the same product (newest first), not the QE and not the release’s own Assigned To' },
     { id: '@dp-month', label: 'Month & Year', value: (item) => dpMonthText(item), title: (item) => ddtMonthOf(item) ? 'The month of the DDT Date: the month this release is listed in' : dpPlannedMilestones(item).length ? 'No DDT Date: listed in the months of its Planned / ToBePlanned milestones, not counted as Supported or Completed' : 'No DDT Date and no planned milestone: listed only with All months, never counted', sortable: false },
     { id: '@dp-milestones', label: 'Milestones', value: (item) => dpMilestoneText(item), title: () => '✓ = Done with a date: counts as Supported in that month (DDT ✓ also as Completed)', sortable: false },
+    ...(dpJoined ? [{ ...countedColumn<AzureWorkItem>((item) => dpJoined.byRow.get(String(item.id)), () => `no milestone Done in ${monthName(month)}`), id: '@dp-counted' }] : []),
     // DMS-18: per milestone the User Story, its State and Sprint, and what is due or why nothing is.
-    { id: '@dp-milestone-stories', label: 'Milestone User Stories', sortable: false, value: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) : '', render: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) || '—' : milestoneView.sprintsError ? 'Sprints not read' : '—', title: () => milestoneView.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${milestoneView.sprintsError}` : `Automatic updates are ${milestoneView.on ? 'On' : 'Off'} (Admin → Streams → Bulk creation → DP milestone Sprints). PRD, SFV and DT stories are moved to the Sprint of the done date and closed; IQOQ is only moved — a person verifies and closes it.` },
+    { id: '@dp-milestone-stories', label: 'Milestone User Stories', sortable: false, value: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) : '', render: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) || '—' : milestoneView.sprintsError ? 'Sprints not read' : '—', title: () => milestoneView.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${milestoneView.sprintsError}` : `Automatic updates are ${milestoneView.on ? 'On' : 'Off'} (Admin → Streams → Bulk creation → Digital Platform milestone Sprints). PRD, SFV and DT stories are moved to the Sprint of the done date and closed; IQOQ is only moved — a person verifies and closes it.` },
     ...matchedFeatureColumns<AzureWorkItem>(featureMatch, hoursOf).map((column) => ({ ...column, id: `@dp-${column.id}` })),
   ] : []
   // Items without an approval date fall back to their Changed Date for the month filter; say how many.
@@ -300,7 +310,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const notes = [
     source && isDp ? `Month filter: by DDT Date in UTC; a release without one is listed in the months of its Planned / ToBePlanned milestones (not counted).${undated > 0 ? ` ${undated} of ${source.items.length} releases have no DDT Date and no Planned / ToBePlanned milestone date: they show only with Show: All months.` : ''}` : '',
     toolTwo && (isToolTwo || isToolDocuments) ? `Tool Validations reads two queries: Tools “${toolTwo.tools.viewName || toolTwo.tools.reason}” and Signed documents “${toolTwo.documents.viewName || toolTwo.documents.reason}” (${toolQueryHowLabel[toolTwo.how]}).${isToolDocuments ? ' This is the Signed documents query: its documents are listed on the Tool Validations page (Validation Documents [TFS] tab) and give the Supported status of the master list.' : ''}` : '',
-    source && isCp ? `CP: the whole release-folder tree is read; the month is the QA/QE signature date in UTC (header month). ${cp!.enrichmentName ? `Release names come from “${cp!.enrichmentName}”.` : 'Add a second CP connection (e.g. “CP Releases”, with Release and Content) for the release names.'}` : '',
+    source && isCp ? `Clinical Platform: the whole release-folder tree is read; the month is the QA/QE signature date in UTC (header month). ${cp!.enrichmentName ? `Release names come from “${cp!.enrichmentName}”.` : 'Add a second Clinical Platform connection (e.g. “CP Releases”, with Release and Content) for the release names.'}` : '',
     source && !isDp && !isCp && undated > 0 ? `Month filter: by Author Approval Date in UTC. ${undated} of ${source.items.length} items have no approval date${role === 'release-source' ? '' : ' in the query’s columns'}, so their Changed Date is used.` : '',
     source ? `${source.items.length} items fetched${isCp || isToolTwo || isToolDocuments ? '' : `; ${monthItems.length} in ${monthName(month)}`}.` : '',
     // CMR-06: ⋯ names both sources of Content / Model Releases.
@@ -313,8 +323,6 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // (2) QV-58: CP, DP and IOCC count their Completed and Supported releases of the header month (as Pulse Check), with
   // the counts an Admin entered while the stream has no data; Releases in the month as the Releases table lists them.
   // STR-03: a custom stream "Like IOCC" counts its Completed and Supported releases by IOCC's rules.
-  const countStream = stream && ((countStreams as readonly string[]).includes(stream.name) || (stream.custom && stream.rule === 'iocc')) ? stream.name : undefined
-  const counted = countStream ? defaultStreamReleases(store.state, azure.connectionProfiles, month).find((entry) => entry.name === countStream) : undefined
   const dpCounts = useMemo(() => isDp && source ? dpMonthCounts(source.items, month) : null, [isDp, source, month])
   const isIocc = stream?.rule === 'iocc'
   const ioccItems = isIocc ? monthItems : noItems
@@ -328,19 +336,19 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // TVL-36: Tool Validations with one query counts from the master list too — each tool with a document in the month.
   if (listRule === 'tool' && source && toolStatus) {
     const listed = toolStatus.listed.length
-    counts = <ReleaseCounts month={month} noun="validations"
+    counts = <ReleaseCounts inline={toolPage} month={month} noun="validations"
       releases={{ value: listed, hint: 'Master list tools with a validation document in the month' }}
       supported={{ value: toolStatus.supported.length, hint: 'Each master list tool with a document in the month, as Pulse Check counts it' }}
       counted={<ul><li><strong>Validations in {monthName(month)}</strong>: the master list's tools whose Current Month Status is Supported — each tool of the Tool Validations query with a document approved in the month (Author Approval Date in UTC), else changed in it; each tool once.</li><li><strong>Supported validations</strong>: the same tools — Pulse Check's Supported line counts every tool with a document in the month, once each.</li><li><strong>Completed</strong> is not counted with one query: the documents carry no completion event. Add a Validation Documents query (Admin → Streams → Stream mapping → Tool Validations queries) to count Completed by the tools' completion date.</li></ul>} />
   } else if (listRule === 'title' && modelPart && (source || windchillMonth || modelPart.result)) {
     // CMR-07: one count — the Azure DevOps and the Windchill releases of the month together, each once.
     const shown = stream ? labelOf(stream) : name
-    counts = <ReleaseCounts month={month}
+    counts = <ReleaseCounts inline={toolPage} month={month}
       releases={{ value: listMonth + windchillMonth, hint: `${listMonth} from Azure DevOps, ${windchillMonth} from Windchill` }}
       counted={<ul><li><strong>Releases in {monthName(month)}</strong>: {listMonth + windchillMonth} — {listMonth} from Azure DevOps, {windchillMonth} from Windchill: {modelWhere}. The same count as Pulse Check, the Dashboard and the Monthly pack.</li><li><strong>Azure DevOps</strong>: the releases the Releases table lists for the month — each with a document approved in the month (Author Approval Date in UTC), else changed in it.</li><li><strong>Windchill</strong>: each model folder in a group folder (with its sub folder as the release number) once, with a document dated in the month — {modelPart.result?.dateColumn ? <>dated by “{modelPart.result.dateColumn}”, the date column {sitStream().name} reads, as written (UTC)</> : <>the export has no date column, so none is counted</>}; these documents no longer count for {sitStream().name}.{modelPart.result?.undated ? ` ${modelPart.result.undated} document${modelPart.result.undated === 1 ? '' : 's'} of a release ${modelPart.result.undated === 1 ? 'has' : 'have'} no readable date: not counted in any month (Windchill documents tab).` : ''}</li><li><strong>Completed</strong> and <strong>Supported</strong> are not counted: {shown} has no rule for either — its documents carry only their date.</li></ul>} />
   } else if (listRule && source) {
     const tool = listRule === 'tool', noun = tool ? 'tool' : 'release'
-    counts = <ReleaseCounts month={month} noun={tool ? 'validations' : undefined}
+    counts = <ReleaseCounts inline={toolPage} month={month} noun={tool ? 'validations' : undefined}
       releases={{ value: listMonth, hint: tool ? `${streamName} tools with a validation document in the month` : `${streamName} ${noun}s the Releases table lists for the month` }}
       supported={tool ? { value: listMonth, hint: 'Each tool with a document in the month, as Pulse Check counts it' } : undefined}
       counted={<ul><li><strong>{tool ? 'Validations' : 'Releases'} in {monthName(month)}</strong>: the {noun}s the Releases table lists for the month — each {noun} with a document approved in the month (Author Approval Date in UTC), else changed in it; the same count as Pulse Check.</li>{tool ? <li><strong>Supported validations</strong>: the same tools — Pulse Check's Supported line counts every tool with a document in the month (validated or supported), once each.</li> : <li><strong>Supported</strong> is not counted: Content has no rule for a supported release apart from the releases listed.</li>}<li><strong>Completed</strong> is not counted: the documents carry no completion event (no Release Notes signature or milestone), only their approval date.</li></ul>} />
@@ -351,14 +359,14 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   if (isToolTwo && toolTwo && source && toolStatus) {
     const { report } = toolTwo
     const changed = report.completionField === 'System.ChangedDate'
-    counts = <ReleaseCounts month={month} noun="validations"
+    counts = <ReleaseCounts inline={toolPage} month={month} noun="validations"
       releases={{ value: toolStatus.listed.length, hint: 'Master list tools Completed or Supported in the month' }}
       completed={{ value: toolStatus.completed.length, hint: `Master list tools whose ${completionName} is in the month` }}
       supported={{ value: toolStatus.supported.length, hint: 'Master list tools with a document signed by a Quality role in the month' }}
       counted={<ul>
         <li><strong>Validations in {monthName(month)}</strong>: the master list's tools whose <strong>Current Month Status</strong> is Completed, Supported or both, each once. Only the tools of the Tools query (Tool List [TFS]) have a status.</li>
         <li><strong>Completed validations</strong>: a tool (a row of the Tools query “{toolTwo.tools.viewName || toolTwo.tools.reason}”) whose <strong>{completionName}</strong> falls in the month, in UTC.{changed ? ' Changed Date is the last update of the tool’s work item: it moves on any edit, so a tool edited later counts in that later month.' : ''} The field is chosen in Admin → Streams → Stream mapping → Tool Validations queries.{report.noCompletionDate ? ` ${report.noCompletionDate} tool${report.noCompletionDate === 1 ? ' has' : 's have'} no ${completionName}: never counted as Completed.` : ''}</li>
-        <li><strong>Supported validations</strong>: a tool with at least one document of the Signed documents query “{toolTwo.documents.viewName || toolTwo.documents.reason}” whose <strong>Parent</strong> is the tool and that has a qualifying Quality signature dated in the month — as CP counts: a role on the allowlist ({defaultCpReportingSettings.roles.join(', ')}; spaces and case ignored), a name and a valid date in the same approver slot, the month in UTC. Each tool once, however many documents.</li>
+        <li><strong>Supported validations</strong>: a tool with at least one document of the Signed documents query “{toolTwo.documents.viewName || toolTwo.documents.reason}” whose <strong>Parent</strong> is the tool and that has a qualifying Quality signature dated in the month — as Clinical Platform counts: a role on the allowlist ({defaultCpReportingSettings.roles.join(', ')}; spaces and case ignored), a name and a valid date in the same approver slot, the month in UTC. Each tool once, however many documents.</li>
         <li><strong>Not in Tool List (Azure)</strong>: {report.unlinked.length} document{report.unlinked.length === 1 ? '' : 's'} whose Parent is no tool of the Tools query, e.g. a retired tool, or that have no Parent ({report.unlinkedSigned.length} with a Quality signature in {monthName(month)}) — listed on the Validation Documents [TFS] tab with their Parent's name, <strong>not counted</strong> and not added to the master list. Only the tools of the Tools query are counted.</li>
         <li>The same counts as Pulse Check, the Monthly pack and the cumulative chart. How the two connections are told apart: {toolQueryHowLabel[toolTwo.how]}.</li>
       </ul>} />
@@ -367,8 +375,8 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     const rules = countRules[countStream] ?? countRules.IOCC
     const value = (count: number | undefined, hint: ReactNode): CountValue => counted.noData && !counted.entered ? { value: '—', hint: `No data (${counted.noData}) — placeholder` } : counted.noData ? { value: count ?? '—', hint: `Entered by an Admin · no data (${counted.noData})` } : { value: count ?? '—', hint }
     const listed = isDp ? monthItems.length : isCp && cp ? cp.report.rows.length : ioccMonth
-    counts = <ReleaseCounts month={month}
-      releases={counted.noData ? { value: '—', hint: `No data (${counted.noData})` } : { value: listed, hint: `${countStream} releases the Releases table lists for the month` }}
+    counts = <ReleaseCounts inline={toolPage} month={month} pick={counting}
+      releases={counted.noData ? { value: '—', hint: `No data (${counted.noData})` } : { value: listed, hint: `${streamLabel(countStream)} releases the Releases table lists for the month` }}
       completed={value(completedCount(counted), rules.completed)}
       supported={value(supportedCount(counted), dpCounts ? `${rules.supported} · ${dpCounts.milestones.length} milestone${dpCounts.milestones.length === 1 ? '' : 's'}: ${dpMilestones.map(([milestone]) => `${dpMilestoneNames[milestone].short} ${dpCounts.byMilestone[milestone]}`).join(' · ')}` : rules.supported)}
       counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the releases the Releases table lists for the month{isDp ? ' (by DDT Date, else by Planned / ToBePlanned milestones)' : isCp ? ' (each Release container with a QA/QE signature in the month)' : ' (by Author Approval Date, else Changed Date)'}.</li><li><strong>Completed</strong>: {rules.completed}.</li><li><strong>Supported</strong>: {rules.supported}.{isCp ? ' Completed releases are part of the supported ones; do not add them.' : ''}</li><li>The same counts as Pulse Check, My dashboard and the Monthly pack. While {countStream} has no data for the month (not set up or not fetched), the counts an Admin entered are shown (Admin → Streams → Stream mapping → Release counts), else —.</li></ul>}>
@@ -390,7 +398,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const notFetched = <Panel><EmptyState title={config ? `“${name}” has not been fetched yet.` : `The connection for “${name}” is not saved in this browser.`} detail={config ? 'Fetch it read-only with ↻; nothing is written to Azure DevOps. Its items stay on this page and are not counted in Overview, Time Writing or My Tasks [Board].' : 'Add it again in Admin → Streams.'} /></Panel>
   const toolDocumentsNode = isToolTwo && toolTwo ? toolDocumentsData ? <ValidationDocumentsTable report={toolTwo.report} documents={toolDocumentsData} parentTitles={toolDocumentsFound && 'parentTitles' in toolDocumentsFound ? toolDocumentsFound.parentTitles : undefined} />
     : <Panel><EmptyState title={`The Signed documents query “${toolTwo.documents.viewName || toolTwo.documents.reason}” has not been fetched yet.`} detail="Supported counts 0 until it is fetched. Fetch it read-only; nothing is written to Azure DevOps." /><button type="button" className="primary" disabled={busy} onClick={() => inBackground('Fetch from Azure', () => azure.fetchConnection(toolTwo.documents.id))}>Fetch signed documents</button></Panel> : undefined
-  const body = toolPage ? <ToolValidationsTabs id={`azure:${name}`} toolListInfo={source ? `${name} · ${source.items.length} row${source.items.length === 1 ? '' : 's'}, fetched ${formatDateTime(source.fetchedAt)}` : undefined} documentsInfo={toolTwo && toolDocumentsFound ? `${toolTwo.documents.viewName || toolTwo.documents.reason} · ${toolDocumentsFound.items.length} row${toolDocumentsFound.items.length === 1 ? '' : 's'}, fetched ${formatDateTime(toolDocumentsFound.fetchedAt)}` : toolTwo ? `${toolTwo.documents.viewName || toolTwo.documents.reason} — not fetched yet` : undefined} masterTop={counts} status={toolStatus ? { month, status: toolStatus } : undefined} documents={toolDocumentsNode}
+  const body = toolPage ? <ToolValidationsTabs id={`azure:${name}`} toolListInfo={source ? `${name} · ${source.items.length} row${source.items.length === 1 ? '' : 's'}, fetched ${formatDateTime(source.fetchedAt)}` : undefined} documentsInfo={toolTwo && toolDocumentsFound ? `${toolTwo.documents.viewName || toolTwo.documents.reason} · ${toolDocumentsFound.items.length} row${toolDocumentsFound.items.length === 1 ? '' : 's'}, fetched ${formatDateTime(toolDocumentsFound.fetchedAt)}` : toolTwo ? `${toolTwo.documents.viewName || toolTwo.documents.reason} — not fetched yet` : undefined} status={toolStatus ? { month, status: toolStatus } : undefined} documents={toolDocumentsNode}
       toolList={!source || !config ? notFetched : <ToolListTable tools={{ name, items: source.items, columns: toolListColumns, orderBy, unresolved }} single={!isToolTwo} />} />
     // CMR-09: Content / Model Releases without its Azure DevOps data still lists its Windchill releases.
     : (!source || !config) && (modelView?.releases.length || modelView?.documents.length) ? <>{notFetched}<ReleaseView formulaView={id} empty={modelEmpty} keep={keepRelease} name={name} stream={stream?.name} items={noItems} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} models={modelView} /></>
@@ -399,17 +407,19 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     : !items.length && source.items.length && !modelView?.releases.length && !modelView?.documents.length ? (<TablePanel title={stream ? 'Releases' : undefined}>{isDp ? <EmptyState title={`No release has its DDT Date — or, without one, a planned milestone — in ${monthName(month)}.`} detail="Pick another month in the header, or choose All months (next to ↻). The counts above still include milestones Done in the month." /> : <EmptyState title={`No items in ${monthName(month)}.`} detail={`${source.items.length} items have an approval date (else a changed date) in other months. Pick another month in the header, or choose All months (next to ↻).`} />}</TablePanel>)
     : isDp ? <ResultTabs id={`azure:${id}`} rawCount={items.length} main={<TablePanel title="Releases">
         {bulkOpen && <DpBulkCreate rows={(source?.items ?? []).filter((item) => picked.includes(item.id))} azure={azure} featureSetup={featureSetup} featureMatch={featureMatch} onClose={() => { setBulkOpen(false); setPicked([]) }} />}
+        {counting && <CountedFilterLine view={counting} />}
         <QueryView formulaView={id} name={name} items={dpShown} columns={columns} orderBy={orderBy} unresolved={unresolved} queryOnly choose lead={dpLead} more={dpColumns} extra={boardColumn} actions={dpBulk} />
+        {dpJoined && <CountedMissing missing={dpJoined.missing} />}
       </TablePanel>} raw={raw(items)} />
-    : isCp && cp ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<CpReportView keep={keepRelease} report={(cpShown ?? cp).report} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} enrichment={cp.enrichmentName} />} raw={raw(source.items)} />
-    : role === 'release-source' || stream ? <ReleaseView formulaView={id} models={modelView} empty={modelView ? modelEmpty : undefined} keep={keepRelease} name={name} stream={stream?.name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
+    : isCp && cp ? <ResultTabs id={`azure:${id}`} rawCount={source.items.length} main={<CpReportView counting={counting} keep={keepRelease} report={(cpShown ?? cp).report} azure={azure} assign={assign} featureSetup={featureSetup} threshold={threshold} enrichment={cp.enrichmentName} />} raw={raw(source.items)} />
+    : role === 'release-source' || stream ? <ReleaseView counting={isIocc ? counting : undefined} countedReason={isIocc ? (release) => ioccListedReason(release.items, month) : undefined} formulaView={id} models={modelView} empty={modelView ? modelEmpty : undefined} keep={keepRelease} name={name} stream={stream?.name} items={items} backlog={azure.items} azure={azure} assign={assign} featureSetup={featureSetup} rule={stream?.rule} patterns={namingPatterns} area={area} fuzzy={stream?.fuzzy} onOpenBulkEpics={openBulkEpics} threshold={threshold} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} />
     : <TablePanel><QueryView formulaView={id} name={name} items={items} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
   // (1) QV-48, QV-70: the source bar; Show (on CP too since QV-72: All months lists every release container signed in any month; its counts stay the header month's), ↻ and ⋯.
   // QV-73: on the row of the page actions, ⚙ last; the warnings about the data shown under that row.
-  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={name} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
+  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<>{toolPage && counts}<ReleaseSourceBar name={labelForView(name)} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
       fetched={source ? `fetched ${formatDateTime(source.fetchedAt)}${'fromGit' in source && source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
       about={notes.length > 0 ? notes.map((note) => <p key={note}>{note}</p>) : undefined}
-      period={(source || modelPart?.result) && !toolPage && !isToolDocuments ? <><PeriodSelect month={month} value={scope} onChange={setScope} /><ProductOwnerFilter filter={owners} /></> : undefined} primary={refresh} menu={menu} last={viewActions.items} />}>
+      period={(source || modelPart?.result) && !toolPage && !isToolDocuments ? <><PeriodSelect month={month} value={scope} onChange={setScope} /><ProductOwnerFilter filter={owners} /></> : undefined} primary={refresh} menu={menu} last={viewActions.items} /></>}>
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The data shown is from {formatDateTime(source.fetchedAt)}.</Notice>}
       {!azure.isSample && gitNote?.tone === 'error' && <Notice tone="error">{gitNote.text}</Notice>}
       {/* CMR-09: what is missing of the Windchill part, below the source bar. */}
@@ -417,7 +427,8 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
       {modelPart?.result && !modelPart.result.documents.length && !modelZero && <Notice tone="warning">No document of the {sitStream().name} export has the folder {modelPart.filter.folders.join(', ')} at level {modelPart.filter.level}.</Notice>}
       {modelZero}
       {stale && !busy && <Notice tone="warning">The saved data was fetched with different columns than the connection's query now has. Refresh from Azure to load every column's values.</Notice>}
-    {/* TVL-23: on Tool Validations the counts show on the Master list tab only. */}
+    {/* TVL-64: on Tool Validations the counts are compact tiles in the header row, beside ↻ and Publish (until TVL-64 on
+        the Master list tab only, TVL-23). */}
     {toolPage ? null : counts}
     {body}
     {viewActions.dialog}

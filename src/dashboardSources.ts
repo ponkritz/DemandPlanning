@@ -1,3 +1,4 @@
+import { streamLabel } from './streams.ts'
 import type { Area } from './access.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
@@ -12,7 +13,10 @@ import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
 import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
 import { completedRows, monthCounts, windchillLinesOf, type StreamMonthCount, type WindchillInput } from './cumulativeReleases.ts'
 import { connectionDatasets, isConnectionSource, missingConnection, type ConnectionInput } from './azureQuerySources.ts'
-import { columnCell, columnsOf, completionDated, daysBetween, dueFromText, dueOf, entryState, entryStateLabel, validityOf, type ToolValidationsFile } from './toolValidations.ts'
+import { streamSourceName, toolListTabLabel } from './toolValidationsBasics.ts'
+import { monthReleaseRows } from './pulseReleaseRows.ts'
+import { isCounted } from './pulseStreams.ts'
+import { columnCell, columnsOf, completionDated, daysBetween, dueFromText, dueOf, entryState, entryStateLabel, noDueStatus, validityOf, type ToolValidationsFile } from './toolValidations.ts'
 
 // MYD-15…MYD-22 The data sources of My dashboard's blocks, as one registry so that more can be added: each kind of
 // source declares its fields (text, category, date, number, currency), the menu area a role needs to see it
@@ -24,7 +28,8 @@ import { columnCell, columnsOf, completionDated, daysBetween, dueFromText, dueOf
 // own (tests/dashboard-sources.test.mjs).
 
 export type FieldType = 'text' | 'category' | 'multi' | 'date' | 'number' | 'currency'
-export interface SourceField { id: string; name: string; type: FieldType }
+// shown (STR-11): the text a value is shown under (a stream's key → its name); the cell keeps the value (STR-12).
+export interface SourceField { id: string; name: string; type: FieldType; shown?: (value: string) => string }
 // A built row: its cells by field id, an optional key shown as the row's ID in a drill-down and its link (https only).
 export interface SourceRow { key?: string; link?: string; cells: Record<string, string | string[]> }
 // load: what the person loads for a source whose data is not there yet (the page offers the app's own action).
@@ -71,7 +76,8 @@ export function fieldsDataset(key: string, name: string, kind: string, note: str
   const columns: OnDemandColumn[] = fields.map((field) => {
     const type = typeOf[field.type]
     const options = type === 'dropdown' || type === 'multi' ? [...new Set(rows.flatMap((row) => { const value = row.cells[field.id]; return (Array.isArray(value) ? value : [value ?? '']).map((entry) => entry.trim()).filter(Boolean) }))].sort(byText) : []
-    return { id: field.id, name: field.name, type, options, required: false }
+    const shown = field.shown ? Object.fromEntries(options.flatMap((option) => { const text = field.shown!(option); return text === option ? [] : [[option, text]] })) : {}
+    return { id: field.id, name: field.name, type, options, required: false, ...(Object.keys(shown).length ? { shown } : {}) }
   })
   const pageRows: OnDemandRow[] = rows.map((row, index) => ({ id: `r${index + 1}`, ...(row.key ? { key: row.key } : {}), ...(row.link && /^https:\/\//.test(row.link) ? { link: row.link } : {}), cells: row.cells }))
   return { key, name, kind, note: `${note} (${rows.length} row${rows.length === 1 ? '' : 's'}).`, page: datasetPage(key.replace(/[^a-z0-9-]/gi, '-').toLowerCase().slice(0, 40), name, columns, pageRows) }
@@ -135,7 +141,7 @@ export function azureWorkRows(items: AzureWorkItem[], mineOnly?: Me): SourceRow[
 // ---- MYD-17 Releases per stream ----
 export const releasesSource = 'releases:streams'
 export const releaseFields: SourceField[] = [
-  { id: 'rl-stream', name: 'Stream', type: 'category' }, { id: 'rl-release', name: 'Release', type: 'text' }, { id: 'rl-type', name: 'Release type', type: 'category' },
+  { id: 'rl-stream', name: 'Stream', type: 'category', shown: streamLabel }, { id: 'rl-release', name: 'Release', type: 'text' }, { id: 'rl-type', name: 'Release type', type: 'category' },
   { id: 'rl-month', name: 'Month', type: 'date' }, { id: 'rl-approved', name: 'Approved', type: 'date' }, { id: 'rl-status', name: 'Completed / Supported', type: 'category' },
   { id: 'rl-docs', name: 'Documents', type: 'number' }, { id: 'rl-source', name: 'Counted from', type: 'category' },
 ]
@@ -163,7 +169,7 @@ export const releaseCountsOf = (stream: ReleaseStream) => ({ completed: complete
 // ---- MYD-25 Completed releases per stream per month ----
 export const completedSource = 'releases:completed'
 export const completedFields: SourceField[] = [
-  { id: 'cr-stream', name: 'Stream', type: 'category' }, { id: 'cr-month', name: 'Month', type: 'date' },
+  { id: 'cr-stream', name: 'Stream', type: 'category', shown: streamLabel }, { id: 'cr-month', name: 'Month', type: 'date' },
   { id: 'cr-completed', name: 'Completed releases', type: 'number' }, { id: 'cr-counted', name: 'Counted in Pulse Check', type: 'category' },
 ]
 // One row per stream and month up to the current one, with the month's Completed releases as Pulse Check's Month tabs
@@ -171,6 +177,35 @@ export const completedFields: SourceField[] = [
 // releases) — a Sum per stream and month is Pulse Check's count, a line with Running total its Year chart (QV-68).
 export function completedSourceRows(months: string[], today: string, countsOf: (month: string) => StreamMonthCount[], excluded: string[] = []): SourceRow[] {
   return completedRows(months, countsOf, today, excluded).map((row) => ({ cells: { 'cr-stream': row.stream, 'cr-month': `${row.month}-01`, 'cr-completed': String(row.completed), 'cr-counted': row.counted ? 'Yes' : 'No' } }))
+}
+
+// ---- QV-77 Pulse Check · Counted releases ----
+export const countedSource = 'releases:counted'
+export const countedFields: SourceField[] = [
+  { id: 'cc-stream', name: 'Stream', type: 'category', shown: streamLabel }, { id: 'cc-kind', name: 'Counted as', type: 'category' },
+  { id: 'cc-release', name: 'Release', type: 'text' }, { id: 'cc-type', name: 'Release type', type: 'category' },
+  // Month before Date: the first date field is a new block's period, and an entered row (and some Windchill rows) has no Date.
+  { id: 'cc-month', name: 'Month', type: 'date' }, { id: 'cc-date', name: 'Date', type: 'date' },
+  { id: 'cc-source', name: 'Source', type: 'category' }, { id: 'cc-from', name: 'Data from', type: 'date' },
+  { id: 'cc-state', name: 'State', type: 'category' }, { id: 'cc-id', name: 'ID', type: 'number' }, { id: 'cc-docs', name: 'Documents', type: 'number' },
+  { id: 'cc-details', name: 'Details', type: 'text' }, { id: 'cc-counted', name: 'Counted', type: 'category' },
+  { id: 'cc-entered', name: 'Entered by an Admin', type: 'category' }, { id: 'cc-key', name: 'Release key', type: 'text' },
+]
+// One row per row of Pulse Check's "Counted releases" table of each month of the period (QV-75, QV-76): the rows of
+// monthReleaseRows for the month's streams — the same function the Month tabs' table calls, nothing counted again
+// here. The Streams not counted filter (QV-66) is the Counted field only: the rows stay. Release key (stream · kind ·
+// release, an entered row also its month and number) lets a Distinct count count a release once over several months.
+export function countedSourceRows(months: string[], streamsOf: (month: string) => ReleaseStream[], windchill: WindchillInput | undefined, profiles: readonly { id: string; viewName?: string; reason?: string }[], excluded: string[] = []): SourceRow[] {
+  const data = windchill ?? { views: [], sources: [] }
+  return months.flatMap((month) => monthReleaseRows(streamsOf(month), data, month, profiles).map((row, at) => ({
+    ...(row.id != null ? { key: `#${row.id}` } : {}), ...(row.url ? { link: row.url } : {}),
+    cells: {
+      'cc-stream': row.stream, 'cc-kind': row.kind, 'cc-release': row.release, 'cc-type': row.type, 'cc-date': dateOf(row.date), 'cc-month': `${month}-01`,
+      'cc-source': row.source, 'cc-from': dateOf(row.fetchedAt), 'cc-state': row.state, 'cc-id': row.id != null ? String(row.id) : '', 'cc-docs': row.documents != null ? String(row.documents) : '',
+      'cc-details': row.details, 'cc-counted': isCounted(excluded, row.stream) ? 'Counted' : 'Not counted', 'cc-entered': row.entered ? 'Yes' : 'No',
+      'cc-key': `${streamLabel(row.stream)} · ${row.kind} · ${row.entered ? `${row.release} ${month} ${at + 1}` : row.release.toLowerCase()}`,
+    },
+  })))
 }
 
 // ---- MYD-18 Capacity and utilization ----
@@ -250,7 +285,8 @@ export function historyRows(file: HistoryFile): SourceRow[] {
 
 // ---- TVL-18 Tool Validations: the master list and the expiry list ----
 // Every tool of the master list (tool-validations.json) with its dates and its status on the UTC day `today`: Overdue
-// (due date passed), Due soon (due within the team default window of N days), No due date, or OK (due later) — the
+// (due date passed), Due soon (due within the team default window of N days), OK (due later) or, with no due date, the
+// TVL-60 status (Validation In-Progress for a tool of the Tool List [TFS] source, else Need Info) — the
 // Expiry list's rules (TVL-08) with the team default window, the same for every viewer (a dashboard is the same for
 // everyone). The expiry list is the same rows without OK. Validity (months) is the period the due date is worked out with:
 // the entry's own, else 24 when the default gives the due date (TVL-06), else empty — as the page's column shows it.
@@ -261,23 +297,24 @@ export const toolFields: SourceField[] = [
   { id: 'tv-validated', name: 'Validation date', type: 'date' }, { id: 'tv-months', name: 'Validity (months)', type: 'number' },
   { id: 'tv-due', name: 'Due date', type: 'date' }, { id: 'tv-from', name: 'Due date from', type: 'category' },
   { id: 'tv-status', name: 'Status', type: 'category' }, { id: 'tv-days', name: 'Days left', type: 'number' },
-  { id: 'tv-sources', name: 'Sources', type: 'multi' }, { id: 'tv-state', name: 'In source now', type: 'category' },
+  // TVL-57: the cell keeps the stored source name; the built-in source's untouched default name is shown as Tool List [TFS].
+  { id: 'tv-sources', name: 'Sources', type: 'multi', shown: (value) => value === streamSourceName ? toolListTabLabel : value }, { id: 'tv-state', name: 'In source now', type: 'category' },
 ]
 // TVL-50: besides the fields above (unchanged, so blocks built on them keep working), the master list offers one field per column
 // of the team's set — hidden ones too — keyed `tv-col-<column id>` and named by the column, so a rename renames the label only.
 export const toolColumnFields = (file: ToolValidationsFile): SourceField[] => columnsOf(file).map((column) => ({ id: `tv-col-${column.id}`, name: column.name, type: column.type === 'date' ? 'date' : column.type === 'number' ? 'number' : column.type === 'text' ? 'text' : 'category' }))
 export function toolRows(file: ToolValidationsFile, today: string, expiryOnly = false, withColumns = false): SourceRow[] {
-  const sourceName = (id: string) => file.sources.find((source) => source.id === id)?.name ?? id
+  const sourceName = (id: string) => { const source = file.sources.find((entry) => entry.id === id); return source ? source.name : id }
   return file.tools.flatMap((entry) => {
     const { due, from } = dueOf(entry)
     const days = due ? daysBetween(today, due) : undefined
-    const status = days === undefined ? 'No due date' : days < 0 ? 'Overdue' : days <= file.defaultDays ? 'Due soon' : 'OK'
+    const status = days === undefined ? noDueStatus(entry) : days < 0 ? 'Overdue' : days <= file.defaultDays ? 'Due soon' : 'OK'
     if (expiryOnly && status === 'OK') return []
     return [{ key: `${entry.name}${entry.version ? ` ${entry.version}` : ''}`, cells: {
       'tv-tool': entry.name, 'tv-version': entry.version, 'tv-validated': entry.validationDate ?? '', 'tv-months': String(validityOf(entry).months ?? ''),
       'tv-due': due ?? '', 'tv-from': from === 'none' ? '' : dueFromText(from, completionDated(file, entry)), 'tv-status': status, 'tv-days': days === undefined ? '' : String(days),
       'tv-sources': Object.keys(entry.sources).map(sourceName), 'tv-state': entryStateLabel[entryState(entry)],
-      ...(withColumns ? Object.fromEntries(columnsOf(file).map((column) => [`tv-col-${column.id}`, column.calculated === 'monthStatus' ? '' : columnCell(file, entry, column, today).text])) : {}),
+      ...(withColumns ? Object.fromEntries(columnsOf(file).map((column) => [`tv-col-${column.id}`, column.type === 'calculated' && column.calculated === 'monthStatus' ? '' : columnCell(file, entry, column, today).text])) : {}),
     } }]
   })
 }
@@ -286,7 +323,7 @@ const toolKind = 'Tool Validations'
 // the Tool Validations page is); what to do while Git storage is not connected; else the rows (worked out only when wanted).
 export function toolDatasets(tools: ToolSourceInput | undefined, allowed: boolean, today: string, wanted: (key: string) => boolean = () => true): Dataset[] {
   const pairs: [string, string, boolean, string][] = [
-    [toolMasterSource, toolMasterName, false, 'Every tool of the Tool Validations master list (tool-validations.json in Git) with its dates; Status is Overdue, Due soon (within the team default window), No due date or OK, as on the Expiry list'],
+    [toolMasterSource, toolMasterName, false, 'Every tool of the Tool Validations master list (tool-validations.json in Git) with its dates; Status is Overdue, Due soon (within the team default window) or OK, as on the Expiry list, and for a tool with no due date Validation In-Progress (Tool List [TFS]) or Need Info (TVL-60)'],
     [toolExpirySource, toolExpiryName, true, 'The tools of the Tool Validations master list that are overdue, due within the team default window or without a due date, as the Expiry list shows them'],
   ]
   return pairs.map(([key, name, expiryOnly, note]) => {
@@ -327,6 +364,12 @@ export const sourceKinds: SourceKind[] = [
       const countsOf = (month: string) => monthCounts(input.releases.streamsOf(month), input.releases.windchill ? windchillLinesOf(input.releases.windchill, month) : [])
       return [entry(fieldsDataset(completedSource, name, kind, 'Every stream’s Completed releases in each month of the period up to the current month, counted as Pulse Check’s Month tabs count them (a month without any is 0); Counted in Pulse Check follows your own Streams not counted filter — a line chart by Month with Running total gives Pulse Check’s Year chart', completedFields, wanted(completedSource) ? completedSourceRows(input.months, input.today, countsOf, input.releases.excluded) : []), name)]
     } },
+  { id: 'counted', label: 'Pulse Check · Counted releases', areas: ['release', 'insights'], describe: 'The rows of Pulse Check’s Counted releases table in each month of the period.',
+    entries: (input, wanted) => {
+      const name = 'Pulse Check · Counted releases', kind = 'as in Pulse Check'
+      if (!input.sees('release') && !input.sees('insights')) return [entry(blocked(countedSource, name, kind, notAvailable), name)]
+      return [entry(fieldsDataset(countedSource, name, kind, 'One row per release and kind of Pulse Check’s Counted releases table in each month of the period (a Count per stream, kind and month is the Month tab’s count); Counted follows your own Streams not counted filter, and the rows of a stream not counted stay. A quarter or year here is the sum of its months: a release counted in two months has a row in each — use a Distinct count of Release key to count it once', countedFields, wanted(countedSource) ? countedSourceRows(input.months, input.releases.streamsOf, input.releases.windchill, input.releases.profiles, input.releases.excluded) : []), name)]
+    } },
   { id: 'capacity', label: 'Capacity and utilization', areas: ['insights'], describe: 'Team overview’s figures per team member and month.',
     entries: (input, wanted) => {
       const name = 'Capacity and utilization', kind = 'as in Team overview'
@@ -363,12 +406,12 @@ export const sourceKinds: SourceKind[] = [
       return input.windchill.map((source) => entry(tableDataset(`windchill:${safeId(source.viewId, 54)}`, `Windchill · ${source.name}`, kind, `The rows of the Windchill export ${source.name}`, source.columns, source.rows.map((row) => source.columns.map((column) => cellText(row[column]))), 'wc'), name))
     } },
 ]
-// Pulse Check and the Monthly pack are not sources of their own: their figures are the release counts (Releases per
-// stream, the Pulse Check rules) and the utilization (Capacity and utilization) — see MYD-22.
+// The Monthly pack is not a source of its own: its figures are the release counts (Releases per stream, the Pulse Check
+// rules) and the utilization (Capacity and utilization) — see MYD-22; Pulse Check's Counted releases table is one since QV-77.
 
 // The source keys a stored block may name (MYD-23; qe:… stays so that a block of the removed QE Mapping is kept, MYD-30): the table pages and the Time Writing hours (DSH-04) and each kind above.
-export const mySourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|hours:time-writing|azure:work|releases:streams|releases:completed|capacity:people|kpi:tracker|history:hours|tools:master|tools:expiry|qe:[\w.-]{1,60}|windchill:[\w.-]{1,54}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/
-export const kindOfKey = (key: string) => isConnectionSource(key) ? 'azv' : key === hoursSource ? 'hours' : key === completedSource ? 'completed' : key.split(':')[0] === 'page' ? 'page' : key.split(':')[0] === 'releases' ? 'releases' : key.split(':')[0] === 'capacity' ? 'capacity' : key.split(':')[0]
+export const mySourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|hours:time-writing|azure:work|releases:streams|releases:completed|releases:counted|capacity:people|kpi:tracker|history:hours|tools:master|tools:expiry|qe:[\w.-]{1,60}|windchill:[\w.-]{1,54}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/
+export const kindOfKey = (key: string) => isConnectionSource(key) ? 'azv' : key === hoursSource ? 'hours' : key === completedSource ? 'completed' : key === countedSource ? 'counted' : key.split(':')[0] === 'page' ? 'page' : key.split(':')[0] === 'releases' ? 'releases' : key.split(':')[0] === 'capacity' ? 'capacity' : key.split(':')[0]
 
 // Every source entry in the registry's order; wanted: the keys whose rows are worked out.
 export const sourceEntries = (input: SourceInput, wanted: (key: string) => boolean = () => true) => sourceKinds.flatMap((kind) => kind.entries(input, wanted))

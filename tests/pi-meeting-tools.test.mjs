@@ -111,7 +111,7 @@ test('PIR-229: tools per source — Tool List sources only, a tool in two source
     ],
   }
   const counted = toolsBySource(file, period)
-  assert.deepEqual(counted.sources, [{ name: 'Tool Validations', count: 3 }, { name: 'Lab list', count: 1 }, { name: 'Old export', count: 1 }], 'no Validation Documents source, no Added by hand row')
+  assert.deepEqual(counted.sources, [{ name: 'Tool List [TFS]', count: 3 }, { name: 'Lab list', count: 1 }, { name: 'Old export', count: 1 }], 'no Validation Documents source, no Added by hand row')
   // The first and the last day of the PI count; the day before and the day after do not; the latest first.
   assert.deepEqual(counted.completed, [{ name: 'Stream only', version: '1', date: '2026-11-29' }, { name: 'In docs too', version: '1', date: '2026-10-15' }, { name: 'Both', version: '1', date: '2026-09-07' }])
   assert.deepEqual(counted.period, period)
@@ -131,7 +131,7 @@ test('PIR-228, PIR-229: the read — the master list with the team default windo
   const read = await toolsReader(git(async () => ({ text: serializeToolValidations(file) })), false)(today, period)
   // 45 days ahead: B (40 days) is due, C (50 days) is later; E has no due date; D later.
   assert.deepEqual(read.tools, { today, days: 45, total: 5, overdue: 1, due: 1, none: 1, later: 2, expiring: [{ name: 'Tool A', version: '1', due: '2026-12-01', days: -10, sources: ['Tool Validations'] }, { name: 'Tool B', version: '2', due: '2027-01-20', days: 40, sources: ['Tool Validations'] }],
-    sources: [{ name: 'Tool Validations', count: 5 }], completed: [{ name: 'Tool B', version: '2', date: '2026-10-01' }], period })
+    sources: [{ name: 'Tool List [TFS]', count: 5 }], completed: [{ name: 'Tool B', version: '2', date: '2026-10-01' }], period })
   assert.doesNotMatch(JSON.stringify(read), /internal note|Rita Gomez/, 'no notes or people in the snapshot')
   // No file yet: an empty master list.
   assert.deepEqual((await toolsReader(git(async () => ({ text: null })), false)(today)).tools.total, 0)

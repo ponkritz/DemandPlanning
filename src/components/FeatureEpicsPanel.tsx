@@ -1,3 +1,4 @@
+import { streamLabel } from '../streams'
 import { useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { epicMatchStreams, normalizeReleaseSourceSettings } from '../releaseSource'
@@ -29,7 +30,7 @@ export function FeatureEpicsPanel({ store, items, canManage, fixed }: { store: P
   })
   const body = <>
     <div className="form-row">
-      {!fixed && <label>Stream<select aria-label="Stream for Feature matching" value={stream} onChange={(event) => { setStream(event.target.value); setFilter('') }}>{streams.map((name) => <option key={name} value={name}>{name}{saved[name]?.length ? ` (${saved[name].length})` : ''}</option>)}</select></label>}
+      {!fixed && <label>Stream<select aria-label="Stream for Feature matching" value={stream} onChange={(event) => { setStream(event.target.value); setFilter('') }}>{streams.map((name) => <option key={name} value={name}>{streamLabel(name)}{saved[name]?.length ? ` (${saved[name].length})` : ''}</option>)}</select></label>}
       <span className="muted">{chosen.length ? `${chosen.length} Epic${chosen.length === 1 ? '' : 's'} chosen` : 'Whole board (no Epic chosen)'}</span>
       {canManage && chosen.length > 0 && <button type="button" className="ghost" onClick={() => apply([])}>Clear: whole board</button>}
     </div>
@@ -41,4 +42,4 @@ export function FeatureEpicsPanel({ store, items, canManage, fixed }: { store: P
   </>
   return fixed ? <div className="feature-epics">{body}</div> : <Panel className="connection-panel feature-epics" eyebrow="FEATURE MATCHING" title="Epics to match Features in" info={featureEpicsInfo}>{body}</Panel>
 }
-const featureEpicsInfo = <ul><li>Per stream, the QMS-0025 Epics whose Features and User Stories its releases are matched to: the Board column of the release tables, the existing-Feature check of Create Feature and bulk create (the 100% rule).</li><li>For DP, CP, IOCC and Content; Tool Validations and the Windchill streams always search the whole board. No Epic chosen: the whole board is searched, as before.</li><li>Shared with everyone in the planning data: Save to Git after a change.</li></ul>
+const featureEpicsInfo = <ul><li>Per stream, the QMS-0025 Epics whose Features and User Stories its releases are matched to: the Board column of the release tables, the existing-Feature check of Create Feature and bulk create (the 100% rule).</li><li>For Digital Platform, Clinical Platform, Interoperability and Content; Tool Validations and the Windchill streams always search the whole board. No Epic chosen: the whole board is searched, as before.</li><li>Shared with everyone in the planning data: Save to Git after a change.</li></ul>

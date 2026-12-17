@@ -21,7 +21,7 @@ import { loadStartView, saveStartView, startPageOf, type HomeLink, type StartVie
 import { lookLabel, mySettingsLabel, readSettingsTab, sectionAllowed, settingsPages, resolveSettings, saveSettingsSection, saveSettingsTab, settingsLabel, settingsPagesFor, shownSettingsTab, type SettingsTab } from './settingsTabs'
 import { modelFolderFilter, normalizeReleaseSourceSettings } from './releaseSource'
 import { ToolValidationsContext } from './useToolValidations'
-import { allStreams, dataSets, defaultStreams, profileForDataSet, profileForStream, labelForView, setModelReleaseFilter, setWindchillSetupViews, setToolDocumentsQuery } from './streams'
+import { allStreams, labelOf, dataSets, defaultStreams, profileForDataSet, profileForStream, labelForView, setModelReleaseFilter, setWindchillSetupViews, setToolDocumentsQuery } from './streams'
 import { CustomStreamsContext, useCustomStreams, useStreamsVersion } from './useCustomStreams'
 import { useAzureWorkspace, type FetchListener, type GitDataSource } from './useAzureWorkspace'
 import { sharedThroughGit } from './gitSnapshots'
@@ -316,7 +316,7 @@ export default function App() {
   const menuNames: MenuPageName[] = [
     ...pages.filter((item) => !item.hidden && item.id !== 'ondemand' && item.id !== 'admin' && item.id !== 'board').map((item) => ({ key: `page:${item.id}`, name: item.label, group: item.group === 'Home' ? 'Home' : item.group })),
     ...settingsPages.map((item) => ({ key: `admin:${item.key}`, name: item.label, group: 'Admin' })),
-    ...allStreams().map((stream) => ({ key: `stream:${stream.name}`, name: stream.name, group: 'Release Details' })),
+    ...allStreams().map((stream) => ({ key: `stream:${stream.name}`, name: labelOf(stream), group: 'Release Details' })),
     ...onDemand.pages.map((entry) => ({ key: `ondemand:${entry.id}`, name: entry.name, group: groupNameOf(placementOf(menu.layout, entry.id).group) })),
   ]
   const duplicateNames = duplicatePageNames(menuNames)
@@ -509,7 +509,7 @@ export default function App() {
     if (id === 'admin') return part === 'my' || part === 'look' || settingsPages.some((entry) => entry.key === part) ? settingsLabel(part as SettingsTab) : null
     return part ? null : pages.find((entry) => entry.id === id)?.label ?? null
   }
-  const pageName = page === 'board' ? view.name : page === 'windchill' && windchillView ? windchillView.name : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label
+  const pageName = page === 'board' ? labelForView(view.name) : page === 'windchill' && windchillView ? windchillView.name : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label
   // SET-32…SET-35, SET-46, SET-48…SET-53, PUB-01, PUB-02, PUB-19: the page's ⚙ settings, its Publish button and the ⚙ pop-up shown (appPageSettings.tsx).
   const { settingsPage, pageSettings, settingsGears, publishButton, publishNotice, settingsOpen, settingsStream, settingShown, settingsMonth, settingsValueContext } = pageSettingsOf({ page, view, windchillView, windchillViews, azure, access, store, recordsSetup, meta, pageKey, pageName, month, publisherName, settingsAt, setSettingsAt })
   // GIT-18, GIT-21, GIT-23, SET-19, CON-118: newer data in Git for the page in use and the notes on it (usePageGitChanges.ts).

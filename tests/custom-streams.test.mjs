@@ -30,9 +30,9 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
   assert.deepEqual(mixed.streams.map((entry) => entry.name), ['Labeling'])
   assert.deepEqual(mixed.refused.map((entry) => entry.name), ['Tree', 'Odd', 'dp', 'Q R E', 'Pedestal', 'labeling', 'X', '(unnamed)', 'Ok'])
   const reason = (name) => mixed.refused.find((entry) => entry.name === name).reason
-  assert.match(reason('Tree'), /CP’s release-folder tree rule cannot be used by a custom stream/)
+  assert.match(reason('Tree'), /Clinical Platform’s release-folder tree rule cannot be used by a custom stream/)
   assert.match(reason('Odd'), /unknown release rule “formula”\. The rules are dp, iocc, title, tool, windchill, windchill-project\./)
-  assert.match(reason('dp'), /is the name of the built-in stream or page “DP”: choose another name/)
+  assert.match(reason('dp'), /is the name of the built-in stream or page “Digital Platform”: choose another name/)
   assert.match(reason('Q R E'), /built-in stream or page “QRE”/, 'an earlier name of a built-in stream too')
   assert.match(reason('Pedestal'), /built-in data set “Pedestal”/)
   assert.match(reason('labeling'), /clashes with the custom stream “Labeling”/)
@@ -46,7 +46,7 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
 
 test('STR-01, STR-06: add, rename (the old name kept as an earlier name) and remove; the offered rules by plain names (TC-STR-03)', () => {
   assert.deepEqual(ruleOptions.map((option) => option.label), [
-    'Like DP — release from Area/Iteration path', 'Like IOCC — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title',
+    'Like Digital Platform — release from Area/Iteration path', 'Like Interoperability — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title',
     'Like Tool Validations — one per tool', 'Like S&S IT — Windchill path', 'Like ECP — Windchill projects',
   ])
   assert.ok(ruleOptions.every((option) => option.example && option.gives), 'each with an example')
@@ -135,10 +135,10 @@ test('NAV-52: Release Details is one list — every stream A–Z (case ignored),
     { id: 'ecp2', name: 'ECP - Type 2', exportFile: 'e2.csv', logic: 'ecp', projectLevel: 3 },
   ]
   const shown = (entries) => entries.map((entry) => `${entry.kind}:${entry.label}${entry.kind === 'windchill' ? `:${entry.view?.id ?? '+'}` : ''}`)
-  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Content / Model Releases', 'azure:CP', 'azure:DP', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:IOCC', 'azure:labeling', 'windchill:S&S IT:ss', 'azure:Tool Validations', 'add-export:ECP export'])
+  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:Interoperability', 'azure:labeling', 'windchill:S&S IT:ss', 'azure:Tool Validations', 'add-export:ECP export'])
   // Without exports: each Windchill stream is listed by its name (＋, not imported yet) and nothing is added after them.
   setCustomStreams([])
-  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Content / Model Releases', 'azure:CP', 'azure:DP', 'windchill:ECP:+', 'azure:IOCC', 'windchill:S&S IT:+', 'azure:Tool Validations'])
+  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP:+', 'azure:Interoperability', 'windchill:S&S IT:+', 'azure:Tool Validations'])
 })
 
 import * as customStreamsModule from '../src/customStreams.ts'
@@ -166,17 +166,17 @@ test('GIT-25: the cached custom streams stay when the repository cannot be read;
 test('STR-08: a custom stream (or earlier name) that would take a built-in stream’s connection is refused; “DP Labels” still keeps its own (TC-STR-08)', async () => {
   const { takenConnections } = await import('../src/customStreams.ts')
   for (const name of ['DP Completed', 'Content Completed', 'IOCC Completed', 'Tool Validations Signed']) {
-    assert.match(customStreamProblem({ name, rule: 'title' }), /would take “.+” from the built-in stream (DP|Content \/ Model Releases|IOCC|Tool Validations): choose a name that does not start with/, `${name}: a preset connection`)
+    assert.match(customStreamProblem({ name, rule: 'title' }), /would take “.+” from the built-in stream (Digital Platform|Content \/ Model Releases|Interoperability|Tool Validations): choose a name that does not start with/, `${name}: a preset connection`)
     assert.equal(parseCustomStreams(file([{ name, rule: 'title' }])).streams.length, 0, `${name}: refused when read from Git too`)
   }
-  assert.match(customStreamProblem({ name: 'Labels', rule: 'title', aliases: ['DP Completed'] }), /the earlier name “DP Completed” would take “DP \[Completed Releases\]” from the built-in stream DP/)
+  assert.match(customStreamProblem({ name: 'Labels', rule: 'title', aliases: ['DP Completed'] }), /the earlier name “DP Completed” would take “DP \[Completed Releases\]” from the built-in stream Digital Platform/)
   assert.equal(customStreamProblem({ name: 'DP Labels', rule: 'title' }), '', 'a name that takes no connection of DP is fine (STR-02)')
   assert.equal(customStreamProblem({ name: 'Clinical', rule: 'title' }), '', 'CP keeps “CP [Completed Releases]” / Clinical_Completed: the names tie, the built-in wins')
   // The connections set up here: the one DP reads now is protected; the stream is then not added.
   const profiles = [{ id: 'dp', reason: 'DP release register', viewName: 'DP Register', role: 'release-source' }, { id: 'tw', reason: 'Time Writing', viewName: 'QMS-0025', role: 'time-tracking' }]
   const taken = takenConnections(profiles)
   assert.deepEqual(taken, [{ names: ['DP Register', 'DP release register'], stream: 'DP' }])
-  assert.throws(() => addCustomStream([], { name: 'DP Register', rule: 'dp', fuzzy: true }, taken), /would take “DP Register” from the built-in stream DP/)
+  assert.throws(() => addCustomStream([], { name: 'DP Register', rule: 'dp', fuzzy: true }, taken), /would take “DP Register” from the built-in stream Digital Platform/)
   assert.deepEqual(addCustomStream([], { name: 'DP Labels', rule: 'title', fuzzy: false }, taken).map((entry) => entry.name), ['DP Labels'])
   setCustomStreams(customStreamDefs([{ name: 'DP Labels', rule: 'title', fuzzy: false }]))
   assert.equal(streamOfProfile(profiles[0]).name, 'DP', 'DP keeps its connection')

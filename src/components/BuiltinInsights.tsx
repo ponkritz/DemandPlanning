@@ -29,7 +29,7 @@ import { ToolValidationsContext } from '../useToolValidations'
 // dashboard block editor (DSH-05) and arranged as an On-Demand Dashboard's (CHT-47: Arrange on the page — drag ⠿ to move,
 // the corner to size, saved for everyone; a viewer's own size otherwise, CHT-15). Saved to Git at once in
 // dashboards/builtin-<page>.json (queued, merged, GIT-17), each result in Background jobs. Builders: builtinInsightsReason.
-// PIS-01: PI Review's Insights read five sources — the people rows, the Tool Validations lists and the releases already
+// PIS-01: PI Review's Insights read six sources — the people rows, the Tool Validations lists and the releases already
 // loaded — each Insight over one of them; the viewer's areas decide (fail closed).
 export interface InsightSources { iterations: AzureIteration[] | null; state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput }
 export type PanelSources = InsightSources & { sees: (area: Area) => boolean; pi: string }
@@ -50,7 +50,7 @@ function InsightsPanel({ page, dataset, env, sources, tools }: { page: BuiltinPa
   const reason = builtinInsightsReason(env.viewer, env.git, page) || (dash.loaded || !env.git.connected ? '' : `Reading the charts of ${name} from Git…`)
   const arrange = arranging && !reason
   const addReason = reason || (dashboard.blocks.length >= maxBlocks ? `At most ${maxBlocks} charts: remove one first.` : '')
-  // PIS-01: the datasets of the five sources of PI Review's Insights (the page's own only on the other pages); each block reads its own.
+  // PIS-01: the datasets of the six sources of PI Review's Insights (the page's own only on the other pages); each block reads its own.
   const months = useMemo(() => { const span = sources ? piSpanOf(sources.iterations, meetingPi(sources.pi)).span : undefined; return span ? piMonths(span) : [] }, [sources?.iterations, sources?.pi])
   const releaseLoaded = Boolean(sources && (sources.state.releaseSource || sources.state.azureSources?.length || (sources.windchill?.sources.length ?? 0) > 0))
   const datasets = useMemo(() => !sources ? [dataset] : piReviewDatasets({ sees: sources.sees, today: utcToday(), months, summary: dataset, tools: { file: tools.shown, connected: tools.connected, loaded: tools.loaded },

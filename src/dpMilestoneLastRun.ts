@@ -60,14 +60,14 @@ export interface NextRunInput { on: boolean; blocked: string; waiting: string; r
 const notHere: Record<string, string> = {
   sample: 'the sample data is shown',
   'view-as': 'you are viewing the app as someone else',
-  'no-right': 'your roles do not allow all three of “DP milestone Sprints”, “Change the state” and “Move to another Sprint or PI”',
+  'no-right': 'your roles do not allow all three of “Digital Platform milestone Sprints”, “Change the state” and “Move to another Sprint or PI”',
   'not-connected': 'no PAT for the Time Writing connection on this computer',
   'on-premises': 'the Time Writing connection is not on dev.azure.com',
 }
 const waits: Record<string, string> = {
   settings: 'the shared settings are not loaded from Git, or this browser has changes not saved to Git',
   'time-writing': 'the Time Writing data is not fetched yet',
-  dp: 'the DP data is not loaded yet',
+  dp: 'the Digital Platform data is not loaded yet',
   busy: 'a fetch is running',
 }
 export function nextRunText({ on, blocked, waiting, ranToday, running }: NextRunInput) {
@@ -75,8 +75,8 @@ export function nextRunText({ on, blocked, waiting, ranToday, running }: NextRun
   if (!on) return 'Not on this computer: Automatic updates are Off.'
   if (notHere[blocked]) return `Not on this computer: ${notHere[blocked]}.`
   if (ranToday) return 'Already checked today on this computer — next at the first fetch tomorrow.'
-  if (blocked) return `At the next fetch of the DP and Time Writing data (today not checked yet) — not now: ${waits[waiting] ?? 'the data is not loaded yet'}.`
-  return 'At the next fetch of the DP and Time Writing data (today not checked yet).'
+  if (blocked) return `At the next fetch of the Digital Platform and Time Writing data (today not checked yet) — not now: ${waits[waiting] ?? 'the data is not loaded yet'}.`
+  return 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet).'
 }
 
 // DMS-22: what the panel says of the record (the time is written by the panel).

@@ -48,7 +48,7 @@ async function start({ azure = fakeAzure(), loaded = board(), extra = {} } = {})
 test('DMS-06, DMS-07: the job moves, then closes by the staged states, the stories of done PRD and DT; an IQOQ story is only moved; only Iteration Path and State are written', async () => {
   const { started, jobs, result, azure, done } = await start()
   assert.equal(started, true)
-  assert.deepEqual([jobs[0].key, jobs[0].label], [dpMilestoneSprintsJobKey, 'DP milestone Sprints'])
+  assert.deepEqual([jobs[0].key, jobs[0].label], [dpMilestoneSprintsJobKey, 'Digital Platform milestone Sprints'])
   assert.deepEqual(azure.calls.writes, [
     [101, { iterationPath: 'p\\2026\\S24' }], [101, { state: 'Closed' }],
     [103, { iterationPath: 'p\\2026\\S23' }], [103, { state: 'Active' }], [103, { state: 'Closed' }],
@@ -139,7 +139,7 @@ test('DMS-13: the job runs only for a signed-in person with all three rights, a 
   assert.equal(dpMilestoneSprintsBlocked({ ...ok, canRun: false, on: false }), 'no-right')
   // The right is its own action, new with roles-file version 13.
   const access = source('src/access.ts')
-  assert.match(access, /'work\.milestoneSprints'/); assert.match(access, /DP milestone Sprints: move and close the milestone User Stories of DP releases automatically/)
+  assert.match(access, /'work\.milestoneSprints'/); assert.match(access, /Digital Platform milestone Sprints: move and close the milestone User Stories of Digital Platform releases automatically/)
   // By default Tool Owner and Admin only; an older roles file gives it to the roles it lists as the starting matrix
   // does; taken away in a file of this version, it stays away.
   const policy = defaultPolicy('lead@example.com')

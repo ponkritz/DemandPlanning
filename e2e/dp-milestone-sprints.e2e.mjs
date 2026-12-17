@@ -106,7 +106,7 @@ async function openApp(gh) {
 }
 // Release Details → DP with all months; the row of the release.
 async function openDp(page, fetch = false) {
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   if (fetch) await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
@@ -146,7 +146,7 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
   assert.match(await text(panel.locator('.settings-summary')), /Last run on this computer Not recorded on this computer Next run on this computer Not on this computer: Automatic updates are Off\./i)
   await shot(page, 'dp-milestone-panel-off', panel)
   await panel.getByRole('button', { name: 'Show the list', exact: true }).click()
-  const list = page.getByRole('dialog', { name: 'Milestone User Stories of the DP releases' })
+  const list = page.getByRole('dialog', { name: 'Milestone User Stories of the Digital Platform releases' })
   await list.locator('tbody tr').first().waitFor()
   assert.equal(await list.locator('tbody tr').count(), 5)
   for (const line of planned) assert.ok((await text(list)).includes(line), line)
@@ -156,7 +156,7 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
 
   // (3) Switch on: confirmed with the totals, saved to Git at once.
   await panel.getByRole('button', { name: 'Edit automatic updates…', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: 'DP milestone Sprints' })
+  const editor = page.getByRole('dialog', { name: 'Digital Platform milestone Sprints' })
   assert.equal(await editor.getByLabel('Automatic updates').inputValue(), 'off', 'Off is the default')
   assert.equal(await editor.getByLabel('Only milestones done on or after').inputValue(), '')
   assert.equal(await editor.getByRole('button', { name: 'Save to Git', exact: true }).count(), 1)
@@ -171,7 +171,7 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
   // (4) The job runs by itself and is listed in Background jobs with every item.
   await page.locator('.jobs-button').click()
   const jobs = page.getByRole('dialog', { name: 'Background jobs' })
-  const job = jobs.locator('li.job.job-done', { hasText: 'DP milestone Sprints' })
+  const job = jobs.locator('li.job.job-done', { hasText: 'Digital Platform milestone Sprints' })
   await job.waitFor()
   const result = await text(job)
   assert.ok(result.includes('2 moved and closed, 2 IQOQ moved.'), result)
@@ -191,7 +191,7 @@ test('TC-DMS-01: Off shows the plan and writes nothing; the Tool Owner switches 
   assert.ok(!JSON.stringify(kept).includes('@'), 'no e-mail address is kept')
   await shot(page, 'dms-panel', panel)
   await lastRow.getByRole('button', { name: 'Show in Background jobs →', exact: true }).click()
-  await jobs.locator('li.job[aria-current="true"]', { hasText: 'DP milestone Sprints' }).waitFor()
+  await jobs.locator('li.job[aria-current="true"]', { hasText: 'Digital Platform milestone Sprints' }).waitFor()
   await jobs.getByRole('button', { name: 'Close', exact: true }).click()
   await jobs.waitFor({ state: 'detached' })
   assert.ok(!Object.values(gh.files('main') ?? {}).some((file) => String(file).includes('dp-milestone-last-run')), 'never in Git')

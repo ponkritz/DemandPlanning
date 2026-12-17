@@ -266,10 +266,10 @@ test('TC-UI-39: the Tool Validations Expiry list, Master list, Tool List, a manu
   await add.getByRole('radio', { name: 'Tool List' }).check()
   await add.getByRole('button', { name: 'Add source' }).click()
   await add.waitFor({ state: 'detached' })
-  await tabs.getByRole('tab', { name: 'Tool List [Other Source]' }).waitFor()
+  await tabs.getByRole('tab', { name: 'Tool register', exact: true }).waitFor()
   const counted = []
   await everyTab(page, 'Tool Validations', counted)
-  assert.ok(counted.length >= 5, `the tabs Expiry list, Master list, Tool List, Tool List [Other Source] and Setup measured: ${counted.map(([where]) => where).join(' | ')}`)
+  assert.ok(counted.length >= 5, `the tabs Expiry list, Master list, Tool List, the source's tab and Setup measured: ${counted.map(([where]) => where).join(' | ')}`)
   // The manual list's own On-Demand table page (the product owner's photo): its rows have Edit and Hide in the Actions column.
   await page.locator('.sidebar nav button', { hasText: 'Tool register' }).first().click()
   await page.locator('header.topbar h1', { hasText: 'Tool register' }).waitFor()

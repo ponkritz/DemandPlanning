@@ -15,7 +15,7 @@ test('My views: on a server with a PAT, never named after a stream, never a stre
   assert.deepEqual(servers.map((server) => [server.base, server.onPrem]), [['https://dev.azure.com/Org', false], ['https://tfs.example.com/tfs/Coll', true]])
   assert.deepEqual(myViewServers([tw], () => false), [], 'only servers with a PAT')
   const input = { name: 'My bugs', server: servers[1], project: 'Proj', query: 'SELECT [System.Id] FROM WorkItems' }
-  assert.match(newMyView({ ...input, name: 'DP' }, [tw, onPrem], 'my-1'), /names the stream DP/)
+  assert.match(newMyView({ ...input, name: 'DP' }, [tw, onPrem], 'my-1'), /names the stream Digital Platform/)
   assert.match(newMyView({ ...input, name: 'Time Writing' }, [tw, onPrem], 'my-1'), /already exists/)
   assert.match(newMyView({ ...input, server: undefined }, [tw], 'my-1'), /Choose a server/)
   assert.match(newMyView({ ...input, query: 'DELETE x' }, [tw], 'my-1'), /WIQL/)

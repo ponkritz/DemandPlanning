@@ -48,10 +48,10 @@ export interface Dashboard { schema: 1; kind: 'dashboard'; id: string; tabs: Das
 
 import { dashboardFolder, dashboardPath } from './fileNames.ts'
 export { dashboardFolder, dashboardPath }
-// PIS-01: the five data sources of the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — exactly these.
-export const piReviewSourcePattern = /^(builtin:pireviewsummary|tools:master|tools:expiry|releases:streams|releases:completed)$/
+// PIS-01: the six data sources (QV-77: with Pulse Check · Counted releases) of the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — exactly these.
+export const piReviewSourcePattern = /^(builtin:pireviewsummary|tools:master|tools:expiry|releases:streams|releases:completed|releases:counted)$/
 // A file read only to merge two saves keeps every source either save may hold.
-const mergeSourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|builtin:[a-z][a-z-]{0,29}|hours:time-writing|tools:master|tools:expiry|releases:streams|releases:completed|azq:[A-Za-z0-9][\w-]{0,39}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/
+const mergeSourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|builtin:[a-z][a-z-]{0,29}|hours:time-writing|tools:master|tools:expiry|releases:streams|releases:completed|releases:counted|azq:[A-Za-z0-9][\w-]{0,39}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/
 export const maxBlocks = 40, maxTabs = 10, maxViewerFilters = 6, maxBlockFilters = 10, maxTitle = 120, maxTabName = 40
 export const dashboardMaxBytes = 200_000
 const idPattern = /^[A-Za-z0-9][\w-]{0,39}$/

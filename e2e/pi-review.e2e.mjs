@@ -119,8 +119,13 @@ test('TC-PIR-06: the current PI is preselected, its Features listed, a Discussio
   // PIR-03, PIR-04: the PI's Features by ID; the toggle adds the Feature with a User Story in the PI.
   await page.locator('.pir-table tr[data-row-key="example/project/202"]').waitFor()
   assert.deepEqual(await rowKeys(page), ['example/project/201', 'example/project/202'], 'PIR-253: the New Feature 205 is not listed')
-  assert.match(await text(page.locator('.pir-table tr[data-row-key="example/project/201"]')), /^201 DP 4\.2 release review DP releases Active Rita Gomez — PI 2026\.4 — — — — — — — — — — Review…$/) // PIR-77: one more — for Old format
+  assert.match(await text(page.locator('.pir-table tr[data-row-key="example/project/201"]')), /^201 DP 4\.2 release review DP releases 100 Active Rita Gomez — PI 2026\.4 — — — — — — — — — — Review…$/) // PIR-77: one more — for Old format
   assert.match(await text(page.locator('.data-table-status')), /^2 of 2 Features$/)
+  // PIR-296 (TC-PIR-406): Feature ID first, Epic ID beside Epic, both right-aligned.
+  const heads = await page.locator('.pir-table thead th').evaluateAll((cells) => cells.map((th) => (th.querySelector('.sort-button')?.textContent ?? th.textContent ?? '').replace(/[▴▾]/g, '').trim()))
+  assert.deepEqual(heads.slice(0, 4), ['Feature ID', 'Title', 'Epic', 'Epic ID'])
+  assert.equal(await cell(page, 'example/project/201', 'Epic ID'), '100')
+  assert.match(await page.locator('.pir-table tr[data-row-key="example/project/201"] td').nth(3).getAttribute('class') ?? '', /align-right/)
   await page.getByRole('checkbox', { name: 'Also Features with User Stories in this PI' }).check()
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
   await page.getByRole('checkbox', { name: 'Also Features with User Stories in this PI' }).uncheck()

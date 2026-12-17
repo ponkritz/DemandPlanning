@@ -41,8 +41,8 @@ export function DpBulkDatesPanel({ store, profiles, canManage, git }: { store: P
     setEditing(false)
   }
   const isDefault = (field: string, fallback: string) => field.toLowerCase() === fallback.toLowerCase()
-  return <Panel className="connection-panel dp-bulk-dates" eyebrow="BULK CREATION · DP" title="DP bulk creation dates" info={<ul>
-    <li>DP <strong>Create Features</strong> sets each Feature’s <strong>Start date</strong> and <strong>Target date</strong> from these date columns of the DP query (Azure DevOps Start Date and Target Date). The defaults are the <strong>DRPE Date</strong> (RPE, Release Planning Event) and the <strong>DDT Date</strong> (DT, Design Transfer).</li>
+  return <Panel className="connection-panel dp-bulk-dates" eyebrow="BULK CREATION · DIGITAL PLATFORM" title="Digital Platform bulk creation dates" info={<ul>
+    <li>Digital Platform <strong>Create Features</strong> sets each Feature’s <strong>Start date</strong> and <strong>Target date</strong> from these date columns of the Digital Platform query (Azure DevOps Start Date and Target Date). The defaults are the <strong>DRPE Date</strong> (RPE, Release Planning Event) and the <strong>DDT Date</strong> (DT, Design Transfer).</li>
     <li>A column is found by its field name with any prefix (Custom.DRPEDate). A release without the date gets the Feature without it, named in the pop-up; a Start date after the Target date skips the release.</li>
     <li>Shared for everyone with the bulk creation Epics; Save to Git commits it straight away.</li>
   </ul>}>
@@ -60,13 +60,13 @@ function DpBulkDatesEditor({ used, options, fetched, onSave, onClose }: { used: 
   const [start, setStart] = useState(used.start)
   const [target, setTarget] = useState(used.target)
   // A saved column the query no longer has is still offered, marked.
-  const choices = (value: string) => options.some((option) => option.field.toLowerCase() === value.toLowerCase()) ? options : [...options, { field: value, label: `${dpDateLabel(value)} (not in the DP query now)` }]
+  const choices = (value: string) => options.some((option) => option.field.toLowerCase() === value.toLowerCase()) ? options : [...options, { field: value, label: `${dpDateLabel(value)} (not in the Digital Platform query now)` }]
   const label = (option: { field: string; label: string }, fallback: string) => `${option.label}${option.field.toLowerCase() === fallback.toLowerCase() ? ' — default' : ''}`
-  return <Modal eyebrow="SETTINGS · BULK CREATION" title="DP bulk creation dates" onClose={onClose}>
+  return <Modal eyebrow="SETTINGS · BULK CREATION" title="Digital Platform bulk creation dates" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); onSave({ start, target }) }}>
-      <label>Start date from<select aria-label="Start date from" value={start} onChange={(event) => setStart(event.target.value)}>{choices(start).map((option) => <option key={option.field} value={option.field}>{label(option, dpBulkDateDefaults.start)}</option>)}</select><small>The DP query’s date column that gives each Feature its Start date.</small></label>
-      <label>Target date from<select aria-label="Target date from" value={target} onChange={(event) => setTarget(event.target.value)}>{choices(target).map((option) => <option key={option.field} value={option.field}>{label(option, dpBulkDateDefaults.target)}</option>)}</select><small>The DP query’s date column that gives each Feature its Target date.</small></label>
-      {!fetched && <p className="muted">The columns offered are the DP milestone dates and the query’s columns named …Date: fetch the DP query to see every column it returns.</p>}
+      <label>Start date from<select aria-label="Start date from" value={start} onChange={(event) => setStart(event.target.value)}>{choices(start).map((option) => <option key={option.field} value={option.field}>{label(option, dpBulkDateDefaults.start)}</option>)}</select><small>The Digital Platform query’s date column that gives each Feature its Start date.</small></label>
+      <label>Target date from<select aria-label="Target date from" value={target} onChange={(event) => setTarget(event.target.value)}>{choices(target).map((option) => <option key={option.field} value={option.field}>{label(option, dpBulkDateDefaults.target)}</option>)}</select><small>The Digital Platform query’s date column that gives each Feature its Target date.</small></label>
+      {!fetched && <p className="muted">The columns offered are the Digital Platform milestone dates and the query’s columns named …Date: fetch the Digital Platform query to see every column it returns.</p>}
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="submit" className="primary">Save to Git</button></div>
     </form>
   </Modal>

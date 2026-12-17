@@ -7,6 +7,7 @@
 // PI (Hours per Epic, PIR-55 / PIR-150) ÷ its releases (each release once). "—" with the reason when there is none.
 // Pure: no DOM, Git or network.
 import { tracksRelease } from './releaseSource.ts'
+import { streamLabel } from './streams.ts'
 import { epicRank, historicalTag, historyNote, monthLabel, type PiRelease } from './piMeetingData.ts'
 export { piReleaseList, type PiRelease, type ReleaseStatus } from './piMeetingData.ts'
 import { missingBlock } from './piMeetingExec.ts'
@@ -91,7 +92,7 @@ export function epicReleaseSlides(meeting: Meeting, groups: readonly { label: st
   if (!streams.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('', 'No release-based streams chosen.'), paragraph('muted', 'The streams are ticked in Admin → PI Review setup → Meeting presentation.')])
   const epics = epicReleaseFigures(meeting, groups)
   if (!epics.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('muted', 'No Feature of the PI has an Epic.')])
-  const unread = exec.releases.filter((entry) => entry.releases == null).map((entry) => `${entry.stream}: ${entry.why}`)
+  const unread = exec.releases.filter((entry) => entry.releases == null).map((entry) => `${streamLabel(entry.stream)}: ${entry.why}`)
   const lead = exec.historyCutoff && epics.some((epic) => epic.historical || epic.rows.length) ? `${historyNote(exec.historyCutoff)}; from ${monthLabel(exec.historyCutoff)} on, Azure DevOps — never both for a month. ` : ''
   return epics.flatMap((epic) => {
     const blocks: Block[] = [
@@ -101,8 +102,8 @@ export function epicReleaseSlides(meeting: Meeting, groups: readonly { label: st
         { label: 'Average per Epic', value: epic.average == null ? '—' : hoursText(epic.average), detail: epic.average == null ? epic.averageWhy : `${hoursText(epic.epicHours)} ÷ ${plural(epic.releases, 'release')}` },
       ]),
       ...(epic.rows.length ? [table({ label: `Releases of ${epic.epic}`, columns: [{ label: 'Release / document', width: 25 }, { label: 'Stream', width: 11 }, { label: 'Month', width: 10 }, { label: 'Status', width: 11 }, { label: 'Documents', width: 10, num: true }, { label: 'Feature', width: 23 }, { label: 'Hours', width: 10, num: true }],
-        rows: epic.rows.map((row) => [cellOf(releaseLabel(row.release) || '—'), cellOf(row.release.stream), cellOf(monthLabel(row.release.month)), cellOf(row.release.status), cellOf(row.release.documents ?? '—'), cellOf(`#${row.featureId} ${row.featureTitle}`), cellOf(hoursText(row.hours))]) })]
-        : [paragraph('muted', `No release of ${streams.join(', ')} in the PI is tracked by a Feature of this Epic (a Feature whose title names the release and its version).`)]),
+        rows: epic.rows.map((row) => [cellOf(releaseLabel(row.release) || '—'), cellOf(streamLabel(row.release.stream)), cellOf(monthLabel(row.release.month)), cellOf(row.release.status), cellOf(row.release.documents ?? '—'), cellOf(`#${row.featureId} ${row.featureTitle}`), cellOf(hoursText(row.hours))]) })]
+        : [paragraph('muted', `No release of ${streams.map(streamLabel).join(', ')} in the PI is tracked by a Feature of this Epic (a Feature whose title names the release and its version).`)]),
       ...(unread.length ? [paragraph('muted', `Not read: ${unread.join(' · ')}`, { max: 2 })] : []),
       note(`${lead}A release is on this slide when the title of a Feature of the Epic in the PI names it (the name-matching rule of the Release pages); a release tracked by several Features is listed for each and counted once. Hours: that Feature’s Team hours in the PI. ${averageFormula}`),
     ]

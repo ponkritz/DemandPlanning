@@ -9,7 +9,7 @@ import { PreviewHeading } from './ChartElements'
 import { ChartCountInfo, InsightView } from './InsightCharts'
 import { NestedPivot } from './NestedPivot'
 import { EmptyState, Info, Metric, Modal, Notice, Pill, RequiredLegend, RequiredMark } from './ui'
-import { hasOptions, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
+import { optionLabel, hasOptions, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
 import { narrativeInfo } from '../narratives'
 import { NarrativeFields } from './NarrativeFields'
 import { EditorTabs } from './EditorTabs'
@@ -22,7 +22,7 @@ import { asInsight, noData, blockData, blockDataset, isToolSource, withStatusSho
 // On-Demand insight charts in the shared chart frame (OND-12: legend, Data labels, Table / Chart) — and a summary table
 // in the shared table (largest first, the first 10 rows, Show all, Export). Empty: "No data for this selection.".
 
-const filtersText = (dataset: Dataset, filters: InsightFilter[]) => filters.length ? filters.map((filter) => `${dataset.page.columns.find((column) => column.id === filter.column)?.name ?? '(removed column)'}: ${[...(filter.values ?? []).map((value) => value === noneKey ? noneLabel : value), filter.from || filter.to ? `${filter.from ?? '…'} – ${filter.to ?? '…'}` : ''].filter(Boolean).join(', ')}`).join(' · ') : ''
+const filtersText = (dataset: Dataset, filters: InsightFilter[]) => filters.length ? filters.map((filter) => { const column = dataset.page.columns.find((entry) => entry.id === filter.column); return `${column?.name ?? '(removed column)'}: ${[...(filter.values ?? []).map((value) => optionLabel(column, value, noneLabel)), filter.from || filter.to ? `${filter.from ?? '…'} – ${filter.to ?? '…'}` : ''].filter(Boolean).join(', ')}` }).join(' · ') : ''
 function counted(narrowed: Narrowed) {
   const parts = [narrowed.byPeriod && narrowed.outside ? `${narrowed.outside} outside the period` : '', narrowed.noDate ? `${narrowed.noDate} without a date for the period` : '', narrowed.filtered ? `${narrowed.filtered} filtered out` : ''].filter(Boolean)
   return `${narrowed.page.rows.length} of ${narrowed.all} row${narrowed.all === 1 ? '' : 's'}${parts.length ? ` (${parts.join(', ')})` : ''}`
@@ -200,7 +200,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
       </label>
       {isToolSource(draft.source) && !source.problem && <div className="dsh-status-toggle">
         <label className="check"><input type="checkbox" checked={!draft.hideStatus} onChange={(event) => { setDraft(withStatusShown(source, draft, event.target.checked)); setError('') }} />Show expiry status</label>
-        <Info iconOnly label="About the expiry status"><ul><li><strong>Status</strong> (Overdue / Due soon / No due date / OK) and <strong>Days left</strong> use the <strong>team default window of {source.statusDays ?? 60} days</strong> (Tool Validations → Setup → Team settings), the same for every viewer — not a viewer’s own window of the Expiry list.</li><li>Switched off, this block neither offers nor shows Status and Days left — in the block, its table and its drill-down. Fields on them are replaced and their filters removed.</li></ul></Info>
+        <Info iconOnly label="About the expiry status"><ul><li><strong>Status</strong> (Overdue / Due soon / OK; with no due date Validation In-Progress for a tool of the Tool List [TFS], else Need Info) and <strong>Days left</strong> use the <strong>team default window of {source.statusDays ?? 60} days</strong> (Tool Validations → Setup → Team settings), the same for every viewer — not a viewer’s own window of the Expiry list.</li><li>Switched off, this block neither offers nor shows Status and Days left — in the block, its table and its drill-down. Fields on them are replaced and their filters removed.</li></ul></Info>
         <small>{draft.hideStatus ? 'Status and Days left are left out of this block.' : `Status and Days left use the team default window of ${source.statusDays ?? 60} days.`}</small>
       </div>}
       {/* CHT-78: a Pivot table's Rows and Columns, each with ＋ then by. */}
@@ -267,7 +267,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
             </select>
             <button type="button" className="text-button danger-text" aria-label={`Remove filter ${index + 1}`} onClick={() => edit({ filters: draft.filters.filter((_, at) => at !== index) })}>✕</button>
           </div>
-          {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{option || noneLabel}</label>)}</div>}
+          {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{optionLabel(column, option, noneLabel)}</label>)}</div>}
           {column?.type === 'date' && <div className="form-row">
             <label>From<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
             <label>To<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>

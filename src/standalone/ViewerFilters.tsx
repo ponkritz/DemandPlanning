@@ -1,7 +1,7 @@
 import { offeredMonths, offeredQuarters, periodQuarters, type Period } from '../dashboard'
 import type { ViewerFilter } from '../dashboardPages'
 import { amountProblem, anyCurrency, currenciesOf, emptyChoice, filterCurrency, filterKind, isFiltered, type FieldChoice, type ResolvedSetup, type ViewerChoice } from '../insightFilters'
-import type { OnDemandColumn, OnDemandPage } from '../onDemand'
+import { optionLabel, type OnDemandColumn, type OnDemandPage } from '../onDemand'
 import { noneLabel } from '../onDemandInsights'
 import { MultiSelect } from '../components/MultiSelect'
 import { countingYears, isEmptyPeriod, narrowViewerPeriod, offeredValues } from './viewerFilterRules'
@@ -38,7 +38,7 @@ export function TableFilterRow({ page, setup, choice, years, fallback, onChange 
     {setup.fields.map((column) => {
       const value = choice.fields[column.id] ?? {}
       const kind = filterKind(column)
-      if (kind === 'values') { const offered = offeredValues(page.rows, column); return <MultiSelect key={column.id} label={column.name} search={offered.length > 10} options={offered.map((option) => [option, option || noneLabel])} value={value.values ?? []} onChange={(values) => setField(column, { values })} /> }
+      if (kind === 'values') { const offered = offeredValues(page.rows, column); return <MultiSelect key={column.id} label={column.name} search={offered.length > 10} options={offered.map((option) => [option, optionLabel(column, option, noneLabel)])} value={value.values ?? []} onChange={(values) => setField(column, { values })} /> }
       if (kind === 'months') return <span key={column.id} className="ins-range">
         <label className="dash-select">{column.name} from<input type="month" aria-label={`${column.name} from month`} value={value.from ?? ''} onChange={(event) => setField(column, { from: event.target.value || undefined })} /></label>
         <label className="dash-select">to<input type="month" aria-label={`${column.name} to month`} value={value.to ?? ''} onChange={(event) => setField(column, { to: event.target.value || undefined })} /></label>
@@ -79,7 +79,7 @@ export function DashboardFilterRow({ filters, labelOf, pageOf, period, choices, 
     {filters.map((filter) => {
       const page = pageOf(filter.source), column = page?.columns.find((entry) => entry.id === filter.column)
       const offered = page && column ? offeredValues(page.rows, column) : []
-      return <MultiSelect key={filter.id} label={labelOf(filter)} search={offered.length > 10} options={offered.map((option) => [option, option || noneLabel])} value={choices[filter.id] ?? []}
+      return <MultiSelect key={filter.id} label={labelOf(filter)} search={offered.length > 10} options={offered.map((option) => [option, optionLabel(column, option, noneLabel)])} value={choices[filter.id] ?? []}
         disabled={!column} onChange={(value) => onChange(period, { ...choices, [filter.id]: value })} />
     })}
     <button type="button" className="text-button" disabled={!filtered} onClick={() => onChange({ years: [], quarters: [], months: [] }, {})}>Reset filters</button>

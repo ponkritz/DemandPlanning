@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { toolDatasets, toolExpirySource, toolFields, toolMasterSource, toolRows } from '../src/dashboardSources.ts'
 import { parseToolValidations } from '../src/toolValidations.ts'
 import { parseDashboard } from '../src/dashboardPages.ts'
-import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, headingMonth, historyRows, historySource, kindOfKey, kpiRows, kpiSource, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds } from '../src/dashboardSources.ts'
+import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, headingMonth, historyRows, historySource, kindOfKey, kpiRows, kpiSource, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds } from '../src/dashboardSources.ts'
 import { notAvailable } from '../src/dashboardHours.ts'
 import { myDashboardOut, parseMyDashboard } from '../src/myDashboard.ts'
 import { blankBlock, blockData, hoursSource, kpiValue, narrowRows } from '../src/dashboardPages.ts'
@@ -26,13 +26,13 @@ const items = [epic, feature, story, task, bug, history]
 const everyone = () => true
 
 test('MYD-15: the registry — every kind declares its fields and the area it needs; keys follow one pattern; a role without the area gets “Not available for your role.” and no rows (TC-MYD-08)', () => {
-  assert.deepEqual(sourceKinds.map((kind) => kind.id), ['page', 'hours', 'azure', 'releases', 'completed', 'capacity', 'kpi', 'history', 'tools', 'azv', 'windchill'])
+  assert.deepEqual(sourceKinds.map((kind) => kind.id), ['page', 'hours', 'azure', 'releases', 'completed', 'counted', 'capacity', 'kpi', 'history', 'tools', 'azv', 'windchill'])
   // MYD-26: the Azure DevOps queries check their area per query (Release Details; a My view: its owner), not per kind.
   for (const kind of sourceKinds) assert.ok((kind.areas.length || kind.id === 'azv') && kind.label && kind.describe, kind.id)
-  for (const key of ['page:conq', hoursSource, azureWorkSource, releasesSource, completedSource, capacitySource, kpiSource, historySource, 'qe:s1', 'windchill:abc123']) assert.ok(mySourcePattern.test(key), key)
+  for (const key of ['page:conq', hoursSource, azureWorkSource, releasesSource, completedSource, countedSource, capacitySource, kpiSource, historySource, 'qe:s1', 'windchill:abc123']) assert.ok(mySourcePattern.test(key), key)
   for (const key of ['other:x', 'page:Bad Id', 'qe:', 'azure:all']) assert.equal(mySourcePattern.test(key), false, key)
-  assert.deepEqual(['page:x', hoursSource, 'qe:s1', 'windchill:w', capacitySource, completedSource, releasesSource].map(kindOfKey), ['page', 'hours', 'qe', 'windchill', 'capacity', 'completed', 'releases'])
-  for (const fields of [azureWorkFields, capacityFields, completedFields]) assert.equal(new Set(fields.map((field) => field.id)).size, fields.length, 'unique field ids')
+  assert.deepEqual(['page:x', hoursSource, 'qe:s1', 'windchill:w', capacitySource, completedSource, releasesSource, countedSource].map(kindOfKey), ['page', 'hours', 'qe', 'windchill', 'capacity', 'completed', 'releases', 'counted'])
+  for (const fields of [azureWorkFields, capacityFields, completedFields, countedFields]) assert.equal(new Set(fields.map((field) => field.id)).size, fields.length, 'unique field ids')
   // Fail closed: no area, no rows — and the hours / capacity are never worked out.
   let counted = 0
   const input = { sees: () => false, months: ['2026-08'], today: '2026-08-15', me: { name: 'Ana' }, items, settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => { counted++; return [] } }, kpi: undefined, history: { file: null, loaded: true, connected: true }, windchill: [], pages: [], hours: () => { counted++; return [] } }
@@ -163,7 +163,7 @@ test('MYD-25: Completed releases per stream per month — the Month tabs’ coun
   const line = { ...blankBlock(dataset, 'l1', 'line'), category: 'cr-month', second: 'cr-stream', measure: 'sum', value: 'cr-completed', period: '', options: { cumulative: true } }
   const data = blockData(dataset.page, line)
   const year = cumulativeYear(months, months.map((month) => month > '2026-11' ? [] : completedOf(state, [], windchill, month)), '2026-11-24')
-  const cp = data.series.findIndex((ser) => ser.label === 'CP')
+  const cp = data.series.findIndex((ser) => ser.label === 'Clinical Platform')
   assert.deepEqual(data.values.map((row) => row[cp]), year.streams.find((entry) => entry.name === 'CP').cumulative.slice(0, 3))
   // Fail closed: no Release Details and no Team insights, no rows.
   assert.equal(entryOf(sourceEntries({ ...input, sees: () => false }), completedSource, () => false).dataset.problem, notAvailable)
@@ -185,8 +185,11 @@ test('TVL-18: the Tool Validations master list and expiry list as data sources �
   const rows = toolRows(file, '2026-08-15')
   const byTool = Object.fromEntries(rows.map((row) => [row.cells['tv-tool'], row.cells]))
   assert.deepEqual([byTool.LabVIEW['tv-status'], byTool.LabVIEW['tv-days'], byTool.LabVIEW['tv-from'], byTool.LabVIEW['tv-sources'], byTool.LabVIEW['tv-state']], ['Overdue', '-10', 'from the source', ['Tool Validations', 'Tool register'], 'In source'])
+  // TVL-57: the cell keeps the stored name; the field shows the built-in source's default name as Tool List [TFS] (filters and colour pins keep matching).
+  assert.equal(toolFields.find((field) => field.id === 'tv-sources').shown('Tool Validations'), 'Tool List [TFS]')
+  assert.equal(toolFields.find((field) => field.id === 'tv-sources').shown('Tool register'), 'Tool register')
   assert.deepEqual([byTool.Minitab['tv-status'], byTool.Minitab['tv-due'], byTool.Minitab['tv-days'], byTool.Minitab['tv-from'], byTool.Minitab['tv-state']], ['Due soon', '2026-09-01', '17', 'completion date + validity period', 'Not in source now'], 'due within the team default of 30 days; from the Tool Validations query: the completion date (TVL-29)')
-  assert.deepEqual([byTool.Python['tv-status'], byTool.Python['tv-days'], byTool.Python['tv-due'], byTool.Python['tv-state']], ['No due date', '', '', 'Added by hand'])
+  assert.deepEqual([byTool.Python['tv-status'], byTool.Python['tv-days'], byTool.Python['tv-due'], byTool.Python['tv-state']], ['Need Info', '', '', 'Added by hand'], 'TVL-60: no due date, not from the Tool List [TFS]: Need Info')
   assert.deepEqual([byTool.JMP['tv-status'], byTool.JMP['tv-months']], ['OK', '36'], 'due later: OK')
   // TVL-06 (TC-TVL-20): only a validation date — due 24 months later (default), Validity (months) 24.
   assert.deepEqual([byTool.R['tv-status'], byTool.R['tv-due'], byTool.R['tv-days'], byTool.R['tv-from'], byTool.R['tv-months']], ['Overdue', '2026-08-01', '-14', 'validation date + 24 months (default)', '24'])
@@ -197,7 +200,7 @@ test('TVL-18: the Tool Validations master list and expiry list as data sources �
   const [master, expiry] = toolDatasets(input, true, '2026-08-15')
   assert.deepEqual([master.key, expiry.key, master.name, expiry.name], [toolMasterSource, toolExpirySource, 'Tool Validations master list', 'Tool Validations expiry list'])
   assert.deepEqual([master.page.rows.length, expiry.page.rows.length], [5, 4])
-  assert.deepEqual(master.page.columns.find((column) => column.name === 'Status').options, ['Due soon', 'No due date', 'OK', 'Overdue'])
+  assert.deepEqual(master.page.columns.find((column) => column.name === 'Status').options, ['Due soon', 'Need Info', 'OK', 'Overdue'], 'TVL-60: the no-due-date status, not No due date')
   assert.match(master.note, /team default window is 30 days/)
   for (const dataset of toolDatasets(input, false, '2026-08-15')) { assert.equal(dataset.problem, notAvailable); assert.equal(dataset.page.rows.length, 0) }
   assert.match(toolDatasets({ ...input, connected: false }, true, '2026-08-15')[0].problem, /^Connect Git storage/)
@@ -257,4 +260,65 @@ test('MYD-30: a stored block of the removed QE Mapping source (qe:…) is kept a
     assert.equal(found.load, undefined, 'nothing to load')
   }
   assert.equal(removedSourceOf('qe:s1'), 'QE Mapping'); assert.equal(removedSourceOf('page:conq'), undefined); assert.equal(removedSourceOf('constructor:x'), undefined)
+})
+
+test('QV-77: Pulse Check · Counted releases as a data source — per stream, kind and month the rows of monthReleaseRows for the same months (nothing recounted), the fields typed, Counted per my Streams not counted filter with the rows kept, a Release key for a Distinct count; fail closed; My dashboard and PI Review take it, the On-Demand Dashboards do not (TC-QV-60)', async () => {
+  const { monthReleaseRows } = await import('../src/pulseReleaseRows.ts')
+  const { piReviewSourcePattern, sourcePattern } = await import('../src/dashboardPages.ts')
+  const { myBlankBlock } = await import('../src/myDashboard.ts')
+  const rel = { state: 'Approved', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
+  const wi = (id, workItemType, title, extra = {}) => ({ ...rel, key: `o/p/${id}`, id, workItemType, title, areaPath: 'DHP', url: `https://tfs.example.invalid/${id}`, ...extra })
+  const dp = (id, name, release, fields) => wi(id, 'Release', `${name} ${release}`, { state: 'Active', areaPath: `DHP\\${name}`, fields: { PsName: name, Release: release, ...fields } })
+  const done = (milestone, date) => ({ [`Custom.${milestone}Date`]: `${date}T00:00:00Z`, [`Custom.${milestone}Status`]: 'Done' })
+  const iocc = (id, title, approvalDate) => wi(id, 'Document', title, { areaPath: 'DHP\\IOCC\\Core', approvalDate })
+  const src = (connectionId, list) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items: list })
+  const state = {
+    azureSources: [src('dp', [dp(1, 'DoseNav', '2.1', { ...done('DDT', '2026-10-05'), ...done('DRfH', '2026-10-02') }), dp(3, 'Vista', '1.0', done('DDT', '2026-11-10'))]),
+      src('io', [iocc(30, 'Patient Monitor v1.4 Release Plan', '2026-10-03T10:00:00Z'), iocc(31, 'Patient Monitor v1.4 Release Notes', '2026-10-21T10:00:00Z'), iocc(32, 'Patient Monitor v1.4 Verification Report', '2026-11-05T10:00:00Z')])],
+    releaseSourceSettings: { countOverrides: { CP: { '2026-10': { completed: 3, supported: 2 } } } },
+  }
+  const profiles = [{ id: 'dp', url: 'https://tfs.example.invalid/q/dp', reason: 'DP', role: 'reference' }, { id: 'io', url: 'https://tfs.example.invalid/q/io', reason: 'IOCC', role: 'reference', viewName: 'IOCC releases' }]
+  const columns = ['Name', 'Location', 'Last Modified']
+  const windchill = { views: [{ id: 'w1', name: 'S&S IT', exportFile: 'sns.csv', columns }], sources: [{ viewId: 'w1', columns, fetchedAt: '2026-11-01T09:00:00Z', rows: [{ Name: 'SRS', Location: '/Products/Remote Diagnostics/1.7/DHF', 'Last Modified': '2026-10-03' }, { Name: 'SDD', Location: '/Products/Remote Diagnostics/1.7/DHF', 'Last Modified': '2026-11-03' }] }] }
+  const months = ['2026-10', '2026-11']
+  const streamsOf = (month) => defaultStreamReleases(state, profiles, month)
+  const input = { sees: (area) => area === 'release', months, today: '2026-11-24', me: { name: 'Ana' }, items: [], settings: capacityContext({}), releases: { state, profiles, streamsOf, windchill, excluded: ['s&s it'] }, kpi: null, history: { file: null, loaded: true, connected: false }, windchill: [], pages: [], hours: () => [] }
+  const dataset = entryOf(sourceEntries(input), countedSource, input.sees).dataset
+  assert.equal(dataset.name, 'Pulse Check · Counted releases')
+  assert.deepEqual(dataset.page.columns.map((column) => [column.name, column.type]), [['Stream', 'dropdown'], ['Counted as', 'dropdown'], ['Release', 'text'], ['Release type', 'dropdown'], ['Month', 'date'], ['Date', 'date'], ['Source', 'dropdown'], ['Data from', 'date'], ['State', 'dropdown'], ['ID', 'number'], ['Documents', 'number'], ['Details', 'text'], ['Counted', 'dropdown'], ['Entered by an Admin', 'dropdown'], ['Release key', 'text']])
+  // The stream's key is stored; its name is shown (STR-11, STR-12).
+  assert.equal(dataset.page.columns[0].shown?.DP, 'Digital Platform')
+  // Per stream, kind and month: exactly the rows of monthReleaseRows (the Pulse Check table) for the month.
+  const tally = (list) => { const out = {}; for (const [stream, kind, month, release] of list) { const at = `${stream}|${kind}|${month}`; (out[at] ??= []).push(release) } return out }
+  const expected = tally(months.flatMap((month) => monthReleaseRows(streamsOf(month), windchill, month, profiles).map((entry) => [entry.stream, entry.kind, month, entry.release])))
+  const got = tally(dataset.page.rows.map((entry) => [entry.cells['cc-stream'], entry.cells['cc-kind'], entry.cells['cc-month'].slice(0, 7), entry.cells['cc-release']]))
+  assert.deepEqual(got, expected)
+  assert.ok(Object.keys(expected).length >= 6, 'the data set counts something for several streams, kinds and months')
+  assert.ok(dataset.page.rows.length > 0 && dataset.page.rows.length === months.reduce((sum, month) => sum + monthReleaseRows(streamsOf(month), windchill, month, profiles).length, 0))
+  // The detail fields: DP's release with its link, ID, source and dates; an entered row marked; a Windchill row.
+  const dose = dataset.page.rows.find((entry) => entry.cells['cc-release'] === 'DoseNav 2.1' && entry.cells['cc-kind'] === 'Completed')
+  assert.equal(dose.link, 'https://tfs.example.invalid/1')
+  assert.deepEqual([dose.cells['cc-id'], dose.cells['cc-source'], dose.cells['cc-date'], dose.cells['cc-from'], dose.cells['cc-entered'], dose.cells['cc-counted']], ['1', 'DP', '2026-10-05', '2026-11-20', 'No', 'Counted'])
+  const entered = dataset.page.rows.filter((entry) => entry.cells['cc-entered'] === 'Yes')
+  assert.deepEqual([entered.length, entered.every((entry) => entry.cells['cc-release'] === enteredRelease && entry.cells['cc-stream'] === 'CP')], [5, true])
+  assert.equal(new Set(entered.map((entry) => entry.cells['cc-key'])).size, 5, 'each entered row its own Release key')
+  // The Streams not counted filter only sets Counted: the S&S IT rows stay.
+  const sns = dataset.page.rows.filter((entry) => entry.cells['cc-stream'] === 'S&S IT')
+  assert.ok(sns.length >= 2 && sns.every((entry) => entry.cells['cc-counted'] === 'Not counted'))
+  // A release counted in two months has a row in each and one Release key: a Distinct count counts it once.
+  const remote = sns.filter((entry) => entry.cells['cc-kind'] === 'Supported')
+  assert.deepEqual([...new Set(remote.map((entry) => entry.cells['cc-month']))].sort(), ['2026-10-01', '2026-11-01'])
+  assert.equal(new Set(remote.map((entry) => entry.cells['cc-key'])).size, 1)
+  const distinct = { ...blankBlock(dataset, 'k1', 'kpi'), measure: 'distinct', value: 'cc-key', period: '' }
+  assert.equal(kpiValue(dataset.page, distinct).value, new Set(dataset.page.rows.map((entry) => entry.cells['cc-key'])).size)
+  // My dashboard's new block reads it by Month (an entered row has no Date).
+  assert.equal(myBlankBlock(dataset, 'b1').period, 'cc-month')
+  assert.equal(blankBlock(dataset, 'b2', 'bar').period, 'cc-month', 'any new block over it (PI Review too) is by Month')
+  // Fail closed; Team insights sees it too; no rows worked out unless wanted.
+  assert.equal(entryOf(sourceEntries({ ...input, sees: () => false }), countedSource, () => false).dataset.problem, notAvailable)
+  assert.equal(entryOf(sourceEntries({ ...input, sees: (area) => area === 'insights' }), countedSource, (area) => area === 'insights').dataset.problem, undefined)
+  assert.equal(entryOf(sourceEntries(input, () => false), countedSource, input.sees).dataset.page.rows.length, 0)
+  // Where it can be used: My dashboard and the PI Review Insights; not the On-Demand / custom dashboards (no release source there).
+  assert.ok(mySourcePattern.test(countedSource) && piReviewSourcePattern.test(countedSource))
+  assert.equal(sourcePattern.test(countedSource), false)
 })

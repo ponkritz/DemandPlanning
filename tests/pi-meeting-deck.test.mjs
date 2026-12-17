@@ -132,7 +132,7 @@ test('PIR-106, PIR-107: the slides rearranged and hidden — Title fixed, group 
   assert.deepEqual(defaults.slideOrder, [...defaultSlideOrder])
   // PIR-281: the default flow — the kinds hidden by default (PIR-203: the Sections per person among them); the others shown.
   assert.deepEqual(defaults.hiddenSlides, [...defaultHiddenSlides])
-  assert.deepEqual(shownKinds(defaults), ['title', 'agenda', 'group-flow', 'closure', 'topics', 'tools', 'risks', 'improvements', 'ai-initiatives', 'epic-pages', 'actions'], 'the default flow')
+  assert.deepEqual(shownKinds(defaults), ['title', 'agenda', 'group-flow', 'closure', 'topics', 'tools', 'risks', 'epic-pages', 'actions'], 'the default flow')
   assert.deepEqual(kinds(meetingSlides(meetingOf())), kinds(meetingSlides(meetingOf(undefined))), 'no settings: the same deck')
   // ↑ ↓: the Title never moves and nothing moves above it.
   assert.deepEqual(moveKind(defaultSlideOrder, 'title', 1), [...defaultSlideOrder])

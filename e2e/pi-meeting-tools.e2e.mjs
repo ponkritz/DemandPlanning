@@ -115,7 +115,7 @@ test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides bef
   assert.ok(first && second, 'both Tools slides are shown')
   // 1. The total; 2. per source (no Validation Documents source, a tool in two sources in each); 3. completed in the PI.
   for (const part of ['TOOL VALIDATIONS', 'Total tools 14 On the master list', 'Completed in the PI 3', 'A tool in two sources counts in each.']) assert.ok(first.text.includes(part), `${part} in ${first.text}`)
-  assert.deepEqual(first.sources, ['Tool Validations | 13', 'Lab export | 4'])
+  assert.deepEqual(first.sources, ['Tool List [TFS] | 13', 'Lab export | 4'])
   assert.doesNotMatch(first.text, /Validation documents|Added by hand/)
   assert.deepEqual(first.completed.map((row) => row.split(' | ').slice(0, 2).join(' ')), ['Report Builder 9', 'Barcode Verifier 2', 'Seal Inspector 1.0'])
   // 4. The expiry: overdue, most days overdue first; then due soon, soonest first; 8 rows.

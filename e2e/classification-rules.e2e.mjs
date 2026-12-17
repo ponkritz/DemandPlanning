@@ -92,9 +92,9 @@ test('TC-DPF-09: a Tool Owner sets the Release Classification rules per value in
     await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click())
   }
   await loadSample(page)
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
-  await page.locator('.release-source').getByRole('button', { name: 'More actions: DP', exact: true }).waitFor()
+  await page.locator('.release-source').getByRole('button', { name: 'More actions: Digital Platform', exact: true }).waitFor()
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
   const releases = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   await releases.locator('thead').waitFor()
@@ -111,7 +111,7 @@ test('TC-DPF-09: a Tool Owner sets the Release Classification rules per value in
   // (b) Create Features: Release name, Version, Release Classification, then the rest; each row prefilled, with its hint.
   await releases.getByRole('button', { name: 'Select all shown', exact: true }).click()
   await releases.getByRole('button', { name: /^Create Features \(\d+\)$/ }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: /Create Features for \d+ DP release/ })
+  const dialog = page.getByRole('dialog').filter({ hasText: /Create Features for \d+ Digital Platform release/ })
   await dialog.waitFor()
   assert.deepEqual((await dialog.locator('thead th').allTextContents()).map((header) => header.trim()), ['Release name', 'Version', 'Release Classification', 'Feature title', 'User Stories', 'Start date', 'Target date', 'Time Writing Tasks', 'QE', 'Result'])
   const pick = (version) => dialog.locator('tbody tr', { hasText: version }).first()

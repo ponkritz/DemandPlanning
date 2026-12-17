@@ -3,6 +3,7 @@ import type { NamingPattern } from './namingPatterns.ts'
 import { approverSlotReader, defaultCpReportingSettings, fieldReader, qualifyingRoles, qualifyingSlots, signatureDate, type FieldColumns } from './cpReporting.ts'
 import { releaseFor } from './releasePath.ts'
 import { approvalMonthOf, defaultCompletionField } from './releaseSource.ts'
+import { inDays, type DayRange } from './businessTime.ts'
 import { requestAzure, type AzureConfig, type AzureRequest } from './azureDevOps.ts'
 import { columnName, queryLayout, type QueryColumn } from './queryView.ts'
 
@@ -89,10 +90,13 @@ export function toolQueryIndex(tools: AzureWorkItem[], toolColumns: FieldColumns
 export interface SupportedTool { tool: ToolRow; signatures: ToolSignature[]; documents: number; date: string }
 // The month's report: the tools Completed in it, the tools Supported in it (each once, with its signatures), the tools
 // listed (either), the documents not linked to a tool (all, and those with a qualifying signature in the month).
-export function toolMonthReport(index: ToolQueryIndex, month: string) {
+// days (QV-81, Pulse Check's Date range): Completed by the completion date on a day of the range, Supported by a
+// qualifying signature on one — each by its own date; the documents not linked to a tool stay the month's.
+export function toolMonthReport(index: ToolQueryIndex, month: string, days?: DayRange) {
   const byLabel = (a: ToolRow, b: ToolRow) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }) || a.id - b.id
-  const completed = [...(index.completedByMonth.get(month) ?? [])].sort(byLabel)
-  const supported: SupportedTool[] = [...(index.signaturesByMonth.get(month) ?? new Map<number, ToolSignature[]>())].map(([id, signatures]) => ({ tool: index.tools.get(id)!, signatures: [...signatures].sort((a, b) => a.date.localeCompare(b.date) || a.documentId - b.documentId || a.slot - b.slot), documents: new Set(signatures.map((entry) => entry.documentId)).size, date: signatures.map((entry) => entry.date).sort()[0] }))
+  const completed = (index.completedByMonth.get(month) ?? []).filter((row) => inDays(row.completionDate, days)).sort(byLabel)
+  const signedInMonth = [...(index.signaturesByMonth.get(month) ?? new Map<number, ToolSignature[]>())]
+  const supported: SupportedTool[] = (days ? signedInMonth.map(([id, signatures]) => [id, signatures.filter((entry) => inDays(entry.date, days))] as const).filter(([, signatures]) => signatures.length) : signedInMonth).map(([id, signatures]) => ({ tool: index.tools.get(id)!, signatures: [...signatures].sort((a, b) => a.date.localeCompare(b.date) || a.documentId - b.documentId || a.slot - b.slot), documents: new Set(signatures.map((entry) => entry.documentId)).size, date: signatures.map((entry) => entry.date).sort()[0] }))
     .sort((a, b) => byLabel(a.tool, b.tool))
   const listed = new Map<number, ToolRow>()
   for (const row of completed) listed.set(row.id, row)

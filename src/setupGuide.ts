@@ -66,10 +66,10 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       how: facts.canManage ? ['Admin → People & access → People: set your region and role, then Save to Git.'] : ['Ask your People Manager or Scrum Master to set your region and role in Admin → People & access → People.'],
     },
     {
-      id: 'streams', title: 'TFS APAC settings [DP/CP/IOCC/Content / Model Releases]', required: false, tab: 'connections', section: 'mapping', link: 'tfs',
+      id: 'streams', title: 'TFS APAC settings [Digital Platform / Clinical Platform / Interoperability / Content / Model Releases]', required: false, tab: 'connections', section: 'mapping', link: 'tfs',
       state: views.length && connected === views.length ? 'done' : facts.pat ? 'todo' : 'blocked',
-      why: `Release Details, Pulse Check and the Dashboard’s delivery counts read the DP, CP, IOCC, Content / Model Releases and Tool Validations views from the on-premises Azure DevOps Server; DP also needs its Pedestal releases and DHFI documents (${connected} of ${views.length} ready${missing.length ? `; missing: ${missing.join(', ')}` : ''}). Only needed if you look at releases.`,
-      how: ['My settings → Servers and PATs → the on-premises server → paste a PAT created on that server (Work Items: Read). The stream connections come from Git.', 'Admin → Streams → Stream mapping: set up any row still marked missing (DP, Pedestal, DHFI) from its pre-filled default.'],
+      why: `Release Details, Pulse Check and the Dashboard’s delivery counts read the Digital Platform, Clinical Platform, Interoperability, Content / Model Releases and Tool Validations views from the on-premises Azure DevOps Server; Digital Platform also needs its Pedestal releases and DHFI documents (${connected} of ${views.length} ready${missing.length ? `; missing: ${missing.join(', ')}` : ''}). Only needed if you look at releases.`,
+      how: ['My settings → Servers and PATs → the on-premises server → paste a PAT created on that server (Work Items: Read). The stream connections come from Git.', 'Admin → Streams → Stream mapping: set up any row still marked missing (Digital Platform, Pedestal, DHFI) from its pre-filled default.'],
     },
   ]
 }

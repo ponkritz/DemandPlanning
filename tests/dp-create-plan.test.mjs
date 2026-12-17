@@ -39,7 +39,7 @@ test('DPF-17: the New Feature form from a DP release is prefilled by the bulk pl
   const late = dpFormPrefill(dpCreateLines([release(504, { 'Custom.PsName': 'Viewer', DRPEDate: '2027-05-01', DDTDate: '2027-03-01' })], context, options)[0], context, board)
   assert.deepEqual([late.start, late.target], ['2027-05-01', '2027-03-01'])
   // No DP bulk Epic set, or not on the board: no parent, and the note says why.
-  assert.match(dpFormPrefill(line, { ...context, epicId: 0 }, board).epicNote, /No DP bulk creation Epic is set/)
+  assert.match(dpFormPrefill(line, { ...context, epicId: 0 }, board).epicNote, /No Digital Platform bulk creation Epic is set/)
   assert.match(dpFormPrefill(line, { ...context, epicId: 999 }, board).epicNote, /#999 is not on the loaded QMS-0025 board/)
   // A 100 % match: the form warns as bulk skips it.
   const hit = { item: { ...epic, id: 700, workItemType: 'Feature' }, score: 100 }

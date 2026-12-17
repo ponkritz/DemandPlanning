@@ -140,7 +140,7 @@ test('CP names: the connection with Content is used, a Release with text around 
   const labels = Object.fromEntries(found.report.rows.map((row) => [row.container.id, [row.name.displayLabel, row.name.nameStatus]]))
   assert.deepEqual(labels[1], ['Setebos 26.2', 'resolved_from_content'], '"v26.2.0.0 (asset A)" is read as 26.2.0.0')
   assert.deepEqual(labels[4], ['Release 26.5 ClinicalPlatform', 'name_unavailable'])
-  assert.match(found.report.rows.find((row) => row.container.id === 4).name.warnings[0], /No CP release record with Release 26\.5\.0\.0 \(1 records read, 1 with Content\)/)
+  assert.match(found.report.rows.find((row) => row.container.id === 4).name.warnings[0], /No Clinical Platform release record with Release 26\.5\.0\.0 \(1 records read, 1 with Content\)/)
   assert.deepEqual(found.report.names, { records: 1, withContent: 1, versions: 1, unreadable: 0 })
   // A names connection without any Content says so.
   const blank = cpReportFor({ azureSources: [source('tree', tree, columns), source('rel', [{ ...releases[0], fields: { 'Custom.Release': '26.2.0.0' } }], [{ ref: 'Custom.Release', name: 'Release' }])] }, profiles.slice(1), '2026-10', 'UTC')

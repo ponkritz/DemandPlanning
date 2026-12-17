@@ -1,4 +1,4 @@
-import { additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
+import { optionLabel, additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
 import { pad2 } from './format.ts'
 
 // OND-11…OND-17 Insights of an On-Demand page: what each chart or summary table is made of, the checks of its column
@@ -188,7 +188,7 @@ export function bucketsOf(column: OnDemandColumn, value: OnDemandRow['cells'][st
   if (column.type === 'date') return values.length === 1 && isDate(values[0]) ? [periodOf(values[0], grain)] : [none]
   if (hasOptions(column.type)) {
     const known = [...new Set(values.filter((entry) => column.options.includes(entry)))]
-    const out = known.map((entry) => ({ key: entry, label: entry }))
+    const out = known.map((entry) => ({ key: entry, label: optionLabel(column, entry) }))
     return !values.length || known.length < values.length ? [...out, none] : out
   }
   return values.length ? [{ key: values.join(', '), label: values.join(', ') }] : [none]
@@ -482,9 +482,9 @@ export function insightSubject(page: OnDemandPage, insight: Insight) {
 export function filterText(page: OnDemandPage, insight: Insight) {
   if (!insight.filters.length) return 'All rows'
   return insight.filters.map((filter) => {
-    const name = columnOf(page, filter.column)?.name ?? '(removed column)'
+    const column = columnOf(page, filter.column), name = column?.name ?? '(removed column)'
     const parts: string[] = []
-    if (filter.values?.length) parts.push(filter.values.map((entry) => entry === noneKey ? noneLabel : entry).join(', '))
+    if (filter.values?.length) parts.push(filter.values.map((entry) => optionLabel(column, entry, noneLabel)).join(', '))
     if (filter.from || filter.to) parts.push(filter.from && filter.to ? `${monthLabel(filter.from)} – ${monthLabel(filter.to)}` : filter.from ? `from ${monthLabel(filter.from)}` : `up to ${monthLabel(filter.to!)}`)
     return `${name}: ${parts.join(', ')}`
   }).join(' · ')
