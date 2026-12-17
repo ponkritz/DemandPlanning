@@ -7,13 +7,16 @@ import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { WindchillInput } from './cumulativeReleases.ts'
 import type { AppState } from './domain'
 import type { MeetingInsights } from './piMeetingInsights.ts'
+import type { SiteInput } from './piSummarySources.ts'
 
-export interface InsightsGit { connected: boolean; isSample?: boolean; readDashboard?: (id: string) => Promise<{ text: string | null }>; readToolValidations?: () => Promise<{ text: string | null }> }
+export interface InsightsGit { connected: boolean; isSample?: boolean; readDashboard?: (id: string) => Promise<{ text: string | null }>; readToolValidations?: () => Promise<{ text: string | null }>; readKpiTracker?: () => Promise<{ text: string | null }> }
 export interface InsightsInput {
   // PIS-13: months — every month the PI's dates touch; the release sources count each on the period's days only.
   pi: string; piText: string; today: string; period?: { start: string; end: string }; months: string[]
-  summaryRows: { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string }[]
+  summaryRows: { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string; closed?: number | null }[]
   releases?: { state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput }
+  // PIS-17: every other source of the Summary dashboard (PIS-14), as the app has loaded it for the builder.
+  site?: SiteInput
 }
 export type InsightsRead = (input: InsightsInput) => Promise<{ insights?: MeetingInsights; note?: string }>
 export const insightsNotRead = 'The Insights of PI Review → Summary could not be read, so the meeting has no Insight slides.'
@@ -39,7 +42,16 @@ export function insightsReader(git: InsightsGit | undefined, isSample: boolean, 
       const state = input.releases?.state
       const loaded = Boolean(state && (state.releaseSource || state.azureSources?.length || (input.releases?.windchill?.sources.length ?? 0) > 0))
       const releases = input.releases && state ? { loaded, input: { state, profiles: input.releases.profiles, streamsOf: (month: string, range?: { from: string; to: string }) => defaultStreamReleases(state, input.releases!.profiles, month, undefined, range), ...(input.releases.windchill ? { windchill: input.releases.windchill } : {}), excluded: [], ...(input.period ? { days: { from: input.period.start, to: input.period.end } } : {}) } } : undefined
-      const datasets = piReviewDatasets({ sees: can, today: input.today, months: input.months, summary: piReviewSummaryDataset(input.summaryRows, input.piText), ...(tools ? { tools } : {}), ...(releases ? { releases } : {}) }, (key) => used.has(key))
+      const six = piReviewDatasets({ sees: can, today: input.today, months: input.months, summary: piReviewSummaryDataset(input.summaryRows, input.piText), ...(tools ? { tools } : {}), ...(releases ? { releases } : {}) }, (key) => used.has(key))
+      // PIS-17: a block over another source of the site — the registry's rows over the PI's months with the builder's rights
+      // (fail closed); the KPI tracker is read for it when the builder may see it and it is not loaded in this visit.
+      const { isSummaryExtra, summaryEntries, summarySourceOf } = await import('./piSummarySources.ts')
+      let site = input.site
+      if (site && used.has('kpi:tracker') && site.kpi === undefined && can('insights') && git.readKpiTracker) {
+        try { const { parseTracker } = await import('./kpiTracker.ts'); const text = (await git.readKpiTracker()).text; site = { ...site, kpi: text == null ? null : parseTracker(text) } } catch { /* the slide says the source was not read */ }
+      }
+      const entries = site && [...used].some(isSummaryExtra) ? summaryEntries(site, input.months, input.today, (key) => used.has(key), input.period ? { from: input.period.start, to: input.period.end } : undefined) : []
+      const datasets = [...used].map((key) => summarySourceOf(six, entries, key, can))
       return { insights: buildInsights({ blocks, datasets, pi: input.piText, ...(input.period ? { period: input.period } : {}) }) }
     } catch { return { note: insightsNotRead } }
   }

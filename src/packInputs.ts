@@ -2,7 +2,7 @@ import { defaultProfile, groupUtilization } from './calculationProfiles.ts'
 import type { AppState, AzureWorkItem } from './domain.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { StreamMonth, Utilization } from './monthlyPack.ts'
-import { completedCount, defaultStreamReleases, supportedCount } from './releaseOverview.ts'
+import { completedCount, completedText, defaultStreamReleases, supportedCount } from './releaseOverview.ts'
 import { windchillOptionsForView, windchillStreamExports } from './streams.ts'
 import { windchillSupported } from './windchillReleases.ts'
 import { capacityModel, profileOf, type CapacitySettings } from './capacity.ts'
@@ -13,7 +13,7 @@ import { yearMonths } from './monthlyPack.ts'
 // Windchill exports per their month), and the actual utilisation of the month, of January to the month, and of the
 // QE role in the month.
 export interface WindchillData { views: { id: string; name: string; exportFile?: string; columns: string[]; logic?: 'standard' | 'ecp'; projectLevel?: number }[]; sources: { viewId: string; columns: string[]; rows: Record<string, unknown>[] }[] }
-const label = (entry: { name: string; release: string; type?: string }) => `${[entry.name, entry.release].filter(Boolean).join(' ')}${entry.type ? ` (${entry.type})` : ''}`
+const label = completedText
 const ratio = (work: number, available: number) => available > 0 ? Math.round(work / available * 1000) / 10 : null
 
 export function packStreamsOf(state: Pick<AppState, 'azureSources' | 'releaseSource'>, profiles: AzureConnectionProfileSummary[], windchill: WindchillData, at: string): StreamMonth[] {

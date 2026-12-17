@@ -166,7 +166,7 @@ export const withheldTitle = '(title withheld: names a team member)'
 export const hoursNamesNote = 'This file contains the Time Writing hours of named team members: anyone who receives it can read each person’s hours, also people who may not see Team overview in the app.'
 export const hoursSmallShownNote = `Figures of the Time Writing hours from fewer than ${hoursMinPeople} people are not hidden in this file: a reader who knows who works on a stream or Feature can tell one person’s hours.`
 export const hoursSampleNote = 'Sample data: the Time Writing hours in this file are the synthetic sample’s made-up hours of made-up people, not real figures.'
-const hoursFields = (block: DashboardBlock) => [block.category, block.second, block.rows2, block.rows3, block.second2, block.value, block.period, block.narrative?.period, ...block.filters.map((filter) => filter.column)].filter((id): id is string => Boolean(id))
+const hoursFields = (block: DashboardBlock) => [block.category, block.second, block.rows2, block.rows3, block.second2, block.value, block.period, block.narrative?.period, ...(block.list?.fields ?? []), block.list?.sortBy, ...block.filters.map((filter) => filter.column)].filter((id): id is string => Boolean(id))
 // The team members of the hours (Unassigned is not a person; a name under 3 characters would match too much).
 export const hoursNames = (dataset: Dataset) => [...new Set(dataset.page.rows.map((row) => String(row.cells['tw-person'] ?? '').trim()))].filter((name) => name.length >= 3 && name !== 'Unassigned')
 const namesIn = (text: string, names: string[]) => { const lower = text.toLowerCase(); return names.some((name) => lower.includes(name.toLowerCase())) }

@@ -9,7 +9,7 @@ import { arcPath, barPath, columnPath, compactNumber, longMonth, monthTick, nice
 // Combination charts share ONE unit per plot (never a second y-axis): utilization bars + planned-utilization line
 // are both %, Epic stacks + available line are both hours. Marks carry series colour; all text wears text tokens.
 
-export function LegendBar({ color, label }: { color: string; label: string }) { return <li><i className="viz-key-bar" style={{ background: color }} aria-hidden="true" />{label}</li> }
+export function LegendBar({ color, label, className }: { color: string; label: string; className?: string }) { return <li><i className={className ? `viz-key-bar ${className}` : 'viz-key-bar'} style={{ background: color }} aria-hidden="true" />{label}</li> }
 export function LegendLine({ color, label }: { color: string; label: string }) { return <li><i style={{ background: color }} aria-hidden="true" />{label}</li> }
 function LegendTick({ label }: { label: string }) { return <li><i className="viz-key-tick" aria-hidden="true" />{label}</li> }
 

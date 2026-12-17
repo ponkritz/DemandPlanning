@@ -76,7 +76,7 @@ test('TC-PIS-20: the Tool Owner ticks two Insights of PI Review → Summary as s
   // PIS-01…03: two Insights over the Tool Validations master list, ticked as slides — same topic in other spelling, pages 1 and 2.
   const insights = page.locator('.builtin-insights')
   const addInsight = async (title, topic, pageNumber) => {
-    await insights.getByRole('button', { name: '＋ Add chart…' }).click()
+    await insights.getByRole('button', { name: '＋ Add block…' }).click()
     const block = page.getByRole('dialog', { name: 'Add a block' })
     await block.getByLabel('Title').fill(title)
     await block.getByRole('radio', { name: 'Bar chart' }).check()

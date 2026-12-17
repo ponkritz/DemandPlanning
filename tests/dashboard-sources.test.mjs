@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { toolDatasets, toolExpirySource, toolFields, toolMasterSource, toolRows } from '../src/dashboardSources.ts'
 import { parseToolValidations } from '../src/toolValidations.ts'
 import { parseDashboard } from '../src/dashboardPages.ts'
-import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, headingMonth, historyRows, historySource, kindOfKey, kpiRows, kpiSource, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds } from '../src/dashboardSources.ts'
+import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, headingMonth, historyRows, historySource, kindOfKey, kpiRows, kpiSource, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds, supportedOnly } from '../src/dashboardSources.ts'
 import { notAvailable } from '../src/dashboardHours.ts'
 import { myDashboardOut, parseMyDashboard } from '../src/myDashboard.ts'
 import { blankBlock, blockData, hoursSource, kpiValue, narrowRows } from '../src/dashboardPages.ts'
@@ -76,7 +76,7 @@ test('MYD-16: Azure DevOps work — Features, User Stories and Tasks with their 
 test('MYD-17: Releases per stream — a row per release Pulse Check counts; Completed and Supported per stream and month equal Pulse Check’s, entered counts included (TC-MYD-08)', () => {
   const streams = {
     '2026-09': [
-      { id: 'dp', name: 'DP', fetchedAt: 'x', releases: [{ name: 'DoseNav', release: '2.1', documents: 3, approvalDate: '2026-09-04T10:00:00Z' }, { name: 'Vista', release: '1.0', documents: 1 }], documents: 4, titles: [], supported: 3, supportedEntries: [{ key: 'a', label: 'DoseNav 2.1' }, { key: 'b', label: 'Vista 1.0' }, { key: 'c', label: 'Cora 3' }] },
+      { id: 'dp', name: 'DP', fetchedAt: 'x', releases: [{ name: 'DoseNav', release: '2.1', documents: 3, approvalDate: '2026-09-04T10:00:00Z' }, { name: 'Vista', release: '1.0', documents: 1 }], documents: 4, titles: [], supported: 3, supportedEntries: [{ key: 'a', label: 'DoseNav 2.1' }, { key: 'b', label: 'Vista 1.0' }, { key: 'c', label: 'Cora 3' }], counted: [{ key: 'a', label: 'DoseNav 2.1', completed: true, ids: [1] }, { key: 'b', label: 'Vista 1.0', completed: true, ids: [2] }, { key: 'c', label: 'Cora 3', completed: false, ids: [3] }] },
       { id: 'content', name: 'Content', fetchedAt: 'x', releases: [{ type: 'Labels', name: 'Pack', release: 'R5', documents: 2 }], documents: 2, titles: [] },
     ],
     '2026-10': [{ id: 'dp', name: 'DP', fetchedAt: 'x', releases: [{ name: 'DoseNav', release: '2.2', documents: 2 }], documents: 2, titles: [], supported: 1, supportedEntries: [{ key: 'd', label: 'DoseNav 2.2' }] }],
@@ -88,6 +88,9 @@ test('MYD-17: Releases per stream — a row per release Pulse Check counts; Comp
     assert.equal(count(stream.name, month, 'Completed'), pulse.completed, `${stream.name} ${month} completed`)
     assert.equal(count(stream.name, month, 'Supported'), pulse.supported ?? 0, `${stream.name} ${month} supported`)
   }
+  // QV-97: DoseNav 2.1 and Vista 1.0 are Completed in September — Completed only; Cora 3 stays Supported.
+  assert.deepEqual(rows.filter((row) => row.cells['rl-month'] === '2026-09-01' && row.cells['rl-status'] === 'Supported').map((row) => row.cells['rl-release']), ['Cora 3'])
+  assert.equal(releaseCountsOf(streams['2026-09'][0]).supported, 1)
   const dose = rows.find((row) => row.cells['rl-release'] === 'DoseNav 2.1' && row.cells['rl-status'] === 'Completed')
   assert.deepEqual([dose.cells['rl-approved'], dose.cells['rl-docs'], dose.cells['rl-source']], ['2026-09-04', '3', 'Data'])
   assert.equal(rows.find((row) => row.cells['rl-stream'] === 'Content').cells['rl-type'], 'Labels')
@@ -290,11 +293,14 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   assert.equal(dataset.page.columns[0].shown?.DP, 'Digital Platform')
   // Per stream, kind and month: exactly the rows of monthReleaseRows (the Pulse Check table) for the month.
   const tally = (list) => { const out = {}; for (const [stream, kind, month, release] of list) { const at = `${stream}|${kind}|${month}`; (out[at] ??= []).push(release) } return out }
-  const expected = tally(months.flatMap((month) => monthReleaseRows(streamsOf(month), windchill, month, profiles).map((entry) => [entry.stream, entry.kind, month, entry.release])))
+  // QV-97: the month's streams without the Supported Releases Completed in the period (periodCompleted, supportedOnly).
+  const { periodCompleted } = await import('../src/dashboardSources.ts')
+  const completedIn = periodCompleted(months, streamsOf), read = (month) => streamsOf(month).map((stream) => supportedOnly(stream, completedIn.get(stream.name)))
+  const expected = tally(months.flatMap((month) => monthReleaseRows(read(month), windchill, month, profiles).map((entry) => [entry.stream, entry.kind, month, entry.release])))
   const got = tally(dataset.page.rows.map((entry) => [entry.cells['cc-stream'], entry.cells['cc-kind'], entry.cells['cc-month'].slice(0, 7), entry.cells['cc-release']]))
   assert.deepEqual(got, expected)
   assert.ok(Object.keys(expected).length >= 6, 'the data set counts something for several streams, kinds and months')
-  assert.ok(dataset.page.rows.length > 0 && dataset.page.rows.length === months.reduce((sum, month) => sum + monthReleaseRows(streamsOf(month), windchill, month, profiles).length, 0))
+  assert.ok(dataset.page.rows.length > 0 && dataset.page.rows.length === months.reduce((sum, month) => sum + monthReleaseRows(read(month), windchill, month, profiles).length, 0))
   // The detail fields: DP's release with its link, ID, source and dates; an entered row marked; a Windchill row.
   const dose = dataset.page.rows.find((entry) => entry.cells['cc-release'] === 'DoseNav 2.1' && entry.cells['cc-kind'] === 'Completed')
   assert.equal(dose.link, 'https://tfs.example.invalid/1')
@@ -321,4 +327,58 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   // Where it can be used: My dashboard and the PI Review Insights; not the On-Demand / custom dashboards (no release source there).
   assert.ok(mySourcePattern.test(countedSource) && piReviewSourcePattern.test(countedSource))
   assert.equal(sourcePattern.test(countedSource), false)
+})
+
+test('QV-97: the release data sources — a release Completed in a month is not also Supported in it (DP, CP) or anywhere in the period; Supported-only stays; entered counts and Windchill exports as they are; Pulse Check unchanged (TC-QV-82)', async () => {
+  const { monthReleaseRows } = await import('../src/pulseReleaseRows.ts')
+  const { completedCount, supportedCount } = await import('../src/releaseOverview.ts')
+  const rel = { state: 'Active', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
+  const dp = (id, name, release, fields) => ({ ...rel, key: `o/p/${id}`, id, workItemType: 'Release', title: `${name} ${release}`, areaPath: `DHP\\${name}`, url: `https://tfs.example.invalid/${id}`, fields: { PsName: name, Release: release, ...fields } })
+  const done = (milestone, date) => ({ [`Custom.${milestone}Date`]: `${date}T00:00:00Z`, [`Custom.${milestone}Status`]: 'Done' })
+  const src = (connectionId, list) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items: list })
+  // DoseNav 2.1: DT and SFV Done in October (Completed and Supported); Cora 3: SFV Done in October, its DT not Done
+  // (Supported only); Vista 1.0: DT and SFV Done in November (a DP release is listed only in its DT's month, QV-56, so
+  // the earlier-month case is IOCC's and Tool Validations', TC-QV-82).
+  const state = {
+    azureSources: [src('dp', [dp(1, 'DoseNav', '2.1', { ...done('DDT', '2026-10-05'), ...done('DRfH', '2026-10-02') }), dp(2, 'Cora', '3', { ...done('DRfH', '2026-10-09'), 'Custom.DDTDate': '2026-10-28T00:00:00Z', 'Custom.DDTStatus': 'In Progress' }), dp(3, 'Vista', '1.0', { ...done('DDT', '2026-11-12'), ...done('DRfH', '2026-11-10') })])],
+    releaseSourceSettings: { countOverrides: { CP: { '2026-10': { completed: 3, supported: 2 } } } },
+  }
+  const profiles = [{ id: 'dp', url: 'https://tfs.example.invalid/q/dp', reason: 'DP', role: 'reference' }]
+  const months = ['2026-10', '2026-11']
+  const streamsOf = (month) => defaultStreamReleases(state, profiles, month)
+  const dpOf = (month) => streamsOf(month).find((stream) => stream.name === 'DP')
+  // Pulse Check and the Release page keep their counts (QV-36: Supported includes Completed).
+  assert.deepEqual([completedCount(dpOf('2026-10')), supportedCount(dpOf('2026-10'))], [1, 2])
+  // Releases per stream: October — DoseNav Completed only, Cora Supported; November — Vista Completed only.
+  const rows = releaseRows(months, streamsOf)
+  const of = (stream, month, status) => rows.filter((row) => row.cells['rl-stream'] === stream && row.cells['rl-month'] === `${month}-01` && row.cells['rl-status'] === status).map((row) => row.cells['rl-release'])
+  assert.deepEqual([of('DP', '2026-10', 'Completed'), of('DP', '2026-10', 'Supported')], [['DoseNav 2.1'], ['Cora 3']])
+  assert.deepEqual([of('DP', '2026-11', 'Completed'), of('DP', '2026-11', 'Supported')], [['Vista 1.0'], []])
+  assert.deepEqual(releaseCountsOf(dpOf('2026-10')), { completed: 1, supported: 1 })
+  // A count an Admin entered stays as entered (no releases to compare).
+  assert.deepEqual([of('CP', '2026-10', 'Completed').length, of('CP', '2026-10', 'Supported').length], [3, 2])
+  // The table of the period: Completed + Supported counts each release once (October 1 + 1, November 1 + 0).
+  const dataset = fieldsDataset(releasesSource, 'Releases per stream', 'as in Pulse Check', 'n', releaseFields, rows)
+  const kpi = (status) => { const block = { ...blankBlock(dataset, 'k', 'kpi'), period: 'rl-month', filters: [{ column: 'rl-stream', values: ['DP'] }, { column: 'rl-status', values: [status] }] }; return kpiValue(narrowRows(dataset, block, months).page, block).value }
+  assert.deepEqual([kpi('Completed'), kpi('Supported')], [2, 1])
+  // CP (and the IOCC tree): the counted Release containers — the one Completed in the month has no Supported row.
+  const cp = { id: 'cp', name: 'CP', fetchedAt: 'x', releases: [{ name: 'Atlas 5', release: '', documents: 4 }], documents: 6, titles: [], supported: 2, supportedEntries: [{ key: '10', label: 'Atlas 5' }, { key: '20', label: 'Orion 2' }], counted: [{ key: '10', label: 'Atlas 5', completed: true, ids: [10] }, { key: '20', label: 'Orion 2', completed: false, ids: [20] }] }
+  assert.deepEqual(monthReleaseRows([supportedOnly(cp)], { views: [], sources: [] }, '2026-10').map((row) => `${row.kind} ${row.release}`), ['Completed Atlas 5', 'Supported Orion 2'])
+  assert.deepEqual([cp.supported, cp.supportedEntries.length], [2, 2], 'the stream itself is not changed')
+  // Over a period: Orion 2, Supported in October and Completed in November, is Completed only (in November) in both sources.
+  const { countedSourceRows } = await import('../src/dashboardSources.ts')
+  const cpNov = { ...cp, releases: [{ name: 'Orion 2', release: '', documents: 2 }], supported: 1, supportedEntries: [{ key: '20', label: 'Orion 2' }], counted: [{ key: '20', label: 'Orion 2', completed: true, ids: [20] }] }
+  const cpOf = (month) => [month === '2026-10' ? cp : cpNov]
+  assert.deepEqual(countedSourceRows(months, cpOf, undefined, []).map((row) => `${row.cells['cc-month'].slice(0, 7)} ${row.cells['cc-kind']} ${row.cells['cc-release']}`), ['2026-10 Completed Atlas 5', '2026-11 Completed Orion 2'])
+  assert.deepEqual(releaseRows(['2026-10'], cpOf).map((row) => `${row.cells['rl-status']} ${row.cells['rl-release']}`), ['Completed Atlas 5', 'Supported Orion 2'], 'a period of October alone: Orion 2 Supported')
+  // Pulse Check · Counted releases: no Supported row for DoseNav in October; the S&S IT export's rows as they are.
+  const columns = ['Name', 'Location', 'Last Modified']
+  const windchill = { views: [{ id: 'w1', name: 'S&S IT', exportFile: 'sns.csv', columns }], sources: [{ viewId: 'w1', columns, fetchedAt: '2026-11-01T09:00:00Z', rows: [{ Name: 'SRS', Location: '/Products/Remote Diagnostics/1.7/DHF', 'Last Modified': '2026-10-03' }] }] }
+  const input = { sees: (area) => area === 'release', months, today: '2026-11-24', me: { name: 'Ana' }, items: [], settings: capacityContext({}), releases: { state, profiles, streamsOf, windchill, excluded: [] }, kpi: null, history: { file: null, loaded: true, connected: false }, windchill: [], pages: [], hours: () => [] }
+  const counted = entryOf(sourceEntries(input), countedSource, input.sees).dataset.page.rows
+  const kinds = (stream, month) => counted.filter((row) => row.cells['cc-stream'] === stream && row.cells['cc-month'] === `${month}-01`).map((row) => `${row.cells['cc-kind']} ${row.cells['cc-release']}`)
+  assert.deepEqual(kinds('DP', '2026-10'), ['Completed DoseNav 2.1', 'Supported Cora 3'])
+  assert.deepEqual(kinds('DP', '2026-11'), ['Completed Vista 1.0'])
+  assert.deepEqual(kinds('S&S IT', '2026-10'), monthReleaseRows(streamsOf('2026-10'), windchill, '2026-10', profiles).filter((row) => row.stream === 'S&S IT').map((row) => `${row.kind} ${row.release}`))
+  assert.ok(monthReleaseRows(streamsOf('2026-10'), windchill, '2026-10', profiles).some((row) => row.stream === 'DP' && row.kind === 'Supported' && row.release === 'DoseNav 2.1'), 'Pulse Check’s own Counted releases table is unchanged')
 })

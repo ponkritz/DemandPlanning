@@ -115,8 +115,11 @@ test('QV-80: Period offers Month, Quarter, Half-year, Year, PI and Date range; a
   const page = readFileSync(new URL('../src/pages/PulseCheckPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /readPulsePeriod\(views\?\.filter\('pulse'/)
   assert.match(page, /pulsePeriodKinds\.map/)
-  assert.match(page, /type="date" aria-label="From"/)
-  assert.match(page, /type="date" aria-label="To"/)
+  // QV-84: the From / To fields are the shared RangeFields (PeriodPickers.tsx), also on the Release pages.
+  const pickers = readFileSync(new URL('../src/components/PeriodPickers.tsx', import.meta.url), 'utf8')
+  assert.match(page, /<RangeFields /)
+  assert.match(pickers, /type="date" aria-label="From"/)
+  assert.match(pickers, /type="date" aria-label="To"/)
 })
 
 test('QV-81: a range of whole calendar months counts exactly as those months today and as the Quarter view; the days are part of the cache key (TC-QV-66)', () => withSetup(() => {
@@ -275,8 +278,12 @@ test('QV-80: the saved Date range and PI survive the personal views file in Git;
     assert.deepEqual(readPulsePeriod(parseViews(text).filters.pulse), choice)
   }
   const page = readFileSync(new URL('../src/pages/PulseCheckPage.tsx', import.meta.url), 'utf8')
-  assert.match(page, /usePiIterations\(azure, period\.kind === 'pi'\)/)
-  assert.equal((page.match(/usePiIterations\(/g) ?? []).length, 1)
+  // QV-84: through the PI picker's state shared with the Release pages (usePiSpans), read only while enabled.
+  const pickers = readFileSync(new URL('../src/components/PeriodPickers.tsx', import.meta.url), 'utf8')
+  assert.match(page, /usePiSpans\(azure, period\.kind === 'pi', period\.key\)/)
+  assert.match(pickers, /usePiIterations\(\{ config, pat, isSample \}, enabled\)/)
+  assert.equal((pickers.match(/usePiIterations\(/g) ?? []).length, 1)
+  assert.doesNotMatch(page, /usePiIterations\(/)
   assert.doesNotMatch(page, /usePiChoice\(/)
 })
 

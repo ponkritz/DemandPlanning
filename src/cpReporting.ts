@@ -105,7 +105,7 @@ export function releaseAncestry(byId: Map<number, AzureWorkItem>) {
 }
 
 export interface CpSignature { releaseId: number; documentId: number; documentTitle: string; documentType: string; state: string; path: string[]; slot: number; name: string; role: string; date: string; month: string; authorApprovalDate?: string; mainReleaseNotes: boolean; url: string }
-export interface CpIssue { kind: 'missing-parent' | 'cycle' | 'no-release' | 'slot-incomplete' | 'qaqe-on-other-type' | 'multiple-release-notes' | 'completion-conflict' | 'version-unavailable' | 'name-conflict'; ids: number[]; text: string }
+export interface CpIssue { kind: 'missing-parent' | 'cycle' | 'no-release' | 'slot-incomplete' | 'qaqe-on-other-type' | 'multiple-release-notes' | 'completion-conflict' | 'version-unavailable' | 'name-conflict' | 'release-holder'; ids: number[]; text: string }
 export interface CpContainer { id: number; title: string; url: string; excluded?: string }
 
 // The tree as read: containers, every document's container and path, the qualifying QA/QE signatures and the data issues.

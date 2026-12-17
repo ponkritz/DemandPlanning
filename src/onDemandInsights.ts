@@ -1,5 +1,6 @@
 import { optionLabel, additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
 import { pad2 } from './format.ts'
+import { emptyList, listProblems, listRules, listSubject, sortedListRows } from './simpleTable.ts'
 
 // OND-11…OND-17 Insights of an On-Demand page: what each chart or summary table is made of, the checks of its column
 // references, and the aggregation of the page's rows into categories × series. Kept free of React so that every rule
@@ -13,15 +14,16 @@ export const insightTypes: { key: InsightType; label: string; hint: string }[] =
   { key: 'kpi', label: 'KPI (one number)', hint: 'One number: the count, sum, average, minimum, maximum or distinct count of the rows.' },
   { key: 'table', label: 'Pivot table', hint: 'Rows by up to 3 fields and optional columns by up to 2 (＋ then by), with subtotals and totals; groups open and close, and a click lists the rows behind a number.' },
   { key: 'narrative', label: 'Narrative (text)', hint: 'Sentences about the measure — the total, the highest and lowest, the change against the previous period — and rules of your own, as plain text.' },
+  { key: 'list', label: 'Simple table', hint: 'The rows themselves with the columns you tick, in that order, after the filters; optionally sorted and cut to a number of rows; with search, Filter by column and Export.' },
 ]
 export const insightTypeLabel = (type: InsightType) => insightTypes.find((entry) => entry.key === type)?.label ?? type
 export const measures: { key: InsightMeasure; label: string }[] = [{ key: 'count', label: 'Count of rows' }, { key: 'sum', label: 'Sum' }, { key: 'average', label: 'Average' }, { key: 'min', label: 'Minimum' }, { key: 'max', label: 'Maximum' }, { key: 'distinct', label: 'Distinct count' }]
 // CHT-07: the measures a type offers — a pie or Pareto shows shares of a total, so only the measures that add up.
-export const measuresFor = (type: InsightType) => measures.filter((measure) => type !== 'pie' && type !== 'pareto' || additive(measure.key))
+export const measuresFor = (type: InsightType) => measures.filter((measure) => type === 'list' ? measure.key === 'count' : type !== 'pie' && type !== 'pareto' || additive(measure.key))
 
 // Which columns each part may use.
-const categoryTypes: Record<InsightType, OnDemandType[]> = { bar: ['dropdown', 'multi', 'text', 'date'], line: ['date'], pie: ['dropdown', 'multi', 'text', 'date'], table: ['dropdown', 'multi', 'text', 'date'], pareto: ['dropdown', 'multi', 'text', 'date'], kpi: [], narrative: ['dropdown', 'multi', 'text', 'date'] }
-const secondTypes: Record<InsightType, OnDemandType[]> = { bar: ['dropdown', 'multi'], line: ['dropdown', 'multi'], pie: [], table: ['dropdown', 'multi', 'text', 'date'], pareto: [], kpi: [], narrative: [] }
+const categoryTypes: Record<InsightType, OnDemandType[]> = { bar: ['dropdown', 'multi', 'text', 'date'], line: ['date'], pie: ['dropdown', 'multi', 'text', 'date'], table: ['dropdown', 'multi', 'text', 'date'], pareto: ['dropdown', 'multi', 'text', 'date'], kpi: [], narrative: ['dropdown', 'multi', 'text', 'date'], list: [] }
+const secondTypes: Record<InsightType, OnDemandType[]> = { bar: ['dropdown', 'multi'], line: ['dropdown', 'multi'], pie: [], table: ['dropdown', 'multi', 'text', 'date'], pareto: [], kpi: [], narrative: [], list: [] }
 export const categoryColumns = (page: OnDemandPage, type: InsightType) => page.columns.filter((column) => categoryTypes[type].includes(column.type))
 export const secondColumns = (page: OnDemandPage, type: InsightType) => page.columns.filter((column) => secondTypes[type].includes(column.type))
 // OND-24: Sum and Average take a Number or a Currency column.
@@ -67,6 +69,13 @@ export function blankInsight(page: OnDemandPage, id: string, type: InsightType =
 }
 // The draft after the type is changed: fields that no longer fit are cleared or replaced by the first that fits.
 export function withType(page: OnDemandPage, insight: Insight, type: InsightType): Insight {
+  // CHT-84: a Simple table counts nothing — no category, series or measure; its ticked columns are kept.
+  if (type === 'list') {
+    const out: Insight = { ...insight, type, category: '', second: '', measure: 'count', value: '', sort: 'value', list: insight.list ?? emptyList() }
+    const options = cleanOptions(type, 'count', insight.options)
+    delete out.narrative; delete out.rows2; delete out.rows3; delete out.second2; delete out.options
+    return options ? { ...out, options } : out
+  }
   // CHT-60: a Narrative's Group by is optional — kept when it fits, else the first column that fits.
   const category = type === 'kpi' ? '' : categoryColumns(page, type).some((column) => column.id === insight.category) ? insight.category : categoryColumns(page, type)[0]?.id ?? ''
   const second = secondColumns(page, type).some((column) => column.id === insight.second) && insight.second !== category ? insight.second : ''
@@ -89,6 +98,7 @@ export function withType(page: OnDemandPage, insight: Insight, type: InsightType
   else delete next.options
   if (type === 'narrative') next.narrative = insight.narrative ?? blankNarrative()
   else delete next.narrative
+  delete next.list
   return next
 }
 
@@ -110,7 +120,8 @@ export function insightProblems(page: OnDemandPage, insight: Insight): string[] 
   if (insight.type === 'narrative') {
     if (insight.category) check(insight.category, 'for Group by', categoryTypes.narrative)
     if (insight.narrative?.period) check(insight.narrative.period, 'for the period', ['date'])
-  } else if (insight.type !== 'kpi') check(insight.category, insight.type === 'line' ? `for the ${dateGroupLabels[grainOf(insight)].unit}s` : 'for the categories', categoryTypes[insight.type])
+  } else if (insight.type === 'list') problems.push(...listProblems(page, insight.list))
+  else if (insight.type !== 'kpi') check(insight.category, insight.type === 'line' ? `for the ${dateGroupLabels[grainOf(insight)].unit}s` : 'for the categories', categoryTypes[insight.type])
   if (insight.second) {
     if (insight.second === insight.category) problems.push('The same column is used twice: choose another one, or none.')
     else check(insight.second, insight.type === 'table' ? 'for the table’s columns' : insight.type === 'line' ? 'for the lines' : 'for the stacks', secondTypes[insight.type])
@@ -122,7 +133,7 @@ export function insightProblems(page: OnDemandPage, insight: Insight): string[] 
     const used = [...pivotRowFields(insight), ...pivotColumnFields(insight)]
     if (isNestedPivot(insight) && new Set(used).size < used.length && insight.second !== insight.category) problems.push('The same column is used twice: choose another one, or none.')
   }
-  if (insight.measure !== 'count') check(insight.value, `for the ${measureWord[insight.measure]}`, measureTypes(insight.measure))
+  if (insight.measure !== 'count' && insight.type !== 'list') check(insight.value, `for the ${measureWord[insight.measure]}`, measureTypes(insight.measure))
   if (!additive(insight.measure) && insight.type === 'pie') problems.push('A pie shows shares of a total: choose Count of rows or Sum.')
   if (!additive(insight.measure) && insight.type === 'pareto') problems.push('A Pareto adds its categories up to 100%: choose Count of rows or Sum.')
   // CHT-40: grouped bars (side by side) take every measure; stacked ones add their parts up.
@@ -473,6 +484,7 @@ export function currencyText(data: Pick<InsightData, 'currencies' | 'currency'>)
 export function insightSubject(page: OnDemandPage, insight: Insight) {
   const name = (id: string) => columnOf(page, id)?.name ?? '(removed column)'
   if (insight.type === 'kpi' || insight.type === 'narrative' && !insight.category) return measureText(page, insight)
+  if (insight.type === 'list') return listSubject(page, insight)
   // CHT-74: a Pivot table names its row and column fields, outermost first: "by Epic, then Feature, columns by Stream, then Month".
   const by = insight.type === 'line' ? `per ${dateGroupLabels[grainOf(insight)].unit} of ${name(insight.category)}` : `by ${pivotRowFields(insight).map(name).join(', then ') || name(insight.category)}`
   const split = insight.second ? `, ${isGrouped(insight) ? 'grouped by' : secondLabel(insight.type).toLowerCase()} ${pivotColumnFields(insight).map(name).join(', then ')}` : ''
@@ -491,6 +503,7 @@ export function filterText(page: OnDemandPage, insight: Insight) {
 }
 // The ⓘ of an insight: how it counts, in plain words.
 export function insightRules(page: OnDemandPage, insight: Insight): string[] {
+  if (insight.type === 'list') return listRules(page, insight)
   const lines: string[] = []
   const options = insight.options ?? {}
   const grain = grainOf(insight)
@@ -521,4 +534,11 @@ export function insightRules(page: OnDemandPage, insight: Insight): string[] {
   if (options.percent) lines.push('Values as a share of the total (each row once), in %; with a Multi-select the shares can add up to more than 100%.')
   if (options.target) lines.push(`The dashed line is a fixed target of ${formatValue(options.target.value)}${options.target.label ? ` (“${options.target.label}”)` : ''}, set by the chart’s owners.`)
   return lines
+}
+
+// CHT-85: a Simple table's rows — the insight's own filters (as every chart's), then its sort and row limit. all: the
+// rows given (after the period and the filter row); matched: those that pass its filters.
+export function listData(page: OnDemandPage, insight: Insight) {
+  const { rows, matched } = sortedListRows(page, insight.list, filterRowsFor(page, insight))
+  return { rows, matched, all: page.rows.length }
 }

@@ -52,7 +52,7 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
   // CHT-70: the Data tab takes the grouping of dates and Show (Top N); the rest are the Format and Elements tabs.
   if (part === 'data') return <>
     {/* CHT-83: the value's own name, used wherever the chart names its value. */}
-    {type !== 'kpi' && type !== 'narrative' && <label>Value name
+    {type !== 'kpi' && type !== 'narrative' && type !== 'list' && <label>Value name
       <input aria-label="Value name" maxLength={maxValueName} value={valueNameText} placeholder={valueText(page, { ...insight, options: { ...options, valueName: undefined } })} onChange={(event) => { setValueNameText(event.target.value); set({ valueName: event.target.value || undefined }) }} />
       <small>Names the value in the legend, the data table, tooltips, data labels, table headings, Rows behind and Export. Empty: the {kind && kind !== 'pie' ? 'value axis title when set, else the ' : ''}measure as written.</small>
     </label>}
@@ -108,7 +108,7 @@ export function ChartOptionsFields({ page, insight, pins, onOptions, onPins, sco
       </select>
     </label>}
     {/* CHT-15, CHT-16: the owner's size for everyone (each viewer may still resize the chart for themselves). */}
-    {type === 'kpi' && scope === 'page' && options.view !== 'panel' ? <small>A card sits in the row of KPI cards above the charts until it is moved; its size is set with Size… in its ⋯ menu, in Arrange charts or with its corner handle.</small> : <SizeFields size={current} kind={gridKind} heightReason={type === 'kpi' || type === 'table' ? 'A KPI or a summary table takes the height of its content.' : ''}
+    {type === 'kpi' && scope === 'page' && options.view !== 'panel' ? <small>A card sits in the row of KPI cards above the charts until it is moved; its size is set with Size… in its ⋯ menu, in Arrange charts or with its corner handle.</small> : <SizeFields size={current} kind={gridKind} heightReason={type === 'kpi' || type === 'table' || type === 'list' ? 'A KPI or a summary table takes the height of its content.' : ''}
       onChange={(size) => onOptions(cleanOptions(type, insight.measure, withSizeOptions(options, size, factoryOf(gridKind), Boolean(options.size) || size.h === current.h, gridKind)))} />}
     {values.length > 0 && <div className="od-colors" role="group" aria-label={`Colours of ${colored!.name}`}>
       <small>Colours of “{colored!.name}” — the same in every chart of this {scope}; “Default” keeps the palette order. Colour 1…5 follow the light and dark theme; an own colour (the picker or #rrggbb) is the same in both.</small>

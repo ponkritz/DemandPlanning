@@ -69,3 +69,41 @@ test('TC-QV-79: Interoperability with a release tree — the tiles count each Re
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+// QV-99 (TC-QV-84): the IOCC naming patterns name the tree's releases by the Release container's title (the built-in
+// "*Conformance Verification {*}"), the version kept; the Completed and the Supported row of a release carry one label.
+const patternState = {
+  ...seedState,
+  azureSources: [{ connectionId: 'io', name: 'io', role: 'reference', organization: 'o', project: 'p', query: treeQuery, fetchedAt: '2026-11-20T08:00:00Z', items: [
+    item(300, undefined, 'Release', 'Conformance Verification Bridge 4.2'), item(301, 300, 'Document', 'Release Notes', qa('2026-11-04T09:00:00Z')),
+    item(310, undefined, 'Release', 'Conformance Verification Bridge 4.3', {}, 'DHP\\IOCC'), item(311, 310, 'Document', 'Release Plan', qa('2026-11-05T09:00:00Z'), 'DHP\\IOCC'),
+  ] }],
+}
+
+test('TC-QV-84: Interoperability with a release tree — the naming patterns name the releases by the container’s title, the version kept; Pulse Check’s Counted releases show one label for the Completed and the Supported row of a release', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true, initArg: { state: patternState, profiles }, init: (data) => {
+    if (sessionStorage.getItem('iocc-tree-patterns')) return
+    localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data.state))
+    localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(data.profiles))
+    sessionStorage.setItem('iocc-tree-patterns', 'seeded')
+  } })
+  await navigate(page, 'Pulse Check')
+  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByRole('tab', { name: /^Current month releases ·/ }).click()
+  const counted = page.locator('.panel').filter({ has: page.locator('h2', { hasText: /^Counted releases · November 2026/ }) }).first()
+  await counted.locator('tbody tr', { hasText: 'Bridge 4.3' }).waitFor()
+  const bridge = await counted.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.textContent.replace(/\s+/g, ' ')).filter((row) => /Bridge 4\.2/.test(row)))
+  assert.equal(bridge.length, 2, 'Bridge 4.2: one Completed and one Supported row')
+  for (const row of bridge) assert.match(row, /Core Bridge 4\.2/, 'the same label, the Type of Release in front, on both rows')
+  assert.match(await text(counted.locator('tbody')), /Conformance Verification Bridge 4\.3/, 'another version of the same pattern: a release of its own, typed by the pattern’s group')
+  await page.locator('.sidebar nav .nav-section', { hasText: 'RELEASE DETAILS' }).locator('button', { hasText: 'Interoperability' }).first().click()
+  await page.locator('.page-loading').waitFor({ state: 'detached' }).catch(() => {})
+  const panel = page.locator('.panel').filter({ has: page.locator('h2', { hasText: /^Releases/ }) }).first()
+  await panel.locator('tbody tr', { hasText: 'Bridge 4.3' }).waitFor()
+  const body = await text(panel.locator('tbody'))
+  assert.match(body, /Bridge 4\.2 .*4\.2.*Core.*Completed/)
+  assert.match(body, /Bridge 4\.3 .*4\.3.*Conformance Verification/)
+  assert.match(await infoText(page, panel), /naming patterns on the container’s title/)
+  assert.deepEqual(errors, [])
+  await context.close()
+})

@@ -100,7 +100,10 @@ export interface ExtraSlide { after: SlideKind | 'end'; slide: Slide }
 // PIS-05, PIS-07: insights — the Insights ticked as slides, as figures worked out when the meeting was built (piMeetingInsights.ts).
 // PIS-12: conductedBy — the display name of the person who clicked Conduct PI Meeting or Download .pptx; set only by those
 // builds (never by Open PI Meeting, a scoped Review or an unknown name).
-export interface Meeting { extra?: readonly ExtraSlide[]; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// PIR-297: themeOnly — the reviewed Features left out of the deck because their Epic is in no team (General / Misc not
+// included, PIR-276) whose review has a Learning or a Struggle: read only by the Learnings, the Struggles and the Learnings
+// and Struggles per person (themeFeaturesOf); every other slide, count and list stays without them.
+export interface Meeting { extra?: readonly ExtraSlide[]; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; themeOnly?: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -406,9 +409,11 @@ export function personSectionKey(assignedTo: string | undefined): string {
 }
 // PIR-158: one section per person who is the Assigned To of a Feature of the PI — people in name order (letter case
 // ignored), "Unassigned" last (PIR-99). PIR-166: with or without groups.
-export function personSections(meeting: Meeting): PersonSection[] {
+// PIR-297: features — the Features to take (by default the deck's, deckFeaturesOf); the Learnings and Struggles per person
+// give every Feature of themeFeaturesOf, so a person whose Features are all in no team's Epic gets a section there too.
+export function personSections(meeting: Meeting, features: readonly MeetingFeature[] = deckFeaturesOf(meeting)): PersonSection[] {
   const byKey = new Map<string, PersonSection>()
-  for (const feature of deckFeaturesOf(meeting)) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
+  for (const feature of features) { const key = personSectionKey(feature.assignedTo), section = byKey.get(key) ?? { name: assigneeOf(feature.assignedTo), key, features: [] }; section.features.push(feature); byKey.set(key, section) }
   return [...byKey.values()].sort((a, b) => comparePeople(a.name, b.name) || a.key.localeCompare(b.key))
 }
 // PIR-158: the group of each Feature of the PI (its section, General / Misc for the rest), for the eyebrows and {GroupName}.
@@ -542,8 +547,16 @@ type ThemeKind = 'learnings' | 'struggles' | 'remarks'
 export function themeItems(meeting: Meeting, which: ThemeKind): { id: number; text: string; suggested: boolean }[] {
   return reviewed(meeting).sort((a, b) => a.id - b.id).flatMap((feature) => lines(feature.review![which]).filter((line) => !isNoneText(line)).map((line) => ({ id: feature.id, text: line, suggested: feature.review!.from === 'Keywords' })))
 }
+// PIR-297 (product owner, 17 Dec 2026: "Learnings and Struggles should not be limited to the EPICs tagged to the team"):
+// the Features the Learnings and Struggles slides take — every Feature of the meeting and those left out only because their
+// Epic is in no team (themeOnly), each once. In a scoped Review both are already only the Features in scope (PIR-181).
+export const hasThemes = (feature: MeetingFeature) => feature.status === 'reviewed' && Boolean(feature.review) && (['learnings', 'struggles'] as const).some((which) => lines(feature.review![which]).some((line) => !isNoneText(line)))
+export function themeFeaturesOf(meeting: Meeting): MeetingFeature[] {
+  const ids = new Set(meeting.features.map((feature) => feature.id))
+  return [...meeting.features, ...(meeting.themeOnly ?? []).filter((feature) => !ids.has(feature.id))]
+}
 const themeSlides = (which: 'learnings' | 'struggles', label: string) => (meeting: Meeting): Slide[] => {
-  const items = themeItems(meeting, which)
+  const items = themeItems({ ...meeting, features: themeFeaturesOf(meeting) }, which)
   if (!items.length) return [{ kind: which, eyebrow: 'THEMES', title: label, body: `<p class="muted">${text(`No ${label.toLowerCase()} were written.`)}</p>` }]
   // PIR-65: each point a row; a long point runs on (its next lines without the Feature ID), the list over "(n of N)".
   // PIR-100: each point on the background colour of its kind (Learnings light green, Struggles light red).
@@ -609,7 +622,7 @@ function themeTable(meeting: Meeting, name: string, lists: { which: ThemeKind; l
   return table({ label: `${label} ${name}`, className: 'person-themes', columns: themeColumns, rows, rowClass })
 }
 export function personThemeSlides(meeting: Meeting): Slide[] {
-  const sections = personSections(meeting).map((section) => ({ section, learnings: groupedThemes(section.features, 'learnings'), struggles: groupedThemes(section.features, 'struggles') })).filter((entry) => entry.learnings.length || entry.struggles.length)
+  const sections = personSections(meeting, themeFeaturesOf(meeting)).map((section) => ({ section, learnings: groupedThemes(section.features, 'learnings'), struggles: groupedThemes(section.features, 'struggles') })).filter((entry) => entry.learnings.length || entry.struggles.length)
   if (!sections.length) return [{ kind: 'person-themes', eyebrow: 'LEARNINGS AND STRUGGLES', title: 'Learnings and Struggles per person', body: '<p class="muted">No learnings or struggles were written.</p>' }]
   return sections.flatMap(({ section, learnings, struggles }, at) => {
     let shownL = learnings.length, shownS = struggles.length, slides: Slide[] = []
@@ -632,9 +645,10 @@ export const noTopicsText = 'No point was raised in a review whose advice shows 
 export function topicSlides(meeting: Meeting): Slide[] {
   // PIR-246 (changed by PIR-281): the Features whose advice shows the Learnings, the Struggles or both; a Feature's Learnings
   // count only when its advice shows them, its Struggles likewise; no Additional Remarks.
-  const features = meeting.features.filter((feature) => feature.status === 'reviewed' && discussed(feature.review))
+  // PIR-297: every reviewed Feature, also one left out of the deck only because its Epic is in no team (themeFeaturesOf).
+  const features = themeFeaturesOf(meeting).filter((feature) => feature.status === 'reviewed' && discussed(feature.review))
   const shows = { learnings: showsLearnings, struggles: showsStruggles }
-  const sections = personSections({ ...meeting, features }).map((section) => ({ section, lists: ([['learnings', 'Learnings'], ['struggles', 'Struggles']] as const).map(([which, label]) => ({ which, label, items: groupedThemes(section.features.filter((feature) => shows[which](feature.review)), which), more: 0 })) })).filter((entry) => entry.lists.some((list) => list.items.length))
+  const sections = personSections(meeting, features).map((section) => ({ section, lists: ([['learnings', 'Learnings'], ['struggles', 'Struggles']] as const).map(([which, label]) => ({ which, label, items: groupedThemes(section.features.filter((feature) => shows[which](feature.review)), which), more: 0 })) })).filter((entry) => entry.lists.some((list) => list.items.length))
   const item = 'slide:topics for discussion'
   if (!sections.length) return [{ kind: 'topics', eyebrow: 'TOPICS FOR DISCUSSION', title: 'Topics for discussion', body: `<p class="muted">${text(noTopicsText)}</p>`, item }]
   return sections.flatMap(({ section, lists }, at) => flowSlides('topics', `TOPICS FOR DISCUSSION · ${at + 1} OF ${sections.length}`, section.name, [themeTable(meeting, section.name, lists, 'Topics for discussion of', true)]).map((slide) => ({ ...slide, item })))

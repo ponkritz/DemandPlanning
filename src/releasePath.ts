@@ -48,7 +48,12 @@ export function dpRelease(item: Pick<AzureWorkItem, 'areaPath' | 'iterationPath'
 // IOCC: grouped by the Area Path segment right after "IOCC"; the release name is the document Title without the
 // document words (Release Notes, Verification Report, Release Plan, …), with a version in it (e.g. "… 2.3.1") taken as
 // the release number — so the plan, notes and report of one release are one release (QV-36, QV-37).
-const ioccDocumentWords = /\b(?:release\s*notes?|notes?|verification(?:\s+summary)?\s*report|release\s*plan|plan)\b/gi
+// A Release Notes: the words Release Notes (or Release Note) with spaces, hyphens, underscores or nothing between them
+// ("Release-Notes", "ReleaseNotes", "Release_Notes"); a bare "Notes" ("Meeting Notes") is not one (QV-36, QV-98). One
+// pattern for the IOCC document recogniser (ioccDocumentOf) and the release-name cleaner below, so both agree.
+export const ioccReleaseNotesWords = /(?<![a-z0-9])release[\s_-]*notes?(?![a-z0-9])/i
+// The bare word "plan" is still taken out: a Release Plan may be written "Release 2.3.1 - Plan" (QV-36).
+const ioccDocumentWords = new RegExp(`${ioccReleaseNotesWords.source}|\\b(?:verification(?:\\s+summary)?\\s*report|release\\s*plan|plan)\\b`, 'gi')
 const separator = /\s*[|:_–-]\s*/.source
 const withoutDocumentWords = (name: string) => name.replace(ioccDocumentWords, ' ').replace(new RegExp(`(?:${separator}){2,}`, 'g'), ' - ').replace(new RegExp(`^(?:${separator})+|(?:${separator})+$`, 'g'), '').replace(/\s+/g, ' ').trim()
 // area (STR-03): a custom stream "Like IOCC" groups by the segment after its own name (or an earlier name) in the Area

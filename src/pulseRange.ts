@@ -62,3 +62,15 @@ export function readPulsePeriod(value: unknown): PulsePeriodChoice {
   if (saved.kind === 'range') return isDay(saved.from) && isDay(saved.to) && !rangeProblem(saved.from, saved.to) ? { kind: 'range', key: '', from: saved.from, to: saved.to } : monthChoice
   return monthChoice
 }
+
+// QV-102: Pulse Check's Compare with (the period-over-period chart, QV-101) — Previous period or Same period last year,
+// remembered per person: the personal views entry `pulse-compare` ({ "with": "previous" | "year" }), in this browser
+// without personal views. Anything else reads as the default, Previous period.
+export type CompareWith = 'previous' | 'year'
+export const compareViewKey = 'pulse-compare'
+export const defaultCompare: CompareWith = 'previous'
+export function readCompare(value: unknown): CompareWith | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const chosen = (value as { with?: unknown }).with
+  return chosen === 'previous' || chosen === 'year' ? chosen : undefined
+}

@@ -87,7 +87,7 @@ export function dpListedIn(item: Pick<AzureWorkItem, 'fields'>, month: string, t
   return ddt ? ddt === month : dpPlannedMilestones(item, timeZone).some((entry) => entry.month === month)
 }
 // QV-81: the same listing rule by day — the DDT Date on a day of the range, else a planned milestone dated on one.
-function dpListedOn(item: Pick<AzureWorkItem, 'fields'>, days: DayRange | undefined, timeZone?: string) {
+export function dpListedOn(item: Pick<AzureWorkItem, 'fields'>, days: DayRange | undefined, timeZone?: string) {
   if (!days) return true
   if (ddtMonthOf(item, timeZone)) return inDays(fieldOf(item, 'DDTDate'), days)
   return dpMilestones.some(([, dateField, statusField]) => isPlanned(fieldOf(item, statusField)) && inDays(fieldOf(item, dateField), days))

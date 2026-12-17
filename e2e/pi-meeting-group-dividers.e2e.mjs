@@ -20,12 +20,15 @@ after(async () => { await app.stop() })
 
 const dayFromToday = (offset) => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset)).toISOString().slice(0, 10) }
 const start = dayFromToday(-65)
-const rita = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }, ken = { displayName: 'Ken Ito', uniqueName: 'ken.ito@example.com' }
+const rita = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }, ken = { displayName: 'Ken Ito', uniqueName: 'ken.ito@example.com' }, lee = { displayName: 'Lee Park', uniqueName: 'lee.park@example.com' }
 const raw = (id, type, title, iterationPath, parent, assignee = rita) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': iterationPath, ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': assignee } })
 const world = [
-  raw(100, 'Epic', 'Tools', 'Project'), raw(110, 'Epic', 'Audits', 'Project'),
+  raw(100, 'Epic', 'Tools', 'Project'), raw(110, 'Epic', 'Audits', 'Project'), raw(120, 'Epic', 'Plans', 'Project'),
   raw(201, 'Feature', 'Lab rig upgrade', 'Project\\PI 2026.4', 100), raw(202, 'Feature', 'Supplier audit pack', 'Project\\PI 2026.4', 100, ken),
   raw(203, 'Feature', 'Fixture library refresh', 'Project\\PI 2026.4', 100), raw(204, 'Feature', 'Gauge list', 'Project\\PI 2026.4', 110, ken),
+  // PIR-297 (TC-PIR-407): Plans #120 is tagged to no team (General / Misc not included): Lee Park's Feature is not in the
+  // deck, but its Learnings and Struggles are.
+  raw(205, 'Feature', 'Plan archive', 'Project\\PI 2026.4', 120, lee),
 ]
 const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` })
 const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Project', path: `\\Project\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
@@ -40,6 +43,7 @@ const comments = {
   202: [review(21, -4, { learnings: 'Book the auditor early', mode: '' }, ken)],
   203: [review(31, -3, { learnings: 'Refresh the library monthly', mode: '' })],
   204: [review(41, -2, { learnings: 'List the gauges first', mode: '' }, ken)],
+  205: [review(51, -2, { learnings: 'Archive plans weekly', struggles: 'Old plans unreadable', mode: '' }, lee)],
 }
 function fakeAzure() {
   return (route) => {
@@ -121,6 +125,17 @@ test('TC-PIR-370: with groups the sections per person start with a divider per g
   assert.match(slides[platform].text, /TEAM · 1 OF 2 Platform Services PLS Epics: Audits People: Ken Ito/)
   assert.match(slides[tools].text, /TEAM · 2 OF 2 Quality Tools QTL Epics: Tools People: Ken Ito, Rita Gomez Their section is under an earlier team: Ken Ito/)
   assert.doesNotMatch(slides[platform].text, /In the PI/, 'no counts by default')
+  // PIR-297 (TC-PIR-407): the Learnings and Struggles are not limited to the Epics tagged to a team — Lee Park's Feature
+  // under Plans (no team) is on the Learnings, the Struggles and his own Learnings and Struggles per person slide, and
+  // nowhere else (no person section, no team divider names him).
+  const kindOf = (eyebrow) => slides.filter((slide) => slide.text.startsWith(eyebrow))
+  assert.match(kindOf('THEMES').map((slide) => slide.text).join(' '), /#205 Archive plans weekly/)
+  assert.match(kindOf('THEMES').map((slide) => slide.text).join(' '), /#205 Old plans unreadable/)
+  const leeSlide = kindOf('LEARNINGS AND STRUGGLES').find((slide) => slide.title === 'Lee Park')
+  assert.ok(leeSlide, slides.map((slide) => slide.title).join(' | '))
+  assert.match(leeSlide.text, /Archive plans weekly Plan archive/)
+  assert.match(leeSlide.text, /Old plans unreadable Plan archive/)
+  assert.equal(slides.some((slide) => !/^(THEMES|LEARNINGS AND STRUGGLES)/.test(slide.text) && /Lee Park|Plan archive/.test(slide.text)), false, 'no other slide names Lee Park or his Feature')
   await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
   await dialog.waitFor({ state: 'detached' })
 

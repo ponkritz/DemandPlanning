@@ -3,7 +3,8 @@
 // Review Summary panel (PIR-225) ticked "Show as a slide in the PI Review Meeting" carries a Slide topic and a page; the
 // Insights with the same topic (letter case and spaces ignored) and the same page are ONE slide titled "{Topic} – Pg {n}".
 // The figures of each Insight are worked out when the meeting is built (piMeetingInsightsBuild.ts, with the rights of
-// the person who builds it) and kept in the meeting's snapshot as figures — never the rows. This file is the pure slide
+// the person who builds it) and kept in the meeting's snapshot as figures — never the rows (CHT-89: a Simple table keeps the
+// shown values of its first 50 rows). This file is the pure slide
 // maker: no DOM, Git or network, and light (the heavy aggregation is loaded only at the build).
 import { text } from './piMeetingText.ts'
 import { barChart, chartColours, pieChart } from './piMeetingExec.ts'

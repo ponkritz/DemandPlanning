@@ -6,7 +6,9 @@ import { labelForView, labelOf, modelStream, streamLabel, streamNamed, windchill
 import { ResultTabs } from './ResultTabs'
 import { DataTable, type DataColumn } from './DataTable'
 import { releasesInMonth, windchillDateValue } from '../windchillReleases'
-import { PeriodSelect, ReleaseCounts, ReleaseSourceBar, type ReleaseScope } from './ReleasePage'
+import { ReleaseCounts, ReleaseSourceBar } from './ReleasePage'
+import { useReleasePeriod } from './PeriodPickers'
+import { releasesInRange } from '../releasePeriod'
 import { formatDateTime, monthName } from '../format'
 import type { WindchillWorkspace } from '../useWindchill'
 import type { GitStorage } from '../useGitStorage'
@@ -50,7 +52,10 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   // STR-15: the export's name as shown (S&S IT → Service Platform); view.name stays the stored name and file name.
   const shown = labelForView(view.name, 'windchill')
   const [search, setSearch] = useState('')
-  const [scope, setScope] = useState<ReleaseScope>('month')
+  // QV-84: Show: Selected month | PI | Date range | All months, remembered per person and page (the PIs read with the
+  // Time Writing connection of the QMS-0025 board, only while PI is chosen).
+  const period = useReleasePeriod(`wc:${view.id}`, month ?? '', board?.azure)
+  const span = period.shown.range
   const gitKey = `windchill-git:${view.id}`
   const loading = useSyncExternalStore(subscribeJobs, () => isRunning(gitKey))
   // Load from Git: the results saved to Git (from this or another computer), like the on-prem views.
@@ -93,20 +98,22 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
   const { result } = reading, project = Boolean(windchillOptionsForView(view).project), noun = project ? 'project' : 'release'
   // CMR-11: S&S IT leaves out the documents counted for Content / Model Releases; ⓘ says how many.
   const excludeModels = windchillOptionsForView(view).excludeModels
-  const inMonth = month && source ? releasesInMonth(result.releases, month).length : 0
+  const inMonth = !month || !source ? 0 : span ? releasesInRange(result.releases, result.dateColumn, span).length : releasesInMonth(result.releases, month).length
+  const label = span ? period.shown.label : monthName(month ?? '')
   const dated = Boolean(result.dateColumn)
   const counted = (hint: string) => dated ? { value: inMonth, hint } : { value: '—', hint: 'No date column in the export' }
-  const counts = source && month ? <ReleaseCounts month={month}
+  const counts = source && month ? <ReleaseCounts month={month} {...(span ? { period: label, about: period.about } : {})}
     releases={counted(`The ${noun}s the Releases table lists for the month`)}
     supported={counted(`Each ${noun} with a document dated in the month, as Pulse Check counts it`)}
-    counted={<ul><li><strong>Releases in {monthName(month)}</strong>: the {noun}s the Releases table lists for the month — each {noun} with at least one document whose {result.dateColumn ? `“${result.dateColumn}”` : 'date'} is in the month (UTC), read from the {result.source === 'location' ? 'Location' : 'document names'} as chosen under Read from.</li><li><strong>Supported</strong>: the same {noun}s — Pulse Check and the Monthly pack count every {noun} of a Windchill stream with a document dated in the month as supported (with Read from on Automatic).</li><li><strong>Completed</strong> is not counted: the export has no completion event (no signature, milestone or Release Notes rule), only the documents' dates.</li>{!dated && <li>The export has no date column (a column named like Last Modified, Modified, Released or Date), so nothing can be counted for a month.</li>}{excludeModels && <li>{result.excluded} document{result.excluded === 1 ? '' : 's'} in the folder {excludeModels.folders.join(', ')} at level {excludeModels.level} count for {labelOf(modelStream())}, not here (CMR-11): each document is counted in one stream.</li>}</ul>} /> : null
+    counted={<ul><li><strong>Releases in {label}</strong>: the {noun}s the Releases table lists for the month — each {noun} with at least one document whose {result.dateColumn ? `“${result.dateColumn}”` : 'date'} is in the month (UTC), read from the {result.source === 'location' ? 'Location' : 'document names'} as chosen under Read from.</li><li><strong>Supported</strong>: the same {noun}s — Pulse Check and the Monthly pack count every {noun} of a Windchill stream with a document dated in the month as supported (with Read from on Automatic).</li><li><strong>Completed</strong> is not counted: the export has no completion event (no signature, milestone or Release Notes rule), only the documents' dates.</li>{!dated && <li>The export has no date column (a column named like Last Modified, Modified, Released or Date), so nothing can be counted for a month.</li>}{excludeModels && <li>{result.excluded} document{result.excluded === 1 ? '' : 's'} in the folder {excludeModels.folders.join(', ')} at level {excludeModels.level} count for {labelOf(modelStream())}, not here (CMR-11): each document is counted in one stream.</li>}</ul>} /> : null
   // ⋯ → About this source… (QV-70): the Git copy of the results (saved, unchanged); a failed save to Git stays on the page as a warning.
   const about = gitNote && gitNote.tone !== 'error' ? <p>{gitNote.text}</p> : undefined
   // QV-73: the source bar on the row of the page actions (⚙ last); the import form and the warnings under that row.
   return <Page className="release-page" actions={settingsGear ?? undefined} bar={<ReleaseSourceBar name={shown} source={view.exportFile ? `Windchill export ${view.exportFile}` : view.entitySet}
       fetched={source ? `${source.rows.length} results · ${view.exportFile ? 'imported' : 'fetched'} ${formatDateTime(source.fetchedAt)}${source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
-      about={about} period={source && month ? <PeriodSelect month={month} value={scope} onChange={setScope} /> : undefined} primary={primary} menu={menu} last={exportActions.items} />}>
+      about={about} period={source && month ? period.bar : undefined} primary={primary} menu={menu} last={exportActions.items} />}>
       {upload}
+      {source && month && period.notice}
       {!view.exportFile && <WindchillImport view={view} windchill={windchill} />}
       {/* Warnings about the data shown (§8): the last fetch failed, so the results are older; the Git copy is not saved. */}
       {source && status?.state === 'error' && <Notice tone="warning">Not refreshed: {status.message} The results shown are from {formatDateTime(source.fetchedAt)}.</Notice>}
@@ -114,7 +121,7 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
     {counts}
     {!source ? <Panel><EmptyState title={`“${shown}” has not been fetched yet.`} detail="Fetch it from Windchill, or Open in browser, save the results (Ctrl+S) or copy them, then Import file or Paste results. Results saved to Git from another computer also appear here." /></Panel>
       // QV-47: the consolidation (the releases; ECP's projects) and the source data (the imported rows) are two tabs of the page.
-      : <ResultTabs id={`wc:${view.id}`} rawCount={source.rows.length} main={<WindchillReleasesPanel view={view} rows={source.rows} columns={columns} git={git} month={month} scope={scope} board={board} reading={reading} onSetup={view.exportFile ? (setup) => windchill.setSetup(view.id, setup) : undefined} />} raw={<TablePanel><DataTable id={`wc:${view.id}`} columns={rawColumns} rows={rows} rowKey={(_, index) => String(index)} exportName={view.name} limit={1000}
+      : <ResultTabs id={`wc:${view.id}`} rawCount={source.rows.length} main={<WindchillReleasesPanel view={view} rows={source.rows} columns={columns} git={git} month={month} scope={period.shown.kind === 'all' ? 'all' : 'month'} range={span} periodName={label} board={board} reading={reading} onSetup={view.exportFile ? (setup) => windchill.setSetup(view.id, setup) : undefined} />} raw={<TablePanel><DataTable id={`wc:${view.id}`} columns={rawColumns} rows={rows} rowKey={(_, index) => String(index)} exportName={view.name} limit={1000}
         toolbar={<>{!view.exportFile && <Pill tone="info">{view.filters.length} filter{view.filters.length === 1 ? '' : 's'}</Pill>}<input className="search" aria-label={`Search ${shown}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /></>}
         status={`${rows.length} of ${source.rows.length}`} /></TablePanel>} />}
     {exportActions.dialog}

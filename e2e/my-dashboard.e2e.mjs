@@ -6,7 +6,7 @@ import { editorTab, loadSample, menuOf, navigate, openPage, reloadWithSample, ro
 // default My dashboard looks as before; ＋ Add block… adds a bar of Azure DevOps work by state, a KPI of this month's
 // releases, a capacity utilization line and a narrative; a block moved and resized; a reload keeps them; another person
 // does not see them; a role without Team insights sees "Not available for your role." on the capacity block; Reset
-// restores the default (TC-MYD-07, UAT).
+// restores the default (TC-MYD-07, UAT). Every block shows only my own rows (MYD-37, TC-MYD-22).
 let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
@@ -109,7 +109,9 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
     await dialog.getByLabel('Measure').selectOption({ value: 'average' })
     await dialog.getByLabel('Of the Number column').selectOption({ label: 'Utilization %' })
   } })
-  await panel(page, 'Utilization by month').locator('svg').first().waitFor()
+  // MYD-37: the capacity rows are limited to me — Ana (a Lead and People Manager in the sample) has no capacity row of her
+  // own, so the block is empty, not the team's figures.
+  await panel(page, 'Utilization by month').locator('.empty-state').waitFor()
   // MYD-24: a narrative over the Azure DevOps work.
   await addBlock(page, { title: 'Work summary', type: 'Narrative (text)', source: 'Azure DevOps work', more: async (dialog) => { await dialog.getByLabel('Period filter on').selectOption({ value: '' }) } })
   await panel(page, 'Work summary').locator('p, li').first().waitFor()
@@ -137,7 +139,7 @@ test('TC-MYD-07: My dashboard with blocks of my own from every data source — a
   // … and a reload keeps them.
   await reloadWithSample(page)
   await navigate(page, 'My dashboard')
-  await panel(page, 'Utilization by month').locator('svg').first().waitFor()
+  await panel(page, 'Utilization by month').locator('.empty-state').waitFor()
   assert.deepEqual((await order()).slice(0, 4), ['hours', 'work', 'Work by state', 'streams'], 'kept after a reload')
   assert.equal(await tile(page, 'Releases this month').count(), 1)
   assert.deepEqual(quiet(errors), [])

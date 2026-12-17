@@ -22,7 +22,10 @@ const shot = async (target, name) => { if (!shots) return; mkdirSync(shots, { re
 const when = new Date('2026-12-05T09:00:00')
 const rita = { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }
 const ben = { displayName: 'Ben Okafor', uniqueName: 'ben.okafor@example.com' }
-const raw = (id, title, assignee, iterationPath = 'Project\\PI 2026.4') => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': id === 100 ? 'Epic' : 'Feature', 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': iterationPath, ...(id === 100 ? {} : { 'System.Parent': 100 }), ...(assignee ? { 'System.AssignedTo': assignee } : {}) } })
+// PIS-19: Features 201 (Rita, closed 30 Nov, in the PI), 202 (Rita, closed 10 Sep, before the PI's first Sprint) and 205
+// (Ben, closed on the PI's last day) have a Closed Date.
+const closedOn = { 201: '2026-11-30T15:00:00Z', 202: '2026-09-10T15:00:00Z', 205: '2026-12-20T18:00:00Z' }
+const raw = (id, title, assignee, iterationPath = 'Project\\PI 2026.4') => ({ id, rev: 1, fields: { 'System.TeamProject': 'Project', 'System.WorkItemType': id === 100 ? 'Epic' : 'Feature', 'System.Title': title, 'System.State': closedOn[id] ? 'Closed' : 'Active', ...(closedOn[id] ? { 'Microsoft.VSTS.Common.ClosedDate': closedOn[id] } : {}), 'System.AreaPath': 'Project\\Quality', 'System.IterationPath': iterationPath, ...(id === 100 ? {} : { 'System.Parent': 100 }), ...(assignee ? { 'System.AssignedTo': assignee } : {}) } })
 const world = [raw(100, 'DP releases', undefined, 'Project'), raw(201, 'Lab rig upgrade', rita), raw(202, 'Supplier audit pack', rita), raw(203, 'Fixture library refresh', rita), raw(205, 'Gauge study', ben), raw(206, 'Calibration log', ben), raw(207, 'Torque tool checks')]
 const review = (id, author, move, reviewedPi = 'PI 2026.4', date = '2026-12-03T10:00:00Z') => ({ id, text: buildReviewComment({ learnings: 'Calibrate first', struggles: 'None', move, moveReason: move === 'Yes' ? 'The supplier is late' : '', movePi: 'PI 2027.1', mode: 'Review Offline', remarks: '', reviewedPi }), createdBy: author, createdDate: date })
 const comments = { 201: [review(1, rita, 'Yes')], 202: [review(2, rita, 'No', 'PI 2026.3', '2026-09-10T10:00:00Z')], 205: [review(3, ben, 'Partly', 'PI 2026.4', '2026-12-04T08:00:00Z')], 206: [review(4, ben, 'No', 'PI 2026.4', '2026-12-02T08:00:00Z')] }
@@ -106,15 +109,23 @@ test('TC-PIR-315: the Summary tab of PI Review counts each person’s reviews fo
   assert.deepEqual((await cells(summaryRow(page, 'Ben Okafor'))).slice(0, 7), ['Ben Okafor', '2', '2', '0', '0', '100', '0'])
   assert.deepEqual((await cells(summaryRow(page, 'Unassigned'))).slice(0, 7), ['Unassigned', '1', '0', '1', '0', '0', '0'])
   assert.deepEqual(await summaryTable(page).locator('tr:not(.matrix-total) td:first-child').allInnerTexts(), ['Ben Okafor', 'Rita Gomez', 'Unassigned'], 'by name, Unassigned last')
-  assert.deepEqual(await cells(summaryTable(page).locator('tr.matrix-total')), ['Total', '6', '3', '3', '0', '50', '1', ''])
+  // PIS-19: Features closed in the PI — Rita 1 (202 closed before the PI), Ben 1 (on the PI's last day), Unassigned 0.
+  assert.deepEqual(await cells(summaryTable(page).locator('tr.matrix-total')), ['Total', '6', '3', '3', '0', '50', '1', '', '2'])
+  assert.deepEqual([(await cells(summaryRow(page, 'Rita Gomez')))[8], (await cells(summaryRow(page, 'Ben Okafor')))[8], (await cells(summaryRow(page, 'Unassigned')))[8]], ['1', '1', '0'])
+  await summaryRow(page, 'Rita Gomez').getByRole('button', { name: 'List the 1 Feature Rita Gomez closed in PI 2026.4' }).click()
+  const closedList = page.getByRole('dialog', { name: 'Features Rita Gomez closed in PI 2026.4' })
+  await closedList.locator('tbody tr').first().waitFor()
+  assert.deepEqual((await closedList.locator('tbody tr').allInnerTexts()).map((row) => row.replace(/\s+/g, ' ').trim()), ['201 Lab rig upgrade November 30, 2026'])
+  await closedList.locator('.modal-heading').getByRole('button', { name: 'Close' }).click()
+  await closedList.waitFor({ state: 'detached' })
   assert.deepEqual(await tiles(page), ['Review completion (%) 50 6 Features of PI 2026.4', 'Features reviewed 3 of 6 3 Features pending', 'People with pending reviews 1 of 2 people', 'Days to the PI Review meeting 18 December 23, 2026'])
   assert.equal(await page.locator('.notice', { hasText: 'not read yet' }).count(), 0)
   await page.locator('main').evaluate((element) => element.scrollTo?.(0, 0))
   await shot(page, 'pi-summary-tab')
   // PIR-225: the Tool Owner adds a chart over the Summary rows with the dashboard block editor (PGB-39).
   const insights = page.locator('.builtin-insights')
-  await insights.getByText('No charts yet.').waitFor()
-  await insights.getByRole('button', { name: '＋ Add chart…' }).click()
+  await insights.getByText('No blocks yet.').waitFor()
+  await insights.getByRole('button', { name: '＋ Add block…' }).click()
   const block = page.getByRole('dialog', { name: 'Add a block' })
   await block.getByLabel('Title').fill('Pending reviews by person')
   await block.getByRole('radio', { name: 'Bar chart' }).check()
@@ -148,7 +159,7 @@ test('TC-PIR-315: the Summary tab of PI Review counts each person’s reviews fo
   await sections(other.page).getByRole('tab', { name: 'Summary' }).click()
   const theirs = other.page.locator('.builtin-insights')
   await theirs.locator('.dsh-block', { has: other.page.locator('h2', { hasText: 'Pending reviews by person' }) }).locator('.viz-root').waitFor()
-  assert.equal(await theirs.getByRole('button', { name: '＋ Add chart…' }).isDisabled(), true)
+  assert.equal(await theirs.getByRole('button', { name: '＋ Add block…' }).isDisabled(), true)
   assert.match(await text(theirs), /Only the Tool Owner and roles allowed “Build On-Demand Dashboards” add and arrange the charts of PI Review summary\./)
   assert.deepEqual(other.errors, [])
   await other.context.close()
@@ -198,7 +209,7 @@ test('TC-PIR-346: the lead filters the PI Review Features and Summary by review;
   await toggleFilter(page, 'Person', 'Rita Gomez')
   await until(async () => (await summaryStatus()) === '1 of 3 people · 3 Features', 'Rita’s row only')
   assert.deepEqual(await people(), ['Rita Gomez'])
-  assert.deepEqual(await total(), ['Total of the people shown', '3', '1', '2', '0', '33', '1', ''])
+  assert.deepEqual(await total(), ['Total of the people shown', '3', '1', '2', '0', '33', '1', '', '1'], 'PIS-19: Rita’s Features closed in the PI')
   assert.deepEqual(await tiles(page), ['Review completion (%) 33 3 Features of the people shown', 'Features reviewed 1 of 3 2 Features pending', 'People with pending reviews 1 of 1 person', 'Days to the PI Review meeting 18 December 23, 2026'])
   // Both filters together: Rita is not Reviewed — no row.
   await toggleFilter(page, 'Review', 'Reviewed')
@@ -206,7 +217,7 @@ test('TC-PIR-346: the lead filters the PI Review Features and Summary by review;
   await toggleFilter(page, 'Person', 'Rita Gomez')
   await until(async () => (await summaryStatus()) === '1 of 3 people · 2 Features', 'the Reviewed people only')
   assert.deepEqual(await people(), ['Ben Okafor'])
-  assert.deepEqual(await total(), ['Total of the people shown', '2', '2', '0', '0', '100', '0', ''])
+  assert.deepEqual(await total(), ['Total of the people shown', '2', '2', '0', '0', '100', '0', '', '1'])
   assert.match((await tiles(page))[0], /^Review completion \(%\) 100 2 Features of the people shown$/)
   // Not reviewed: Rita and the Unassigned row.
   await toggleFilter(page, 'Review', 'Reviewed')
@@ -215,7 +226,7 @@ test('TC-PIR-346: the lead filters the PI Review Features and Summary by review;
   // Reset filters: the whole PI again.
   await resetSummary.click()
   await until(async () => (await summaryStatus()) === '3 of 3 people · 6 Features', 'every person shown again')
-  assert.deepEqual(await total(), ['Total', '6', '3', '3', '0', '50', '1', ''])
+  assert.deepEqual(await total(), ['Total', '6', '3', '3', '0', '50', '1', '', '2'])
   assert.deepEqual(await tiles(page), ['Review completion (%) 50 6 Features of PI 2026.4', 'Features reviewed 3 of 6 3 Features pending', 'People with pending reviews 1 of 2 people', 'Days to the PI Review meeting 18 December 23, 2026'])
   assert.equal(await resetSummary.isDisabled(), true)
   assert.deepEqual(errors, [])

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { MultiSelect } from '../components/MultiSelect'
 import { DataTable, type DataColumn } from '../components/DataTable'
-import { EmptyState, Metric, Metrics, Notice, TablePanel } from '../components/ui'
+import { EmptyState, Metric, Metrics, Modal, Notice, TablePanel } from '../components/ui'
 import { BuiltinInsights, type InsightSources } from '../components/BuiltinInsights'
 import type { Area } from '../access'
 import { piReviewSummaryDataset } from '../builtinInsights'
@@ -12,6 +12,8 @@ import { formatDate, formatDateTime } from '../format'
 import type { PiFormSetup } from '../piReviewSetup'
 import type { StoredComment } from '../piReviewStore'
 import type { AzureWorkItem } from '../domain'
+import type { AzureIteration } from '../azureRead'
+import { piSpanOf } from '../piSpan'
 
 // PI Review → Summary (PIR-223…PIR-226): the review completion of the chosen PI — KPI tiles, one row per person (the
 // Features' Assigned To) and the Insights charts over those rows (PGB-39's mechanism, PIR-225). Read only: the Features
@@ -30,10 +32,16 @@ export interface PiReviewSummaryProps {
   storedOf: (item: AzureWorkItem) => StoredComment[] | undefined
   // The page's read state (PIR-06, PIR-35, DSC-12): a read under way, the store's first check, its problems.
   reading: boolean; readingNote: string; problems: string[]
+  // PIS-19: the iterations read, for the PI's start and finish dates (the Features closed in the PI).
+  iterations?: AzureIteration[] | null
 }
 
-export function PiReviewSummary({ sees, insightSources, pi, features, setup, picker, storedOf, reading, readingNote, problems }: PiReviewSummaryProps) {
-  const { rows, totals } = piReviewSummaryOf({ features, pi, setup, entryOf: (item) => discussionOf(item.key), storedOf })
+export function PiReviewSummary({ sees, insightSources, pi, features, setup, picker, storedOf, reading, readingNote, problems, iterations }: PiReviewSummaryProps) {
+  // PIS-19: the PI's dates (the iteration's own start and finish, else its Sprints'), as the meeting's figures (piSpanOf).
+  const { span, why: spanWhy } = pi ? piSpanOf(iterations, pi) : { span: undefined, why: '' }
+  const { rows, totals } = piReviewSummaryOf({ features, pi, setup, entryOf: (item) => discussionOf(item.key), storedOf, ...(span ? { span } : {}) })
+  // PIS-19: the person whose Features closed in the PI are listed in the pop-up.
+  const [closedOf, setClosedOf] = useState<SummaryRow | null>(null)
   // PIR-250: the Person and Review filters (not remembered); the table, its Total row, status, Export, the first three
   // tiles and the Insights follow the rows shown. Days to the meeting and the not-read warning stay for the whole PI.
   const [people, setPeople] = useState<string[]>([])
@@ -57,10 +65,15 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
     { id: 'percent', label: 'Complete (%)', align: 'right', firstSortDesc: true, value: (row) => row.percent, render: (row) => percentCell(row.percent), title: (row) => row.percent == null && row.notRead ? `${plural(row.notRead, 'Feature')} not read yet: not worked out.` : undefined, hint: 'Reviewed ÷ Features, in whole per cent; “—” while a Feature is Not read.' },
     { id: 'moves', label: 'Moves to next PI (Yes)', align: 'right', firstSortDesc: true, value: (row) => row.moves, hint: 'Reviewed Features whose review answers Move to next PI with Yes (not Partly or No) — those PIR-220 offers to move after the meeting.' },
     { id: 'last-review', label: 'Last review', firstSortDesc: true, value: (row) => row.lastReview, render: (row) => row.lastReview ? formatDateTime(row.lastReview) : <span className="muted">—</span>, hint: 'When the person’s newest counted review was written or last updated, in your time zone.' },
+    // PIS-19: the person's Features closed in the PI; the count opens the list of those Features.
+    { id: 'closed', label: 'Features closed in the PI', align: 'right', firstSortDesc: true, value: (row) => row.closed, exportValue: (row) => row.closed ?? '',
+      render: (row) => row.closed == null ? <span className="muted" title={spanWhy}>—</span> : row.closed ? <button type="button" className="text-button" aria-label={`List the ${plural(row.closed, 'Feature')} ${row.person} closed in ${shownPi}`} onClick={() => setClosedOf(row)}>{row.closed.toLocaleString()}</button> : <span className="muted">0</span>,
+      hint: `The person’s Features (work item type Feature, from those the Features tab lists) whose Closed Date falls on a day from the PI’s start to its finish (${span ? `${formatDate(span.start)} – ${formatDate(span.end)}` : 'not known'}, UTC days), counted for the Feature’s Assigned To — its owner, not who closed it (Closed By). A Feature without a Closed Date is not counted; “—” while the PI’s dates are not known. Click a count to list the Features.` },
   ]
   const moves = shownRows.reduce((sum, row) => sum + row.moves, 0)
-  const totalsRow = { label: filtered ? 'Total of the people shown' : 'Total', values: { features: shown.features.toLocaleString(), reviewed: shown.reviewed.toLocaleString(), pending: shown.pending.toLocaleString(), 'not-read': shown.notRead.toLocaleString(), percent: percentCell(shown.percent), moves: moves.toLocaleString() },
-    exportValues: { features: shown.features, reviewed: shown.reviewed, pending: shown.pending, 'not-read': shown.notRead, percent: shown.percent, moves } }
+  const closed = span ? shownRows.reduce((sum, row) => sum + (row.closed ?? 0), 0) : null
+  const totalsRow = { label: filtered ? 'Total of the people shown' : 'Total', values: { features: shown.features.toLocaleString(), reviewed: shown.reviewed.toLocaleString(), pending: shown.pending.toLocaleString(), 'not-read': shown.notRead.toLocaleString(), percent: percentCell(shown.percent), moves: moves.toLocaleString(), closed: percentCell(closed) },
+    exportValues: { features: shown.features, reviewed: shown.reviewed, pending: shown.pending, 'not-read': shown.notRead, percent: shown.percent, moves, closed } }
   const personOptions = rows.map((row): [string, string] => [row.key, row.person])
   const toolbar = <div className="button-row pir-filters" role="group" aria-label="Summary filters">{picker}
     <MultiSelect label="Person" options={personOptions} value={people} onChange={setPeople} />
@@ -83,6 +96,15 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
         status={`${shownRows.length} of ${plural(rows.length, 'person', 'people')} · ${plural(shown.features, 'Feature')}`} totals={shownRows.length ? totalsRow : undefined}
         empty={pi && rows.length ? <EmptyState title="No person matches the filters." detail="Change the filters, or Reset filters." /> : <EmptyState title={!pi ? 'Choose a PI.' : `No Features in ${shownPi}.`} detail={!pi ? 'Pick the PI in the PI list.' : 'Choose another PI, or fetch the data again.'} />} />
     </TablePanel>
+    {closedOf && <Modal eyebrow="PI REVIEW · SUMMARY" title={`Features ${closedOf.person} closed in ${shownPi}`} onClose={() => setClosedOf(null)} wide form={false}>
+      <DataTable id="pireview:summary-closed" rows={closedOf.closedItems} rowKey={(item) => item.key} exportName={`Features closed ${closedOf.person} ${shownPi}`} defaultSort={{ id: 'closed', desc: true }} status={plural(closedOf.closedItems.length, 'Feature')}
+        columns={[
+          { id: 'id', label: 'ID', align: 'right', value: (item) => item.id, render: (item) => <a href={item.url} target="_blank" rel="noreferrer">{item.id}</a> },
+          { id: 'title', label: 'Title', value: (item) => item.title },
+          { id: 'closed', label: 'Closed Date', firstSortDesc: true, value: (item) => item.closedDate ?? '', render: (item) => formatDate(item.closedDate ?? '') },
+        ]} empty={<EmptyState title="No Features closed in the PI." />} />
+      <div className="modal-actions"><button type="button" className="ghost" onClick={() => setClosedOf(null)}>Close</button></div>
+    </Modal>}
     {pi && <BuiltinInsights page="pireviewsummary" dataset={piReviewSummaryDataset(shownRows, shownPi)} sources={sees && insightSources ? { sees, ...insightSources, pi } : undefined} />}
   </>
 }
