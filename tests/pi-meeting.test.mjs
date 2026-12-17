@@ -101,7 +101,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   assert.match(slides[8].body, /207<\/td><td>Without Epic<\/td><td>No Epic<\/td>.*The Discussion was not read/)
   // A Feature slide: its facts, Learnings and Struggles, Move with the reason, the advice, Additional Remarks, the byline.
   const rig = slides.find((slide) => slide.title === '#201 Lab rig upgrade').body
-  for (const part of ['<dt>Epic</dt><dd>Tools</dd>', '<dt>Assigned to</dt><dd>Rita Gomez</dd>', '<dt>State</dt><dd>Active</dd>', '<h3>Learnings</h3><p>book the rig early</p>', '<h3>Struggles</h3><p>vendor late</p>', '<dt>Review meeting</dt><dd>Discuss during Meeting</dd>', '<h3>Additional Remarks</h3><p>Needs a decision</p>', 'Review by Rita Gomez, ']) assert.ok(rig.includes(part), part)
+  for (const part of ['<dt>Epic</dt><dd>#100 Tools</dd>', '<dt>Assigned to</dt><dd>Rita Gomez</dd>', '<dt>State</dt><dd>Active</dd>', '<h3>Learnings</h3><p>book the rig early</p>', '<h3>Struggles</h3><p>vendor late</p>', '<dt>Review meeting</dt><dd>Discuss during Meeting</dd>', '<h3>Additional Remarks</h3><p>Needs a decision</p>', 'Review by Rita Gomez, ']) assert.ok(rig.includes(part), part)
   assert.match(rig, /<dt>Move to next PI<\/dt><dd>Yes — waiting for the vendor/)
   // The Themes: each line with its Feature ID, "None" left out, a keyword guess marked.
   assert.deepEqual(themeItems(meetingOf(), 'learnings').map((item) => `#${item.id} ${item.text}${item.suggested ? ' (suggested)' : ''}`), ['#201 book the rig early', '#203 reuse fixtures', '#204 Next time we book early. (suggested)'])

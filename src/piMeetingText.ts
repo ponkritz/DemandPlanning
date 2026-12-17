@@ -28,3 +28,5 @@ export const comparePeople = (a: string, b: string) => Number(a === unassigned) 
 // PIR-102, PIR-240: a work item carries a tag — its System.Tags split on ";", each trimmed, letter case ignored; compared
 // as text (never as a pattern). An empty tag matches nothing.
 export const hasTag = (tags: string | undefined, tag: string) => { const wanted = tag.trim().toLowerCase(); return Boolean(wanted) && (tags ?? '').split(';').some((entry) => entry.trim().toLowerCase() === wanted) }
+// PIR-296: an Epic with its ID — "#110 Audits" ("#110" without a name), the name alone without an ID, else none ("No Epic").
+export const epicWithId = (id: number | undefined, name: string | undefined, none = 'No Epic') => id != null ? (name?.trim() ? `#${id} ${name.trim()}` : `#${id}`) : name?.trim() || none

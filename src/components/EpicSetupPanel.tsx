@@ -45,7 +45,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
   }
   const saveBar = (editFields || editLists) && dirty && <form className="git-bar git-bar-dirty" onSubmit={save}>
     <span><strong>Unsaved Epic setup changes</strong> — not yet in Git</span>
-    <input aria-label="Change description" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Describe the change (e.g. CP: Platform field)" />
+    <input aria-label="Change description" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Describe the change (e.g. Clinical Platform: Platform field)" />
     <button type="button" className="ghost" disabled={busy} onClick={() => { setDraft(null); setResult(null) }}>Discard</button>
     <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save to Git'}</button>
   </form>

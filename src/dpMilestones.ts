@@ -1,6 +1,7 @@
 import type { AzureWorkItem } from './domain'
 import { fieldOf } from './dpReleases.ts'
 import { approvalMonthOf } from './releaseSource.ts'
+import { inDays, type DayRange } from './businessTime.ts'
 
 // DP from its own query (Release work items with the milestone fields DRPE / DRPC / DRfH / DDT, each a Date and a
 // Status): the DP page shows the releases whose DDT Date is in the month, and two counts for the month —
@@ -53,10 +54,13 @@ function doneMilestones(items: AzureWorkItem[], timeZone?: string) {
   }
   return done
 }
-export function dpMonthCounts(items: AzureWorkItem[], month: string, timeZone?: string) {
+// days (QV-81, Pulse Check's Date range): only the days of the month in the range — each milestone by its own Date, of a
+// release listed on those days (its DDT Date on one of them, else a planned milestone dated on one), before the releases
+// are made unique. Without days: the whole month, as every page counts it.
+export function dpMonthCounts(items: AzureWorkItem[], month: string, timeZone?: string, days?: DayRange) {
   // QV-56: only the releases listed in the month (DDT Date in it, else a planned milestone in it, QV-54) count, so
   // Supported is never more than the list; a release counts once however many of its milestones were Done.
-  const supported: CountedMilestone[] = doneMilestones(items, timeZone).filter((entry) => entry.month === month && dpListedIn(entry.item, month, timeZone)).map(({ item, milestone, date, status }) => ({ item, milestone, date, status }))
+  const supported: CountedMilestone[] = doneMilestones(items, timeZone).filter((entry) => entry.month === month && inDays(entry.date, days) && dpListedIn(entry.item, month, timeZone) && dpListedOn(entry.item, days, timeZone)).map(({ item, milestone, date, status }) => ({ item, milestone, date, status }))
   supported.sort((a, b) => a.date.localeCompare(b.date) || a.item.id - b.item.id)
   // milestones: every milestone Done in the month; completed / supported: the unique releases behind them.
   const completed = uniqueReleases(supported.filter((entry) => entry.milestone === 'DDT'))
@@ -81,6 +85,12 @@ export function dpPlannedMilestones(item: Pick<AzureWorkItem, 'fields'>, timeZon
 export function dpListedIn(item: Pick<AzureWorkItem, 'fields'>, month: string, timeZone?: string) {
   const ddt = ddtMonthOf(item, timeZone)
   return ddt ? ddt === month : dpPlannedMilestones(item, timeZone).some((entry) => entry.month === month)
+}
+// QV-81: the same listing rule by day — the DDT Date on a day of the range, else a planned milestone dated on one.
+function dpListedOn(item: Pick<AzureWorkItem, 'fields'>, days: DayRange | undefined, timeZone?: string) {
+  if (!days) return true
+  if (ddtMonthOf(item, timeZone)) return inDays(fieldOf(item, 'DDTDate'), days)
+  return dpMilestones.some(([, dateField, statusField]) => isPlanned(fieldOf(item, statusField)) && inDays(fieldOf(item, dateField), days))
 }
 export function dpMonthText(item: Pick<AzureWorkItem, 'fields'>, timeZone?: string) {
   const month = ddtMonthOf(item, timeZone)

@@ -402,6 +402,14 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .release-counts .metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .release-counts-info{margin:0}
 .release-counts .dp-counted{margin:0}
+/* TVL-64: the Tool Validations counts as compact tiles in the header row, before ↻ ⋯ and Publish; their sentences in one ⓘ. */
+.page-bar:has(>.release-counts-inline){display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.release-counts-inline{display:flex;align-items:center;gap:6px;margin-right:auto}
+.release-counts-inline .metric-grid{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.release-counts-inline .metric-grid article{display:flex;align-items:center;gap:8px;height:var(--control-height);box-sizing:border-box;padding:0 12px;border-radius:var(--radius)}
+.release-counts-inline .metric-grid strong{line-height:1}
+.page-toolbar-bar:has(.release-counts-inline){align-items:center}
+@media(max-width:760px){.page-toolbar-bar:has(.release-counts-inline){flex-wrap:wrap}.release-counts-inline{margin-right:0}}
 @media(max-width:760px){.release-counts .metric-grid{grid-template-columns:1fr}}
 .release-register .group-indent-0{margin-left:0}.release-register .group-indent-1{margin-left:18px}.release-register .group-indent-2{margin-left:36px}.release-register .group-indent-3{margin-left:54px}
 /* The Windchill Releases panel's controls (Logic, Read from, column, Save locations to Git) wrap on a narrow screen. */
@@ -1184,11 +1192,13 @@ div.chart-grid:not(.od-insights){margin-bottom:18px}
 /* TVL-08…TVL-12: the Tool Validations expiry and master list toolbars — the window of days, the status (segmented),
    the search and Reset filters on one wrapping row; the three expiry tiles side by side, stacked on a phone. */
 .tool-filter-bar{display:flex;flex-wrap:wrap;gap:12px 10px;align-items:flex-end}
-.tool-expiry-window{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;flex-basis:100%;padding-bottom:6px}
+/* TVL-64: the Tool Validations tables' search as narrow as the one line of controls needs (the global .search is 280 px). */
+.tool-one-line input.search{min-width:0}
+/* TVL-64: the window N is one item of the table's one line of controls, not a line of its own. */
+.tool-expiry-window{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tool-expiry-window .inline-field{white-space:nowrap}.tool-expiry-window input{width:76px}
-.tool-expiry-counts .metric-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:24px}
 .tool-sources td:last-child button{white-space:nowrap}.tool-sources td:nth-child(3){min-width:220px}
-@media(max-width:700px){.tool-filter-bar .search{min-width:0;flex:1 1 100%}.tool-filter-bar .segmented{flex-wrap:wrap}.tool-expiry-counts .metric-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.tool-filter-bar .search{min-width:0;flex:1 1 100%}.tool-filter-bar .segmented{flex-wrap:wrap}}
 /* TVL-27, TVL-28: Tool Validations due date highlights — the tinted row with a marker on its first cell, the band pill, the swatch and the legend. */
 tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-child{box-shadow:inset 4px 0 0 var(--hl-red-line)}tbody tr.tvl-hl-orange td{background:var(--hl-orange-bg)}tbody tr.tvl-hl-orange td:first-child{box-shadow:inset 4px 0 0 var(--hl-orange-line)}tbody tr.tvl-hl-amber td{background:var(--hl-amber-bg)}tbody tr.tvl-hl-amber td:first-child{box-shadow:inset 4px 0 0 var(--hl-amber-line)}tbody tr.tvl-hl-yellow td{background:var(--hl-yellow-bg)}tbody tr.tvl-hl-yellow td:first-child{box-shadow:inset 4px 0 0 var(--hl-yellow-line)}tbody tr.tvl-hl-green td{background:var(--hl-green-bg)}tbody tr.tvl-hl-green td:first-child{box-shadow:inset 4px 0 0 var(--hl-green-line)}tbody tr.tvl-hl-blue td{background:var(--hl-blue-bg)}tbody tr.tvl-hl-blue td:first-child{box-shadow:inset 4px 0 0 var(--hl-blue-line)}tbody tr.tvl-hl-purple td{background:var(--hl-purple-bg)}tbody tr.tvl-hl-purple td:first-child{box-shadow:inset 4px 0 0 var(--hl-purple-line)}tbody tr.tvl-hl-grey td{background:var(--hl-grey-bg)}tbody tr.tvl-hl-grey td:first-child{box-shadow:inset 4px 0 0 var(--hl-grey-line)}
 .tvl-band-red{--band-line:var(--hl-red-line);--band-bg:var(--hl-red-bg)}.tvl-band-orange{--band-line:var(--hl-orange-line);--band-bg:var(--hl-orange-bg)}.tvl-band-amber{--band-line:var(--hl-amber-line);--band-bg:var(--hl-amber-bg)}.tvl-band-yellow{--band-line:var(--hl-yellow-line);--band-bg:var(--hl-yellow-bg)}.tvl-band-green{--band-line:var(--hl-green-line);--band-bg:var(--hl-green-bg)}.tvl-band-blue{--band-line:var(--hl-blue-line);--band-bg:var(--hl-blue-bg)}.tvl-band-purple{--band-line:var(--hl-purple-line);--band-bg:var(--hl-purple-bg)}.tvl-band-grey{--band-line:var(--hl-grey-line);--band-bg:var(--hl-grey-bg)}.tvl-band.pill{background:var(--band-bg);color:var(--text);border:1px solid var(--band-line);padding:1px 7px;margin-left:4px;font-size:11px;vertical-align:baseline}.tvl-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--band-bg);border:2px solid var(--band-line);flex:none}.tvl-legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;flex-basis:100%;margin:0;font-size:12px}.tvl-legend-item,.tvl-colour{display:inline-flex;align-items:center;gap:6px}.tool-highlights-edit table,.tool-highlights table{min-width:0}.tool-highlights-edit input{width:96px}.tool-highlights-edit select{min-width:120px}.tvl-highlights-note{margin:10px 0 0;font-size:12px}
@@ -1354,6 +1364,8 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
    then by and Expand all / Collapse all, wrapping where it does not fit; the two groups keep their roles and names. */
 .data-table-filter-line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 10px;flex:1 1 auto;min-width:0}
 .data-table-filter-line>[role="group"]{display:contents}
+/* TVL-64: a segmented filter of the table's own toolbar (the Tool Validations Master list) keeps its box on that line. */
+.data-table-filter-line>.segmented[role="group"]{display:inline-flex}
 /* The fields as narrow as the Insights filter row (.compact-filters) so that at 1280 px the filters, Reset filters and
    Group by fit on one line (CAP-84: 104 px, with Plan status and Actual status in Group by); a field still grows with its content. */
 .data-table-filter-line .multi-button{min-width:104px}
@@ -1563,3 +1575,11 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .data-table tbody tr td.qms-cell{background:var(--qms-soft)}
 .data-table tbody tr:hover td.qms-cell{background:color-mix(in srgb,var(--accent-soft) 45%,var(--qms-soft))}
 @media print{.data-table th.qms-head,.data-table tbody tr td.qms-cell{background:transparent;box-shadow:none}}
+/* A tile that filters a table (Release pages: Completed, Supported): one transparent button over the whole tile; the item
+   ⚙ stays above it. Pressed: the accent border and a soft accent background. */
+.metric-grid article.metric-pressable{position:relative;cursor:pointer}
+.metric-press{position:absolute;inset:0;width:100%;border:0;background:transparent;padding:0;border-radius:inherit;cursor:pointer}
+.metric-press:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.metric-pressable>span{position:relative;z-index:1;pointer-events:none}.metric-pressable>span>*{pointer-events:auto}
+.metric-grid article.metric-pressed{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.counted-filter{margin:0 0 8px;font-size:12px}

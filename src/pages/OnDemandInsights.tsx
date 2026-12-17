@@ -12,7 +12,7 @@ import { MultiSelect } from '../components/MultiSelect'
 import { EmptyState, Info, Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, WriteBlocked } from '../components/ui'
 import { narrowPeriod, offeredMonths, offeredQuarters, periodQuarters, periodYears, type Period } from '../dashboard'
 import { amountProblem, anyCurrency, chartCurrency, cleanSetup, currenciesOf, filterCurrency, filterKind, filterRowColumns, insightsLocalKey, insightsViewerKey, isFiltered, maxInsightFilters, narrowInsightRows, offeredYears, periodColumns, readChoice, resolveFilterSetup, scopeText, emptyChoice, type FieldChoice, type ResolvedSetup, type ViewerChoice } from '../insightFilters'
-import { cleanOptions, hasOptions, narrativeError, insightKindOf as kindOf, newId, parseNarrative, type ColorPins, type Insight, type InsightFilter, type InsightFilterSetup, type InsightMeasure, type OnDemandColumn, type OnDemandPage } from '../onDemand'
+import { optionLabel, cleanOptions, hasOptions, narrativeError, insightKindOf as kindOf, newId, parseNarrative, type ColorPins, type Insight, type InsightFilter, type InsightFilterSetup, type InsightMeasure, type OnDemandColumn, type OnDemandPage } from '../onDemand'
 import type { PersonalViewsStore } from '../usePersonalViews'
 import { PageViewForEveryone } from '../components/ViewForEveryone'
 import { PdfExport, type PrintItem } from '../components/PrintView'
@@ -284,7 +284,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
             </select>
             <button type="button" className="text-button danger-text" aria-label={`Remove filter ${index + 1}`} onClick={() => edit({ filters: draft.filters.filter((_, at) => at !== index) })}>✕</button>
           </div>
-          {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{option || noneLabel}</label>)}</div>}
+          {column && hasOptions(column.type) && <div className="od-multi">{[...column.options, noneKey].map((option) => <label key={option || '(none)'} className="check"><input type="checkbox" checked={filter.values?.includes(option) ?? false} onChange={(event) => setFilter(index, { values: event.target.checked ? [...(filter.values ?? []), option] : (filter.values ?? []).filter((entry) => entry !== option) })} />{optionLabel(column, option, noneLabel)}</label>)}</div>}
           {column?.type === 'date' && <div className="form-row">
             <label>From<input type="month" aria-label={`Filter ${index + 1} from month`} value={filter.from ?? ''} onChange={(event) => setFilter(index, { from: event.target.value || undefined })} /></label>
             <label>To<input type="month" aria-label={`Filter ${index + 1} to month`} value={filter.to ?? ''} onChange={(event) => setFilter(index, { to: event.target.value || undefined })} /></label>
@@ -389,7 +389,7 @@ function FilterRow({ page, setup, choice, currentYear, onChange }: { page: OnDem
     {setup.fields.map((column) => {
       const value = choice.fields[column.id] ?? {}
       const kind = filterKind(column)
-      if (kind === 'values') return <MultiSelect key={column.id} label={column.name} search={column.options.length > 10} options={[...column.options, noneKey].map((option) => [option, option || noneLabel])} value={value.values ?? []} onChange={(values) => setField(column, { values })} />
+      if (kind === 'values') return <MultiSelect key={column.id} label={column.name} search={column.options.length > 10} options={[...column.options, noneKey].map((option) => [option, optionLabel(column, option, noneLabel)])} value={value.values ?? []} onChange={(values) => setField(column, { values })} />
       if (kind === 'months') return <span key={column.id} className="ins-range">
         <label className="dash-select">{column.name} from<input type="month" aria-label={`${column.name} from month`} value={value.from ?? ''} onChange={(event) => setField(column, { from: event.target.value || undefined })} /></label>
         <label className="dash-select">to<input type="month" aria-label={`${column.name} to month`} value={value.to ?? ''} onChange={(event) => setField(column, { to: event.target.value || undefined })} /></label>

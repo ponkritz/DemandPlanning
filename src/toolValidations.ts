@@ -1,4 +1,5 @@
-import { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, streamSource, streamSourceId, toolValidationsFile, toolValidationsKind as kind } from './toolValidationsBasics.ts'
+import { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, sourceLabel, streamSource, streamSourceId, toolListTabLabel, toolValidationsFile, toolValidationsKind as kind } from './toolValidationsBasics.ts'
+export { sourceLabel, toolListTabLabel }
 export { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, streamSource, streamSourceId, toolValidationsFile }
 import { merge3, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { isHidden, kindOf, ownersOf, withListOwners, type MenuLayout } from './menuLayout.ts'
@@ -9,7 +10,7 @@ import { completionDateOf } from './toolQueries.ts'
 import type { NamingPattern } from './namingPatterns.ts'
 import type { PageKind } from './menuLayout.ts'
 import type { AzureWorkItem } from './domain'
-import { cleanColumns, normalColumn, cleanValues, columnIdPattern, keepValue, listValue, maxColumns, rawValue, startingColumns, statusColumnId, validationStatuses, valueProblem, type CellValue, type ColumnDef } from './toolColumns.ts'
+import { cleanColumns, normalColumn, cleanValues, columnIdPattern, keepValue, keptInCalculated, listValue, maxColumns, rawValue, startingColumns, statusColumnId, knownValidationStatuses, valueProblem, type CellValue, type ColumnDef } from './toolColumns.ts'
 export * from './toolColumns.ts'
 
 // TVL-01…TVL-14 Tool Validations master list: every tool the team has validated, kept in the Git data repository next to
@@ -30,7 +31,7 @@ export const maxPeriodMonths = 600
 
 export type ToolSourceKind = 'stream' | 'azure' | 'windchill' | 'ondemand'
 export const sourceKinds: { key: ToolSourceKind; label: string; detail: string }[] = [
-  { key: 'stream', label: 'Tool Validations query (Azure DevOps)', detail: 'The connection named “Tool Validations”: its tools are added to the master list whenever its data is fetched.' },
+  { key: 'stream', label: `${toolListTabLabel} (Azure DevOps)`, detail: 'The connection named “Tool Validations”: its tools are added to the master list whenever its data is fetched.' },
   { key: 'azure', label: 'Another Azure DevOps query', detail: 'Any other connection (cloud or on-premises) fetched in this app; merged with “Merge into master list”.' },
   { key: 'windchill', label: 'Windchill export', detail: 'An export imported under Release Details or Other views; merged with “Merge into master list”.' },
   { key: 'ondemand', label: 'Manual list (On-Demand table page)', detail: 'A table page of the app (On-Demand or another group) where the team keeps tools by hand; merged with “Merge into master list”.' },
@@ -261,11 +262,16 @@ export type PrrOrigin = 'calculated' | 'default' | 'from the source' | 'entered 
 const originOf: Record<DueFrom, PrrOrigin | ''> = { source: 'from the source', entered: 'entered by hand', calculated: 'calculated', default: 'default', none: '' }
 // TVL-48: "Due soon" reaches as far as the largest due date highlight band; with no bands, as far as the team's window of days.
 export const dueSoonDays = (file: Pick<ToolValidationsFile, 'highlights' | 'defaultDays'>) => { const bands = file.highlights ?? defaultHighlights; return bands.length ? Math.max(...bands.map((band) => band.days)) : file.defaultDays }
+// TVL-60 (the product owner, 17 Dec 2026; closes OI-28): the status of a tool with no due date (no Last Validation Date and no
+// due date from a source or by hand) — Validation In-Progress when the tool is linked to the Tool List [TFS] source (the
+// built-in query, id "stream"; also when it is no longer in it now, and whatever other sources it has), else Need Info.
+export const noDueStatus = (entry: Pick<ToolEntry, 'sources'>) => Object.hasOwn(entry.sources, streamSourceId) ? 'Validation In-Progress' : 'Need Info'
 export function validationStatus(file: Pick<ToolValidationsFile, 'highlights' | 'defaultDays'>, entry: ToolEntry, today: string, columnId = statusColumnId): { value: string; origin: PrrOrigin; known: boolean } {
-  const given = (entry.values && Object.hasOwn(entry.values, columnId) ? entry.values[columnId] : undefined)
-  if (typeof given === 'string' && given) return { value: given, origin: entry.entered?.includes(columnId) ? 'entered by hand' : 'from the source', known: validationStatuses.includes(given) }
+  // TVL-63: only an owner's override (marked `entered`) replaces the worked-out status; a value a source wrote before is ignored.
+  const given = (entry.values && Object.hasOwn(entry.values, columnId) && entry.entered?.includes(columnId) ? entry.values[columnId] : undefined)
+  if (typeof given === 'string' && given) return { value: given, origin: 'entered by hand', known: knownValidationStatuses.includes(given) }
   const { due } = dueOf(entry)
-  if (!due) return { value: 'New validation', origin: 'calculated', known: true }
+  if (!due) return { value: noDueStatus(entry), origin: 'calculated', known: true }
   const left = daysBetween(today, due)
   return { value: left < 0 ? 'Overdue' : left <= dueSoonDays(file) ? 'Due soon' : 'Later', origin: 'calculated', known: true }
 }
@@ -275,7 +281,7 @@ export function columnCell(file: ToolValidationsFile, entry: ToolEntry, column: 
   if (column.type === 'calculated') {
     if (column.calculated === 'upcomingPrr') { const due = dueOf(entry); return { text: due.due ?? '', sort: due.due ?? '', ...(originOf[due.from] ? { origin: originOf[due.from] } : {}) } }
     if (column.calculated === 'validationStatus') { const status = validationStatus(file, entry, today, column.id); return { text: status.value, sort: status.value, origin: status.origin, ...(status.known ? {} : { unknown: true }) } }
-    if (column.calculated === 'source') { const names = Object.entries(entry.sources).map(([id, link]) => `${file.sources.find((source) => source.id === id)?.name ?? id}${link.inSource ? '' : ' (not in it now)'}`).join(', '); return { text: names, sort: names } }
+    if (column.calculated === 'source') { const names = Object.entries(entry.sources).map(([id, link]) => `${(() => { const found = file.sources.find((source) => source.id === id); return found ? sourceLabel(found) : id })()}${link.inSource ? '' : ' (not in it now)'}`).join(', '); return { text: names, sort: names } }
     if (column.calculated === 'state') { const text = entryStateLabel[entryState(entry)]; return { text, sort: text } }
     if (column.calculated === 'added') return { text: entry.addedAt, sort: entry.addedAt }
     return { text: '', sort: '' }
@@ -324,6 +330,8 @@ function cleanSource(value: unknown): ToolSource | string {
   if ((sourceKind === 'stream') !== (id === streamSourceId)) return 'only the source “stream” is the Tool Validations query'
   const name = text(raw.name, 80)
   if (!name) return 'its name is missing or longer than 80 characters'
+  // TVL-55: the source “stream” may carry `ref` too — the id of the Tool List connection it was last merged from; a
+  // file without it (or with a value that is not a text of at most 200 characters) is read as before (TVL-56).
   const ref = text(raw.ref, 200)
   if (sourceKind !== 'stream' && !ref) return 'it names no connection, export or page'
   // TVL-32: the category — absent: a Tool List; any other value than "tools" or "documents" refuses the source.
@@ -331,7 +339,7 @@ function cleanSource(value: unknown): ToolSource | string {
   if (raw.category !== undefined && !category) return `unknown category “${String(raw.category)}” (“tools”: Tool List, or “documents”: Validation Documents)`
   if (sourceKind === 'stream' && category === 'documents') return 'the Tool Validations query is always a Tool List (its Validation Documents query is set in Stream mapping)'
   const mergedAt = stamp(raw.mergedAt), mergedBy = text(raw.mergedBy, 200)
-  return { id, kind: sourceKind, name, ...(category ? { category } : {}), ...(ref && sourceKind !== 'stream' ? { ref } : {}), mapping: cleanMapping(raw.mapping), ...(mergedAt ? { mergedAt } : {}), ...(mergedBy ? { mergedBy } : {}) }
+  return { id, kind: sourceKind, name, ...(category ? { category } : {}), ...(ref ? { ref } : {}), mapping: cleanMapping(raw.mapping), ...(mergedAt ? { mergedAt } : {}), ...(mergedBy ? { mergedBy } : {}) }
 }
 const textFields = ['usedBy', 'validated', 'type'] as const
 const workItemId = (value: unknown) => { const id = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value; return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined }
@@ -368,6 +376,8 @@ function cleanTool(value: unknown, sources: Set<string>, columns: ColumnDef[] = 
   const kept = cleanValues(raw.values, columns)
   problems.push(...kept.problems.map((problem) => `${name}: ${problem}`))
   const entered = Array.isArray(raw.entered) ? (raw.entered as unknown[]).filter((id): id is string => typeof id === 'string' && Object.hasOwn(kept.values, id)) : []
+  // TVL-63: a value a source wrote into a calculated column before is not kept (only an owner's override is).
+  for (const column of columns) if (Object.hasOwn(kept.values, column.id) && !keptInCalculated(column, entered, column.id)) delete kept.values[column.id]
   return {
     key: toolKey(name, version), name, version,
     ...(isDay(raw.validationDate) ? { validationDate: raw.validationDate } : {}), ...(typeof months === 'number' ? { validityMonths: months } : {}), ...(isDay(raw.dueDate) ? { dueDate: raw.dueDate } : {}),
@@ -458,13 +468,16 @@ const sortTools = (tools: ToolEntry[]) => [...tools].sort((a, b) => a.name.local
 function toolJson(tool: ToolEntry) {
   return { name: tool.name, version: tool.version, ...(tool.validationDate ? { validationDate: tool.validationDate } : {}), ...(tool.validityMonths ? { validityMonths: tool.validityMonths } : {}), ...(tool.dueDate ? { dueDate: tool.dueDate } : {}), ...azureValuesOf(tool as unknown as Loose), ...(tool.values && Object.keys(tool.values).length ? { values: tool.values } : {}), ...(tool.entered?.length ? { entered: tool.entered } : {}), ...(tool.manual.length ? { manual: manualFields.filter((field) => tool.manual.includes(field)) } : {}), ...(tool.notes ? { notes: tool.notes } : {}), sources: Object.fromEntries(Object.keys(tool.sources).sort().map((id) => [id, { inSource: tool.sources[id].inSource }])), addedAt: tool.addedAt, ...(tool.addedBy ? { addedBy: tool.addedBy } : {}), ...(tool.changedAt ? { changedAt: tool.changedAt } : {}), ...(tool.changedBy ? { changedBy: tool.changedBy } : {}) }
 }
-function sourceJson(source: ToolSource) {
-  const mapping = { ...Object.fromEntries(mappingFields.filter((field) => source.mapping[field.key]).map((field) => [field.key, source.mapping[field.key]])), periodUnit: source.mapping.periodUnit, confirmed: source.mapping.confirmed, ...(source.mapping.columns && Object.keys(source.mapping.columns).length ? { columns: source.mapping.columns } : {}) }
+// TVL-63: a column mapping that points a calculated column at a source field is dropped at the save.
+function sourceJson(source: ToolSource, set: ColumnDef[]) {
+  const calculated = new Set(set.filter((column) => column.type === 'calculated').map((column) => column.id))
+  const columns = Object.fromEntries(Object.entries(source.mapping.columns ?? {}).filter(([id]) => !calculated.has(id)))
+  const mapping = { ...Object.fromEntries(mappingFields.filter((field) => source.mapping[field.key]).map((field) => [field.key, source.mapping[field.key]])), periodUnit: source.mapping.periodUnit, confirmed: source.mapping.confirmed, ...(Object.keys(columns).length ? { columns } : {}) }
   return { id: source.id, kind: source.kind, name: source.name, ...(source.category ? { category: source.category } : {}), ...(source.ref ? { ref: source.ref } : {}), mapping, ...(source.mergedAt ? { mergedAt: source.mergedAt } : {}), ...(source.mergedBy ? { mergedBy: source.mergedBy } : {}) }
 }
 // The tabs are written only when there are some (in their order), so a file without tabs stays as it was; the highlight
 // bands (TVL-27) only once the owners saved them — an empty list too, which means "no highlighting".
-export const serializeToolValidations = (file: ToolValidationsFile) => `${JSON.stringify({ schema: 2, kind, columns: (file.columns ?? startingColumns()).map(normalColumn), defaultDays: file.defaultDays, owners: file.owners, ...(file.highlights ? { highlights: sortBands(file.highlights).map((band) => ({ days: band.days, colour: band.colour })) } : {}), sources: file.sources.map(sourceJson), ...(file.tabs?.length ? { tabs: file.tabs.map((tab) => ({ pageId: tab.pageId, name: tab.name, kind: tab.kind })) } : {}), tools: sortTools(file.tools).map(toolJson) }, null, 2)}\n`
+export const serializeToolValidations = (file: ToolValidationsFile) => `${JSON.stringify({ schema: 2, kind, columns: (file.columns ?? startingColumns()).map(normalColumn), defaultDays: file.defaultDays, owners: file.owners, ...(file.highlights ? { highlights: sortBands(file.highlights).map((band) => ({ days: band.days, colour: band.colour })) } : {}), sources: file.sources.map((source) => sourceJson(source, file.columns ?? startingColumns())), ...(file.tabs?.length ? { tabs: file.tabs.map((tab) => ({ pageId: tab.pageId, name: tab.name, kind: tab.kind })) } : {}), tools: sortTools(file.tools).map(toolJson) }, null, 2)}\n`
 
 // ---- reading a source (TVL-07) ----
 export interface ToolInput { columns?: Record<string, string>; name: string; version: string; validationDate?: string; validityMonths?: number; dueDate?: string; id?: number; usedBy?: string; validated?: string; type?: string }
@@ -545,14 +558,17 @@ export function guessAzureFields(options: [string, string][]): Pick<ToolMapping,
   const type = byColumnName(options, 'type') ?? (has('System.WorkItemType') ? 'System.WorkItemType' : undefined)
   return { id: 'System.Id', ...(usedBy ? { usedBy } : {}), ...(validated ? { validated } : {}), ...(type ? { type } : {}) }
 }
-// TVL-47, B9: the columns that a source can fill without a field of the entry — text, list, date and number columns with no
-// field of their own, and the Validation Status override. AI Tool? is typed by the owners (never offered for Azure DevOps).
+// TVL-47, B9, TVL-63: the columns that a source can fill without a field of the entry — text, list, date and number columns
+// with no field of their own; never a calculated column (TVL-63: the app works it out; the Validation Status override is typed
+// by an owner only). AI Tool? is typed by the owners (never offered for Azure DevOps).
 export const ownerOnlyColumns = ['ai-tool']
-export const mappableColumns = (columns: ColumnDef[], sourceKind: ToolSourceKind) => columns.filter((column) => !column.field && (column.type !== 'calculated' || column.calculated === 'validationStatus') && !(isAzureKind(sourceKind) && ownerOnlyColumns.includes(column.id)))
+export const mappableColumns = (columns: ColumnDef[], sourceKind: ToolSourceKind) => columns.filter((column) => !column.field && column.type !== 'calculated' && !(isAzureKind(sourceKind) && ownerOnlyColumns.includes(column.id)))
 // A column named like the source's field (letter case ignored); Intended Use also "use".
 const columnGuess = (columns: ColumnDef[], sourceKind: ToolSourceKind, options: [string, string][]): Record<string, string> => {
   const found: Record<string, string> = {}
   for (const column of mappableColumns(columns, sourceKind)) {
+    // TVL-59: a plain Source column is never guessed (the query's own Source field fills Used by, TVL-34).
+    if (column.id === 'source') continue
     const name = column.name.trim().toLowerCase()
     const hit = byColumnName(options, name) ?? (column.id === 'intended-use' ? guessColumn(options.filter(([key]) => !key.startsWith('@')), /intended\s*use|^use$/i) : undefined)
     if (hit) found[column.id] = hit
@@ -628,7 +644,8 @@ function withColumnValues(entry: ToolEntry, input: ToolInput | undefined, column
   const values = { ...(entry.values ?? {}) }, entered = new Set(entry.entered ?? [])
   for (const [id, raw] of Object.entries(input.columns)) {
     const column = columns.find((found) => found.id === id)
-    if (!column || column.field || (entered.has(id) && !fromAzure)) continue
+    // TVL-63: a calculated column takes nothing from a source (a mapping stored before is ignored).
+    if (!column || column.field || column.type === 'calculated' || (entered.has(id) && !fromAzure)) continue
     const kept = keepValue(column, raw)
     if (kept === undefined) continue
     values[id] = kept
@@ -704,6 +721,36 @@ export function mergeStateOf(source: Pick<ToolSource, 'mapping' | 'mergedAt' | '
 }
 export const markMerged = (file: ToolValidationsFile, sourceId: string, at: string, by?: string): ToolValidationsFile => ({ ...file, sources: file.sources.map((source) => source.id === sourceId ? { ...source, mergedAt: at, ...(by ? { mergedBy: by } : {}) } : source) })
 export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[] }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}`
+
+// ---- TVL-55, TVL-56: the automatic append of the Tool Validations query is tied to the Tool List connection ----
+// The source “stream” remembers, as its `ref`, the id of the connection the query was last merged from. The append may
+// mark a tool “Not in source now” or remove it only when the data comes from that connection; otherwise it is skipped as
+// a whole (nothing shown as merged, nothing saved) until a Tool Owner or co-owner confirms the connection after a preview.
+// `shared`: the connection comes from the shared setup in Git, so its id is the same on every computer. A connection set
+// up on one computer only has an id of its own there (viewDefinitions: a local copy of a shared connection keeps its id),
+// so it is never remembered by itself and never counts as “another connection” against an id this computer does not
+// know: it merges only while nothing would be marked or removed — the signal cannot flip between two people.
+export interface ToolListConnection { id: string; name: string; shared?: boolean }
+// why — other: read from another connection than the remembered one; unconfirmed: no connection remembered yet and the
+// merge would mark or remove tools (TVL-56); local: a connection of this computer only, the remembered one is not set up
+// here, and the merge would mark or remove tools; unknown: the connection cannot be told.
+export type ToolListGuard = { state: 'merge'; remember?: string } | { state: 'skip'; why: 'other' | 'unconfirmed' | 'local' | 'unknown'; now: string; remembered: string; count: number }
+export function toolListGuard(remembered: string | undefined, now: ToolListConnection | undefined, nameOf: (id: string) => string | undefined, result: Pick<MergeResult, 'gone' | 'removed'> | null): ToolListGuard {
+  const count = result ? new Set([...result.gone, ...result.removed]).size : 0
+  const rememberedName = remembered ? nameOf(remembered) : undefined
+  const skip = (why: 'other' | 'unconfirmed' | 'local' | 'unknown'): ToolListGuard => ({ state: 'skip', why, now: now?.name ?? '', remembered: rememberedName ?? (remembered ? `the connection with the id ${remembered} (not set up here)` : ''), count })
+  if (!now?.id) return skip('unknown')
+  if (remembered === now.id) return { state: 'merge' }
+  if (remembered && (rememberedName !== undefined || now.shared)) return skip('other')
+  if (count) return skip(remembered ? 'local' : 'unconfirmed')
+  return { state: 'merge', ...(!remembered && now.shared ? { remember: now.id } : {}) }
+}
+export const rememberToolList = (file: ToolValidationsFile, id: string | undefined): ToolValidationsFile => id === undefined ? file : ({ ...file, sources: file.sources.map((source) => source.id === streamSourceId ? { ...source, ref: id } : source) })
+// “Use this connection as the Tool List…”: the id remembered by the confirmed merge — the connection read now, except
+// for a connection of this computer only while the remembered one is not set up here (that one is kept, see above).
+// Never the id of a connection of this computer only (it names nothing on other computers, SM-731): a local connection
+// keeps the remembered id (none when nothing was remembered).
+export const confirmedToolList = (remembered: string | undefined, now: ToolListConnection, _nameOf?: (id: string) => string | undefined): string | undefined => now.shared ? now.id : remembered
 
 // ---- changes by hand (TVL-10) ----
 // `columns`: the typed text of each column an owner can type (Tool ID, Is Tool Validated, Validation Status override, the columns without a field), by column id.
@@ -815,7 +862,7 @@ export const removeTool = (file: ToolValidationsFile, key: string): ToolValidati
 // dates, period and due date come from the work item; it can be removed only once no Azure DevOps source returns it any
 // more ("not in it now" for each of them). Entries only from a Windchill export or a manual list (or legacy entries added
 // by hand, TVL-40) are unchanged. '' when allowed.
-export const azureSourceLabel = (source: Pick<ToolSource, 'kind' | 'name'>) => source.kind === 'stream' ? 'Tool Validations query' : source.name
+export const azureSourceLabel = (source: Pick<ToolSource, 'id' | 'kind' | 'name'>) => sourceLabel(source)
 export function azureLock(file: Pick<ToolValidationsFile, 'sources'>, entry?: Pick<ToolEntry, 'sources'>): { edit: string; remove: string } {
   if (!entry) return { edit: '', remove: '' }
   const linked = Object.entries(entry.sources).flatMap(([id, link]) => { const source = file.sources.find((found) => found.id === id); return source && isAzureKind(source.kind) ? [{ source, link }] : [] })
@@ -863,19 +910,20 @@ export function removeSource(file: ToolValidationsFile, id: string): ToolValidat
 // ---- TVL-14: the tabs of the Tool Validations page ----
 // Expiry list (opens first: the tiles and the expiry table), Master list (only the master list table), Tool List [TFS]
 // (the Tools query's rows) and Validation Documents [TFS] (the Signed documents query's rows — only when Tool
-// Validations reads two queries), then one tab per other source in the order added — a removed source's tab goes with
-// it — and Setup last (the sources and the team settings). Tabs of a later kind (e.g. custom pages of the owners) go in
-// `between`: after the source tabs, before Setup. There is no Releases table (TVL-14).
+// Validations reads two queries), then, TVL-58, one top tab per other source, named after it, in the order added — a
+// removed source's tab goes with it — and Setup last (the sources and the team settings). Tabs of a later kind (e.g.
+// custom pages of the owners) go in `between`: after the source tabs, before Setup. There is no Releases table (TVL-14).
 export const toolTabExpiry = 'tool-expiry', toolTabMaster = 'tool-master', toolTabTools = 'tool-tfs-tools', toolTabDocuments = 'tool-tfs-documents', toolTabSetup = 'tool-setup'
-export const toolListTabLabel = 'Tool List [TFS]', documentsTabLabel = 'Validation Documents [TFS]', otherSourceTabLabel = 'Tool List [Other Source]'
+export const documentsTabLabel = 'Validation Documents [TFS]'
+// TVL-58: the one "Tool List [Other Source]" tab of TVL-51 (v21.0…v21.3) — no longer shown; remembered, it opens a source.
 export const toolTabOther = 'tool-other'
 export const toolSourceTab = (id: string) => `tool-source:${id}`
 export const customTabKey = (pageId: string) => `tool-tab:${pageId}`
-// `sources`: the sub tabs of Tool List [Other Source] (TVL-51) — each its source (key toolSourceTab) and, TVL-37, its table page.
-export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab; sources?: ToolTab[] }
+// `source`: the tab of an other source (key toolSourceTab, TVL-58) and, TVL-37, its table page (`custom`).
+export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab }
 // TVL-15: the owners' tabs in their order — passed to toolTabs as `between`.
 export const customToolTabs = (file: Pick<ToolValidationsFile, 'tabs'>): ToolTab[] => (file.tabs ?? []).map((tab) => ({ key: customTabKey(tab.pageId), label: tab.name, custom: tab }))
-// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE sub tab — the source's, whose
+// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE tab — the source's, whose
 // Table sub tab also shows the page (`custom`) to enter its rows; the owners' tab of that page is left out.
 export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: ToolTab[] = [], documents = true): ToolTab[] => {
   const pageOf = (source: ToolSource) => source.kind === 'ondemand' && source.ref ? between.find((tab) => tab.custom?.pageId === source.ref)?.custom : undefined
@@ -884,26 +932,25 @@ export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: To
   return [
     { key: toolTabExpiry, label: 'Expiry list' }, { key: toolTabMaster, label: 'Master list' }, { key: toolTabTools, label: toolListTabLabel },
     ...(documents ? [{ key: toolTabDocuments, label: documentsTabLabel }] : []),
-    ...(sources.length ? [{ key: toolTabOther, label: otherSourceTabLabel, sources: sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }) }] : []),
+    ...sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }),
     ...between.filter((tab) => !tab.custom || !joined.has(tab.custom.pageId)),
     { key: toolTabSetup, label: 'Setup' },
   ]
 }
 // The tabs remembered before v10.13 (Releases "main", Source data "raw") and the Azure tab of v10.13…v10.22
 // ("tool-azure") open Tool List [TFS]; every other kept key that still exists opens its tab ("tool-expiry" the Expiry
-// list, "tool-master" the Master list, "tool-setup" Setup); a tab that no longer exists (a removed source, Validation
-// Documents [TFS] with one query) or an unknown key opens the Expiry list. TVL-54: the one tab per source of before
-// ("tool-source:<id>") opens Tool List [Other Source] (the sub tab row opens that source: openToolSource).
+// list, "tool-master" the Master list, "tool-setup" Setup, "tool-source:<id>" that source's tab, TVL-58); a tab that no
+// longer exists (a removed source, Validation Documents [TFS] with one query) or an unknown key opens the Expiry list.
+// TVL-58: the Tool List [Other Source] tab of before ("tool-other") opens the source its sub tab row remembered (`sub`, a
+// "tool-source:<id>" key), else the first source added, else — no source left — the Expiry list.
 const oldToolTabs: Record<string, string> = { main: toolTabTools, raw: toolTabTools, 'tool-azure': toolTabTools }
-export function openToolTab(chosen: string, keys: string[]): string {
-  const key = chosen.startsWith('tool-source:') ? toolTabOther : oldToolTabs[chosen] ?? chosen
+export function openToolTab(chosen: string, keys: string[], sub = ''): string {
+  if (chosen === toolTabOther) return keys.includes(sub) && sub.startsWith('tool-source:') ? sub : keys.find((key) => key.startsWith('tool-source:')) ?? toolTabExpiry
+  const key = oldToolTabs[chosen] ?? chosen
   return keys.includes(key) ? key : toolTabExpiry
 }
-// TVL-51, TVL-54: the sub tab of Tool List [Other Source] that opens — the remembered one, else the source of an old
-// remembered top tab (`legacy`), else the first source added.
-export const openToolSource = (legacy: string) => (chosen: string, keys: string[]): string => keys.includes(chosen) ? chosen : keys.includes(legacy) ? legacy : keys[0]
 // ---- TVL-15, TVL-16: the owners' tabs — add, rename, reorder (← →), remove ----
-const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), otherSourceTabLabel.toLowerCase(), 'setup']
+const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), 'setup']
 // Why a tab name cannot be used ('' when it can): 1 to 40 characters, not the name of another tab of the page.
 export function tabNameProblem(file: Pick<ToolValidationsFile, 'tabs' | 'sources'>, name: string, except = '') {
   const clean = name.replace(/\s+/g, ' ').trim()
@@ -962,7 +1009,13 @@ export function tabOwnerCounts(layout: MenuLayout, pageId: string) {
 }
 
 export const setTeam = (file: ToolValidationsFile, days: number, owners: string[]): ToolValidationsFile => ({ ...file, defaultDays: cleanDays(days) ?? file.defaultDays, owners: ownersOf(owners) })
-export const sourceProblem = (file: ToolValidationsFile, kindKey: ToolSourceKind, ref: string, name: string) => !name.trim() || name.trim().length > 80 ? 'Enter a name of up to 80 characters.' : !ref ? 'Choose what to read.' : file.sources.length >= maxSources ? `At most ${maxSources} sources.` : file.sources.some((source) => source.kind === kindKey && source.ref === ref) ? 'This one is already a source.' : ''
+// TVL-58: a source is a top tab named after it — its name may not be the name of a fixed tab, of another source or of an
+// owners' tab of another page (case and spaces ignored); the owners' tab of its own table page joins it (TVL-37).
+const sourceNameTaken = (file: Pick<ToolValidationsFile, 'sources' | 'tabs'>, ref: string, name: string) => {
+  const lower = name.replace(/\s+/g, ' ').trim().toLowerCase()
+  return fixedTabNames.includes(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.replace(/\s+/g, ' ').trim().toLowerCase() === lower) || (file.tabs ?? []).some((tab) => tab.pageId !== ref && tab.name.toLowerCase() === lower)
+}
+export const sourceProblem = (file: ToolValidationsFile, kindKey: ToolSourceKind, ref: string, name: string) => !name.trim() || name.trim().length > 80 ? 'Enter a name of up to 80 characters.' : !ref ? 'Choose what to read.' : file.sources.length >= maxSources ? `At most ${maxSources} sources.` : file.sources.some((source) => source.kind === kindKey && source.ref === ref) ? 'This one is already a source.' : sourceNameTaken(file, ref, name) ? `The page already has a tab named “${name.replace(/\s+/g, ' ').trim()}”.` : ''
 
 // ---- rights (TVL-11) ----
 // The Tool Owner ("Manage pages and menu groups", as for the pages of the page builder) and the list's co-owners edit

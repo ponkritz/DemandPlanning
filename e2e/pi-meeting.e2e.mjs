@@ -197,7 +197,7 @@ test('TC-PIR-46: the Scrum Master conducts the PI meeting — the file is downlo
   await file.locator('#counter', { hasText: `${rigAt} / ${total}` }).waitFor()
   // Discuss during Meeting: the Feature's facts and its review.
   const rig = (await text(current(file))).toLowerCase()
-  for (const part of ['DISCUSS DURING MEETING · 1 OF 1', 'Epic DP releases', 'Assigned to Rita Gomez', 'State Active', 'Learnings Calibrate first', 'Struggles Vendor was late', 'Discuss during Meeting', 'Review by Rita Gomez']) assert.ok(rig.includes(part.toLowerCase()), `${part} in ${rig}`)
+  for (const part of ['DISCUSS DURING MEETING · 1 OF 1', 'Epic #100 DP releases', 'Assigned to Rita Gomez', 'State Active', 'Learnings Calibrate first', 'Struggles Vendor was late', 'Discuss during Meeting', 'Review by Rita Gomez']) assert.ok(rig.includes(part.toLowerCase()), `${part} in ${rig}`)
   assert.match(rig, /move to next pi yes — waiting for the vendor · to pi 2027\.1/)
   if (shots) await shot(file, 'pi-meeting-4-feature-slide')
   // The hostile comment (Ken Ito's Feature, in his section) is text: shown as written, never run.

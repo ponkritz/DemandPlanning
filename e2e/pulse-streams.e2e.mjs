@@ -111,7 +111,7 @@ test('TC-QV-48: the Tool Owner saves the streams not counted as the team default
   const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy) } })
   const owner = await open(gh, 'owner@example.com')
   await viewLine(owner.page).getByText('The built-in view').waitFor()
-  await toggleFilter(owner.page, filterLabel, 'CP')
+  await toggleFilter(owner.page, filterLabel, 'Clinical Platform')
   await toggleFilter(owner.page, filterLabel, 'ECP')
   await viewLine(owner.page).getByRole('button', { name: 'Save view for everyone' }).click()
   await until(() => Boolean(shared(gh)['pulse-streams']), 'the team default written to Git')
@@ -124,11 +124,11 @@ test('TC-QV-48: the Tool Owner saves the streams not counted as the team default
   // A People Manager (Pulse Check, but not the right): the team default first; no Save option.
   const member = await open(gh, 'manager@example.com')
   await until(async () => /2 selected/.test(await filterValue(member.page)), 'the team default on the filter')
-  await member.page.locator('.release-summary li.not-counted', { hasText: 'CP' }).first().waitFor()
+  await member.page.locator('.release-summary li.not-counted', { hasText: 'Clinical Platform' }).first().waitFor()
   await viewLine(member.page).getByText(/The view for everyone, saved by owner@example\.com/).waitFor()
   assert.equal(await member.page.getByRole('button', { name: 'Save view for everyone' }).count(), 0, 'no right: no Save option')
   // Their own choice: CP counted again — kept after a reload; "Use the view for everyone" goes back.
-  await toggleFilter(member.page, filterLabel, 'CP')
+  await toggleFilter(member.page, filterLabel, 'Clinical Platform')
   await viewLine(member.page).getByRole('button', { name: 'Use the view for everyone' }).waitFor()
   assert.match(await filterValue(member.page), /: ECP$/)
   await member.page.reload()

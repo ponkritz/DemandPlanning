@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { buildMeetingHtml, deckSlides, kindShown, meetingFeatures, meetingSlides, slideMakers } from '../src/piMeeting.ts'
+import { buildMeetingHtml, deckSlides, groupEpicLabels, groupEpicNames, groupSections, kindShown, meetingFeatures, meetingSlides, personThemeSlides, slideMakers, topicSlides } from '../src/piMeeting.ts'
+import { epicWithId } from '../src/piMeetingText.ts'
 import { deckModel, emptyArrangement, scopedKinds, unitOf } from '../src/piMeetingArrange.ts'
 import { meetingExec, releaseStreamsOf, teamStreamsOf } from '../src/piMeetingData.ts'
-import { closureSlides, epicPageItem, epicPageSlides, noTeamFigure, teamDividerSlides, teamReleaseSlides } from '../src/piMeetingFlow.ts'
+import { closureSlides, epicPageItem, epicPageSlides, noTeamFigure, stillOpenCounts, teamDividerSlides, teamReleaseSlides } from '../src/piMeetingFlow.ts'
 import { addActionBlock, emptyNotes, maxItems, notesProblem, withItem } from '../src/piMeetingActions.ts'
-import { deckPlan } from '../src/piMeetingPptx.ts'
+import { deckPlan, featureValues } from '../src/piMeetingPptx.ts'
 import { defaultMeetingSettings, epicPageProblem, epicPagesProblems, groupDividerCountsLabel, groupStreamsFor, groupStreamsProblems, meetingSettingsChanges, mergeMeetingSettings, parseMeetingSettings, readEpicPages, readGroupStreams, serializeMeetingSettings, streamsOfGroup, withDefaultFlow, withGroupStreams } from '../src/piMeetingSettings.ts'
 import { completeHidden, completeOrder, defaultHiddenSlides, defaultSlideOrder, legacySlideOrder, readSlides, slideKindLabel, slideKindNote } from '../src/piMeetingSlides.ts'
 import { expirySourceRows, maxSourceBars, moreBarsText, noSource, toolSlides, toolsSnapshot } from '../src/piMeetingTools.ts'
@@ -56,7 +57,7 @@ const titlesOf = (meeting, kind) => meetingSlides(meeting).filter((slide) => sli
 
 test('PIR-281: the default order — Title, Agenda, the teams’ blocks, Closure, the hidden kinds, then Topics, Tools, Risks, Improvements, AI initiatives, Per-Epic slides, the question slides and the Action list last; twenty kinds hidden by default (TC-PIR-385)', () => {
   assert.deepEqual(defaultSlideOrder, ['title', 'agenda', 'group-flow', 'closure', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'topics', 'tools', 'risks', 'improvements', 'ai-initiatives', 'epic-pages', 'questions', 'actions'])
-  assert.deepEqual(defaultHiddenSlides, ['groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'questions'])
+  assert.deepEqual(defaultHiddenSlides, ['groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'improvements', 'ai-initiatives', 'questions'])
   assert.deepEqual(defaultMeetingSettings().hiddenSlides, defaultHiddenSlides)
   assert.deepEqual(defaultMeetingSettings().slideOrder, defaultSlideOrder)
   // No kind is removed: each has its maker, its name and its note.
@@ -173,15 +174,16 @@ test('PIR-283: a team divider — TEAM · n OF N, the name, the short name, the 
   const meeting = meetingOf()
   const [first, second] = meetingSlides(meeting).filter((slide) => slide.kind === 'group-flow')
   assert.deepEqual([first.eyebrow, first.title, second.eyebrow, second.title], ['TEAM · 1 OF 2', 'Platform Services', 'TEAM · 2 OF 2', 'Quality Tools'])
-  assert.deepEqual(tilesOf(first.body), ['In the PI: 3'])
-  assert.deepEqual(tilesOf(second.body), ['In the PI: 3'], 'the Feature moved to a later PI counts (PIR-98)')
+  assert.deepEqual(tilesOf(first.body), ['In the PI: 3', 'Still open: 0'])
+  assert.deepEqual(tilesOf(second.body), ['In the PI: 3', 'Still open: 1'], 'the Feature moved to a later PI counts (PIR-98)')
+  assert.match(plain(first.body), /1 closed outside the PI’s dates/, 'PLS: 202 closed the day after the PI (PIR-295)')
   assert.match(plain(first.body), />PLS</)
-  assert.match(plain(first.body), /Epics: Audits/)
+  assert.match(first.body, /<ul class="epics"><li><div class="[^"]*">#110 Audits<\/div><\/li>/, 'the Epics as bullets (PIR-283)')
   assert.doesNotMatch(first.body, /People|under an earlier team/)
   // The tick of PIR-272 / PIR-280 — the one setting: four counts instead of the one.
   assert.equal(groupDividerCountsLabel, 'Show the counts on team dividers')
   const four = meetingSlides(meetingOf(teamed({ groupDividerCounts: true }))).filter((slide) => slide.kind === 'group-flow')[0]
-  assert.deepEqual(tilesOf(four.body).map((tile) => tile.split(':')[0]), ['In the PI', 'Created during the PI', 'Closed', 'Carried forward'])
+  assert.deepEqual(tilesOf(four.body).map((tile) => tile.split(':')[0]), ['In the PI', 'Created during the PI', 'Closed', 'Carried forward', 'Still open'])
   // The maker itself: a team without a short name, a hostile name escaped.
   const bare = teamDividerSlides(meeting, { label: '<b>X</b>', team: { name: '<b>X</b>', short: '', epics: [] }, features: [] }, 0, 1, [])
   assert.equal(bare.length, 1)
@@ -234,8 +236,8 @@ test('PIR-285: the Releases slide of a team — Stream, Completed, Supported and
   assert.deepEqual(slides.map((slide) => [slide.eyebrow, slide.title]), [['RELEASES · TEAM 1 OF 2', 'Releases — Platform Services']])
   const table = cellsOf(slides[0].body, 'team-releases')
   assert.deepEqual(table[0], ['Stream', 'Completed', 'Supported'])
-  assert.deepEqual(table.slice(1).map((row) => row.join(' | ')), [`DP | 2 | ${dp.supported ?? '—'}`, 'CP | 1 | — CP has no Supported releases.', 'IOCC | — | —', `All streams | 3 | ${dp.supported ?? '—'}`])
-  assert.match(plain(slides[0].body), /No figure — IOCC: No Release Details data: not fetched yet\./)
+  assert.deepEqual(table.slice(1).map((row) => row.join(' | ')), [`Digital Platform | 2 | ${dp.supported ?? '—'}`, 'Clinical Platform | 1 | — CP has no Supported releases.', 'Interoperability | — | —', `All streams | 3 | ${dp.supported ?? '—'}`])
+  assert.match(plain(slides[0].body), /No figure — Interoperability: No Release Details data: not fetched yet\./)
   assert.doesNotMatch(slides[0].body, /<svg|2026-09|Sep 2026/, 'counts only: no chart, no months')
   // The maker: one stream — no All streams row; a stream the meeting holds no figure for; a meeting without figures.
   const group = { label: 'Platform Services (PLS)', team: pls, features: [] }
@@ -256,14 +258,14 @@ test('PIR-286: the Closure slide — per team and All teams: Closed in the PI an
   const table = cellsOf(slides[0].body, 'closure')
   // PLS: 201 closed on the last day and 203 Done in the PI (202 the day after: not); 201 says Move to next PI = Yes.
   // QTL: 205 closed in the PI; 209 moved to a later PI.
-  assert.deepEqual(table, [['Team', 'Closed in the PI', 'Carried forward'], ['Platform Services (PLS)', '2', '1'], ['Quality Tools (QTL)', '1', '1'], ['All teams', '3', '2']])
+  assert.deepEqual(table, [['Team', 'Closed in the PI', 'Carried forward', 'Still open'], ['Platform Services (PLS)', '2', '1', '0'], ['Quality Tools (QTL)', '1', '1', '1'], ['All teams', '3', '2', '1']])
   // Without the PI's dates: "—" and why; Carried forward still counted.
   const bare = closureSlides({ ...meeting, exec: { ...meeting.exec, span: undefined, spanWhy: 'The PI’s dates are not known.' } }, [{ label: 'Platform Services (PLS)', team: pls, features: features.filter((entry) => entry.epicId === 110) }], features)
-  assert.deepEqual(cellsOf(bare[0].body, 'closure').slice(1), [['Platform Services (PLS)', '—', '1'], ['All teams', '—', '2']])
+  assert.deepEqual(cellsOf(bare[0].body, 'closure').slice(1), [['Platform Services (PLS)', '—', '1', '0'], ['All teams', '—', '2', '2']])
   assert.match(plain(bare[0].body), /Closed in the PI: — The PI’s dates are not known\./)
   // Without teams: the one row.
   const none = meetingSlides(meetingOf(defaultMeetingSettings())).filter((slide) => slide.kind === 'closure')
-  assert.deepEqual(cellsOf(none[0].body, 'closure').slice(1), [['All Features', '3', '2']])
+  assert.deepEqual(cellsOf(none[0].body, 'closure').slice(1), [['All Features', '3', '2', '2']])
   assert.doesNotMatch(none[0].body, /All teams/)
   // Many teams: the table runs on.
   const many = closureSlides(meeting, Array.from({ length: 40 }, (_, at) => ({ label: `Team ${at + 1}`, features: [] })), features)
@@ -298,7 +300,7 @@ test('PIR-291: a Per-Epic slide — every Feature of the Epic in the meeting by 
   const meeting = meetingOf(teamed({ epicPages: [{ epic: 100, title: 'Tools in depth' }, { epic: 999, title: 'Nothing here' }] }))
   const slides = meetingSlides(meeting).filter((slide) => slide.kind === 'epic-pages')
   assert.deepEqual(slides.map((slide) => [slide.eyebrow, slide.title]), [['EPIC · Tools (#100)', 'Tools in depth'], ['EPIC · #999', 'Nothing here']])
-  assert.deepEqual(cellsOf(slides[0].body, 'epic-page'), [['Feature', 'State', 'Assigned To', 'Moved to'], ['#204 Feature 204', 'Active', 'Ken Ito', '—'], ['#205 Feature 205', 'Closed', 'Rita Gomez', '—'], ['#209 Feature 209', 'Active', 'Ken Ito', 'PI 27.1']])
+  assert.deepEqual(cellsOf(slides[0].body, 'epic-page'), [['Feature', 'Created', 'State', 'Assigned To', 'Moved to'], ['#204 Feature 204', '1 Aug 2026', 'Active', 'Ken Ito', '—'], ['#205 Feature 205', '1 Aug 2026', 'Closed', 'Rita Gomez', '—'], ['#209 Feature 209', '1 Aug 2026', 'Active', 'Ken Ito', 'PI 27.1']])
   assert.doesNotMatch(slides[0].body, /example\.com/, 'display names only')
   assert.match(plain(slides[1].body), /No Feature of this Epic is in the meeting of PI 26\.4\./)
   assert.deepEqual(slides.map((slide) => { const unit = unitOf(slide); return `${unit.section} / ${unit.item}` }), ['kind:epic-pages / epicpage:100', 'kind:epic-pages / epicpage:999'])
@@ -315,6 +317,10 @@ test('PIR-291: a Per-Epic slide — every Feature of the Epic in the meeting by 
   assert.doesNotMatch(long[0].body, /<img/)
   assert.ok(long.every((slide) => slide.item === 'epicpage:7'))
   assert.ok(!scopedKinds.includes('epic-pages'))
+  // Oldest first by the Created Date, then by ID; a Feature without one last; closed ones listed (changed 17 Dec 2026).
+  const dated = [{ id: 3, title: 'C', epicId: 8, epic: 'Imp', state: 'Closed', assignedTo: '', createdDate: '2026-09-01T08:00:00Z' }, { id: 1, title: 'A', epicId: 8, epic: 'Imp', state: 'Active', assignedTo: '' }, { id: 2, title: 'B', epicId: 8, epic: 'Imp', state: 'Done', assignedTo: '', createdDate: '2026-07-15T08:00:00Z' }]
+  const sorted = epicPageSlides({ ...meeting, settings: teamed({ epicPages: [{ epic: 8, title: 'Improvements' }] }) }, dated)
+  assert.deepEqual(cellsOf(sorted[0].body, 'epic-page').slice(1).map((row) => [row[0], row[1], row[2]]), [['#2 B', '15 Jul 2026', 'Done'], ['#3 C', '1 Sept 2026', 'Closed'], ['#1 A', '—', 'Active']])
 })
 
 test('PIR-292: Teams, not Groups — the slides, the Slides list, the pop-up texts and the settings say Team; the stored keys, the kind keys and General / Misc keep their names (TC-PIR-400)', async () => {
@@ -445,4 +451,65 @@ test('PIR-290: the part Per-Epic slides of Edit meeting presentation… — a ta
   assert.match(editor, /!taken\.includes\(id\)/, 'an Epic that has a slide is not offered')
   assert.match(panel, /const epicOption = [^\n]*`#\$\{id\} \$\{/)
   assert.match(panel, /disabled=\{Boolean\(pagesFull\)\}[^\n]*<WriteBlocked reason=\{pagesFull\} \/>/)
+})
+
+test('PIR-295: Still open on the team divider and the Closure slide — not Closed / Done and not carried forward; a Feature closed outside the PI’s dates is named (TC-PIR-405)', () => {
+  const span = { start: '2026-10-01', end: '2026-12-31' }
+  const list = [
+    { state: 'Active', closedDate: '', status: 'pending' },
+    { state: 'New', closedDate: '', status: 'reviewed', review: { moveValue: 'No' } },
+    { state: 'Active', closedDate: '', status: 'reviewed', review: { moveValue: 'Yes' } },
+    { state: 'Active', closedDate: '', movedTo: 'PI 27.1' },
+    { state: 'Closed', closedDate: '2026-11-10T10:00:00Z' },
+    { state: 'Done', closedDate: '2027-01-05T10:00:00Z' },
+  ]
+  assert.deepEqual(stillOpenCounts(list, span), { open: 2, closedOutside: 1 })
+  assert.deepEqual(stillOpenCounts(list, undefined), { open: 2, closedOutside: 0 }, 'without the PI’s dates nothing is named as closed outside')
+  assert.deepEqual(stillOpenCounts([], span), { open: 0, closedOutside: 0 })
+  const meeting = meetingOf()
+  const open = teamDividerSlides(meeting, { label: 'Team A', team: { name: 'Team A', short: '', epics: [] }, features: list }, 0, 1, [])
+  assert.deepEqual(tilesOf(open[0].body), ['In the PI: 6', 'Still open: 2'])
+  assert.match(plain(open[0].body), /not Closed \/ Done, not carried forward/)
+})
+
+// PIR-296 (product owner, 17 Dec 2026: "Add the Feature ID, Epic ID in PI Review"; TC-PIR-406).
+test('PIR-296: the Epics of a team divider with their IDs — “#110 Audits”; General / Misc by Epic ID with “No Epic” last; the .pptx carries the same text', () => {
+  assert.equal(epicWithId(110, 'Audits'), '#110 Audits')
+  assert.equal(epicWithId(110, ''), '#110')
+  assert.equal(epicWithId(undefined, ''), 'No Epic')
+  assert.equal(epicWithId(undefined, 'Loose name'), 'Loose name')
+  const settings = teamed({ teams: [pls], general: { name: 'General / Misc', epics: [], include: true } })
+  const meeting = meetingOf(settings)
+  const sections = groupSections(meeting)
+  assert.deepEqual(sections.map((section) => groupEpicLabels(meeting, section)), [['#110 Audits'], ['#100 Tools', '#120 Plans']])
+  const loose = { label: 'General / Misc', general: settings.general, features: [{ ...features[0], epic: '', epicId: undefined }, ...features.slice(3)] }
+  assert.equal(groupEpicLabels(meeting, loose).at(-1), 'No Epic', '"No Epic" last')
+  const dividers = meetingSlides(meeting).filter((slide) => slide.kind === 'group-flow' && slide.eyebrow.startsWith('TEAM'))
+  assert.deepEqual(dividers.map((slide) => [...slide.body.matchAll(/<li><div class="[^"]*">([^<]*)<\/div><\/li>/g)].map((found) => found[1])), [['#110 Audits'], ['#100 Tools', '#120 Plans']])
+  // PIR-283's other divider (the Sections per person, PIR-271) keeps the names.
+  assert.deepEqual(groupEpicNames(meeting, sections[0]), ['Audits'])
+  // The .pptx draws the same slide from its HTML.
+  const native = deckPlan(meeting).filter((entry) => entry.from === 'native' && entry.slide.kind === 'group-flow' && entry.slide.eyebrow.startsWith('TEAM'))
+  assert.ok(native.length === 2 && native[0].slide.body.includes('#110 Audits'))
+})
+
+test('PIR-296: Topics for discussion names each point’s Features by ID and title, also a point joined from several Features; Learnings and Struggles per person keep the titles', () => {
+  const same = features.map((entry) => entry.id === 204 ? { ...entry, assignedTo: 'Rita Gomez' } : entry)
+  const topics = topicSlides({ ...meetingOf(), features: same })
+  assert.equal(topics.length, 1)
+  assert.match(topics[0].body, /book the rig early<\/div><\/td><td><div class=\"c l1\">#201 Feature 201, #204 Feature 204<\/div>/)
+  assert.match(topics[0].body, /vendor late<\/div><\/td><td><div class=\"c l1\">#201 Feature 201, #204 Feature 204<\/div>/)
+  const untitled = topicSlides({ ...meetingOf(), features: same.map((entry) => entry.id === 201 ? { ...entry, title: '' } : entry) })
+  assert.match(untitled[0].body, />#201, #204 Feature 204<\/div>/, 'a Feature without a title by its ID once')
+  const person = personThemeSlides({ ...meetingOf(), features: same })
+  assert.match(person[0].body, />Feature 201, Feature 204<\/div>/)
+})
+
+test('PIR-296: a Feature slide shows the Epic with its ID — the Epic fact “#110 Audits” in the HTML deck and {Epic} of the .pptx; “No Epic” without one', () => {
+  const meeting = meetingOf()
+  const slide = meetingSlides({ ...meeting, settings: { ...meeting.settings, hiddenSlides: [] } }).find((entry) => entry.title === '#201 Feature 201')
+  assert.match(slide.body, /<dt>Epic<\/dt><dd[^>]*>#110 Audits<\/dd>/)
+  assert.equal(featureValues(meeting, features[0]).Epic, '#110 Audits')
+  assert.equal(featureValues(meeting, features[0]).FeatureId, '201')
+  assert.equal(featureValues(meeting, { ...features[0], epic: '', epicId: undefined }).Epic, 'No Epic')
 })

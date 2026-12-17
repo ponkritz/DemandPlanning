@@ -427,18 +427,18 @@ test('TC-SET-37: on Pulse Check the ⚙ of a stream’s Release counts, of the N
   for (const [tab, shown] of [[/^Releases · /, monthKey(month, -1)], [/^Current month releases · /, month]]) {
     await page.getByRole('tab', { name: tab }).click()
     const quadrant = (stream) => page.locator('.release-quadrant').filter({ has: page.locator('.panel-heading h2', { hasText: new RegExp(`^${stream}`) }) }).first()
-    await change(quadrant('DP'), 'Release counts of DP').waitFor()
+    await change(quadrant('Digital Platform'), 'Release counts of Digital Platform').waitFor()
     assert.equal(await text(page.getByRole('tab', { selected: true }).first()), `${tab.source.slice(1, -3)} · ${monthName(shown)}`, 'the tab names its month')
-    assert.deepEqual((await gearNames(page.locator('.content'))).sort(), ['Change Release counts of CP', 'Change Release counts of DP', 'Change Release counts of IOCC'], 'CP, DP and IOCC have their own ⚙; a stream without Release counts has none')
+    assert.deepEqual((await gearNames(page.locator('.content'))).sort(), ['Change Release counts of Clinical Platform', 'Change Release counts of Digital Platform', 'Change Release counts of Interoperability'], 'CP, DP and IOCC have their own ⚙; a stream without Release counts has none')
     assert.ok(await page.locator('.release-quadrant').count() > 3, 'more streams than ⚙s')
     assert.equal(await quadrant('Content').count(), 1, 'Content has its panel')
     assert.equal(await quadrant('Content').locator('.settings-gear').count(), 0, 'and no ⚙ (no Release counts)')
-    const dialog = await openSetting(page, change(quadrant('DP'), 'Release counts of DP'), 'Release counts of DP', 'Pulse Check')
+    const dialog = await openSetting(page, change(quadrant('Digital Platform'), 'Release counts of Digital Platform'), 'Release counts of Digital Platform', 'Pulse Check')
     const stream = dialog.getByLabel('Stream for entered counts'), counted = dialog.getByLabel('Month for entered counts')
     assert.equal(await stream.inputValue(), 'DP'); assert.equal(await stream.isDisabled(), true, 'the stream is fixed')
     assert.equal(await counted.inputValue(), shown, 'the month the tab shows'); assert.equal(await counted.isDisabled(), true, 'the month is fixed')
     assert.equal(await alsoUsed(dialog), 'Also used by Team overview and the Release Details pages.')
-    await closeSetting(page, dialog, 'Change Release counts of DP')
+    await closeSetting(page, dialog, 'Change Release counts of Digital Platform')
   }
   // Step 2: Last month — the NPRA table → the one field NPRA maximum.
   await page.getByRole('tab', { name: /^Last month · / }).click()
@@ -536,7 +536,7 @@ test('TC-SET-39: View as a Team Member shows no ⚙; View as a role with the rig
   await change(tile(page, 'Capacity'), 'Standard deductions').waitFor()
   // Step 2: View as a Team Member — the viewed role decides: no ⚙ on its pages.
   await viewAs(page, 'Team Member')
-  for (const name of ['Time Writing', 'My Tasks [Board]', 'DP']) {
+  for (const name of ['Time Writing', 'My Tasks [Board]', 'Digital Platform']) {
     await navigate(page, name)
     await page.locator('header.topbar h1', { hasText: name }).waitFor()
     await page.locator('.content').first().waitFor()

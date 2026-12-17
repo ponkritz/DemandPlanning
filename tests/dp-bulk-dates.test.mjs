@@ -138,7 +138,7 @@ test('UI-30: the DP and IOCC Create Features pop-ups are the full-size Modal, th
   const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
   for (const file of ['components/DpBulkCreate.tsx', 'components/IoccBulkCreate.tsx']) {
     const source = read(file)
-    assert.match(source, /<Modal eyebrow="(DP|IOCC) RELEASES" full /, `${file}: Modal full`)
+    assert.match(source, /<Modal eyebrow="(DIGITAL PLATFORM|INTEROPERABILITY) RELEASES" full /, `${file}: Modal full`)
     assert.match(source, /className="azure-table modal-scroll"/, `${file}: the list scrolls`)
   }
   assert.match(read('components/ui.tsx'), /full \? 'modal modal-full'/, 'one size added to the shared Modal')

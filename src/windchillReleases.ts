@@ -1,4 +1,4 @@
-import { utcMonthKey } from './businessTime.ts'
+import { inDays, utcMonthKey, type DayRange } from './businessTime.ts'
 import { modelReleaseDepth, modelReleaseDepths, normalizeVersion, type ModelFolderFilter } from './releaseSource.ts'
 import { windchillCell } from './windchillViews.ts'
 
@@ -388,7 +388,14 @@ export function cachedWindchillReleases(rows: Record<string, unknown>[], columns
   if (!result) { result = windchillReleases(rows, columns, options); byKey.set(key, result) }
   return result
 }
-export const windchillSupported = (rows: Record<string, unknown>[], columns: string[], month: string, options: ReleaseOptions = {}) => releasesInMonth(cachedWindchillReleases(rows, columns, options).releases, month).map((entry) => options.project ? `${entry.release} ${entry.name}`.trim() : `${entry.name} ${entry.release}`)
+// QV-81: with days (Pulse Check's Date range), only the releases with a document dated on a day of the range, each
+// document by its own date (UTC day).
+export function releasesOnDays<T extends Pick<WindchillRelease, 'latestAt' | 'documents'> & { months?: string[] }>(releases: T[], month: string, dateColumn: string | undefined, days?: DayRange): T[] {
+  const found = releasesInMonth(releases, month)
+  if (!days) return found
+  return found.filter((entry) => dateColumn !== undefined && entry.documents.some((document) => { const at = parseExportDate(windchillCell(document.row, dateColumn)); return at !== undefined && inDays(at, days) }))
+}
+export const windchillSupported = (rows: Record<string, unknown>[], columns: string[], month: string, options: ReleaseOptions = {}, days?: DayRange) => ((result) => releasesOnDays(result.releases, month, result.dateColumn, days))(cachedWindchillReleases(rows, columns, options)).map((entry) => options.project ? `${entry.release} ${entry.name}`.trim() : `${entry.name} ${entry.release}`)
 
 // The analysis file saved to the Git data repository (windchill-analysis/<export>-locations.json): every distinct
 // Location with its document count and the release read from it, plus the unique releases — so that the folder

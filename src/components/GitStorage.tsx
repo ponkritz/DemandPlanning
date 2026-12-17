@@ -54,7 +54,7 @@ export function GitSyncBar({ git, onOpenSettings }: { git: GitStorage; onOpenSet
   if (git.isSample && (git.dirty || git.status === 'empty')) return <Notice tone="warning" className="git-bar">Synthetic sample data is loaded: changes stay in this browser and are not saved to Git.</Notice>
   if (git.dirty || git.status === 'empty') return <form className="git-bar git-bar-dirty" onSubmit={(event) => { event.preventDefault(); void git.save(commit).then(() => setCommit('')) }}>
     <span><strong>Unsaved changes</strong> — not yet in Git</span>
-    <input aria-label="Change description" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Describe the change (e.g. CP v3.1: 2 assets scoped in)" />
+    <input aria-label="Change description" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Describe the change (e.g. Clinical Platform v3.1: 2 assets scoped in)" />
     <button className="primary" disabled={git.status === 'saving'}>{git.status === 'saving' ? 'Saving…' : 'Save to Git'}</button>
   </form>
   return <p className="git-bar git-bar-synced"><Pill tone={tone[git.status]}>{label[git.status]}</Pill> {git.status === 'loading' ? git.message : <>Saved in Git · <a href={git.history} target="_blank" rel="noreferrer">history</a></>}</p>

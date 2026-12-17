@@ -25,7 +25,7 @@ import { canBuildDashboard, deleteReason, findGroup, gitReasonOf, hideReason, is
 import { PublishDialog } from '../components/PublishDialog'
 import { prepareDashboard, useSchedules } from '../publishRun'
 import { formatDateTime } from '../format'
-import { hasOptions, insightKindOf as kindOf, renamePage, type OnDemandPage, withoutHidden } from '../onDemand'
+import { optionLabel, hasOptions, insightKindOf as kindOf, renamePage, type OnDemandPage, withoutHidden } from '../onDemand'
 import { noneKey, noneLabel } from '../onDemandInsights'
 import { useWriteBlock } from '../useCan'
 import { changeOtherDashboard, useDashboardPage } from '../useDashboardPage'
@@ -178,7 +178,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   const group = findGroup(menu.layout, placement.group)
   // OND-68, OND-70: every KPI tile and block of every tab for the PDF, with the viewer's period and filters or with the
   // dashboard's defaults (the current year, no filter), drawn by the same components (no ⋯, no resize handle).
-  const scopeLine = (period: Period, choices: Record<string, string[]>) => { const list = periodMonths(period, currentYear), years = periodYears(period, currentYear); return `Period: ${list.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : list.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}${Object.values(choices).some((value) => value.length) ? ` · ${dashboard.filters.filter((filter) => choices[filter.id]?.length).map((filter) => { const dataset = datasetOf(filter.source); return `${dataset.page.columns.find((column) => column.id === filter.column)?.name ?? '?'}: ${choices[filter.id].map((value) => value || noneLabel).join(', ')}` }).join(' · ')}` : ''}.` }
+  const scopeLine = (period: Period, choices: Record<string, string[]>) => { const list = periodMonths(period, currentYear), years = periodYears(period, currentYear); return `Period: ${list.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : list.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}${Object.values(choices).some((value) => value.length) ? ` · ${dashboard.filters.filter((filter) => choices[filter.id]?.length).map((filter) => { const dataset = datasetOf(filter.source); const column = dataset.page.columns.find((entry) => entry.id === filter.column); return `${column?.name ?? '?'}: ${choices[filter.id].map((value) => optionLabel(column, value, noneLabel)).join(', ')}` }).join(' · ')}` : ''}.` }
   const printItems = (): PrintItem[] => dashboard.blocks.map((entry) => {
     const card = entry.type === 'kpi', size = sizeOf(entry).size
     const tab = card || !tabs.length ? undefined : (tabs.find((candidate) => candidate.id === entry.tab) ?? tabs[0]).name
@@ -299,7 +299,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
         const dataset = datasetOf(filter.source), column = dataset.page.columns.find((entry) => entry.id === filter.column)
         const label = column ? column.name : '(removed column)'
         return <MultiSelect key={filter.id} label={dashboard.filters.filter((other) => other.column === filter.column && other.source !== filter.source).length ? `${label} (${dataset.name})` : label}
-          options={column && hasOptions(column.type) ? [...column.options, noneKey].map((option) => [option, option || noneLabel]) : []} value={viewed.choices[filter.id] ?? []}
+          options={column && hasOptions(column.type) ? [...column.options, noneKey].map((option) => [option, optionLabel(column, option, noneLabel)]) : []} value={viewed.choices[filter.id] ?? []}
           disabled={!column || Boolean(dataset.problem)} title={dataset.problem || (column ? undefined : 'The column is no longer in the data source.')}
           onChange={(value) => update({ choices: { ...viewed.choices, [filter.id]: value } })} />
       })}

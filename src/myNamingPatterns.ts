@@ -25,7 +25,7 @@ export const myPatternsVersion = () => version
 export const myPatternsFor = (stream: string): NamingPattern[] | undefined => Object.hasOwn(mine, stream) ? mine[stream] : undefined
 // Sets (or, with undefined, removes) my patterns of one stream; refused for streams other than IOCC, Content, Tool Validations.
 export function setMyNamingPatterns(stream: string, patterns: NamingPattern[] | undefined, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage) {
-  if (!(personalPatternStreams as readonly string[]).includes(stream)) throw new Error(`Your own naming patterns are for IOCC, Content and Tool Validations only, not ${stream}.`)
+  if (!(personalPatternStreams as readonly string[]).includes(stream)) throw new Error(`Your own naming patterns are for Interoperability, Content and Tool Validations only, not ${stream}.`)
   const next = { ...mine }
   if (patterns) next[stream] = patterns.map((row) => ({ label: row.label.trim(), pattern: row.pattern.trim() })); else delete next[stream]
   mine = clean(next)

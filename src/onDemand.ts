@@ -47,7 +47,11 @@ export const listKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 // — the default currency of a Currency column (ISO 4217 code). LST-08: list — the built-in list of the column; items and
 // listMissing are set at run time from the lists in use (never written): the list's items, or that it is not found.
 // OND-146: formula — a Formula column's formula as kept in the file, its columns by id ({c…}); never its values.
-export interface OnDemandColumn { id: string; name: string; type: OnDemandType; options: string[]; required: boolean; description?: string; currency?: string; list?: string; items?: ListItem[]; listMissing?: boolean; formula?: string }
+export interface OnDemandColumn { id: string; name: string; type: OnDemandType; options: string[]; required: boolean; description?: string; currency?: string; list?: string; items?: ListItem[]; listMissing?: boolean; formula?: string; shown?: Record<string, string> }
+// STR-11, STR-12: shown — a built-in source's column (the Stream of the release sources) may show a value under another
+// text: the value (the stream's key) stays what rows, filters, colour pins and saved choices hold; never saved for a page.
+// SM-705: own text entries only, so a value such as "constructor" is never looked up on Object.prototype.
+export const optionLabel = (column: Pick<OnDemandColumn, 'shown'> | undefined, option: string, none = '(none)') => { if (!option) return none; const shown = column?.shown; return shown && Object.hasOwn(shown, option) && typeof shown[option] === 'string' ? shown[option] : option }
 // OND-21: one entry of a row's update log — who, when (UTC) and what changed per field (column id, old → new as text),
 // written by the app on every saved change; a comment only when a file holds one (the app writes none). The first entry is the row being added (added: true).
 export interface RowChange { column: string; from: string; to: string }
@@ -407,7 +411,7 @@ export const cellText = (value: OnDemandValue | undefined) => valuesOf(value).jo
 // The value as shown and exported: a Currency amount as "1,200.00 EUR", the text otherwise.
 export function displayText(column: OnDemandColumn, value: OnDemandValue | undefined) {
   if (column.type === 'currency') { const money = moneyOf(value, column.currency); if (money) return formatMoney(money) }
-  return cellText(value)
+  return column.shown ? valuesOf(value).map((entry) => optionLabel(column, entry)).join(', ') : cellText(value)
 }
 // The value to sort by: a number for a Number column, the amount for a Currency column, the text otherwise.
 export function cellSortValue(column: OnDemandColumn, value: OnDemandValue | undefined): string | number {

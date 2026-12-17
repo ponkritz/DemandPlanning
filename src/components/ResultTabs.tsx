@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react'
 // TVL-08: a page may add tabs of its own after the main one; a page without source data leaves its tab out.
 // TVL-14: a page may name its main tab's key and choose which tab a remembered key opens (open) — the Tool Validations
 // page opens its Expiry list and maps the tabs it had before.
-// TVL-51…TVL-53: a tab's body may nest a second ResultTabs row (a source's Table | Source) — then `label` names it (the page's own
+// TVL-52, TVL-53, TVL-58: a tab's body may nest a second ResultTabs row (a source's Table | Source) — then `label` names it (the page's own
 // row keeps "Result").
 // CMR-06: after — tabs after Source data (Content / Model Releases: Releases | Source data (n) | Windchill documents (n)).
 const storageKey = 'demand-planning-result-tab-v1'

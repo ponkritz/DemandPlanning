@@ -1,6 +1,6 @@
 import { composeAzureUrl, listAzureConnectionProfiles, saveAzureConnectionProfile, type AzureConnectionProfile, type AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { roles, type Role } from './access.ts'
-import { streamNamedBy } from './streams.ts'
+import { labelOf, streamNamedBy } from './streams.ts'
 import { duplicateOf } from './viewDefinitions.ts'
 
 // SET-21…SET-25: starter views per access role.
@@ -27,7 +27,7 @@ export function starterProblem(view: Pick<StarterView, 'id' | 'name' | 'server' 
   if (!name) return 'Enter a name for the view.'
   if (name.length > 80) return 'Use a name of at most 80 characters.'
   const stream = streamNamedBy([name])
-  if (stream) return `“${name}” names the stream ${stream.name}: a starter view never replaces a stream. Choose another name.`
+  if (stream) return `“${name}” names the stream ${labelOf(stream)}: a starter view never replaces a stream. Choose another name.`
   if (others.some((other) => other.id !== view.id && other.name.trim().toLowerCase() === name.toLowerCase())) return `A starter view named “${name}” already exists.`
   if (!/^https:\/\/[^\s/]+/.test(view.server.trim())) return 'Choose a server.'
   if (!view.project.trim()) return 'Enter the project.'

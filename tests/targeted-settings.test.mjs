@@ -62,7 +62,7 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
     for (const entry of listed) assert.ok(pageSettingLists[page].includes(entry), `${page}: ${entry} is in the page ⚙ list`)
   }
   assert.equal(changeSettingLabel('deductions'), 'Change Standard deductions')
-  assert.equal(changeSettingLabel('counts', 'DP'), 'Change Release counts of DP', 'a row of a table names its stream')
+  assert.equal(changeSettingLabel('counts', 'DP'), 'Change Release counts of Digital Platform', 'a row of a table names its stream')
   assert.equal(settingTitle('thr:health'), 'Insight thresholds: Plan health')
   assert.equal(settingsEyebrow('Time Writing'), 'SETTINGS · TIME WRITING')
 })

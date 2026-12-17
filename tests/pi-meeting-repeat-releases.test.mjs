@@ -126,7 +126,7 @@ test('TC-PIR-337: Completed, Supported and each month — each release once in i
   assert.deepEqual(piReleaseList([input], span, months).map((entry) => `${entry.key} ${entry.status}`), ['a Completed', 'b Completed', 'supported:s1 Supported', 'supported:s2 Supported'])
   // The slide: "C / S" cells, the entered month marked, the total row.
   const body = plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: [row, piReleases([{ stream: 'IOCC', releases: [], supported: [] }], span, months, '')[0]], releasesWhy: '' })))
-  assert.match(body, /<td>DP<\/td><td class="num" data-value="6">6<\/td><td class="num" data-value="8">8<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="4">4 \/ 6 <small class="muted">\(entered\)<\/small><\/td>/)
+  assert.match(body, /<td>Digital Platform<\/td><td class="num" data-value="6">6<\/td><td class="num" data-value="8">8<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="4">4 \/ 6 <small class="muted">\(entered\)<\/small><\/td>/)
   assert.match(body, /<tfoot><tr><th scope="row">All streams<\/th><td class="num">6<\/td><td class="num">8<\/td><td class="num">1 \/ 1<\/td><td class="num">1 \/ 1<\/td><td class="num">4 \/ 6<\/td><td><\/td><\/tr><\/tfoot>/)
 })
 
@@ -191,7 +191,7 @@ test('TC-PIR-340: the Releases in the PI slide — tiles, the chart and the tabl
   assert.ok(body.includes(unnumberedNote), 'a release without a number: the note says why it is not classified')
   // An old snapshot (no months): its number as Completed, "—" for Supported and the months, with the reason.
   const old = plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: [{ stream: 'DP', releases: 4, classes: [['Major', 4]], unclassified: 0, why: '', classWhy: '' }], releasesWhy: '' })))
-  assert.match(old, /<td>DP<\/td><td class="num" data-value="4">4<\/td>(?:<td class="num" data-value="-1">—<\/td>){4}<td>Major 4<\/td>/)
+  assert.match(old, /<td>Digital Platform<\/td><td class="num" data-value="4">4<\/td>(?:<td class="num" data-value="-1">—<\/td>){4}<td>Major 4<\/td>/)
   assert.ok(old.includes(`${oldReleasesWhy}</p>`), 'the reason in the note')
   assert.doesNotMatch(old, /undefined|NaN/)
   // The .pptx: a native table with every column; the chart not drawn.
@@ -202,8 +202,20 @@ test('TC-PIR-340: the Releases in the PI slide — tiles, the chart and the tabl
   assert.match(xml, /<a:tbl>/)
   const cells = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((found) => found[1]).join('|')
   assert.match(cells, /Stream\|Product Owner\|Completed\|Supported\|Sep 2026\|Oct 2026\|Nov 2026\|Dec 2026\|Breakdown/)
-  assert.match(cells, /DP\|Rita Gomez\|2\|1\|1 \/ 0\|0 \/ 1\|0 \/ 0\|1 \/ 0\|Release Classification: Major 1 · Minor 1/)
+  assert.match(cells, /Digital Platform\|Rita Gomez\|2\|1\|1 \/ 0\|0 \/ 1\|0 \/ 0\|1 \/ 0\|Release Classification: Major 1 · Minor 1/)
   assert.doesNotMatch(xml, /<svg|<c:chart/)
+})
+
+test('STR-14: the long stream names in the narrowest Stream column (with Product Owner) — shown whole; a longer name is cut with the full name in its tooltip (TC-STR-15)', () => {
+  const pi4 = { start: '2026-09-07', end: '2026-12-27', sprints: [] }, long = 'A custom stream with a forty character nm'.slice(0, 40)
+  const rows = piReleases([...['DP', 'CP', 'IOCC', 'Content', long].map((stream) => ({ stream, releases: [{ key: stream, release: '1.0', month: '2026-09' }], supported: [], classify: () => 'Major' }))], pi4, piMonths(pi4), '')
+  const body = releaseSlides({ ...meetingOf({ span: pi4, spanWhy: '', releases: rows, releasesWhy: '' }), streamOwners: { DP: 'Rita Gomez' } }).map((slide) => slide.body).join('')
+  for (const shown of ['Digital Platform', 'Clinical Platform', 'Interoperability']) {
+    assert.match(body, new RegExp(`<td><div class="c l\\d">${shown}</div></td>`), `${shown}: whole, not cut (no tooltip needed)`)
+    assert.match(body, new RegExp(`<text[^>]*class="label">${shown}<title>${shown}</title></text>`), `${shown}: the bar's label whole, with its tooltip`)
+  }
+  assert.match(body, new RegExp(`<td><div class="c l\\d" title="${long}">${long}</div></td>`), 'a name that does not fit is cut (CSS line clamp) with the full name in the tooltip')
+  assert.match(body, /<dd><strong>5<\/strong><small class="c l2" title="Digital Platform, Clinical Platform, Interoperability, Content \/ Model Releases, [^"]*">Digital Platform, /, 'the Streams tile lists the shown names, cut after two lines with all of them in the tooltip')
 })
 
 test('TC-PIR-341: each stream’s breakdown by its own category — Release Classification, Type of Release (IOCC, "Like IOCC"), Tool Validations "—" with the OI-27 reason, the unnumbered "not classified", Windchill "—", no list', () => withStreams([{ name: 'Ops', source: 'azure', rule: 'iocc', fuzzy: false, epics: [] }, { name: 'Rigs', source: 'azure', rule: 'tool', fuzzy: false, epics: [] }], () => {
@@ -223,8 +235,8 @@ test('TC-PIR-341: each stream’s breakdown by its own category — Release Clas
   ], span, months, '')
   const body = plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: rows, releasesWhy: '' })))
   const cell = (stream) => new RegExp(`<td>${stream}</td>[\\s\\S]*?<td>([^<]*)</td></tr>`).exec(body)[1]
-  assert.equal(cell('IOCC'), 'Type of Release: &lt;b&gt;Software&lt;/b&gt; 2 · Service 1 · no type 1', 'by count then name; escaped')
-  assert.equal(cell('DP'), 'Release Classification: Major 2 · Minor 1 · not classified 1')
+  assert.equal(cell('Interoperability'), 'Type of Release: &lt;b&gt;Software&lt;/b&gt; 2 · Service 1 · no type 1', 'by count then name; escaped')
+  assert.equal(cell('Digital Platform'), 'Release Classification: Major 2 · Minor 1 · not classified 1')
   assert.equal(cell('Rigs'), `— (${toolTypeWhy})`)
   assert.equal(cell('S&amp;S IT'), '—', 'Windchill: "—" with no note')
   assert.equal(cell('Platform'), '— (No Epic of Platform has a Release Classification list (Admin → Feature setup).)')
@@ -250,7 +262,7 @@ test('TC-PIR-342: Topics takes only the advice meaning Discuss during Meeting �
   // PIR-246 as changed by PIR-281: the advice that shows the Learnings, the Struggles or both — a Feature's Learnings only
   // when its advice shows them (503: its Struggles "hidden" stay out), its Struggles likewise (504); Review Offline (505),
   // no advice (506) and not reviewed (507) stay out.
-  assert.deepEqual(rowsOf(topicSlides({ pi: 'PI 26.4', features })), ['Ana Silva | tone-learnings | both point | Feature 501', 'Ana Silva | tone-learnings | renamed point | Feature 502', 'Ana Silva | tone-learnings | learnings only | Feature 503', 'Ana Silva | tone-learnings | words | Feature 508', 'Ana Silva | tone-struggles | struggles only | Feature 504'])
+  assert.deepEqual(rowsOf(topicSlides({ pi: 'PI 26.4', features })), ['Ana Silva | tone-learnings | both point | #501 Feature 501', 'Ana Silva | tone-learnings | renamed point | #502 Feature 502', 'Ana Silva | tone-learnings | learnings only | #503 Feature 503', 'Ana Silva | tone-learnings | words | #508 Feature 508', 'Ana Silva | tone-struggles | struggles only | #504 Feature 504'])
   assert.equal(noTopicsText, 'No point was raised in a review whose advice shows Learnings or Struggles.')
   // None left: the sentence, still one slide of the kind.
   assert.deepEqual(topicSlides({ pi: 'PI 26.4', features: features.slice(4, 7) }).map((slide) => [slide.kind, slide.title, slide.body.includes(noTopicsText.replace('“', '&ldquo;')) || slide.body.includes(noTopicsText)]), [['topics', 'Topics for discussion', true]])
@@ -278,9 +290,9 @@ test('TC-PIR-343: Topics — one page per person in name order, grouped as Learn
   for (let at = 1; at <= 40; at += 1) assert.equal(rows.filter((row) => row.includes(`distinct point number ${at} about`)).length, 1, `point ${at}`)
   assert.equal(rows.length, 40 + 1 + 3 + 1)
   assert.deepEqual(rows.filter((row) => row.startsWith('Ken Ito')), [
-    'Ken Ito | tone-learnings | book the rig early | Feature 601, Feature 602',
-    'Ken Ito | tone-learnings | &lt;script&gt;alert(1)&lt;/script&gt; | Feature 601',
-    'Ken Ito | tone-struggles | vendor late | Feature 601, Feature 602',
+    'Ken Ito | tone-learnings | book the rig early | #601 Feature 601, #602 Feature 602',
+    'Ken Ito | tone-learnings | &lt;script&gt;alert(1)&lt;/script&gt; | #601 Feature 601',
+    'Ken Ito | tone-struggles | vendor late | #601 Feature 601, #602 Feature 602',
   ])
   assert.ok(slides.every((slide) => !/Raised by|<script>/.test(slide.body)))
   assert.ok(slides.every((slide) => !/Additional Remarks|order spares|one remark/.test(slide.body)), 'the Additional Remarks are never on the slide')

@@ -30,7 +30,7 @@ test('MYD-36: parseViews keeps release:, view: and windchill: pin ids', () => {
 test('MYD-36: pins resolve for a stream that is set up, are not set up otherwise, and follow the person\'s access', () => {
   const pins = byId(releasePins(base))
   assert.deepEqual(pins['release:dp'].target, { page: 'board', viewId: 'a1' })
-  assert.equal(pins['release:dp'].label, 'DP')
+  assert.equal(pins['release:dp'].label, 'Digital Platform')
   assert.equal(pins['release:cp'].target, undefined, 'CP has no connection: listed, not set up')
   assert.equal(pins['release:s-s-it'].target, undefined, 'S&S IT has no export')
   assert.equal(Object.keys(pins).some((id) => id.startsWith('release:ecp')), false, 'a project stream without export has no entry')

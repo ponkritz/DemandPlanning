@@ -41,7 +41,7 @@ import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openP
 import { pptxParts } from './pptx.ts'
 import { showsLearnings, showsStruggles } from './piReview.ts'
 import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, teamParts, meetingFooterOrg, conductedLine, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
-import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
+import { assigneeOf, displayName, epicWithId, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
 import { arrangeEntries, titleSection, unitOf, type Unit } from './piMeetingArrange.ts'
@@ -81,7 +81,7 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'ReviewedOffline', layout: 'Person divider', filled: 'The person’s Features reviewed offline, which have no Feature slide: “Reviewed offline (no Feature slide): #id Title · …”; empty without any' },
   { name: 'FeatureId', layout: 'Feature', filled: 'The Feature’s ID' },
   { name: 'FeatureTitle', layout: 'Feature', filled: 'The Feature’s title' },
-  { name: 'Epic', layout: 'Feature', filled: 'Its Epic (“No Epic” without one)' },
+  { name: 'Epic', layout: 'Feature', filled: 'Its Epic with the Epic’s ID, e.g. “#110 Audits” (“No Epic” without one)' },
   { name: 'ProductOwner', layout: 'Feature', filled: 'The Epic’s Product Owner' },
   { name: 'AssignedTo', layout: 'Feature', filled: 'Assigned To (display name); on the person divider (slide 2) the person' },
   { name: 'State', layout: 'Feature', filled: 'Its state (and “Moved to …” for a moved Feature)' },
@@ -460,7 +460,7 @@ export function featureValues(meeting: Meeting, feature: MeetingFeature, group =
   const own = (which: 'learnings' | 'struggles') => review && review.from !== 'None' && shown(which) ? lines(review[which]) : []
   const remarks = review ? [...(review.from === 'None' ? [`Comment: ${review.text.replace(/\s*\n\s*/g, ' ').trim()}`] : []), ...(review.remarks ? lines(review.remarks) : []), ...review.fields.map((field) => `${field.label}: ${field.text.replace(/\s*\n\s*/g, ' ').trim()}`)] : []
   const values: Values = {
-    GroupName: group, FeatureId: String(feature.id), FeatureTitle: feature.title, Epic: feature.epic || 'No Epic', ProductOwner: ownerOfEpic(meeting, feature.epicId),
+    GroupName: group, FeatureId: String(feature.id), FeatureTitle: feature.title, Epic: epicWithId(feature.epicId, feature.epic), ProductOwner: ownerOfEpic(meeting, feature.epicId),
     AssignedTo: assigneeOf(feature.assignedTo), State: `${feature.state}${feature.movedTo ? ` · ${movedLabel(feature.movedTo)}` : ''}`,
     MoveToNextPI: review?.move ?? '', ReviewMode: review?.mode ?? '', Learnings: point([...own('learnings'), ...story('learnings')]), Struggles: point([...own('struggles'), ...story('struggles')]),
     Remarks: point(remarks), Team: feature.team?.length ? `${teamText(feature.team)}${feature.teamFrom ? ` (${teamNote(feature.teamFrom)})` : ''}` : '', ReviewedBy: review ? `${displayName(review.author)}, ${review.date}` : '',

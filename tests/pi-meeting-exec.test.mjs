@@ -200,8 +200,8 @@ test('PIR-54, PIR-242, PIR-243: releases of the ticked streams in the months of 
   const none = slidesOf(meetingOf({ exec: execOf({ settings: { ...settings, streams: [] } }) })).find((slide) => slide.kind === 'releases').body
   assert.match(none, /No release-based streams chosen/)
   const body = slidesOf(meetingOf()).find((slide) => slide.kind === 'releases').body
-  assert.match(body, /<td>DP<\/td><td class="num" data-value="2">2<\/td><td class="num" data-value="0">0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="0">0 \/ 0<\/td><td>Release Classification: Major 1 · MLD 1<\/td>/)
-  assert.match(body, /<td>IOCC<\/td><td class="num" data-value="-1">—<\/td>[\s\S]*?<td>— \(No Release Details data: not fetched yet\.\)<\/td><\/tr>/)
+  assert.match(body, /<td>Digital Platform<\/td><td class="num" data-value="2">2<\/td><td class="num" data-value="0">0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="1">1 \/ 0<\/td><td class="num" data-value="0">0 \/ 0<\/td><td>Release Classification: Major 1 · MLD 1<\/td>/)
+  assert.match(body, /<td>Interoperability<\/td><td class="num" data-value="-1">—<\/td>[\s\S]*?<td>— \(No Release Details data: not fetched yet\.\)<\/td><\/tr>/)
 })
 
 test('PIR-57, PIR-85: long-running Features of the ticked streams — N months per Epic (default 6), age in months, years and PIs, oldest first (TC-PIR-58, TC-PIR-85)', () => {
@@ -211,7 +211,7 @@ test('PIR-57, PIR-85: long-running Features of the ticked streams — N months p
   assert.ok(!long.rows.some((row) => row.id === 303), '4.4 months is not more than the default 6')
   assert.deepEqual(long.byStream, [{ stream: 'DP', count: 1, why: '' }, { stream: 'IOCC', count: 3, why: '' }])
   const without = longRunning({ items, streamEpics: { DP: [] }, streams: ['DP'], settings, span, spanWhy: '', today, moveOf: () => '' })
-  assert.match(without.byStream[0].why, /No Epics are mapped to DP/)
+  assert.match(without.byStream[0].why, /No Epics are mapped to Digital Platform/)
   // PIR-85: which Features run long does not depend on the PI's dates; only the age in PIs is then "—".
   const undated = longRunning({ items, streamEpics: { DP: [100] }, streams: ['DP'], settings, spanWhy: 'The PI’s dates are not known.', today, moveOf: () => '' })
   assert.equal(undated.why, '')
@@ -390,7 +390,8 @@ const before = {
   },
   releases: {
     // PIR-242…PIR-245 (changed 13 Dec 2026): Completed, Supported, the months and the breakdown; the total row.
-    rows: ["DP | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | Release Classification: Major 1 · MLD 1", "IOCC | — | — | — | — | — | — (No Release Details data: not fetched yet.)", "All streams | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | "],
+    // STR-11 (changed 16 Dec 2026): the Stream cells show the names Digital Platform and Interoperability; the figures are unchanged.
+    rows: ["Digital Platform | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | Release Classification: Major 1 · MLD 1", "Interoperability | — | — | — | — | — | — (No Release Details data: not fetched yet.)", "All streams | 2 | 0 | 1 / 0 | 1 / 0 | 0 / 0 | "],
     cards: ["Completed in the PI: 2", "Supported in the PI: 0", "Streams: 2"],
     values: ["2"],
   },

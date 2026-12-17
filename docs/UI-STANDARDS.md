@@ -250,8 +250,8 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 - **Sections of a page**: `SectionTabs`; **views of one result** (Releases / Source data): `ResultTabs`. One look for
   both, with the chosen tab clearly highlighted; the choice is remembered per page.
 - **A nested result row** (approved 15 Dec 2026, TVL-51…TVL-53): a tab of a page may hold a **second `ResultTabs` row** under it
-  for the views of one thing it lists — Tool Validations' **Tool List [Other Source]** has a sub tab per source, and each
-  source (and Tool List [TFS], Validation Documents [TFS]) has **Table | Source** (`mainLabel="Table"`, `rawLabel="Source"`).
+  for the views of one thing it lists — on Tool Validations each source's own tab (TVL-58; until 17 Dec 2026 a sub tab of
+  Tool List [Other Source]) and Tool List [TFS], Validation Documents [TFS] have **Table | Source** (`mainLabel="Table"`, `rawLabel="Source"`).
   The nested row has an `id` and a `label` of its own (never "Result", which names the page's own row); the first sub tab opens
   first; a nested row is never put under another nested row.
 - **Tabs look like tabs** (approved 14 Dec 2026, UI-44): every tab row (`SectionTabs`, `ResultTabs` and every other
@@ -474,6 +474,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-17 | §7 Tabs and filters: **Tool Validations' sources are top tabs** — the tab Tool List [Other Source] and its row of source sub tabs give way to one top tab per other source, named after it, each still with the nested row Table and Source; no other change to the nested row rule. ("I want to remove the other sources.. the Windchill, Alm, Npss are sources on its own" — TVL-58.) |
 | 2026-12-16 | §3 Forms (shared settings: a summary plus an Edit… pop-up, "nothing shared is saved on a single tick") — **an exception**: in the PI Review Meeting's Conduct PI Meeting confirmation (PIR-280) the tick **"Show the counts on team dividers"** (named "… on group dividers" until PIR-292) is shown inline, with its help line and the note "Saved for everyone when you continue". It is a pending choice (the saved value until touched), **saved by Continue** with the editor's own saver before the build; Cancel discards it; a failed save stays in the pop-up as a "Not saved: …" error Notice. | Product owner, 2026-12-16 |
 | 2026-12-15 | §10 Release pages and §11 Colours: **the columns from the QMS-0025 board share one soft tint** — Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match, heading and cells, tokens `--qms-soft` / `--qms-line` (light and dark), with the hint "From QMS-0025 (the Time Writing board)" on each heading; QV-74. (Product owner: "In Release details - give a different colour to the column which is pointing to QMS-0025 ID.. it is confusing.") | Product owner, 2026-12-15 |
 | 2026-12-15 | §7 Tabs and filters: **a nested result row** — a tab may hold a second `ResultTabs` row (Tool Validations: Tool List [Other Source] with a sub tab per source, each with Table \| Source; Tool List [TFS] and Validation Documents [TFS] with Table \| Source). ("In tool validation, tool list - where it is both table + source.. can u add it as a sub tab - it is quite confusing." — TVL-51…TVL-54.) | Product owner, 2026-12-15 |

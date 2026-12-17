@@ -150,10 +150,10 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   const groupAt = all.findIndex((value) => value.startsWith('Group Ken Ito ()'))
   assert.ok(groupAt > 0, 'Ken Ito’s divider from slide 2')
   assert.match(all[groupAt], new RegExp(`In the PI 2 · .*\\|${groupAt + 1} of ${count}$`))
-  assert.match(all[groupAt + 1], /^#202 Fixture library refresh\|Tools · Ken Ito · Active · PO \|Book the rig early\|/, 'Ken Ito’s Features after his divider')
-  assert.match(all[groupAt + 2], /^#211 Supplier audit pack\|Audits · Ken Ito · /)
+  assert.match(all[groupAt + 1], /^#202 Fixture library refresh\|#100 Tools · Ken Ito · Active · PO \|Book the rig early\|/, 'Ken Ito’s Features after his divider')
+  assert.match(all[groupAt + 2], /^#211 Supplier audit pack\|#110 Audits · Ken Ito · /)
   assert.ok(all[groupAt + 3].startsWith('Group Rita Gomez ()'), 'then Rita Gomez’s divider')
-  assert.match(all[groupAt + 4], /^#201 Lab rig upgrade\|Tools · Rita Gomez · Active · PO \|Calibrate first\|Vendor was late\|/)
+  assert.match(all[groupAt + 4], /^#201 Lab rig upgrade\|#100 Tools · Rita Gomez · Active · PO \|Calibrate first\|Vendor was late\|/)
   // PIR-196, PIR-197 (changed 1 Dec 2026): the Feature's own texts, the expected status and the move reason from the data.
   assert.match(all[groupAt + 1], /Description: Replace fixtures\.\|DoD: \|Expected status: Not completed\|Reason: Rig &amp; parts late/)
   assert.match(all[groupAt + 4], /Description: Calibrate &lt;rig&gt;\.\|DoD: Signed &amp; verified\|Expected status: On Hold\|Reason: (\||$)/)

@@ -301,8 +301,8 @@ test('PIR-99, PIR-247: Topics for discussion — one table per Assigned To, the 
   assert.deepEqual([...body.matchAll(/<th scope="col">([^<]*)<\/th>/g)].map((found) => found[1]), ['Point', 'Features'])
   // Ana's two Features wrote the same points: each point once, with both titles; a Learning on the light green, a Struggle
   // on the light red, a Remark plain.
-  assert.match(body, /<tr class="tone-learnings"><td>book the rig early<\/td><td>Feature 205, Feature 209<\/td><\/tr>/)
-  assert.match(body, /<tr class="tone-struggles"><td>vendor late<\/td><td>Feature 205, Feature 209<\/td><\/tr>/)
+  assert.match(body, /<tr class="tone-learnings"><td>book the rig early<\/td><td>#205 Feature 205, #209 Feature 209<\/td><\/tr>/)
+  assert.match(body, /<tr class="tone-struggles"><td>vendor late<\/td><td>#205 Feature 205, #209 Feature 209<\/td><\/tr>/)
   // PIR-246, PIR-247 (changed by PIR-281): Additional Remarks are never on the slide.
   assert.doesNotMatch(body, /order spares|Additional Remarks/)
   // A long list runs on, nothing cut: the heading row repeated "(continued)".
@@ -445,7 +445,7 @@ test('PM-15, PIR-247: a long Feature title in Topics for discussion is shown who
   const long = 'Calibration of every rig in the lab with the vendor before the audit week and the spares ordered for each line of the plant'
   const slide = meetingSlides(plainMeeting([plainFeature(201, 'Rita Gomez', { title: long, review: reviewOf('Discuss during Meeting') })])).find((entry) => entry.kind === 'topics')
   // PIR-247 (changed 13 Dec 2026): the Features column holds the titles (no ID box); the whole title, no filler.
-  assert.match(slide.body, new RegExp(`<td><div class="c l\\d">${long}</div></td>`))
+  assert.match(slide.body, new RegExp(`<td><div class="c l\\d">#201 ${long}</div></td>`))
   assert.doesNotMatch(slide.body, /xxx/)
 })
 

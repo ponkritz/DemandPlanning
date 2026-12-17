@@ -7,7 +7,7 @@ import { cellValue, columnName, defaultViewColumns, htmlToText, pickFields, quer
 import { mapAzureWorkItem } from './azureRead.ts'
 import { isLinkQuery, runWorkItemQuery } from './releaseSource.ts'
 import type { WiqlQuery } from './wiqlQuery.ts'
-import { allStreams, defaultStreams, profilesForStream, toolQueries, toolRoleLabel } from './streams.ts'
+import { allStreams, defaultStreams, labelOf, profilesForStream, toolQueries, toolRoleLabel } from './streams.ts'
 import { viewSource } from './viewSources.ts'
 import { serverKeyOf, serverLabel, type AzureQueryRef } from './azureQueryRef.ts'
 import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
@@ -147,7 +147,7 @@ export function connectionSources(profiles: AzureConnectionProfileSummary[], too
   for (const stream of allStreams()) {
     if (stream.source !== 'azure' || stream === toolStream) continue
     const own = profilesForStream(stream, profiles).filter((profile) => !toolIds.has(profile.id))
-    for (const profile of own) out.push({ key: `${viewSourcePrefix}${profile.id}`, name: own.length > 1 ? profile.viewName || profile.reason : stream.name, kind: streamKind, group: 'stream', profile, area: 'release' })
+    for (const profile of own) out.push({ key: `${viewSourcePrefix}${profile.id}`, name: own.length > 1 ? profile.viewName || profile.reason : labelOf(stream), kind: streamKind, group: 'stream', profile, area: 'release' })
   }
   if (toolStream) {
     const pairs: [AzureConnectionProfileSummary | undefined, string][] = [['tools' in tools ? tools.tools : undefined, toolRoleLabel.tools], ['documents' in tools ? tools.documents : undefined, toolRoleLabel.documents]]

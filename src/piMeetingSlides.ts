@@ -30,7 +30,7 @@ export const defaultSlideOrder: readonly SlideKind[] = ['title', 'agenda', 'grou
 export const legacySlideOrder: readonly SlideKind[] = ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'insights', 'risks']
 // PIR-203, PIR-281: the kinds hidden by default — only for a setup whose Meeting presentation was never saved (a saved
 // setup keeps its own list, PIR-200; a file saved before PIR-200 that names no hidden kinds hides none).
-export const defaultHiddenSlides: readonly SlideKind[] = ['groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'questions']
+export const defaultHiddenSlides: readonly SlideKind[] = ['groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'improvements', 'ai-initiatives', 'questions']
 // The deck's own names for each kind (the Slides list of the setup; discuss and reviewed: the Feature slides' kinds).
 export const slideKindLabel: Record<SlideKind, string> = {
   title: 'Title', agenda: 'Agenda', groups: 'Features per team', summary: 'Summary', 'summary-epics': 'Summary by Epic',

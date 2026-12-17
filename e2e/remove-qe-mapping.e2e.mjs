@@ -120,7 +120,7 @@ test('TC-GIT-23: the Tool Owner downloads a copy of qe-mapping.json, then delete
   await dialog.waitFor()
   assert.equal(await text(dialog.locator('.eyebrow')), 'GIT · SHARED SETUP')
   assert.match(await text(dialog), /One commit deletes qe-mapping\.json from the Git data repository/)
-  await dialog.locator('.notice', { hasText: 'Set the QE page in each bulk Epic\'s Feature setup first: Epic #15000 (DP) still uses the old QE Mapping columns only.' }).waitFor()
+  await dialog.locator('.notice', { hasText: 'Set the QE page in each bulk Epic\'s Feature setup first: Epic #15000 (Digital Platform) still uses the old QE Mapping columns only.' }).waitFor()
   await shoot(page, 'delete-confirmation')
   const before = gh.writes.length
   await dialog.getByRole('button', { name: 'Delete from Git' }).click()

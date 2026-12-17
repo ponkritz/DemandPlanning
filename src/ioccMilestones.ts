@@ -2,6 +2,7 @@ import { matchPatterns, type NamingPattern } from './namingPatterns.ts'
 import type { AzureWorkItem } from './domain'
 import { ioccRelease } from './releasePath.ts'
 import { approvalDateFrom, approvalMonthOf } from './releaseSource.ts'
+import { inDays, type DayRange } from './businessTime.ts'
 
 // IOCC Completed and Supported Releases in a month (QV-36), counted like DP (dpMilestones): each release once.
 // A release is Completed when its Release Notes or its Verification Report is signed (Author Approval Date) in the
@@ -44,14 +45,26 @@ function unique(entries: IoccSigned[], patterns: NamingPattern[] = [], area?: st
   return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
 }
 
-// area: a custom stream “Like IOCC” (STR-03), see ioccRelease.
-export function ioccMonthCounts(items: AzureWorkItem[], month: string, timeZone?: string, patterns: NamingPattern[] = [], area?: string[]) {
+// area: a custom stream “Like IOCC” (STR-03), see ioccRelease. days (QV-81): only the documents signed on a day of the
+// range, each by its own date, before the releases are made unique.
+export function ioccMonthCounts(items: AzureWorkItem[], month: string, timeZone?: string, patterns: NamingPattern[] = [], area?: string[], days?: DayRange) {
   const signed: IoccSigned[] = []
   for (const item of items) {
     const document = ioccDocumentOf(item.title)
     const date = item.approvalDate ?? approvalDateFrom(item.fields ?? {})
-    if (document && date && approvalMonthOf(date, timeZone) === month) signed.push({ item, document, date })
+    if (document && date && approvalMonthOf(date, timeZone) === month && inDays(date, days)) signed.push({ item, document, date })
   }
   signed.sort((a, b) => a.date.localeCompare(b.date) || a.item.id - b.item.id)
   return { completed: unique(signed.filter((entry) => completing.includes(entry.document)), patterns, area), supported: unique(signed, patterns, area), documents: signed }
+}
+
+// Why a release the Releases table lists in the month is not counted (its "Counted as" column): no document type the
+// counting reads, no Author Approval Date (listed by its Changed Date), or none of those documents approved in the month.
+export function ioccListedReason(items: readonly Pick<AzureWorkItem, 'title' | 'approvalDate' | 'fields'>[], month: string, timeZone?: string) {
+  const typed = items.filter((item) => ioccDocumentOf(item.title))
+  if (!typed.length) return 'not a Release Plan, Release Notes or Verification Report'
+  const dated = typed.filter((item) => item.approvalDate ?? approvalDateFrom(item.fields ?? {}))
+  if (!dated.length) return 'no Author Approval Date: listed by its Changed Date'
+  if (!dated.some((item) => approvalMonthOf(item.approvalDate ?? approvalDateFrom(item.fields ?? {}), timeZone) === month)) return 'its documents were approved in another month'
+  return ''
 }

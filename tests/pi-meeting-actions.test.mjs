@@ -445,20 +445,23 @@ test('PIR-288: the question slides and Focus areas are the kind questions (hidde
   const early = titles(meetingSlides(withExtra(meetingOf({ slideOrder: order, hiddenSlides: [...defaultHiddenSlides] }))))
   assert.ok(early.indexOf(slideTitles.actions.question) < early.indexOf('Risks'))
   // The kind questions shown: a question follows its topic while the topic is shown, else it stands at the row of its kind with Focus areas.
-  const all = meetingSlides(withExtra(meetingOf({ hiddenSlides: defaultHiddenSlides.filter((kind) => kind !== 'questions') }))), names = titles(all)
+  const all = meetingSlides(withExtra(meetingOf({ hiddenSlides: defaultHiddenSlides.filter((kind) => !['questions', 'improvements', 'ai-initiatives'].includes(kind)) }))), names = titles(all)
   assert.equal(names.indexOf(slideTitles.risks.question), all.map((slide) => slide.kind).lastIndexOf('risks') + 1)
   assert.deepEqual(names.slice(-6), [slideTitles.service.question, slideTitles.objectives.question, slideTitles.quality.question, slideTitles.learnings.question, slideTitles.focus.question, slideTitles.actions.question])
 })
 
-test('PIR-287: Improvements and AI initiatives are two kinds after Risks, each one slide with its list — shown by default, hidden and moved in the Slides list, none in a scoped deck, in the .pptx as native tables (TC-PIR-395)', async () => {
+test('PIR-287: Improvements and AI initiatives are two kinds after Risks, each one slide with its list — hidden by default, hidden and moved in the Slides list, none in a scoped deck, in the .pptx as native tables (TC-PIR-395)', async () => {
   assert.deepEqual(defaultSlideOrder.slice(defaultSlideOrder.indexOf('risks'), defaultSlideOrder.indexOf('risks') + 3), ['risks', 'improvements', 'ai-initiatives'])
-  assert.ok(!defaultHiddenSlides.includes('improvements') && !defaultHiddenSlides.includes('ai-initiatives'))
+  // Hidden by default since 17 Dec 2026 (the owner maps Epics or tags instead); shown again in the Slides list.
+  assert.ok(defaultHiddenSlides.includes('improvements') && defaultHiddenSlides.includes('ai-initiatives'))
+  assert.ok(!titles(meetingSlides(withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides] })))).some((title) => title === 'Improvements' || title === 'AI initiatives'))
   assert.deepEqual([slideKindLabel.improvements, slideKindLabel['ai-initiatives']], ['Improvements', 'AI initiatives'])
-  const fresh = withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides] })), slides = meetingSlides(fresh)
+  const shownHidden = defaultHiddenSlides.filter((kind) => kind !== 'improvements' && kind !== 'ai-initiatives')
+  const fresh = withExtra(meetingOf({ hiddenSlides: shownHidden })), slides = meetingSlides(fresh)
   const after = slides.map((slide) => slide.kind).lastIndexOf('risks')
   assert.deepEqual(slides.slice(after + 1, after + 3).map((slide) => [slide.kind, slide.eyebrow, slide.title]), [['improvements', 'IMPROVEMENTS', 'Improvements'], ['ai-initiatives', 'AI INITIATIVES', 'AI initiatives']])
   // Hidden in the Slides list: left out; the other stays.
-  const hidden = titles(meetingSlides(withExtra(meetingOf({ hiddenSlides: [...defaultHiddenSlides, 'improvements'] }))))
+  const hidden = titles(meetingSlides(withExtra(meetingOf({ hiddenSlides: [...shownHidden, 'improvements'] }))))
   assert.ok(!hidden.includes('Improvements') && hidden.includes('AI initiatives'))
   // Without the actions (a scoped deck) the kinds give no slide.
   assert.ok(!meetingSlides(meetingOf()).some((slide) => slide.kind === 'improvements' || slide.kind === 'ai-initiatives'))

@@ -111,7 +111,7 @@ async function openApp(gh) {
 
 // Release Details → DP: fetch, All months, the Releases table.
 async function openDp(page) {
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
@@ -164,7 +164,7 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   let table = await openDp(page)
   await table.getByRole('checkbox', { name: 'Select Viewer 4.2' }).check()
   await table.getByRole('button', { name: 'Create Features (1)' }).click()
-  const bulk = page.getByRole('dialog').filter({ hasText: 'Create Features for 1 DP release' })
+  const bulk = page.getByRole('dialog').filter({ hasText: 'Create Features for 1 Digital Platform release' })
   await bulk.locator('tbody tr').first().waitFor()
   await bulk.getByRole('checkbox', { name: 'Create Time Writing month Tasks from the Start date to the Target date' }).check()
   await bulk.locator('tbody tr').first().getByRole('combobox').last().selectOption('rita.gomez@example.com')
@@ -188,7 +188,7 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   const start = form.getByLabel('Start date', { exact: true }), target = form.getByLabel('Target date', { exact: true })
   await start.waitFor()
   assert.equal(await form.getByLabel('Parent Epic').inputValue(), (await form.getByLabel('Parent Epic').locator('option', { hasText: '#100 · DP releases' }).getAttribute('value')), 'the DP bulk creation Epic, as bulk')
-  assert.match(await text(form.locator('section.nf-section').first()), /The DP bulk creation Epic, as Create Features uses it\./)
+  assert.match(await text(form.locator('section.nf-section').first()), /The Digital Platform bulk creation Epic, as Create Features uses it\./)
   assert.equal(await form.getByLabel('Feature title').inputValue(), byBulk.title)
   assert.equal(await start.inputValue(), viewer.start, 'Start date = DRPE Date')
   assert.equal(await target.inputValue(), viewer.target, 'Target date = DDT Date')

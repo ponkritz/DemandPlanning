@@ -228,10 +228,14 @@ test('TC-CMR-14: Model releases from Windchill at 0 — the page shows where the
 
   // A month without releases: the breakdown on the page and in the Windchill documents tab names October.
   await page.locator('header.topbar input[type=month]').fill('2025-01')
-  await zero.first().waitFor()
-  assert.match(await text(zero.first()), /No Windchill release in January 2025\. .*0 documents dated in January 2025\. .*Months with Windchill releases: October 2026 \(3\)\./)
+  // Only the month has no release: one quiet line, the steps and months behind ⓘ (no warning box).
+  const quiet = page.locator('.model-zero-quiet')
+  await quiet.first().waitFor()
+  assert.match(await text(quiet.first()), /^No Windchill release in January 2025\./)
+  assert.equal(await zero.count(), 0, 'no warning box for a month without releases')
+  await quiet.first().getByRole('button', { name: 'Why no release' }).waitFor()
   await page.getByRole('tab', { name: /^Windchill documents \(4\)$/ }).click()
-  await page.getByRole('tabpanel').locator('.notice.model-zero', { hasText: 'Months with Windchill releases: October 2026 (3).' }).waitFor()
+  await page.getByRole('tabpanel').locator('.model-zero-quiet', { hasText: 'No Windchill release in January 2025.' }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

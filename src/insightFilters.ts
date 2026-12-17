@@ -1,4 +1,4 @@
-import { defaultCurrency, hasOptions, maxInsightFilters, moneyOf, valuesOf, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandType } from './onDemand.ts'
+import { optionLabel, defaultCurrency, hasOptions, maxInsightFilters, moneyOf, valuesOf, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandType } from './onDemand.ts'
 import { bucketsOf, monthLabel, noneKey, noneLabel, numberOf, passesFilter } from './onDemandInsights.ts'
 import { periodMonths, periodOf, periodYears, type Period } from './dashboard.ts'
 
@@ -189,7 +189,7 @@ export function fieldText(column: OnDemandColumn, choice: FieldChoice | undefine
     if (amountProblem(c)) return `${column.name}: ${currency} ${c.min}–${c.max} not applied (From is above To)`
     return `${column.name}: ${c.min != null && c.max != null ? `${currency} ${c.min}–${c.max}` : c.min != null ? `at least ${currency} ${c.min}` : `at most ${currency} ${c.max}`}`
   }
-  if (kind === 'values') return c.values?.length ? `${column.name}: ${c.values.map((entry) => entry === noneKey ? noneLabel : entry).join(', ')}` : ''
+  if (kind === 'values') return c.values?.length ? `${column.name}: ${c.values.map((entry) => optionLabel(column, entry, noneLabel)).join(', ')}` : ''
   if (kind === 'months') return c.from || c.to ? `${column.name}: ${c.from && c.to ? `${monthLabel(c.from)} – ${monthLabel(c.to)}` : c.from ? `from ${monthLabel(c.from)}` : `up to ${monthLabel(c.to!)}`}` : ''
   if (kind === 'range') return c.min != null || c.max != null ? `${column.name}: ${c.min != null && c.max != null ? `${c.min} – ${c.max}` : c.min != null ? `at least ${c.min}` : `at most ${c.max}`}` : ''
   return c.text?.trim() ? `${column.name} contains “${c.text.trim()}”` : ''

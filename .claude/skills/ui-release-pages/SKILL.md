@@ -32,7 +32,7 @@ A stream leaves out a part it cannot have; it never reorders them.
    - **At most three tiles.** An extra count goes in the Releases table's count line.
    - A list behind a count is a folded table under the tiles.
    - A tile the stream has no rule for is left out, and ⓘ says why.
-   - Tool Validations: its sources are one tab, **Tool List [Other Source]**, with a sub tab per source, each **Table | Source** — a nested `ResultTabs` row (UI-STANDARDS §7); Tool List [TFS] and Validation Documents [TFS] are **Table | Source** too.
+   - Tool Validations: each other source is a top tab of its own, named after it (TVL-58), each **Table | Source** — a nested `ResultTabs` row (UI-STANDARDS §7); Tool List [TFS] and Validation Documents [TFS] are **Table | Source** too.
    - Tool Validations: counts on the Master list tab only, as Validations in the month / Completed validations / Supported validations.
 3. **Tabs** — `ResultTabs`: **Releases** | **Source data (n)**.
 4. **Releases table** (`DataTable`), columns in this order:

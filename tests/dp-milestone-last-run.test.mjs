@@ -78,21 +78,21 @@ test('DMS-22: the job keeps its check, its start and its totals — display name
 test('DMS-23: the next run on this computer — one sentence from the job’s own guard and its once-a-day rule', () => {
   const ok = { on: true, isSample: false, viewingAs: false, readOnly: false, canState: true, canMove: true, canRun: true, hasConfig: true, pat: 'x', cloud: true, timeWritingFetched: '2026-12-08T06:00:00Z', dpLoaded: true, busy: false, settingsLoaded: true }
   const next = (change = {}, ranToday = false, running = false) => { const env = { ...ok, ...change }; return nextRunText({ on: env.on, blocked: dpMilestoneSprintsBlocked(env), waiting: dpMilestoneSprintsWaiting(env), ranToday, running }) }
-  assert.equal(next(), 'At the next fetch of the DP and Time Writing data (today not checked yet).')
+  assert.equal(next(), 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet).')
   assert.equal(next({}, true), 'Already checked today on this computer — next at the first fetch tomorrow.')
   assert.equal(next({}, true, true), 'Running now — see Background jobs.')
   assert.equal(next({ on: false }), 'Not on this computer: Automatic updates are Off.')
   assert.equal(next({ on: false, isSample: true }, true), 'Not on this computer: Automatic updates are Off.', 'Off first: it runs on no computer')
   assert.equal(next({ isSample: true }), 'Not on this computer: the sample data is shown.')
   assert.equal(next({ viewingAs: true }), 'Not on this computer: you are viewing the app as someone else.')
-  for (const change of [{ readOnly: true }, { canState: false }, { canMove: false }, { canRun: false }]) assert.equal(next(change, true), 'Not on this computer: your roles do not allow all three of “DP milestone Sprints”, “Change the state” and “Move to another Sprint or PI”.', JSON.stringify(change))
+  for (const change of [{ readOnly: true }, { canState: false }, { canMove: false }, { canRun: false }]) assert.equal(next(change, true), 'Not on this computer: your roles do not allow all three of “Digital Platform milestone Sprints”, “Change the state” and “Move to another Sprint or PI”.', JSON.stringify(change))
   assert.equal(next({ pat: ' ' }), 'Not on this computer: no PAT for the Time Writing connection on this computer.')
   assert.equal(next({ hasConfig: false }), 'Not on this computer: no PAT for the Time Writing connection on this computer.')
   assert.equal(next({ cloud: false }), 'Not on this computer: the Time Writing connection is not on dev.azure.com.')
-  assert.equal(next({ dpLoaded: false }), 'At the next fetch of the DP and Time Writing data (today not checked yet) — not now: the DP data is not loaded yet.')
-  assert.equal(next({ timeWritingFetched: '' }), 'At the next fetch of the DP and Time Writing data (today not checked yet) — not now: the Time Writing data is not fetched yet.')
-  assert.equal(next({ settingsLoaded: false }), 'At the next fetch of the DP and Time Writing data (today not checked yet) — not now: the shared settings are not loaded from Git, or this browser has changes not saved to Git.')
-  assert.equal(next({ busy: true }), 'At the next fetch of the DP and Time Writing data (today not checked yet) — not now: a fetch is running.')
+  assert.equal(next({ dpLoaded: false }), 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet) — not now: the Digital Platform data is not loaded yet.')
+  assert.equal(next({ timeWritingFetched: '' }), 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet) — not now: the Time Writing data is not fetched yet.')
+  assert.equal(next({ settingsLoaded: false }), 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet) — not now: the shared settings are not loaded from Git, or this browser has changes not saved to Git.')
+  assert.equal(next({ busy: true }), 'At the next fetch of the Digital Platform and Time Writing data (today not checked yet) — not now: a fetch is running.')
   assert.equal(next({ dpLoaded: false }, true), 'Already checked today on this computer — next at the first fetch tomorrow.')
   // The guard is the job's own (DMS-13): the panel adds no rule of its own.
   assert.doesNotMatch(source('src/dpMilestoneLastRun.ts'), /canState|canMove|viewingAs|isSample|settingsLoaded/)

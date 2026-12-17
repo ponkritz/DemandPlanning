@@ -149,7 +149,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await dialog.getByLabel('Team name', { exact: true }).fill('Quality')
   await dialog.getByLabel('Title slide', { exact: true }).selectOption('dark')
   await dialog.getByLabel('Order Epics by').selectOption('features')
-  await dialog.getByRole('checkbox', { name: 'Platform' }).check()
+  await dialog.getByRole('checkbox', { name: 'Platform', exact: true }).check()
   // PIR-85: the limits are months — the default row (6) and Tools' own 12.
   const limits = dialog.getByRole('table', { name: 'Long-running after (months) per Epic' })
   assert.equal(await limits.getByLabel('Long-running after, default').inputValue(), '6')
@@ -253,7 +253,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   // Raised by.
   await go('Rita Gomez')
   assert.equal(await current(file).locator('.eyebrow').innerText(), 'TOPICS FOR DISCUSSION · 1 OF 1')
-  assert.match(await text(current(file)), /Learnings Calibrate first Lab rig upgrade Struggles Vendor was late Lab rig upgrade/)
+  assert.match(await text(current(file)), /Learnings Calibrate first #201 Lab rig upgrade Struggles Vendor was late #201 Lab rig upgrade/)
   assert.doesNotMatch(await text(current(file)), /Ken Ito|Raised by/)
   // Releases of Platform: no Release Details data, said so.
   await go('Releases in the PI')
@@ -629,7 +629,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.equal(await text(current(file).locator('.eyebrow')), 'TOPICS FOR DISCUSSION · 1 OF 1')
   assert.deepEqual(await current(file).locator('thead th').allInnerTexts(), ['Point', 'Features'])
   assert.deepEqual(await current(file).locator('tr.group').allInnerTexts(), ['Learnings', 'Struggles'])
-  assert.equal(await text(current(file).locator('tr.tone-learnings')), 'Calibrate first Lab rig upgrade')
+  assert.equal(await text(current(file).locator('tr.tone-learnings')), 'Calibrate first #201 Lab rig upgrade')
   await shot(file, 'pi-groups-6-topics')
   assert.deepEqual(requests, [], 'no request leaves the file')
   assert.deepEqual(problems, [])
@@ -674,7 +674,7 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
   await preview.getByText('Dept: Quality Engineering').waitFor()
   const footerPreview = dialog.getByRole('img', { name: 'Footer preview' })
   assert.deepEqual(await footerPreview.locator('.pir-preview-footer > span').allInnerTexts(), ['2 / 24', '', 'Example Quality Org'])
-  await dialog.getByRole('checkbox', { name: 'Platform' }).check()
+  await dialog.getByRole('checkbox', { name: 'Platform', exact: true }).check()
   // The Slides list: one row per kind; the Title fixed, with the reason.
   const slides = dialog.getByRole('table', { name: 'Slides', exact: true })
   const names = async () => (await slides.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((name) => name.split(/\n| · /)[0])

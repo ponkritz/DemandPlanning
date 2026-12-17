@@ -140,7 +140,7 @@ export function MonthlyPackPanel({ month, azure, store, git, pack, windchill }: 
         {editable && <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void save()}>Save to Git</button>}
         {pack.notesHistory && <a className="text-button" href={pack.notesHistory} target="_blank" rel="noreferrer">History</a>}
       </div>}>
-      {!pack.hasSetup && <Notice tone="info">No Monthly pack setup in Git yet: the default lines (Serviceability = S&S IT, Digital Platform = DP, Clinical Platform = CP, IOCC, PPU, Content, Tool validation) and KPI rows apply. Admin → Pages & reports → Monthly pack maps streams and Epics to the slide lines.</Notice>}
+      {!pack.hasSetup && <Notice tone="info">No Monthly pack setup in Git yet: the default lines (Serviceability = S&S IT, Digital Platform, Clinical Platform, Interoperability, PPU, Content, Tool validation) and KPI rows apply. Admin → Pages & reports → Monthly pack maps streams and Epics to the slide lines.</Notice>}
       {pack.setupError && <Notice tone="warning">Monthly pack setup: {pack.setupError}</Notice>}
       {pack.notesError && <Notice tone="warning">Monthly pack text: {pack.notesError}</Notice>}
       {!editable && <p className="muted">{!can('pack.text') ? 'View only: your role is not allowed “Monthly pack: edit the text”.' : git.isSample ? 'Synthetic sample data is loaded: the text cannot be saved.' : git.connected ? 'View only: your Git token can read but not save.' : 'Connect Git storage (My settings → Servers and PATs) to type and save the slide text.'}</p>}

@@ -302,8 +302,10 @@ export async function fetchReleaseSource(config: AzureConfig, pat: string, wiql:
 // Month of an item in the read-only ADS views, in UTC (NAV-51): its approval date (Author Approval Date or any
 // approval-date field), else its Changed Date. timeZone is for tests only.
 export function viewMonthOf(item: Pick<AzureWorkItem, 'approvalDate' | 'changedDate' | 'fields'>, timeZone?: string) {
-  return approvalMonthOf(item.approvalDate ?? approvalDateFrom(item.fields ?? {}) ?? item.changedDate, timeZone)
+  return approvalMonthOf(viewDateOf(item), timeZone)
 }
+// QV-81: the date that month is read from (a Date range checks its day).
+export const viewDateOf = (item: Pick<AzureWorkItem, 'approvalDate' | 'changedDate' | 'fields'>) => item.approvalDate ?? approvalDateFrom(item.fields ?? {}) ?? item.changedDate
 
 // Month (YYYY-MM) of a date in the business time zone, UTC (NAV-51); a plain date (YYYY-MM-DD) keeps its own month.
 // timeZone is for tests only. One formatter per time zone: creating one per date is costly on large views (KB-27).

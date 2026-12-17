@@ -104,7 +104,7 @@ test('TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Mon
 
 test('TC-SET-39: a Team Member sees no ⚙ settings on Time Writing, My Tasks [Board] or a Release Details page', async () => {
   const { page, context, errors } = await open('Team Member', { streams: true })
-  for (const name of ['Time Writing', 'My Tasks [Board]', 'DP']) {
+  for (const name of ['Time Writing', 'My Tasks [Board]', 'Digital Platform']) {
     await navigate(page, name)
     await page.locator('header.topbar h1', { hasText: name }).waitFor()
     await page.locator('.content').first().waitFor()
@@ -117,9 +117,9 @@ test('TC-SET-39: a Team Member sees no ⚙ settings on Time Writing, My Tasks [B
 
 test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream mapping, its Release counts and its Release Classification', async () => {
   const { page, context, errors } = await open(true, { streams: true })
-  await navigate(page, 'DP')
-  await gear(page, 'DP').click()
-  const dialog = page.getByRole('dialog', { name: 'Settings for DP' })
+  await navigate(page, 'Digital Platform')
+  await gear(page, 'Digital Platform').click()
+  const dialog = page.getByRole('dialog', { name: 'Settings for Digital Platform' })
   await dialog.waitFor()
   assert.deepEqual(await listOf(dialog), ['Stream mapping', 'Release counts', 'Release Classification'])
   // Stream mapping: DP's row (with its data sets) only, no other stream and none of the panels below it.
@@ -127,8 +127,8 @@ test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream ma
   const rows = dialog.locator('.connection-panel table tbody tr td:first-child strong')
   await rows.first().waitFor()
   const streams = (await rows.allInnerTexts()).map((name) => name.trim())
-  assert.ok(streams.includes('DP'), 'DP’s row')
-  for (const other of ['Time Writing', 'CP', 'IOCC', 'Content', 'Tool Validations']) assert.ok(!streams.includes(other), `no ${other} row`)
+  assert.ok(streams.includes('Digital Platform'), 'DP’s row')
+  for (const other of ['Time Writing', 'Clinical Platform', 'Interoperability', 'Content / Model Releases', 'Tool Validations']) assert.ok(!streams.includes(other), `no ${other} row`)
   await shot(page, 'page-settings-release-dp')
   // Release counts: DP's, of the month shown.
   await back(dialog)
@@ -141,7 +141,7 @@ test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream ma
   await dialog.locator('.page-settings-class').waitFor()
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
-  await gear(page, 'DP').waitFor()
+  await gear(page, 'Digital Platform').waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

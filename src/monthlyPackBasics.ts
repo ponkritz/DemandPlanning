@@ -10,7 +10,7 @@ export const defaultPackSetup: MonthlyPackSetup = {
     { id: 'serviceability', label: 'Serviceability', streams: ['S&S IT'], epicIds: [] },
     { id: 'dp', label: 'Digital Platform', streams: ['DP'], epicIds: [] },
     { id: 'cp', label: 'Clinical Platform', streams: ['CP'], epicIds: [] },
-    { id: 'iocc', label: 'IOCC', streams: ['IOCC'], epicIds: [] },
+    { id: 'iocc', label: 'Interoperability', streams: ['IOCC'], epicIds: [] },
     { id: 'ppu', label: 'PPU', streams: [], epicIds: [] },
     // CMR-12: the line is labelled with the stream's shown name; the stream key stays "Content" (CMR-02).
     { id: 'content', label: 'Content / Model Releases', streams: ['Content'], epicIds: [] },

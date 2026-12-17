@@ -1,3 +1,4 @@
+import { streamLabel } from '../streams'
 import { useState } from 'react'
 import { monthName } from '../format'
 import { countStreams, normalizeReleaseSourceSettings } from '../releaseSource'
@@ -31,9 +32,9 @@ export function ReleaseCountsAdmin({ store, canManage, month, initialStream, fix
   })
   if (fixed && !fixedCountsStream(initialStream)) return null
   const entries = countStreams.filter((name) => !fixed || name === stream).flatMap((name) => Object.entries(saved[name] ?? {}).map(([entryMonth, counts]) => ({ name, month: entryMonth, counts }))).sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name))
-  return <Panel className="connection-panel release-counts-admin" eyebrow="RELEASE COUNTS" title="Release counts (entered)" info={<ul><li>Completed and Supported releases of CP, DP and IOCC for a month, used only while the stream has no data for that month (not set up or not fetched); real counts replace them once the data is there.</li><li>Shown marked as entered on My dashboard, Pulse Check, the stream pages and in the Monthly pack.</li><li>Shared with everyone in the planning data: Save to Git after a change.</li></ul>}>
+  return <Panel className="connection-panel release-counts-admin" eyebrow="RELEASE COUNTS" title="Release counts (entered)" info={<ul><li>Completed and Supported releases of Clinical Platform, Digital Platform and Interoperability for a month, used only while the stream has no data for that month (not set up or not fetched); real counts replace them once the data is there.</li><li>Shown marked as entered on My dashboard, Pulse Check, the stream pages and in the Monthly pack.</li><li>Shared with everyone in the planning data: Save to Git after a change.</li></ul>}>
     <div className="form-row">
-      <label>Stream<select aria-label="Stream for entered counts" value={stream} disabled={fixed} onChange={(event) => { setStream(event.target.value); setDraft(null) }}>{countStreams.map((name) => <option key={name}>{name}</option>)}</select></label>
+      <label>Stream<select aria-label="Stream for entered counts" value={stream} disabled={fixed} onChange={(event) => { setStream(event.target.value); setDraft(null) }}>{countStreams.map((name) => <option key={name} value={name}>{streamLabel(name)}</option>)}</select></label>
       <label>Month<input type="month" aria-label="Month for entered counts" value={at} disabled={fixed} onChange={(event) => { if (event.target.value) { setAt(event.target.value); setDraft(null) } }} /></label>
       <label>Completed<input aria-label="Entered Completed releases" inputMode="numeric" disabled={!canManage} value={values.completed} onChange={(event) => setDraft({ ...values, completed: event.target.value })} /></label>
       <label>Supported<input aria-label="Entered Supported releases" inputMode="numeric" disabled={!canManage} value={values.supported} onChange={(event) => setDraft({ ...values, supported: event.target.value })} /></label>
@@ -43,6 +44,6 @@ export function ReleaseCountsAdmin({ store, canManage, month, initialStream, fix
       <button type="button" className="primary" disabled={!draft || !valid(values.completed) || !valid(values.supported)} onClick={() => { save({ ...(values.completed.trim() ? { completed: Number(values.completed) } : {}), ...(values.supported.trim() ? { supported: Number(values.supported) } : {}) }); setDraft(null) }}>Save counts</button>
       {current && <button type="button" className="ghost" onClick={() => { save(undefined); setDraft(null) }}>Remove for {monthName(at)}</button>}
     </div>}
-    {entries.length > 0 && <div className="azure-table"><table aria-label="Entered release counts"><thead><tr><th>Stream</th><th>Month</th><th>Completed</th><th>Supported</th></tr></thead><tbody>{entries.map((entry) => <tr key={`${entry.name}:${entry.month}`}><td>{entry.name}</td><td>{monthName(entry.month)}</td><td>{entry.counts.completed ?? '—'}</td><td>{entry.counts.supported ?? '—'}</td></tr>)}</tbody></table></div>}
+    {entries.length > 0 && <div className="azure-table"><table aria-label="Entered release counts"><thead><tr><th>Stream</th><th>Month</th><th>Completed</th><th>Supported</th></tr></thead><tbody>{entries.map((entry) => <tr key={`${entry.name}:${entry.month}`}><td>{streamLabel(entry.name)}</td><td>{monthName(entry.month)}</td><td>{entry.counts.completed ?? '—'}</td><td>{entry.counts.supported ?? '—'}</td></tr>)}</tbody></table></div>}
   </Panel>
 }

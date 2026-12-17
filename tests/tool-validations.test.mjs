@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addMonths, addSource, toolListColumns, mergeSummary, aggregate, azureFieldOptions, azureInputs, azureLock, completionDated, dueFromText, azureValue, cleanDays, dayOf, daysLeftText, defaultValidityMonths, dueFromLabel, dueOf, editOf, editProblem, emptyFile, entryState, expiryRows, guessMapping, inputsFromRows, listReason, mappingFor, markMerged, mergeSource, mergeToolValidationsText, monthsOf, nameKey, openToolTab, openToolSource, toolTabs, ownersReason, parseToolValidations, removeSource, noHandAddReason, toolsOnlyIn, inNoSource, removeTool, saveTool, serializeToolValidations, setMapping, setTeam, sourceProblem, streamSourceId, toolKey, toolValidationsFile, addTab, addTabReason, customTabKey, customToolTabs, maxCustomTabs, moveTab, removeTab, renameTab, tabNameProblem, validityOf, bandCounts, bandFor, bandLabel, bandShort, bandsOf, defaultHighlights, highlightColours, highlightsProblem, maxHighlights, setHighlights, sortBands, categoryLabel, categoryOf, categoryProblem, feedsMasterList, setCategory, sourceCategories, guessAzureFields, noField, mapped } from '../src/toolValidations.ts'
+import { addMonths, addSource, toolListColumns, mergeSummary, aggregate, azureFieldOptions, azureInputs, azureLock, completionDated, dueFromText, azureValue, cleanDays, dayOf, daysLeftText, defaultValidityMonths, dueFromLabel, dueOf, editOf, editProblem, emptyFile, entryState, expiryRows, guessMapping, inputsFromRows, listReason, mappingFor, markMerged, mergeSource, mergeToolValidationsText, monthsOf, nameKey, openToolTab, toolTabs, ownersReason, parseToolValidations, removeSource, noHandAddReason, toolsOnlyIn, inNoSource, removeTool, saveTool, serializeToolValidations, setMapping, setTeam, sourceProblem, streamSourceId, toolKey, toolValidationsFile, addTab, addTabReason, customTabKey, customToolTabs, maxCustomTabs, moveTab, removeTab, renameTab, tabNameProblem, validityOf, bandCounts, bandFor, bandLabel, bandShort, bandsOf, defaultHighlights, highlightColours, highlightsProblem, maxHighlights, setHighlights, sortBands, categoryLabel, categoryOf, categoryProblem, feedsMasterList, setCategory, sourceCategories, guessAzureFields, noField, mapped } from '../src/toolValidations.ts'
 import { pagesOfFile, fileLabel } from '../src/gitWatch.ts'
 
 // TVL-01…TVL-13: the Tool Validations master list (tool-validations.json in Git), its sources, merges and expiry view.
@@ -258,7 +258,7 @@ test('GIT-17, TVL-02: two saves of the master list are merged — tools by tool,
   assert.equal(fileLabel('tool-validations.json', 'planning-data.json'), 'Tool Validations master list')
 })
 
-test('TVL-14: the tabs — Expiry list first, Master list, Tool List [TFS], Validation Documents [TFS] (two queries only), then ONE Tool List [Other Source] tab with a sub tab per other source in the order added (none without a source), Setup last; a removed source loses its sub tab; a tab remembered per source opens the Tool List [Other Source] tab; the tabs remembered before (Azure too) open where their content is now — unknown ones on the Expiry list; room for later tabs before Setup (TC-TVL-09)', () => {
+test('TVL-14, TVL-58: the tabs — Expiry list first, Master list, Tool List [TFS], Validation Documents [TFS] (two queries only), then one top tab per other source named after it in the order added (none without a source), Setup last; a removed source loses its tab; a remembered source tab opens that source; the tabs remembered before (Azure too) open where their content is now — unknown ones on the Expiry list; room for later tabs before Setup (TC-TVL-09)', () => {
   let file = parseToolValidations(null).file
   assert.deepEqual(toolTabs(file).map((tab) => tab.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Setup'], 'the two queries are two tabs; no Azure tab; Setup is always there')
   assert.deepEqual(toolTabs(file, [], false).map((tab) => tab.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Setup'], 'one query: Tool List [TFS] only')
@@ -266,32 +266,47 @@ test('TVL-14: the tabs — Expiry list first, Master list, Tool List [TFS], Vali
   file = addSource(file, { kind: 'ondemand', name: 'Tool register', ref: 'tool-register', mapping: guessMapping('ondemand', []) })
   file = addSource(file, { kind: 'azure', name: 'Lab tools', ref: 'lab', mapping: guessMapping('azure', []) })
   const tabs = toolTabs(file)
-  assert.deepEqual(tabs.map((tab) => tab.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Tool List [Other Source]', 'Setup'], 'one tab for all other sources, Setup last (TVL-51)')
-  assert.deepEqual(tabs.map((tab) => tab.key), ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-other', 'tool-setup'])
-  assert.deepEqual(tabs[4].sources.map((tab) => tab.label), ['Windchill tools', 'Tool register', 'Lab tools'], 'a sub tab per source, in the order added')
-  assert.deepEqual(tabs[4].sources.map((tab) => tab.key), ['tool-source:windchill-tools', 'tool-source:tool-register', 'tool-source:lab-tools'])
-  assert.equal(tabs[4].sources[1].source.ref, 'tool-register')
+  assert.deepEqual(tabs.map((tab) => tab.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Windchill tools', 'Tool register', 'Lab tools', 'Setup'], 'a top tab per source, named after it, in the order added; no Tool List [Other Source] tab (TVL-58)')
+  assert.deepEqual(tabs.map((tab) => tab.key), ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-source:windchill-tools', 'tool-source:tool-register', 'tool-source:lab-tools', 'tool-setup'])
+  assert.equal(tabs[5].source.ref, 'tool-register')
+  assert.deepEqual(toolTabs(file, [], false).map((tab) => tab.label).slice(2, 4), ['Tool List [TFS]', 'Windchill tools'], 'one query: the source tabs follow Tool List [TFS]')
   const keys = tabs.map((tab) => tab.key)
   assert.equal(openToolTab('', keys), 'tool-expiry', 'nothing remembered: the Expiry list')
-  assert.equal(openToolTab('tool-other', keys), 'tool-other', 'Tool List [Other Source], remembered')
-  assert.equal(openToolTab('tool-source:tool-register', keys), 'tool-other', 'TVL-54: the one tab per source of before opens Tool List [Other Source]')
-  const subKeys = tabs[4].sources.map((tab) => tab.key)
-  assert.equal(openToolSource('tool-source:tool-register')('', subKeys), 'tool-source:tool-register', 'TVL-54: ... on that source')
-  assert.equal(openToolSource('tool-source:tool-register')('tool-source:lab-tools', subKeys), 'tool-source:lab-tools', 'the sub tab chosen since wins')
-  assert.equal(openToolSource('tool-source:gone')('', subKeys), 'tool-source:windchill-tools', 'a source that no longer exists: the first one added')
-  assert.equal(openToolSource('tool-expiry')('', subKeys), 'tool-source:windchill-tools', 'the first source added opens first')
+  assert.equal(openToolTab('tool-source:tool-register', keys), 'tool-source:tool-register', 'a remembered source tab opens that source')
   assert.equal(openToolTab('tool-setup', keys), 'tool-setup', 'Setup, remembered')
   for (const [old, now] of [['main', 'tool-tfs-tools'], ['raw', 'tool-tfs-tools'], ['tool-azure', 'tool-tfs-tools'], ['tool-tfs-documents', 'tool-tfs-documents'], ['tool-expiry', 'tool-expiry'], ['tool-master', 'tool-master'], ['tool-setup', 'tool-setup']]) assert.equal(openToolTab(old, keys), now, `the old tab ${old}`)
   assert.equal(openToolTab('tool-tfs-documents', toolTabs(file, [], false).map((tab) => tab.key)), 'tool-expiry', 'Validation Documents [TFS] remembered, one query now: the Expiry list')
   const fewer = toolTabs(removeSource(file, 'tool-register')).map((tab) => tab.key)
-  assert.deepEqual(fewer, ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-other', 'tool-setup'])
-  assert.deepEqual(toolTabs(removeSource(file, 'tool-register'))[4].sources.map((tab) => tab.key), ['tool-source:windchill-tools', 'tool-source:lab-tools'], 'the removed source loses its sub tab')
+  assert.deepEqual(fewer, ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-source:windchill-tools', 'tool-source:lab-tools', 'tool-setup'], 'the removed source loses its tab')
+  assert.equal(openToolTab('tool-source:tool-register', fewer), 'tool-expiry', 'a remembered tab of a removed source: the Expiry list')
   const none = toolTabs(removeSource(removeSource(removeSource(file, 'tool-register'), 'windchill-tools'), 'lab-tools')).map((tab) => tab.key)
-  assert.deepEqual(none, ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-setup'], 'no other source: no Tool List [Other Source] tab (TVL-51)')
-  assert.equal(openToolTab('tool-source:tool-register', none), 'tool-expiry', 'a remembered source tab with no source left: the Expiry list')
+  assert.deepEqual(none, ['tool-expiry', 'tool-master', 'tool-tfs-tools', 'tool-tfs-documents', 'tool-setup'], 'no other source: no source tab')
   assert.equal(openToolTab('something-else', fewer), 'tool-expiry')
-  assert.deepEqual(toolTabs(file, [{ key: 'tool-page:checklist', label: 'Checklist' }]).map((tab) => tab.key).slice(-3), ['tool-other', 'tool-page:checklist', 'tool-setup'], 'later tabs go after Tool List [Other Source], before Setup')
+  assert.deepEqual(toolTabs(file, [{ key: 'tool-page:checklist', label: 'Checklist' }]).map((tab) => tab.key).slice(-3), ['tool-source:lab-tools', 'tool-page:checklist', 'tool-setup'], 'later tabs go after the source tabs, before Setup')
   assert.equal(toolTabs(file).filter((tab) => tab.label === 'Setup').length, 1, 'one Setup tab')
+})
+
+test('TVL-58: “Tool List [Other Source]” remembered from before opens the source its sub tab row remembered, else the first source added, else the Expiry list — never an error; a source cannot take the name of another tab (TC-TVL-68)', () => {
+  let file = emptyFile()
+  file = addSource(file, { kind: 'windchill', name: 'Tool List [Windchill]', ref: 'wc-1', mapping: guessMapping('windchill', []) })
+  file = addSource(file, { kind: 'azure', name: 'Tool List [NPSS]', ref: 'npss', mapping: guessMapping('azure', []) })
+  file = addSource(file, { kind: 'azure', name: 'ALM', ref: 'alm', mapping: guessMapping('azure', []) })
+  const keys = toolTabs(file).map((tab) => tab.key)
+  const [windchill, npss, alm] = file.sources.filter((source) => source.id !== streamSourceId).map((source) => `tool-source:${source.id}`)
+  assert.equal(openToolTab('tool-other', keys, npss), npss, 'the source its sub tab row remembered')
+  assert.equal(openToolTab('tool-other', keys, alm), alm)
+  assert.equal(openToolTab('tool-other', keys), windchill, 'no sub tab remembered: the first source added')
+  assert.equal(openToolTab('tool-other', keys, 'tool-source:gone'), windchill, 'a remembered sub tab of a removed source: the first source added')
+  assert.equal(openToolTab('tool-other', keys, 'tool-setup'), windchill, 'only a source key counts as the remembered sub tab')
+  assert.equal(openToolTab('tool-other', toolTabs(emptyFile()).map((tab) => tab.key), npss), 'tool-expiry', 'no source left: the Expiry list')
+  assert.equal(openToolTab(npss, keys, alm), npss, 'a source tab remembered as a top tab opens itself')
+  assert.ok(!keys.includes('tool-other'), 'no Tool List [Other Source] tab')
+  // A source is a top tab: its name may not be a fixed tab's, another source's or an owners' tab of another page.
+  for (const name of ['Setup', ' master  LIST ', 'Tool List [TFS]', 'tool list [npss]']) assert.match(sourceProblem(file, 'azure', 'q-new', name), /already has a tab named/, name)
+  const withTab = addTab(file, { pageId: 'checklist', name: 'Checklist', kind: 'table' })
+  assert.match(sourceProblem(withTab, 'ondemand', 'other-page', 'Checklist'), /already has a tab named “Checklist”/, 'an owners’ tab of another page')
+  assert.equal(sourceProblem(withTab, 'ondemand', 'checklist', 'Checklist'), '', 'its own table page’s tab joins it (TVL-37)')
+  assert.equal(sourceProblem(file, 'azure', 'q-new', 'Tool List [Other Source]'), '', 'the old tab name is free')
 })
 
 test('TVL-15, TVL-16: the owners’ tabs in tool-validations.json — validated strictly (page id, name, page type; twice refused), written only when there are some; after the source tabs and before Setup, in their order; add, rename, move ← →, remove (TC-TVL-10)', () => {
@@ -312,7 +327,7 @@ test('TVL-15, TVL-16: the owners’ tabs in tool-validations.json — validated 
   assert.deepEqual(parseToolValidations(text).file.tabs, read.file.tabs, 'round trip')
   // TVL-15: the tab row — Expiry list · Master list · Tool List [TFS] · Validation Documents [TFS] · source tabs · the owners' tabs · Setup.
   let file = addSource(read.file, { kind: 'windchill', name: 'Windchill tools', ref: 'wc-1', mapping: guessMapping('windchill', []) })
-  assert.deepEqual(toolTabs(file, customToolTabs(file)).map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Tool List [Other Source]', 'Checklist', 'Tool dashboard', 'Setup'])
+  assert.deepEqual(toolTabs(file, customToolTabs(file)).map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Windchill tools', 'Checklist', 'Tool dashboard', 'Setup'])
   assert.equal(customToolTabs(file)[1].key, customTabKey('tool-dash'))
   assert.equal(customToolTabs(file)[1].custom.kind, 'dashboard')
   assert.equal(openToolTab(customTabKey('tool-dash'), toolTabs(file, customToolTabs(file)).map((entry) => entry.key)), 'tool-tab:tool-dash', 'a remembered owners’ tab opens')
@@ -320,10 +335,10 @@ test('TVL-15, TVL-16: the owners’ tabs in tool-validations.json — validated 
   // TVL-37: a table page that is both a manual-list source and an owners' tab is one tab — the source's, carrying the page.
   const both = addSource(file, { kind: 'ondemand', name: 'Checklist source', ref: 'checklist', mapping: guessMapping('ondemand', []) })
   const joined = toolTabs(both, customToolTabs(both))
-  assert.deepEqual(joined.map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Tool List [Other Source]', 'Tool dashboard', 'Setup'], 'the page once, as its source sub tab (TVL-37)')
-  const subs = joined.find((entry) => entry.sources).sources
+  assert.deepEqual(joined.map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Windchill tools', 'Checklist source', 'Tool dashboard', 'Setup'], 'the page once, as its source tab (TVL-37, TVL-58)')
+  const subs = joined.filter((entry) => entry.source)
   assert.deepEqual(subs.map((entry) => entry.label), ['Windchill tools', 'Checklist source'])
-  assert.equal(subs.find((entry) => entry.label === 'Checklist source').custom.pageId, 'checklist', 'the source sub tab shows the page to enter rows')
+  assert.equal(subs.find((entry) => entry.label === 'Checklist source').custom.pageId, 'checklist', 'the source tab shows the page to enter rows')
   assert.equal(subs.find((entry) => entry.label === 'Windchill tools').custom, undefined, 'a source that is not a table page carries no page')
   assert.equal(openToolTab(customTabKey('checklist'), joined.map((entry) => entry.key)), 'tool-expiry', 'the owners\u2019 tab key of a joined page no longer exists')
   assert.deepEqual(toolTabs(removeSource(both, both.sources.find((source) => source.ref === 'checklist').id), customToolTabs(both)).map((entry) => entry.label).slice(-3), ['Checklist', 'Tool dashboard', 'Setup'], 'removed as a source, it is an owners\u2019 tab again')
@@ -333,7 +348,7 @@ test('TVL-15, TVL-16: the owners’ tabs in tool-validations.json — validated 
   assert.deepEqual([guessed.name, guessed.version, guessed.validationDate, guessed.validityPeriod, guessed.confirmed], ['c-tool', 'c-version', 'c-validated', 'c-validity', false], 'mapped from the columns, still to confirm')
   // Names: 1 to 40 characters, not the name of another tab of the page (fixed tabs, sources, owners' tabs; case ignored).
   assert.equal(tabNameProblem(file, 'Open items'), '')
-  for (const name of ['expiry list', 'SETUP', 'tool list [tfs]', 'Validation Documents [TFS]', 'tool list [other source]', 'windchill tools', 'checklist']) assert.match(tabNameProblem(file, name), /already has a tab named/, name)
+  for (const name of ['expiry list', 'SETUP', 'tool list [tfs]', 'Validation Documents [TFS]', 'windchill tools', 'checklist']) assert.match(tabNameProblem(file, name), /already has a tab named/, name)
   assert.equal(tabNameProblem(file, 'Checklist', 'checklist'), '', 'its own name when renamed')
   assert.match(tabNameProblem(file, ' '), /Enter a tab name of up to 40 characters/)
   assert.match(tabNameProblem(file, 'x'.repeat(41)), /up to 40/)
@@ -578,13 +593,13 @@ test('TVL-30: a tool from Azure DevOps cannot be edited (but its notes) or remov
     tool('Excel', '', { sources: {}, dueDate: '2099-01-01', manual: ['dueDate'] }),
   ])
   const find = (name) => file.tools.find((entry) => entry.name === name)
-  assert.deepEqual(azureLock(file, find('Minitab')), { edit: 'Comes from Azure DevOps (Tool Validations query): change it there.', remove: 'Comes from Azure DevOps (Tool Validations query): change it there; it can be removed here once Azure DevOps no longer returns it.' })
+  assert.deepEqual(azureLock(file, find('Minitab')), { edit: 'Comes from Azure DevOps (Tool List [TFS]): change it there.', remove: 'Comes from Azure DevOps (Tool List [TFS]): change it there; it can be removed here once Azure DevOps no longer returns it.' })
   assert.equal(azureLock(file, find('LabVIEW')).edit, 'Comes from Azure DevOps (Lab tools query): change it there.', 'another Azure DevOps query too')
   assert.deepEqual(azureLock(file, find('JMP')), { edit: '', remove: '' }, 'a Windchill tool is unchanged')
   assert.deepEqual(azureLock(file, find('Excel')), { edit: '', remove: '' }, 'a tool added by hand is unchanged')
   // The logic refuses, not only the buttons.
   const minitab = find('Minitab')
-  assert.equal(editProblem(file, { ...editOf(minitab), dueDate: '2099-01-01', notes: 'mine' }, minitab.key), 'Comes from Azure DevOps (Tool Validations query): change it there.')
+  assert.equal(editProblem(file, { ...editOf(minitab), dueDate: '2099-01-01', notes: 'mine' }, minitab.key), 'Comes from Azure DevOps (Tool List [TFS]): change it there.')
   assert.equal(saveTool(file, { ...editOf(minitab), dueDate: '2099-01-01' }, at, 'me', minitab.key), file)
   for (const change of [{ validationDate: '2020-01-01' }, { validityMonths: '36' }, { name: 'Minitab Pro' }, { version: '22' }]) {
     assert.match(editProblem(file, { ...editOf(minitab), ...change, notes: 'mine' }, minitab.key), /^Comes from Azure DevOps/, JSON.stringify(change))
@@ -603,11 +618,11 @@ test('TVL-30: a tool from Azure DevOps cannot be edited (but its notes) or remov
   const twin = { name: 'mini-tab', version: 'v21.0', validationDate: '', validityMonths: '', dueDate: '2099-01-01', notes: '' }
   assert.equal(editProblem(file, twin), noHandAddReason)
   assert.equal(saveTool(file, twin, at, 'me'), file)
-  assert.equal(editProblem(file, { ...twin, notes: 'Spreadsheet' }, find('Excel').key), 'This tool and version is already in the master list. Comes from Azure DevOps (Tool Validations query): change it there.')
+  assert.equal(editProblem(file, { ...twin, notes: 'Spreadsheet' }, find('Excel').key), 'This tool and version is already in the master list. Comes from Azure DevOps (Tool List [TFS]): change it there.')
   // An entry left "not in source now" by an older version (no longer made, TVL-39): Remove allowed, Edit still locked.
   const legacy = { ...file, tools: file.tools.map((entry) => entry.name === 'Minitab' ? { ...entry, sources: { stream: { inSource: false } } } : entry) }
   assert.equal(entryState(legacy.tools.find((entry) => entry.name === 'Minitab')), 'gone')
-  assert.deepEqual(azureLock(legacy, legacy.tools.find((entry) => entry.name === 'Minitab')), { edit: 'Comes from Azure DevOps (Tool Validations query): change it there.', remove: '' })
+  assert.deepEqual(azureLock(legacy, legacy.tools.find((entry) => entry.name === 'Minitab')), { edit: 'Comes from Azure DevOps (Tool List [TFS]): change it there.', remove: '' })
   assert.equal(removeTool(legacy, legacy.tools.find((entry) => entry.name === 'Minitab').key).tools.some((entry) => entry.name === 'Minitab'), false)
   // TVL-39: gone from the query and in no other source: removed at the merge — no Remove needed.
   const merged = mergeSource(file, streamSourceId, [{ name: 'Excel', version: '', validationDate: '2025-01-01' }], at)
@@ -806,33 +821,58 @@ test('TVL-34: the four values kept in tool-validations.json — read strictly, w
   })
 }
 
-// DF-1304 (TC-TVL-52): a tab of an owner stored with the reserved name "Tool List [Other Source]" (written by hand or
-// by an older version) is read and shown; it does not take the place of the source tab — the keys differ.
-test('TVL-15, TVL-51: an owner’s tab already stored as “Tool List [Other Source]” is read and shown beside the source tab — two tabs, distinct keys, each remembered key opens its own tab; a new tab of that name is still refused (TC-TVL-52)', () => {
+// DF-1304 (TC-TVL-52), TVL-58: a tab of an owner stored with the name "Tool List [Other Source]" (reserved while that tab
+// existed, TVL-51) is read and shown as an owners' tab; the old tab's remembered key opens a source, never this tab.
+test('TVL-15, TVL-58: an owner’s tab already stored as “Tool List [Other Source]” is read and shown as an owners’ tab — the remembered key of the old Tool List [Other Source] tab opens a source, not this tab; the name is free again (TC-TVL-52)', () => {
   const stored = JSON.parse(serializeToolValidations(emptyFile()))
   stored.tabs = [{ pageId: 'old-tab', name: 'Tool List [Other Source]', kind: 'table' }]
   let file = parseToolValidations(JSON.stringify(stored)).file
   assert.deepEqual(file.tabs.map((tab) => tab.name), ['Tool List [Other Source]'], 'read, not refused')
   file = addSource(file, { kind: 'windchill', name: 'Windchill tools', ref: 'wc-1', mapping: guessMapping('windchill', []) })
   const tabs = toolTabs(file, customToolTabs(file))
-  const same = tabs.filter((tab) => tab.label === 'Tool List [Other Source]')
-  assert.deepEqual(same.map((tab) => tab.key), ['tool-other', 'tool-tab:old-tab'], 'two tabs, the source tab first, distinct keys')
-  assert.ok(same[0].sources && !same[0].custom, 'the source tab carries the sub tabs')
-  assert.ok(same[1].custom && !same[1].sources, 'the owner’s tab carries its page')
+  assert.deepEqual(tabs.filter((tab) => tab.label === 'Tool List [Other Source]').map((tab) => tab.key), ['tool-tab:old-tab'], 'only the owner’s tab has that name')
   assert.equal(new Set(tabs.map((tab) => tab.key)).size, tabs.length, 'every key once')
   const keys = tabs.map((tab) => tab.key)
-  assert.equal(openToolTab('tool-other', keys), 'tool-other')
+  assert.equal(openToolTab('tool-other', keys), 'tool-source:windchill-tools', 'the old tab opens the source, not the owner’s tab')
   assert.equal(openToolTab('tool-tab:old-tab', keys), 'tool-tab:old-tab')
-  assert.equal(openToolTab('tool-source:windchill-tools', keys), 'tool-other', 'the old per-source key opens the source tab, not the owner’s tab')
-  assert.match(tabNameProblem(file, 'tool list [other source]'), /already has a tab named/)
-  assert.match(tabNameProblem(file, ' Tool  List [Other Source] ', 'other-page'), /already has a tab named/)
+  assert.equal(tabNameProblem(file, 'tool list [other source]', 'old-tab'), '', 'no fixed tab of that name any more')
 })
 
 // DF-1305 (TC-TVL-52): a Validation Documents source is a sub tab, but never a source of the master list.
-test('TVL-32, TVL-52: a Validation Documents source has a sub tab of Tool List [Other Source] but feeds no master list — no merge offered (TC-TVL-52)', () => {
+test('TVL-32, TVL-52: a Validation Documents source has a tab of its own but feeds no master list — no merge offered (TC-TVL-52)', () => {
   let file = addSource(emptyFile(), { kind: 'windchill', name: 'Signed documents', ref: 'wc-docs', mapping: guessMapping('windchill', []) })
   file = setCategory(file, file.sources.at(-1).id, 'documents', '2026-12-15T10:00:00Z').file
-  const tab = toolTabs(file).find((entry) => entry.key === 'tool-other').sources[0]
+  const tab = toolTabs(file).find((entry) => entry.source)
   assert.equal(tab.label, 'Signed documents')
   assert.equal(feedsMasterList(tab.source), false, 'the Source sub tab offers no Merge into master list…')
+})
+
+test('TVL-57: the built-in source is shown as “Tool List [TFS]” wherever a source’s name is shown — the stored name, the source id and the file are unchanged; a name stored differently is shown as stored (TC-TVL-54)', async () => {
+  const basics = await import('../src/toolValidationsBasics.ts')
+  const list = await import('../src/toolValidations.ts')
+  const { toolsBySource } = await import('../src/piMeetingTools.ts')
+  const { toolRows, toolFields } = await import('../src/dashboardSources.ts')
+  assert.equal(basics.toolListTabLabel, 'Tool List [TFS]')
+  assert.equal(list.toolListTabLabel, basics.toolListTabLabel, 'one constant: the tab and the source’s shown name')
+  assert.equal(toolTabs(emptyFile()).find((tab) => tab.key === 'tool-azure' || tab.label === basics.toolListTabLabel)?.label, 'Tool List [TFS]')
+  // Shown: the default name of the source "stream" only.
+  assert.equal(basics.sourceLabel({ id: 'stream', name: 'Tool Validations' }), 'Tool List [TFS]')
+  assert.equal(basics.sourceLabel({ id: 'stream', name: 'TFS tools APAC' }), 'TFS tools APAC', 'a name stored differently is shown as stored')
+  assert.equal(basics.sourceLabel({ id: 'lab', name: 'Tool Validations' }), 'Tool Validations', 'only the built-in source')
+  assert.equal(basics.sourceLabel({ id: 'lab', name: 'Lab list' }), 'Lab list')
+  // Stored: the id and the name as before; the file is not rewritten.
+  assert.deepEqual([streamSourceId, basics.streamSource().id, basics.streamSource().name], ['stream', 'stream', 'Tool Validations'])
+  const written = serializeToolValidations(parseToolValidations(fileWith([tool('Minitab', '21')])).file)
+  assert.match(written, /"id": "stream",\r?\n\s+"kind": "stream",\r?\n\s+"name": "Tool Validations"/)
+  assert.doesNotMatch(written, /Tool List \[TFS\]/)
+  // The places that show it: the lock reason, the kind, the PI Review Tools slide and the Insights field Sources.
+  const stream = parseToolValidations(fileWith([])).file.sources[0]
+  assert.equal(list.azureSourceLabel(stream), 'Tool List [TFS]')
+  assert.equal(list.azureSourceLabel({ ...stream, name: 'TFS tools APAC' }), 'TFS tools APAC')
+  assert.equal(list.kindLabel('stream'), 'Tool List [TFS] (Azure DevOps)')
+  const file = parseToolValidations(fileWith([tool('Minitab', '21')])).file
+  assert.deepEqual(toolsBySource(file, undefined).sources, [{ name: 'Tool List [TFS]', count: 1 }])
+  assert.deepEqual(toolRows(file, '2026-11-24')[0].cells['tv-sources'], ['Tool Validations'], 'the cell keeps the stored name')
+  assert.equal(toolFields.find((field) => field.id === 'tv-sources').shown('Tool Validations'), 'Tool List [TFS]', 'shown as Tool List [TFS]')
+  assert.deepEqual(toolsBySource({ ...file, sources: [{ ...stream, name: 'TFS tools APAC' }] }, undefined).sources, [{ name: 'TFS tools APAC', count: 1 }])
 })

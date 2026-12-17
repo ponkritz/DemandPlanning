@@ -206,7 +206,7 @@ const state = { azureSources: [snapshot('dp-1', [workItem(1, 'DP 1.0', 'Approved
 
 test('DSH-17, MYD-26: the app’s own queries — one source per query, named by its stream, tab or view, from the fetched data (TC-DSH-17)', () => {
   assert.deepEqual(connectionSources(profiles).map((source) => [source.key, source.name, source.kind]), [
-    ['azv:dp-1', 'DP', 'Release Details stream query'], ['azv:tv-1', 'Tool Validations · Tool List', 'Tool Validations query'],
+    ['azv:dp-1', 'Digital Platform', 'Release Details stream query'], ['azv:tv-1', 'Tool Validations · Tool List', 'Tool Validations query'],
     ['azv:tv-2', 'Tool Validations · Validation Documents', 'Tool Validations query'], ['azm:my-1', 'My open bugs', 'My view']])
   const entries = connectionDatasets({ profiles, state, sees: () => true })
   const dp = entries.find((entry) => entry.dataset.key === 'azv:dp-1').dataset

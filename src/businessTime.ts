@@ -37,3 +37,21 @@ export function utcMonthLabel(now: Date = new Date()) {
 
 /** The moment a day (YYYY-MM-DD) ends in UTC: a lock on that day starts right after it. */
 export function endOfUtcDay(date: string) { return new Date(`${date}T23:59:59.999Z`) }
+
+// QV-81: a range of UTC days (YYYY-MM-DD, both included) that clips a month's evidence for Pulse Check's Date range.
+// Undefined: the whole month (the counting of every page, unchanged). inDays: whether a date or timestamp falls on a day
+// of the range, read as its UTC day (a plain date keeps its day) — the same reading as the month rule (utcMonthKey).
+export interface DayRange { from: string; to: string }
+export function inDays(value: Date | string | number | undefined, days: DayRange | undefined) {
+  if (!days) return true
+  const at = utcDateOf(value)
+  return Boolean(at && days.from <= at && at <= days.to)
+}
+// The days of a month that a range keeps: undefined when the range covers the whole month (so a whole month is
+// counted, and cached, exactly as the month itself).
+export function monthDays(month: string, days: DayRange | undefined): DayRange | undefined {
+  if (!days) return undefined
+  const first = `${month}-01`, last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
+  const from = days.from > first ? days.from : first, to = days.to < last ? days.to : last
+  return from === first && to === last ? undefined : { from, to }
+}

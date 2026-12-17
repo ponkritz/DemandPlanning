@@ -11,7 +11,7 @@ import { withHistory, type HistoryFile } from './history.ts'
 import { defaultCapacitySettings, type CapacitySettings, type ResourceProfile } from './capacity.ts'
 import { commentsFrom, isNew, latestReviewFor, reviewSplit, type Discussion } from './piReview.ts'
 import { piName } from './myWork.ts'
-import { allStreams, sameStream } from './streams.ts'
+import { allStreams, sameStream, streamLabel } from './streams.ts'
 import { isSamePi } from './piMeetingMoved.ts'
 import { isLongRunning, leaveOutGeneral, longRunningOf, repeatCarryPisOf, type EpicOrder, type MeetingSettings } from './piMeetingSettings.ts'
 import { assignedName, displayName, hasTag } from './piMeetingText.ts'
@@ -20,6 +20,7 @@ import type { KnownPerson } from './ownerPeople.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { AzureWorkItem } from './domain'
+import { inSpan, piMonths, piSpanOf, spanDays, type PiSpan } from './piSpan.ts'
 
 // The Feature as the executive slides need it (a subset of MeetingFeature, piMeeting.ts). PIR-91, PIR-92: movedTo — the
 // later PI the Feature was moved to in Azure DevOps ("PI 27.1"), wasIn — the PIs its Iteration Path was in (its history).
@@ -52,42 +53,11 @@ export function scrumMastersForMeeting(roles: CapacitySettings['accessRoles'], p
   return [...names.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
 }
 
-// ---- the PI's dates ----
-// start / end: YYYY-MM-DD (UTC days, both included); sprints: the PI's dated child iterations, in date order.
-export interface PiSpan { start: string; end: string; sprints: { name: string; start: string; end: string }[] }
+// ---- the PI's dates (piSpan.ts; re-exported for the PI Review Meeting's modules and tests) ----
+export { inSpan, piMonths, piSpanOf, spanDays, type PiSpan }
 const day = (value: string | undefined) => { const found = value?.slice(0, 10); return found && /^\d{4}-\d{2}-\d{2}$/.test(found) ? found : undefined }
 const lower = (value: string) => value.trim().toLowerCase()
-// The PI's dates from the iteration tree: its own start and finish, else the first Sprint's start and the last Sprint's
-// finish. why: the reason when they cannot be read.
-export function piSpanOf(iterations: readonly AzureIteration[] | null | undefined, pi: string): { span?: PiSpan; why: string } {
-  if (!iterations?.length) return { why: 'The PI’s dates are not known: the iterations were not read from Azure DevOps.' }
-  const name = lower(piName(pi))
-  const nodes = iterations.filter((iteration) => lower(iteration.name || piName(iteration.path)) === name)
-  if (!nodes.length) return { why: `The PI’s dates are not known: ${piName(pi)} is not in the iterations read.` }
-  const under = (child: string) => nodes.some((node) => lower(child).startsWith(`${lower(node.path)}\\`))
-  const sprints = iterations.filter((iteration) => under(iteration.path) && day(iteration.attributes?.startDate) && day(iteration.attributes?.finishDate))
-    .map((iteration) => ({ name: iteration.name || piName(iteration.path), start: day(iteration.attributes!.startDate)!, end: day(iteration.attributes!.finishDate)! }))
-    .sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name))
-  const own = nodes.find((node) => day(node.attributes?.startDate) && day(node.attributes?.finishDate))
-  const start = own ? day(own.attributes!.startDate)! : sprints[0]?.start
-  const end = own ? day(own.attributes!.finishDate)! : sprints.reduce<string | undefined>((last, sprint) => !last || sprint.end > last ? sprint.end : last, undefined)
-  if (!start || !end || end < start) return { why: `The PI’s dates are not known: ${piName(pi)} and its Sprints have no start and finish dates in Azure DevOps.` }
-  return { span: { start, end, sprints }, why: '' }
-}
-export const inSpan = (span: Pick<PiSpan, 'start' | 'end'>, date: string | undefined) => { const at = day(date); return Boolean(at && span.start <= at && at <= span.end) }
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000
-export const spanDays = (span: Pick<PiSpan, 'start' | 'end'>) => dayNumber(span.end) - dayNumber(span.start) + 1
-// PIR-55: the PI's months — each month belongs to the PI that holds its 15th day, so a month is counted for one PI only.
-export function piMonths(span: Pick<PiSpan, 'start' | 'end'>): string[] {
-  const months: string[] = []
-  const at = new Date(`${span.start.slice(0, 7)}-01T00:00:00Z`)
-  while (at.toISOString().slice(0, 7) <= span.end.slice(0, 7)) {
-    const month = at.toISOString().slice(0, 7)
-    if (inSpan(span, `${month}-15`)) months.push(month)
-    at.setUTCMonth(at.getUTCMonth() + 1)
-  }
-  return months
-}
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const monthLabel = (month: string) => `${monthNames[Number(month.slice(5, 7)) - 1] ?? month.slice(5, 7)} ${month.slice(0, 4)}`
 
@@ -413,7 +383,7 @@ export function longRunning(input: { items: readonly AzureWorkItem[]; streamEpic
   const found = new Map<number, LongRunning>()
   const byStream = input.streams.map((stream) => {
     const epics = input.streamEpics[stream] ?? []
-    if (!epics.length) return { stream, count: 0, why: `No Epics are mapped to ${stream} (Admin → Streams → Stream mapping).` }
+    if (!epics.length) return { stream, count: 0, why: `No Epics are mapped to ${streamLabel(stream)} (Admin → Streams → Stream mapping).` }
     let count = 0
     for (const item of input.items) {
       if (item.workItemType !== 'Feature' || closedOrRemoved(item.state) || isNew(item)) continue

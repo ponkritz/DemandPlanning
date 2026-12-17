@@ -104,8 +104,10 @@ export function Metrics({ children, compact = true, people }: { children: ReactN
 // or the Utilization band of the figure ('over' red, 'balanced' green, 'spare' blue); a utilization inside keeps its
 // arrow in the band's text colour, readable on the tint (AA). No band: the plain tile.
 export type BandTint = 'warning' | 'over' | 'balanced' | 'spare'
-export function Metric({ label, value, hint, tone, setting, band }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode; band?: BandTint }) {
-  return <article className={band ? `band-tint band-tint-${band}` : undefined} data-band={band}><span>{label}{setting}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
+// onPress: the tile is a toggle over the whole tile (e.g. a Release page's Completed filters its Releases table), pressed while on.
+export function Metric({ label, value, hint, tone, setting, band, onPress, pressed = false, pressLabel }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode; band?: BandTint; onPress?: () => void; pressed?: boolean; pressLabel?: string }) {
+  const classes = [band ? `band-tint band-tint-${band}` : '', onPress ? 'metric-pressable' : '', pressed ? 'metric-pressed' : ''].filter(Boolean).join(' ')
+  return <article className={classes || undefined} data-band={band}>{onPress && <button type="button" className="metric-press" aria-pressed={pressed} aria-label={pressLabel ?? label} title={pressLabel ?? label} onClick={onPress} />}<span>{label}{setting}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
 }
 // UI-36 (UI-STANDARDS §9): one tile holding two counts side by side (e.g. Not completed: Planning | Actuals) — the same
 // width and height as the other tiles of its row: the shared title, then each half its number and a short label, a

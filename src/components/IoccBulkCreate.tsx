@@ -60,7 +60,7 @@ export function IoccBulkCreate({ releases, azure, featureSetup, featureTitle, fe
   function create() {
     if (blocked || !azure.config || !epic || !pair) return
     const config = azure.config, token = azure.pat, month = utcMonthLabel(), adhoc = adhocAfterLock(month)
-    const started = runInBackground(`iocc-bulk:${ready.map((line) => line.release.key).join(',')}`, `Create ${ready.length} IOCC Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
+    const started = runInBackground(`iocc-bulk:${ready.map((line) => line.release.key).join(',')}`, `Create ${ready.length} Interoperability Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
       // NAV-59: the Sprint chosen is checked again right before the first write.
       progress('Checking the PI / Sprint…')
       const changed = await sprintRecheck(config, token, pair.sprint.path)
@@ -85,10 +85,10 @@ export function IoccBulkCreate({ releases, azure, featureSetup, featureTitle, fe
   }
 
   // UI-30: full size like the DP pop-up — only the list scrolls between the fixed header and actions.
-  return <Modal eyebrow="IOCC RELEASES" full title={`Create Features for ${releases.length} IOCC release${releases.length === 1 ? '' : 's'}`} onClose={onClose}>
+  return <Modal eyebrow="INTEROPERABILITY RELEASES" full title={`Create Features for ${releases.length} Interoperability release${releases.length === 1 ? '' : 's'}`} onClose={onClose}>
     <div className="dp-bulk">
-      <p className="muted">Under Epic #{epicId}{epic ? ` “${epic.title}”` : ''}: each Feature gets {setup ? <>the DoD and User Stories of the {classes.label} chosen on its row (Admin → Feature setup → Epic #{epicId}; a value without its own set uses the Epic’s default)</> : <>DP's built-in Release / PU sets (Epic #{epicId || '—'} has no Feature setup)</>}, its Time Writing story and month Task, all assigned to the person chosen on its row.</p>
-      <div className="azure-table modal-scroll"><table aria-label="IOCC releases to create">
+      <p className="muted">Under Epic #{epicId}{epic ? ` “${epic.title}”` : ''}: each Feature gets {setup ? <>the DoD and User Stories of the {classes.label} chosen on its row (Admin → Feature setup → Epic #{epicId}; a value without its own set uses the Epic’s default)</> : <>Digital Platform's built-in Release / PU sets (Epic #{epicId || '—'} has no Feature setup)</>}, its Time Writing story and month Task, all assigned to the person chosen on its row.</p>
+      <div className="azure-table modal-scroll"><table aria-label="Interoperability releases to create">
         <thead><tr><th scope="col">Release name</th><th scope="col">Version</th>{classes.values.length > 0 && <th scope="col">{classes.label}</th>}<th scope="col">Feature title</th><th scope="col">User Stories</th><th scope="col">QE</th><th scope="col">Result</th></tr></thead>
         <tbody>{plan.map((line) => <tr key={line.release.key} className={line.skip ? 'muted' : undefined}>
           <td>{line.release.name}</td>

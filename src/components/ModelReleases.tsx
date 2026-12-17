@@ -110,14 +110,22 @@ export function ModelZeroBreakdown({ result, filter, month, exportName }: { resu
     dateColumn ? `${docs(funnel.dated)} with a readable ${dateColumn} date.` : 'No date column: no document is dated.',
     `${docs(inMonth)} dated in ${monthName(month)}.`,
   ]
+  // The setup is right and only the month has no release: a short line, the steps and months behind ⓘ (owner, 17 Dec 2026).
+  const onlyMonth = funnel.inGroup > 0 && !allLoose && !depthHint && Boolean(dateColumn) && funnel.dated > 0
+  const explain = <>Each step counts the documents of the {sitStream().name} export that are left: a document counts for {labelOf(modelStream())} when the folder at level {level} of its Location is one of the group folder names, the folder {depthLabel(depth)} (folder {position} of the Location) is the release, and the release is in every month one of its documents is dated in. The first step that drops to 0 is where to look.</>
+  const details = <>
+      <ol className="model-zero-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      {allLoose && <p>{docs(funnel.inGroup)} {funnel.inGroup === 1 ? 'is' : 'are'} in {names}, but none has a folder {depth === 1 ? '1 level' : `${depth} levels`} below it (folder {position} of the Location): no release.</p>}
+      {levelFolders.length > 0 && <p>Most common folders at level {level}: {levelFolders.map((entry) => `${entry.name} (${entry.documents})`).join(', ')}.</p>}
+      <p>{releaseMonths.length ? <>Months with Windchill releases: {releaseMonths.slice(0, 6).map((entry) => `${monthName(entry.month)} (${entry.releases})`).join(', ')}{releaseMonths.length > 6 ? `, and ${releaseMonths.length - 6} more` : ''}.</> : 'No month has a Windchill release.'}{dateColumn ? ` Dated by: ${dateColumn}.` : ''}</p>
+      {depthHint && <p className="model-zero-depth">{depthHint}</p>}
+      {next && <p>{next}</p>}
+
+  </>
+  if (onlyMonth) return <div className="muted model-zero model-zero-quiet">No Windchill release in {monthName(month)}. <Info label="Why no release"><p>{explain}</p>{details}</Info></div>
   return <Notice tone="warning" className="model-zero">
     <strong>{funnel.inGroup ? `No Windchill release in ${monthName(month)}.` : `No document of the ${exportName || sitStream().name} export has the folder ${names} at level ${level}.`}</strong>{' '}
-    <Info label="What the steps count">Each step counts the documents of the {sitStream().name} export that are left: a document counts for {labelOf(modelStream())} when the folder at level {level} of its Location is one of the group folder names, the folder {depthLabel(depth)} (folder {position} of the Location) is the release, and the release is in every month one of its documents is dated in. The first step that drops to 0 is where to look.</Info>
-    <ol className="model-zero-steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
-    {allLoose && <p>{docs(funnel.inGroup)} {funnel.inGroup === 1 ? 'is' : 'are'} in {names}, but none has a folder {depth === 1 ? '1 level' : `${depth} levels`} below it (folder {position} of the Location): no release.</p>}
-    {levelFolders.length > 0 && <p>Most common folders at level {level}: {levelFolders.map((entry) => `${entry.name} (${entry.documents})`).join(', ')}.</p>}
-    <p>{releaseMonths.length ? <>Months with Windchill releases: {releaseMonths.slice(0, 6).map((entry) => `${monthName(entry.month)} (${entry.releases})`).join(', ')}{releaseMonths.length > 6 ? `, and ${releaseMonths.length - 6} more` : ''}.</> : 'No month has a Windchill release.'}{dateColumn ? ` Dated by: ${dateColumn}.` : ''}</p>
-    {depthHint && <p className="model-zero-depth">{depthHint}</p>}
-    {next && <p>{next}</p>}
+    <Info label="What the steps count">{explain}</Info>
+    {details}
   </Notice>
 }

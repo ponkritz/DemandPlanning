@@ -86,7 +86,7 @@ test('TC-DPF-02: the Tool Owner sets the DP bulk Epic’s QE page (Resource Mapp
   assert.deepEqual(saved.qePage, { pageId: 'resource-mapping', matchColumn: 'c1', qeColumn: 'c2' }, 'stored by id')
 
   // (2) Release Details → DP: the QE column from the page, then Create Features prefilled from it.
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
   const releases = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
@@ -100,7 +100,7 @@ test('TC-DPF-02: the Tool Owner sets the DP bulk Epic’s QE page (Resource Mapp
   assert.equal(await qeOf('Unmapped Tool'), '')
   await releases.getByRole('button', { name: 'Select all shown', exact: true }).click()
   await releases.getByRole('button', { name: /^Create Features \(\d+\)$/ }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: /Create Features for \d+ DP release/ })
+  const dialog = page.getByRole('dialog').filter({ hasText: /Create Features for \d+ Digital Platform release/ })
   await dialog.waitFor()
   const row = (name) => dialog.locator('tbody tr', { hasText: name }).first()
   const pick = row('Dose Planning').getByRole('combobox', { name: /^QE for / })

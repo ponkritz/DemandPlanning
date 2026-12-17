@@ -50,7 +50,7 @@ test('PIS-02: the slide mark is validated when read — only a tick counts, the 
   assert.equal(cleanPage(0), 1); assert.equal(cleanTopic('  a  b '), 'a b')
 })
 
-test('PIS-01: the file allows exactly five data sources; an Insight naming another is left out with the message of DSH-08', () => {
+test('PIS-01, QV-77: the file allows exactly six data sources (Pulse Check · Counted releases the sixth); an Insight naming another is left out with the message of DSH-08', () => {
   const file = (source) => JSON.stringify({ schema: 1, kind: 'dashboard', id: 'builtin-pireviewsummary', tabs: [], filters: [], blocks: [{ id: 'b1', title: 'T', type: 'kpi', source, measure: 'count' }] })
   for (const source of piReviewSources) assert.equal(parseDashboard(file(source), 'builtin-pireviewsummary', piReviewSourcePattern).dashboard.blocks.length, 1, source)
   for (const source of ['hours:time-writing', 'azure:work', 'page:x', 'builtin:teamcapacity', 'capacity:people', 'tools:other']) {
@@ -58,10 +58,11 @@ test('PIS-01: the file allows exactly five data sources; an Insight naming anoth
     assert.equal(parsed.dashboard.blocks.length, 0, source)
     assert.match(parsed.dropped[0], /no known data source/)
   }
-  assert.equal(piReviewSources.length, 5)
+  assert.equal(piReviewSources.length, 6)
+  assert.ok(piReviewSources.includes('releases:counted'))
 })
 
-test('PIS-01, PIS-07: the five datasets follow the viewer’s areas — a source not seen is blocked with no rows, release data not loaded says so', () => {
+test('PIS-01, PIS-07, QV-77: the six datasets follow the viewer’s areas — a source not seen is blocked with no rows, release data not loaded says so', () => {
   const summary = fieldsDataset('builtin:pireviewsummary', 'PI Review summary', 'this page', 'n', [{ id: 'person', name: 'Person', type: 'category' }], [{ cells: { person: 'Rita Gomez' } }])
   const file = { schema: 1, kind: 'tool-validations', defaultDays: 60, tools: [], sources: [], columns: [] }
   const tools = { file: { ...file, tools: [{ name: 'Tool A', version: '1', sources: {} }] }, connected: true, loaded: true }
@@ -77,6 +78,9 @@ test('PIS-01, PIS-07: the five datasets follow the viewer’s areas — a source
   const unloaded = piReviewDatasets({ sees: () => true, today: '2026-12-15', summary, months: ['2026-10'], tools: undefined, releases: { loaded: false, input: releases.input } })
   assert.equal(unloaded.find((entry) => entry.key === releasesSource).problem, releasesNotLoaded)
   assert.equal(unloaded.find((entry) => entry.key === releasesSource).page.rows.length, 0)
+  // QV-77: the Counted releases rows follow the same rules — loaded: the month's rows; not loaded: says so, no rows.
+  assert.equal(seen.find((entry) => entry.key === 'releases:counted').page.rows.length, 1)
+  assert.equal(unloaded.find((entry) => entry.key === 'releases:counted').problem, releasesNotLoaded)
 })
 
 test('PIS-03: one slide per topic and page — case and spaces ignored, topics by first appearance, pages ascending with gaps kept, two Insights on one page share a slide', () => {

@@ -3,7 +3,7 @@ import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { readSource } from './toolSources'
 import { columnsReason, emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
-import type { Refused, ToolValidationsFile } from './toolValidations'
+import type { Refused, ToolListConnection, ToolValidationsFile } from './toolValidations'
 import { loadModule, useModule } from './useModule'
 import type { AzureWorkItem } from './domain'
 import type { NamingPattern } from './namingPatterns'
@@ -31,7 +31,9 @@ function remember(text: string | null) { try { if (text) localStorage.setItem(ca
 
 // completionField: the completion date of the Tools query (TVL-20, releaseSourceSettings.toolValidations), the
 // validation date of its tools unless the mapping names another (TVL-29).
-export interface StreamData { items?: AzureWorkItem[]; fetchedAt?: string; patterns: NamingPattern[]; completionField?: string }
+// TVL-55: connection — the Tool List connection the items were read from; profiles — the connections set up here (the
+// name of the remembered one).
+export interface StreamData { items?: AzureWorkItem[]; fetchedAt?: string; patterns: NamingPattern[]; completionField?: string; connection?: ToolListConnection; profiles?: readonly { id: string; viewName?: string; reason: string }[] }
 // blocked: why nothing can be saved here at all (Git not connected or read-only, the sample, View as); '' otherwise.
 export interface ToolWriter { viewer: Pick<Viewer, 'email' | 'readOnly' | 'manager'>; blocked: string; by: string }
 export function useToolValidations(git: GitStorage, stream: StreamData, writer: ToolWriter, sources: SourceData) {
@@ -86,7 +88,18 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
     if (!mapping.name) return null
     return tv.mergeSource(state.file, streamSourceId, tv.azureInputs(items, mapping, patterns, completionField), fetchedAt ?? openedAt, writer.by || undefined)
   }, [tv, items, streamSource, options, patterns, completionField, state.file, fetchedAt, openedAt, writer.by])
-  const pending = auto && auto.file !== state.file ? auto : null
+  // TVL-55, TVL-56: merged — shown and saved — only when the data comes from the remembered Tool List connection (or, with
+  // none remembered, marks and removes nothing); otherwise skipped as a whole: the list read from Git is shown.
+  const { connection, profiles } = stream
+  const nowId = connection?.id, nowName = connection?.name, nowShared = connection?.shared
+  const guard = useMemo(() => {
+    if (!tv || (!nowId && !auto)) return null
+    const nameOf = (id: string) => { const found = profiles?.find((profile) => profile.id === id); return found ? found.viewName || found.reason : undefined }
+    return { ...tv.toolListGuard(streamSource?.ref, nowId ? { id: nowId, name: nowName ?? '', shared: nowShared } : undefined, nameOf, auto), nameOf }
+  }, [tv, streamSource?.ref, nowId, nowName, nowShared, profiles, auto])
+  const adopt = guard?.state === 'merge' ? guard.remember : undefined
+  const pending = guard?.state === 'merge' && auto && auto.file !== state.file ? auto : null
+  const blocked = useMemo(() => guard?.state === 'skip' ? { ...guard, result: auto, connection: nowId ? { id: nowId, name: nowName ?? '', shared: nowShared } : undefined, ref: streamSource?.ref } : null, [guard, auto, nowId, nowName, nowShared, streamSource?.ref])
   // Saved by the app of someone who may edit the list, once per fetch and version of the list.
   const tried = useRef('')
   const { by } = writer
@@ -99,8 +112,9 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
     if (tried.current === signature) return
     tried.current = signature
     const at = new Date().toISOString().slice(0, 19) + 'Z'
-    void save(tv.markMerged(pending.file, streamSourceId, at, by || undefined), `Tool Validations: ${tv.mergeSummary(pending)} from the Tool Validations query`, 'Tool Validations · add tools from Azure DevOps').catch(() => undefined)
-  }, [tv, pending, allowed, loaded, fetchedAt, state.file, save, by])
+    const merged = tv.markMerged(pending.file, streamSourceId, at, by || undefined)
+    void save(adopt ? tv.rememberToolList(merged, adopt) : merged, `Tool Validations: ${tv.mergeSummary(pending)} from the Tool Validations query`, 'Tool Validations · add tools from Azure DevOps').catch(() => undefined)
+  }, [tv, pending, adopt, allowed, loaded, fetchedAt, state.file, save, by])
 
   // TVL-41…TVL-43: every other confirmed Tool List source is merged by itself (new tools added, known ones updated, nothing
   // marked or removed) whenever its data, its mapping or the list changes — saved by whoever may edit the list, one source
@@ -123,7 +137,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   }, [tv, nextMerge, allowed, pending, queued.waiting, queued.failed, state.file, save, by])
 
   return {
-    file: state.file, shown: pending?.file ?? state.file, pending, reason, refused: state.refused, error: fresh ? state.error : '', loaded, connected: Boolean(scope),
+    file: state.file, shown: pending?.file ?? state.file, pending, blocked, reason, refused: state.refused, error: fresh ? state.error : '', loaded, connected: Boolean(scope),
     save, reload: load, history: git.toolValidationsHistory, queue: git.queueState(toolValidationsFile), retry: () => git.retryQueued(toolValidationsFile),
   }
 }

@@ -117,7 +117,7 @@ async function openApp(gh, { width = 1440, height = 900, scale } = {}) {
 
 // Release Details → DP: fetch the query, show all months, tick every release and open Create Features.
 async function openBulk(page) {
-  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])DP$/ }).first().click()
+  await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   const fetch = page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first()
   await fetch.click()
@@ -126,7 +126,7 @@ async function openBulk(page) {
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   await table.getByRole('button', { name: 'Select all shown', exact: true }).click()
   await table.getByRole('button', { name: 'Create Features (5)' }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Create Features for 5 DP releases' })
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Create Features for 5 Digital Platform releases' })
   await dialog.locator('tbody tr').first().waitFor()
   return dialog
 }
@@ -161,7 +161,7 @@ test('TC-DPF-16: the Tool Owner maps the DP dates (saved to Git); DP Create Feat
   assert.match(await text(panel.locator('.settings-summary')), /Start date from DRPE Date \(RPE\) — default Target date from DDT Date \(DT\) — default/i)
   const edit = async (start, saved) => {
     await panel.getByRole('button', { name: 'Edit dates…' }).click()
-    const dialog = page.getByRole('dialog', { name: 'DP bulk creation dates' })
+    const dialog = page.getByRole('dialog', { name: 'Digital Platform bulk creation dates' })
     await dialog.getByLabel('Start date from').selectOption(start)
     assert.equal(await dialog.getByLabel('Target date from').inputValue(), 'DDTDate')
     await shot(page, 'dp-bulk-dates-mapping', dialog)

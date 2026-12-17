@@ -12,6 +12,7 @@
 // The master list is read when the meeting is built (read only, nothing written) into the meeting's snapshot (PIR-42);
 // not read (sample data, no Git storage, a failed read, a file that cannot be used) says so on the slide.
 // The slide maker is pure (no DOM, Git or network); the reader loads the master list's own rules on demand.
+import { sourceLabel } from './toolValidationsBasics.ts'
 import { text, plural } from './piMeetingText.ts'
 import { formatShortDate } from './format.ts'
 import { bodyRoom, cellOf, fixed, flow, flowSlides, paragraph, table, tiles, titleLines, type Block, type Cell } from './piMeetingLayout.ts'
@@ -141,8 +142,8 @@ function expiryBlocks(tools: MeetingTools, rows = maxToolRows): Block[] {
   if (!expiring.length) return [head, ...charts, paragraph('big', nothingExpiringText(tools.days), { font: 20, lineHeight: 28, max: 2 })]
   return [head, ...charts,
     table({ label: 'Expiring tools', className: 'tools', columns: [
-      { label: 'Tool', width: 28, lines: 1 }, { label: 'Version', width: 10, lines: 1 }, { label: 'Source', width: 22, lines: 1 }, { label: 'Due date', width: 12, lines: 1 },
-      { label: 'Days left', width: 15, lines: 1, num: true }, { label: 'Status', width: 13, lines: 1 },
+      { label: 'Tool', width: 20, lines: 1 }, { label: 'Version', width: 22, lines: 1 }, { label: 'Source', width: 20, lines: 1 }, { label: 'Due date', width: 12, lines: 1 },
+      { label: 'Days left', width: 14, lines: 1, num: true }, { label: 'Status', width: 12, lines: 1 },
     ], rows: shown.map((tool) => [cellOf(tool.name), cellOf(tool.version || '—'), cellOf(tool.sources?.join(', ') || '—'), cellOf(formatShortDate(tool.due), tool.due), cellOf(daysText(tool.days), tool.days), statusCell(tool.days)]) }),
     ...(more > 0 ? [paragraph('muted', moreToolsText(more), { font: 14, lineHeight: 20, max: 1 })] : [])]
 }
@@ -195,7 +196,7 @@ export function toolsSnapshot(rows: readonly ExpiryLike[], total: number, days: 
 export interface MasterLike { sources: readonly { id: string; name: string; category?: string }[]; tools: readonly { name: string; version: string; validationDate?: string; sources: Record<string, { inSource: boolean }> }[] }
 export interface PiPeriod { start: string; end: string }
 export function toolsBySource(file: MasterLike, period: PiPeriod | undefined): Required<Pick<MeetingTools, 'sources' | 'completed'>> & Pick<MeetingTools, 'period'> {
-  const sources = file.sources.filter((source) => (source.category ?? 'tools') === 'tools').map((source) => ({ name: source.name, count: file.tools.filter((tool) => tool.sources[source.id]?.inSource === true).length }))
+  const sources = file.sources.filter((source) => (source.category ?? 'tools') === 'tools').map((source) => ({ name: sourceLabel(source), count: file.tools.filter((tool) => tool.sources[source.id]?.inSource === true).length }))
   const completed = !period ? [] : file.tools.flatMap((tool) => { const date = (tool.validationDate ?? '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= period.start && date <= period.end ? [{ name: tool.name, version: tool.version, date }] : [] }).sort(byCompleted)
   return { sources, completed, ...(period ? { period: { start: period.start, end: period.end } } : {}) }
 }

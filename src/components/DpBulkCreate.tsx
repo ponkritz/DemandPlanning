@@ -64,7 +64,7 @@ export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose 
   function create() {
     if (blocked || !azure.config || !epic || !pair) return
     const config = azure.config, token = azure.pat
-    const started = runInBackground(`dp-bulk:${ready.map((line) => line.row.id).join(',')}`, `Create ${ready.length} DP Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
+    const started = runInBackground(`dp-bulk:${ready.map((line) => line.row.id).join(',')}`, `Create ${ready.length} Digital Platform Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
       // NAV-59: the Sprint chosen is checked again right before the first write.
       progress('Checking the PI / Sprint…')
       const changed = await sprintRecheck(config, token, pair.sprint.path)
@@ -91,14 +91,14 @@ export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose 
 
   const monthsText = (months: string[]) => months.length === 1 ? months[0] : `${months.length}: ${months[0]} – ${months[months.length - 1]}`
   const startLabel = dpDateLabel(dateColumns.start), targetLabel = dpDateLabel(dateColumns.target)
-  return <Modal eyebrow="DP RELEASES" full title={`Create Features for ${rows.length} DP release${rows.length === 1 ? '' : 's'}`} onClose={onClose}>
+  return <Modal eyebrow="DIGITAL PLATFORM RELEASES" full title={`Create Features for ${rows.length} Digital Platform release${rows.length === 1 ? '' : 's'}`} onClose={onClose}>
     <div className="dp-bulk">
-      <p className="muted">Under Epic #{dpEpicId}{epic ? ` “${epic.title}”` : ''}: each Feature gets the DoD and User Stories of the {classes.label} chosen on its row (Admin → Feature setup → Epic {dpEpicId}; a value without its own set uses the Epic’s default), its Time Writing story and month Task, all assigned to the QE from the QE page (or the person chosen on its row). <strong>Start date</strong> from the {startLabel}, <strong>Target date</strong> from the {targetLabel} (Admin → Streams → Bulk creation → DP bulk creation dates).</p>
+      <p className="muted">Under Epic #{dpEpicId}{epic ? ` “${epic.title}”` : ''}: each Feature gets the DoD and User Stories of the {classes.label} chosen on its row (Admin → Feature setup → Epic {dpEpicId}; a value without its own set uses the Epic’s default), its Time Writing story and month Task, all assigned to the QE from the QE page (or the person chosen on its row). <strong>Start date</strong> from the {startLabel}, <strong>Target date</strong> from the {targetLabel} (Admin → Streams → Bulk creation → Digital Platform bulk creation dates).</p>
       <div className="dp-bulk-months">
         <label className="check"><input type="checkbox" checked={fromStart} onChange={(event) => setFromStart(event.target.checked)} aria-describedby="dp-bulk-months-help" />Create Time Writing month Tasks from the Start date to the Target date</label>
         <small id="dp-bulk-months-help" className="muted">{fromStart ? 'One Task per month from the Start date’s month to the Target date’s month; a month before this one cannot get a new Task, so such a row starts in the current month (see its Time Writing Tasks).' : `Not ticked: one Time Writing Task per Feature, for ${currentMonth}, as before.`} {ready.length > 0 && <strong>{taskTotal} Time Writing Task{taskTotal === 1 ? '' : 's'} in all.</strong>}</small>
       </div>
-      <div className="azure-table modal-scroll"><table aria-label="DP releases to create">
+      <div className="azure-table modal-scroll"><table aria-label="Digital Platform releases to create">
         <thead><tr><th scope="col">Release name</th><th scope="col">Version</th>{classes.values.length > 0 && <th scope="col">{classes.label}</th>}<th scope="col">Feature title</th><th scope="col">User Stories</th><th scope="col" title={`From ${startLabel}`}>Start date</th><th scope="col" title={`From ${targetLabel}`}>Target date</th><th scope="col">Time Writing Tasks</th><th scope="col">QE</th><th scope="col">Result</th></tr></thead>
         <tbody>{lines.map((line) => <tr key={line.row.id} className={line.skip ? 'muted' : undefined}>
           <td>{line.name}</td>
