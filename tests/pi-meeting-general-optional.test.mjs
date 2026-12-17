@@ -20,7 +20,8 @@ const items = [wi(201, 'Feature', { parentId: 100 }), wi(202, 'Feature', { assig
 const rows = items.map((item) => ({ item, ...(item.parentId ? { epic: epics[item.parentId] } : {}) }))
 const features = meetingFeatures(rows, () => undefined, builtInFormSetup(), '2026-09-21', 'PI 26.4')
 const pls = { name: 'Platform Services', short: 'PLS', epics: [100] }
-const base = { ...defaultMeetingSettings(), hiddenSlides: [], teams: [pls] }
+// PIR-282: Team dividers and Releases per team is hidden here, so the Sections per person draw the team dividers (PIR-270) these tests are about.
+const base = { ...defaultMeetingSettings(), hiddenSlides: ['group-flow'], teams: [pls] }
 const on = { ...base, general: { name: 'General / Misc', epics: [], include: true } }
 const meetingOf = (settings, list = features) => ({ pi: 'PI 26.4', builtAt: '27 Nov 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-21', features: list, settings })
 
@@ -41,7 +42,7 @@ test('PIR-275, PIR-277: General / Misc is not included by default; include is re
   const saved = serializePiFormSetup({ ...builtInFormSetup(), meeting: on })
   assert.equal(JSON.parse(saved).meeting.general.include, true)
   assert.equal(parsePiFormSetup(saved).meeting.general.include, true, 'read back')
-  assert.deepEqual(meetingSettingsChanges(base, on), ['groups'])
+  assert.deepEqual(meetingSettingsChanges(base, on), ['teams'])
   // Untick: name and Epics stay saved.
   const off = { ...on, general: { name: 'Other work', epics: [130] } }
   assert.deepEqual(serializeMeetingSettings(off).general, { name: 'Other work', epics: [130] })

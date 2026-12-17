@@ -66,13 +66,16 @@ test('PIR-42: the snapshot — each Feature reviewed or not by its latest commen
 
 test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a section per Assigned To (divider, then Discuss during Meeting, then the other reviewed Features by Epic), the Not reviewed list, Learnings, then Struggles (TC-PIR-43)', () => {
   // PIR-51…PIR-57: the executive slides after the Summary, before the sections.
-  const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running']
+  const executive = ['executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running']
   // PIR-86…PIR-89: 'agenda' and 'groups' are empty without groups (TC-PIR-91). PIR-166: 'discuss' and 'reviewed' are no
   // longer kinds of the list — the Feature slides are in the sections per person ('team'), with or without groups.
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
+  // PIR-281: the default flow — the teams' blocks and Closure after the Agenda; Topics, Tools, Risks, Improvements, AI
+  // initiatives, the Per-Epic slides, the question slides and the Action list after the kinds hidden by default.
+  assert.deepEqual(slideOrder, ['title', 'agenda', 'group-flow', 'closure', 'groups', 'summary', 'summary-epics', ...executive, 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'insights', 'topics', 'tools', 'risks', 'improvements', 'ai-initiatives', 'epic-pages', 'questions', 'actions'])
   assert.deepEqual(Object.keys(slideMakers).sort(), [...slideOrder, 'discuss', 'reviewed'].sort(), 'each slide type is one function')
   assert.deepEqual([slideMakers.discuss(meetingOf()), slideMakers.reviewed(meetingOf())], [[], []], 'the retired kinds give no slides: each Feature slide once')
-  const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && slide.kind !== 'epic-releases')
+  // (Every kind shown here; the Closure and Topics slides have their own tests.)
+  const slides = slidesOf(meetingOf()).filter((slide) => !executive.includes(slide.kind) && !['epic-releases', 'closure', 'topics'].includes(slide.kind))
   assert.deepEqual(slides.map((slide) => `${slide.kind}: ${slide.title}`), [
     'title: PI Review Meeting — PI 26.4', 'summary: Summary', 'summary-epics: Summary by Epic',
     // PIR-187: #202 is reviewed offline (Review Offline) — no Feature slide; listed on Ken Ito's divider.
@@ -90,7 +93,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   assert.equal(slides[6].eyebrow, 'DISCUSS DURING MEETING · 2 OF 2')
   assert.equal(slides[7].eyebrow, 'REVIEWED · AUDITS · 1 OF 1')
   assert.match(slides[4].body, /Epics: Tools, Audits, No Epic/)
-  assert.doesNotMatch(slides[4].body, /Groups:/)
+  assert.doesNotMatch(slides[4].body, /Teams:/)
   slides.splice(3, 5, ...slides.slice(3, 8).filter((slide) => slide.kind !== 'team'))
   // The Not reviewed list names each Feature and why, No Epic last.
   assert.match(slides[8].body, /205<\/td><td>Old review only<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>No review headed for this PI since /)
@@ -106,7 +109,7 @@ test('PIR-41, PIR-166: the slides come in one fixed order — Title, Summary, a 
   // Without any review: the title, the summary, one Not reviewed list and the empty Themes — still in order.
   const none = slidesOf(meetingOf({ features: meetingFeatures(rows, () => undefined, setup, start, 'PI 26.4') }))
   // PIR-166: each person still has a divider (their Features counted, none reviewed); no Feature slide.
-  assert.deepEqual(none.map((slide) => slide.kind), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
+  assert.deepEqual(none.map((slide) => slide.kind).filter((kind) => kind !== 'closure' && kind !== 'topics'), ['title', 'summary', 'summary-epics', ...executive, 'team', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
   assert.match(none[0].body, /7 Discussions were not read when it was built/)
 })
 

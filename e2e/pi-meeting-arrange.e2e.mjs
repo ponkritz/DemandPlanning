@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -101,7 +101,7 @@ const slideLabels = async (dialog) => (await slidesShown(dialog)).map((slide) =>
 const arrangement = 'pi-review/meetings/PI-2026.4/arrangement.json'
 
 test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a section moved, a section and a slide hidden, saved to Git) and downloads it in that order; a Team Member reviews only their own slides', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }) } })
   const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -223,7 +223,7 @@ test('TC-PIR-187: the Scrum Master arranges the PI meeting in the output (a sect
 })
 
 test('TC-PIR-187: a stale save keeps the newer arrangement someone else saved meanwhile, says who and offers to reload it; Close with changes not saved asks first', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }) } })
   const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -268,7 +268,7 @@ test('TC-PIR-187: a stale save keeps the newer arrangement someone else saved me
 // PIR-186, PIR-188 (PM-32; TC-PIR-247): the meeting on screen with the keyboard — ← / → / Home / End / Page Up / Page Down
 // on the slides — Reset to setup order, and Download .pptx in Conduct in the arrangement shown (its slides counted).
 test('TC-PIR-247: the Scrum Master steps through the meeting on screen with the keyboard, resets an arrangement to the setup order and downloads the .pptx in the arrangement shown', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }) } })
   const { page, context, errors } = await open(gh, 'rita.gomez@example.com')
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
@@ -350,7 +350,7 @@ test('TC-PIR-241: a Product Owner reviews only the slides of their own Features 
   const more = [raw(110, 'Epic', 'Audits', 'Project'), raw(204, 'Feature', 'Gauge calibration list', 'Project\\PI 2026.4', 110, lee), raw(205, 'Feature', 'Rig booking tool', 'Project\\PI 2026.4', 100, ana)]
   const epicSetup = `${JSON.stringify({ schema: 1, kind: 'epic-setup', lists: [], epics: [{ epicId: 110, epicTitle: 'Audits', fields: [], productOwner: { email: 'ana.silva@example.com', name: 'Ana Silva' } }] }, null, 2)}\n`
   const owners = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.roles['Product Owner'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'], 'ana.silva@example.com': ['Product Owner'] }; return serializeAccess(value) }
-  const gh = fakeGitHub({ files: { 'access.json': owners(), 'epic-setup.json': epicSetup, 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': owners(), 'epic-setup.json': epicSetup, 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }) } })
   const { page, context, errors } = await open(gh, 'ana.silva@example.com', more)
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/204"]').waitFor()

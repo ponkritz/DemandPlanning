@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -69,7 +69,7 @@ const until = async (check, what) => { for (const end = Date.now() + 60000; Date
 const slideText = (frame) => frame.evaluate((host) => host.shadowRoot.querySelector('section.slide').innerText.replace(/\s+/g, ' ').trim())
 
 test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides before the Risks show the total, the tools per source, the validations completed in the PI and the 8 most urgent expiring tools, overdue first, and the HTML file and the .pptx hold them', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: defaultMeetingSettings() }), 'tool-validations.json': toolsFile, 'pi-review/meetings/PI-2026.4/arrangement.json': savedArrangement } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }), 'tool-validations.json': toolsFile, 'pi-review/meetings/PI-2026.4/arrangement.json': savedArrangement } })
   const profile = { id: 'tw-tools', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: 2, init: ({ connection }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
@@ -119,11 +119,14 @@ test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides bef
   assert.doesNotMatch(first.text, /Validation documents|Added by hand/)
   assert.deepEqual(first.completed.map((row) => row.split(' | ').slice(0, 2).join(' ')), ['Report Builder 9', 'Barcode Verifier 2', 'Seal Inspector 1.0'])
   // 4. The expiry: overdue, most days overdue first; then due soon, soonest first; 8 rows.
-  for (const part of ['TOOL VALIDATIONS · EXPIRY', 'Overdue 4 Due date passed', 'Due in the next 30 days 6', '(team default window)', 'No due date 1 Counted, not listed', '+ 2 more — see Tool Validations → Expiry list.']) assert.ok(second.text.includes(part), `${part} in ${second.text}`)
-  assert.deepEqual(second.expiring.map((row) => row.split(' | ').filter((_, at) => at !== 2).join(' | ')), [
+  for (const part of ['TOOL VALIDATIONS · EXPIRY', 'Overdue 4 Due date passed', 'Due in the next 30 days 6', '(team default window)', 'No due date 1 Counted, not listed', 'Overdue — 4 (29 %)', 'Valid beyond 30 days — 3 (21 %)']) assert.ok(second.text.includes(part), `${part} in ${second.text}`)
+  assert.deepEqual(second.expiring.map((row) => row.split(' | ').filter((_, at) => at !== 2 && at !== 3).join(' | ')), [
     'Climate Chamber | 1.4 | 60 days overdue | Overdue', 'Gauge Reader | 1.1 | 20 days overdue | Overdue', 'Torque Analyzer | 2.0 | 5 days overdue | Overdue', 'Label Printer | 3 | 1 day overdue | Overdue',
     'Vision Check | 2.3 | 1 day left | Due soon', 'Leak Tester | 5.2 | 3 days left | Due soon', 'Scale Bridge | 1.0 | 10 days left | Due soon', 'Data Logger | 7 | 14 days left | Due soon',
-  ])
+  ].slice(0, second.expiring.length))
+  // PIR-294: under the charts the list is shortened to what fits (at most 8); the rest of the 10 is "+ n more".
+  assert.ok(second.expiring.length >= 1 && second.expiring.length <= 8, `${second.expiring.length} rows`)
+  assert.ok(second.text.includes(`+ ${10 - second.expiring.length} more — see Tool Validations → Expiry list.`), second.text)
   assert.doesNotMatch(second.text, /Manual Caliper App|Barcode Verifier|Report Builder|Spectro Suite|Seal Inspector/)
 
   // Conduct PI Meeting (the HTML file) and Download .pptx hold the slide.
@@ -142,7 +145,8 @@ test('TC-PIR-318: the Scrum Master opens the PI meeting — two Tools slides bef
   const overview = slides.find((xml) => xml.includes('Lab export')), expiry = slides.find((xml) => xml.includes('Climate Chamber'))
   assert.ok(overview && expiry && overview !== expiry, 'the two Tools slides in the .pptx')
   for (const part of ['Total tools', 'Report Builder', 'A tool in two sources counts in each.']) assert.ok(overview.includes(part), part)
-  for (const part of ['Overdue', 'Data Logger', '+ 2 more — see Tool Validations → Expiry list.']) assert.ok(expiry.includes(part), part)
+  // PIR-294: the .pptx draws no chart; the tiles and the table with the Source column stay, shortened as on the slide.
+  for (const part of ['Overdue', 'Vision Check', 'Source', 'more — see Tool Validations → Expiry list.']) assert.ok(expiry.includes(part), part)
   // Read only: nothing was written to the master list.
   assert.equal(gh.read('tool-validations.json'), toolsFile)
   assert.equal(gh.writes.some((write) => write.paths.includes('tool-validations.json')), false)

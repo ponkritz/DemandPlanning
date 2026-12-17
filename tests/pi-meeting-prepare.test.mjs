@@ -62,7 +62,8 @@ test('PIR-181, PIR-42 (PM-57): the build of the page for a scoped Review — a P
   assert.ok(full.meeting.exec, 'the executive figures')
   assert.equal(full.meeting.exec.previous.pi, 'PI 26.3', 'the previous PI from the iterations')
   assert.equal(full.readNote, '', 'every Discussion and history known: nothing to say')
-  assert.ok(meetingSlides(full.meeting).some((slide) => slide.kind === 'summary'))
+  // PIR-281: an overview slide of the default flow (the Summary is hidden by default).
+  assert.ok(meetingSlides(full.meeting).some((slide) => slide.kind === 'closure'))
 
   // A Product Owner (Ana Silva, Product Owner of Audits #110): her own Feature 203 under Tools, the Features of Audits —
   // 202, 204 and the moved 206 — but not Lee's moved 207 under Tools (another person's, outside her Epics).

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { completeOrder, defaultHiddenSlides, legacySlideOrder } from '../src/piMeetingSlides.ts'
 import { buildMeetingHtml, isMeetingHtml, meetingFeatures, meetingSlides, slideOrder, topicSlides } from '../src/piMeeting.ts'
 import { allocation, carriedForward, carryStreak, closedInPi, epicGroups, hoursAndUtilization, longRunning, longRunningInPi, meetingExec, repeatRows, piBuckets, piMonths, piReleases, piSpanOf, spikeFactor, trendOf } from '../src/piMeetingData.ts'
 import { addMonths, defaultRepeatCarryPis, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, colourProblem, contrastRatio, deckText, defaultLearningsColour, defaultMeetingSettings, defaultStrugglesColour, fieldNotesNote, fillPlaceholders, isLongRunning, meetingSettingsChanges, meetingSettingsProblems, mergeMeetingSettings, oldPiLimitsNote, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, tickStream } from '../src/piMeetingSettings.ts'
@@ -260,7 +261,8 @@ test('PIR-85: settings — default 6 months, months written under their own keys
   const older = JSON.stringify({ schema: 2, kind: builtInFormSetup().kind, fields: builtInFormSetup().fields, meeting: { streams: ['DP'], longRunningDefault: 3, longRunning: { 110: 1 }, accent: '#1b5e20' } })
   const loaded = parsePiFormSetup(older).meeting
   // PIR-203: a saved file that names no hidden kinds hides none (not the new default).
-  assert.deepEqual(loaded, { ...defaults, hiddenSlides: [], streams: ['DP'], accent: '#1b5e20', oldPiLimits: true })
+  // PIR-281: and, naming no slide order, keeps the default order of the version before this one (the new kinds placed by PIR-107).
+  assert.deepEqual(loaded, { ...defaults, slideOrder: completeOrder(legacySlideOrder), hiddenSlides: [], streams: ['DP'], accent: '#1b5e20', oldPiLimits: true })
   assert.match(oldPiLimitsNote, /now in months \(default 6\).*set them again/)
   // Even an old value the new rules would refuse still loads (it is not read).
   assert.equal(parseMeetingSettings({ longRunningDefault: 400 }).oldPiLimits, true)
@@ -324,7 +326,7 @@ test('PIR-58, PIR-59: the settings — defaults, tolerant reading (PM-59), old f
 })
 
 test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the template escaped, the footer with n / N, sortable tables, no request (TC-PIR-60)', async () => {
-  assert.deepEqual(slideOrder.slice(5, 15), ['executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running'])
+  assert.deepEqual(slideOrder.slice(7, 16), ['executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running'])
   const hostile = { ...settings, title: '<script>alert(1)</script> {PI}', subtitle: '"</p><img src=x onerror=alert(2)> {builtBy}', footer: 'Confidential · {team} · PI {PI}', team: '<b>Q&A</b>', accent: '#1b5e20', titleTheme: 'dark' }
   const meeting = meetingOf({ settings: hostile })
   const html = await buildMeetingHtml(meeting)
@@ -345,7 +347,7 @@ test('PIR-58, PIR-60, PIR-62: the file — the executive slides in order, the te
   assert.doesNotMatch(html, /#0b5394/, 'the accent colour replaces the built-in blue')
   // The executive slides come after the Summary and before Discuss during Meeting.
   const kinds = [...new Set(slides.map((slide) => slide.kind))]
-  assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
+  assert.deepEqual(kinds, ['title', 'closure', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'discuss', 'reviewed', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'topics', 'tools', 'risks'])
   // Sortable headers: buttons with aria-sort on the header; the script sorts by data-value, else the text.
   assert.match(plain(html), /<th scope="col" aria-sort="none"><button type="button" class="sort" data-col="0">Epic<span class="arrow" aria-hidden="true"><\/span><\/button><\/th>/)
   const script = /<script>([\s\S]*)<\/script>/.exec(html)[1]
@@ -440,7 +442,7 @@ test('PIR-58 (changed 30 Nov 2026, PM-53): Edit groups… and Edit meeting prese
   const defaults = defaultMeetingSettings(), pls = { name: 'Platform Services', short: 'PLS', epics: [100] }
   const setup = (meeting) => serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...defaults, ...meeting } })
   const base = setup({ footer: 'Old footer' })
-  const groups = setup({ footer: 'Old footer', teams: [pls] })                       // Edit groups…
+  const groups = setup({ footer: 'Old footer', teams: [pls] })                       // Edit teams…
   const presentation = setup({ footer: 'New footer', accent: '#1b5e20' })           // Edit meeting presentation…
   for (const mineLater of [true, false]) {
     const merged = parsePiFormSetup(mergePiFormText(base, groups, presentation, mineLater)).meeting
@@ -500,8 +502,8 @@ test('PIR-200: saved Meeting presentation settings are written in full, so a def
   // A file of an older version (only what differed) still loads, and is written in full at its next save.
   const older = parseMeetingSettings({ accent: '#1b5e20' })
   // PIR-203: such a file names no hidden kinds, so it hides none — not the new default (Sections per person).
-  assert.deepEqual(serializeMeetingSettings(older), { ...file.meeting, hiddenSlides: [] })
-  assert.deepEqual(file.meeting.hiddenSlides, ['team'])
+  assert.deepEqual(serializeMeetingSettings(older), { ...file.meeting, slideOrder: completeOrder(legacySlideOrder), hiddenSlides: [] })
+  assert.deepEqual(file.meeting.hiddenSlides, [...defaultHiddenSlides])
   // A setup whose Meeting presentation was never saved has no meeting settings and stays schema 1.
   assert.equal(JSON.parse(serializePiFormSetup(builtInFormSetup())).meeting, undefined)
   // Merge: the base has no meeting settings; one side changes the footer, the other the accent — both survive.

@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { MultiSelect } from '../components/MultiSelect'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { EmptyState, Metric, Metrics, Notice, TablePanel } from '../components/ui'
-import { BuiltinInsights } from '../components/BuiltinInsights'
+import { BuiltinInsights, type InsightSources } from '../components/BuiltinInsights'
+import type { Area } from '../access'
 import { piReviewSummaryDataset } from '../builtinInsights'
 import { discussionOf, piLabel, reviewHeadingNote, reviewHeadingOf } from '../piReview'
 import { localDay, meetingDateOf } from '../piReviewReminder'
@@ -23,13 +24,15 @@ const percentCell = (value: number | null) => value == null ? '—' : String(val
 const reviewOptions: [SummaryReview, string][] = [['reviewed', 'Reviewed'], ['notReviewed', 'Not reviewed']]
 
 export interface PiReviewSummaryProps {
+  // PIS-01: what the Insights' other four sources are worked out from (the viewer's areas; the iterations for the PI's months; the loaded release data).
+  sees?: (area: Area) => boolean; insightSources?: InsightSources
   pi: string; features: AzureWorkItem[]; setup: PiFormSetup; picker: ReactNode
   storedOf: (item: AzureWorkItem) => StoredComment[] | undefined
   // The page's read state (PIR-06, PIR-35, DSC-12): a read under way, the store's first check, its problems.
   reading: boolean; readingNote: string; problems: string[]
 }
 
-export function PiReviewSummary({ pi, features, setup, picker, storedOf, reading, readingNote, problems }: PiReviewSummaryProps) {
+export function PiReviewSummary({ sees, insightSources, pi, features, setup, picker, storedOf, reading, readingNote, problems }: PiReviewSummaryProps) {
   const { rows, totals } = piReviewSummaryOf({ features, pi, setup, entryOf: (item) => discussionOf(item.key), storedOf })
   // PIR-250: the Person and Review filters (not remembered); the table, its Total row, status, Export, the first three
   // tiles and the Insights follow the rows shown. Days to the meeting and the not-read warning stay for the whole PI.
@@ -80,6 +83,6 @@ export function PiReviewSummary({ pi, features, setup, picker, storedOf, reading
         status={`${shownRows.length} of ${plural(rows.length, 'person', 'people')} · ${plural(shown.features, 'Feature')}`} totals={shownRows.length ? totalsRow : undefined}
         empty={pi && rows.length ? <EmptyState title="No person matches the filters." detail="Change the filters, or Reset filters." /> : <EmptyState title={!pi ? 'Choose a PI.' : `No Features in ${shownPi}.`} detail={!pi ? 'Pick the PI in the PI list.' : 'Choose another PI, or fetch the data again.'} />} />
     </TablePanel>
-    {pi && <BuiltinInsights page="pireviewsummary" dataset={piReviewSummaryDataset(shownRows, shownPi)} />}
+    {pi && <BuiltinInsights page="pireviewsummary" dataset={piReviewSummaryDataset(shownRows, shownPi)} sources={sees && insightSources ? { sees, ...insightSources, pi } : undefined} />}
   </>
 }

@@ -37,8 +37,13 @@
 //   meeting.hiddenSlides), read tolerantly.
 // - PIR-272 "Show the counts on group dividers" (meeting.groupDividerCounts, off by default): the four counts on the group
 //   dividers of PIR-270. Written only when ticked; a value that is not true / false takes the default with a note.
+// - PIR-284 the streams of each team (meeting.groupStreams: [{ group: <team name>, streams: [stream keys] }], a list — not
+//   a map keyed by a typed name — so Edit teams… and Edit meeting presentation… merge key by key); written only when a
+//   team has a stream; read tolerantly (fieldNotes).
+// - PIR-290 the Per-Epic slides (meeting.epicPages: [{ epic: <Epic ID>, title }], at most 20, an Epic once); written only
+//   when there is one; read tolerantly (fieldNotes).
 // Pure: nothing here touches the DOM, Git or the network.
-import { defaultHiddenSlides, defaultSlideOrder, readSlides, type SlideKind } from './piMeetingSlides.ts'
+import { completeHidden, completeOrder, defaultHiddenSlides, defaultSlideOrder, readSlides, type SlideKind } from './piMeetingSlides.ts'
 import { sameStream } from './streams.ts'
 
 export type EpicOrder = 'id' | 'features'
@@ -88,6 +93,10 @@ export interface MeetingSettings {
   hiddenSlides: SlideKind[]
   // PIR-272: the four counts on the group dividers (PIR-271); off by default. Optional: an older settings object is off.
   groupDividerCounts?: boolean
+  // PIR-284: the streams (stored keys) of each team, by the team's name — for its Releases slide. Optional: none.
+  groupStreams?: GroupStreams[]
+  // PIR-290: the Per-Epic slides in their order — an Epic (ID) and the slide's title. Optional: none.
+  epicPages?: EpicPage[]
   // PIR-107: why the file's slide order or hidden slides were not used. Never written.
   slideNotes?: string[]
   // PIR-58 (PM-59): the other values of the file that could not be used (the default used), and why.
@@ -99,6 +108,10 @@ export interface MeetingGroup { name: string; short: string; epics: number[] }
 // PIR-97: General / Misc — a name and the Epics ticked for it (none is fine: it still holds the Features of no group).
 // PIR-275, PIR-277: include — General / Misc is part of the PI Review Meeting (only when true; missing or any other value = not included).
 export interface GeneralGroup { name: string; epics: number[]; include?: boolean }
+export interface GroupStreams { group: string; streams: string[] }
+export interface EpicPage { epic: number; title: string }
+// PIR-284, PIR-290: the limits.
+export const maxGroupStreams = 40, maxStreamName = 60, maxEpicPages = 20, maxEpicPageTitle = 80
 export const meetingPlaceholders = ['{PI}', '{date}', '{time}', '{builtBy}', '{team}'] as const
 export const defaultLongRunning = 6
 export const maxLongRunning = 120
@@ -130,8 +143,10 @@ export const defaultMeetingSettings = (): MeetingSettings => ({
   orgName: '', piTitle: defaultPiTitle, qms: '', author: '', dept: '', titleDate: defaultTitleDate,
   // PIR-203: Sections per person hidden by default (a setup never saved); a saved setup keeps its own list.
   slideOrder: [...defaultSlideOrder], hiddenSlides: [...defaultHiddenSlides],
-  // PIR-272: no counts on the group dividers by default.
+  // PIR-272: no counts on the team dividers by default.
   groupDividerCounts: false,
+  // PIR-284, PIR-290: no team has streams and no Per-Epic slide is set up.
+  groupStreams: [], epicPages: [],
 })
 // PIR-104: the title-page fields in the order the title slide shows them (Org name above the PI name).
 export const titlePageFields = [
@@ -251,12 +266,99 @@ export function meetingSettingsProblems(settings: MeetingSettings): string[] {
   line('Agenda sentence', settings.agenda, maxAgenda)
   problems.push(...groupsProblems(settings.teams, settings.general))
   for (const [label, colour] of [['Learnings colour', settings.learningsColour], ['Struggles colour', settings.strugglesColour]] as const) { const problem = discussionColourProblem(label, colour); if (problem) problems.push(problem) }
+  problems.push(...groupStreamsProblems(settings.groupStreams ?? [], settings.teams), ...epicPagesProblems(settings.epicPages ?? []))
   return problems
+}
+// PIR-284: what is wrong with the streams of the teams — each entry names a team (once), its streams are stream names of
+// at most maxStreamName characters, each once, at most maxGroupStreams.
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+const isStreamName = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim()) && value.trim().length <= maxStreamName && !/[\r\n]/.test(value)
+export function groupStreamsProblems(list: readonly GroupStreams[], teams: readonly MeetingGroup[]): string[] {
+  const problems: string[] = [], seen = new Set<string>()
+  for (const entry of list) {
+    const key = entry.group.trim().toLowerCase()
+    if (!teams.some((team) => sameName(team.name, entry.group))) problems.push(`Releases per team: “${entry.group.slice(0, maxGroupName)}” is not a team.`)
+    else if (seen.has(key)) problems.push(`Releases per team: ${entry.group} is listed twice.`)
+    seen.add(key)
+    if (entry.streams.length > maxGroupStreams) problems.push(`Releases per team, ${entry.group}: at most ${maxGroupStreams} streams.`)
+    if (!entry.streams.every(isStreamName)) problems.push(`Releases per team, ${entry.group}: a stream name is one line of at most ${maxStreamName} characters.`)
+    else if (entry.streams.some((name, at) => entry.streams.findIndex((other) => sameStream(other, name)) !== at)) problems.push(`Releases per team, ${entry.group}: a stream is listed twice.`)
+  }
+  return problems
+}
+// PIR-290: what is wrong with one Per-Epic slide ('' when it is fine) — taken: the Epics of the other entries.
+export function epicPageProblem(page: EpicPage, taken: ReadonlySet<number> = new Set()): string {
+  if (!Number.isInteger(page.epic) || page.epic < 1 || page.epic > 999999999) return 'Per-Epic slides: choose an Epic.'
+  if (taken.has(page.epic)) return `Per-Epic slides: Epic #${page.epic} already has a slide (an Epic at most once).`
+  const title = page.title.trim()
+  if (!title) return 'Per-Epic slides, Slide title: enter a title.'
+  if (title.length > maxEpicPageTitle || /[\r\n{}]/.test(title)) return `Per-Epic slides, Slide title: one line of at most ${maxEpicPageTitle} characters, without { }.`
+  return ''
+}
+export function epicPagesProblems(pages: readonly EpicPage[]): string[] {
+  const problems: string[] = [], taken = new Set<number>()
+  if (pages.length > maxEpicPages) problems.push(`At most ${maxEpicPages} Per-Epic slides.`)
+  for (const page of pages) { const problem = epicPageProblem(page, taken); if (problem) problems.push(problem); taken.add(page.epic) }
+  return problems
+}
+// PIR-284: the tolerant reader of meeting.groupStreams — the entries that can be used, under the team's own spelling, in
+// the teams' order, and a note for everything left out. Never throws.
+export function readGroupStreams(value: unknown, teams: readonly MeetingGroup[]): { groupStreams: GroupStreams[]; notes: string[] } {
+  if (value === undefined) return { groupStreams: [], notes: [] }
+  if (!Array.isArray(value)) return { groupStreams: [], notes: ['Releases per team: not a list — left out.'] }
+  const found = new Map<string, string[]>(), notes: string[] = []
+  value.forEach((entry: unknown, at) => {
+    const where = `Releases per team, entry ${at + 1}`, input = record(entry)
+    if (!input || typeof input.group !== 'string' || !Array.isArray(input.streams)) { notes.push(`${where}: not a team with a list of streams — left out.`); return }
+    const team = teams.find((group) => sameName(group.name, input.group as string))
+    if (!team) { notes.push(`${where} (${input.group.trim().slice(0, maxGroupName)}): not a team of this setup — left out.`); return }
+    if (found.has(team.name)) { notes.push(`${where} (${team.name}): the team is listed twice — left out.`); return }
+    const streams: string[] = []
+    let bad = 0, over = 0
+    for (const name of input.streams as unknown[]) {
+      if (!isStreamName(name)) bad += 1
+      else if (streams.some((known) => sameStream(known, name))) continue
+      else if (streams.length >= maxGroupStreams) over += 1
+      else streams.push(name.trim())
+    }
+    if (bad) notes.push(`${where} (${team.name}): ${bad} value${bad === 1 ? '' : 's'} that ${bad === 1 ? 'is' : 'are'} no stream name of at most ${maxStreamName} characters — left out.`)
+    if (over) notes.push(`${where} (${team.name}): more than ${maxGroupStreams} streams — the rest left out.`)
+    found.set(team.name, streams)
+  })
+  return { groupStreams: teams.flatMap((team) => found.get(team.name)?.length ? [{ group: team.name, streams: found.get(team.name)! }] : []), notes }
+}
+// PIR-290: the tolerant reader of meeting.epicPages — the entries that can be used, in the file's order.
+export function readEpicPages(value: unknown): { epicPages: EpicPage[]; notes: string[] } {
+  if (value === undefined) return { epicPages: [], notes: [] }
+  if (!Array.isArray(value)) return { epicPages: [], notes: ['Per-Epic slides: not a list — left out.'] }
+  const epicPages: EpicPage[] = [], notes: string[] = [], taken = new Set<number>()
+  value.forEach((entry: unknown, at) => {
+    const where = `Per-Epic slide ${at + 1}`, input = record(entry)
+    if (!input) { notes.push(`${where}: not an entry — left out.`); return }
+    if (epicPages.length >= maxEpicPages) { notes.push(`${where}: more than ${maxEpicPages} Per-Epic slides — left out.`); return }
+    const page: EpicPage = { epic: typeof input.epic === 'number' ? input.epic : NaN, title: typeof input.title === 'string' ? input.title.trim() : '' }
+    const problem = epicPageProblem(page, taken)
+    if (problem) { notes.push(`${where}: ${problem.replace(/^Per-Epic slides(?:, |: )/, '').replace(/\.$/, '')} — left out.`); return }
+    epicPages.push(page); taken.add(page.epic)
+  })
+  return { epicPages, notes }
+}
+// PIR-284: the streams of a team (by its name, letter case and outer spaces ignored; none: []).
+export const streamsOfGroup = (settings: Pick<MeetingSettings, 'groupStreams'> | undefined, name: string): string[] => settings?.groupStreams?.find((entry) => sameName(entry.group, name))?.streams ?? []
+// PIR-284: the streams of a team set in the editor — the entry replaced, left out when no stream is ticked; in the teams' order.
+export function withGroupStreams(settings: Pick<MeetingSettings, 'groupStreams' | 'teams'>, name: string, streams: readonly string[]): GroupStreams[] {
+  const others = (settings.groupStreams ?? []).filter((entry) => !sameName(entry.group, name)), all = streams.length ? [...others, { group: name, streams: [...streams] }] : others
+  return settings.teams.flatMap((team) => all.filter((entry) => sameName(entry.group, team.name)).slice(0, 1).map((entry) => ({ group: team.name, streams: entry.streams })))
+}
+// PIR-284: Edit teams… — the streams follow the teams: in the teams' new order, a team removed loses its entry, a team
+// renamed keeps its streams (renamed: its name before and now; the entry is renamed in the same save).
+export function groupStreamsFor(before: Pick<MeetingSettings, 'groupStreams'>, teams: readonly MeetingGroup[], renamed?: { from: string; to: string }): GroupStreams[] {
+  return teams.flatMap((team) => { const streams = streamsOfGroup(before, renamed && team.name === renamed.to ? renamed.from : team.name); return streams.length ? [{ group: team.name, streams: [...streams] }] : [] })
 }
 // PIR-86: what is wrong with one group ('' when it is fine) — taken: the Epic IDs of the groups before it (an Epic belongs
 // to one group only); names: their names in lower case (each name once). PIR-97: generalProblem — General / Misc (no short
 // name, no Epic needed).
-const nameProblem = (name: string) => !name ? 'Group name: enter a name.' : name.length > maxGroupName || /[\r\n{}]/.test(name) ? `Group name “${name.slice(0, maxGroupName)}”: one line of at most ${maxGroupName} characters, without { }.` : ''
+const nameProblem = (name: string) => !name ? 'Name of the team: enter a name.' : name.length > maxGroupName || /[\r\n{}]/.test(name) ? `Name of the team “${name.slice(0, maxGroupName)}”: one line of at most ${maxGroupName} characters, without { }.` : ''
 const epicsProblem = (name: string, epics: readonly number[], taken: ReadonlySet<number>, required: boolean) => {
   if (required && !epics.length) return `${name}: choose at least one Epic.`
   if (epics.length > maxGroupEpics) return `${name}: at most ${maxGroupEpics} Epics.`
@@ -264,14 +366,14 @@ const epicsProblem = (name: string, epics: readonly number[], taken: ReadonlySet
   if (bad !== undefined) return `${name}: “${bad}” is not an Epic ID.`
   if (new Set(epics).size !== epics.length) return `${name}: an Epic is listed twice.`
   const used = epics.find((epic) => taken.has(epic))
-  if (used !== undefined) return `${name}: Epic #${used} already belongs to another group (an Epic belongs to one group only).`
+  if (used !== undefined) return `${name}: Epic #${used} already belongs to another team (an Epic belongs to one team only).`
   return ''
 }
 export function groupProblem(group: MeetingGroup, taken: ReadonlySet<number> = new Set(), names: ReadonlySet<string> = new Set()): string {
   const name = group.name.trim()
   const named = nameProblem(name)
   if (named) return named
-  if (names.has(name.toLowerCase())) return `Group name “${name}” is used twice.`
+  if (names.has(name.toLowerCase())) return `Name of the team “${name}” is used twice.`
   if (group.short.length > maxShortName || /[\r\n{}()]/.test(group.short)) return `${name}: the short name is one line of at most ${maxShortName} characters, without { } ( ).`
   return epicsProblem(name, group.epics, taken, true)
 }
@@ -279,13 +381,13 @@ export function groupProblem(group: MeetingGroup, taken: ReadonlySet<number> = n
 export function generalProblem(general: GeneralGroup, taken: ReadonlySet<number> = new Set(), names: ReadonlySet<string> = new Set()): string {
   const name = general.name.trim()
   const named = nameProblem(name)
-  if (named) return named.replace('Group name', 'General / Misc name')
-  if (names.has(name.toLowerCase())) return `Group name “${name}” is used twice (General / Misc and a group).`
+  if (named) return named.replace('Name of the team', 'General / Misc name')
+  if (names.has(name.toLowerCase())) return `The name “${name}” is used twice (General / Misc and a team).`
   return epicsProblem(name, general.epics, taken, false)
 }
 export function groupsProblems(groups: readonly MeetingGroup[], general?: GeneralGroup): string[] {
   const problems: string[] = [], taken = new Set<number>(), names = new Set<string>()
-  if (groups.length > maxGroups) problems.push(`At most ${maxGroups} groups.`)
+  if (groups.length > maxGroups) problems.push(`At most ${maxGroups} teams.`)
   for (const group of groups) {
     const problem = groupProblem(group, taken, names)
     if (problem) problems.push(problem)
@@ -301,17 +403,17 @@ export function groupsProblems(groups: readonly MeetingGroup[], general?: Genera
 // name used twice, more than the limit). Never throws.
 export function readGroups(value: unknown): { teams: MeetingGroup[]; notes: string[] } {
   if (value === undefined) return { teams: [], notes: [] }
-  if (!Array.isArray(value)) return { teams: [], notes: ['Groups: not a list — left out.'] }
+  if (!Array.isArray(value)) return { teams: [], notes: ['Teams: not a list — left out.'] }
   const teams: MeetingGroup[] = [], notes: string[] = [], taken = new Set<number>(), names = new Set<string>()
   value.forEach((entry: unknown, at) => {
-    const where = `Group ${at + 1}`
+    const where = `Team ${at + 1}`
     const input = record(entry)
-    if (!input) { notes.push(`${where}: not a group — left out.`); return }
+    if (!input) { notes.push(`${where}: not a team — left out.`); return }
     if (typeof input.name !== 'string' || !input.name.trim()) { notes.push(`${where}: no name — left out.`); return }
     const called = `${where} (${input.name.trim().slice(0, maxGroupName)})`
     if (input.short !== undefined && typeof input.short !== 'string') { notes.push(`${called}: the short name is not a text — left out.`); return }
     if (!Array.isArray(input.epics)) { notes.push(`${called}: no list of Epics — left out.`); return }
-    if (teams.length >= maxGroups) { notes.push(`${called}: more than ${maxGroups} groups — left out.`); return }
+    if (teams.length >= maxGroups) { notes.push(`${called}: more than ${maxGroups} teams — left out.`); return }
     const group: MeetingGroup = { name: input.name.trim(), short: typeof input.short === 'string' ? input.short.trim() : '', epics: (input.epics as unknown[]).map((epic) => typeof epic === 'number' ? epic : NaN) }
     const problem = groupProblem(group, taken, names)
     if (problem) { notes.push(`${where}: ${problem.replace(/\.$/, '')} — left out.`); return }
@@ -336,7 +438,7 @@ export function readGeneral(value: unknown, groups: readonly MeetingGroup[]): { 
   return problem ? { general: base, notes: [`General / Misc: ${problem.replace(/\.$/, '')} — the default is used.`] } : { general, notes: includeNote }
 }
 // PIR-90: the one line while entries of the file were left out (shown in the panel and the pop-up until saved again).
-export const groupNotesNote = (notes: readonly string[]) => `Not all of the groups saved in Git can be used — the meeting leaves out: ${notes.join(' ')} Save the groups to write only the ones shown.`
+export const groupNotesNote = (notes: readonly string[]) => `Not all of the teams saved in Git can be used — the meeting leaves out: ${notes.join(' ')} Save the teams to write only the ones shown.`
 // PIR-107: the one line while the file's slide order or hidden slides could not be used.
 export const slideNotesNote = (notes: readonly string[]) => `Not all of the slide setup saved in Git can be used: ${notes.join(' ')} Save the meeting presentation to write the slides shown.`
 // PIR-100: the one line while a colour of the file was left out.
@@ -378,7 +480,10 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
   // PIR-107: the slide order and the hidden slides — tolerant (unknown kinds left out, missing ones at their place).
   const slides = readSlides(input.slideOrder, input.hiddenSlides)
   // PIR-272: true / false only; anything else is off, with a note.
-  const groupDividerCounts = () => { const found = input.groupDividerCounts; if (found === undefined || typeof found === 'boolean') return found === true; fieldNotes.push('meeting.groupDividerCounts (Show the counts on group dividers) is not true or false — the default (off) is used.'); return false }
+  const groupDividerCounts = () => { const found = input.groupDividerCounts; if (found === undefined || typeof found === 'boolean') return found === true; fieldNotes.push('meeting.groupDividerCounts (Show the counts on team dividers) is not true or false — the default (off) is used.'); return false }
+  // PIR-284, PIR-290: the streams of the teams and the Per-Epic slides — what cannot be used is left out with a note.
+  const teamStreams = readGroupStreams(input.groupStreams, teams), pages = readEpicPages(input.epicPages)
+  fieldNotes.push(...teamStreams.notes, ...pages.notes)
   let agenda = base.agenda
   if (typeof input.agenda === 'string') {
     const problems = meetingSettingsProblems({ ...base, agenda: input.agenda.trim() })
@@ -400,6 +505,7 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
     orgName: text('orgName'), piTitle: text('piTitle'), qms: text('qms'), author: text('author'), dept: text('dept'), titleDate: text('titleDate'),
     slideOrder: slides.slideOrder, hiddenSlides: slides.hiddenSlides,
     groupDividerCounts: groupDividerCounts(),
+    groupStreams: teamStreams.groupStreams, epicPages: pages.epicPages,
     ...(slides.notes.length ? { slideNotes: slides.notes } : {}),
     ...(oldPiLimits ? { oldPiLimits: true } : {}),
     ...(notes.length ? { teamNotes: notes } : {}),
@@ -408,7 +514,7 @@ export function parseMeetingSettings(value: unknown, file = 'pi-review-form.json
   // PM-59: each value checked on its own against the defaults (the accent with the title slide kept); one that fails takes
   // the default, with the reason. An Epic's long-running months that fail are left out one by one.
   const settings: MeetingSettings = { ...read }
-  const baseline = { ...base, teams: read.teams, general: read.general, agenda: read.agenda, learningsColour: read.learningsColour, strugglesColour: read.strugglesColour, slideOrder: read.slideOrder, hiddenSlides: read.hiddenSlides }
+  const baseline = { ...base, teams: read.teams, general: read.general, groupStreams: read.groupStreams, epicPages: read.epicPages, agenda: read.agenda, learningsColour: read.learningsColour, strugglesColour: read.strugglesColour, slideOrder: read.slideOrder, hiddenSlides: read.hiddenSlides }
   const known = new Set(meetingSettingsProblems(baseline))
   const problemsOf = (change: Partial<MeetingSettings>) => meetingSettingsProblems({ ...baseline, ...change }).filter((problem) => !known.has(problem))
   const own = Object.entries(read.longRunningMonths), kept = own.filter(([epic, count]) => !problemsOf({ longRunningMonths: { [epic]: count } }).length)
@@ -436,6 +542,8 @@ export function mergeMeetingSettings(base: MeetingSettings | undefined, mine: Me
     const value = same(ours[key], others[key]) ? ours[key] : same(ours[key], before[key]) ? others[key] : same(others[key], before[key]) ? ours[key] : mineLater ? ours[key] : others[key]
     if (value !== undefined) out[key] = value
   }
+  // PIR-284: a team removed by one side takes its streams with it (no note about an entry without a team).
+  if (Array.isArray(out.groupStreams)) { const names = new Set((Array.isArray(out.teams) ? out.teams as { name?: unknown }[] : []).map((team) => String(team?.name ?? '').trim().toLowerCase())); out.groupStreams = (out.groupStreams as { group?: unknown }[]).filter((entry) => names.has(String(entry?.group ?? '').trim().toLowerCase())) }
   return parseMeetingSettings(out)
 }
 // PIR-85 (PM-18): tick or untick one release-based stream — the saved streams are kept as written
@@ -475,6 +583,10 @@ export function serializeMeetingSettings(settings: MeetingSettings): Record<stri
   out.hiddenSlides = [...(settings.hiddenSlides ?? base.hiddenSlides ?? [])]
   // PIR-272: written only when ticked (an older version ignores the key, LIM-580).
   if (settings.groupDividerCounts) out.groupDividerCounts = true
+  // PIR-284: only the teams with a stream; PIR-290: only when a Per-Epic slide is set up (an older version drops both, LIM-596).
+  const teamStreams = (settings.groupStreams ?? []).filter((entry) => entry.streams.length)
+  if (teamStreams.length) out.groupStreams = teamStreams.map((entry) => ({ group: entry.group, streams: [...entry.streams] }))
+  if (settings.epicPages?.length) out.epicPages = settings.epicPages.map((page) => ({ epic: page.epic, title: page.title }))
   return out
 }
 export const sameMeetingSettings = (a: MeetingSettings | undefined, b: MeetingSettings | undefined) => Boolean(a?.oldPiLimits) === Boolean(b?.oldPiLimits) && Boolean(a?.teamNotes?.length) === Boolean(b?.teamNotes?.length) && Boolean(a?.colourNotes?.length) === Boolean(b?.colourNotes?.length) && Boolean(a?.slideNotes?.length) === Boolean(b?.slideNotes?.length) && Boolean(a?.fieldNotes?.length) === Boolean(b?.fieldNotes?.length) && JSON.stringify(serializeMeetingSettings(a ?? defaultMeetingSettings()) ?? null) === JSON.stringify(serializeMeetingSettings(b ?? defaultMeetingSettings()) ?? null)
@@ -492,6 +604,21 @@ export const isLongRunning = (created: string, months: number, today: string) =>
 export const monthsLabel = (months: number) => `${months} month${months === 1 ? '' : 's'}`
 // PIR-85: the one-line note while a file still holds the PI-based limits.
 export const oldPiLimitsNote = 'The long-running limits are now in months (default 6): the limits saved in PIs by an earlier version are not used — set them again here if they were set.'
+// PIR-272, PIR-280: the tick's label and help, one text for Edit meeting presentation… and the Conduct PI Meeting pop-up.
+export const groupDividerCountsLabel = 'Show the counts on team dividers'
+export const groupDividerCountsHelp = 'The four counts of the team (In the PI, Created during the PI, Closed, Carried forward) on each team divider, instead of the one count In the PI.'
+// The values of Edit meeting presentation… as it opens them: the notes about what the file could not use are left out
+// (they are written as shown at the save) and the slide order and hidden slides are complete.
+export function meetingDraftOf(settings: MeetingSettings): MeetingSettings {
+  const { oldPiLimits: _old, teamNotes: _notes, colourNotes: _colours, slideNotes: _slides, fieldNotes: _fields, ...rest } = settings
+  return { ...rest, slideOrder: completeOrder(rest.slideOrder ?? defaultSlideOrder), hiddenSlides: completeHidden(rest.hiddenSlides ?? []), groupStreams: (rest.groupStreams ?? []).map((entry) => ({ group: entry.group, streams: [...entry.streams] })), epicPages: (rest.epicPages ?? []).map((page) => ({ ...page })) }
+}
+// PIR-280: the one value the Conduct PI Meeting pop-up changes — the settings as the editor would save them and the
+// change-log entries (the editor's own rule, meetingSettingsChanges: "counts on team dividers" for this tick).
+export function withGroupDividerCounts(settings: MeetingSettings, value: boolean): { next: MeetingSettings; changes: string[] } {
+  const next = { ...meetingDraftOf(settings), groupDividerCounts: value }
+  return { next, changes: meetingSettingsChanges({ ...settings, teamNotes: undefined }, next) }
+}
 // What changed, for the commit message.
 export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSettings): string[] {
   const changes: string[] = []
@@ -502,13 +629,21 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.title !== after.title || before.subtitle !== after.subtitle || before.team !== after.team || titlePageFields.some((field) => (before[field.key] ?? '') !== (after[field.key] ?? ''))) changes.push('title slide')
   if (before.footer !== after.footer) changes.push('footer')
   if (before.accent !== after.accent || before.titleTheme !== after.titleTheme) changes.push('colours')
-  if (JSON.stringify(before.teams) !== JSON.stringify(after.teams) || JSON.stringify(before.general) !== JSON.stringify(after.general) || Boolean(before.teamNotes?.length) !== Boolean(after.teamNotes?.length)) changes.push('groups')
+  if (JSON.stringify(before.teams) !== JSON.stringify(after.teams) || JSON.stringify(before.general) !== JSON.stringify(after.general) || Boolean(before.teamNotes?.length) !== Boolean(after.teamNotes?.length)) changes.push('teams')
   // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PI Review setup → Groups).
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
   if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')
-  if (Boolean(before.groupDividerCounts) !== Boolean(after.groupDividerCounts)) changes.push('counts on group dividers')
+  if (Boolean(before.groupDividerCounts) !== Boolean(after.groupDividerCounts)) changes.push('counts on team dividers')
+  // PIR-284, PIR-290: as written in the file (a team without a stream is no entry).
+  const written = (settings: MeetingSettings, key: 'groupStreams' | 'epicPages') => JSON.stringify(serializeMeetingSettings(settings)[key] ?? [])
+  if (written(before, 'groupStreams') !== written(after, 'groupStreams')) changes.push('releases per team')
+  if (written(before, 'epicPages') !== written(after, 'epicPages')) changes.push('Per-Epic slides')
   // PM-59: the values of the file that could not be used are written as shown at this save.
   if (Boolean(before.fieldNotes?.length) !== Boolean(after.fieldNotes?.length)) changes.push('values that could not be used')
   return changes
 }
+
+// PIR-281: "Use the default flow" of the Meeting presentation editor — the default order and the default hidden kinds for
+// a setup saved earlier; every other setting stays. Only the draft changes: Save to Git writes it.
+export const withDefaultFlow = (settings: MeetingSettings): MeetingSettings => ({ ...settings, slideOrder: [...defaultSlideOrder], hiddenSlides: [...defaultHiddenSlides] })

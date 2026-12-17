@@ -1,6 +1,8 @@
 import type { Viewer } from './menuLayout.ts'
-import { fieldsDataset, type SourceField } from './dashboardSources.ts'
-import type { Dataset } from './dashboardPages.ts'
+import { completedSource, fieldsDataset, releasesSource, sourceKinds, toolDatasets, toolExpirySource, toolMasterSource, type SourceField, type SourceInput, type ToolSourceInput } from './dashboardSources.ts'
+import { missingDataset, piReviewSourcePattern, type Dataset, type DashboardBlock } from './dashboardPages.ts'
+import type { Area } from './access.ts'
+import { defaultInsightTopic, cleanTopic, cleanPage, insightTopicSuggestions, slideTitleOf } from './piMeetingInsights.ts'
 
 // PGB-39 Insights of a built-in page: charts the team adds to a page of the app itself (Team Capacity first), over that
 // page's own rows, kept in one shared file in the Git data repository — dashboards/builtin-<page>.json, a dashboard file
@@ -86,3 +88,33 @@ export function piReviewSummaryDataset(rows: readonly PiReviewSummaryChartRow[],
     percent: row.percent == null ? '' : String(row.percent), moves: String(row.moves), lastReview: row.lastReview.slice(0, 10),
   } })))
 }
+
+// ---- PIS-01…PIS-11: the PI Review Insights over five data sources, and Insights as slides of the meeting ----
+export { piReviewSourcePattern }
+// PIS-01: the data sources of the PI Review Insights — the people rows of the Summary, the Tool Validations master and expiry
+// lists and the releases per stream and completed releases; one Insight reads one source (no join).
+export const piReviewSources = [builtinSource('pireviewsummary'), toolMasterSource, toolExpirySource, releasesSource, completedSource] as const
+export const releasesNotLoaded = 'Release data is not loaded in this visit: fetch the releases (Release Details), then open this page again.'
+// What the five sources are worked out from: the viewer's areas (fail closed), the UTC day, the people rows (the Summary's
+// dataset), the master list as the app holds it, and the release data already loaded (loaded: false — none yet).
+export interface PiSourcesInput {
+  sees: (area: Area) => boolean; today: string; summary: Dataset; months: string[]
+  tools?: ToolSourceInput
+  releases?: { loaded: boolean; input: SourceInput['releases'] }
+}
+// The five datasets in the registry's rules (MYD-15: fields, area, fail closed). Release rows only for a viewer who sees
+// Release Details or Team insights; data not loaded: the dataset says so and holds no rows.
+export function piReviewDatasets(input: PiSourcesInput, wanted: (key: string) => boolean = () => true): Dataset[] {
+  const tools = toolDatasets(input.tools, input.sees('release'), input.today, wanted)
+  const loaded = Boolean(input.releases?.loaded)
+  const dummy = { state: {}, profiles: [], streamsOf: () => [] } as unknown as SourceInput['releases']
+  const shape = { sees: input.sees, months: input.months, today: input.today, releases: loaded ? input.releases!.input : dummy } as unknown as SourceInput
+  const releases = sourceKinds.filter((kind) => kind.id === 'releases' || kind.id === 'completed').flatMap((kind) => kind.entries(shape, loaded ? wanted : () => false).map((entry) => entry.dataset))
+    .map((dataset) => dataset.problem || loaded ? dataset : { ...missingDataset(dataset.key, releasesNotLoaded), name: dataset.name, ...(dataset.kind ? { kind: dataset.kind } : {}) })
+  const order = new Map<string, number>(piReviewSources.map((key, at) => [key, at]))
+  return [input.summary, ...tools, ...releases].filter((dataset) => order.has(dataset.key)).sort((a, b) => order.get(a.key)! - order.get(b.key)!)
+}
+// PIS-02: the slide mark of a block as the panel shows it ("Slide: Tool Validation – Pg 1"); '' when not ticked.
+export const slideMarkOf = (block: Pick<DashboardBlock, 'slide' | 'slideTopic' | 'slidePage'>) => block.slide ? `Slide: ${slideTitleOf(block.slideTopic ?? '', block.slidePage ?? 1)}` : ''
+export const slideTopicsUsed = (blocks: readonly Pick<DashboardBlock, 'slide' | 'slideTopic'>[]) => [...new Set(blocks.filter((block) => block.slide).map((block) => cleanTopic(block.slideTopic) || defaultInsightTopic))]
+export { cleanTopic, cleanPage, insightTopicSuggestions }

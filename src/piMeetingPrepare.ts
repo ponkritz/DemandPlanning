@@ -6,7 +6,7 @@
 import { rateLimitWait } from './azureDevOps.ts'
 import { requestAzure, type AzureConfig } from './azureClient.ts'
 import { type Discussion, commentsFrom, discussionOf, epicOf, latestComment, moveLabel, piFeatures, piOptions, readDiscussions, reviewComments, waitingText, reviewSplit } from './piReview.ts'
-import { longRunning, meetingExec, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
+import { longRunning, meetingExec, releaseStreamsOf, piMonths, piSpanOf, scrumMastersForMeeting, teamInputs, type ExecFeature } from './piMeetingData.ts'
 import { featureTeams, storiesToRead, storyReadNote, storyReviews } from './piMeetingTeam.ts'
 import { defaultMeetingSettings, leaveOutGeneral } from './piMeetingSettings.ts'
 import { meetingReleaseInputs, meetingStreamEpics } from './piMeetingSources.ts'
@@ -18,7 +18,10 @@ import { exportStamp } from './printExport.ts'
 import { maxRiskSlideFields, meetingFeatures, meetingFileName, meetingPi, type Meeting, type MeetingRisk, type MeetingRiskField } from './piMeeting.ts'
 import { inScope, scopedKinds, type MeetingScope } from './piMeetingArrange.ts'
 import type { ToolsRead } from './piMeetingTools.ts'
+import type { InsightsRead } from './piMeetingInsightsRead.ts'
+import { piReviewSummaryOf } from './piReviewSummary.ts'
 import type { AzureIteration } from './azureRead.ts'
+import type { Area } from './access.ts'
 import type { CapacitySettings } from './capacity.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
@@ -40,6 +43,8 @@ export interface MeetingContext {
   // PIR-208: the Windchill exports as the Monthly pack reads them (packInputs.ts WindchillData: the views and the imported
   // exports), for the Windchill streams' releases.
   windchill?: WindchillInput
+  // PIS-07: the menu areas of the person who builds the meeting (the registry's rights, fail closed without it).
+  sees?: (area: Area) => boolean
 }
 // What one build needs: the PI (its path or name), the PI's rows on the page, the form setup and PI Review's start, the
 // Azure DevOps connection (null: nothing is read) and why reads are blocked, who builds it, the executive context and
@@ -52,7 +57,8 @@ export type RisksRead = () => Promise<{ risks: MeetingRisk[] | 'not-read'; note?
 // the meeting's own Features are checked against Azure DevOps first (those changed since their check), then their
 // reviews are taken from the store combined with the Discussions read in this page load instead of reading them all.
 export interface MeetingStoreHooks { check: (items: readonly AzureWorkItem[], progress: (text: string) => void) => Promise<string>; discussionOf: (key: string) => Discussion | undefined; covers: (item: AzureWorkItem) => boolean }
-export interface PrepareInput { pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope; risks?: RisksRead; tools?: ToolsRead; store?: () => Promise<MeetingStoreHooks | undefined> }
+// PIS-07: insights — the read of the Insights ticked as slides (full deck only).
+export interface PrepareInput { insights?: InsightsRead; pi: string; rows: MeetingRow[]; setup: PiFormSetup; start: string; config: AzureConfig | null; pat: string; readBlocked: string; viewer: { env: { name?: string } | null; isSample?: boolean }; context?: MeetingContext; scope: MeetingScope; risks?: RisksRead; tools?: ToolsRead; store?: () => Promise<MeetingStoreHooks | undefined> }
 
 const utcDay = (at: Date) => at.toISOString().slice(0, 10)
 // PIR-57: the Move to next PI of a Feature's latest headed review (any PI), else why there is none.
@@ -100,7 +106,7 @@ export function withMoved(base: readonly MeetingRow[], moved: readonly MovedFeat
 // PIR-42…PIR-47: one build — a snapshot of the Features shown and their Discussions at the click. PIR-181: scoped — a
 // Review of the person's own slides: only the Features in their scope are read and built, without the previous PI, the
 // long-running Features and the executive figures (the overview slides are for the full scope only).
-export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks, tools, store: storeOf }: PrepareInput, scoped: boolean, at: Date = new Date()) {
+export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks, tools, insights, store: storeOf }: PrepareInput, scoped: boolean, at: Date = new Date()) {
   const name = meetingPi(pi)
   const snapshot = scoped ? rows.filter((row) => inScope(scope, row.item, row.epic?.id)) : [...rows], builtBy = viewer.env?.name?.trim() || 'Unknown'
   // PIR-51…PIR-57: the executive inputs at the click — the previous PI's Features, the long-running candidates (PIR-85:
@@ -169,7 +175,8 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
       pi: name, features, iterations: ctx.iterations, items: ctx.items, capacity: ctx.capacity, today, start, setup, settings, pis,
       previousFeatures: previousPath ? meetingFeatures(earlier, discussionOf, setup, start, piName(previousPath)) : [],
       discussionOf: (feature: ExecFeature) => ownDiscussion(keyOf.get(feature.id) ?? ''),
-      releases: span && settings.streams.length ? meetingReleaseInputs(settings.streams, piMonths(span), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
+      // PIR-285: the streams ticked for a team are read with those ticked under "Release-based streams" (the same read).
+      releases: span && releaseStreamsOf(settings).length ? meetingReleaseInputs(releaseStreamsOf(settings), piMonths(span), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
       streamEpics, moveOf: (item) => latestMove(item, setup, start), history: ctx.history ?? null,
     }) : undefined
     // PIR-68: the Epics' Product Owners (display names) from the Epic setup in use.
@@ -183,6 +190,16 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
     // has no Tools slide, PIR-181); the counts on the build's UTC day with the team default window; PIR-229: the validations
     // completed in the PI's dates (span: piSpanOf, the same dates as the executive figures), none when it has no dates.
     if (tools && !scoped) { progress('Reading the Tool Validations master list…'); const read = await tools(today, span ? { start: span.start, end: span.end } : undefined); meeting.tools = read.tools; if (read.note) meeting.toolsNote = read.note }
+    // PIS-03…PIS-07: the Insights ticked as slides, worked out now with the builder's rights (the full deck only: a scoped
+    // Review has no Insight slides, PIR-181); the people rows are the Summary tab's, from the Discussions read above.
+    if (insights && !scoped) {
+      progress('Reading the Insights…')
+      const summary = piReviewSummaryOf({ features: rows.map((row) => row.item), pi, setup, entryOf: (item) => ownDiscussion(item.key) }).rows
+      const read = await insights({ pi, piText: name, today, ...(span ? { period: { start: span.start, end: span.end }, months: piMonths(span) } : { months: [] }), summaryRows: summary.map((row) => ({ person: row.person, features: row.features, reviewed: row.reviewed, pending: row.pending, notRead: row.notRead, percent: row.percent, moves: row.moves, lastReview: row.lastReview })),
+        ...(ctx ? { releases: { state: ctx.releaseState, profiles: ctx.profiles, ...(ctx.windchill ? { windchill: ctx.windchill } : {}) } } : {}) })
+      if (read.insights?.items.length) meeting.insights = read.insights
+      if (read.note) readNote += ` ${read.note}`
+    }
     return { meeting, readNote }
   } }
 }

@@ -10,7 +10,7 @@ import { showSlide } from '../slideHtml'
 import { isRunning, subscribeJobs } from '../backgroundJobs'
 import { slideKindLabel } from '../piMeetingSlides'
 import { actionKeyOf, draftNotes, isActionSection, notesProblem, sameNotes, withActions, type NotesDraft, type PiNotes } from '../piMeetingActions'
-import { ActionEditor, WithMeetingLists, type MeetingActionsEnv, type MeetingEditors } from './PiMeetingActions'
+import { ActionEditor, AddAction, ListEditor, WithMeetingLists, type MeetingActionsEnv, type MeetingEditors } from './PiMeetingActions'
 
 // PIR-180…PIR-189 The PI Review Meeting on screen, in two modes: Review — everyone, look only,
 // the slides in the person's scope — and Conduct — the holders of "PI Review Meeting: conduct": the whole deck with the
@@ -121,6 +121,8 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   const total = shown?.slides.length ?? 0, current = shown?.slides[at], unit = shown?.units[at]
   // PIR-258: the editor under an action slide, in Conduct only (Review and everyone else: the slides, read only).
   const slideKey = conducting && editors && notes && unit && isActionSection(unit.section) ? actionKeyOf(unit.section) : undefined
+  // PIR-287: the controls of the open improvements / AI initiatives, under the slide of their kind.
+  const listKey = conducting && editors && unit ? unit.kind === 'improvements' ? 'improvements' as const : unit.kind === 'ai-initiatives' ? 'initiatives' as const : undefined : undefined
   const go = (index: number) => setAt(Math.max(0, Math.min(total - 1, index)))
   const goTo = (section: string, item?: string) => { const index = (shown?.units ?? []).findIndex((unit) => unit.section === section && (!item || unit.item === item)); if (index >= 0) setAt(index) }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -207,6 +209,9 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
             <small className="muted">← → Home End move between slides while the slides have the focus. Actual size: browser zoom enlarges the slide.</small>
           </div>
           {slideKey && editors && notes && <ActionEditor slide={slideKey} notes={notes} change={change} editors={editors} />}
+          {listKey && editors && <ListEditor which={listKey} editors={editors} />}
+          {/* PIR-289: an action from any slide (the Action list slide has the button in its own editor). */}
+          {conducting && editors && notes && actions && current && slideKey !== 'actions' && <AddAction key={`add-${at}`} notes={notes} change={change} editors={editors} saveWhy={meeting.actionsSaveWhy(deck)} />}
         </div>
       </div>
       <div className="modal-actions">

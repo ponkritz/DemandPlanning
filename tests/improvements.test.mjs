@@ -197,8 +197,9 @@ test('IMP-06 / IMP-01: no monthly question and no slide of improvements — the 
   const center = readFileSync(new URL('../src/components/RecordCenter.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(center, /riskAskedKey|markAnswered|onRecorded|localStorage/, 'saving an improvement or an AI initiative never marks the month of the risk question')
   // PIR-262: only the team's action slides (usePiMeeting, read only, in the build's job) show the open improvements and AI
-  // initiatives; the meeting's own slides and kinds do not.
-  for (const file of ['piMeeting.ts', 'piMeetingSlides.ts', 'piMeetingPrepare.ts']) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), /improvements\.json|ai-initiatives|readRecords/, `${file} does not read the improvements or the AI initiatives`)
+  // initiatives; the meeting's own slides do not (PIR-287: the kinds Improvements and AI initiatives are rows of the Slides
+  // list, their slides still come with the action slides).
+  for (const file of ['piMeeting.ts', 'piMeetingSlides.ts', 'piMeetingPrepare.ts']) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), /improvements\.json|ai-initiatives\.json|readRecords/, `${file} does not read the improvements or the AI initiatives`)
   const app = appShellSource()
   assert.match(app, /const RecordCenter = lazy\(\(\) => import\('\.\/components\/RecordCenter'\)/, 'loaded on demand (NFR-08)')
   assert.match(app, /\{recordOpen && <Suspense fallback=\{null\}><RecordCenter kind=\{recordOpen\}/, 'mounted — and its file read — only while the pop-up is open')

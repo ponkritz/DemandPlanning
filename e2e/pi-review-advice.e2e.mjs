@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, text, clickMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, text, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -78,7 +78,7 @@ const slidesOf = (html) => [...html.matchAll(/<section class="slide slide-([\w-]
 test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with what each shows, and the PI meeting follows — only the Learnings, only the Struggles, no slide for Review Offline', async () => {
   // PIR-203: Sections per person (the Feature slides the advice decides on) is hidden by default; the team's saved Meeting
   // presentation shows it (a saved setup keeps its own hidden kinds, PIR-200) — and keeps it through the save of the form.
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [] } }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting({ hiddenSlides: ['group-flow', 'closure'] }) }) } })
   const { page, context, errors } = await open(gh)
   // Admin → Feature & PI setup → PI Review form: the four values, each with what it shows in the meeting.
   await navigate(page, 'PI Review setup')
@@ -109,7 +109,7 @@ test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with w
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'detached' })
   await until(() => parsePiFormSetup(gh.read('pi-review-form.json')).fields.find((field) => field.id === 'review').options.includes('Later'), 'the setup in Git')
-  assert.deepEqual(parsePiFormSetup(gh.read('pi-review-form.json')).meeting.hiddenSlides, [], 'the saved Meeting presentation is kept')
+  assert.deepEqual(parsePiFormSetup(gh.read('pi-review-form.json')).meeting.hiddenSlides, ['group-flow', 'closure'], 'the saved Meeting presentation is kept')
   assert.deepEqual(parsePiFormSetup(gh.read('pi-review-form.json')).fields.find((field) => field.id === 'review').shows, { 'Review Offline': 'none', 'Learnings in the meeting': 'learnings', 'Discuss Struggles in Review Meeting': 'struggles', 'Discuss during Meeting': 'both', Later: 'both' })
   await advice.filter({ hasText: 'Learnings in the meeting (Learnings only)' }).waitFor()
 

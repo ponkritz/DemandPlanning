@@ -40,7 +40,7 @@ import { normalizePackage, resolveAlternateContent, type PartInfo } from './ooxm
 import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
 import { showsLearnings, showsStruggles } from './piReview.ts'
-import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, teamParts, meetingFooterOrg, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
+import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, teamParts, meetingFooterOrg, conductedLine, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
 import { assigneeOf, displayName, lines, scrub } from './piMeetingText.ts'
 import { defaultMeetingSettings, fillPlaceholders, isHexColour, usesTitlePage, type MeetingSettings } from './piMeetingSettings.ts'
 import type { SlideKind } from './piMeetingSlides.ts'
@@ -67,11 +67,12 @@ export const deckPlaceholders: readonly DeckPlaceholder[] = [
   { name: 'QMS', layout: 'Title', filled: 'QMS of the title page' },
   { name: 'Author', layout: 'Title', filled: 'Author of the title page' },
   { name: 'ScrumMaster', layout: 'Title', filled: 'The people with the Scrum Master role (People & access), active, by display name in alphabetical order; without any, as {Author}: the Author of the title page' },
+  { name: 'ConductedBy', layout: 'Title', filled: '“Conducted by <name>”: the person who clicked Conduct PI Meeting or Download .pptx; empty for an unknown name, a deck from Open PI Meeting or when the title slide already shows the name' },
   { name: 'Dept', layout: 'Title', filled: 'Dept of the title page' },
   { name: 'Date', layout: 'Title', filled: 'Date of the title page (default the build’s date)' },
   { name: 'SlideNo', layout: 'Every slide', filled: 'The number of the slide in the deck' },
   { name: 'SlideCount', layout: 'Every slide', filled: 'The number of slides in the deck' },
-  { name: 'GroupName', layout: 'Person divider', filled: 'The person’s name (as {AssignedTo}, for templates made for the Group divider); on a Feature slide the Feature’s group (General / Misc for the rest, when it is included)' },
+  { name: 'GroupName', layout: 'Person divider', filled: 'The person’s name (as {AssignedTo}, for templates made for the Team divider); on a Feature slide the Feature’s team (General / Misc for the rest, when it is included)' },
   { name: 'GroupShort', layout: 'Person divider', filled: 'Empty on the person divider (the sections are per person)' },
   { name: 'InThePI', layout: 'Person divider', filled: 'The person’s Features in the PI' },
   { name: 'Created', layout: 'Person divider', filled: 'The person’s Features created during the PI' },
@@ -419,7 +420,7 @@ export function commonValues(meeting: Meeting, slideNo: number, slideCount: numb
   return {
     OrgName: meetingFooterOrg(meeting), PI: meeting.pi, PITitle: meetingSlideTitle(meeting), Subtitle: page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting)).trim(),
     // PIR-165, PIR-198: {ScrumMaster} — the assigned Scrum Masters, else the Author.
-    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: meeting.scrumMasters?.length ? meeting.scrumMasters.join(', ') : titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'),
+    QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: meeting.scrumMasters?.length ? meeting.scrumMasters.join(', ') : titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'), ConductedBy: conductedLine(meeting),
     SlideNo: String(slideNo), SlideCount: String(slideCount),
   }
 }
@@ -715,6 +716,7 @@ export function builtInDeckTemplate(options: { accent?: string; present?: Readon
   title.text(96, y, 1088, 110, [{ runs: [{ text: '{PITitle}', px: 44, bold: true, tone: 'accent' }] }]); y += 120
   if (present.has('Subtitle')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{Subtitle}', px: 20 }] }]); y += 44 }
   if (present.has('QMS')) { title.text(96, y, 1088, 36, [{ runs: [{ text: '{QMS}', px: 18 }] }]); y += 44 }
+  if (present.has('ConductedBy')) { title.text(96, y, 1088, 30, [{ runs: [{ text: '{ConductedBy}', px: 18, tone: 'muted' }] }]); y += 38 }
   for (const [label, name] of [['Author', 'Author'], ['Scrum Master', 'ScrumMaster'], ['Dept', 'Dept'], ['Date', 'Date']] as const) if (present.has(name)) { title.text(96, y, 1088, 30, [{ runs: [{ text: `${label}  `, px: 15, bold: true, tone: 'muted' }, { text: `{${name}}`, px: 15 }] }]); y += 32 }
   // Slide 2: the person divider (PIR-159) — the person's name, the four figures of their Features as cards.
   const group = new SlideWriter(geo)

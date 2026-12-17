@@ -93,6 +93,25 @@ function PivotBlock({ block, narrowed, drill }: { block: DashboardBlock; narrowe
   </>
 }
 
+// PIS-02: Show as a slide in the PI Review Meeting — the tick, the Slide topic (free text, suggestions) and the Page (1…20).
+function SlideFields({ draft, topics, onChange }: { draft: DashboardBlock; topics: readonly string[]; onChange: (change: Partial<DashboardBlock>) => void }) {
+  const listId = useId()
+  const set = (on: boolean) => { const next: Partial<DashboardBlock> = on ? { slide: true, slidePage: draft.slidePage ?? 1, ...(draft.slideTopic ? { slideTopic: draft.slideTopic } : {}) } : { slide: undefined, slideTopic: undefined, slidePage: undefined }; onChange(next) }
+  return <fieldset className="dsh-slide"><legend>PI Review Meeting</legend>
+    <label className="check"><input type="checkbox" checked={Boolean(draft.slide)} onChange={(event) => set(event.target.checked)} />Show as a slide in the PI Review Meeting</label>
+    {draft.slide && <div className="form-row">
+      <label>Slide topic
+        <input aria-label="Slide topic" maxLength={40} list={listId} value={draft.slideTopic ?? ''} placeholder="Insights" onChange={(event) => onChange({ slideTopic: event.target.value })} />
+        <datalist id={listId}>{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
+      </label>
+      <label>Page
+        <input aria-label="Slide page" type="number" inputMode="numeric" min={1} max={20} step={1} value={draft.slidePage ?? 1} onChange={(event) => { const value = Number(event.target.value); onChange({ slidePage: Number.isInteger(value) && value >= 1 && value <= 20 ? value : 1 }) }} />
+      </label>
+    </div>}
+    <small>{draft.slide ? 'Insights with the same topic and page share one slide, “Topic – Pg n”. Left empty, the topic is “Insights”.' : 'Tick to make this Insight a slide of the PI Review Meeting when it is conducted.'}</small>
+  </fieldset>
+}
+
 // DSH-06: the summary table — largest first, the first 10 rows with Show all, the shared table's Export (every row).
 function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Narrowed }) {
   const [all, setAll] = useState(false)
@@ -125,7 +144,7 @@ function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Na
 // tab, filters — with a live preview over the current period. Add block / Save to Git saves the dashboard at once.
 // CHT-70…CHT-73: the form in the chart editor's tabs, as the Insights pop-up (the data source, the period's Date column
 // and the dashboard tab on Data). MYD-14: saveNote / saveLabel — where the block is kept and the save button, for My dashboard's personal blocks.
-export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCancel, onSave, saveNote, saveLabel }: { datasets: Dataset[]; dashboard: Dashboard; block: DashboardBlock; isNew: boolean; preview: (dataset: Dataset, block: DashboardBlock) => Narrowed | null; onCancel: () => void; onSave: (block: DashboardBlock, colors: ColorPins | undefined) => Promise<void>; saveNote?: string; saveLabel?: string }) {
+export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCancel, onSave, saveNote, saveLabel, slide }: { slide?: { topics: readonly string[] }; datasets: Dataset[]; dashboard: Dashboard; block: DashboardBlock; isNew: boolean; preview: (dataset: Dataset, block: DashboardBlock) => Narrowed | null; onCancel: () => void; onSave: (block: DashboardBlock, colors: ColorPins | undefined) => Promise<void>; saveNote?: string; saveLabel?: string }) {
   const [draft, setDraft] = useState<DashboardBlock>(block)
   const [pins, setPins] = useState(dashboard.colors)
   const [error, setError] = useState('')
@@ -227,8 +246,10 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
           {draft.period && !dates.some((column) => column.id === draft.period) && <option value={draft.period}>(not available)</option>}
           {dates.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </select>
-        <small>The Date column the dashboard’s Year / Quarter / Month filter keeps the rows by.</small>
+        <small>{slide ? 'The Date column the PI Review Meeting limits the Insight to the PI’s first and last day by.' : 'The Date column the dashboard’s Year / Quarter / Month filter keeps the rows by.'}</small>
       </label>
+      {/* PIS-02: the PI Review Insights only — the slide of the PI Review Meeting this Insight is on. */}
+      {slide && <SlideFields draft={draft} topics={slide.topics} onChange={(change) => edit(change)} />}
       {dashboard.tabs.length > 0 && <label>{draft.type === 'kpi' ? 'Opens the tab' : 'On the tab'}
         <select aria-label={draft.type === 'kpi' ? 'Opens the tab' : 'On the tab'} value={draft.tab || dashboard.tabs[0].id} onChange={(event) => edit({ tab: event.target.value === dashboard.tabs[0].id ? '' : event.target.value })}>
           {dashboard.tabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.name}</option>)}

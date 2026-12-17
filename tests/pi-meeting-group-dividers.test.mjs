@@ -22,7 +22,8 @@ const features = [
   feature(306, '', undefined, ''), feature(307, 'Plans', 120, 'Ken Ito', { movedTo: 'PI 27.1' }),
 ]
 const pls = { name: 'Platform Services', short: 'PLS', epics: [110] }, lab = { name: 'Lab Systems', short: 'LAB', epics: [130, 140] }, qtl = { name: 'Quality Tools', short: '', epics: [100] }
-const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), hiddenSlides: [], teams: [pls, lab, qtl], general: { name: 'General / Misc', epics: [], include: true }, ...extra })
+// PIR-282: Team dividers and Releases per team is hidden here, so the Sections per person draw the team dividers (PIR-270) these tests are about.
+const grouped = (extra = {}) => ({ ...defaultMeetingSettings(), hiddenSlides: ['group-flow'], teams: [pls, lab, qtl], general: { name: 'General / Misc', epics: [], include: true }, ...extra })
 const meetingOf = (settings = grouped(), extra = {}, list = features) => ({ pi: 'PI 26.4', builtAt: '14 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: list, settings, ...extra })
 const plain = (html) => html.replace(/ class="([^"]*?) ?c l\d+"(?: title="[^"]*")?/g, (_, cls) => cls ? ` class="${cls}"` : '')
 const teamOf = (slides) => slides.filter((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind))
@@ -35,9 +36,9 @@ test('TC-PIR-370: group dividers in the groups’ order, General / Misc last, ea
   const slides = meetingSlides(meeting)
   const shown = teamOf(slides).filter((slide) => slide.kind === 'team').map((slide) => `${slide.title} · ${slide.eyebrow}`)
   assert.deepEqual(shown, [
-    'Platform Services · GROUP · 1 OF 4', 'Ken Ito · ASSIGNED TO · 1 OF 4', 'Rita Gomez · ASSIGNED TO · 2 OF 4',
-    'Lab Systems · GROUP · 2 OF 4', 'Quality Tools · GROUP · 3 OF 4', 'Ana Silva · ASSIGNED TO · 3 OF 4',
-    'General / Misc · GROUP · 4 OF 4', 'Unassigned · ASSIGNED TO · 4 OF 4',
+    'Platform Services · TEAM · 1 OF 4', 'Ken Ito · ASSIGNED TO · 1 OF 4', 'Rita Gomez · ASSIGNED TO · 2 OF 4',
+    'Lab Systems · TEAM · 2 OF 4', 'Quality Tools · TEAM · 3 OF 4', 'Ana Silva · ASSIGNED TO · 3 OF 4',
+    'General / Misc · TEAM · 4 OF 4', 'Unassigned · ASSIGNED TO · 4 OF 4',
   ], 'Lab Systems: its people all shown earlier — its divider stays, followed by the next group’s')
   // Each Feature slide once; a person in several groups has one section (under the first).
   const ids = teamOf(slides).filter((slide) => slide.kind !== 'team').map((slide) => slide.title)
@@ -62,7 +63,7 @@ test('TC-PIR-371: what a group divider shows — name, short name, Epics, People
   // Lab Systems: an Epic of the setup without a Feature in the PI (#140) is named by its ID; its person shown earlier.
   const labBody = plain(dividerOf(slides, 'Lab Systems').body)
   assert.match(labBody, /<p>Epics: Rigs, #140<\/p>/)
-  assert.match(labBody, /<p class="muted">Their section is under an earlier group: Rita Gomez<\/p>/)
+  assert.match(labBody, /<p class="muted">Their section is under an earlier team: Rita Gomez<\/p>/)
   // No short name: no line for it. General / Misc: the Epics of its Features, "No Epic" last; "Unassigned" last.
   const tools = plain(dividerOf(slides, 'Quality Tools').body)
   assert.doesNotMatch(tools, /class="big"/)
@@ -70,7 +71,7 @@ test('TC-PIR-371: what a group divider shows — name, short name, Epics, People
   const general = plain(dividerOf(slides, 'General / Misc').body)
   assert.match(general, /<p>Epics: Plans, No Epic<\/p>/)
   assert.match(general, /<p>People: Ken Ito, Unassigned<\/p>/)
-  assert.match(general, /Their section is under an earlier group: Ken Ito/)
+  assert.match(general, /Their section is under an earlier team: Ken Ito/)
   // Hostile names: escaped in the slide and in the file.
   const hostile = { name: '<img src=x onerror=alert(1)>', short: '<b>', epics: [110] }
   const evil = meetingSlides(meetingOf(grouped({ teams: [hostile] }), {}, features.map((entry) => entry.epicId === 110 ? { ...entry, epic: '<script>x</script>' } : entry)))
@@ -102,11 +103,11 @@ test('TC-PIR-372: the setting “Show the counts on group dividers” — off by
   assert.equal(parseMeetingSettings({}).groupDividerCounts, false, 'an older file: off')
   const odd = parseMeetingSettings({ groupDividerCounts: 'yes' })
   assert.equal(odd.groupDividerCounts, false)
-  assert.ok(odd.fieldNotes.some((note) => /groupDividerCounts \(Show the counts on group dividers\) is not true or false — the default \(off\) is used/.test(note)))
+  assert.ok(odd.fieldNotes.some((note) => /groupDividerCounts \(Show the counts on team dividers\) is not true or false — the default \(off\) is used/.test(note)))
   assert.equal(parseMeetingSettings({ groupDividerCounts: false }).fieldNotes, undefined)
   // The change is named in the commit message and counted as a change.
   const on = { ...defaultMeetingSettings(), groupDividerCounts: true }
-  assert.deepEqual(meetingSettingsChanges(defaultMeetingSettings(), on), ['counts on group dividers'])
+  assert.deepEqual(meetingSettingsChanges(defaultMeetingSettings(), on), ['counts on team dividers'])
   assert.equal(sameMeetingSettings(defaultMeetingSettings(), on), false)
   // Two saves meanwhile: the key of the side that changed it survives.
   const theirs = { ...defaultMeetingSettings(), title: 'Other title' }
@@ -128,7 +129,7 @@ test('TC-PIR-373: the .pptx and the template look — group dividers as the deck
   const files = await unzip(deck.bytes), decoder = new TextDecoder()
   const at = plan.findIndex((entry) => entry.slide.from === 'native' && entry.slide.slide.title === 'Platform Services') + 1
   const xml = decoder.decode(files.get(`ppt/slides/slide${at}.xml`)), texts = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((found) => found[1]).join('|')
-  assert.match(texts, /Platform Services\|GROUP · 1 OF 4\|PLS\|/)
+  assert.match(texts, /Platform Services\|TEAM · 1 OF 4\|PLS\|/)
   assert.match(texts, /Epics: Audits/)
   assert.match(texts, /People: Ken Ito, Rita Gomez/)
   assert.match(texts, /In the PI\|2/)
@@ -145,13 +146,13 @@ test('TC-PIR-373: the .pptx and the template look — group dividers as the deck
 })
 
 test('TC-PIR-374: group dividers in the Slides list, Conduct and a scoped Review — items of the person section, moved and hidden with it, labelled "Group · …"; none in a scoped Review (PIR-274, PIR-183, PIR-186, PIR-181)', () => {
-  assert.match(slideKindNote.team, /with groups, a divider before each group’s people/)
+  assert.match(slideKindNote.team, /with teams, a divider before each team’s people/)
   const meeting = meetingOf()
   const slides = meetingSlides(meeting)
   const model = deckModel(slides, unitOf, (slide) => slide.title)
   const ken = model.find((section) => section.section === 'person:ken ito')
   assert.equal(ken.label, 'Assigned To · Ken Ito', 'the section is named after the person')
-  assert.deepEqual(ken.items.slice(0, 2).map((entry) => entry.label), ['Group · Platform Services', 'Divider · Ken Ito'])
+  assert.deepEqual(ken.items.slice(0, 2).map((entry) => entry.label), ['Team · Platform Services', 'Divider · Ken Ito'])
   assert.deepEqual(model.find((section) => section.section === 'person:ana silva').items.slice(0, 3).map((entry) => entry.item), ['group:lab systems', 'group:quality tools', 'divider'])
   // Hiding the person section hides its group divider; moving it moves the divider too.
   const hidden = arrangeEntries(slides, unitOf, showSection(emptyArrangement(), 'person:ken ito', false, false), [])

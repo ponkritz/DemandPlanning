@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, clickMeeting, classicMeeting } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -84,7 +84,7 @@ const shot = async (target, name) => { if (!shots) return; mkdirSync(shots, { re
 const texts = (xml) => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1])
 
 test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an unknown placeholder named) and downloads the PI Review Meeting as .pptx — Title, person divider and Feature slides from the template with the placeholders filled, the other slides as tables, n / N and the Org name', async () => {
-  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], orgName: 'Example Quality Org', piTitle: 'PI {PI} Review', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy({ 'ken.ito@example.com': ['Scrum Master'] }), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const template = templateStore()
   const profile = { id: 'tw-pptx', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
@@ -173,7 +173,7 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
 // template's last slide as the closing slide; the HTML deck in the same order. Git holds the custom stream "Platform"
 // ticked for the meeting but not connected, so each Epic's slide shows "—" with the reason.
 test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections per Assigned To, Releases per Epic and the template’s closing slide — the HTML deck and the .pptx in the same order, {ScrumMaster} filled', async () => {
-  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { orgName: 'Example Quality Org', piTitle: 'Program Increment {PI}', qms: 'Review Meeting – QMS 0025', author: 'Rita Gomez', streams: ['Platform'], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], orgName: 'Example Quality Org', piTitle: 'Program Increment {PI}', qms: 'Review Meeting – QMS 0025', author: 'Rita Gomez', streams: ['Platform'], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n`, 'custom-streams.json': serializeCustomStreams([{ name: 'Platform', rule: 'dp', fuzzy: false, epics: [100] }]) } })
   const template = templateStore()
   const profile = { id: 'tw-pptx', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
@@ -213,10 +213,10 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   // PIR-270, PIR-273: with groups a divider per group before its first person, as the deck's own slide (not the template's
   // slide 2); Platform Services' people were all shown under Quality Tools, so its divider ends the sections.
   assert.deepEqual(sections, [
-    'Quality Tools · GROUP · 1 OF 2',
+    'Quality Tools · TEAM · 1 OF 2',
     'Ken Ito · template divider', '#202 Fixture library refresh · template feature', '#211 Supplier audit pack · template feature',
     'Rita Gomez · template divider', '#201 Lab rig upgrade · template feature',
-    'Platform Services · GROUP · 2 OF 2',
+    'Platform Services · TEAM · 2 OF 2',
     'Tools (#100) · RELEASES PER EPIC · QUALITY TOOLS (QTL)', 'Audits (#110) · RELEASES PER EPIC · PLATFORM SERVICES (PLS)',
   ])
   assert.match(deck.at(-1).title, /^Thank you · Example Quality Org · PI 2026\.4$/, 'PIR-160, PIR-171: the closing slide closes the HTML deck too')
@@ -251,7 +251,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
 // placeholders filled) and puts the footer where the template's layout has it on every other slide. The file is opened
 // in a browser page as it is (its own policy) and checked by its computed styles; every step waits for what it needs.
 test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team’s template — Title, dividers, Feature slides and the closing slide in the template’s format, the template’s footer on the other slides', async () => {
-  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { orgName: 'Example Quality Org', piTitle: 'Program Increment {PI}', author: 'Rita Gomez', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
+  const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], orgName: 'Example Quality Org', piTitle: 'Program Increment {PI}', author: 'Rita Gomez', teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const template = templateStore()
   const profile = { id: 'tw-pptx', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'rita.gomez@example.com' }
@@ -328,7 +328,7 @@ test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team
 // refused with the reason and nothing saved; Remove template asks first (Cancel keeps it); a newer template saved by
 // someone else meanwhile is kept; with a Git token that can only read, the panel is read only with the reason.
 test('TC-PIR-248: the Scrum Master’s refused templates, Remove template with its confirmation and a newer template kept; a read-only Git token cannot change the template', async () => {
-  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start }) } })
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }) } })
   const template = templateStore(), state = { newer: false }
   const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
   async function setup({ readOnly = false } = {}) {

@@ -1,5 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { loadSample, meetingConfirm, navigate, openPage, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -60,7 +61,7 @@ function fakeAzure(state) {
 }
 const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team Member'; value.roles['Team Member'].areas.push('insights'); if (!value.roles['Scrum Master'].areas.includes('insights')) value.roles['Scrum Master'].areas.push('insights'); value.members = { 'rita.gomez@example.com': ['Scrum Master'] }; return serializeAccess(value) }
 const checked = () => JSON.stringify({ schema: 1, kind: 'pi-review-checked', lastCheck: { at: new Date().toISOString() }, features: {} })
-const formFile = () => serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), teams: [{ name: 'Platform', short: 'PLS', epics: [100] }], agenda: 'Teams presenting in PI {PI} for {team}' } })
+const formFile = (extra = {}) => serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), teams: [{ name: 'Platform', short: 'PLS', epics: [100] }], agenda: 'Teams presenting in PI {PI} for {team}', ...extra } })
 async function open(gh, email = 'rita.gomez@example.com', { held = false } = {}) {
   let release = () => undefined
   const state = { world: world(), reads: [], updates: [], gate: held ? new Promise((resolve) => { release = resolve }) : Promise.resolve() }
@@ -80,7 +81,7 @@ async function open(gh, email = 'rita.gomez@example.com', { held = false } = {})
   await page.locator('.sidebar nav').waitFor()
   return { page, context, errors, state, release: () => release() }
 }
-const cells = (dialog) => dialog.locator('table[aria-label="Groups"] tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | ')))
+const cells = (dialog) => dialog.locator('table[aria-label="Teams"] tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim()).join(' | ')))
 async function jobs(page) {
   await page.locator('.jobs-button').click()
   const panel = page.getByRole('dialog', { name: 'Background jobs' })
@@ -98,7 +99,7 @@ test('TC-PIR-332: the Scrum Master clicks Conduct PI Meeting, waits for the move
   await button.click()
   const dialog = meetingConfirm(page)
   await dialog.waitFor()
-  assert.equal(await text(dialog.locator('.modal-heading')), 'PI REVIEW · MEETING Check the Agenda and the groups of PI 2026.4 ×')
+  assert.equal(await text(dialog.locator('.modal-heading')), 'PI REVIEW · MEETING Check the Agenda and the teams of PI 2026.4 ×')
   // TC-PIR-331 (PIR-238): the moved Features are read first — the loading line, Continue disabled with the reason.
   await dialog.getByRole('status').filter({ hasText: /^Reading the moved Features of PI 2026\.4… \d+ of 1$/ }).waitFor()
   const go = dialog.getByRole('button', { name: 'Continue', exact: true })
@@ -107,12 +108,12 @@ test('TC-PIR-332: the Scrum Master clicks Conduct PI Meeting, waits for the move
   assert.deepEqual(state.updates, [211])
   release()
   // TC-PIR-328 (PIR-235): the Agenda sentence filled, the groups with their Epics and Features (the moved 211 counted).
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   await dialog.getByText('Teams presenting in PI 2026.4 for Project', { exact: true }).waitFor()
-  assert.deepEqual(await cells(dialog), ['1 | Platform (PLS) | DP releases (#100) | 3', 'Last | General / Misc | every Epic in no group | not included in the meeting (General / Misc is off)'])
+  assert.deepEqual(await cells(dialog), ['1 | Platform (PLS) | DP releases (#100) | 3', 'Last | General / Misc | every Epic in no team | not included in the meeting (General / Misc is off)'])
   // PIR-276: the confirmation names what the meeting leaves out.
   assert.match(await text(dialog.locator('.pir-confirm-left')), /^Not included in the meeting: 1 Feature, 0 people$/)
-  assert.deepEqual(await dialog.locator('table[aria-label="Groups"] th').evaluateAll((heads) => heads.map((head) => head.textContent)), ['Order', 'Group', 'Epics', 'Features in PI 2026.4'])
+  assert.deepEqual(await dialog.locator('table[aria-label="Teams"] th').evaluateAll((heads) => heads.map((head) => head.textContent)), ['Order', 'Team', 'Epics', 'Features in PI 2026.4'])
   assert.equal(await text(dialog.locator('.pir-confirm-list')), 'Lab methods (#110): 1 Feature')
   assert.equal(await go.isDisabled(), false)
   // TC-PIR-330 (PIR-237): Cancel builds nothing, no Background jobs entry, no Discussion read; the focus is back on the button.
@@ -126,19 +127,19 @@ test('TC-PIR-332: the Scrum Master clicks Conduct PI Meeting, waits for the move
   await panel.waitFor({ state: 'detached' })
   // Again: the history is in memory — no loading line, no new request.
   await button.click()
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   assert.deepEqual(state.updates, [211])
-  // Edit groups… opens the existing editor; rename the group and Save to Git: the pop-up shows the new name.
-  await dialog.getByRole('button', { name: 'Edit groups…', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: 'Edit the groups' })
+  // Edit teams… opens the existing editor; rename the group and Save to Git: the pop-up shows the new name.
+  await dialog.getByRole('button', { name: 'Edit teams…', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit the teams' })
   await editor.getByRole('button', { name: 'Edit Platform', exact: true }).click()
   const group = page.getByRole('dialog', { name: 'Edit Platform' })
   await group.getByLabel('Name', { exact: true }).fill('Platform Services')
-  await group.getByRole('button', { name: 'Update group', exact: true }).click()
+  await group.getByRole('button', { name: 'Update team', exact: true }).click()
   await group.waitFor({ state: 'detached' })
   await editor.getByRole('button', { name: 'Save to Git', exact: true }).click()
   await editor.waitFor({ state: 'detached' })
-  await dialog.locator('table[aria-label="Groups"] td', { hasText: 'Platform Services (PLS)' }).waitFor()
+  await dialog.locator('table[aria-label="Teams"] td', { hasText: 'Platform Services (PLS)' }).waitFor()
   assert.match(gh.writes.at(-1).message, /^PI Review Meeting presentation: /)
   assert.equal(JSON.parse(gh.read('pi-review-form.json')).meeting.teams[0].name, 'Platform Services')
   // Continue: the HTML deck is built; its history read of 211 is not repeated (the previous PI's candidates may be read).
@@ -159,7 +160,7 @@ test('TC-PIR-330: Download .pptx and Open PI Meeting (whole deck) go through the
   // Escape closes it, nothing built, the focus back on Open PI Meeting.
   const opener = page.getByRole('button', { name: 'Open PI Meeting', exact: true })
   await opener.click()
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await page.locator('button:focus', { hasText: 'Open PI Meeting' }).waitFor()
@@ -167,12 +168,12 @@ test('TC-PIR-330: Download .pptx and Open PI Meeting (whole deck) go through the
   // Download .pptx → Continue: a .pptx, not the HTML file.
   await page.getByRole('button', { name: 'Download .pptx', exact: true }).click()
   const go = dialog.getByRole('button', { name: 'Continue', exact: true })
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   const [pptx] = await Promise.all([page.waitForEvent('download'), go.click()])
   assert.match(pptx.suggestedFilename(), /\.pptx$/)
   // Open PI Meeting → Continue: the deck on screen.
   await opener.click()
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   await go.click()
   const deck = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await deck.locator('.pir-deck-slide').waitFor()
@@ -192,17 +193,17 @@ test('TC-PIR-380: General / Misc is not in the meeting by default — the pop-up
   await sections.getByRole('tab', { name: 'Features', exact: true }).click()
   await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
   const dialog = meetingConfirm(page)
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   await dialog.locator('.pir-confirm-left').waitFor()
   assert.match(await text(dialog.locator('.pir-confirm-left')), /^Not included in the meeting: \d Features?, \d (person|people)$/)
-  await dialog.getByRole('button', { name: 'Edit groups…', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: 'Edit the groups' })
+  await dialog.getByRole('button', { name: 'Edit teams…', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit the teams' })
   await editor.getByRole('button', { name: 'Edit General / Misc', exact: true }).click()
   const general = page.getByRole('dialog', { name: 'Edit General / Misc' })
   const box = general.getByRole('checkbox', { name: 'Include General / Misc in the PI Review Meeting' })
   assert.equal(await box.isChecked(), false, 'unticked by default')
   await box.check()
-  await general.getByRole('button', { name: 'Update group', exact: true }).click()
+  await general.getByRole('button', { name: 'Update team', exact: true }).click()
   await general.waitFor({ state: 'detached' })
   await editor.getByRole('button', { name: 'Save to Git', exact: true }).click()
   await editor.waitFor({ state: 'detached' })
@@ -237,11 +238,11 @@ test('TC-PIR-329: with the synthetic sample the pop-up still opens — without g
   await navigate(page, 'PI Review')
   await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
   const dialog = meetingConfirm(page)
-  await dialog.getByText('No groups are set up: the meeting has no Agenda slide and no Features per group slide.').waitFor()
-  const edit = dialog.getByRole('button', { name: 'Edit groups…', exact: true })
+  await dialog.getByText('No teams are set up: the meeting has no Agenda slide, no team dividers and no Features per team slide.').waitFor()
+  const edit = dialog.getByRole('button', { name: 'Edit teams…', exact: true })
   assert.equal(await edit.isDisabled(), true)
   await dialog.getByText('Synthetic sample data is loaded: the PI Review form is not saved to Git. Fetch your data first.').waitFor()
-  assert.equal(await dialog.locator('table[aria-label="Groups"]').count(), 0)
+  assert.equal(await dialog.locator('table[aria-label="Teams"]').count(), 0)
   const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Continue', exact: true }).click()])
   assert.match(download.suggestedFilename(), /\.html$/)
   assert.deepEqual(errors, [])
@@ -257,11 +258,92 @@ test('TC-PIR-328: hostile markup in a group name and the Agenda sentence is show
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
   await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
   const dialog = meetingConfirm(page)
-  await dialog.locator('table[aria-label="Groups"]').waitFor()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
   await dialog.getByText(`Agenda ${hostile}`, { exact: true }).waitFor()
-  assert.ok((await text(dialog.locator('table[aria-label="Groups"]'))).includes(`Ops ${hostile}`.slice(0, 60)))
+  assert.ok((await text(dialog.locator('table[aria-label="Teams"]'))).includes(`Ops ${hostile}`.slice(0, 60)))
   assert.equal(await dialog.locator('img').count(), 0)
   assert.equal(await page.evaluate(() => window.__ran), undefined)
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// PIR-280 (TC-PIR-384, UAT; TC-PIR-383 at L1): the tick "Show the counts on team dividers" in the Conduct PI Meeting pop-up,
+// saved by Continue. Rita Gomez (Scrum Master) ticks it, Cancel changes nothing, Continue saves it first and builds the deck
+// with the four counts on the group divider (Sections per person shown in the setup).
+const showTeam = () => serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: { ...defaultMeetingSettings(), hiddenSlides: [], teams: [{ name: 'Platform', short: 'PLS', epics: [100] }], agenda: 'Teams presenting in PI {PI} for {team}' } })
+test('TC-PIR-384: the Scrum Master ticks "Show the counts on group dividers" in the Conduct PI Meeting pop-up — Cancel writes nothing; Continue saves it for everyone first, then the deck’s group divider shows the four counts', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': showTeam(), 'pi-review/discussions/checked.json': checked() } })
+  const { page, context, errors } = await open(gh)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
+  const dialog = meetingConfirm(page)
+  const tick = dialog.getByRole('checkbox', { name: 'Show the counts on team dividers' })
+  const line = dialog.getByText('Saved for everyone when you continue', { exact: true })
+  await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
+  await tick.waitFor()
+  assert.equal(await tick.isChecked(), false, 'the saved value: off by default')
+  assert.equal(await line.count(), 0, 'unchanged: no line')
+  assert.equal(await dialog.getByText(/^The sections per person are hidden in the Slides list/).count(), 0, 'Sections per person are shown here')
+  const writes = gh.writes.length
+  // Cancel after ticking: nothing is written, the pop-up opens again unticked.
+  await tick.check()
+  await line.waitFor()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(gh.writes.length, writes, 'Cancel writes nothing')
+  assert.equal(JSON.parse(gh.read('pi-review-form.json')).meeting.groupDividerCounts, undefined)
+  await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
+  assert.equal(await tick.isChecked(), false, 'the choice was discarded')
+  // Unticking again clears the line; Escape also writes nothing.
+  await tick.check()
+  await line.waitFor()
+  await tick.uncheck()
+  await line.waitFor({ state: 'detached' })
+  await tick.check()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(gh.writes.length, writes, 'Escape writes nothing')
+  // Tick, Continue: saved first (one commit, the editor’s message), then the deck is built with the saved value.
+  await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
+  await tick.check()
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Continue', exact: true }).click()])
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(JSON.parse(gh.read('pi-review-form.json')).meeting.groupDividerCounts, true)
+  const setup = gh.writes.filter((write) => write.paths?.includes('pi-review-form.json'))
+  assert.equal(setup.length, 1, 'one commit of the setup')
+  assert.match(setup[0].message, /^PI Review Meeting presentation: counts on team dividers \[saved .+\] \[by Rita Gomez <rita\.gomez@example\.com>\]$/, 'the editor’s message, by name')
+  const html = await readFile(await download.path(), 'utf8')
+  // The divider's own slide (not the rest of the deck): its tiles hold the four counts — the build saw the saved value.
+  const divider = /<section\b(?:(?!<\/section>)[\s\S])*TEAM · 1 OF 1(?:(?!<\/section>)[\s\S])*<\/section>/.exec(html)?.[0] ?? ''
+  assert.ok(divider, 'the group divider is in the deck')
+  assert.ok(divider.includes('<dl class="tiles'), 'the divider has the count tiles')
+  for (const count of ['In the PI', 'Created during the PI', 'Closed', 'Carried forward']) assert.ok(divider.includes(`>${count}</dt>`), `the divider shows ${count}`)
+  // Read back: the pop-up now shows it ticked, with no pending line.
+  await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
+  await tick.waitFor()
+  assert.equal(await tick.isChecked(), true)
+  assert.equal(await line.count(), 0)
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-PIR-384: with Sections per person hidden (the default) the pop-up says the deck has no group dividers; the tick stays usable', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': formFile({ hiddenSlides: [...defaultMeetingSettings().hiddenSlides, 'group-flow'] }), 'pi-review/discussions/checked.json': checked() } })
+  const { page, context, errors } = await open(gh)
+  await navigate(page, 'PI Review')
+  await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
+  await page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }).click()
+  const dialog = meetingConfirm(page)
+  await dialog.locator('table[aria-label="Teams"]').waitFor()
+  // PIR-283: the note only when both Team dividers and Releases per team and Sections per person are hidden.
+  await dialog.getByText('The team dividers are hidden in the Slides list (Edit meeting presentation…).', { exact: true }).waitFor()
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Show the counts on team dividers' }).isEnabled(), true)
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   assert.deepEqual(errors, [])
   await context.close()

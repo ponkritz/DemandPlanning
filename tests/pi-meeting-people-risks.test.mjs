@@ -4,7 +4,7 @@ import { buildMeetingHtml, groupedThemes, isMeetingHtml, meetingRisks, meetingSl
 import { deckPlan, buildMeetingPptx } from '../src/piMeetingPptx.ts'
 import { meetingLook } from '../src/piMeetingHtmlTemplate.ts'
 import { defaultMeetingSettings, parseMeetingSettings, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
-import { completeOrder, defaultHiddenSlides, defaultSlideOrder, hiddenKindsOf, shownKinds, slideKindLabel, slideKindNote } from '../src/piMeetingSlides.ts'
+import { completeOrder, defaultHiddenSlides, defaultSlideOrder, hiddenKindsOf, legacySlideOrder, shownKinds, slideKindLabel, slideKindNote } from '../src/piMeetingSlides.ts'
 import { emptyArrangement, scopedKinds } from '../src/piMeetingArrange.ts'
 import { parsePiFormSetup, serializePiFormSetup, builtInFormSetup } from '../src/piReviewSetup.ts'
 import { unzip } from '../src/xlsx.ts'
@@ -31,7 +31,10 @@ const risks = [
   { id: 'r-dddddddddddd', title: 'Only one calibrated rig', description: 'A failure stops every test.', features: [{ id: 201, title: 'Lab rig upgrade' }], by: 'Rita Gomez', at: '2026-11-20T08:00:00Z' },
   { id: 'r-eeeeeeeeeeee', title: 'Risk of another PI', description: 'Not for this deck.', features: [{ id: 999, title: 'Feature of another PI' }], by: 'Ken Ito', at: '2026-12-01T08:00:00Z' },
 ]
-const meetingOf = (settings = defaultMeetingSettings(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '7 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings, risks, ...extra })
+// PIR-281: these tests are about the per-person tables, the Risks slide and the deck of the version before the default
+// flow — its order, with only the Sections per person hidden (and Closure, a kind new in PIR-281).
+const deckBefore = () => ({ ...defaultMeetingSettings(), slideOrder: completeOrder(legacySlideOrder), hiddenSlides: ['team', 'closure'] })
+const meetingOf = (settings = deckBefore(), extra = {}) => ({ pi: 'PI 26.4', builtAt: '7 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features, settings, risks, ...extra })
 const plain = (html) => html.replace(/<(div|span) class="c l\d+"(?: title="[^"]*")?>([\s\S]*?)<\/\1>(?=<\/t[dh]>)/g, '$2')
 const rowsOf = (body) => [...plain(body).matchAll(/<tr(?: class="([^"]*)")?>(.*?)<\/tr>/g)].filter((match) => !/scope="col"/.test(match[2])).map((match) => `${match[1] ?? ''}: ${match[2].replace(/<\/t[dh]><t[dh][^>]*>/g, ' | ').replace(/<[^>]+>/g, '')}`)
 const decoder = new TextDecoder()
@@ -120,19 +123,29 @@ test('PIR-201: Learnings and Struggles per person as a table — Point and Featu
 })
 
 test('PIR-203: the per-person slides take the place of the Feature slides — Sections per person hidden by default, Learnings and Struggles per person right after it, Risks last; a saved setup keeps its own', () => {
-  assert.deepEqual(slideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
-  assert.deepEqual([defaultSlideOrder.indexOf('person-themes') - defaultSlideOrder.indexOf('team'), defaultSlideOrder.at(-1)], [1, 'risks'])
+  // PIR-281: the order of the version before is kept as a constant (a file without a stored order keeps it); the default
+  // flow hides more kinds — the Sections per person among them, Learnings and Struggles per person still right after it.
+  assert.deepEqual(legacySlideOrder, ['title', 'agenda', 'groups', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'team', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'insights', 'risks'])
+  assert.deepEqual(slideOrder, [...defaultSlideOrder])
+  assert.deepEqual([defaultSlideOrder.indexOf('person-themes') - defaultSlideOrder.indexOf('team'), defaultSlideOrder.indexOf('risks') - defaultSlideOrder.indexOf('tools')], [1, 1])
   const defaults = defaultMeetingSettings()
-  assert.deepEqual([defaults.hiddenSlides, [...defaultHiddenSlides]], [['team'], ['team']])
-  assert.equal(slideKindNote.team, 'one divider per Assigned To and their Features, as one block (with groups, a divider before each group’s people) — hidden by default')
+  assert.deepEqual(defaults.hiddenSlides, [...defaultHiddenSlides])
+  assert.ok(defaultHiddenSlides.includes('team') && defaultHiddenSlides.includes('person-themes'))
+  assert.equal(slideKindNote.team, 'one divider per Assigned To and their Features, as one block (with teams, a divider before each team’s people while Team dividers and Releases per team is hidden) — hidden by default')
   assert.equal(slideKindLabel.risks, 'Risks')
-  // The default deck (a setup never saved, or no settings at all): no divider and no Feature slide, the per-person tables.
-  for (const meeting of [meetingOf(), meetingOf(undefined)]) {
+  // The deck with only the Sections per person hidden: no divider and no Feature slide, the per-person tables.
+  {
+    const meeting = meetingOf()
     const kinds = [...new Set(meetingSlides(meeting).map((slide) => slide.kind))]
     assert.deepEqual(kinds, ['title', 'summary', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'person-themes', 'epic-releases', 'not-reviewed', 'learnings', 'struggles', 'tools', 'risks'])
     assert.equal(deckPlan(meeting).some((entry) => entry.from === 'group' || entry.from === 'feature'), false, 'PIR-112: the .pptx has no person dividers and no Feature slides')
   }
-  assert.deepEqual(hiddenKindsOf(undefined), ['team'])
+  // PIR-281: the default deck (a setup never saved, or no settings at all) — no divider, no Feature slide, and the default flow.
+  for (const meeting of [meetingOf(defaults), { ...meetingOf(), settings: undefined }]) {
+    assert.deepEqual([...new Set(meetingSlides(meeting).map((slide) => slide.kind))], ['title', 'closure', 'topics', 'tools', 'risks'])
+    assert.equal(deckPlan(meeting).some((entry) => entry.from === 'group' || entry.from === 'feature'), false)
+  }
+  assert.deepEqual(hiddenKindsOf(undefined), [...defaultHiddenSlides])
   // Ticking Show brings the dividers and the Feature slides back, the per-person tables right after them.
   const shown = [...new Set(meetingSlides(meetingOf({ ...defaults, hiddenSlides: [] })).map((slide) => slide.kind))]
   assert.deepEqual(shown.slice(shown.indexOf('team'), shown.indexOf('team') + 3), ['team', 'discuss', 'person-themes'])
@@ -151,12 +164,12 @@ test('PIR-203: the per-person slides take the place of the Feature slides — Se
   assert.deepEqual(serializeMeetingSettings(before).hiddenSlides, [], 'and stays so at its next save')
   // Only a setup that keeps no meeting settings follows the new default.
   assert.equal(parsePiFormSetup(serializePiFormSetup(builtInFormSetup())).meeting, undefined)
-  assert.deepEqual(parseMeetingSettings(undefined).hiddenSlides, ['team'])
+  assert.deepEqual(parseMeetingSettings(undefined).hiddenSlides, [...defaultHiddenSlides])
   // A saved order without the kinds: Learnings and Struggles per person right after Sections per person, Risks at its default place (PIR-107).
   const older = completeOrder(['title', 'summary', 'learnings', 'team', 'struggles', 'not-reviewed'])
   assert.equal(older.indexOf('person-themes'), older.indexOf('team') + 1)
-  // PIR-227: the Tools slide, which an older order never names, right before the Risks.
-  assert.deepEqual([older.indexOf('tools'), older.indexOf('risks')], [older.indexOf('struggles') + 1, older.indexOf('struggles') + 2])
+  // PIR-227, PIS-04, PIR-281: Insights, Topics, Tools and Risks, which this older order never names, after the Struggles in the default order.
+  assert.deepEqual(older.slice(older.indexOf('struggles'), older.indexOf('struggles') + 5), ['struggles', 'insights', 'topics', 'tools', 'risks'])
   // The texts no longer point to a Feature slide while the sections are hidden.
   const tiles = (meeting) => meetingSlides(meeting).find((slide) => slide.kind === 'summary').body
   const offline = features.map((entry) => entry.id === 204 ? { ...entry, review: { ...entry.review, mode: 'Review Offline', reviewMode: 'Review Offline' } } : entry)

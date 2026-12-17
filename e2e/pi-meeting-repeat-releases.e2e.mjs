@@ -64,7 +64,7 @@ test('TC-PIR-340: the Releases in the PI slide of a 4-month PI with the Product 
   const releases = piReleases(inputs, span, months, '')
   const exec = { span, spanWhy: '', previousWhy: '', streaks: [], streakWhy: '', trendsBy: '', trends: [], releases, releasesWhy: '', hours: { months, total: 0, byEpic: [], byMonth: [], why: 'none' }, utilization: { months, actual: 0, capacity: 0, percent: null, byMonth: [], people: 0, why: 'none' }, long: { rows: [], byStream: [], piDays: null, why: '' } }
   const owners = Object.fromEntries(streams.map((stream, at) => [stream, at % 2 ? 'Rita Gomez, Ken Ito' : 'Ana Silva']))
-  const meeting = { pi: 'PI 26.4', builtAt: '13 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [], exec, streamOwners: owners, only: ['title', 'releases'], settings: defaultMeetingSettings() }
+  const meeting = { pi: 'PI 26.4', builtAt: '13 Dec 2026, 10:00 CET', builtBy: 'Rita Gomez', start: '2026-09-01', features: [], exec, streamOwners: owners, only: ['title', 'releases'], settings: { ...defaultMeetingSettings(), hiddenSlides: [] } } // PIR-281: Releases in the PI is hidden by default — shown here
   const slides = meetingSlides(meeting).filter((slide) => slide.kind === 'releases')
   const { file, requests, problems, close } = await openFile(await buildMeetingHtml(meeting))
   const total = await file.locator('.slide').count()
@@ -135,12 +135,13 @@ test('TC-PIR-343: Topics for discussion — one page per person in name order, t
   assert.ok(rita.length >= 2)
   assert.deepEqual(rita.map((entry) => entry.title), rita.map((_, at) => `Rita Gomez (${at + 1} of ${rita.length})`))
   assert.equal(rita[1].rows[0], 'Learnings (continued)')
-  // Every point once, nothing cut; Ken's same points joined with both Features' titles; Learnings-only #704 left out.
+  // Every point once, nothing cut; Ken's same points joined with both Features' titles; the Learnings of #704 (its advice
+  // shows the Learnings only) are there, no Additional Remarks (PIR-246, PIR-247 as changed by PIR-281).
   const all = seen.flatMap((entry) => entry.rows)
   for (let at = 1; at <= 36; at += 1) assert.equal(all.filter((row) => row.startsWith(`Point ${at}:`)).length, 1, `point ${at}`)
-  assert.deepEqual(seen[0].rows, ['Learnings', 'Book the rig early Feature 702 <b>bold</b>, Feature 703 <b>bold</b>', 'Struggles', 'Vendor late Feature 702 <b>bold</b>', 'Parts <script>x</script> late Feature 703 <b>bold</b>', 'Additional Remarks', 'Ask the lab Feature 703 <b>bold</b>'])
+  assert.deepEqual(seen[0].rows, ['Learnings', 'Book the rig early Feature 702 <b>bold</b>, Feature 703 <b>bold</b>', 'Learnings only point Feature 704 <b>bold</b>', 'Struggles', 'Vendor late Feature 702 <b>bold</b>', 'Parts <script>x</script> late Feature 703 <b>bold</b>'])
   assert.equal(await file.locator('.slide b, .slide script:not([src])').count(), 0, 'the titles and points stay text')
-  assert.ok(!all.some((row) => /Learnings only point|Raised by/.test(row)))
+  assert.ok(!all.some((row) => /Additional Remarks|Ask the lab|Raised by/.test(row)))
   assert.deepEqual(requests, [])
   assert.deepEqual(problems, [])
   await close()

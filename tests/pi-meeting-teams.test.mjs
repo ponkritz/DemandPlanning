@@ -6,7 +6,8 @@ import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
 // PIR-275: General / Misc is not included by default; these tests are about it, so they include it.
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
+// PIR-282: Team dividers and Releases per team is hidden here, so the Sections per person draw the team dividers (PIR-270) these tests are about.
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: ['group-flow'], general: { name: 'General / Misc', epics: [], include: true } })
 
 // The groups (formerly presenting teams, PIR-96) of the PI Review Meeting (PIR-86…PIR-90; TC-PIR-87…TC-PIR-91). Synthetic data only: the groups
 // "Platform Services (PLS)" and "Quality Tools (QTL)", the Epics Tools #100, Audits #110 and Plans #120.
@@ -80,7 +81,7 @@ test('PIR-86, PIR-88, PIR-96: a Feature belongs to the group of its Epic — the
   assert.match(body, /<dt>In the PI<\/dt><dd><strong>7<\/strong>/)
   assert.match(body, /<dt>Reviewed<\/dt><dd><strong>5<\/strong><small>2 not reviewed — in “Features not reviewed”<\/small>/)
   assert.match(body, /<dt>Discuss during Meeting<\/dt><dd><strong>2<\/strong>/)
-  assert.match(body, /Groups: Platform Services \(PLS\), Quality Tools \(QTL\), General \/ Misc/)
+  assert.match(body, /Teams: Platform Services \(PLS\), Quality Tools \(QTL\), General \/ Misc/)
   assert.equal(at('Platform Services'), at('Rita Gomez') - 1, 'PIR-270: the group divider right before its first person')
   // The not reviewed list still names every Feature not reviewed of the PI (205 of Platform Services, 207 of none).
   assert.match(plain(slides[at('Features not reviewed')].body), /205[\s\S]*207/)
@@ -134,13 +135,13 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   ])
   assert.deepEqual(teams, [pls, qtl])
   assert.deepEqual(notes, [
-    'Group 2: not a group — left out.', 'Group 3: no name — left out.', 'Group 4 (Bad short): the short name is not a text — left out.',
-    'Group 5 (No Epics list): no list of Epics — left out.', 'Group 6: Empty: choose at least one Epic — left out.',
-    'Group 7: Text Epic: “NaN” is not an Epic ID — left out.', 'Group 8: Takes 110: Epic #110 already belongs to another group (an Epic belongs to one group only) — left out.',
-    'Group 9: Group name “platform services” is used twice — left out.', 'Group 10: Twice: an Epic is listed twice — left out.',
-    'Group 11: Brackets: the short name is one line of at most 12 characters, without { } ( ) — left out.',
+    'Team 2: not a team — left out.', 'Team 3: no name — left out.', 'Team 4 (Bad short): the short name is not a text — left out.',
+    'Team 5 (No Epics list): no list of Epics — left out.', 'Team 6: Empty: choose at least one Epic — left out.',
+    'Team 7: Text Epic: “NaN” is not an Epic ID — left out.', 'Team 8: Takes 110: Epic #110 already belongs to another team (an Epic belongs to one team only) — left out.',
+    'Team 9: Name of the team “platform services” is used twice — left out.', 'Team 10: Twice: an Epic is listed twice — left out.',
+    'Team 11: Brackets: the short name is one line of at most 12 characters, without { } ( ) — left out.',
   ])
-  assert.deepEqual(readGroups({ name: 'Not a list' }), { teams: [], notes: ['Groups: not a list — left out.'] })
+  assert.deepEqual(readGroups({ name: 'Not a list' }), { teams: [], notes: ['Teams: not a list — left out.'] })
   assert.equal(readGroups(Array.from({ length: 21 }, (_, index) => ({ name: `T${index}`, epics: [index + 1] }))).teams.length, 20)
   // Through the file: it loads (never refused), the note is set and shown, and the next save writes only the good teams.
   const broken = JSON.stringify({ schema: 2, kind: builtInFormSetup().kind, fields: builtInFormSetup().fields, meeting: { teams: [pls, { name: 'Takes 110', epics: [110] }, null], agenda: 'Bad {x}' } })
@@ -149,20 +150,20 @@ test('PIR-86, PIR-90: the setting — written with the PI form setup (schema 2),
   assert.equal(loaded.agenda, defaultAgenda)
   assert.equal(loaded.teamNotes.length, 3)
   assert.match(loaded.teamNotes[2], /^The Agenda sentence: Agenda sentence: \{x\} is not a placeholder .* — the default is used\.$/)
-  assert.match(groupNotesNote(loaded.teamNotes), /^Not all of the groups saved in Git can be used — the meeting leaves out: Group 2: .* Save the groups to write only the ones shown\.$/)
-  assert.deepEqual(parseMeetingSettings({ teams: 'x', agenda: 7 }).teamNotes, ['Groups: not a list — left out.', 'The Agenda sentence is not a text — the default is used.'])
+  assert.match(groupNotesNote(loaded.teamNotes), /^Not all of the teams saved in Git can be used — the meeting leaves out: Team 2: .* Save the teams to write only the ones shown\.$/)
+  assert.deepEqual(parseMeetingSettings({ teams: 'x', agenda: 7 }).teamNotes, ['Teams: not a list — left out.', 'The Agenda sentence is not a text — the default is used.'])
   const resaved = serializePiFormSetup({ ...builtInFormSetup(), meeting: { ...loaded, teamNotes: undefined } })
   { const meeting = JSON.parse(resaved).meeting; assert.deepEqual([meeting.teams, meeting.agenda, meeting.teamNotes], [[{ name: 'Platform Services', short: 'PLS', epics: [110] }], defaults.agenda, undefined]) }
   // Clearing the notes is a change of its own; two settings differ by it.
-  assert.deepEqual(meetingSettingsChanges(loaded, { ...loaded, teamNotes: undefined }), ['groups'])
+  assert.deepEqual(meetingSettingsChanges(loaded, { ...loaded, teamNotes: undefined }), ['teams'])
   assert.equal(sameMeetingSettings(loaded, { ...loaded, teamNotes: undefined }), false)
-  assert.deepEqual(meetingSettingsChanges(defaults, { ...defaults, teams: [pls] }), ['groups'])
+  assert.deepEqual(meetingSettingsChanges(defaults, { ...defaults, teams: [pls] }), ['teams'])
   // The editor's checks: one team (with the Epics and names of the others) and the whole list.
   assert.equal(groupProblem(pls), '')
-  assert.equal(groupProblem({ ...pls, name: ' ' }), 'Group name: enter a name.')
-  assert.match(groupProblem(qtl, new Set([100])), /Epic #100 already belongs to another group/)
+  assert.equal(groupProblem({ ...pls, name: ' ' }), 'Name of the team: enter a name.')
+  assert.match(groupProblem(qtl, new Set([100])), /Epic #100 already belongs to another team/)
   assert.match(groupProblem(qtl, new Set(), new Set(['quality tools'])), /is used twice/)
-  assert.deepEqual(groupsProblems([pls, { ...qtl, epics: [110] }]), ['Quality Tools: Epic #110 already belongs to another group (an Epic belongs to one group only).'])
+  assert.deepEqual(groupsProblems([pls, { ...qtl, epics: [110] }]), ['Quality Tools: Epic #110 already belongs to another team (an Epic belongs to one team only).'])
   // PM-59 (changed 30 Nov 2026): the other settings are read tolerantly too — the default accent, with a note.
   const red = parseMeetingSettings({ teams: [pls], accent: 'red' })
   assert.deepEqual([red.teams, red.accent], [[pls], defaultMeetingSettings().accent])
@@ -185,11 +186,11 @@ test('PIR-86, PIR-88, PIR-166: without groups — no Agenda, no Features per gro
   delete bare.settings
   assert.deepEqual(meetingSlides(bare), meetingSlides({ ...meetingOf(), settings: defaultMeetingSettings() }))
   assert.equal(meetingSlides(bare).some((slide) => ['team', 'discuss', 'reviewed'].includes(slide.kind)), false)
-  // With groups: the same slides plus the Agenda and Features per group, every Feature slide once (nothing lost, nothing twice).
+  // With groups: the same slides plus the Agenda and Features per team, every Feature slide once (nothing lost, nothing twice).
   const withTeams = meetingSlides(meetingOf({ teams: [pls, qtl] }))
   const featureSlides = (slides) => slides.filter((slide) => slide.kind === 'discuss' || slide.kind === 'reviewed').map((slide) => slide.title).sort()
   assert.deepEqual(featureSlides(withTeams), featureSlides(before))
-  assert.equal(withTeams.length, before.length + 1 + 1 + 3, 'the Agenda, Features per group and a divider per group (PIR-270); the one divider per person is in both (PIR-166)')
+  assert.equal(withTeams.length, before.length + 1 + 1 + 3, 'the Agenda, Features per team and a divider per group (PIR-270); the one divider per person is in both (PIR-166)')
   assert.equal((await buildMeetingHtml(meetingOf())).includes('slide-agenda'), false)
-  assert.equal(before.some((slide) => slide.kind === 'groups'), false, 'no Features per group slide without groups')
+  assert.equal(before.some((slide) => slide.kind === 'groups'), false, 'no Features per team slide without groups')
 })

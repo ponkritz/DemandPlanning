@@ -50,7 +50,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'start', label: 'Dates and reminders', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'form', label: 'Review form', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'meeting', label: 'Meeting presentation', scope: 'everyone', needs: ['pireview.setup'] },
-    { key: 'groups', label: 'Groups', scope: 'everyone', needs: ['pireview.setup'] },
+    { key: 'groups', label: 'Teams', scope: 'everyone', needs: ['pireview.setup'] },
     { key: 'template', label: 'PowerPoint template', scope: 'everyone', needs: ['pireview.setup'] },
   ],
   resources: [

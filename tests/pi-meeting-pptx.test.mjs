@@ -11,7 +11,8 @@ import { syntheticDeckTemplate } from '../e2e/deckTemplate.mjs'
 import { scrumMastersForMeeting } from '../src/piMeetingData.ts'
 // PIR-203: Sections per person are hidden by default; these tests are about the dividers and the Feature slides, so they
 // use a setup that shows them (as a saved setup does).
-const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: [], general: { name: 'General / Misc', epics: [], include: true } })
+// PIR-282: Team dividers and Releases per team is hidden here, so the Sections per person draw the team dividers (PIR-270) these tests are about.
+const shownSettings = () => ({ ...defaultMeetingSettings(), hiddenSlides: ['group-flow'], general: { name: 'General / Misc', epics: [], include: true } })
 
 // PIR-110…PIR-118 (TC-PIR-115…TC-PIR-120): the PI Review Meeting as a PowerPoint deck in the team's template. Synthetic
 // data only: a quality organisation "Example Quality Org", Features of two synthetic Epics, generated templates.
@@ -123,7 +124,7 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
     ['group', 'Rita Gomez', 'Rita Gomez', ''], ['feature', '', 'Rita Gomez', '201'],
   ])
   // PIR-106: the Slides order and the hidden kinds.
-  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes', 'tools', 'risks'] }))
+  const ordered = deckPlan(meetingOf({ slideOrder: ['title', 'learnings', 'summary'], hiddenSlides: ['agenda', 'group-flow', 'closure', 'groups', 'summary-epics', 'executive', 'completion', 'pi-trend', 'repeat', 'topics', 'releases', 'hours', 'utilization', 'trends', 'long-running', 'epic-releases', 'not-reviewed', 'struggles', 'person-themes', 'tools', 'risks'] }))
   assert.deepEqual(ordered.map((entry) => entry.from === 'native' ? entry.slide.kind : entry.from), ['title', 'learnings', 'summary', 'group', 'feature', 'group', 'feature', 'group', 'feature'])
   // PIR-166: hiding Sections per person leaves out every Feature slide, with or without groups.
   assert.equal(deckPlan(meetingOf({ hiddenSlides: ['team'] })).some((entry) => entry.from === 'feature' || entry.from === 'group'), false)
@@ -175,6 +176,20 @@ test('PIR-112, PIR-113, PIR-158…PIR-160, PIR-165: Download .pptx — Title, a 
   assert.equal((await buildMeetingPptx(meeting, charted)).slides, plan.length)
 })
 
+test('PIR-279: Features per group in the .pptx is the table Group | In the PI | Share (%) with the chart note — no chart part, no footnote paragraph, no Created / Closed / Carried forward', async () => {
+  const meeting = meetingOf(groups)
+  const plan = deckPlan(meeting)
+  const { files, text } = await filesOf((await buildMeetingPptx(meeting, syntheticDeckTemplate())).bytes)
+  const slide = text(`ppt/slides/slide${plan.findIndex((entry) => entry.from === 'native' && entry.slide.kind === 'groups') + 1}.xml`)
+  const words = texts(slide)
+  assert.equal(words[0], 'Features per team')
+  assert.match(words.join('|'), /Team\|In the PI\|Share \(%\)\|/)
+  assert.ok(words.includes(chartNote), 'the existing chart note')
+  assert.ok(!words.some((word) => /Created during the PI|Closed|Carried forward|every Feature of the group/.test(word)), 'the four counts and the footnote are not on the slide')
+  assert.ok(![...files.keys()].some((name) => /(^|\/)charts?\//.test(name)), 'no chart part in the file')
+  assert.doesNotMatch(slide, /<svg|<c:chart|<p:graphicFrame[^>]*chart/)
+})
+
 test('PIR-114, PIR-116: every other slide in the template’s look — its layout and title placeholder, native text and tables, the chart as its table with a note (TC-PIR-118)', async () => {
   const meeting = meetingOf(groups)
   const plan = deckPlan(meeting)
@@ -187,9 +202,10 @@ test('PIR-114, PIR-116: every other slide in the template’s look — its layou
   assert.deepEqual(texts(summaryEpics).slice(0, 2), ['Summary by Epic', 'SUMMARY'])
   assert.match(texts(summaryEpics).join('|'), /Epic\|Features\|Reviewed\|Not reviewed\|Move: Yes\|Move: No\|Discuss\|Offline\|Tools\|2\|2\|0\|1\|1\|1\|0\|Audits\|2\|1\|1\|0\|1\|0\|0/)
   const groupsSlide = text(`ppt/slides/slide${at('groups')}.xml`)
-  assert.match(groupsSlide, /<a:tbl>/, 'Features per group: its table')
+  assert.match(groupsSlide, /<a:tbl>/, 'Features per team: its table')
   assert.ok(texts(groupsSlide).includes(chartNote), 'PIR-116: the chart is not drawn; the note says its figures are in the table')
   assert.doesNotMatch(groupsSlide, /<svg|<c:chart/)
+  assert.match(texts(groupsSlide).join('|'), /Team\|In the PI\|Share \(%\)\|[^]*All teams\|\d+\|100/, 'PIR-279: Features per team is the table Team | In the PI | Share (%) with its All teams row')
   const learnings = text(`ppt/slides/slide${at('learnings')}.xml`)
   assert.match(learnings, /<a:srgbClr val="E8F5E9"\/>/, 'PIR-117: the Learnings on their colour')
   // Without a template: the built-in layout, the same slides.

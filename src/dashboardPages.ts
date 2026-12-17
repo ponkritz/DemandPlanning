@@ -25,7 +25,10 @@ export const blockTypes: { key: BlockType; label: string; hint: string }[] = [
 export const blockTypeLabel = (type: BlockType) => blockTypes.find((entry) => entry.key === type)?.label ?? type
 const blockTypeKeys = blockTypes.map((entry) => entry.key)
 
+// PIS-02: slide — the block is ticked as a slide of the PI Review Meeting; slideTopic (at most 40 characters, empty: "Insights")
+// and slidePage (1…20) name the slide. Written only when ticked; read only by the file of the PI Review Insights.
 export interface DashboardBlock {
+  slide?: true; slideTopic?: string; slidePage?: number
   id: string; title: string; type: BlockType
   source: string // 'page:<page id>' (DSH-04) or 'hours:time-writing' (DSH-16: the Time Writing hours)
   category: string; second: string; measure: InsightMeasure; value: string; filters: InsightFilter[]; sort: 'value' | 'label'
@@ -45,6 +48,10 @@ export interface Dashboard { schema: 1; kind: 'dashboard'; id: string; tabs: Das
 
 import { dashboardFolder, dashboardPath } from './fileNames.ts'
 export { dashboardFolder, dashboardPath }
+// PIS-01: the five data sources of the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — exactly these.
+export const piReviewSourcePattern = /^(builtin:pireviewsummary|tools:master|tools:expiry|releases:streams|releases:completed)$/
+// A file read only to merge two saves keeps every source either save may hold.
+const mergeSourcePattern = /^(page:[a-z0-9][a-z0-9-]{0,39}|builtin:[a-z][a-z-]{0,29}|hours:time-writing|tools:master|tools:expiry|releases:streams|releases:completed|azq:[A-Za-z0-9][\w-]{0,39}|azv:[A-Za-z0-9_-]{1,80}|azm:[A-Za-z0-9_-]{1,80})$/
 export const maxBlocks = 40, maxTabs = 10, maxViewerFilters = 6, maxBlockFilters = 10, maxTitle = 120, maxTabName = 40
 export const dashboardMaxBytes = 200_000
 const idPattern = /^[A-Za-z0-9][\w-]{0,39}$/
@@ -152,7 +159,7 @@ export function parseDashboard(raw: string, expectedId?: string, pattern: RegExp
     // CHT: the display options validated as an insight's (a KPI tile takes none); unknown ones dropped.
     const options = type === 'kpi' ? undefined : cleanOptions(type, measure, item.options)
     return [{ id: item.id as string, title, type, source: item.source, category: type === 'kpi' ? '' : ref(item.category), second: type === 'kpi' || type === 'pie' || type === 'pareto' || type === 'narrative' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters: blockFilters,
-      sort: type === 'line' ? 'label' : type === 'table' || type === 'kpi' || type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', period: ref(item.period), tab: tab && tabIds.has(tab) ? tab : '', ...(options ? { options } : {}), ...(item.hideStatus === true && isToolSource(item.source) ? { hideStatus: true } : {}), ...(type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}), ...pivotLevels(type, item as Record<string, unknown>, ref) }]
+      sort: type === 'line' ? 'label' : type === 'table' || type === 'kpi' || type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', period: ref(item.period), tab: tab && tabIds.has(tab) ? tab : '', ...(options ? { options } : {}), ...(item.hideStatus === true && isToolSource(item.source) ? { hideStatus: true } : {}), ...(type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}), ...pivotLevels(type, item as Record<string, unknown>, ref), ...slideFields(item as Record<string, unknown>) }]
   })
   if (blocks.length > maxBlocks) dropped.push(`Only the first ${maxBlocks} blocks are shown (${blocks.length} in the file).`)
   const colors = parseColors(file.colors)
@@ -161,10 +168,18 @@ export function parseDashboard(raw: string, expectedId?: string, pattern: RegExp
   dropped.push(...queries.dropped)
   return { dashboard: { schema: 1, kind: 'dashboard', id, tabs: keptTabs, filters: filters.slice(0, maxViewerFilters), blocks: blocks.slice(0, maxBlocks), ...(colors ? { colors } : {}), ...(queries.refs.length ? { queries: queries.refs } : {}) }, dropped }
 }
+// PIS-02: the slide mark validated when read — only `slide: true` counts; the topic is trimmed, its spaces collapsed, at most
+// 40 characters (empty: none, the slide is then "Insights"); the page a whole number 1…20, else 1. Not ticked: nothing kept.
+export function slideFields(item: Record<string, unknown>): Pick<DashboardBlock, 'slide' | 'slideTopic' | 'slidePage'> {
+  if (item.slide !== true) return {}
+  const topic = [...(typeof item.slideTopic === 'string' ? item.slideTopic : '').replace(/\s+/g, ' ').trim()].slice(0, 40).join('').trim() // by characters: no half of an emoji
+  const page = typeof item.slidePage === 'number' && Number.isInteger(item.slidePage) && item.slidePage >= 1 && item.slidePage <= 20 ? item.slidePage : 1
+  return { slide: true, ...(topic ? { slideTopic: topic } : {}), slidePage: page }
+}
 // CHT: options and colours are written only when set.
 // CHT-79: a Pivot table's nested fields after the field they follow, only when set (an older app drops them, LIM-104).
-const blockOut = ({ id, title, type, source, category, second, measure, value, filters, sort, period, tab, options, narrative, hideStatus, rows2, rows3, second2 }: DashboardBlock) =>
-  ({ id, title, type, source, ...(category ? { category } : {}), ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2: category ? rows2 : undefined, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(period ? { period } : {}), ...(tab ? { tab } : {}), ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}), ...(hideStatus && isToolSource(source) ? { hideStatus: true } : {}) })
+const blockOut = ({ slide, slideTopic, slidePage, id, title, type, source, category, second, measure, value, filters, sort, period, tab, options, narrative, hideStatus, rows2, rows3, second2 }: DashboardBlock) =>
+  ({ id, title, type, source, ...slideFields({ slide, slideTopic, slidePage }), ...(category ? { category } : {}), ...(second ? { second } : {}), ...pivotLevelsOut({ type, rows2: category ? rows2 : undefined, rows3, second2: second ? second2 : undefined }), measure, ...(value ? { value } : {}), ...(filters.length ? { filters } : {}), sort, ...(period ? { period } : {}), ...(tab ? { tab } : {}), ...(options && Object.keys(options).length ? { options } : {}), ...(type === 'narrative' ? { narrative: narrativeOut(narrative) } : {}), ...(hideStatus && isToolSource(source) ? { hideStatus: true } : {}) })
 export function serializeDashboard(dashboard: Dashboard) {
   const out = `${JSON.stringify({ schema: 1, kind: 'dashboard', id: dashboard.id, tabs: dashboard.tabs.map(({ id, name }) => ({ id, name })), filters: dashboard.filters.map(({ id, source, column }) => ({ id, source, column })), blocks: dashboard.blocks.map(blockOut), ...(dashboard.colors && Object.keys(dashboard.colors).length ? { colors: dashboard.colors } : {}), ...(dashboard.queries?.length ? { queries: dashboard.queries.map(queryRefOut) } : {}) }, null, 1)}\n`
   if (new TextEncoder().encode(out).length > dashboardMaxBytes) throw new Error(`The dashboard is too large to save (over ${Math.round(dashboardMaxBytes / 1000)} KB). Remove blocks or filters.`)
@@ -211,7 +226,7 @@ export function mergeById<T extends { id: string }>(base: T[] | null, mine: T[],
   return placed.map((id) => merged.find((entry) => entry.id === id)!)
 }
 export function mergeDashboardText(baseText: string | null, mineText: string, theirsText: string, mineLater: boolean): string {
-  const read = (raw: string | null) => { if (!raw) return null; try { return parseDashboard(raw).dashboard } catch { return null } }
+  const read = (raw: string | null) => { if (!raw) return null; try { return parseDashboard(raw, undefined, mergeSourcePattern).dashboard } catch { return null } }
   const mine = read(mineText), theirs = read(theirsText), base = read(baseText)
   if (!mine || !theirs) return mineText
   const tabs = mergeById(base?.tabs ?? null, mine.tabs, theirs.tabs, mineLater)
@@ -310,7 +325,7 @@ export function withBlockType(dataset: Dataset, block: DashboardBlock, type: Blo
   return { ...out, ...pivotLevelsOut(next) }
 }
 export function withSource(dataset: Dataset, block: DashboardBlock): DashboardBlock {
-  const fresh = blankBlock(dataset, block.id, block.type, block.tab)
+  const fresh: DashboardBlock = { ...blankBlock(dataset, block.id, block.type, block.tab), ...slideFields(block as unknown as Record<string, unknown>) }
   if (dataset.key === hoursSource) return { ...fresh, ...(block.options ? { options: block.options } : {}), title: block.title, measure: block.measure === 'average' ? 'average' : 'sum' }
   return { ...fresh, ...(block.options ? { options: block.options } : {}), title: block.title, measure: block.measure !== 'count' && valueColumns(dataset.page).length ? block.measure : 'count', value: block.measure !== 'count' ? valueColumns(dataset.page)[0]?.id ?? '' : '' }
 }

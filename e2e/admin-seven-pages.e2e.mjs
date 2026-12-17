@@ -78,7 +78,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'Feature setup')
   assert.deepEqual(await tabs(page), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
   await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
+  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   await openAdmin(page, 'Capacity & time')
   assert.deepEqual(await tabs(page), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
   await page.getByRole('tab', { name: 'Capacity', exact: true }).click()
@@ -142,7 +142,7 @@ test('TC-SET-13: a Scrum Master whose role holds only “PI Review: set up the r
   assert.equal(await text(page.locator('header.topbar h1')), 'Feature setup')
   assert.deepEqual(await tabs(page), ['Lists', 'User Story templates', 'Hours per User Story'], 'Lists and templates read only for everyone (SET-31); no Setup per Epic')
   await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
+  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   await page.getByRole('tab', { name: 'Dates and reminders' }).click()
   // PIR-251: the Scrum Master sees the start date locked, without Edit start date….
   const locked = page.locator('article.pir-start')
@@ -151,8 +151,8 @@ test('TC-SET-13: a Scrum Master whose role holds only “PI Review: set up the r
   assert.equal(await locked.locator('button:not(.info-button)').count(), 0, 'no Edit start date… for the Scrum Master (only the ⓘ)')
   assert.equal(await page.getByRole('button', { name: 'Edit start date…' }).count(), 0)
   await shot(page, 'admin-7-pages-scrum-master')
-  await page.getByRole('tab', { name: 'Groups' }).click()
-  await page.locator('article.pir-groups-setup').getByRole('button', { name: 'Edit groups…' }).waitFor()
+  await page.getByRole('tab', { name: 'Teams' }).click()
+  await page.locator('article.pir-groups-setup').getByRole('button', { name: 'Edit teams…' }).waitFor()
   // The Overview without Latest changes; Data & history without Changes and Connections in Git (SET-27).
   await openAdmin(page, 'Overview')
   await page.getByRole('heading', { name: 'Setup health' }).waitFor()
@@ -221,15 +221,15 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   assert.deepEqual(saved.epics.find((entry) => entry.epicId === 100).fields.map((entry) => entry.label), ['Program'], 'the same file, the Feature fields of the Epic kept')
   await row('Tools').filter({ hasText: 'None' }).waitFor()
 
-  // Groups (SET-42: in PI Review setup): the summary and Edit groups… (the editor of before, without the Agenda sentence).
+  // Groups (SET-42: in PI Review setup): the summary and Edit teams… (the editor of before, without the Agenda sentence).
   await openAdmin(page, 'PI Review setup')
-  await page.getByRole('tab', { name: 'Groups' }).click()
+  await page.getByRole('tab', { name: 'Teams' }).click()
   const groups = page.locator('article.pir-groups-setup')
   await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (not included in the meeting)').waitFor()
   await shot(page, 'po-team-mapping-3-groups')
-  await groups.getByRole('button', { name: 'Edit groups…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit the groups' })
-  assert.deepEqual(await dialog.getByRole('table', { name: 'Groups' }).locator('tbody tr td:nth-child(2)').allInnerTexts(), ['Quality Tools', 'General / Misc'])
+  await groups.getByRole('button', { name: 'Edit teams…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit the teams' })
+  assert.deepEqual(await dialog.getByRole('table', { name: 'Teams' }).locator('tbody tr td:nth-child(2)').allInnerTexts(), ['Quality Tools', 'General / Misc'])
   assert.equal(await dialog.getByLabel('Agenda sentence', { exact: true }).count(), 0)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })
@@ -252,14 +252,14 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await page.getByRole('tab', { name: 'Meeting presentation' }).click()
   const meeting = page.locator('article.pir-meeting-setup')
   await meeting.getByRole('button', { name: 'Edit meeting presentation…' }).waitFor()
-  assert.equal(await meeting.getByRole('button', { name: 'Edit groups…' }).count(), 0)
-  await meeting.getByRole('button', { name: 'Groups tab →' }).click()
+  assert.equal(await meeting.getByRole('button', { name: 'Edit teams…' }).count(), 0)
+  await meeting.getByRole('button', { name: 'Teams tab →' }).click()
   await page.locator('header.topbar h1', { hasText: 'PI Review setup' }).waitFor()
-  await page.getByRole('tab', { name: 'Groups', selected: true }).waitFor()
+  await page.getByRole('tab', { name: 'Teams', selected: true }).waitFor()
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'])
   // Search settings (Ctrl K) finds each by its former words.
-  for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Groups', 'PI Review setup']]) {
+  for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Teams', 'PI Review setup']]) {
     await page.keyboard.press('Control+k')
     const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
     await search.getByLabel('Search settings').fill(words)
@@ -290,10 +290,10 @@ test('TC-SET-27: PI Review setup — five tabs shown one at a time, each with it
   const { page, context, errors } = await withGit(gh, 'owner@example.com')
   await adminGroup(page).locator('.nav-items button', { hasText: 'PI Review setup' }).waitFor({ state: 'attached' })
   await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Groups', 'PowerPoint template'])
+  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   await page.locator('.page-toolbar', { hasText: 'When PI Review starts, the fields of the PI review form' }).waitFor()
   // One tab at a time: each shows its own panel only.
-  const panels = { 'Dates and reminders': 'article.pir-start', 'Review form': 'article.pir-setup', 'Meeting presentation': 'article.pir-meeting-setup', Groups: 'article.pir-groups-setup', 'PowerPoint template': 'article.pir-deck-template' }
+  const panels = { 'Dates and reminders': 'article.pir-start', 'Review form': 'article.pir-setup', 'Meeting presentation': 'article.pir-meeting-setup', Teams: 'article.pir-groups-setup', 'PowerPoint template': 'article.pir-deck-template' }
   for (const [name, selector] of Object.entries(panels)) {
     await page.getByRole('tab', { name, exact: true }).click()
     await page.locator(selector).waitFor()
@@ -340,7 +340,7 @@ test('TC-SET-27: PI Review setup — five tabs shown one at a time, each with it
   await context.close()
 
   // A browser of the older version: Feature & PI setup remembered on its PI Review form; PO & Team mapping on Groups.
-  for (const [sections, tab, selected] of [[{ epics: 'pireview' }, 'epics', 'Review form'], [{ mappings: 'groups' }, 'mappings', 'Groups']]) {
+  for (const [sections, tab, selected] of [[{ epics: 'pireview' }, 'epics', 'Review form'], [{ mappings: 'groups' }, 'mappings', 'Teams']]) {
     const old = await openPage(app, { roles: true, init: remembered, initArg: { tab, sections } })
     await openAdmin(old.page, 'PI Review setup')
     await old.page.getByRole('tab', { name: selected, exact: true, selected: true }).waitFor()

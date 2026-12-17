@@ -14,6 +14,7 @@ import { exportStamp } from './printExport'
 import { formatShortDate } from './format'
 import { prepareMeeting, type MeetingContext, type MeetingRow, type RisksRead } from './piMeetingPrepare'
 import { toolsReader } from './piMeetingTools'
+import { countInsightSlides, insightsReader } from './piMeetingInsightsRead'
 import type { PiFormSetup } from './piReviewSetup'
 import type { ReviewEnv } from './reviewEnv'
 import { rateLimitWait } from './azureClient'
@@ -53,6 +54,8 @@ export interface MeetingGit {
   readRecordSetup?: () => Promise<{ text: string | null }>
   // PIR-228: the Tool Validations master list (tool-validations.json) for the Tools slide — read only.
   readToolValidations?: () => Promise<{ text: string | null }>
+  // PIS-07: the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — read only, for the Insight slides.
+  readDashboard?: (id: string) => Promise<{ text: string | null }>
   // PIR-110: the PowerPoint template kept in Storage (null: none).
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).
@@ -166,7 +169,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       return { comments: entry.comments, capped: entry.capped }
     } })
   }
-  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks: readRisks, tools: toolsReader(git, Boolean(viewer.isSample)), store: storeOf }, scoped)
+  const prepareAt = (scoped: boolean) => prepareMeeting({ pi, rows, setup, start, config, pat, readBlocked, viewer, context, scope, risks: readRisks, tools: toolsReader(git, Boolean(viewer.isSample)), insights: insightsReader(git, Boolean(viewer.isSample), context?.sees), store: storeOf }, scoped)
   // PIR-183: a PI's saved slide arrangement (none without Git storage, with sample data or when it cannot be read —
   // the setup order is then used, with the reason; PM-46: on the deck also when none is read at all).
   const readsArrangement = Boolean(git?.readMeetingArrangement && git.connected && !git.isSample && !viewer.isSample)
@@ -263,7 +266,8 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       // PIR-260: the team's actions as saved in Git at the click, and the open improvements and AI initiatives.
       progress('Reading the team’s actions…')
       const actions = await readActions(filePi), lists = await readLists()
-      return deliver(format, actionsOn({ ...meeting, arrangement: saved.arrangement }, actions, actions.base, lists), at, file, readNote + (saved.note ? ` ${saved.note}` : '') + notReadText(actions), progress, target, pi)
+      // PIS-12: the person who clicked Conduct PI Meeting or Download .pptx is named on the first slide (not Open PI Meeting).
+      return deliver(format, actionsOn({ ...meeting, ...(meeting.builtBy && meeting.builtBy !== 'Unknown' ? { conductedBy: meeting.builtBy } : {}), arrangement: saved.arrangement }, actions, actions.base, lists), at, file, readNote + (saved.note ? ` ${saved.note}` : '') + notReadText(actions), progress, target, pi)
     })
   }
 
@@ -371,7 +375,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   const build = () => run('html'), buildPptx = () => run('pptx')
   // PIR-234…PIR-238: what the confirmation before the full deck counts from — the build's own inputs (the moved Features
   // read with the build's step, which the build then does not repeat).
-  const source: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: viewer.env?.name?.trim() || 'Unknown', team: context?.team ?? '' }
+  const source: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: viewer.env?.name?.trim() || 'Unknown', team: context?.team ?? '', insightSlides: () => countInsightSlides(git, Boolean(viewer.isSample)) }
   return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload, saveDeckActions, actionsSaveWhy, actionsJob }
 }
 export type PiMeeting = ReturnType<typeof usePiMeeting>
