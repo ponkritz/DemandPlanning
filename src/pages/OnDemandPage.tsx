@@ -1,3 +1,4 @@
+import { PageRightsDialog } from '../components/PageRightsDialog'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ListCatalogContext } from '../useSharedLists'
 import { OlderCopies } from '../components/OlderCopies'
@@ -15,7 +16,7 @@ import { applyColumns, draftColumns, formulaProblem, hasTable, isRowHidden, with
 import { useWriteBlock } from '../useCan'
 import type { GitStorage } from '../useGitStorage'
 import type { OnDemandStore } from '../useOnDemand'
-import { deleteReason, findGroup, hideReason, isHidden, pageMenuReason, pageRights, placementOf, removePlacement, setHidden, type PageKind, type Viewer } from '../menuLayout'
+import { contributeOf, deleteReason, findGroup, hideReason, isHidden, ownRow, pageMenuReason, pageRights, placementOf, removePlacement, setHidden, type PageKind, type Viewer } from '../menuLayout'
 import type { MenuLayoutStore } from '../useMenuLayout'
 import { InsightsTab } from './OnDemandInsights'
 import { usePageTabs } from '../usePageTabs'
@@ -75,7 +76,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const [drawer, setDrawer] = useState<{ id: string; order: string[]; draft?: OnDemandRow; edit: boolean } | null>(null)
   const [removing, setRemoving] = useState<OnDemandRow | null>(null)
   const [columnsOpen, setColumnsOpen] = useState(false)
-  const [pageDialog, setPageDialog] = useState<'rename' | 'remove' | null>(null)
+  const [pageDialog, setPageDialog] = useState<'rename' | 'remove' | 'rights' | null>(null)
   // OND-73, OND-90: the Publish interactive HTML pop-up, and the page's schedule on this computer (its last failure shown, OND-79).
   const [publishing, setPublishing] = useState(false)
   // OND-100: the Replace… pop-up (a value of one column replaced in every row that holds it).
@@ -93,8 +94,10 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // OND-66: in Sample nothing of the page is saved — rows, columns, charts, its name, converting or deleting it.
   const sample = isSamplePage(page)
   const sampleBlock = sample && page ? sampleReason(page.name) : ''
-  const rights = page ? pageRights(viewer, menu.layout, page.id) : { setup: false, rows: false, owner: false }
-  const rowsReason = gitReason || sampleBlock || (rights.rows ? '' : block.noteFor('on this page', 'ondemand.edit'))
+  const rights = page ? pageRights(viewer, menu.layout, page.id) : { setup: false, rows: false, owner: false, editAll: false }
+  // PGR-02, PGR-03: who adds rows is the page's own setting (its owners decide, in the page's settings).
+  const contributeMode = page ? contributeOf(placementOf(menu.layout, page.id)) : 'everyone'
+  const rowsReason = gitReason || sampleBlock || (rights.rows ? '' : viewer.readOnly ? block.noteFor('on this page', 'ondemand.edit') : `Only the owners${contributeMode === 'named' ? ' and the contributors named' : ''} of ${page?.name ?? 'this page'} add rows here (its owners set who contributes in the page's settings).`)
   const setupReason = gitReason || sampleBlock || (rights.setup ? '' : block.noteFor('on this page', 'ondemand.setup'))
   const canRows = !rowsReason, canSetup = !setupReason
   // PGB-07: renaming and removing the page is a change of the menu: a Tool Owner, a co-owner of its group, or in
@@ -108,6 +111,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // group's) co-owners; never from Sample.
   const publishReason = !page ? '' : sample ? `Switch ${page.name} to Live to publish: sample rows are never published.` : viewer.manager || rights.owner ? '' : `Only the Tool Owner and the co-owners of ${page.name} publish it as an interactive HTML file.`
   const hidden = page ? isHidden(menu.layout, page.id) : false
+  // PGR-05: the page's owners (and the Tool Owner) set its owners and contributors here, without Admin.
+  const rightsReason = gitReason || (viewer.readOnly ? 'Read only: the access roles are not loaded yet.' : viewer.viewingAs ? 'Read only while viewing as someone else.' : viewer.manager || rights.owner ? '' : `Only the owners of ${page?.name ?? 'this page'} (and the Tool Owner) change who owns it and who contributes.`)
   const toggleHidden = () => { if (!page) return; const next = !hidden; void inBackground(`${next ? 'Hide' : 'Show'} page · ${page.name}`, async () => { const saved = await menu.save(setHidden(menu.layout, page.id, next, store.pages.map((entry) => entry.id)), `Pages & menu: ${next ? 'hide' : 'show'} the page ${page.name}`); return { value: saved, text: `${next ? 'Hidden from the menu, Home and search for everyone; its data stays in Git.' : 'Shown in the menu again.'} ${menu.path}` } }).catch(() => undefined) }
   const blocked = [...(rights.rows ? [] : ['ondemand.edit' as const]), ...(rights.setup ? [] : ['ondemand.setup' as const])]
   const rows = useMemo(() => page ? filterRows(showHidden ? page : withoutHidden(page), search) : [], [page, search, showHidden])
@@ -157,6 +162,10 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const lockReason = (row: OnDemandRow) => { const lock = holderOf(row); return lock ? lockedText(lock, rowId(page, row) || row.key || 'this row', timeoutMinutes) : '' }
   const meReason = rowFiles && !me ? 'Set your work email in My settings to edit rows of this page: the row lock names who is editing.' : ''
   const editRowsReason = rowsReason || meReason
+  // PGR-04: a contributor changes, hides and shows the rows they added; the owners change anyone's.
+  const rowReason = (row: OnDemandRow) => editRowsReason || (rights.editAll || ownRow(row, me) ? '' : `You can change the rows you added; this row was added by ${row.addedBy || 'someone else'}. The owners of ${page.name} change anyone's rows.`)
+  const isNewRow = (row: OnDemandRow) => !page.rows.some((entry) => entry.id === row.id)
+  const ownersOnly = rights.editAll ? '' : `Only the owners of ${page?.name ?? 'this page'} change many rows at once; you can change the rows you added one by one.`
   const canRelease = !gitReason && !viewer.readOnly && (viewer.manager || rights.owner)
   // OND-32: Convert to row files — a Tool Owner, on a table page in Git that is still one file.
   const convertReason = gitReason || sampleBlock || (!store.inGit(page.id) ? `${page.name} is not in Git yet.` : viewer.manager ? '' : 'Only a Tool Owner (“Manage pages and menu groups”) converts a page to row files.')
@@ -204,7 +213,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // OND-100…OND-102 Replace…: the right to edit the page's rows (OND-07, PGB-09, PGB-10); fails closed — without Git
   // that can save, in Sample, while viewing as someone else, before the roles are loaded, or without such a right.
   const replaceColumns = replaceableColumns(page)
-  const replaceReason = editRowsReason || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to replace values.' : '') || (!page.columns.length ? 'The page has no columns yet.' : !replaceColumns.length ? 'The page has no Text, Long text, Dropdown or Multi-select column.' : !page.rows.some((row) => !row.hidden) ? 'The page has no rows.' : '')
+  const replaceReason = editRowsReason || ownersOnly || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to replace values.' : '') || (!page.columns.length ? 'The page has no columns yet.' : !replaceColumns.length ? 'The page has no Text, Long text, Dropdown or Multi-select column.' : !page.rows.some((row) => !row.hidden) ? 'The page has no rows.' : '')
   // OND-101: rows being edited by someone else (row locks, OND-35) are skipped and counted; hidden rows are left as they are.
   const lockedKeys = new Set(page.rows.flatMap((row) => row.key && holderOf(row) ? [row.key] : []))
   const replaceLabel = (row: OnDemandRow) => rowId(page, row) || row.key || rowLabel(page, row)
@@ -222,7 +231,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // OND-103: the template — any viewer of a page with columns; not in Sample (made-up rows with real-looking IDs must
   // never come back as updates). OND-107: Upload Excel… — the right to edit the page's rows, failing closed as Replace….
   const templateReason = sample ? `Switch ${page.name} to Live to download its template: sample rows are made up.` : !page.columns.length ? 'The page has no columns yet.' : ''
-  const uploadReason = editRowsReason || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to upload.' : '') || (!page.columns.length ? 'The page has no columns yet: start it with Start from a file… or Set up columns….' : '')
+  const uploadReason = editRowsReason || ownersOnly || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to upload.' : '') || (!page.columns.length ? 'The page has no columns yet: start it with Start from a file… or Set up columns….' : '')
   // OND-140, OND-141, OND-142: columns of the file that the page does not have are added in the same save — ticked in the pop-up,
   // with the right of Set up columns (the page's setup right); the new columns go after the page's own, applied to the
   // page as it is in Git when the save runs.
@@ -275,8 +284,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     { id: 'od-updated-on', label: 'Last updated on', defaultHidden: true, export: 'always', firstSortDesc: true, shown: (row) => { const last = lastUpdate(row); return last ? formatDateTime(last.at) : '' }, value: (row) => lastUpdate(row)?.at ?? '', render: (row) => { const last = lastUpdate(row); return last ? formatDateTime(last.at) : <span className="muted">—</span> } },
     // OND-27: Edit opens the row's drawer for editing; OND-39: Hide (Show for a hidden row) saves at once.
     { id: '@actions', label: 'Actions', sortable: false, export: false, render: (row) => <span className="button-row nowrap">
-      <button type="button" className="ghost" disabled={Boolean(editRowsReason || lockReason(row))} title={editRowsReason || lockReason(row) || undefined} aria-label={`Edit row ${rowLabel(page, row)}`} onClick={() => open(row, shownRef.current.length ? shownRef.current : rows, true)}>Edit</button>
-      <button type="button" className="text-button" disabled={!canRows || Boolean(lockReason(row))} title={rowsReason || lockReason(row) || undefined} aria-label={`${row.hidden ? 'Show' : 'Hide'} row ${rowLabel(page, row)}`} onClick={() => void hideRowNow(row, !row.hidden).catch(() => undefined)}>{row.hidden ? 'Show' : 'Hide'}</button>
+      <button type="button" className="ghost" disabled={Boolean(rowReason(row) || lockReason(row))} title={rowReason(row) || lockReason(row) || undefined} aria-label={`Edit row ${rowLabel(page, row)}`} onClick={() => open(row, shownRef.current.length ? shownRef.current : rows, true)}>Edit</button>
+      <button type="button" className="text-button" disabled={Boolean(rowReason(row) || lockReason(row))} title={rowReason(row) || lockReason(row) || undefined} aria-label={`${row.hidden ? 'Show' : 'Hide'} row ${rowLabel(page, row)}`} onClick={() => void hideRowNow(row, !row.hidden).catch(() => undefined)}>{row.hidden ? 'Show' : 'Hide'}</button>
     </span> },
   ]
 
@@ -305,6 +314,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       ...(!embedded && (gitReason || addPageReason) ? [{ key: 'add', label: '＋ Add page…', disabled: true, title: gitReason || addPageReason }] : []),
       ...(embedded ? [] : [
         { key: 'rename', label: 'Rename page…', disabled: Boolean(menuReason), title: menuReason || undefined, onClick: () => setPageDialog('rename') },
+        { key: 'rights', label: 'Page rights…', disabled: Boolean(rightsReason), title: rightsReason || 'Who owns the page and who contributes to it', onClick: () => setPageDialog('rights') },
         { key: 'hide', label: hidden ? 'Show page' : 'Hide page', disabled: Boolean(hidingReason), title: hidingReason || undefined, onClick: toggleHidden },
         { key: 'delete', label: 'Delete page…', danger: true, disabled: Boolean(removeReason), title: removeReason || undefined, onClick: () => setPageDialog('remove') },
       ]),
@@ -353,7 +363,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     })())}
     {tabsUi.dialogs}
     {drawer && current && <RowDrawer key={drawer.draft ? drawer.draft.id : 'row'} page={page} row={current} isNew={!page.rows.some((entry) => entry.id === current.id)} startEditing={drawer.edit}
-      canEdit={!editRowsReason} editReason={editRowsReason} queueFailed={queue.failed > 0}
+      canEdit={!(isNewRow(current) ? editRowsReason : rowReason(current))} editReason={isNewRow(current) ? editRowsReason : rowReason(current)} queueFailed={queue.failed > 0}
       locking={locking.active && current.key && page.rows.some((entry) => entry.id === current.id) ? (() => { const key = current.key; const held = locking.locks[key]; return {
         holder: holderOf(current), canRelease, timeoutMs: locking.timeoutMs,
         // OND-35: Edit takes the lock, then reads the page again (only its changed rows), so the edit starts from the row as it is in Git.
@@ -382,6 +392,10 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     }} />}
     {removing && <RemoveRowDialog page={page} row={removing} path={path} onCancel={() => setRemoving(null)} onRemove={async () => { await removeRowNow(removing); setRemoving(null) }} />}
     {columnsOpen && <ColumnsDialog page={page} onCancel={() => setColumnsOpen(false)} onSave={async (change) => { await saveChange('columns', change, `${page.name}: set up the columns`); setColumnsOpen(false) }} />}
+    {pageDialog === 'rights' && <PageRightsDialog layout={menu.layout} page={page} reason={rightsReason} onCancel={() => setPageDialog(null)} onSave={async (next, what) => {
+      await inBackground(what, async () => { const saved = await menu.save(next, `Pages & menu: ${what}`); return { value: saved, text: `${outcomeText(saved)} ${menu.path}` } })
+      setPageDialog(null)
+    }} />}
     {pageDialog === 'rename' && <PageNameDialog title="Rename the page" action="Save to Git" name={page.name} description={page.description} except={`ondemand:${page.id}`} note="Saved to Git for everyone at once." onCancel={() => setPageDialog(null)} onSave={async (name, description) => { await saveChange('rename', (base) => renamePage(base, name, description), `On-Demand: rename ${page.name} to ${name.trim()}`); setPageDialog(null) }} />}
     {pageDialog === 'remove' && <RemovePageDialog page={page} inGit={store.inGit(page.id)} path={path} onCancel={() => setPageDialog(null)} onRemove={async () => {
       await store.remove(page.id, `On-Demand: delete the page ${page.name} (${page.rows.length} rows)`)

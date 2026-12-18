@@ -172,7 +172,8 @@ test('TC-OND-23: a viewer without the right to edit rows opens a row in the draw
   const drawer = drawerOf(page)
   await page.getByRole('dialog', { name: 'CONQ-0002' }).waitFor()
   assert.match(await text(drawer.locator('.od-row-values')), /Category What kind of non-quality cost it is\. Rework/)
-  const reason = 'Your role does not allow “Edit On-Demand data (rows)”. An Admin can change this in Admin → People & access → Role rights.'
+  // PGR-04: a contributor changes only the rows they added; this one Ben added.
+  const reason = 'You can change the rows you added; this row was added by ben@example.com. The owners of CoNQ change anyone\'s rows.'
   assert.equal(await drawer.getByRole('button', { name: 'Edit', exact: true }).isDisabled(), true)
   assert.equal(await drawer.getByRole('button', { name: 'Edit', exact: true }).getAttribute('title'), reason)
   assert.equal(await drawer.getByRole('button', { name: 'Hide row' }).isDisabled(), true)

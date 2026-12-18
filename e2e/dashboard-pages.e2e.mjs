@@ -102,7 +102,7 @@ test('TC-DSH-01: a Tool Owner adds a Dashboard page, builds it from a KPI tile, 
   await add.waitFor({ state: 'detached' })
   await page.locator('header.topbar h1', { hasText: 'Quality dashboard' }).waitFor()
   await page.locator('.empty-state', { hasText: 'No blocks yet.' }).waitFor()
-  assert.deepEqual(lastWrite(writes, 'menu-layout.json').data.pages['quality-dashboard'], { type: 'dashboard', group: 'on-demand', order: 2, icon: '◔', owners: [] })
+  assert.deepEqual(lastWrite(writes, 'menu-layout.json').data.pages['quality-dashboard'], { type: 'dashboard', group: 'on-demand', order: 2, icon: '◔', owners: ['tool.owner@example.com'] }, 'PGR-01: the person who adds it is its owner')
   assert.equal(writes.some((write) => write.path.startsWith('dashboards/')), false, 'no dashboard file until the first block')
 
   // A KPI tile: Count of rows of Supplier issues, the period on Found on.

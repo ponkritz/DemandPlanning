@@ -3,7 +3,7 @@ import { MultiSelect } from './MultiSelect'
 import { ownerOptions, ownersFromList } from '../ownerPeople'
 import { OwnerPeopleContext } from '../usePageNames'
 import { usePageNameClash } from '../usePageNames'
-import { defaultIcon, findGroup, homeLabelFor, maxHomeLabel, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
+import { contributeOf, creatorFirst, defaultIcon, findGroup, type ContributeMode, homeLabelFor, maxHomeLabel, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
 import { editedKind, tableSourceOf, ticksOf, type PageSource, type TypeLock, type TypeTicks } from '../pageType'
 import type { QueryPickerOptions } from '../useAzureQueryPicker'
 import { usePageTypeChoice } from '../usePageTypeChoice'
@@ -33,6 +33,21 @@ export function OwnersField({ label, value, onChange, help, disabled = '' }: { l
   const reasons = new Map(options.map((option) => [option.key, option.disabled]))
   return <div className="pgb-owners"><MultiSelect label={label} search selectAll={false} emptyLabel="Nobody" disabled={Boolean(disabled)} title={disabled || undefined} options={options.map((option) => [option.key, option.label])} value={value} onChange={(keys) => onChange(ownersFromList(keys))} disabledReason={(key) => reasons.get(key) ?? ''} /><small>{disabled || help} {disabled ? '' : ownersHelp}</small></div>
 }
+// PGR-02: who contributes to the page — adds rows and changes the rows they added. Everyone who sees the page (the
+// default), only the people named, or only its owners. The owners always change every row, the insights and the setup.
+export interface ContributeChoice { mode: ContributeMode; people: string[] }
+export function ContributorsField({ value, onChange }: { value: ContributeChoice; onChange: (value: ContributeChoice) => void }) {
+  const option = (mode: ContributeMode, label: string, hint: string) => <label className="check" key={mode}><input type="radio" name="contribute" checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} /><span>{label} <small className="muted">{hint}</small></span></label>
+  return <fieldset className="plain-fieldset pgb-contribute"><legend className="field-label">Who contributes</legend>
+    {option('everyone', 'Everyone who sees the page', 'adds rows and changes the rows they added (the default)')}
+    {option('named', 'Only the people named', 'they add rows and change their own; everyone else views')}
+    {option('owners', 'Only the owners', 'everyone else views')}
+    {value.mode === 'named' && <OwnersField label="Contributors" value={value.people} onChange={(people) => onChange({ ...value, people })} help="They add rows and change the rows they added." />}
+    <small className="muted">The owners — you and the co-owners — change every row, set up the columns, the insights and the tabs, and set these rights here.</small>
+  </fieldset>
+}
+const contributeFrom = (choice: ContributeChoice) => choice.mode === 'everyone' ? {} : choice.mode === 'owners' ? { contribute: 'owners' as const } : { contribute: 'named' as const, contributors: choice.people }
+export { contributeFrom }
 const queryNote = (mode: 'saved' | 'wiql') => `; the page file keeps only the query — ${mode === 'wiql' ? 'server, project, name and its WIQL' : 'the saved query’s reference: server, project, query id and name'}, never a PAT, never rows: each viewer reads the rows from Azure DevOps with their own PAT when the page opens`
 function IconField({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
   return <label>Icon<select aria-label="Icon" value={value} onChange={(event) => onChange(event.target.value)}>{pageIcons.map((entry) => <option key={entry.icon} value={entry.icon}>{entry.icon} {entry.label}</option>)}</select><small>Shown next to the page’s name in the menu and on Home.</small></label>
@@ -87,6 +102,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
   const [group, setGroup] = useState(preset && groups.some((entry) => entry.id === preset) ? preset : groups[0]?.id ?? (viewer.manager ? newGroupKey : ''))
   const [groupName, setGroupName] = useState('')
   const [owners, setOwners] = useState<string[]>([])
+  const [contribute, setContribute] = useState<ContributeChoice>({ mode: 'everyone', people: [] })
   // PGB-40: not ticked, unless the pop-up was opened from Home (NAV-61).
   const [home, setHome] = useState<HomeChoice>({ home: homeDefault, label: '' })
   const [error, setError] = useState('')
@@ -113,7 +129,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
     if (busy) return
     setBusy(true); setError('')
     const file = ownTable && start.file ? start.file : undefined
-    try { const id = await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners, ...(home.home ? { home: true, homeLabel: homeLabelFor(home, name) } : {}), ...(chosen.source ? { source: chosen.source } : {}) }); if (open.current) onCreated(id, file) }
+    try { const id = await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners: creatorFirst(viewer.email, owners), ...contributeFrom(contribute), ...(home.home ? { home: true, homeLabel: homeLabelFor(home, name) } : {}), ...(chosen.source ? { source: chosen.source } : {}) }); if (open.current) onCreated(id, file) }
     catch (failure) { if (open.current) setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { if (open.current) setBusy(false) }
   }
@@ -134,6 +150,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
       </select><small>The groups that accept added pages{viewer.manager ? ', or a new group of your own' : ' and that you co-own'}.</small></label>
       {group === newGroupKey && <label><span className="field-label">New group name<RequiredMark /></span><input aria-label="New group name" required maxLength={40} value={groupName} onChange={(event) => { setGroupName(event.target.value); setError('') }} /><small>Shown as a heading of its own in the menu, after On-Demand; it accepts added pages.</small></label>}
       <OwnersField label="Page co-owners" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
+      {kind !== 'dashboard' && !choice.query && <ContributorsField value={contribute} onChange={setContribute} />}
       <small className="muted">The page is created in Git at once (on-demand/page-id.json) and its place in the menu is saved to menu-layout.json{kind === 'dashboard' ? '; its blocks are saved to dashboards/page-id.json when the first one is added' : choice.query ? queryNote(choice.queryMode) : ''}.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{busy ? <span className="muted" role="status">Saving to Git… Close leaves it saving: the result is in Background jobs.</span> : typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" onClick={close}>{busy ? 'Close' : 'Cancel'}</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add page'}</button></div>
@@ -144,7 +161,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
 // PGB-07: a page in the menu — name and description (in the page's file), type, icon, group and co-owners (in the menu
 // layout). A move offers the groups the viewer may move it to.
 // PGB-19: hidden — hidden from the menu, Home and search for everyone (Tool Owner, the page's and its group's co-owners).
-export interface PageEdit { name: string; description: string; kind: PageKind; icon: string; group: string; owners: string[]; hidden: boolean; home: boolean; homeLabel: string }
+export interface PageEdit { name: string; description: string; kind: PageKind; icon: string; group: string; owners: string[]; hidden: boolean; home: boolean; homeLabel: string; contribute?: 'named' | 'owners'; contributors?: string[] }
 export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave }: { viewer: Viewer; layout: MenuLayout; page: { id: string; name: string; description: string; source?: PageSource }; pending: boolean; onCancel: () => void; onSave: (edit: PageEdit) => Promise<void> }) {
   const placement = placementOf(layout, page.id)
   const [name, setName] = useState(page.name)
@@ -157,6 +174,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
   const [icon, setIcon] = useState(placement.icon)
   const [group, setGroup] = useState(placement.group)
   const [owners, setOwners] = useState<string[]>(placement.owners)
+  const [contribute, setContribute] = useState<ContributeChoice>({ mode: contributeOf(placement), people: placement.contributors ?? [] })
   const [hidden, setHidden] = useState(placement.hidden === true)
   const [home, setHome] = useState<HomeChoice>({ home: placement.home === true, label: placement.homeLabel ?? '' })
   const hiding = hideReason(viewer, layout, page.id)
@@ -172,7 +190,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
     if (clash) return
     if (pending && (name.trim() !== page.name || description.trim() !== page.description)) { setError(`Save or discard the unsaved changes to ${page.name} first: the name is saved in the page’s file.`); return }
     setBusy(true); setError('')
-    try { await onSave({ name, description, kind, icon, group, owners, hidden, home: home.home, homeLabel: homeLabelFor(home, name) }) }
+    try { await onSave({ name, description, kind, icon, group, owners, hidden, home: home.home, homeLabel: homeLabelFor(home, name), ...contributeFrom(contribute) }) }
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) }
   }
   return <Modal eyebrow={`PAGES & MENU · ${page.name.toUpperCase()}`} title="Edit the page" onClose={() => { if (!busy) onCancel() }}>
@@ -185,6 +203,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
       <IconField value={icon} onChange={setIcon} />
       <label>Menu group<select aria-label="Menu group" value={group} onChange={(event) => setGroup(event.target.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select><small>{viewer.manager ? 'Any group that accepts added pages.' : 'A group co-owner moves pages within the groups they co-own.'}</small></label>
       <OwnersField label="Page co-owners" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard.' : page.source ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page and edit its rows.'} />
+      {kind !== 'dashboard' && !page.source && <ContributorsField value={contribute} onChange={setContribute} />}
       <label className="check"><input type="checkbox" checked={hidden} disabled={Boolean(hiding)} title={hiding || undefined} onChange={(event) => setHidden(event.target.checked)} />Hidden from the menu<small>Not in the menu, on Home or in search for anyone; the page’s data stays in Git and dashboards keep reading it. Only a Tool Owner deletes a page.</small></label>
       <HomeButtonField value={home} onChange={setHome} name={name} hidden />
       {error && <Notice tone="error">{error}</Notice>}

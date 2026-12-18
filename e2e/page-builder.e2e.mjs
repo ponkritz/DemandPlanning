@@ -110,7 +110,7 @@ test('TC-PGB-01: a Tool Owner adds the group Quality with the Table page “Supp
   assert.deepEqual([pageFile.kind, pageFile.id, pageFile.name, pageFile.description], ['on-demand-page', 'supplier-issues', 'Supplier issues', 'Issues raised with suppliers'])
   let layout = lastWrite(writes, 'menu-layout.json').data
   assert.deepEqual(layout.groups['g-quality'], { name: 'Quality', order: 1, acceptsPages: true, owners: [] })
-  assert.deepEqual(layout.pages['supplier-issues'], { type: 'table', group: 'g-quality', order: 1, icon: '⚑', owners: [] })
+  assert.deepEqual(layout.pages['supplier-issues'], { type: 'table', group: 'g-quality', order: 1, icon: '⚑', owners: ['tool.owner@example.com'] }, 'PGR-01: the person who adds it is its owner')
   assert.match(lastWrite(writes, 'menu-layout.json').message, /\[saved \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\]( \[by [^\]]+\])?$/, 'a queued save (GIT-17)')
 
   // Admin → Pages & reports → Menu groups & pages: Edit the group Quality — a co-owner.
@@ -197,7 +197,7 @@ test('TC-PGB-09: a group co-owner adds a Table + Insights page to Quality and se
   await page.getByRole('tab', { name: /^Insights/ }).waitFor()
   assert.match(await text(quality), /Supplier issues.*Audit findings/)
   const layout = lastWrite(writes, 'menu-layout.json').data
-  assert.deepEqual(layout.pages['audit-findings'], { type: 'table-insights', group: 'g-quality', order: 2, icon: '▦', owners: ['auditor@example.com'] })
+  assert.deepEqual(layout.pages['audit-findings'], { type: 'table-insights', group: 'g-quality', order: 2, icon: '▦', owners: ['group.lead@example.com', 'auditor@example.com'] }, 'PGR-01: the person who adds it first, then the co-owners named')
   assert.deepEqual(layout.groups['g-quality'], { name: 'Quality', order: 1, acceptsPages: true, owners: [lead] }, 'the group unchanged')
   // As a group co-owner they set the page up (columns) although their role does not allow it.
   assert.equal(await page.getByRole('button', { name: 'Set up columns…' }).isDisabled(), false)
@@ -227,8 +227,10 @@ test('TC-PGB-10: a person with no ownership and no rights sees Pages & menu and 
   await pagesTable.getByRole('button', { name: 'Open Supplier issues' }).click()
   await page.locator('.od-panel table tbody tr').first().waitFor()
   assert.match(await text(page.locator('.od-panel table tbody tr').first()), /Late delivery/)
-  for (const name of ['＋ Add row', 'Set up columns…']) assert.equal(await page.getByRole('button', { name }).isDisabled(), true, `${name} is disabled`)
-  assert.equal(await text(page.locator('.od-panel .write-blocked')), 'Your role does not allow “Edit On-Demand data (rows)”, “Set up On-Demand pages (pages, columns, options)”. An Admin can change this in Admin → People & access → Role rights.')
+  // PGR-03: a contributor by default — ＋ Add row open, Set up columns… not.
+  assert.equal(await page.getByRole('button', { name: '＋ Add row' }).isDisabled(), false, '＋ Add row is open to a contributor')
+  assert.equal(await page.getByRole('button', { name: 'Set up columns…' }).isDisabled(), true, 'Set up columns… is disabled')
+  assert.equal(await text(page.locator('.od-panel .write-blocked')), 'Your role does not allow “Set up On-Demand pages (pages, columns, options)”. An Admin can change this in Admin → People & access → Role rights.')
   // OND-61: the page's actions in its ⋯ menu, each disabled with its reason as its tooltip.
   const pageMenu = await menuOf(page, 'page Supplier issues')
   for (const name of ['＋ Add page…', 'Rename page…', 'Hide page', 'Delete page…']) assert.equal(await pageMenu.getByRole('menuitem', { name }).isDisabled(), true, `${name} is disabled`)

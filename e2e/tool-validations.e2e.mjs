@@ -668,8 +668,10 @@ test('TC-TVL-13: a Team Member reads the owners’ tabs — the Table and the da
   // The Table tab: the row shown; ＋ Add row and Set up columns… disabled with the reason.
   await tabs.getByRole('tab', { name: 'Open actions' }).click()
   await page.locator('.od-panel tbody tr', { hasText: 'Re-validate LabVIEW 2020' }).waitFor()
-  for (const name of ['＋ Add row', 'Set up columns…']) assert.ok(await page.getByRole('button', { name }).isDisabled(), name)
-  assert.match(await text(page.locator('.od-panel .write-blocked').first()), /Edit On-Demand data/)
+  // PGR-03: a contributor by default — ＋ Add row open; setting the table up is the owners'.
+  assert.equal(await page.getByRole('button', { name: '＋ Add row' }).isDisabled(), false, '＋ Add row')
+  assert.ok(await page.getByRole('button', { name: 'Set up columns…' }).isDisabled(), 'Set up columns…')
+  assert.match(await text(page.locator('.od-panel .write-blocked').first()), /Set up On-Demand pages/)
   // Setup → Tabs read only, with the list's reason (TVL-11).
   await tabs.getByRole('tab', { name: 'Setup' }).click()
   const tabsPanel = panelTitled(page, 'Tabs')
