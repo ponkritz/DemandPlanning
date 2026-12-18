@@ -55,7 +55,7 @@ export interface AppPagesProps {
   onDemandPage: OnDemandStore['pages'][number] | undefined; openOnDemand: (id: string) => void; setAddPageFor: (group: string | null) => void; publisherName: string
   toolDatasetList: ReturnType<typeof useToolValidationsEnv>['toolDatasetList']; dashboardAzure: DashboardAzure
   startFile: { pageId: string; file: StartFile } | null; startFileUsed: () => void; assign: { me: string; canChoose: boolean }; featureSetup: FeatureSetup
-  teamPeople: KnownPerson[]; timeWritingScope: string; myPirVisit: number; piReviewVisit: number; docsVisit: number
+  teamPeople: KnownPerson[]; timeWritingScope: string; myPirVisit: number; piReviewVisit: number; docsVisit: number; docsAt: string
   windchillView: WindchillView | undefined; windchillViews: WindchillView[]; windchillFor: string; openWindchill: (id: string, stream?: string) => void
   otherView: { other: boolean; viewingAs: boolean; isSample: boolean; canImportWindchill: boolean; onGone: (text: string) => void }
   view: BacklogView; openConnection: () => void; openSettings: (asked: SettingsTab, askedSection?: string) => void
@@ -64,7 +64,7 @@ export interface AppPagesProps {
   epicSetup: EpicSetupStore; listsEnv: SharedListsEnv; steps: ReturnType<typeof setupSteps>; setSearchOpen: (open: boolean) => void; startJob: ReturnType<typeof useLoadJobs>['startJob']
 }
 
-export function AppPages({ linkPages, page, pageReads, drawKey, homeTiles, homePageButtons, onHomeAddPage, recordActions, store, pageProps, month, setMonth, setPage, azure, reportAzure, git, access, my, windchill, history, personalViews, onDemand, menu, viewer, viewedEmail, dataMode, dashboardHoursSettings, monthlyPack, saverName, saverEmail, recordsVersion, recordsOn, manageOf, setRiskOpen, setRecordOpen, onDemandPage, openOnDemand, setAddPageFor, publisherName, toolDatasetList, dashboardAzure, startFile, startFileUsed, assign, featureSetup, teamPeople, timeWritingScope, myPirVisit, piReviewVisit, docsVisit, windchillView, windchillViews, windchillFor, openWindchill, otherView, view, openConnection, openSettings, pageNameOf, duplicateNames, piForm, piFormBlock, startView, switchView, setMenuEditor, settingsTab, settingsVisit, epicSetup, listsEnv, steps, setSearchOpen, startJob }: AppPagesProps) {
+export function AppPages({ linkPages, page, pageReads, drawKey, homeTiles, homePageButtons, onHomeAddPage, recordActions, store, pageProps, month, setMonth, setPage, azure, reportAzure, git, access, my, windchill, history, personalViews, onDemand, menu, viewer, viewedEmail, dataMode, dashboardHoursSettings, monthlyPack, saverName, saverEmail, recordsVersion, recordsOn, manageOf, setRiskOpen, setRecordOpen, onDemandPage, openOnDemand, setAddPageFor, publisherName, toolDatasetList, dashboardAzure, startFile, startFileUsed, assign, featureSetup, teamPeople, timeWritingScope, myPirVisit, piReviewVisit, docsVisit, docsAt, windchillView, windchillViews, windchillFor, openWindchill, otherView, view, openConnection, openSettings, pageNameOf, duplicateNames, piForm, piFormBlock, startView, switchView, setMenuEditor, settingsTab, settingsVisit, epicSetup, listsEnv, steps, setSearchOpen, startJob }: AppPagesProps) {
   const [homeAdding, setHomeAdding] = useState<string | null>(null)
   return (
     <Suspense fallback={<p className="muted page-loading" role="status">Loading the page…</p>}><Fragment key={pageReads}>
@@ -101,7 +101,7 @@ export function AppPages({ linkPages, page, pageReads, drawKey, homeTiles, homeP
     {page === 'snapshots' && <SnapshotsPage {...pageProps} git={git} who={my.me.email || my.me.name || 'unknown'} />}
     {/* SET-26: Pages & reports → Menu groups & pages (PGB-12) and (SET-42) the tabs of PI Review setup (PIR-29) are sections of the Admin pages. */}
     {page === 'admin' && <AdminPage linkPages={linkPages} pageNameOf={pageNameOf} listsOwner={ownsAPage(menu.layout, viewedEmail)} pagesMenu={<PagesMenuPage duplicates={duplicateNames} git={git} store={onDemand} menu={menu} viewer={viewer} onOpen={openOnDemand} onAddPage={(group) => setAddPageFor(group ?? '')} />} piReview={(part) => <PiReviewSetupSection part={part} store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} onOpenGroups={() => openSettings('pireview', 'groups')} template={git} />} piGroups={<PiGroupsSection store={piForm} block={piFormBlock} by={my.self.me.name?.trim() || azure.creatorEmail.trim()} items={azure.items} />} look={{ startView, onStartView: switchView, onCustomizeMenu: () => setMenuEditor(true) }} key={`${settingsTab}:${settingsVisit}`} tab={settingsTab} onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} setupSteps={steps} onSearch={() => setSearchOpen(true)} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')} />}
-    {page === 'docs' && <DocsPage key={docsVisit} git={git} onConfigure={() => openSettings('my', 'servers')} />}
+    {page === 'docs' && <DocsPage key={docsVisit} git={git} onConfigure={() => openSettings('my', 'servers')} at={docsAt} />}
     <PageDrawMark key={drawKey} pageKey={drawKey} />
     </Fragment></Suspense>
   )

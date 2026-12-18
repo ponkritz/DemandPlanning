@@ -23,6 +23,7 @@ For each gap, name the test that should exist (what it does and what it asserts)
 
 ## Rules (all reviewers — see `docs/reviews/README.md`)
 
+- **Documents** (`docs/DEVELOPMENT-PROCESS.md` §12): when your slice includes a document or a text in `docs/` or README.md, check the Simple English rule — short sentences, active voice, one idea each, the same term for the same thing; requirement rows singular, measurable, one "shall" sentence with no vague words ("fast", "easy", "etc.", "and/or", "as appropriate") and no design detail, which belongs in `docs/TECHNICAL-DESIGN.md` under the same ID. A breach is a finding (Scope for Improvement, or Weak Design when a row cannot be verified).
 - **Read only.** Never edit, write or delete files, never write to Azure DevOps, Git storage or SharePoint, never print a
   secret. Bash only for reading: `git ls-files`, `git log`, `git grep`, `wc`, and running the existing checks
   (`pnpm test`, `npx tsc -b`, `pnpm lint`) when they help prove a finding.

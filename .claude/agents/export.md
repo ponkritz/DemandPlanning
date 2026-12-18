@@ -19,6 +19,7 @@ You are the **Export** specialist of the I&D Quality Demand Planning agent team.
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - Every format has a version / kind marker and is validated on read (schema, size limits, no prototype keys, bad rows
   dropped). A changed format reads the previous version or says clearly that it cannot.
 - Never write a PAT, Git token or connection secret into any export, backup, snapshot or Git file; check with a test.

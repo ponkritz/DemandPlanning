@@ -16,6 +16,7 @@ and the change (diff or description). Read `CLAUDE.md` and `docs/DFMEA.md` first
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - One row per distinct failure mode of the changed function; update an existing row (and say so) instead of adding a
   near-duplicate. DF IDs stay unique (`grep -o "^| DF-[0-9]*" docs/DFMEA.md`).
 - S, O, D on the scale the document defines; RPN = S × O × D; residual RPN after the controls, written as `S×O×D = n`.

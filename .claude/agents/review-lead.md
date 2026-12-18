@@ -12,6 +12,9 @@ the review and write its report; you never change code, tests, settings or other
 - List every source file: `git ls-files src electron scripts .github` and the tests (`tests`, `e2e`).
 - Group the files into **module slices** of related files that one reviewer can read in full (about 1,500–3,000 lines;
   very long lines count more). Keep a module and its helpers together; give components, pages and CSS their own slices.
+- When the review covers documents, add a **documents slice** (`docs/*.md`, README.md) for Peer and Tester: they check
+  the Simple English rule of `docs/DEVELOPMENT-PROCESS.md` §12 (requirement rows singular and measurable, detail in
+  `docs/TECHNICAL-DESIGN.md`).
 - Assign slices to roles: **Developer**, **Peer**, **Code** and **Design Defaults** get every slice; **Tester** gets every
   slice with its tests; **UI/UX** gets the component, page and CSS slices.
 - Return the plan as a table: `| Slice | Files | Lines | Roles |`, and the exact prompt for each role run (the role, the

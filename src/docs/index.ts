@@ -21,30 +21,36 @@ import process from '../../docs/DEVELOPMENT-PROCESS.md?raw'
 import cpReporting from '../../docs/CP_Release_Reporting_Implementation.md?raw'
 import releaseNotes from '../../docs/RELEASE-NOTES.md?raw'
 import configuration from '../../docs/CONFIGURATION-MANAGEMENT.md?raw'
+import technicalDesign from '../../docs/TECHNICAL-DESIGN.md?raw'
 
-export interface ProjectDoc { file: string; label: string; source: string }
+// DOC-18: the documents are grouped by the phases of the V-model (VALIDATION-PACKAGE.md §1.1), in this order. The User
+// guide and the Quick start come first, under Start here (DOC-12, DOC-16); they belong to phase 7.
+export const docPhases = ['Start here', '1 Plan', '2 Design inputs', '3 Risk and security', '4 Design outputs', '5 Verification', '6 Validation', '7 Release and transfer', 'Reference'] as const
+export type DocPhase = typeof docPhases[number]
+export interface ProjectDoc { file: string; label: string; source: string; phase: DocPhase }
 export const projectDocs: ProjectDoc[] = [
-  { file: 'USER-GUIDE.md', label: 'User guide', source: userGuide },
-  { file: 'QUICK-START.md', label: 'Quick start', source: quickStart },
-  { file: 'VALIDATION-PACKAGE.md', label: 'Validation package', source: validationPackage },
-  { file: 'RELEASE-NOTES.md', label: 'Release notes', source: releaseNotes },
-  { file: 'REQUIREMENTS-SPECIFICATION.md', label: 'Requirements', source: requirements },
-  { file: 'TRACEABILITY-MATRIX.md', label: 'Traceability matrix', source: traceability },
-  { file: 'TEST-PLAN.md', label: 'Test plan', source: testPlan },
-  { file: 'VERIFICATION-PLAN.md', label: 'Verification plan', source: verification },
-  { file: 'UAT-PLAN.md', label: 'UAT plan', source: uat },
-  { file: 'azure-devops-connection.md', label: 'Azure DevOps setup', source: azureSetup },
-  { file: 'KNOWN-ISSUES.md', label: 'Known issues', source: knownIssues },
-  { file: 'SOFTWARE-COMPONENTS.md', label: 'Software components', source: components },
-  { file: 'SWBOM.md', label: 'SWBOM', source: swbom },
-  { file: 'SECURITY-ASSESSMENT.md', label: 'Security assessment', source: security },
-  { file: 'DFMEA.md', label: 'DFMEA', source: dfmea },
-  { file: 'DEVELOPMENT-PROCESS.md', label: 'Development process', source: process },
-  { file: 'CONFIGURATION-MANAGEMENT.md', label: 'Configuration management', source: configuration },
-  { file: 'PROJECT-PLAN.md', label: 'Project plan', source: projectPlan },
-  { file: 'CODE-REVIEW-BACKLOG.md', label: 'Code review backlog', source: codeReviewBacklog },
-  { file: 'UI-STANDARDS.md', label: 'UI standards', source: uiStandards },
-  { file: 'CP_Release_Reporting_Implementation.md', label: 'CP release reporting brief', source: cpReporting },
+  { file: 'USER-GUIDE.md', label: 'User guide', source: userGuide, phase: 'Start here' },
+  { file: 'QUICK-START.md', label: 'Quick start', source: quickStart, phase: 'Start here' },
+  { file: 'VALIDATION-PACKAGE.md', label: 'Validation package', source: validationPackage, phase: '1 Plan' },
+  { file: 'PROJECT-PLAN.md', label: 'Project plan', source: projectPlan, phase: '1 Plan' },
+  { file: 'DEVELOPMENT-PROCESS.md', label: 'Development process', source: process, phase: '1 Plan' },
+  { file: 'CONFIGURATION-MANAGEMENT.md', label: 'Configuration management', source: configuration, phase: '1 Plan' },
+  { file: 'REQUIREMENTS-SPECIFICATION.md', label: 'Requirements', source: requirements, phase: '2 Design inputs' },
+  { file: 'UI-STANDARDS.md', label: 'UI standards', source: uiStandards, phase: '2 Design inputs' },
+  { file: 'DFMEA.md', label: 'DFMEA', source: dfmea, phase: '3 Risk and security' },
+  { file: 'SECURITY-ASSESSMENT.md', label: 'Security assessment', source: security, phase: '3 Risk and security' },
+  { file: 'TECHNICAL-DESIGN.md', label: 'Technical design', source: technicalDesign, phase: '4 Design outputs' },
+  { file: 'SOFTWARE-COMPONENTS.md', label: 'Software components', source: components, phase: '4 Design outputs' },
+  { file: 'SWBOM.md', label: 'SWBOM', source: swbom, phase: '4 Design outputs' },
+  { file: 'azure-devops-connection.md', label: 'Azure DevOps setup', source: azureSetup, phase: '4 Design outputs' },
+  { file: 'VERIFICATION-PLAN.md', label: 'Verification plan', source: verification, phase: '5 Verification' },
+  { file: 'TEST-PLAN.md', label: 'Test plan', source: testPlan, phase: '5 Verification' },
+  { file: 'TRACEABILITY-MATRIX.md', label: 'Traceability matrix', source: traceability, phase: '5 Verification' },
+  { file: 'CODE-REVIEW-BACKLOG.md', label: 'Code review backlog', source: codeReviewBacklog, phase: '5 Verification' },
+  { file: 'UAT-PLAN.md', label: 'UAT plan', source: uat, phase: '6 Validation' },
+  { file: 'RELEASE-NOTES.md', label: 'Release notes', source: releaseNotes, phase: '7 Release and transfer' },
+  { file: 'KNOWN-ISSUES.md', label: 'Known issues', source: knownIssues, phase: '7 Release and transfer' },
+  { file: 'CP_Release_Reporting_Implementation.md', label: 'CP release reporting brief', source: cpReporting, phase: 'Reference' },
 ]
 
 // DOC-13: the user guide's screenshots, clips and their posters, bundled as files of this build (served from the app's

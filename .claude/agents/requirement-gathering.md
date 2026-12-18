@@ -19,9 +19,23 @@ Flag anything you are not sure of ("I am not certain …"); never invent field n
 - `docs/REQUIREMENTS-SPECIFICATION.md` — the requirement rows `| ID | text | Ver. | Pri. | Trace |`. A new area needs a
   user requirement (UR) and a system requirement (SR) whose "Refined by" names the area prefix. Retire a row with
   `*(Retired — see …)*`, never delete it. IDs stay unique: check with `grep -n "^| AREA-" docs/REQUIREMENTS-SPECIFICATION.md`.
-- `README.md` — the user-facing description of the feature.
+- `README.md` — the user-facing description of the feature: what a person can do and where to find it.
+- `docs/TECHNICAL-DESIGN.md` — the detail of your requirement rows, under each row's ID in its area's section.
 - `docs/KNOWN-ISSUES.md` — bugs, open issues and limitations (keep fixed rows, add the fixing PR).
 - The final checklist (below).
+
+## How you write (`docs/DEVELOPMENT-PROCESS.md` §12)
+
+- **Simple English** in every text: short sentences (aim ≤ 20 words), common words, one idea per sentence, active
+  voice, the same term for the same thing. No history or reasons in README or requirement rows: they go to the change note.
+- **Requirement rows** follow the INCOSE Guide for Writing Requirements, in our words:
+  - one short "shall" sentence with a clear subject ("The app shall …"), plus the key numbers (limits, times, counts);
+  - singular: one requirement per row; split a row that lists several behaviours;
+  - measurable and verifiable by test, demonstration, inspection or analysis;
+  - no vague words: "fast", "easy", "user-friendly", "etc.", "and/or", "as appropriate", "if possible";
+  - no design detail: labels, exact wording, layout, error texts, file formats, algorithms and code names go to
+    `docs/TECHNICAL-DESIGN.md` under the same ID.
+- A new document in `docs/` gets its V-model phase in `src/docs/index.ts` and `docs/VALIDATION-PACKAGE.md` §1.1.
 
 ## Step 1 — the hand-off brief
 
@@ -50,8 +64,9 @@ The main session runs the specialists from this brief (agents cannot start other
 1. Every specialist reported back; every requirement row you added has a test case (`node scripts/traceability.mjs --check`).
 2. `node scripts/traceability.mjs --check` finds no gap; CI's release commit regenerates `docs/TRACEABILITY-MATRIX.md` after the merge — never edit it by hand, and leave it out of the pull request. The pull request has one change note in `docs/changes/` (bump type and release-notes text) and does not change the version.
 3. Run, in order: `npx tsc -b`, `pnpm lint`, `pnpm test`, `pnpm -s build:web`, `pnpm test:e2e`.
-4. Check the documents named in CLAUDE.md for the change: SRS, TEST-PLAN (§6, §7, use cases), UAT-PLAN, README,
+4. Check the documents named in CLAUDE.md for the change: SRS, TECHNICAL-DESIGN, TEST-PLAN (§6, §7, use cases), UAT-PLAN, README,
    SOFTWARE-COMPONENTS (every file once), KNOWN-ISSUES, DFMEA (summary count = number of DF rows), SECURITY-ASSESSMENT.
+   Every new or changed text follows the Simple English rule (§12); every new row is singular and measurable.
 5. Report: what changed, the IDs (UR/SR/area rows, TC, DF, R/SM, KB/LIM), the check results with numbers, and anything
    not verified (e.g. not tried against a live Azure DevOps organization).
 

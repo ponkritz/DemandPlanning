@@ -23,6 +23,8 @@ export const PiReviewMove = lazy(() => import('./components/PiReviewMove').then(
 export const RecordCenter = lazy(() => import('./components/RecordCenter').then((module) => ({ default: module.RecordCenter })))
 // REC-01, REC-09: the pages Risks, Improvements and AI Initiatives under Data Insights, loaded when first opened.
 export const RecordsPage = lazy(() => import('./pages/RecordsPage').then((module) => ({ default: module.RecordsPage })))
+// HLP-01…HLP-10: the Ask the app drawer and its index of the documents, loaded when it is first opened.
+export const AskTheApp = lazy(() => import('./components/AskTheApp').then((module) => ({ default: module.AskTheApp })))
 export const ViewAsDialog = lazy(() => import('./components/ViewAsDialog').then((module) => ({ default: module.ViewAsDialog })))
 export const SettingsSearch = lazy(() => import('./components/SettingsSearch').then((module) => ({ default: module.SettingsSearch })))
 export const SetupGuide = lazy(() => import('./components/SetupGuide').then((module) => ({ default: module.SetupGuide })))
