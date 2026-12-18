@@ -11,7 +11,7 @@ import { CustomStreamsPanel } from './CustomStreamsPanel'
 import { epicMatchStreams, modelFilterSummary, normalizeReleaseSourceSettings, withToolValidationsSettings } from '../releaseSource'
 import { ModelReleaseSettingsDialog } from './ModelReleases'
 import { collectionUrlFrom, composeAzureUrl, forgetKnownServer, listKnownServers, loadServerPat, saveKnownServer, saveServerPat, serverKey, defaultShowInMenu, listAzureConnectionProfiles, loadAzureConnectionProfile, showsInMenu, splitAzureUrl, viewNameOf, splitCollectionUrl, tokenOnServer, type AzureConnectionProfileSummary, type AzureConnectionRole } from '../azureCredentials'
-import { defaultReleaseQuery, projectQuery } from '../releaseSource'
+import { defaultReleaseQuery, projectQuery } from '../releaseQuery'
 import type { AzureWorkspace, ConnectionInput } from '../useAzureWorkspace'
 import { isCloudBase } from '../azureDevOps'
 import { connectionPresets, loadDismissedPresets, pendingPresets, saveDismissedPresets } from '../connectionPresets'
@@ -30,6 +30,8 @@ import { markViewsSynced, shareStreamMapping } from '../viewDefinitions'
 import { recordJob } from '../backgroundJobs'
 import { RemovedConnections } from './RemovedConnections'
 import { RemoveViewForEveryone } from './RemoveViewForEveryone'
+import { CleanupConnections } from './CleanupConnections'
+import { cleanupCandidates } from '../connectionCleanup'
 import { ViewActions } from './ViewActions'
 import { removalBlocked, type RemovalMode } from '../viewDefinitions'
 import { isOtherView, isStreamMapping, otherViewsPath } from '../otherViews'
@@ -124,6 +126,11 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   const cpNames = useMemo(() => cpReportFor(store.state, connectionProfiles, utcMonthKey()!)?.enrichmentId, [store.state, connectionProfiles])
   const roleOptions = { setting: documentsSetting, cpNames }
   const roles = streamRoles(connectionProfiles, roleOptions)
+  // CON-156: every connection of the stream mapping is Used or Not used (a copy of another one, or one its stream does not
+  // read); the Not used ones are offered by Clean up duplicates… (CON-157).
+  const candidates = cleanupCandidates(connectionProfiles, roles, Boolean(cpNames))
+  const usage = (profile?: AzureConnectionProfileSummary): [Tone, string, string] | null => { if (!profile) return null; const found = candidates.find((entry) => entry.profile.id === profile.id); return found ? ['warning', 'Not used', found.reason === 'copy' ? `A copy of “${found.of}”: the same server, project and query` : 'No stream reads it: see Rule'] : ['open', 'Used', 'A stream reads this connection'] }
+  const [cleaning, setCleaning] = useState(false)
   const mapping = [
     { name: 'Time Writing', timeWriting: true, windchill: false, profile: activeTimeWriting, preset: timeWritingPreset, rule: 'Team backlog (read & write)', where: activeTimeWriting ? whereOf(activeTimeWriting) : timeWritingPreset ? whereOf(placeOf(timeWritingPreset)) : '', query: activeTimeWriting?.query ?? '' },
     ...dataSets.map((set) => { const profile = profileForDataSet(set.name, connectionProfiles), preset = set.presetKey ? connectionPresets.find((entry) => entry.key === set.presetKey) : undefined; return { name: set.name, dataSet: true, timeWriting: false, windchill: false, profile, preset, rule: dataSetRule[set.name] ?? '', where: profile ? whereOf(profile) : preset ? whereOf(placeOf(preset)) : '', query: profile?.query ?? preset?.query ?? '' } }),
@@ -246,6 +253,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     const status = connectionStatus[profile.id]
     if (status?.state === 'busy') return ['info', 'Fetching…']
     if (status?.state === 'error') return ['danger', 'Failed']
+    // FET-27: a fetch that failed and loaded the data saved to Git instead is Failed (its line says why and what was loaded).
+    if (status?.state === 'ok' && status.message.startsWith('Fetch failed')) return ['danger', 'Failed']
     if (status?.state === 'ok') return ['open', status.message.startsWith('Connection works') ? 'Connected' : 'Fetched']
     return lastFetch(profile) ? ['open', 'Data saved'] : ['neutral', 'Not fetched']
   }
@@ -344,15 +353,16 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     </Panel>}
     {show('mapping') && !stream && <CustomStreamsPanel git={git} canManageStreams={canManageStreams} isSample={azure.isSample} taken={takenConnections(connectionProfiles)} />}
     {show('mapping') && <Panel className="connection-panel" eyebrow="STEP 2" title="Stream mapping" info={<ul><li>Which server, project and query feed each stream. Time Writing (QMS-0025) is the team's backlog; Digital Platform, Clinical Platform, Interoperability, Content and Tool Validations are queries on the on-prem DHP.Vault project; Service Platform comes from the Windchill export named like its key “S&amp;S IT” (ECP will follow). Pedestal (the DHP release register) and DHFI are Digital Platform's two data sets: with both mapped, Digital Platform lists every Pedestal Release, dated by the DHFI documents whose Title names it.</li><li>Release rules: Digital Platform — name from the Area Path, number from the Iteration Path. Interoperability — Type of Release from the Area Path segment after “IOCC”, name from the Title. Others — a “Release x.y.z” path segment. Digital Platform and Interoperability are matched to QMS-0025 Features fuzzily; the best Feature counts at the threshold.</li><li>The mapping is shared with everyone through Git (azure-views.json); roles with “Manage shared settings” change it. Everyone else only enters their PAT per server.</li></ul>}
-      action={<div className="button-row">{canManageStreams && git?.connected && !git.readOnly && !azure.isSample && <button type="button" className="ghost" title="Write this browser's stream mapping to the shared setup in Git now; every other user gets it at their next start" onClick={() => void shareMapping('stream mapping')}>Save stream mapping to Git</button>}{mapping.some((row) => !row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) && <button type="button" className="primary" onClick={() => { for (const row of mapping) if (!row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) setUpStream(row.preset) }}>Set up all with saved PATs</button>}<label className="inline-select">Fuzzy match threshold<input type="number" min={1} max={100} step={1} value={threshold} disabled={!canManage} aria-label="Fuzzy match threshold (%)" onChange={(event) => { const value = Math.round(Number(event.target.value)); if (value >= 1 && value <= 100) store.update((draft) => { draft.releaseSourceSettings = { ...normalizeReleaseSourceSettings(draft.releaseSourceSettings), matchThreshold: value }; return draft }) }} />%</label></div>}>
+      action={<div className="button-row">{canManageStreams && candidates.length > 0 && <button type="button" className="ghost" disabled={Boolean(removeBlocked)} title={removeBlocked || undefined} onClick={() => setCleaning(true)}>Clean up duplicates… ({candidates.length})</button>}{canManageStreams && git?.connected && !git.readOnly && !azure.isSample && <button type="button" className="ghost" title="Write this browser's stream mapping to the shared setup in Git now; every other user gets it at their next start" onClick={() => void shareMapping('stream mapping')}>Save stream mapping to Git</button>}{mapping.some((row) => !row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) && <button type="button" className="primary" onClick={() => { for (const row of mapping) if (!row.profile && row.preset && !row.timeWriting && presetHasPat(row.preset)) setUpStream(row.preset) }}>Set up all with saved PATs</button>}<label className="inline-select">Fuzzy match threshold<input type="number" min={1} max={100} step={1} value={threshold} disabled={!canManage} aria-label="Fuzzy match threshold (%)" onChange={(event) => { const value = Math.round(Number(event.target.value)); if (value >= 1 && value <= 100) store.update((draft) => { draft.releaseSourceSettings = { ...normalizeReleaseSourceSettings(draft.releaseSourceSettings), matchThreshold: value }; return draft }) }} />%</label></div>}>
       {canManageStreams && git?.connected && git.dirty && <GitSyncBar git={git} />}
       {!canManageStreams && <Notice tone="info">The stream mapping (servers, projects and queries of Digital Platform, Clinical Platform, Interoperability, Content / Model Releases, Tool Validations and Digital Platform's data sets, and the Windchill folder filter of Content / Model Releases) is set by the Tool Owner (CON-93) and comes from Git: changes made here are replaced by the shared mapping at the next start. Enter your PAT per server above.</Notice>}
       {canManageStreams && <Notice tone="info">Changes you make to the stream mapping are saved to the shared setup in Git right away and replace every other user's mapping at their next start.</Notice>}
-      <div className="azure-table"><table><thead><tr><th>Stream</th><th>Role</th><th>Server · project</th><th>Query</th><th>Rule</th><th>Epics to match</th><th>Status</th><th /></tr></thead><tbody>
+      <div className="azure-table"><table><thead><tr><th>Stream</th><th>Role</th><th>In use</th><th>Server · project</th><th>Query</th><th>Rule</th><th>Epics to match</th><th>Status</th><th /></tr></thead><tbody>
         {mapping.filter((row) => !stream || row.name === stream || row.name.startsWith(`${stream} · `) || (stream === 'DP' && 'dataSet' in row && row.dataSet)).map((row) => { const [tone, label] = row.profile ? statusTone(row.profile) : ['warning' as Tone, row.windchill ? 'Windchill export' : 'Not mapped']; const status = row.profile ? connectionStatus[row.profile.id] : undefined
           // CMR-03: the folder filter row — a summary and Edit… for the Tool Owner (streams.manage), read only for everyone else.
           if ('modelReleases' in row) { const set = Boolean(normalizeReleaseSourceSettings(store.state.releaseSourceSettings).modelReleases?.folders?.length); return <tr key={row.name} className="model-releases-row">
             <td><strong>{streamLabel(modelStream().name)}</strong><small>Model releases from Windchill</small></td>
+            <td><span className="muted">—</span></td>
             <td><span className="muted">—</span></td>
             <td><small className="plain">Windchill export “{sitStream().name}”</small></td>
             <td>—</td>
@@ -364,6 +374,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
           return <tr key={'extra' in row && row.extra ? `${row.name}:${row.profile!.id}` : row.name}>
           <td><strong>{streamLabel(row.name)}</strong>{'custom' in row && row.custom && <Pill tone="info">Custom</Pill>}{row.profile && <small>{viewNameOf(row.profile)}</small>}{row.timeWriting && row.profile && !azure.creatorEmail && <small className="warning-text">Work email missing: set it under Your work email</small>}</td>
           <td>{'roleKey' in row && row.roleKey ? <small className="plain stream-role">{streamRoleLabel[row.roleKey]}</small> : <span className="muted">—</span>}</td>
+          <td>{(() => { const used = row.windchill ? null : usage(row.profile); return used ? <><Pill tone={used[0]}>{used[1]}</Pill> <small className="muted">{used[2]}</small></> : <span className="muted">—</span> })()}</td>
           <td>{row.windchill ? <small className="plain">Windchill export “{row.name}”</small> : row.where ? <small className="plain">{row.where}</small> : <span className="muted">—</span>}</td>
           <td>{row.windchill ? '—' : row.query ? <span className="query-chip" title={row.query}>Query</span> : row.timeWriting ? <small>Team Epic backlog</small> : <span className="muted">—</span>}</td>
           <td><small className="plain">{row.rule}</small></td>
@@ -441,6 +452,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
         {onResetDemo && <button className="danger-button" onClick={() => { if (window.confirm('Reset the planning data in this browser to the synthetic MVP data? Your periods, capacity, resources, baselines and History here are replaced, and the fetched Azure DevOps data is cleared until the next fetch (connections and PATs are kept). If Git storage is connected, the change is only shared when someone saves it to Git.')) onResetDemo() }}>Reset synthetic MVP data</button>}</div>
     </Panel>}
     {/* CON-155: outside the sections too — opened from a Stream mapping row and from Other views; for a stream's connection it names the consequence. */}
+    {cleaning && git && <CleanupConnections candidates={candidates} git={git} azure={azure} blocked={removeBlocked} whereOf={whereOf} lastFetch={lastFetch} onClose={() => setCleaning(false)} onDone={(result) => { recordJob(`cleanup:${Date.now()}`, 'Clean up duplicate connections', { text: result.text, failed: result.tone !== 'success' }); setCleaning(false) }} />}
     {removing && git && <RemoveViewForEveryone view={removing.view} mode={removing.mode} git={git} azure={azure} consequence={removalConsequence(removing.view)} onClose={() => setRemoving(null)} onDone={(result) => { recordJob(`view-removed:${removing.view.id}`, `${removing.mode === 'delete' ? 'Delete' : 'Remove'} for everyone · ${viewNameOf(removing.view)}`, { text: result.text, failed: result.tone !== 'success' }); setRemoving(null); setCleanup(result) }} />}
     {/* CON-153: the question before a save that takes a connection out of its stream or changes a role. Cancel keeps the editor and saves nothing. */}
     {asking && form && <Modal title={`Change the stream or role of “${asking.name}”?`} eyebrow="AZURE DEVOPS · STREAM MAPPING" form={false} onClose={() => setAsking(null)}>

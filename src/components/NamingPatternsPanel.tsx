@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { myPatternsFor, myPatternsVersion, personalPatternStreams, setMyNamingPatterns, subscribeMyPatterns } from '../myNamingPatterns'
 import { allStreams, streamsVersion, subscribeStreams, streamLabel } from '../streams'
 import { compilePattern, defaultNamingPatterns, matchPatterns, maxPatterns, type NamingPattern } from '../namingPatterns'
-import { normalizeReleaseSourceSettings } from '../releaseSource'
+import { normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
 import { Panel, Notice } from './ui'
 

@@ -18,7 +18,7 @@ export function TemplateDialog({ eyebrow, page, shown, onCancel }: { eyebrow: st
     downloadXlsx(writeXlsx(templateWorkbook(page, filled ? shown : [])), templateFileName(page))
     onCancel()
   }
-  return <Modal eyebrow={eyebrow} title="Download Excel template" onClose={onCancel}>
+  return <Modal eyebrow={eyebrow} title="Download Excel template" guard={false} onClose={onCancel}>
     <form className="pgb-form bulk-template-form" onSubmit={download} aria-label="Download Excel template">
       <fieldset className="pgb-kinds"><legend>Template</legend>
         <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" disabled={!shown.length} checked={filled} onChange={() => setFilled(true)} aria-describedby="bulk-template-rows" />With the {fmt(shown.length)} row{shown.length === 1 ? '' : 's'} shown</label><small id="bulk-template-rows">{shown.length ? 'The rows the table shows now (its search and Show hidden rows apply), each with its Row ID: change values to update them, add rows below without a Row ID.' : 'The table shows no rows.'}</small></div>

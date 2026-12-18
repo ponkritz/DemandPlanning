@@ -140,7 +140,10 @@ jobs:
           CHECK_GENERATED: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: pnpm test
 
+      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
       - name: Build web application
+        env:
+          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
         run: pnpm build:web
 
       # CI-15: without the installer the desktop app is still packaged (unpacked folder only) ...
@@ -292,7 +295,10 @@ jobs:
       - name: Install Chromium for Playwright
         run: pnpm exec playwright install --with-deps chromium
 
+      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
       - name: Build web application
+        env:
+          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
         run: pnpm build:web
 
       - name: Run end-to-end tests
@@ -341,7 +347,10 @@ jobs:
       - name: Install Chromium for Playwright
         run: pnpm exec playwright install --with-deps chromium
 
+      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
       - name: Build web application
+        env:
+          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
         run: pnpm build:web
 
       - name: Run end-to-end tests on a 4x slower CPU
@@ -379,7 +388,10 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
+      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
       - name: Build web application
+        env:
+          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
         run: pnpm build:web
 
       # No Apple Developer ID is configured, so the app is not notarised; see the download page for first-launch steps.

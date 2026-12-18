@@ -79,7 +79,7 @@ export function useStartupSync(store: PageProps['store'], git: GitStorage, azure
         const result = await azure.fetchCloud()
         // PGB-21: then the Time Writing team's members, once per session, for the co-owner list (quietly; no job text).
         readTeam.current()
-        const text = result.skipped || (result.targets ? fetchAllResult(result.ok, result.targets).text : 'Nothing to fetch.')
+        const text = result.skipped || (result.targets ? fetchAllResult(result.ok, result.targets, result.notFetched).text : 'Nothing to fetch.')
         return { text, failed: Boolean(result.skipped) || result.ok < result.targets }
       } finally { setStartFetchOver(true) }
     })

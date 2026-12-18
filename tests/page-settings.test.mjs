@@ -30,7 +30,7 @@ test('SET-52: the settings each page lists, in order — individual settings, no
     assert.equal(new Set(rows.map((row) => row.id)).size, rows.length, `${page}: each setting once`)
     for (const row of rows) {
       assert.ok(row.where.trim(), `${page} · ${row.id}: says where on the page it counts`)
-      assert.notEqual(settingsCatalogue[row.id].section, 'tables', 'Table & chart defaults is not a setting of a page (it stays in Admin)')
+      assert.notEqual(settingsCatalogue[row.id].section, 'tables', 'Design defaults is not a setting of a page (it stays in Admin)')
       assert.notEqual(settingsCatalogue[row.id].tab, 'my', 'personal settings are not listed')
     }
   }

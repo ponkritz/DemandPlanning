@@ -72,6 +72,8 @@ async function openRecord(page) {
   await page.getByRole('button', { name: 'Record Risk', exact: true }).click()
   const dialog = popup(page)
   await dialog.locator('.risk-actions .write-blocked', { hasText: 'The risk has no title.' }).waitFor()
+  // REC-18 (TC-REC-19): a drawer from the right, as a page's ＋ button on Home — not a pop-up in the middle.
+  assert.equal(await dialog.evaluate((element) => element.classList.contains('drawer') && element.getBoundingClientRect().right >= window.innerWidth - 1), true, 'Record Risk opens a drawer on the right')
   return dialog
 }
 const risksOf = (gh) => { const file = gh.files()['risks/risks.json']; return file ? JSON.parse(file).risks : null }

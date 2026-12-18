@@ -1,7 +1,7 @@
 import { isFinishedState } from './workStates.ts'
 import type { PulseFill } from './pptxTemplate.ts'
 import type { AzureWorkItem } from './domain'
-import { approvalMonthOf } from './releaseSource.ts'
+import { approvalMonthOf } from './releaseQuery.ts'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 
 // Monthly pack (PCK): the two Pulse Check slides — the 2x2 (Actions/Deliverables, Observations, Focus Areas,

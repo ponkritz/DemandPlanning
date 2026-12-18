@@ -1,7 +1,7 @@
 import { matchPatterns, type NamingPattern } from './namingPatterns.ts'
 import type { AzureWorkItem } from './domain'
 import { ioccRelease } from './releasePath.ts'
-import { approvalDateFrom, approvalMonthOf } from './releaseSource.ts'
+import { approvalDateFrom, approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 
 // IOCC Completed and Supported Releases in a month (QV-36), counted like DP (dpMilestones): each release once.

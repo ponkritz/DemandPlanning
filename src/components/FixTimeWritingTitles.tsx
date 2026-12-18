@@ -60,7 +60,7 @@ function FixTimeWritingTitlesDialog({ azure, absenceEpicId, onClose }: { azure: 
     onClose()
   }
   const stop = !scan ? 'Waiting for the check.' : !chosen.length ? 'Tick at least one item to rename.' : ''
-  return <Modal eyebrow="AZURE DEVOPS WRITE · TIME WRITING" title="Fix Time Writing titles" full onClose={onClose}>
+  return <Modal eyebrow="AZURE DEVOPS WRITE · TIME WRITING" title="Fix Time Writing titles" full guard={false} onClose={onClose}>
     <div>
     <div className="modal-scroll">
       <p className="muted">Time Writing stories and month Tasks whose titles no longer follow their Feature’s title. The separator and the spelling of “Time Writing” are kept; removed items and titles over 255 characters are left out. Renames the rules prove are ticked; a story whose old name is not an earlier title of its Feature is not.</p>

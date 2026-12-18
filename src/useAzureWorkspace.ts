@@ -6,7 +6,8 @@ import { dependencyFields, fetchAzureWorkItems, mapAzureWorkItem, mergeAzureWork
 import type { PageProps } from './pages/types'
 import type { AppState, AzureWorkItem } from './domain'
 import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile, composeAzureUrl, collectionUrlFrom, type AzureConnectionProfile, type AzureConnectionProfileSummary, type AzureConnectionRole, loadServerPat, serverKey, tokenOnServer } from './azureCredentials'
-import { approvalDateFrom, checkWorkItemQuery, defaultReleaseQuery, fetchReleaseSource, normalizeReleaseSourceSettings, projectQuery, runWorkItemQuery, withAncestors } from './releaseSource'
+import { normalizeReleaseSourceSettings } from './releaseSettings'
+import { approvalDateFrom, checkWorkItemQuery, defaultReleaseQuery, fetchReleaseSource, projectQuery, runWorkItemQuery, withAncestors } from './releaseQuery'
 import { utcMonthKey } from './businessTime'
 import { fetchAllOrder, fetchAllResult } from './fetchOrder'
 import { columnName, pickFields, queryLayout } from './queryView'
@@ -451,8 +452,9 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
     const timeWriting = activeTimeWriting()
     const targets = fetchAllOrder(connectionProfiles, timeWriting)
     let ok = 0
-    for (const profile of targets) if (await fetchConnection(profile.id)) ok += 1
-    const result = fetchAllResult(ok, targets.length)
+    const notFetched: string[] = []
+    for (const profile of targets) if (await fetchConnection(profile.id)) ok += 1; else notFetched.push(profile.viewName || profile.reason)
+    const result = fetchAllResult(ok, targets.length, notFetched)
     fetchResult('fetch-all', 'Fetch all connections', result.text, result.failed)
   }
 
@@ -477,12 +479,13 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
     const cloud = (baseUrl?: string) => { try { return !baseUrl || isCloudBase(baseUrl) } catch { return false } }
     const targets = connectionProfiles.filter((profile) => (profile.role !== 'time-tracking' || profile.id === timeWriting) && cloud(profile.baseUrl) && loadAzureConnectionProfile(profile.id)?.token?.trim())
     let ok = 0
-    for (const profile of targets) if (await fetchConnection(profile.id)) ok += 1
+    const notFetched: string[] = []
+    for (const profile of targets) if (await fetchConnection(profile.id)) ok += 1; else notFetched.push(profile.viewName || profile.reason)
     // Why the Time Writing connection was not fetched, if it was not (shown with the start-up fetch in the top bar).
     const main = connectionProfiles.find((profile) => profile.id === timeWriting)
     const skipped = !main ? 'No Time Writing connection is set up here (My settings → Servers and PATs).' : !cloud(main.baseUrl) ? 'The Time Writing connection is on-premises: use Fetch in My settings → Servers and PATs (VPN).' : !loadAzureConnectionProfile(main.id)?.token?.trim() ? 'No PAT in this browser for the Time Writing connection: add it in My settings → Servers and PATs.' : ''
     if (skipped.startsWith('No PAT')) setFetchProblem(skipped)
-    return { targets: targets.length, ok, skipped }
+    return { targets: targets.length, ok, skipped, notFetched }
   }
 
   // Writes a fetched Time Writing result to the app cache, replacing the previous Azure cache for that scope.

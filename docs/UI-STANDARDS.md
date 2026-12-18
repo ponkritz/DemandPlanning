@@ -118,9 +118,16 @@ value yet: the first change that needs one adds it to `src/components` and to th
   dimmed page shows, rounded corners, the header (eyebrow, title, ×) fixed at the top and the actions fixed at the
   bottom, only the list between them scrolling (its part marked `modal-scroll`); the whole screen at phone width.
   Keyboard and closing rules as every pop-up. Never hand-build a dialog for this.
-- **Unsaved changes in a full-size pop-up** (approved 2026-11-30): when a `full` pop-up holds changes that are not
-  saved, **Close**, **×** and **Escape** ask first in a pop-up naming what would be lost — **Keep editing** (`ghost`, first)
-  and **Discard changes** (`danger-button`, last) — as the drawer does (§4a); without changes they close at once.
+- **Widths** (approved 2026-12-18): the widths of the default, `wide` and the large editors (the New Feature form,
+  the insight editor, the PI Review setup, columns and meeting editors) come from **Admin → Pages & reports → Design
+  defaults → Pop-ups** (CSS variables `--popup-width`, `--popup-wide-width`, `--popup-large-width`; built-in 620, 680
+  and 1180 px; UI-47). Never give a pop-up a fixed width of its own; a narrower screen uses its whole width.
+- **Unsaved changes** (approved 2026-11-30 for full-size pop-ups; for **every** pop-up and drawer since 2026-12-18,
+  UI-48): once a field of a pop-up or drawer is typed in, ticked or chosen (not a search or a table's filters), **×**,
+  **Escape** and (a drawer) a click beside it ask first — "Discard your changes?" naming the pop-up, **Keep editing**
+  (`ghost`, first) and **Discard changes** (`danger-button`, last); without changes they close at once. **Cancel** and
+  the main action are the person's own choice and close without asking. Built into `Modal` and `Drawer`: never build
+  the question by hand (a pop-up that must name what would be lost may ask in its own words, with `guard={false}`).
 - **Confirmations** of a write or a removal use a pop-up that names what will change (like the Close pop-up), not
   `window.confirm`. `window.confirm` is acceptable only for a single, undoable, local change.
 
@@ -465,6 +472,12 @@ What a person gets without choosing (the UI/UX reviewer lists every one in its *
 - **Period**: the top-bar month.
 - A default that matters is **visible** on the page (not only in a tooltip), and the same on every page that shows the
   same thing.
+- **Which default wins** (approved 2026-12-18, UI-46): the person's own choice → the page's or view's setting for
+  everyone → the Admin's **Design default** (Admin → Pages & reports → Design defaults) → the built-in value.
+- **Admin tunes, rules stay**: an Admin design default may set sizes, formats and counts (pop-up widths, table
+  features and export formats, row density, chart data labels); the safety rules of this standard — Cancel first,
+  asking before unsaved changes are lost, nothing pre-ticked that writes for or shares with others, confirmations
+  instead of `window.confirm` — are fixed and never a setting.
 
 ## Changes to this standard
 
@@ -474,6 +487,9 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-18 | §4a Drawers: **the Record forms of Home in a drawer** — Record Risk, Record Improvement and Record AI Initiative open their form (one or more new records) in a `Drawer`, as a page's ＋ button on Home does, instead of a full-size pop-up; their own "Discard the … you typed?" question stays. ("All the home button should be a drawer like the new Buttons.." — REC-18.) | Product owner, 2026-12-18 |
+| 2026-12-18 | §12 UI defaults: **which default wins** — own choice → for everyone → Admin Design default → built-in, and **Admin tunes, rules stay** (sizes, formats and counts are settings; the safety rules are not); §4 Pop-ups: **widths** of the default, wide and large pop-ups from Admin → Design defaults → Pop-ups (built-in 620 / 680 / 1180 px); §3 applied to the Design defaults page itself (summaries with Edit…, Reset asks first). ("Lets talk more about defaults, like design defaults"; "Yes, agree with all three.. start the top 10" — UI-45…UI-47.) | Product owner, 2026-12-18 |
+| 2026-12-18 | §4 Pop-ups and §4a Drawers: **the unsaved-changes question for every pop-up and drawer**, built into `Modal` and `Drawer` — a changed field makes ×, Escape and (a drawer) a click beside it ask "Discard your changes?" (Keep editing / Discard changes); Cancel and the main action close at once; searches and a table's filters are not changes (UI-48; top-10 design default D4). | Product owner, 2026-12-18 |
 | 2026-12-17 | §7 Tabs and filters: **Tool Validations' sources are top tabs** — the tab Tool List [Other Source] and its row of source sub tabs give way to one top tab per other source, named after it, each still with the nested row Table and Source; no other change to the nested row rule. ("I want to remove the other sources.. the Windchill, Alm, Npss are sources on its own" — TVL-58.) |
 | 2026-12-16 | §3 Forms (shared settings: a summary plus an Edit… pop-up, "nothing shared is saved on a single tick") — **an exception**: in the PI Review Meeting's Conduct PI Meeting confirmation (PIR-280) the tick **"Show the counts on team dividers"** (named "… on group dividers" until PIR-292) is shown inline, with its help line and the note "Saved for everyone when you continue". It is a pending choice (the saved value until touched), **saved by Continue** with the editor's own saver before the build; Cancel discards it; a failed save stays in the pop-up as a "Not saved: …" error Notice. | Product owner, 2026-12-16 |
 | 2026-12-15 | §10 Release pages and §11 Colours: **the columns from the QMS-0025 board share one soft tint** — Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match, heading and cells, tokens `--qms-soft` / `--qms-line` (light and dark), with the hint "From QMS-0025 (the Time Writing board)" on each heading; QV-74. (Product owner: "In Release details - give a different colour to the column which is pointing to QMS-0025 ID.. it is confusing.") | Product owner, 2026-12-15 |

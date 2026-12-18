@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { defaultStreams, profileForStream } from './streams'
-import { normalizeReleaseSourceSettings, streamPatterns } from './releaseSource'
+import { normalizeReleaseSourceSettings, streamPatterns } from './releaseSettings'
 import { viewSource } from './viewSources'
 import { cleanDays, ownersReason as toolOwnersReason, setToolMasterList } from './toolValidationsBasics'
 import { useToolValidations, type SourceData, type ToolValidationsEnv } from './useToolValidations'

@@ -64,7 +64,7 @@ async function open(email, files) {
 const goHome = async (page) => { await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click(); await page.getByRole('listitem', { name: 'My Work' }).waitFor() }
 const lastLayout = (writes) => writes.filter((write) => write.path === 'menu-layout.json').at(-1)?.data
 
-test('TC-NAV-60: a page added from Home with Show a button on Home gets a button in Quick links that opens it; unticked, the button is gone; no button for a person who may not open the page', async () => {
+test('TC-NAV-60: a page added from Home with Show a button on Home gets a button in Home’s head next to Record Risk; unticked, the button is gone; no button for a person who may not open the page; the button adds a row in the page’s own form', async () => {
   const files = { 'access.json': policy(), 'on-demand/conq.json': JSON.stringify(conq) }
   const { page, context, writes } = await open(owner, files)
   await goHome(page)
@@ -85,11 +85,10 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   assert.equal(placed?.home, true)
   assert.equal(placed?.homeLabel, 'Suppliers')
 
-  // NAV-60: Home's Quick links — the button opens the page.
+  // NAV-62: the button in Home's head, next to the Record buttons; no Quick links tile any more.
   await goHome(page)
-  const quick = page.getByRole('listitem', { name: 'Quick links' })
-  await quick.getByRole('button', { name: 'Suppliers' }).click()
-  await page.locator('header.topbar h1', { hasText: 'Supplier issues' }).waitFor()
+  await page.locator('.home-head-actions').getByRole('button', { name: '＋ Suppliers' }).waitFor()
+  assert.equal(await page.getByRole('listitem', { name: 'Quick links' }).count(), 0, 'NAV-62: no Quick links tile')
 
   // Edit page: untick Show a button on Home → no Quick links.
   await navigate(page, 'Pages & reports')
@@ -105,7 +104,7 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   assert.equal(placed.home, undefined)
   assert.equal(placed.homeLabel, undefined)
   await goHome(page)
-  assert.equal(await page.getByRole('listitem', { name: 'Quick links' }).count(), 0, 'unticked: the button is gone')
+  assert.equal(await page.locator('.home-head-actions').getByRole('button', { name: '＋ Suppliers' }).count(), 0, 'unticked: the button is gone')
   await context.close()
 
   // A person whose role does not open On-Demand pages: no button, no ＋ Add page… on Home.
@@ -114,12 +113,24 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   // The roles and the menu layout (with the button) are read before Home is checked.
   await Promise.all([other.read('access.json'), other.read('menu-layout.json')])
   await goHome(other.page)
-  assert.equal(await other.page.getByRole('listitem', { name: 'Quick links' }).count(), 0)
+  assert.equal(await other.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).count(), 0)
   assert.equal(await other.page.locator('.home-head-actions').getByRole('button', { name: '＋ Add page…' }).count(), 0)
   await other.context.close()
   // The Tool Owner sees the same layout's button.
   const again = await open(owner, files)
   await goHome(again.page)
-  await again.page.getByRole('listitem', { name: 'Quick links' }).getByRole('button', { name: 'CoNQ' }).waitFor()
+  // NAV-62: ＋ CoNQ opens CoNQ's own row form on Home (a new row, for editing); Save to Git adds the row, Home stays.
+  // KB-347: the button is readable — its text colour differs from its own background (the light theme showed white on white).
+  const colours = await again.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).evaluate((button) => { const style = getComputedStyle(button); return [style.color, style.backgroundColor] })
+  assert.notEqual(colours[0], colours[1], `text ${colours[0]} on ${colours[1]}`)
+  assert.notEqual(colours[1], 'rgba(0, 0, 0, 0)', 'a background of its own')
+  await again.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).click()
+  const drawer = again.page.locator('aside.drawer[role="dialog"]', { has: again.page.getByRole('heading', { name: 'New row', exact: true }) })
+  await drawer.getByLabel('Category').fill('Scrap')
+  await drawer.getByRole('button', { name: 'Save to Git' }).click()
+  await drawer.waitFor({ state: 'detached' })
+  for (const end = Date.now() + 60000; !JSON.parse(files['on-demand/conq.json']).rows?.length && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.deepEqual(JSON.parse(files['on-demand/conq.json']).rows.map((row) => row.cells.c1), ['Scrap'])
+  await again.page.getByRole('listitem', { name: 'My Work' }).waitFor()
   await again.context.close()
 })

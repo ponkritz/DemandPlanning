@@ -496,7 +496,7 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
     await pageGear(page, name).waitFor()
     const list = await settingsList(page, name)
     assert.deepEqual(list.rows, rows, `${name}: its settings in order, each with its value now and where it counts`)
-    for (const personal of ['Table & chart defaults', 'My templates', 'My bulk creation Epics']) assert.ok(!list.rows.some((entry) => entry[0] === personal), `${name}: no ${personal}`)
+    for (const personal of ['Design defaults', 'My templates', 'My bulk creation Epics']) assert.ok(!list.rows.some((entry) => entry[0] === personal), `${name}: no ${personal}`)
     if (name === 'My dashboard') {
       // One click: the editor in the same pop-up, ← back to the list with the focus on the row that was opened.
       await list.dialog.locator('table.settings-list').getByRole('button', { name: 'Utilization bands', exact: true }).click()

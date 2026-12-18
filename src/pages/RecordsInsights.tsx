@@ -12,7 +12,7 @@ import { InsightsTab } from './OnDemandInsights'
 
 // REC-13 The Insights tab of a records page: the On-Demand Insights tab (charts, summary tables, pivots, narratives,
 // the filter row, sizes, Export PDF) over the kind's entries (recordsInsights.ts). Everyone who sees the page sees the
-// charts; the holders of the kind's manage permission add, edit, arrange and remove them — each change saved to Git at
+// charts; the holders of the kind's Insights right (RIN-01; a role, or named in People & access, RIN-03) add, edit, arrange and remove them — each change saved to Git at
 // once in the kind's own data file (schema 3, `insights`; queued and merged, REC-15). A change shows at once and stays
 // while its save runs; a save that fails goes back to the charts in Git, with the reason in Background jobs. Loaded on
 // demand with the tab (NFR-08).
@@ -45,7 +45,8 @@ export default function RecordsInsights({ kind, store, git, name, setup, setupRe
       } catch (failure) { setPending(null); return { text: recordReason(failure), failed: true } }
     })
   }
-  const owners = `the holders of the right to manage anyone’s ${spec.many}`
+  // RIN-02: who adds them — the holders of the kind's Insights right (Role rights) and the people named in People & access.
+  const owners = `the people with “${spec.Many}: add and change Insights” (by role, or named in Admin → People & access)`
   return <InsightsTab page={page} canSetup={!setupReason} setupReason={setupReason} blockNote={setupReason} views={views} onChange={change}
     texts={{ eyebrow: `${spec.Many.toUpperCase()} · INSIGHTS`, owners, savedWith: `in ${spec.file} with the ${spec.many}` }}
     saveBar={<SaveQueueStatus state={git.queueState(spec.file)} onRetry={() => void git.retryQueued(spec.file)} />} />

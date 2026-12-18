@@ -554,7 +554,7 @@ function RowDrawer({ page, row, isNew, startEditing, canEdit, editReason, queueF
   </>
   const restore = offer && editing ? draftRestore(offer, row.cells, page.columns) : null
   const shownNote = note?.row === row.id && !editing ? note : null
-  return <Drawer eyebrow={eyebrowOf(page)} title={title} className="od-drawer" onClose={() => guard(onClose)}
+  return <Drawer eyebrow={eyebrowOf(page)} title={title} className="od-drawer" guard={false} onClose={() => guard(onClose)}
     restoreFocus={() => document.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(row.id)}"]`)}
     headerActions={position && position.of > 1 && <span className="button-row drawer-steps">
       <button type="button" className="ghost" aria-label="Previous row" disabled={busy || position.at <= 0} onClick={() => guard(() => onStep(-1))}>‹</button>
@@ -843,4 +843,29 @@ export function RemovePageDialog({ page, inGit, path = onDemandPath(page.id), on
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="danger-button" disabled={busy}>{busy ? 'Deleting…' : `Delete page and ${page.rows.length} row${page.rows.length === 1 ? '' : 's'}`}</button></div>
     </form>
   </Modal>
+}
+
+// NAV-62: Home's head button of a page with Show a button on Home (PGB-40) — ＋ Add row of that page, opened on Home: the
+// page's own row form (RowDrawer, empty, for editing) with the same rights, checks and save (one Background job, Git);
+// without the right it opens read only and says why. Loaded on demand with the click (NFR-08).
+export function HomeAddRow({ git, store, pageId, me, menu, viewer, onClose }: { git: GitStorage; store: OnDemandStore; pageId: string; me: string; menu: MenuLayoutStore; viewer: Viewer; onClose: () => void }) {
+  const listed = store.pages.find((entry) => entry.id === pageId)
+  const page = (listed && store.full(listed.id)) || listed
+  const block = useWriteBlock()
+  const [draft] = useState<OnDemandRow>(() => ({ id: newId('r'), cells: {} }))
+  if (!page) return null
+  const gitReason = !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to add rows; the pages are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  const rights = pageRights(viewer, menu.layout, page.id)
+  const reason = gitReason || (isSamplePage(page) ? sampleReason(page.name) : '') || (rights.rows ? '' : block.noteFor('on this page', 'ondemand.edit')) || (page.storage === 'rows' && !me ? 'Set your work email in My settings to add rows to this page.' : '')
+  async function save(row: OnDemandRow) {
+    const named = rowSave(store.stored(page!.id) ?? page!, row, 'add', { by: me })
+    const keyed = { ...row, key: row.key ?? named.page.rows.find((entry) => entry.id === row.id)?.key }
+    return inBackground(`Save to Git · ${page!.name} · add row`, async () => {
+      const saved = await store.update(page!.id, (base) => rowSave(base, keyed, 'add', { by: me }).page, named.message)
+      const after = saved.page.rows.find((entry) => entry.id === row.id)
+      return { value: saved, text: `${outcomeText(saved)} ${store.filePath(page!.id)}${after ? ` — added ${rowId(saved.page, after) || after.key}` : ''}${saved.commitUrl ? ` — ${saved.commitUrl}` : ''}` }
+    })
+  }
+  return <RowDrawer page={page} row={draft} isNew startEditing canEdit={!reason} editReason={reason} queueFailed={store.queue(page.id).failed > 0}
+    position={null} onStep={() => undefined} onSave={async (row) => { await save(row); onClose() }} onRetryQueue={() => store.retry(page.id)} onHide={async () => undefined} onClose={onClose} />
 }

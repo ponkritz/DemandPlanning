@@ -13,8 +13,8 @@ import { useUnsavedEdit } from '../pageEdits'
 import { formatDate } from '../format'
 import { utcToday } from '../businessTime'
 import { regions, resourceRoles, type Region, type ResourceProfile, type ResourceRole } from '../capacity'
-import { roles as accessRoles, type Role } from '../access'
-import { emptyFilters, filterPeople, peopleFiltersKey, readPeopleFilters, filtersChanged, formError, formOf, missingOf, patchText, profilePatch, sameRoles, statusOptions, statusText, type PeopleFilters, type PersonEntry, type PersonForm } from '../people'
+import { actions as accessActions, recordInsights, roles as accessRoles, type Action, type Role } from '../access'
+import { emptyFilters, filterPeople, peopleFiltersKey, readPeopleFilters, filtersChanged, formError, formOf, missingOf, patchText, profilePatch, sameGrants, sameRoles, statusOptions, statusText, type PeopleFilters, type PersonEntry, type PersonForm } from '../people'
 import { plural } from '../format'
 
 // Admin → People & access → People (CAP-58…CAP-61, UI-STANDARDS §4a, §5, §7, §8). A read-only list in the shared
@@ -32,7 +32,7 @@ export interface PeopleSaves {
   // access.json: each person with an email gets exactly these roles, one commit.
   roles: (people: { name: string; email?: string }[], chosen: Role[]) => Promise<{ changed: string[]; skipped: string[]; path: string }>
   // One person's profile change and / or roles (the drawer, Mark as left…, Not part of the team), ONE commit.
-  person: (person: { name: string; email?: string }, patch: Partial<ResourceProfile>, chosen: Role[] | null, detail: string) => Promise<void>
+  person: (person: { name: string; email?: string }, patch: Partial<ResourceProfile>, chosen: Role[] | null, detail: string, given?: Action[] | null) => Promise<void>
   defaultJoined: (value: string) => Promise<void>
   // CAP-70: "Same person as…" — moves the profile saved under from to the Azure DevOps name to; returns the change text.
   link?: (from: string, to: string) => Promise<string>
@@ -64,6 +64,9 @@ export interface PeoplePanelProps {
 const regionOptions: [string, string][] = [['', 'Not set'], ...regions.map((region): [string, string] => [region, region])]
 const roleOptions: [string, string][] = [['', 'Not set'], ...resourceRoles.map((role): [string, string] => [role, role])]
 const accessOptions: [string, string][] = accessRoles.map((role) => [role, role])
+// RIN-03: the Insights rights a person can be given besides their roles, by the label of each in Role rights.
+const insightsLabel = (key: Action) => accessActions.find((entry) => entry.key === key)?.label.replace(': add and change Insights (charts and tables)', '') ?? key
+const insightsOptions: [string, string][] = recordInsights.map((key) => [key, insightsLabel(key)])
 const failureText = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
 // Not saved: the reason as the save gave it (it may already say "Not saved").
 const notSaved = (failure: unknown) => { const text = failureText(failure); return /^not saved|^nothing saved/i.test(text) ? text : `Not saved: ${text}` }
@@ -119,9 +122,9 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
     await saves.profiles(who, patch, detail)
     return `${whoText(who)}: ${patchText(patch)}. Saved to Git with its change log entries.`
   })
-  const savePerson = (entry: PersonEntry, patch: Partial<ResourceProfile>, chosen: Role[] | null, label: string) => report('people-profile', label, async () => {
-    const parts = [Object.keys(patch).length ? patchText(patch) : '', chosen ? `app access roles ${chosen.join(', ') || 'removed (default role)'}` : ''].filter(Boolean).join('; ')
-    await saves.person({ name: entry.name, email: entry.email }, patch, chosen, `${entry.name}: ${parts}`)
+  const savePerson = (entry: PersonEntry, patch: Partial<ResourceProfile>, chosen: Role[] | null, label: string, given: Action[] | null = null) => report('people-profile', label, async () => {
+    const parts = [Object.keys(patch).length ? patchText(patch) : '', chosen ? `app access roles ${chosen.join(', ') || 'removed (default role)'}` : '', given ? `Add Insights ${given.map(insightsLabel).join(', ') || 'removed'}` : ''].filter(Boolean).join('; ')
+    await saves.person({ name: entry.name, email: entry.email }, patch, chosen, `${entry.name}: ${parts}`, given)
     return `${entry.name}: ${parts}. Saved to Git in one commit with its change log entries.`
   })
   const linkPerson = saves.link && ((from: string, to: string) => report('people-profile', `Same person · ${to}`, async () => {
@@ -168,7 +171,7 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
       empty={<div className="empty-state"><strong>{entries.length ? 'No person matches the filters.' : 'No people from Azure yet.'}</strong><p>{entries.length ? 'Change the filters, or Reset filters.' : 'Refresh from Azure DevOps; people appear once they are in the team or Assigned To a Time Writing Task.'}</p></div>} />
     {open && current && <PersonDrawer key={current.name} entry={current} position={{ at: open.order.indexOf(current.name), of: open.order.length }} onStep={step} onClose={() => setOpen(null)}
       names={names} outside={outside} defaultRole={defaultRole} defaultJoinedOn={defaultJoinedOn} accessReason={accessReason} saveReason={saveReason} status={status(current)}
-      onSave={(patch, chosen, label) => savePerson(current, patch, chosen, label ?? `Save ${current.name}`)}
+      onSave={(patch, chosen, label, given) => savePerson(current, patch, chosen, label ?? `Save ${current.name}`, given)}
       history={<PersonHistory log={log} name={current.name} names={namesOf(current.name)} email={current.email} />}
       samePerson={linkPerson && current.status === 'not-in-azure' ? { targets: linkTargets.filter((target) => target.name !== current.name), onLink: (to) => linkPerson(current.name, to) } : undefined} />}
     {bulk && <BulkDialog kind={bulk} people={picked} defaultText={defaultText} onClose={() => setBulk(null)}
@@ -185,7 +188,7 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
 // Restore change the person at once (Mark as left… and Not part of the team after a pop-up that can also remove their
 // app access, in the same commit). Unsaved edits ask before the drawer closes or moves on. Without the right to save
 // (saveReason: Git, sample, View as, roles not loaded, planning data not split) the buttons are disabled with the reason.
-function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaultRole, defaultJoinedOn, accessReason, saveReason, status, onSave, history, samePerson }: { entry: PersonEntry; position: { at: number; of: number }; onStep: (by: number) => void; onClose: () => void; names: string[]; outside: string[]; defaultRole: Role | null; defaultJoinedOn?: string; accessReason: string; saveReason: string; status: string; onSave: (patch: Partial<ResourceProfile>, chosen: Role[] | null, label?: string) => Promise<void>; history: ReactNode; samePerson?: { targets: SamePersonTarget[]; onLink: (to: string) => Promise<void> } }) {
+function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaultRole, defaultJoinedOn, accessReason, saveReason, status, onSave, history, samePerson }: { entry: PersonEntry; position: { at: number; of: number }; onStep: (by: number) => void; onClose: () => void; names: string[]; outside: string[]; defaultRole: Role | null; defaultJoinedOn?: string; accessReason: string; saveReason: string; status: string; onSave: (patch: Partial<ResourceProfile>, chosen: Role[] | null, label?: string, given?: Action[] | null) => Promise<void>; history: ReactNode; samePerson?: { targets: SamePersonTarget[]; onLink: (to: string) => Promise<void> } }) {
   const [linking, setLinking] = useState(false)
   const [form, setForm] = useState<PersonForm | null>(null)
   const [other, setOther] = useState(false)
@@ -194,7 +197,7 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
   const [asking, setAsking] = useState<(() => void) | null>(null)
   const [removing, setRemoving] = useState<'left' | 'not-team' | null>(null)
   const base = formOf(entry)
-  const dirty = Boolean(form) && (Object.keys(profilePatch(entry, form!)).length > 0 || !sameRoles(form!.roles, base.roles))
+  const dirty = Boolean(form) && (Object.keys(profilePatch(entry, form!)).length > 0 || !sameRoles(form!.roles, base.roles) || !sameGrants(form!.grants, base.grants))
   useUnsavedEdit(dirty ? `the changes to ${entry.name} in People` : false)
   const guard = (action: () => void) => { if (busy) return; if (dirty) setAsking(() => action); else action() }
   const rolesReason = !entry.email ? 'Azure DevOps has no email for this person, so no app access role can be given here.' : accessReason
@@ -211,10 +214,11 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
     if (problem) { setError(problem); return }
     const patch = profilePatch(entry, form)
     const chosen = sameRoles(form.roles, entry.roles) ? null : form.roles
-    if (!Object.keys(patch).length && !chosen) { setForm(null); setOther(false); return }
+    const given = sameGrants(form.grants, entry.grants ?? []) ? null : form.grants
+    if (!Object.keys(patch).length && !chosen && !given) { setForm(null); setOther(false); return }
     if (Object.keys(patch).length && saveReason) { setError(saveReason); return }
     setBusy(true); setError('')
-    try { await onSave(patch, chosen); setForm(null); setOther(false) } catch (failure) { setError(notSaved(failure)) }
+    try { await onSave(patch, chosen, undefined, given); setForm(null); setOther(false) } catch (failure) { setError(notSaved(failure)) }
     finally { setBusy(false) }
   }
   const startEdit = () => { setForm(base); setOther(false); setError('') }
@@ -240,7 +244,7 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
     </div>
   </>
 
-  return <Drawer eyebrow="PEOPLE & ROLES · PERSON" title={entry.name} className="person-drawer" onClose={() => guard(onClose)}
+  return <Drawer eyebrow="PEOPLE & ROLES · PERSON" title={entry.name} className="person-drawer" guard={false} onClose={() => guard(onClose)}
     restoreFocus={() => document.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(entry.name)}"]`)}
     headerActions={position.of > 1 && <span className="button-row drawer-steps">
       <button type="button" className="ghost" aria-label="Previous person" disabled={busy || position.at <= 0} onClick={() => guard(() => onStep(-1))}>‹</button>
@@ -259,8 +263,11 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
         {form ? <>
           <MultiSelect label="App access roles" emptyLabel={defaultRole ? `Default (${defaultRole})` : 'None'} options={accessOptions} value={form.roles} disabled={Boolean(rolesReason) || busy} title={rolesReason || undefined} selectAll={false} onChange={(chosen) => set({ roles: chosen as Role[] })} />
           <small className="muted">Saved to access.json (Manage access). No role: the default role applies.</small>
+          <MultiSelect label="Add Insights" emptyLabel="Only by role" options={insightsOptions} value={form.grants} disabled={Boolean(rolesReason) || busy} title={rolesReason || undefined} selectAll={false} onChange={(chosen) => set({ grants: chosen as Action[] })} />
+          <small className="muted">Lets this person add and change the charts and tables on the Insights tab of these pages, whatever their roles.</small>
           <WriteBlocked reason={rolesReason} />
-        </> : <dl className="od-row-values"><div><dt>App access roles</dt><dd>{entry.roles.length ? <span className="person-tags">{entry.roles.map((role) => <Pill key={role}>{role}</Pill>)}</span> : <span className="muted">{defaultRole ? `Default (${defaultRole})` : 'None'}</span>}</dd></div></dl>}
+        </> : <dl className="od-row-values"><div><dt>App access roles</dt><dd>{entry.roles.length ? <span className="person-tags">{entry.roles.map((role) => <Pill key={role}>{role}</Pill>)}</span> : <span className="muted">{defaultRole ? `Default (${defaultRole})` : 'None'}</span>}</dd></div>
+          {entry.grants?.length ? <div><dt>Add Insights</dt><dd><span className="person-tags">{entry.grants.map((key) => <Pill key={key}>{insightsLabel(key)}</Pill>)}</span></dd></div> : null}</dl>}
       </section>
       <fieldset className="plain-fieldset" disabled={Boolean(form) && (Boolean(saveReason) || busy)}>
       <section aria-label="Profile" className="person-section"><h3>Profile</h3>

@@ -146,7 +146,7 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
       onClose()
     } catch (failure) { setError(`The file could not be chosen: ${failure instanceof Error ? failure.message : String(failure)}`); setBusy(false) }
   }
-  return <Modal eyebrow={`PUBLISH · ${page.name.toUpperCase()}`} title="Publish interactive HTML" onClose={() => { if (!busy) onClose() }}>
+  return <Modal eyebrow={`PUBLISH · ${page.name.toUpperCase()}`} title="Publish interactive HTML" guard={false} onClose={() => { if (!busy) onClose() }}>
     <form className="pgb-form publish-form" noValidate onSubmit={(event) => { event.preventDefault(); void publish() }}>
       {parts && <fieldset className="publish-schedule publish-tabs"><legend>Tabs</legend>
         <div className="publish-modes">{parts.parts.map((part) => <label key={part.key} className="check"><input type="checkbox" checked={ticked.includes(part.key)} disabled={read === null} onChange={(event) => setTicked((current) => event.target.checked ? parts.parts.map((entry) => entry.key).filter((key) => key === part.key || current.includes(key)) : current.filter((key) => key !== part.key))} />{part.label}</label>)}</div>

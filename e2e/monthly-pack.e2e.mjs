@@ -41,7 +41,7 @@ test('TC-PCK-04: Pulse Check → Monthly pack shows both slides for the month be
   for (const part of ['ppt/presentation.xml', 'ppt/slides/slide1.xml', 'ppt/slides/slide2.xml', 'ppt/slideMasters/slideMaster1.xml']) assert.ok(content.includes(part), part)
   assert.ok(bytes.toString('utf8').includes('<a:t>Actions/Deliverables Realized</a:t>') && bytes.toString('utf8').includes('<a:t>KPI Pulse</a:t>'), 'the boxes are in the slides')
   // Admin → Pages & reports → Monthly pack lists the default slide lines and KPI rows (read-only with the sample).
-  // SET-26: a section of Pages & reports, with Menu groups & pages and Table & chart defaults.
+  // SET-26: a section of Pages & reports, with Menu groups & pages and Design defaults.
   await openSection(page, 'Pages & reports', 'Monthly pack')
   await page.locator('.admin-section', { hasText: 'Monthly pack setup' }).waitFor()
   const setup = await text(page.locator('.admin-section', { hasText: 'Monthly pack setup' }))

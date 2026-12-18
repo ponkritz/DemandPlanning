@@ -5,7 +5,7 @@ import { projectApiBase, requestAzure, type AzureConfig, type AzureTransport } f
 import { datasetPage, missingDataset, type Dataset } from './dashboardPages.ts'
 import { cellValue, columnName, defaultViewColumns, htmlToText, pickFields, queryLayout, sortItems } from './queryView.ts'
 import { mapAzureWorkItem } from './azureRead.ts'
-import { isLinkQuery, runWorkItemQuery } from './releaseSource.ts'
+import { isLinkQuery, runWorkItemQuery } from './releaseQuery.ts'
 import type { WiqlQuery } from './wiqlQuery.ts'
 import { allStreams, defaultStreams, labelOf, profilesForStream, toolQueries, toolRoleLabel } from './streams.ts'
 import { viewSource } from './viewSources.ts'

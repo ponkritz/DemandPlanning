@@ -157,7 +157,7 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   </span>
 
   const sum = (row: ArrangeRow) => row.items.reduce((count, item) => count + item.slides, 0)
-  return <Modal eyebrow={`PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full onClose={close} restoreFocus={restoreFocus}>
+  return <Modal eyebrow={`PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full guard={false} onClose={close} restoreFocus={restoreFocus}>
     <div className={`pir-deck-body${actions ? ' pma-deck' : ''}`}>
       <div className="pir-deck-mode" role="group" aria-label="Meeting mode">
         <Segmented label="Mode" value={mode} onChange={setMode} options={[{ key: 'review', label: 'Review' }, ...(reviewOnly ? [] : [{ key: 'conduct' as const, label: 'Conduct', disabled: !canConduct, title: conductWhy || undefined }])]} />

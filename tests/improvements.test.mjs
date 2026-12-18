@@ -207,5 +207,6 @@ test('IMP-06 / IMP-01: no monthly question and no slide of improvements — the 
   // IMP-01, AII-01: the three actions in this order, on Home and in the profile menu of the classic view.
   assert.deepEqual([...app.matchAll(/label: '(Record [A-Za-z ]+)', icon: '＋'/g)].map((match) => match[1]), ['Record Risk', 'Record Improvement', 'Record AI Initiative'])
   assert.match(app, /\.\.\.\(startView === 'classic' \? recordActions : \[\]\)/)
-  assert.match(app, /<HomePage tiles=\{homeTiles\} name=\{my\.me\.name\} records=\{recordActions\}( onAddPage=\{onHomeAddPage\})? \/>/)
+  // NAV-62: Home also gets the pages' buttons (pageButtons) after the Record buttons.
+  assert.match(app, /<HomePage tiles=\{homeTiles\} name=\{my\.me\.name\} records=\{recordActions\} onAddPage=\{onHomeAddPage\}\s+pageButtons=\{homePageButtons\.map\(/)
 })

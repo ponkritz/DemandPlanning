@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('appUpdates', { reloadIgnoringCache: () => ipcRe
 contextBridge.exposeInMainWorld('desktopUpdate', {
   check: () => ipcRenderer.invoke('desktop-update:check'),
   install: () => ipcRenderer.invoke('desktop-update:install'),
+  // MOV-05: this computer's update source, and a new one the app asks for (the desktop app confirms it in its own dialog).
+  source: () => ipcRenderer.invoke('desktop-update:source'),
+  setSource: (repo) => ipcRenderer.invoke('desktop-update:set-source', String(repo)),
   onProgress: (listener) => {
     const handler = (_event, progress) => listener(progress)
     ipcRenderer.on('desktop-update:progress', handler)

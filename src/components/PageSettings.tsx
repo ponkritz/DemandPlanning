@@ -41,7 +41,9 @@ export function SettingsDialog({ pageName, list, shown, title, alsoUsed, readOnl
     if (shown) { last.current = shown.id; back.current?.focus() }
     else if (last.current) table.current?.querySelector<HTMLElement>(`[data-setting="${last.current}"]`)?.focus()
   }, [shown, list])
-  return <Modal title={list ? pageSettingsLabel(pageName) : title} eyebrow={settingsEyebrow(pageName)} wide={Boolean(list) || Boolean(shown?.wide)} onClose={onClose}>
+  // UI-48: guard={false} — the editors shown here are the Admin panels, which keep their own changes (saved as they are
+  // made, or in their own Edit… pop-up with its own question), so closing this pop-up loses nothing.
+  return <Modal title={list ? pageSettingsLabel(pageName) : title} eyebrow={settingsEyebrow(pageName)} wide={Boolean(list) || Boolean(shown?.wide)} guard={false} onClose={onClose}>
     {readOnly && <Notice tone="warning" className="setting-read-only">{readOnly}</Notice>}
     {list && !shown && <>
       <p className="muted page-settings-intro">The shared settings used on this page that your role may change. Each opens here with the same editor as Admin, is saved the same way and applies to everyone.</p>

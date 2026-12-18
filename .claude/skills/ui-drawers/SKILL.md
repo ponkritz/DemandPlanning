@@ -22,7 +22,7 @@ description: How to show and edit one record of a table in the Demand Planning a
 - **Footer** (always visible, right-aligned):
   - view mode: **Remove …** (`text-button danger-text`) on the left, **Edit** (`primary`);
   - edit mode: fields replace the values in place; footer **Cancel** then the main action (e.g. **Save to Git**), error and Retry above the buttons.
-- Closing or moving to another record with unsaved edits asks first in a `Modal`: **Keep editing** / **Discard changes**.
+- Closing with unsaved edits asks first — built into `Drawer` (UI-48): ×, Escape and a click beside it ask **Keep editing** / **Discard changes** once a field was changed. Moving to another record (‹ ›) is the page's own: ask there, or pass `dirty` and `guard={false}` with your own question.
 - Missing permission: Edit and Remove disabled, reason as a `WriteBlocked` line in the footer.
 - No slide animation when the system asks for reduced motion (handled by the drawer's CSS — do not add your own animation).
 

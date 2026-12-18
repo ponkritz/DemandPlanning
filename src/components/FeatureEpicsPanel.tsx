@@ -1,7 +1,7 @@
 import { streamLabel } from '../streams'
 import { useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { epicMatchStreams, normalizeReleaseSourceSettings } from '../releaseSource'
+import { epicMatchStreams, normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
 import { Panel } from './ui'
 

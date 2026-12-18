@@ -344,7 +344,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       {filterNames.length > 0 && <span className="muted data-table-filter-note">{shownRows.length} of {rows.length} row{rows.length === 1 ? '' : 's'} match the column filter{filterNames.length === 1 ? '' : 's'} on {filterNames.join(', ')} · <button type="button" className="text-button" onClick={() => setLayout({ filters: {} })}>Clear column filters</button></span>}
     </div> : null
 
-  return <div ref={publishBox} className={`data-table data-table-${density} ${className}`} data-publish-table={publishable ? '' : undefined}>
+  return <div ref={publishBox} className={`data-table data-table-${density}${defaults.stripedRows ? ' data-table-striped' : ''} ${className}`} data-publish-table={publishable ? '' : undefined}>
     <div className={oneLine ? 'data-table-toolbar data-table-one-line' : 'data-table-toolbar'}>
       {/* UI-37: Group by only (no Filter by column) beside the table's own filter bar: on the filters' line, after them;
           UI-40 (oneLine): with Filter by column too, and the table's actions on the same line. */}

@@ -43,7 +43,7 @@ export function CustomizableSections({ page, sections, views, canSetDefault }: {
 export function MenuCustomizer({ pages, menu, onChange, onClose }: { pages: { id: string; label: string; group: string; pinOnly?: boolean; notSetUp?: boolean }[]; menu: MenuLayout; onChange: (menu: MenuLayout) => void; onClose: () => void }) {
   const flip = (list: string[], id: string) => list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]
   const groups = [...new Set(pages.map((page) => page.group))]
-  return <Modal title="Customize menu" eyebrow="YOUR VIEWS" onClose={onClose}>
+  return <Modal title="Customize menu" eyebrow="YOUR VIEWS" guard={false} onClose={onClose}>
     <p className="muted">Pin the pages you use most to the top of the menu, and hide the ones you never use.</p>
     <div className="menu-customizer"><table><thead><tr><th>Page</th><th>Pinned</th><th>In menu</th></tr></thead>
       {groups.map((group) => <tbody key={group}><tr className="menu-group"><th colSpan={3} scope="colgroup">{group}</th></tr>

@@ -75,7 +75,7 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'capacity', section: 'locks', page: 'Capacity & time', label: 'Month locks', words: 'period control lock month plan actuals' },
   { tab: 'pages', section: 'menu', page: 'Pages & reports', label: 'Menu groups & pages', words: 'page builder add page menu group co-owner owner table insights on-demand row locks pages & menu' },
   { tab: 'pages', section: 'pack', page: 'Pages & reports', label: 'Monthly pack', words: 'pptx slides kpi template reports' },
-  { tab: 'pages', section: 'tables', page: 'Pages & reports', label: 'Table & chart defaults', words: 'table and chart defaults export csv excel columns data labels' },
+  { tab: 'pages', section: 'tables', page: 'Pages & reports', label: 'Design defaults', words: 'design defaults table and chart defaults pop-up sizes export csv excel columns data labels' },
   { tab: 'pages', section: 'broadcasts', page: 'Pages & reports', label: 'Broadcasts', words: 'broadcast notification notice announcement banner message days everyone audience' },
   { tab: 'look', section: 'layout', page: 'Look & feel', label: 'Page layout', words: 'margins border width padding' },
   { tab: 'look', section: 'theme', page: 'Look & feel', label: 'Theme and zoom', words: 'dark light zoom' },

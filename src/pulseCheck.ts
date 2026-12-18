@@ -1,7 +1,7 @@
 import { finishedStates } from './workStates.ts'
 import type { AzureWorkItem } from './domain'
 import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
-import { approvalMonthOf } from './releaseSource.ts'
+import { approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 
 export { previousMonth } from './monthMath.ts'

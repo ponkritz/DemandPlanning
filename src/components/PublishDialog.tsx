@@ -58,7 +58,7 @@ export function PublishDialog({ pageId, name, cut: baseCut, prepare: basePrepare
     const next = nextOccurrence(draft, now)
     setNote(draft.mode === 'off' ? 'No scheduled publish on this computer.' : `Saved on this computer with your current filters: ${scheduleText(draft)}${next ? `, next on ${formatDateTime(next.toISOString())}` : ''}.`)
   }
-  return <Modal eyebrow={`ON-DEMAND · ${name.toUpperCase()}`} title="Publish interactive HTML" onClose={() => { if (!busy) onClose() }}>
+  return <Modal eyebrow={`ON-DEMAND · ${name.toUpperCase()}`} title="Publish interactive HTML" guard={false} onClose={() => { if (!busy) onClose() }}>
     <form className="pgb-form publish-form" noValidate onSubmit={(event) => { event.preventDefault(); void publish() }}>
       {data ? <Notice tone="warning" className="publish-warning"><strong>This file contains the {rows} row{rows === 1 ? '' : 's'} of {name} that pass your filters.</strong> Anyone who receives it can read them. (Your filters: {filters}; {rows} of {all} row{all === 1 ? '' : 's'}; hidden rows are never published. An interactive dashboard that works offline — the charts, your filters to narrow further within these rows, the rows table — with who published it and when; no token or password.)</Notice>
         : <Notice tone="error">{preview.problem}</Notice>}

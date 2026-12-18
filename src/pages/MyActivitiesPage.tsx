@@ -650,7 +650,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
         <div className="modal-actions">{holidayWhy(holidayEdit.entry) ? <WriteBlocked reason={holidayWhy(holidayEdit.entry)} /> : null}<button type="button" className="ghost" onClick={() => setHolidayEdit(null)}>Cancel</button>
           <button type="button" className="primary" disabled={Boolean(holidayCheck?.problem) || Boolean(holidayWhy(holidayEdit.entry)) || saving} onClick={saveHolidayHours}>Save hours</button></div>
       </Modal>}
-      {addOpen && <Modal title="Add a new activity" eyebrow={`TIME WRITING · ${label.toUpperCase()}`} form onClose={() => setAddOpen(false)}>
+      {addOpen && <Modal title="Add a new activity" eyebrow={`TIME WRITING · ${label.toUpperCase()}`} form dirty={Boolean(story.title.trim() || story.description.trim() || story.comment.trim() || newHours.planned?.trim() || newHours.actual?.trim())} onClose={() => setAddOpen(false)}>
         <section className="act-add-modal" aria-label="Add a new activity">
           {message && <div className={`act-message act-${message.tone}`} role="status">{message.text}</div>}
           <div className="segmented" role="radiogroup" aria-label="What to add">

@@ -1,5 +1,5 @@
 import type { AppState } from './domain'
-import { defaultReleaseQuery } from './releaseSource.ts'
+import { defaultReleaseQuery } from './releaseQuery.ts'
 
 type Source = NonNullable<AppState['azureSources']>[number] | NonNullable<AppState['releaseSource']>
 

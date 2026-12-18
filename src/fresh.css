@@ -323,7 +323,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .pack-setup td{vertical-align:top}.pack-setup .check{display:inline-flex;margin:0 10px 4px 0}.pack-row-actions{white-space:nowrap}.pack-row-actions button{margin-right:6px}
 /* Insights workspace (WSP): KPI tiles with their change, the cumulative releases chart, the exception queue, the timeline bars, insight cards and the pack preview. */
 /* New Feature (Azure-like): title, header strip, body with a side column, children folded. */
-.modal:has(.nf-form){width:min(980px,100%)}
+.modal:has(.nf-form){width:min(var(--popup-large-width,1180px),100%)}
 .nf-form{display:grid;gap:14px}
 .nf-title{flex:1;font-size:20px;font-weight:600;padding:8px 10px}
 .nf-strip{display:grid;grid-template-columns:1.3fr .6fr 1fr 1.6fr;gap:12px;padding:10px 12px;background:var(--surface-2);border-radius:10px}
@@ -1125,7 +1125,7 @@ div.chart-grid:not(.od-insights){margin-bottom:18px}
 .od-elements-row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;min-width:0}.od-elements-row>span{flex-basis:100%;font-size:11px;font-weight:700;color:var(--text-2)}.od-elements .check{margin:0;font-size:13px}
 /* KB-85: the chart pop-up — the form and the preview side by side in a wider window, one under the other below ~860 px
    of pop-up width; a fieldset never grows wider than its column (no overlap with the preview). */
-.modal:has(.od-insight-editor){width:min(1180px,100%)}
+.modal:has(.od-insight-editor){width:min(var(--popup-large-width,1180px),100%)}
 .od-insight-form{container-type:inline-size}
 .od-insight-editor{grid-template-columns:minmax(300px,1fr) minmax(320px,1.15fr)}
 .od-insight-fields,.od-insight-fields fieldset,.od-display,.od-insight-preview{min-width:0}
@@ -1254,7 +1254,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .bulk-new-column{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:4px 12px;align-items:center}.bulk-new-column>small{grid-column:1/-1}
 .start-type{display:grid;gap:4px}.start-file-form td input:not([type=checkbox]),.start-file-form td select{width:100%;min-width:120px}
 /* PIR-13, PIR-18: the PI review form — the fields beside the Preview of the exact comment (one column on a phone) */
-.modal:has(.pir-review-columns){width:min(1040px,100%)}
+.modal:has(.pir-review-columns){width:min(var(--popup-large-width,1180px),100%)}
 .pir-review-form,.close-review{display:grid;gap:12px}.pir-review-note{margin:0;font-size:12px}
 .pir-review-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .pir-review-fields{display:grid;gap:12px;min-width:0}.pir-review-fields>label,.pir-review-fields fieldset>label{display:grid}.pir-review-fields .segmented{justify-self:start}.pir-review-fields .segmented label{display:flex}.pir-review-fields small{font-size:11px;color:var(--muted)}.pir-review-fields textarea{width:100%;resize:vertical}
@@ -1269,7 +1269,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .pir-moves-to{display:grid;gap:4px}.pir-moves-to>label{display:grid}.pir-next-pi .info-button{margin-left:4px}.pir-next-pi-warn{color:var(--warning-text);font-weight:600}.pir-review-help{justify-self:start}
 /* PIR-19…PIR-23: the PI Review form setup — the summary table and the editor (the shared column-list editor, OND-05, beside the comment preview). */
 .pir-setup-table td small{display:block;font-size:11px}.pir-setup-table code{font-size:12px;white-space:normal}
-.modal:has(.pir-setup-editor){width:min(1180px,100%)}
+.modal:has(.pir-setup-editor){width:min(var(--popup-large-width,1180px),100%)}
 .pir-setup-editor{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 .pir-setup-list{display:grid;gap:10px;min-width:0}.pir-setup-list h3{margin:0;font-size:14px;color:var(--heading)}
 .pir-setup-extra{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:start}.pir-setup-extra label{display:grid}.pir-setup-extra small{font-size:11px;color:var(--muted)}
@@ -1297,7 +1297,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 /* PIR-58…PIR-62: the Meeting presentation settings — the accent swatch of the summary and the editor (the title slide
    preview beside the content settings). */
 .pir-accent{display:inline-flex;align-items:center;gap:6px}.pir-swatch{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
-.modal:has(.pir-meeting-editor){width:min(1180px,100%)}
+.modal:has(.pir-meeting-editor){width:min(var(--popup-large-width,1180px),100%)}
 .pir-meeting-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .pir-meeting-editor section{display:grid;gap:10px;min-width:0}.pir-meeting-editor h3{margin:6px 0 0;font-size:14px;color:var(--heading)}
 .pir-meeting-editor label{display:grid;gap:3px}.pir-meeting-editor small{font-size:11px;color:var(--muted)}
@@ -1540,6 +1540,10 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .home-record-improvement{background:#16a34a!important}.home-record-improvement:hover{background:#15803d!important}
 .home-record-initiative{background:linear-gradient(90deg,#e11d48,#d97706,#16a34a,#2563eb,#7c3aed)!important}
 .home-record-initiative:hover{filter:brightness(.92)}
+/* KB-347 (NAV-62): a page's Home button (NAV-62) has the colour of a main action (accent, white text) — without its own
+   background the white text of .home-record was invisible on the light theme. */
+.home-record-page{background:var(--accent)!important;color:var(--surface)!important}
+.home-record-page:hover{background:var(--accent-hover)!important}
 /* PIR-231: the Scrum Master completion pop-up — the "Not reviewed yet" list scrolls inside the pop-up when long. */
 .pir-completion-people>p{margin:0 0 4px}
 .pir-completion-list{margin:0;padding-left:18px;max-height:240px;overflow:auto}
@@ -1584,3 +1588,15 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .metric-pressable>span{position:relative;z-index:1;pointer-events:none}.metric-pressable>span>*{pointer-events:auto}
 .metric-grid article.metric-pressed{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .counted-filter{margin:0 0 8px;font-size:12px}
+.cleanup-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:12px}.cleanup-list>li{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.cleanup-details{margin:6px 0 0 28px}.cleanup-details .query-text{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:4px 0 0}
+
+/* UI-50: the live preview of the design defaults — the sample table and chart as the real blocks, the pop-up widths to scale. */
+.design-preview{display:grid;gap:16px;min-width:0}
+.design-preview-part{display:grid;gap:8px;min-width:0}
+.design-preview-screen{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2)}
+.design-preview-popup{display:grid;gap:4px}
+.design-preview-box{display:block;block-size:20px;border:1px solid var(--accent-line);border-radius:6px;background:var(--accent-soft)}
+
+/* UI-51: Design defaults → Tables → Alternating row colours — every second body row tinted (not group, total or highlighted
+   rows, which keep their own look); hover as every table. */
+.data-table-striped tbody tr:not(.data-table-group):not(.matrix-total):not([class*="hl-"]):nth-child(even) td{background:var(--surface-2)}

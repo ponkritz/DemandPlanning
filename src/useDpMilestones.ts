@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { defaultMatchThreshold, profileForStream, streamNamedBy } from './streams'
-import { normalizeReleaseSourceSettings, streamEpics } from './releaseSource'
+import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
 import { viewSource } from './viewSources'
 import { collectionUrl, isCloudBase } from './azureClient'
 import { useDpMilestoneSprints } from './useDpMilestoneSprints'

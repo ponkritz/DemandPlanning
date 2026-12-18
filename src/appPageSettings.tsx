@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import type { Page, pageMeta } from './pages/registry'
 import { allStreams, profileForStream, windchillStreamExports } from './streams'
-import { normalizeReleaseSourceSettings } from './releaseSource'
+import { normalizeReleaseSourceSettings } from './releaseSettings'
 import { writeBlockedReason, type Action, type Area } from './access'
 import { PageSettingsButton, SettingGear } from './components/PageSettings'
 import { canChangeSetting, changeSettingLabel, itemSettingFor, settingOf, settingsFor, settingsPageOf, type SettingId } from './pageSettings'

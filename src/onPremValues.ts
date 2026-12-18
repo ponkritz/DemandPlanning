@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { AzureWorkItem } from './domain'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 
 // EPS-06: the values of an on-prem field (e.g. Custom.Program) across the fetched on-prem data — the release source and
 // every fetched view — for the drop-down of a Feature field that names it. Distinct (case ignored), sorted, at most 500.

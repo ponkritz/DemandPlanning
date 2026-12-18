@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
-import { setBroadcastsGuard, setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
+import { canManagePages, canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
+import { setAppLocationGuard, setBroadcastDoneGuard, setBroadcastsGuard, setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
 import { blobSha } from './planningSplit'
 import type { PeopleSave } from './useGitPeople'
 import { guardAzureWrites } from './azureClient'
@@ -66,6 +66,10 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   // BRD-11: the broadcasts, likewise with broadcast.manage.
   const broadcastsAllowed = Boolean(current.policy) && !active && rights.actions.has('broadcast.manage')
   useEffect(() => { setBroadcastsGuard(broadcastsAllowed) }, [broadcastsAllowed])
+  useEffect(() => { setBroadcastDoneGuard(!active) }, [active])
+  // MOV-02: where the app has moved — the Tool Owner only.
+  const appLocationAllowed = Boolean(current.policy) && !active && canManagePages(current.policy, rights)
+  useEffect(() => { setAppLocationGuard(appLocationAllowed) }, [appLocationAllowed])
   // PM-49 (KB-190): the PI Review Meeting writers in Git storage check the viewer's rights themselves (meetingWrites.ts),
   // and only once this scope's access.json was read — not from the copy cached in this browser, not after a failed read
   // (fail closed, M08-101, KB-271).

@@ -137,7 +137,7 @@ test('TC-REC-13: a manager adds a chart on the Insights tab of Risks, saved in r
     await chart.locator('svg[role="img"] title', { hasText: 'High 2' }).waitFor({ state: 'attached' })
     assert.equal(await page.getByRole('button', { name: '＋ Add chart / table' }).isDisabled(), true)
     assert.equal(await chart.getByRole('button', { name: /actions|⋯/ }).count(), 0, 'no ⋯ menu for a viewer')
-    assert.match(await text(page.locator('.od-insights-head')), /risks\.manage|Risks: change, close, reopen and remove anyone/i)
+    assert.match(await text(page.locator('.od-insights-head')), /Risks: add and change Insights/i)
     // No ↑ ↓ on the page for her.
     await page.getByRole('tab', { name: 'Data' }).click()
     await page.locator('.record-count', { hasText: /^3 of 3 risks/ }).waitFor()

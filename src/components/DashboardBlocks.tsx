@@ -299,7 +299,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
           <EditorTabs id={tabsId} label="Block settings" current={shownTab} onChoose={setTab} tabs={tabs.map((key) => ({ key, label: editorTabLabels[key], count: counts[key], error: tried ? errors[key] : undefined }))} />
           <div className="od-tab-panel" role="tabpanel" id={panelId(tabsId, shownTab)} aria-label={editorTabLabels[shownTab]}>{panels[shownTab]()}</div>
         </div>
-        <section className="od-insight-preview" aria-label="Preview">
+        <section className="od-insight-preview" aria-label="Preview" data-guard="off">
           <p className="eyebrow">PREVIEW · THE PERIOD ABOVE</p>
           {/* KB-86: the preview's header is the block's own — its title and ⓘ, "Filtered" when its filters narrow it. */}
           {draft.type === 'kpi' ? <div className="metric-grid compact od-kpi-cards"><KpiTile dataset={dataset} block={{ ...shown, title: shown.title || 'Untitled' }} narrowed={narrowed} /></div>

@@ -41,7 +41,7 @@ test('REC-04, REC-05: the three menu areas and the three manage actions are perm
     for (const key of recordKeys) assert.ok(policy.roles[role].areas.includes(key), `${role} sees ${key}`)
     for (const key of manageKeys) assert.equal(policy.roles[role].actions.includes(key), ['Tool Owner', 'Admin', 'Product Owner'].includes(role), `${role} · ${key}`)
   }
-  assert.match(serializeAccess(policy), /"permissions": 16/)
+  assert.match(serializeAccess(policy), /"permissions": 17/)
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'a file of this version is read as written')
 })
 
@@ -60,7 +60,9 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   // Nothing else changes.
   for (const role of roles) {
     assert.deepEqual(read.roles[role].areas.filter((key) => !recordKeys.includes(key)), raw.roles[role].areas, `${role}: the other areas`)
-    assert.deepEqual(read.roles[role].actions.filter((key) => !manageKeys.includes(key)).sort(), [...raw.roles[role].actions].sort(), `${role}: the other actions`)
+    // RIN-01: a file older than permissions 17 also gives each kind's Insights right where its manage right is.
+    assert.deepEqual(read.roles[role].actions.filter((key) => !manageKeys.includes(key) && !key.endsWith('.insights')).sort(), raw.roles[role].actions.filter((key) => !key.endsWith('.insights')).sort(), `${role}: the other actions`)
+    for (const key of manageKeys) assert.equal(read.roles[role].actions.includes(key.replace('.manage', '.insights')), read.roles[role].actions.includes(key), `${role} · ${key}: its Insights right alike`)
   }
   // A role the file does not list has no rights.
   const without = olderFile(policy); delete without.roles['People Manager']
@@ -76,7 +78,7 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   assert.ok(rightsFor(readDenied, 'pm@example.com').areas.has('risks'), 'the People Manager allows it')
   // Saved again: permissions 14, taken as written — Manage removed from the Product Owner stays removed.
   const again = parseAccess(JSON.stringify(olderFile(policy)))
-  assert.match(serializeAccess(again), /"permissions": 16/)
+  assert.match(serializeAccess(again), /"permissions": 17/)
   setCell(again.roles['Product Owner'], 'risks.manage', 'unset')
   assert.ok(!parseAccess(serializeAccess(again)).roles['Product Owner'].actions.includes('risks.manage'))
   // From 14 on, conduct gives no right on the entries.
@@ -232,4 +234,50 @@ test('REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown onl
   assert.deepEqual([section.label, section.needs, section.children.map((child) => child.label)], ['Risks, improvements, AI initiatives', ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'], ['Risks', 'Improvements', 'AI initiatives']])
   const { settingsCatalogue } = await import('../src/pageSettings.ts')
   for (const kind of recordKeys) assert.deepEqual(settingsCatalogue[`records:${kind}`].needs ?? settingsCatalogue[`records:${kind}`].change, ['storage.shared'])
+})
+
+test('RIN-01: each kind has its own Insights right (permissions 17) — the starting matrix gives it where the manage right is; an older access.json gives it to the roles holding that kind\'s manage right, no one else (TC-RIN-01)', async () => {
+  const { explainAccess, recordInsights, recordManage } = await import('../src/access.ts')
+  assert.deepEqual(recordInsights, ['risks.insights', 'improvements.insights', 'initiatives.insights'])
+  for (const key of recordInsights) { const entry = actions.find((action) => action.key === key); assert.equal(entry.group, 'Risks, improvements and AI initiatives'); assert.equal(entry.since, 17); assert.match(entry.label, /: add and change Insights \(charts and tables\)$/) }
+  const starting = defaultPolicy()
+  for (const [role, rights] of Object.entries(starting.roles)) for (const [i, key] of recordInsights.entries()) assert.equal(rights.actions.includes(key), rights.actions.includes(recordManage[i]), `${role} · ${key}`)
+  // An older file (permissions 16): the Team Member holds improvements.manage there, the Product Owner lost risks.manage.
+  const old = defaultPolicy(); old.roles['Team Member'].actions.push('improvements.manage'); old.roles['Product Owner'].actions = old.roles['Product Owner'].actions.filter((key) => key !== 'risks.manage' && !key.endsWith('.insights'))
+  for (const rights of Object.values(old.roles)) rights.actions = rights.actions.filter((key) => !key.endsWith('.insights'))
+  const text = serializeAccess(old).replace('"permissions": 17', '"permissions": 16')
+  const read = parseAccess(text)
+  assert.ok(read.roles['Team Member'].actions.includes('improvements.insights') && !read.roles['Team Member'].actions.includes('risks.insights'), 'by the manage right it held')
+  assert.ok(!read.roles['Product Owner'].actions.includes('risks.insights') && read.roles['Product Owner'].actions.includes('improvements.insights'), 'not from the starting matrix')
+  // Saved again (17): taken as written — an Admin can then take it away without the manage right changing.
+  setCell(read.roles['Team Member'], 'improvements.insights', 'none')
+  assert.ok(!parseAccess(serializeAccess(read)).roles['Team Member'].actions.includes('improvements.insights'))
+  assert.ok(parseAccess(serializeAccess(read)).roles['Team Member'].actions.includes('improvements.manage'))
+  assert.equal(explainAccess(read, 'x@example.com', 'improvements.insights').allowed, false)
+})
+
+test('RIN-02, RIN-03: a person named in People & access gets a kind\'s Insights right whatever their roles; only the Insights rights can be given; the records pages and Check access follow it (TC-RIN-02)', async () => {
+  const { explainAccess, withGrants } = await import('../src/access.ts')
+  const policy = defaultPolicy(); policy.members = { 'tia@example.com': ['Team Member'] }
+  const given = withGrants(policy, 'Tia@Example.com', ['improvements.insights', 'work.edit'])
+  assert.deepEqual(given.grants, { 'tia@example.com': ['improvements.insights'] }, 'by work e-mail; only the Insights rights')
+  assert.ok(rightsFor(given, 'tia@example.com').actions.has('improvements.insights') && !rightsFor(given, 'tia@example.com').actions.has('risks.insights'))
+  assert.ok(!rightsFor(given, 'ben@example.com').actions.has('improvements.insights'), 'nobody else')
+  assert.deepEqual(rightsFor(given, 'tia@example.com').roles, ['Team Member'], 'her roles unchanged')
+  const answer = explainAccess(given, 'tia@example.com', 'improvements.insights')
+  assert.ok(answer.allowed && answer.granted && !answer.allowedBy.length)
+  // Written and read back; a grant that is not an Insights right or not an e-mail is left out; none: no grants key.
+  const text = serializeAccess(given)
+  assert.match(text, /"grants": \{\s*"tia@example\.com": \[\s*"improvements\.insights"\s*\]/)
+  assert.deepEqual(parseAccess(text).grants, given.grants)
+  assert.deepEqual(parseAccess(text.replace('"improvements.insights"', '"improvements.insights", "access.manage"').replace('"tia@example.com": [', '"not-an-email": ["risks.insights"], "tia@example.com": [')).grants, given.grants)
+  assert.doesNotMatch(serializeAccess(withGrants(given, 'tia@example.com', [])), /grants/)
+  // The page: the Insights tab needs the kind's Insights right (not its manage right).
+  const page = readFileSync(new URL('../src/pages/RecordsPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /const insightsReason = store\.blocked \|\| block\.noteFor\('on this page', `\$\{key\}\.insights`\)/)
+  assert.match(page, /<RecordsInsights [^\n]*setupReason=\{insightsReason\}/)
+  // People & access: the person's drawer offers Add Insights, saved with their roles in one access.json save.
+  const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')
+  assert.match(admin, /withGrants\(roles\?\.policy \?\? access\.policy \?\? defaultPolicy\(access\.email\), person\.email, given\)/)
+  assert.match(readFileSync(new URL('../src/components/PeoplePanel.tsx', import.meta.url), 'utf8'), /<MultiSelect label="Add Insights" emptyLabel="Only by role"/)
 })

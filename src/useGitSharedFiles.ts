@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/exhaustive-deps, react/immutability -- the refs and functions passed in are
    useGitStorage's own (one hook split into parts): the linter cannot see that and reports what it did not in one hook. */
-import { assertCanChangeTableFormulas, assertCanManageBroadcasts, assertCanManageStreams } from './accessSave'
+import { appLocationFile } from './appLocation'
+import { assertCanChangeTableFormulas, assertCanManageBroadcasts, assertCanSetAppLocation, assertCanManageStreams, assertCanMarkBroadcastDone } from './accessSave'
 import { useCallback } from 'react'
 import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, type GitConfig } from './gitStorage'
 import { historyPath } from './history'
@@ -166,6 +167,30 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     assertCanManageBroadcasts()
     return queueText(siblingConfig(config, broadcastsFile), token, text, commitMessage, { load: async () => (await import('./broadcasts')).mergeBroadcastsText })
   }
+  // MOV-01, MOV-02: where the app has moved (app-location.json next to the planning data): read by every copy with Git
+  // storage; written by the Tool Owner only, whole (one small file, the last save wins). Never with the sample.
+  const readAppLocation = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, appLocationFile), token)
+  }, [config, token])
+  async function writeAppLocation(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanSetAppLocation()
+    return queueText(siblingConfig(config, appLocationFile), token, text, commitMessage, (_base: string | null, mine: string, theirs: string, mineLater: boolean) => mineLater ? mine : theirs)
+  }
+  // BRD-17, BRD-20: a person marks a task assigned to them done — no right needed, as only their own Done mark is
+  // written: it is applied to the file as it is in Git (read first, and again on a merge), never the copy shown here.
+  async function markBroadcastDone(id: string, me: string, at: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanMarkBroadcastDone()
+    const { markDone, parseBroadcasts, serializeBroadcasts } = await import('./broadcasts')
+    const target = siblingConfig(config, broadcastsFile), read = await trackRead(target, token)
+    if (read.text == null) throw new Error(`${broadcastsFile} is not in Git any more.`)
+    const apply = (text: string) => serializeBroadcasts(markDone(parseBroadcasts(text), id, me, at))
+    return queueText(target, token, apply(read.text), `Broadcast done: ${me}`, (_base: string | null, _mine: string, theirs: string) => apply(theirs), undefined, read.text)
+  }
   // PGB-03: the menu layout (menu-layout.json next to the planning data): custom groups, group settings and the added
   // pages' placement. Read by everyone with Git storage; saved queued and merged by group and page (GIT-17).
   const readMenuLayout = useCallback(async () => {
@@ -273,5 +298,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

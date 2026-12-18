@@ -191,6 +191,33 @@ export function EmptyState({ title, detail }: { title: string; detail?: string }
 // Keyboard (UI-18): the first field (else the pop-up) takes the focus, Tab and Shift+Tab stay inside, Escape closes the
 // topmost pop-up as × does (not while a list inside it is open), and on close the focus goes back to what opened it.
 const openDialogs: object[] = []
+// UI-48 (UI-STANDARDS §4, §4a): the unsaved-changes guard built into every Modal and Drawer. A field typed in, ticked or
+// chosen inside it marks it changed — not a search or filter (input type=search, a table's toolbar, its group / filter
+// bar, or anything inside [data-guard="off"]). Changed, ×, Escape and (a drawer) a click beside it ask first
+// "Discard your changes?" — Keep editing (first) / Discard changes. Cancel and the main action are the person's own choice
+// and close at once. dirty (when given) is the pop-up's own answer instead of the detection; guard={false} leaves it to
+// onClose (a pop-up that asks with its own words).
+const notTracked = (target: EventTarget | null) => !(target instanceof HTMLElement) || (target instanceof HTMLInputElement && target.type === 'search') || Boolean(target.closest('[data-guard="off"], .data-table-toolbar, .data-table-group-bar, .data-table-filters, .column-chooser'))
+export function useUnsavedGuard(box: RefObject<HTMLElement | null>, on: boolean, dirty: boolean | undefined) {
+  const changed = useRef(false)
+  const [asking, setAsking] = useState<(() => void) | null>(null)
+  useEffect(() => {
+    const element = box.current
+    if (!on || dirty !== undefined || !element) return
+    const mark = (event: Event) => { if (event.isTrusted && !notTracked(event.target)) changed.current = true }
+    element.addEventListener('input', mark, true); element.addEventListener('change', mark, true)
+    return () => { element.removeEventListener('input', mark, true); element.removeEventListener('change', mark, true) }
+  }, [box, on, dirty])
+  const unsaved = () => on && (dirty ?? changed.current)
+  const leave = (go: () => void) => { if (unsaved()) setAsking(() => go); else go() }
+  return { leave, asking, keep: () => setAsking(null), discard: () => { const go = asking; setAsking(null); changed.current = false; go?.() } }
+}
+function DiscardQuestion({ eyebrow, title, onKeep, onDiscard }: { eyebrow: string; title: string; onKeep: () => void; onDiscard: () => void }) {
+  return <Modal eyebrow={eyebrow} title="Discard your changes?" form={false} guard={false} onClose={onKeep}>
+    <p>What you changed in <strong>{title}</strong> is not saved. Discard it and close?</p>
+    <div className="modal-actions"><button type="button" className="ghost" autoFocus onClick={onKeep}>Keep editing</button><button type="button" className="danger-button" onClick={onDiscard}>Discard changes</button></div>
+  </Modal>
+}
 const focusable = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 const fieldSelector = 'input:not([disabled]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([role="combobox"]),select:not([disabled]),textarea:not([disabled])'
 // full (UI-30): nearly the whole window — a small margin with the page dimmed behind, rounded corners — for long lists and
@@ -199,11 +226,13 @@ const fieldSelector = 'input:not([disabled]):not([type="hidden"]):not([type="che
 // do nothing; only its own buttons close it (the forced Load everything from Git).
 // restoreFocus (as Drawer; KB-224): where the focus goes on close when what opened the pop-up is gone or disabled — e.g.
 // Open PI Meeting, disabled while a background job prepares the meeting, so the focus was on no button when it opened.
-export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false, restoreFocus }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean; restoreFocus?: () => HTMLElement | null | undefined }) {
+export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false, restoreFocus, guard = true, dirty }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean; restoreFocus?: () => HTMLElement | null | undefined; guard?: boolean; dirty?: boolean }) {
   const dialog = useRef<HTMLDivElement>(null)
-  const close = useRef(onClose)
+  const unsaved = useUnsavedGuard(dialog, guard && !blocking && (form || dirty !== undefined), dirty)
+  const attempt = () => unsaved.leave(onClose)
+  const close = useRef(attempt)
   const restore = useRef(restoreFocus)
-  useEffect(() => { close.current = blocking ? () => undefined : onClose; restore.current = restoreFocus })
+  useEffect(() => { close.current = blocking ? () => undefined : attempt; restore.current = restoreFocus })
   useEffect(() => {
     const me = {}
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -239,7 +268,8 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
       if (lost && target) target.focus()
     }
   }, [])
-  return createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{!blocking && <button type="button" className="icon-button" onClick={onClose} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)
+  // The question is outside the backdrop, so a click in it never reaches the backdrop's own handler.
+  return <>{createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{!blocking && <button type="button" className="icon-button" onClick={attempt} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
 }
 // OND-27: a drawer — one record beside the page it belongs to, sliding in from the right (about 520 px; the full width
 // on a phone). Rendered into <body> like a pop-up and sharing its keyboard rules (UI-18): the focus moves into it (the
@@ -247,12 +277,14 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
 // the focus goes back to what opened it (or to restoreFocus()). A click on the overlay beside it closes it as × does —
 // onClose decides whether to ask first (unsaved edits). Header: eyebrow, title (the dialog's accessible name), optional
 // actions (‹ ›) and ×; the body scrolls; the footer (the actions) stays at the bottom.
-export function Drawer({ title, eyebrow, onClose, children, footer, headerActions, restoreFocus, className = '' }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; headerActions?: ReactNode; restoreFocus?: () => HTMLElement | null | undefined; className?: string }) {
+export function Drawer({ title, eyebrow, onClose, children, footer, headerActions, restoreFocus, className = '', guard = true, dirty }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; headerActions?: ReactNode; restoreFocus?: () => HTMLElement | null | undefined; className?: string; guard?: boolean; dirty?: boolean }) {
   const panel = useRef<HTMLElement>(null)
   const titleId = useId()
-  const close = useRef(onClose)
+  const unsaved = useUnsavedGuard(panel, guard, dirty)
+  const attempt = () => unsaved.leave(onClose)
+  const close = useRef(attempt)
   const restore = useRef(restoreFocus)
-  useEffect(() => { close.current = onClose; restore.current = restoreFocus })
+  useEffect(() => { close.current = attempt; restore.current = restoreFocus })
   useEffect(() => {
     const me = {}
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -282,7 +314,7 @@ export function Drawer({ title, eyebrow, onClose, children, footer, headerAction
       if (back?.isConnected && (!document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement) || !document.activeElement.isConnected)) back.focus()
     }
   }, [])
-  return createPortal(<div className="drawer-backdrop" role="presentation" onMouseDown={() => close.current()}>
+  return <>{createPortal(<div className="drawer-backdrop" role="presentation" onMouseDown={() => close.current()}>
     <aside ref={panel} tabIndex={-1} className={`drawer ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} onMouseDown={(event) => event.stopPropagation()}>
       <div className="drawer-heading">
         <div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h2 id={titleId}>{title}</h2></div>
@@ -291,7 +323,7 @@ export function Drawer({ title, eyebrow, onClose, children, footer, headerAction
       <div className="drawer-body">{children}</div>
       {footer && <div className="drawer-footer">{footer}</div>}
     </aside>
-  </div>, document.body)
+  </div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow ?? 'UNSAVED CHANGES'} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
 }
 // The saved values of a setting, shown on the page while its editor is a pop-up.
 // A row may carry its own action (SET-47: the Edit… of one shared setting), shown under its value.

@@ -127,6 +127,12 @@ export const actions = [
   { key: 'risks.manage', group: 'Risks, improvements and AI initiatives', label: 'Risks: change, close, reopen and remove anyone’s risk', legacy: 'risks.manage', since: 14 },
   { key: 'improvements.manage', group: 'Risks, improvements and AI initiatives', label: 'Improvements: change, close, reopen and remove anyone’s improvement', legacy: 'improvements.manage', since: 14 },
   { key: 'initiatives.manage', group: 'Risks, improvements and AI initiatives', label: 'AI initiatives: change and remove anyone’s AI initiative', legacy: 'initiatives.manage', since: 14 },
+  // RIN-01 (permissions 17): add, change, arrange and remove the charts and tables of a kind's Insights tab — split from
+  // its manage right; a file older than 17 gives each to the roles that hold the kind's manage right there (nobody gains
+  // or loses). Also given to named people in People & access (grants, RIN-03).
+  { key: 'risks.insights', group: 'Risks, improvements and AI initiatives', label: 'Risks: add and change Insights (charts and tables)', legacy: 'risks.manage', since: 17 },
+  { key: 'improvements.insights', group: 'Risks, improvements and AI initiatives', label: 'Improvements: add and change Insights (charts and tables)', legacy: 'improvements.manage', since: 17 },
+  { key: 'initiatives.insights', group: 'Risks, improvements and AI initiatives', label: 'AI initiatives: add and change Insights (charts and tables)', legacy: 'initiatives.manage', since: 17 },
 ] as const
 export type Action = typeof actions[number]['key']
 
@@ -134,7 +140,8 @@ export type Action = typeof actions[number]['key']
 // person's other roles allows it (the highest access applies).
 export type Permission = Area | Action
 export interface RoleRights { areas: Area[]; actions: Action[]; deny?: Permission[] }
-export interface AccessPolicy { schema: 1; defaultRole: Role | null; roles: Record<Role, RoleRights>; members: Record<string, Role[]> }
+// grants (RIN-03): rights given to a person by work e-mail besides their roles — only the Insights rights of the records.
+export interface AccessPolicy { schema: 1; defaultRole: Role | null; roles: Record<Role, RoleRights>; members: Record<string, Role[]>; grants?: Record<string, Action[]> }
 // restricted: a loaded policy decides the rights (false: no policy loaded, so the fail-closed rights apply).
 export interface Rights { areas: Set<Area>; actions: Set<Action>; roles: Role[]; restricted: boolean }
 
@@ -144,6 +151,7 @@ const myWork: Area[] = ['mywork', 'bulk', 'monthly']
 // REC-04, REC-05: the pages of the shared records and the right to act on anyone's entries there.
 const recordAreas: Area[] = ['risks', 'improvements', 'initiatives']
 export const recordManage: readonly Action[] = ['risks.manage', 'improvements.manage', 'initiatives.manage']
+export const recordInsights: readonly Action[] = ['risks.insights', 'improvements.insights', 'initiatives.insights']
 
 export const accessFile = 'access.json'
 export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
@@ -159,7 +167,7 @@ export function defaultPolicy(adminEmail = ''): AccessPolicy {
       'Tool Owner': { areas: [...allAreas], actions: [...allActions] },
       'Admin': { areas: [...allAreas], actions: allActions.filter((action) => action !== 'streams.manage' && action !== 'pages.manage' && action !== 'dashboards.build' && action !== 'pireview.setup') },
       // CON-94: the starting matrix; each cell can be set to Allow, Deny or Not set in Role rights.
-      'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'baselines', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text', 'pages.publish', ...recordManage] },
+      'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'baselines', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text', 'pages.publish', ...recordManage, ...recordInsights] },
       'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'baselines', 'snapshots', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'baselines.edit', 'data.export', 'pack.text'] },
       // CON-150 (permissions 11, D3): the Scrum Master sees all of Team insights, so they open PI Review and conduct there.
       'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
@@ -209,7 +217,7 @@ export function parseAccess(text: string): AccessPolicy {
   const version = Number((input as { permissions?: unknown }).permissions) || 0
   const starting = defaultPolicy()
   const sinceOf = (key: Permission) => ([...areas, ...actions].find((entry) => entry.key === key) as { since?: number } | undefined)?.since ?? 0
-  const added = (key: Permission, role: Role) => sinceOf(key) >= 4 && sinceOf(key) > version && Boolean(rolesIn[role]) && (isArea(key) ? (starting.roles[role].areas as Permission[]) : (starting.roles[role].actions as Permission[])).includes(key)
+  const added = (key: Permission, role: Role) => !recordInsights.includes(key as Action) && sinceOf(key) >= 4 && sinceOf(key) > version && Boolean(rolesIn[role]) && (isArea(key) ? (starting.roles[role].areas as Permission[]) : (starting.roles[role].actions as Permission[])).includes(key)
   const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area))) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
   // CON-94: a file written before the permissions were split lists only the old actions: each new permission is
   // allowed where its old action was (or for everyone, where the app had no check), so nothing changes for anyone.
@@ -218,13 +226,15 @@ export function parseAccess(text: string): AccessPolicy {
   const split = version >= 2 || Object.values(rolesIn).some((role) => Array.isArray(role?.actions) && role.actions.some((key) => newKeys.has(key as Action)))
   const actionsOf = (raw: unknown, role: Role) => {
     const listed = Array.isArray(raw) ? raw as string[] : []
-    const read = split ? allActions.filter((key) => listed.includes(key) || added(key, role) || (version >= 2 && sinceOf(key) > version && Boolean(rolesIn[role]) && starting.roles[role].actions.includes(key)))
+    const read = split ? allActions.filter((key) => listed.includes(key) || added(key, role) || (version >= 2 && !recordInsights.includes(key) && sinceOf(key) > version && Boolean(rolesIn[role]) && starting.roles[role].actions.includes(key)))
       : allActions.filter((key) => { const legacy = actions.find((entry) => entry.key === key)!.legacy; return listed.includes(key) || added(key, role) || legacy === '*' || listed.includes(legacy) })
     // PIR-180: before permissions 10 the PI Review leads and the form setup holders conducted the meeting; they keep it.
     const conducting = version < 10 && !read.includes('pireview.conduct') && (read.includes('pireview.post') || read.includes('pireview.setup')) ? allActions.filter((key) => key === 'pireview.conduct' || read.includes(key)) : read
     // REC-05: before permissions 14 PI Review Meeting: conduct closed and removed anyone's risk, improvement and AI
     // initiative; the roles that hold it keep acting on everyone's entries, now through the three manage permissions.
-    return version < 14 && conducting.includes('pireview.conduct') ? allActions.filter((key) => recordManage.includes(key) || conducting.includes(key)) : conducting
+    const managing = version < 14 && conducting.includes('pireview.conduct') ? allActions.filter((key) => recordManage.includes(key) || conducting.includes(key)) : conducting
+    // RIN-01: before permissions 17 a kind's manage right changed its Insights; the roles that hold it keep doing so.
+    return version < 17 ? allActions.filter((key) => managing.includes(key) || (recordInsights.includes(key) && managing.includes(key.replace('.insights', '.manage') as Action))) : managing
   }
   const denyOf = (raw: unknown): Partial<RoleRights> => { const denied = pick(raw, [...allAreas, ...allActions] as Permission[]); return denied.length ? { deny: denied } : {} }
   return {
@@ -233,12 +243,21 @@ export function parseAccess(text: string): AccessPolicy {
     // CON-93: a file written before the Tool Owner role keeps its roles; Tool Owner gets every right until it is set.
     roles: Object.fromEntries(roles.map((role) => [role, role === 'Tool Owner' && !rolesIn[role] ? { areas: [...allAreas], actions: [...allActions] } : { areas: areasOf(role), actions: actionsOf(rolesIn[role]?.actions, role), ...denyOf(rolesIn[role]?.deny) }])) as Record<Role, RoleRights>,
     members,
+    ...grantsOf(input.grants),
   }
+}
+// RIN-03: the grants read — a valid work e-mail with at least one of the Insights rights; anything else left out.
+function grantsOf(raw: unknown): Pick<AccessPolicy, 'grants'> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const grants: Record<string, Action[]> = {}
+  for (const [email, value] of Object.entries(raw)) { const given = pick(value, recordInsights); if (isEmail(email) && given.length) grants[normalEmail(email)] = [...new Set([...(grants[normalEmail(email)] ?? []), ...given])] }
+  return Object.keys(grants).length ? { grants } : {}
 }
 
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
-  return `${JSON.stringify({ schema: 1, permissions: 16, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
+  const grants = Object.fromEntries(Object.entries(policy.grants ?? {}).filter(([email, given]) => isEmail(email) && given.some((key) => recordInsights.includes(key))).sort(([a], [b]) => a.localeCompare(b)).map(([email, given]) => [normalEmail(email), recordInsights.filter((key) => given.includes(key))]))
+  return `${JSON.stringify({ schema: 1, permissions: 17, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members, ...(Object.keys(grants).length ? { grants } : {}) }, null, 2)}\n`
 }
 
 // CON-94: what one role allows — its allows less its own denials.
@@ -260,7 +279,8 @@ export function rightsFor(policy: AccessPolicy | null, email: string, bootstrap 
   // migration can add both), so a person with one role, and the default role, keep exactly what they had.
   return {
     areas: new Set(assigned.flatMap((role) => roleAllows(policy.roles[role]).areas)),
-    actions: new Set(assigned.flatMap((role) => roleAllows(policy.roles[role]).actions)),
+    // RIN-03: and the person's own grants (by work e-mail), whatever their roles.
+    actions: new Set([...assigned.flatMap((role) => roleAllows(policy.roles[role]).actions), ...(email ? policy.grants?.[normalEmail(email)] ?? [] : [])]),
     roles: assigned,
     restricted: true,
   }
@@ -318,8 +338,10 @@ export function explainAccess(policy: AccessPolicy | null, email: string, key: P
   const { roles: assigned } = rightsFor(policy, email)
   const allowedBy = assigned.filter((role) => cellOf(policy.roles[role], key) === 'allow')
   const deniedBy = assigned.filter((role) => cellOf(policy.roles[role], key) === 'deny')
+  // RIN-03: a right given to the person themselves (People & access) allows it too.
+  const granted = !isArea(key) && Boolean(email) && (policy.grants?.[normalEmail(email)] ?? []).includes(key as Action)
   // The highest access applies: allowed when any of their roles allows it, whatever another role denies.
-  return { allowed: allowedBy.length > 0, roles: assigned, allowedBy, deniedBy, noPolicy: false }
+  return { allowed: allowedBy.length > 0 || granted, roles: assigned, allowedBy, deniedBy, noPolicy: false, granted }
 }
 
 // CON-104: a person's roles set as a whole — any number of them, kept in the matrix's order; none removes the person
@@ -331,6 +353,13 @@ export function withMemberRoles(policy: AccessPolicy, email: string, chosen: rea
   return next
 }
 
+// RIN-03: a person's own Insights rights (grants) set to exactly those given (none: no grant of their own).
+export function withGrants(policy: AccessPolicy, email: string, given: readonly Action[]): AccessPolicy {
+  const next = structuredClone(policy), ordered = recordInsights.filter((key) => given.includes(key)), grants = { ...next.grants }
+  if (ordered.length) grants[normalEmail(email)] = ordered; else delete grants[normalEmail(email)]
+  if (Object.keys(grants).length) next.grants = grants; else delete next.grants
+  return next
+}
 // A policy may not lock its editor out: the person saving it must keep a role that can manage access.
 export function keepsManager(policy: AccessPolicy, email: string) {
   return Boolean(email) && rightsFor(policy, email).actions.has('access.manage')
