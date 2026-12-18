@@ -103,6 +103,9 @@ export const actions = [
   { key: 'pack.setup', group: 'Reports and sharing', label: 'Monthly pack: setup (lines, KPIs)', legacy: 'settings.manage' },
   { key: 'layout.defaults', group: 'Reports and sharing', label: 'Table, chart and page defaults, Get started links', legacy: 'settings.manage' },
   { key: 'storage.shared', group: 'Reports and sharing', label: 'Shared setup in Git, master data, audit, KPI tracker', legacy: 'settings.manage' },
+  // BRD-02 (permissions 16): add, end and remove the team's broadcasts (broadcasts.json in Git). The starting matrix: Tool
+  // Owner and Admin. A file older than permissions 16 gives it as the starting matrix does to the roles it lists.
+  { key: 'broadcast.manage', group: 'Reports and sharing', label: 'Broadcasts: add, end and remove notices shown to the team', legacy: 'broadcast.manage', since: 16 },
   // CON-103 (permissions 4): the On-Demand pages' setup and their rows — a group of their own, as they are their own
   // menu area and their own data (not release data). A file older than permissions 4 gives them as the starting matrix
   // does (Tool Owner and Admin) to the roles it lists; nobody had them before (no older permission covered them).
@@ -176,7 +179,7 @@ function inOrder(policy: AccessPolicy): AccessPolicy {
 const pick = <T extends string>(value: unknown, allowed: readonly T[]) => Array.isArray(value) ? allowed.filter((entry) => value.includes(entry)) : []
 // The permissions that did not exist before CON-94 (their presence marks a file written with the split permissions).
 // 'qemapping.edit' (removed, CON-117) still marks such a file.
-const newKeys = new Set<string>(['setup.epic', 'setup.values', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'release.counts', 'qemapping.edit', 'data.export', 'streams.options', 'setup.feature', 'capacity.settings', 'capacity.rules', 'capacity.time', 'capacity.periods', 'capacity.history', 'people.edit', 'people.capacityRoles', 'access.viewAs', 'pack.text', 'pack.setup', 'layout.defaults', 'storage.shared', 'ondemand.setup', 'ondemand.edit', 'pages.manage', 'dashboards.build', 'pireview.post', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'risks.manage', 'improvements.manage', 'initiatives.manage'])
+const newKeys = new Set<string>(['setup.epic', 'setup.values', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment', 'work.bulk', 'release.counts', 'qemapping.edit', 'data.export', 'streams.options', 'setup.feature', 'capacity.settings', 'capacity.rules', 'capacity.time', 'capacity.periods', 'capacity.history', 'people.edit', 'people.capacityRoles', 'access.viewAs', 'pack.text', 'pack.setup', 'layout.defaults', 'storage.shared', 'ondemand.setup', 'ondemand.edit', 'pages.manage', 'dashboards.build', 'pireview.post', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'risks.manage', 'improvements.manage', 'initiatives.manage', 'broadcast.manage'])
 
 // CON-150 (permissions 11, D3): a file older than permissions 11 whose Scrum Master still has exactly the menu areas of
 // the former starting matrix gets Team insights for that role; a Scrum Master whose areas were changed keeps them as
@@ -235,7 +238,7 @@ export function parseAccess(text: string): AccessPolicy {
 
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
-  return `${JSON.stringify({ schema: 1, permissions: 15, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
+  return `${JSON.stringify({ schema: 1, permissions: 16, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members }, null, 2)}\n`
 }
 
 // CON-94: what one role allows — its allows less its own denials.

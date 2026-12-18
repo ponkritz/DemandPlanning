@@ -1,22 +1,21 @@
 import { matchPatterns, type NamingPattern } from './namingPatterns.ts'
 import type { AzureWorkItem } from './domain'
-import { ioccRelease, ioccReleaseNotesWords } from './releasePath.ts'
+import { ioccRelease } from './releasePath.ts'
 import { approvalDateFrom, approvalMonthOf } from './releaseSource.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 
 // IOCC Completed and Supported Releases in a month (QV-36), counted like DP (dpMilestones): each release once.
 // A release is Completed when its Release Notes or its Verification Report is signed (Author Approval Date) in the
 // month; it is Supported when any of its Release Plan, Release Notes or Verification Report is signed in the month —
-// so, as for DP, the Completed Releases are also Supported. The document type is read from the Title: a Release Notes
-// only with the words Release Notes in it ("Release-Notes", "ReleaseNotes" too), never a bare "Notes" ("Meeting Notes").
+// so, as for DP, the Completed Releases are also Supported. The document type is read from the Title.
 export type IoccDocument = 'release-plan' | 'release-notes' | 'verification-report'
 export const ioccDocumentNames: Record<IoccDocument, string> = { 'release-plan': 'Release Plan', 'release-notes': 'Release Notes', 'verification-report': 'Verification Report' }
-export const ioccCompleting: IoccDocument[] = ['release-notes', 'verification-report']
+const completing: IoccDocument[] = ['release-notes', 'verification-report']
 
 export function ioccDocumentOf(title: string | undefined): IoccDocument | undefined {
   const text = (title ?? '').toLowerCase()
   if (/\bverification\b.*\breport\b/.test(text)) return 'verification-report'
-  if (ioccReleaseNotesWords.test(text)) return 'release-notes'
+  if (/\brelease\s*notes?\b/.test(text) || /\bnotes?\b/.test(text)) return 'release-notes'
   if (/\brelease\s*plan\b/.test(text) || (/\bplan\b/.test(text) && /\brelease\b/.test(text) && !/\b(?:test|verification|validation|risk|qualification)\s*plan\b/.test(text))) return 'release-plan'
   return undefined
 }
@@ -56,7 +55,7 @@ export function ioccMonthCounts(items: AzureWorkItem[], month: string, timeZone?
     if (document && date && approvalMonthOf(date, timeZone) === month && inDays(date, days)) signed.push({ item, document, date })
   }
   signed.sort((a, b) => a.date.localeCompare(b.date) || a.item.id - b.item.id)
-  return { completed: unique(signed.filter((entry) => ioccCompleting.includes(entry.document)), patterns, area), supported: unique(signed, patterns, area), documents: signed }
+  return { completed: unique(signed.filter((entry) => completing.includes(entry.document)), patterns, area), supported: unique(signed, patterns, area), documents: signed }
 }
 
 // Why a release the Releases table lists in the month is not counted (its "Counted as" column): no document type the

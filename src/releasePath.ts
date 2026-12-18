@@ -48,24 +48,15 @@ export function dpRelease(item: Pick<AzureWorkItem, 'areaPath' | 'iterationPath'
 // IOCC: grouped by the Area Path segment right after "IOCC"; the release name is the document Title without the
 // document words (Release Notes, Verification Report, Release Plan, …), with a version in it (e.g. "… 2.3.1") taken as
 // the release number — so the plan, notes and report of one release are one release (QV-36, QV-37).
-// A Release Notes: the words Release Notes (or Release Note) with spaces, hyphens, underscores or nothing between them
-// ("Release-Notes", "ReleaseNotes", "Release_Notes"); a bare "Notes" ("Meeting Notes") is not one (QV-36, QV-98). One
-// pattern for the IOCC document recogniser (ioccDocumentOf) and the release-name cleaner below, so both agree.
-export const ioccReleaseNotesWords = /(?<![a-z0-9])release[\s_-]*notes?(?![a-z0-9])/i
-// The bare word "plan" is still taken out: a Release Plan may be written "Release 2.3.1 - Plan" (QV-36).
-const ioccDocumentWords = new RegExp(`${ioccReleaseNotesWords.source}|\\b(?:verification(?:\\s+summary)?\\s*report|release\\s*plan|plan)\\b`, 'gi')
+const ioccDocumentWords = /\b(?:release\s*notes?|notes?|verification(?:\s+summary)?\s*report|release\s*plan|plan)\b/gi
 const separator = /\s*[|:_–-]\s*/.source
 const withoutDocumentWords = (name: string) => name.replace(ioccDocumentWords, ' ').replace(new RegExp(`(?:${separator}){2,}`, 'g'), ' - ').replace(new RegExp(`^(?:${separator})+|(?:${separator})+$`, 'g'), '').replace(/\s+/g, ' ').trim()
 // area (STR-03): a custom stream "Like IOCC" groups by the segment after its own name (or an earlier name) in the Area
 // Path, else by the Area Path's last segment below the project.
 const segmentKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
-// The Type of Release: the Area Path segment after the stream's area (shared with IOCC's release tree, QV-98).
-export function ioccReleaseType(areaPath: string | undefined, area?: string[]) {
-  const path = segments(areaPath), anchors = (area ?? ['iocc']).map(segmentKey), at = path.findIndex((part) => anchors.includes(segmentKey(part)))
-  return at >= 0 ? path[at + 1] : area && path.length > 1 ? path.at(-1) : undefined
-}
 export function ioccRelease(item: Pick<AzureWorkItem, 'areaPath' | 'title'>, area?: string[]): StreamRelease | undefined {
-  const group = ioccReleaseType(item.areaPath, area)
+  const path = segments(item.areaPath), anchors = (area ?? ['iocc']).map(segmentKey), at = path.findIndex((part) => anchors.includes(segmentKey(part)))
+  const group = at >= 0 ? path[at + 1] : area && path.length > 1 ? path.at(-1) : undefined
   const title = (item.title ?? '').trim()
   if (!group || !title) return undefined
   const found = versionPart.exec(title)

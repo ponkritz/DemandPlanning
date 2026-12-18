@@ -3,7 +3,7 @@ import { MultiSelect } from './MultiSelect'
 import { ownerOptions, ownersFromList } from '../ownerPeople'
 import { OwnerPeopleContext } from '../usePageNames'
 import { usePageNameClash } from '../usePageNames'
-import { defaultIcon, findGroup, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
+import { defaultIcon, findGroup, homeLabelFor, maxHomeLabel, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
 import { editedKind, tableSourceOf, ticksOf, type PageSource, type TypeLock, type TypeTicks } from '../pageType'
 import type { QueryPickerOptions } from '../useAzureQueryPicker'
 import { usePageTypeChoice } from '../usePageTypeChoice'
@@ -38,6 +38,16 @@ function IconField({ value, onChange }: { value: string; onChange: (icon: string
   return <label>Icon<select aria-label="Icon" value={value} onChange={(event) => onChange(event.target.value)}>{pageIcons.map((entry) => <option key={entry.icon} value={entry.icon}>{entry.icon} {entry.label}</option>)}</select><small>Shown next to the page’s name in the menu and on Home.</small></label>
 }
 
+// PGB-40: Show a button on Home — the page as a button in Home's Quick links (NAV-60) for everyone who may open it, with
+// its label (empty: the page's name, which then follows a rename). Saved with the page's place in menu-layout.json.
+export interface HomeChoice { home: boolean; label: string }
+function HomeButtonField({ value, onChange, name, hidden = false }: { value: HomeChoice; onChange: (value: HomeChoice) => void; name: string; hidden?: boolean }) {
+  return <>
+    <label className="check"><input type="checkbox" checked={value.home} onChange={(event) => onChange({ ...value, home: event.target.checked })} />Show a button on Home<small>For everyone who may open the page, in Home’s Quick links{hidden ? '; not while the page is hidden from the menu' : ''}.</small></label>
+    {value.home && <label>Button label<input aria-label="Button label" maxLength={maxHomeLabel} placeholder={name.trim() || 'The page name'} value={value.label} onChange={(event) => onChange({ ...value, label: event.target.value })} /><small>Empty: the page name.</small></label>}
+  </>
+}
+
 // OND-136: Start from a file (not required) in Add page, offered only with Table (Build your own): the file is read here when
 // it is chosen (nothing is sent anywhere; refused with the reason as Upload Excel… refuses it, OND-107) and handed to the
 // new page, which opens Start from a file with it — the columns and rows are saved only there, after their preview.
@@ -69,7 +79,7 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
 // thrown). While Git has not answered, Cancel reads Close: the pop-up closes and the save goes on, its result in
 // Background jobs (createPage records it); onCreated (open the new page) runs only while the pop-up is still open. A
 // request GitHub never answers is given up after GIT-46's time limit.
-export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, onCreate, onCreated }: { viewer: Viewer; layout: MenuLayout; group?: string; azure: QueryPickerOptions; onCancel: () => void; onCreate: (input: NewPage) => Promise<string>; onCreated: (id: string, start?: StartFile) => void }) {
+export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefault = false, onCancel, onCreate, onCreated }: { viewer: Viewer; layout: MenuLayout; group?: string; azure: QueryPickerOptions; homeDefault?: boolean; onCancel: () => void; onCreate: (input: NewPage) => Promise<string>; onCreated: (id: string, start?: StartFile) => void }) {
   const groups = groupsForAdding(viewer, layout)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -77,6 +87,8 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
   const [group, setGroup] = useState(preset && groups.some((entry) => entry.id === preset) ? preset : groups[0]?.id ?? (viewer.manager ? newGroupKey : ''))
   const [groupName, setGroupName] = useState('')
   const [owners, setOwners] = useState<string[]>([])
+  // PGB-40: not ticked, unless the pop-up was opened from Home (NAV-61).
+  const [home, setHome] = useState<HomeChoice>({ home: homeDefault, label: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const open = useRef(true)
@@ -101,7 +113,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
     if (busy) return
     setBusy(true); setError('')
     const file = ownTable && start.file ? start.file : undefined
-    try { const id = await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners, ...(chosen.source ? { source: chosen.source } : {}) }); if (open.current) onCreated(id, file) }
+    try { const id = await onCreate({ kind: chosen.kind, name, description, icon, group: isNew ? '' : group, newGroup: isNew ? groupName : null, owners, ...(home.home ? { home: true, homeLabel: homeLabelFor(home, name) } : {}), ...(chosen.source ? { source: chosen.source } : {}) }); if (open.current) onCreated(id, file) }
     catch (failure) { if (open.current) setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { if (open.current) setBusy(false) }
   }
@@ -115,6 +127,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
       <label>Description<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown under the page name and as the title’s tooltip.</small></label>
       <IconField value={icon} onChange={setIcon} />
+      <HomeButtonField value={home} onChange={setHome} name={name} />
       <label><span className="field-label">Menu group<RequiredMark /></span><select aria-label="Menu group" required value={group} onChange={(event) => { setGroup(event.target.value); setError('') }}>
         {groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         {viewer.manager && <option value={newGroupKey}>＋ New group…</option>}
@@ -131,7 +144,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, onCancel, 
 // PGB-07: a page in the menu — name and description (in the page's file), type, icon, group and co-owners (in the menu
 // layout). A move offers the groups the viewer may move it to.
 // PGB-19: hidden — hidden from the menu, Home and search for everyone (Tool Owner, the page's and its group's co-owners).
-export interface PageEdit { name: string; description: string; kind: PageKind; icon: string; group: string; owners: string[]; hidden: boolean }
+export interface PageEdit { name: string; description: string; kind: PageKind; icon: string; group: string; owners: string[]; hidden: boolean; home: boolean; homeLabel: string }
 export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave }: { viewer: Viewer; layout: MenuLayout; page: { id: string; name: string; description: string; source?: PageSource }; pending: boolean; onCancel: () => void; onSave: (edit: PageEdit) => Promise<void> }) {
   const placement = placementOf(layout, page.id)
   const [name, setName] = useState(page.name)
@@ -145,6 +158,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
   const [group, setGroup] = useState(placement.group)
   const [owners, setOwners] = useState<string[]>(placement.owners)
   const [hidden, setHidden] = useState(placement.hidden === true)
+  const [home, setHome] = useState<HomeChoice>({ home: placement.home === true, label: placement.homeLabel ?? '' })
   const hiding = hideReason(viewer, layout, page.id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -158,7 +172,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
     if (clash) return
     if (pending && (name.trim() !== page.name || description.trim() !== page.description)) { setError(`Save or discard the unsaved changes to ${page.name} first: the name is saved in the page’s file.`); return }
     setBusy(true); setError('')
-    try { await onSave({ name, description, kind, icon, group, owners, hidden }) }
+    try { await onSave({ name, description, kind, icon, group, owners, hidden, home: home.home, homeLabel: homeLabelFor(home, name) }) }
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) }
   }
   return <Modal eyebrow={`PAGES & MENU · ${page.name.toUpperCase()}`} title="Edit the page" onClose={() => { if (!busy) onCancel() }}>
@@ -172,6 +186,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
       <label>Menu group<select aria-label="Menu group" value={group} onChange={(event) => setGroup(event.target.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select><small>{viewer.manager ? 'Any group that accepts added pages.' : 'A group co-owner moves pages within the groups they co-own.'}</small></label>
       <OwnersField label="Page co-owners" value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard.' : page.source ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page and edit its rows.'} />
       <label className="check"><input type="checkbox" checked={hidden} disabled={Boolean(hiding)} title={hiding || undefined} onChange={(event) => setHidden(event.target.checked)} />Hidden from the menu<small>Not in the menu, on Home or in search for anyone; the page’s data stays in Git and dashboards keep reading it. Only a Tool Owner deletes a page.</small></label>
+      <HomeButtonField value={home} onChange={setHome} name={name} hidden />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(clash)}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
     </form>

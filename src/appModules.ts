@@ -11,6 +11,8 @@ export const PublishPageButton = lazy(() => import('./components/PublishPageButt
 export const ReportScheduleNotice = lazy(() => import('./components/PublishPageButton').then((module) => ({ default: module.ReportScheduleNotice })))
 export const GuidedTour = lazy(() => import('./components/GuidedTour').then((module) => ({ default: module.GuidedTour })))
 // RSK-01…RSK-11: the project risks (the monthly question and the Record risk pop-up), loaded on demand (NFR-08).
+// BRD-06: the broadcasts banner of the shell, loaded on demand (NFR-08).
+export const BroadcastBanner = lazy(() => import('./components/BroadcastBanner').then((module) => ({ default: module.BroadcastBanner })))
 export const RiskCenter = lazy(() => import('./components/RiskCenter').then((module) => ({ default: module.RiskCenter })))
 // PIR-214, PIR-215: the PI review reminder, loaded on demand (NFR-08).
 export const PiReviewReminder = lazy(() => import('./components/PiReviewReminder').then((module) => ({ default: module.PiReviewReminder })))

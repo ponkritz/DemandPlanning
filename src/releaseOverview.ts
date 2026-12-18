@@ -3,7 +3,7 @@ import { myPatternsVersion } from './myNamingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { releaseFor, releaseOf } from './releasePath.ts'
-import { allStreams, defaultStreams, isTreeQuery, profileForStream, profilesForStream, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
+import { allStreams, defaultStreams, profileForStream, profilesForStream, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
 import { statusLabelOf, statusText, toolMasterList, toolMasterVersion, toolMonthReport, toolMonthStatus, toolQueryIndex, type MasterTool } from './toolQueries.ts'
 import { cpMonthReport, cpNameIndex, cpSignatures, fieldReader } from './cpReporting.ts'
 import { countStreams, modelFolderFilter, normalizeReleaseSourceSettings, releaseRegister, streamPatterns, viewDateOf, viewMonthOf, type EnteredCounts, type ModelFolderFilter } from './releaseSource.ts'
@@ -13,7 +13,6 @@ import { inDays, monthDays, utcMonthKey, type DayRange } from './businessTime.ts
 import { viewSource } from './viewSources.ts'
 import { dpMilestoneLabel, dpMonthCounts, type SupportedRelease } from './dpMilestones.ts'
 import { ioccDocumentNames, ioccMonthCounts } from './ioccMilestones.ts'
-import { ioccTreeLabel, ioccTreeReport, ioccTreeSignatures, ioccTreeSignedText } from './ioccTree.ts'
 
 // Overview "Releases this month": for each read-only view whose documents carry releases in their paths (DP, CP,
 // IOCC, …), the releases with documents approved (else changed) in the month, in UTC (NAV-51) — the same
@@ -24,10 +23,7 @@ export interface StreamRelease { type?: string; name: string; release: string; d
 // none or another one (date), the documents counted for a Supported release, the milestones / documents / status
 // behind it (details) and, for Content's Windchill part, the export it is read from (source, fetchedAt). Kept beside
 // the release, never in it: whatever copies, compares or saves a release or a Supported entry stays as it was.
-// label (QV-99): the text every row shows for the release where it is not its name and number (the IOCC tree's label
-// with the Type of Release in front), so that its Completed and Supported rows read alike; name and release stay what
-// the Feature matching (tracksRelease) and the PI Review Meeting read.
-export interface ReleaseDetail { label?: string; id?: number; url?: string; state?: string; date?: string; type?: string; documents?: number; noDocuments?: boolean; details?: { text: string; date?: string }[]; source?: string; fetchedAt?: string }
+export interface ReleaseDetail { id?: number; url?: string; state?: string; date?: string; type?: string; documents?: number; noDocuments?: boolean; details?: { text: string; date?: string }[]; source?: string; fetchedAt?: string }
 const releaseDetails = new WeakMap<object, ReleaseDetail>()
 const withDetail = <T extends object>(entry: T, detail: ReleaseDetail): T => { releaseDetails.set(entry, detail); return entry }
 export const releaseDetailOf = (entry: object): ReleaseDetail | undefined => releaseDetails.get(entry)
@@ -130,7 +126,7 @@ function dpStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Part
 
 // IOCC from its own query (ioccMilestones): Completed Releases = Release Notes or Verification Report signed in the
 // month, Supported Releases = Release Plan, Release Notes or Verification Report signed in the month — each release
-// once; the signed documents are its titles. With a release tree query, ioccTreeStream instead (QV-90).
+// once; the signed documents are its titles.
 // name, area: a custom stream "Like IOCC" (STR-03) — its own naming patterns and the Area Path segment after its name.
 function ioccStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>, profile: AzureConnectionProfileSummary, releaseConnections: number, month: string, timeZone?: string, name = 'IOCC', area?: string[], days?: DayRange): ReleaseStream {
   const source = viewSource(state, profile.id, profile.role, profile.query, releaseConnections)
@@ -140,36 +136,6 @@ function ioccStream(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Pa
   const releases = counts.completed.map((entry) => withDetail({ ...(entry.group ? { type: entry.group } : {}), name: entry.name, release: entry.release, documents: entry.documents.length, approvalDate: entry.date }, ioccDetail(entry)))
   const titles = counts.documents.map(({ item, document, date }) => ({ id: item.id, title: item.title, url: item.url, release: `${ioccDocumentNames[document]} signed`, approvalDate: date }))
   return { id: profile.id, name: 'IOCC', fetchedAt: source?.fetchedAt ?? '', releases, documents: counts.documents.length, titles, supported: counts.supported.length, supportedEntries: counts.supported.map((entry) => withDetail({ key: entry.key, label: label(entry), name: entry.name, release: entry.release }, ioccDetail(entry))), counted: counts.supported.map((entry) => ({ key: entry.key, label: label(entry), completed: counts.completed.some((done) => done.key === entry.key), ids: [...new Set(entry.documents.map((signed) => signed.item.id))] })) }
-}
-
-// QV-90…QV-93, QV-98: IOCC (and a custom stream "Like IOCC") from a release tree query (ioccTree): Completed Releases =
-// the releases whose Release Notes or Verification Report got its first QA/QE signature in the month, Supported Releases
-// = a QA/QE signature on a document under the release in the month — each Release container once, with its Type of
-// Release from the Area Path. The tree is read once per data set.
-const ioccTreeCache = new WeakMap<object, Map<string, ReturnType<typeof ioccTreeSignatures>>>()
-// days (QV-96): Pulse Check's Date range or a PI's own dates, by day as CP (the tree itself stays cached per data set).
-// patterns (QV-99): the stream's naming patterns for the release names — the shared ones for every count, my own on my
-// Release page (QV-60); names never change the counts.
-export function ioccTreeReportFor(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>, profile: AzureConnectionProfileSummary, releaseConnections: number, month: string, timeZone?: string, days?: DayRange, area?: string[], patterns: NamingPattern[] = []) {
-  if (!isTreeQuery(profile.query)) return undefined
-  const source = viewSource(state, profile.id, profile.role, profile.query, releaseConnections)
-  const columns = source && 'columns' in source ? source.columns : undefined
-  const tree = cached(ioccTreeCache, source?.items ?? noDocuments, JSON.stringify([columns ?? null, timeZone ?? '']), () => ioccTreeSignatures(source?.items ?? noDocuments, columns, undefined, timeZone))
-  return { profile, source, report: ioccTreeReport(tree, month, days, area, patterns) }
-}
-function ioccTreeStream(found: NonNullable<ReturnType<typeof ioccTreeReportFor>>, name: string): ReleaseStream {
-  const { report } = found
-  // QV-99: one text per release on every row, Completed and Supported alike — the label with the Type of Release in front.
-  const detail = (row: (typeof report.rows)[number]): ReleaseDetail => ({ label: ioccTreeLabel(row), id: row.container.id, url: row.container.url, ...(row.type ? { type: row.type } : {}), date: row.completed ? row.completedDate?.slice(0, 10) : row.firstDate?.slice(0, 10), documents: row.signedInMonth, details: [...(row.completed && row.completedBy ? [{ text: `${row.completedBy} QA/QE-signed`, date: row.completedDate }] : []), { text: ioccTreeSignedText(row) }] })
-  return {
-    id: found.profile.id, name, fetchedAt: found.source?.fetchedAt ?? '',
-    releases: report.rows.filter((row) => row.completed).map((row) => withDetail({ ...(row.type ? { type: row.type } : {}), name: row.name, release: row.release, documents: row.signedInMonth, ...(row.completedDate ? { approvalDate: row.completedDate } : {}) }, detail(row))),
-    documents: report.signedDocuments,
-    titles: report.rows.map((row) => ({ id: row.container.id, title: ioccTreeLabel(row), url: row.container.url, release: `${row.completed ? 'Completed · ' : ''}${ioccTreeSignedText(row)}`, ...(row.firstDate ? { approvalDate: row.firstDate } : {}) })),
-    supported: report.supported, supportedEntries: report.rows.map((row) => withDetail({ key: String(row.container.id), label: ioccTreeLabel(row), name: row.name, release: row.release }, detail(row))),
-    // QV-95: the releases behind the tiles for the Releases table's "Counted as" column, as CP's (one per Release container).
-    counted: report.rows.map((row) => ({ key: String(row.container.id), label: ioccTreeLabel(row), completed: Boolean(row.completed), ids: [row.container.id] })),
-  }
 }
 
 // CP from its release-folder tree (cpReporting): Completed Releases = main Release Notes signed by QA/QE in the month,
@@ -305,9 +271,6 @@ function computeStreams(state: Pick<AppState, 'azureSources' | 'releaseSource'> 
   })
 }
 // QV-58: the Completed and Supported counts of a stream in a month — its data, else the counts an Admin entered.
-// A Completed release as Pulse Check's quadrants and the Monthly pack list it: its label where it has one (QV-99, the IOCC
-// tree: "Core Mobile 2.3.1"), else name and release with its type in brackets.
-export const completedText = (entry: StreamRelease) => releaseDetailOf(entry)?.label ?? `${[entry.name, entry.release].filter(Boolean).join(' ')}${entry.type ? ` (${entry.type})` : ''}`
 export const completedCount = (stream: Pick<ReleaseStream, 'releases' | 'entered' | 'noData'>) => stream.noData && stream.entered?.completed != null ? stream.entered.completed : stream.releases.length
 export const supportedCount = (stream: Pick<ReleaseStream, 'supported' | 'entered' | 'noData'>) => stream.noData && stream.entered?.supported != null ? stream.entered.supported : stream.supported
 function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>, profiles: AzureConnectionProfileSummary[], month: string, timeZone?: string, days?: DayRange): ReleaseStream[] {
@@ -317,7 +280,6 @@ function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSourc
   return allStreams().filter((stream) => stream.source === 'azure').map((stream) => {
     const profile = profileForStream(stream, profiles)
     if (stream.rule === 'dp' && profile && !stream.custom) return { ...dpStream(state, profile, releaseConnections, month, timeZone, days), name: stream.name }
-    if (stream.rule === 'iocc' && profile) { const tree = ioccTreeReportFor(state, profile, releaseConnections, month, timeZone, days, streamArea(stream), streamPatterns(state.releaseSourceSettings, stream.name)); if (tree) return ioccTreeStream(tree, stream.name) }
     if (stream.rule === 'iocc' && profile) return { ...ioccStream(state, profile, releaseConnections, month, timeZone, stream.name, streamArea(stream), days), name: stream.name }
     if (stream.rule === 'cp' && profile) return cpStream(state, profiles, month, timeZone, days)
     if (stream.rule === 'tool' && !stream.custom && profile) { const two = toolReportFor(state, profiles, month, timeZone, days); if (two) return toolStream(two, stream.name) }

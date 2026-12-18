@@ -7,7 +7,6 @@ import { rangeSlices } from '../src/pulseRange.ts'
 import { piMonths } from '../src/piSpan.ts'
 import { dpListedOn, dpMilestones, dpMonthCounts } from '../src/dpMilestones.ts'
 import { ioccListedReason } from '../src/ioccMilestones.ts'
-import { ioccTreeReport, ioccTreeSignatures } from '../src/ioccTree.ts'
 import { releasesOnDays } from '../src/windchillReleases.ts'
 import { dpPeriodCounts, periodStream, readReleasePeriod, releasePeriodKey, releasePeriodOf, releasesInRange, selectedMonth } from '../src/releasePeriod.ts'
 
@@ -93,28 +92,13 @@ test('QV-84: the tiles of a counting stream over a period are Pulse Check’s pe
   assert.equal(empty.noData, 'not fetched yet'); assert.equal(empty.entered, undefined)
 })
 
-test('QV-85: the Releases table of CP and of an IOCC release tree for a period lists the releases counted slice by slice, Completed alike — also at a month edge (TC-QV-88)', () => {
+test('QV-85: the Releases table of CP for a period lists the releases counted slice by slice, Completed alike — also at a month edge (TC-QV-88)', () => {
   const range = { from: '2026-10-12', to: '2026-11-03' }
   const shown = cpReportFor(state, profiles, 'all', 'UTC', range).report
   const perSlice = rangeSlices(range).map((slice) => cpReportFor(state, profiles, slice.month, 'UTC', slice.days).report)
   const merged = new Map(); for (const report of perSlice) for (const row of report.rows) merged.set(row.container.id, (merged.get(row.container.id) ?? false) || row.completed)
   assert.deepEqual(shown.rows.map((row) => [row.container.id, row.completed]).sort(), [...merged].sort())
   assert.deepEqual(shown.rows.map((row) => [row.container.id, row.completed]).sort(), [[200, true]], '26.7: the Test Plan (11 Oct) and Release Notes (4 Nov) are outside; 26.5 by its Release Notes of 16 Oct')
-  // An IOCC release tree: Mobile 2.3.1 — plan 5 Oct, Release Notes 3 Nov; Hub 3.0 — Release Notes 28 Sep, report 8 Oct.
-  const tree = [
-    item(100, 'Release', 'Mobile Release 2.3.1'), item(101, 'Folder', 'Plans', { parentId: 100 }), item(102, 'Document', 'Release Plan', { parentId: 101, fields: qa('2026-10-05T09:00:00Z') }), item(104, 'Document', 'Release Notes', { parentId: 100, fields: qa('2026-11-03T09:00:00Z') }),
-    item(500, 'Release', 'Hub 3.0'), item(501, 'Document', 'Hub Release Notes', { parentId: 500, fields: qa('2026-09-28T09:00:00Z') }), item(502, 'Document', 'Hub Verification Report', { parentId: 500, fields: qa('2026-10-08T09:00:00Z') }),
-  ]
-  const signatures = ioccTreeSignatures(tree, slotColumns)
-  for (const period of [{ from: '2026-10-01', to: '2026-11-30' }, { from: '2026-10-06', to: '2026-11-03' }, { from: '2026-10-06', to: '2026-11-02' }, { from: '2026-09-28', to: '2026-10-05' }]) {
-    const all = ioccTreeReport(signatures, 'all', period).rows.map((row) => [row.container.id, row.completed]).sort()
-    const byMonth = new Map(); for (const slice of rangeSlices(period)) for (const row of ioccTreeReport(signatures, slice.month, slice.days).rows) byMonth.set(row.container.id, (byMonth.get(row.container.id) ?? false) || row.completed)
-    assert.deepEqual(all, [...byMonth].sort(), `${period.from} – ${period.to}`)
-  }
-  assert.deepEqual(ioccTreeReport(signatures, 'all', { from: '2026-10-06', to: '2026-11-02' }).rows.map((row) => [row.container.id, row.completed]).sort(), [[500, false]], 'Mobile’s notes (3 Nov) are outside; Hub is Completed in September')
-  // “n of m documents QA/QE-signed” is by the period's last day, as in a Date range of one month (QV-96).
-  const mobile = ioccTreeReport(signatures, 'all', { from: '2026-10-01', to: '2026-11-02' }).rows.find((row) => row.container.id === 100)
-  assert.deepEqual([mobile.signedByMonth, mobile.documents, mobile.unsigned.map((document) => document.id)], [1, 2, [104]])
 })
 
 test('QV-84: DP lists a release by its DDT Date on a day of the period, its milestones each by their own date; Windchill releases by a document dated on a day; IOCC says why a listed release is not counted (TC-QV-87)', () => {

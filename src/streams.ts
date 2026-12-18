@@ -111,16 +111,12 @@ export function streamNamedBy(names: (string | undefined)[], source?: StreamDef[
 
 // The connection of an Azure stream: a non-Time-Writing connection whose view name (or name) is the stream's name.
 // CP's is its release-folder tree: the CP connection with a tree / links query (FROM WorkItemLinks), else the first one.
-// IOCC's likewise (QV-90).
 // Tool Validations' is its Tools query (TVL-19): never the Signed documents query.
 export function profileForStream<P extends AzureConnectionProfileSummary>(stream: StreamDef, profiles: P[]): P | undefined {
   if (stream.rule === 'tool' && !stream.custom) return toolQueries(stream, profiles).tools
   const all = sharedFirst(profilesForStream(stream, profiles))
-  // QV-90: IOCC (and a custom stream "Like IOCC") prefers its release tree too, else its flat query as before.
-  return stream.rule === 'cp' || stream.rule === 'iocc' ? all.find((profile) => isTreeQuery(profile.query)) ?? all[0] : all[0]
+  return stream.rule === 'cp' ? all.find((profile) => /\bFROM\s+WorkItemLinks\b/i.test(profile.query ?? '')) ?? all[0] : all[0]
 }
-// A tree or links query (FROM WorkItemLinks): CP's release-folder tree, IOCC's release tree (QV-90).
-export const isTreeQuery = (query: string | undefined) => /\bFROM\s+WorkItemLinks\b/i.test(query ?? '')
 // The shared setup's connection (from Git) comes before one set up only here, so the admin's mapping is used.
 const sharedFirst = <P extends Pick<AzureConnectionProfileSummary, 'shared'>>(found: P[]) => [...found.filter((profile) => profile.shared), ...found.filter((profile) => !profile.shared)]
 

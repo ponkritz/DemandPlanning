@@ -27,3 +27,9 @@ let tableFormulasAllowed = false
 export function setTableFormulasGuard(allowed: boolean) { tableFormulasAllowed = allowed }
 export const tableFormulasBlockedText = 'Not saved: only people with “Table, chart and page defaults” can change the Formula columns of the tables. Nothing was changed in Git.'
 export function assertCanChangeTableFormulas() { if (!tableFormulasAllowed) throw new Error(tableFormulasBlockedText) }
+
+// BRD-02, BRD-11: the broadcasts (broadcasts.json) are written only while the viewer may manage them (broadcast.manage),
+// never in View as; useAccess sets it, fail closed until a policy is loaded.
+let broadcastsAllowed = false
+export function setBroadcastsGuard(allowed: boolean) { broadcastsAllowed = allowed }
+export function assertCanManageBroadcasts() { if (!broadcastsAllowed) throw new Error('Not saved: only people with “Broadcasts: add, end and remove notices shown to the team” can change the broadcasts. Nothing was changed in Git.') }

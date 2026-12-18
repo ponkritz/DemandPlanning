@@ -25,7 +25,7 @@ test('default streams in order; connections and exports found by name', () => {
 test('DP: name from the Area Path, number from the Iteration Path; IOCC: group after IOCC, name from the Title', () => {
   assert.deepEqual(dpRelease(doc(1, 'DHP\\DoseNav', 'DHP\\2.1.0\\Sprint 3')), { name: 'DoseNav', release: '2.1.0' })
   assert.deepEqual(dpRelease(doc(1, 'DHP\\DoseNav', 'DHP\\Release 2.1\\Sprint 3')), { name: 'DoseNav', release: '2.1' })
-  assert.deepEqual(ioccRelease(doc(2, 'DHP\\IOCC\\Mobile\\Docs', '', 'IOCC Mobile Release 2.3.1 - Release Notes')), { group: 'Mobile', name: 'IOCC Mobile', release: '2.3.1' })
+  assert.deepEqual(ioccRelease(doc(2, 'DHP\\IOCC\\Mobile\\Docs', '', 'IOCC Mobile Release 2.3.1 - Notes')), { group: 'Mobile', name: 'IOCC Mobile', release: '2.3.1' })
   assert.deepEqual(ioccRelease(doc(2, 'DHP\\IOCC\\Core', '', 'Patient Monitor v1.4')), { group: 'Core', name: 'Patient Monitor', release: '1.4' })
   assert.deepEqual(ioccRelease(doc(2, 'DHP\\IOCC\\Core', '', 'Patient Monitor Spring')), { group: 'Core', name: 'Patient Monitor Spring', release: '' })
   assert.equal(ioccRelease(doc(2, 'DHP\\Other', '', 'x 1.0')), undefined, 'outside IOCC')
@@ -89,9 +89,9 @@ test('Tool Validations: one entry per tool, whatever the number of its documents
 
 test('IOCC: Completed = Release Notes or Verification Report signed, Supported = also Release Plan; each release once (QV-36)', () => {
   assert.deepEqual(['IOCC Mobile 2.3.1 Release Notes', 'IOCC Mobile Release 2.3.1 - Notes', 'IOCC Mobile 2.3.1 Verification Report', 'IOCC Mobile 2.3.1 Verification Summary Report', 'IOCC Mobile 2.3.1 Release Plan', 'IOCC Mobile Release 2.3.1 - Plan', 'IOCC Mobile 2.3.1 Test Plan', 'IOCC Mobile 2.3.1 Design Spec'].map(ioccDocumentOf),
-    ['release-notes', undefined, 'verification-report', 'verification-report', 'release-plan', 'release-plan', undefined, undefined])
+    ['release-notes', 'release-notes', 'verification-report', 'verification-report', 'release-plan', 'release-plan', undefined, undefined])
   const release = (title) => { const found = ioccReleaseOf(doc(1, 'DHP\\IOCC\\Mobile\\Docs', '', title)); return `${found.group}|${found.name}|${found.release}` }
-  assert.deepEqual(['IOCC Mobile 2.3.1 Release Notes', 'IOCC Mobile Release 2.3.1 - Release Notes', 'IOCC Mobile 2.3.1 Verification Report', 'IOCC Mobile Release 2.3.1 - Release Plan'].map(release), Array(4).fill('Mobile|IOCC Mobile|2.3.1'), 'notes, report and plan of a release are one release')
+  assert.deepEqual(['IOCC Mobile 2.3.1 Release Notes', 'IOCC Mobile Release 2.3.1 - Notes', 'IOCC Mobile 2.3.1 Verification Report', 'IOCC Mobile Release 2.3.1 - Release Plan'].map(release), Array(4).fill('Mobile|IOCC Mobile|2.3.1'), 'notes, report and plan of a release are one release')
   const items = [
     doc(1, 'DHP\\IOCC\\Mobile', '', 'IOCC Mobile 2.3.1 Release Notes', '2026-10-03T10:00:00Z'),
     doc(2, 'DHP\\IOCC\\Mobile', '', 'IOCC Mobile 2.3.1 Verification Report', '2026-10-02T10:00:00Z'),
@@ -107,20 +107,6 @@ test('IOCC: Completed = Release Notes or Verification Report signed, Supported =
   assert.deepEqual(names(october.supported), ['IOCC Mobile 2.3.1 (Mobile) 2', 'IOCC Mobile 2.4 (Mobile) 1', 'Core Gateway 5.0 (Core) 1'], 'supported: the completed releases and the release plans signed in the month')
   assert.equal(october.documents.length, 4)
   assert.deepEqual(names(ioccMonthCounts(items, '2026-09', 'UTC').supported), ['Core Gateway 5.1 (Core) 1'])
-})
-
-test('QV-36: only the words Release Notes make a Release Notes — “Gateway Meeting Notes” does not complete; Release-Notes, ReleaseNotes do; names unchanged (TC-QV-21)', () => {
-  assert.deepEqual(['Gateway Meeting Notes', 'Test Notes 2.1', 'Patch Notes', 'Mobile Release 2.3.1 - Notes', 'Notes on testing'].map(ioccDocumentOf), Array(5).fill(undefined), 'a bare Notes is not a Release Notes')
-  assert.deepEqual(['Release Notes', 'Release-Notes', 'ReleaseNotes 2.1', 'Release_Notes', 'release note', 'Gateway RELEASE NOTES 1.0'].map(ioccDocumentOf), Array(6).fill('release-notes'))
-  assert.deepEqual(['Gateway Release Plan', 'Gateway 1.0 Verification Report'].map(ioccDocumentOf), ['release-plan', 'verification-report'], 'Release Plan and Verification Report as before')
-  const release = (title) => { const found = ioccReleaseOf(doc(1, 'DHP\\IOCC\\Core', '', title)); return `${found.group}|${found.name}|${found.release}` }
-  assert.deepEqual(['Gateway 1.0 Release Notes', 'Gateway 1.0 Release-Notes', 'Gateway 1.0 ReleaseNotes', 'Gateway_1.0_Release_Notes', 'Gateway 1.0 Verification Report', 'Gateway 1.0 Release Plan', 'Gateway Release 1.0 - Plan'].map(release), Array(7).fill('Core|Gateway|1.0'), 'one release whatever the Release Notes spelling')
-  assert.equal(release('Gateway Meeting Notes'), 'Core|Gateway Meeting Notes|', 'a bare Notes stays in the name')
-  assert.equal(release('Notes Viewer 2.0 Release Notes'), 'Core|Notes Viewer|2.0', 'a product named Notes keeps its name')
-  const items = [doc(1, 'DHP\\IOCC\\Core', '', 'Gateway 2.0 Meeting Notes', '2026-10-03T10:00:00Z'), doc(2, 'DHP\\IOCC\\Core', '', 'Bridge 3.1 ReleaseNotes', '2026-10-04T10:00:00Z')]
-  const october = ioccMonthCounts(items, '2026-10', 'UTC')
-  assert.deepEqual(october.completed.map((entry) => `${entry.name} ${entry.release}`), ['Bridge 3.1'], 'the meeting notes neither complete nor support')
-  assert.equal(october.supported.length, 1)
 })
 
 test('Pulse Check is worked out once per data set: the same sources and month give the same streams; new data recalculates (QV-51, KB-27)', async () => {
@@ -171,4 +157,23 @@ test('Pulse Check is worked out once per data set: the same sources and month gi
   assert.equal(cachedWindchillReleases(rows, ['Name', 'Location', 'Date']), cachedWindchillReleases(rows, ['Name', 'Location', 'Date']))
   assert.deepEqual(cachedWindchillReleases(rows, ['Name', 'Location', 'Date']).releases.map((entry) => entry.documents.length), windchillReleases(rows, ['Name', 'Location', 'Date']).releases.map((entry) => entry.documents.length))
   assert.deepEqual(windchillSupported(rows, ['Name', 'Location', 'Date'], '2026-10'), windchillSupported([...rows], ['Name', 'Location', 'Date'], '2026-10'))
+})
+
+test('QV-104: IOCC with a tree query (FROM WorkItemLinks) is counted by the title rule as before — no Release containers, Compliance Certification and a bare “Notes” counted as before (TC-QV-94)', () => {
+  const base = { assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '', state: 'Approved' }
+  const doc = (id, workItemType, title, areaPath, approvalDate, parentId) => ({ ...base, key: `o/p/${id}`, id, parentId, workItemType, title, areaPath, approvalDate, url: `https://example.invalid/${id}` })
+  const tree = 'SELECT [System.Id] FROM WorkItemLinks WHERE [System.Links.LinkType] = \'System.LinkTypes.Hierarchy-Forward\' MODE (Recursive)'
+  const items = [
+    doc(1, 'Release', 'Image Guided Systems', 'DHP\\IOCC\\ComplianceCertification'),
+    doc(2, 'Document', 'Mobile Release 2.3.1 - Notes', 'DHP\\IOCC\\Core', '2026-11-03T09:00:00Z', 1),
+    doc(3, 'Document', 'Gateway 1.0 Release Plan', 'DHP\\IOCC\\Gateway', '2026-11-04T09:00:00Z', 1),
+    doc(4, 'Document', 'Hub 3.0 Verification Report', 'DHP\\IOCC\\ComplianceCertification', '2026-11-05T09:00:00Z', 1),
+  ]
+  const profiles = [{ id: 'flat', reason: 'IOCC', role: 'reference', query: 'SELECT [System.Id] FROM WorkItems' }, { id: 'tree', reason: 'IOCC', role: 'reference', query: tree }]
+  assert.equal(profileForStream(defaultStreams.find((stream) => stream.rule === 'iocc'), profiles).id, 'flat', 'the first IOCC connection, a tree is not preferred')
+  const source = { connectionId: 'tree', name: 'tree', role: 'reference', organization: 'o', project: 'p', query: tree, fetchedAt: '2026-11-20T08:00:00Z', items }
+  const iocc = defaultStreamReleases({ azureSources: [source] }, [profiles[1]], '2026-11', 'UTC').find((stream) => stream.name === 'IOCC')
+  assert.deepEqual(iocc.releases.map((entry) => `${entry.name} ${entry.release}`).sort(), ['Hub 3.0', 'Mobile 2.3.1'])
+  assert.equal(iocc.supported, 3, 'Mobile, Gateway and Hub — each release once; the Release container is no release')
+  assert.equal(ioccDocumentOf('Gateway Meeting Notes'), 'release-notes', 'a bare Notes is a Release Notes again')
 })
