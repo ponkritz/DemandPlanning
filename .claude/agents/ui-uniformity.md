@@ -27,6 +27,7 @@ The page and component files of the area in the brief, and the CSS rules they us
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - Where the standard is silent or wrong for a real case, stop and say so in the report (an Improvement to the
   standard for the product owner) rather than choosing a rule.
 - Update the E2E selectors and unit tests your change breaks, with `automation-testing`'s conventions; never weaken

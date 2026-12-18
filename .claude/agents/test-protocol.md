@@ -20,6 +20,8 @@ from `requirement-gathering` naming requirement IDs. Read `CLAUDE.md` first.
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): a test case is numbered steps and expected results a tester can see — short sentences, active voice, one check per line. No design detail or history: it goes to `docs/TECHNICAL-DESIGN.md` or the change note.
+- A requirement row that is not singular or not measurable is reported back to the lead, not tested around.
 - Test-case IDs stay unique: `grep -o "TC-AREA-[0-9]*" docs/TEST-PLAN.md | sort -u` before choosing the next number.
 - Name the real test files and test names. When `automation-testing` has not written them yet, give them the names to
   use and say so in your report; never cite a test that does not exist when the change is pushed.

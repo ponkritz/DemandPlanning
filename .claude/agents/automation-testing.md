@@ -16,6 +16,7 @@ You are the **Automation Testing** specialist of the I&D Quality Demand Planning
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - Each test name matches the one cited in `docs/TEST-PLAN.md`; tag the TC ID in the name.
 - Test the rule, the refusal and the edge: e.g. both transports (web `requestAzure` and `electron/azure-devops.cjs`)
   refuse what they must, writes are read back, locks hold.

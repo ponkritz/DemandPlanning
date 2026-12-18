@@ -117,7 +117,7 @@ test('DOC-16: the Quick start has its three sections, shows only pictures and th
 
 test('DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip', () => {
   const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(bundled, /export const projectDocs: ProjectDoc\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide', source: userGuide \},\n {2}\{ file: 'QUICK-START.md', label: 'Quick start', source: quickStart \},\n/)
+  assert.match(bundled, /export const projectDocs: ProjectDoc\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide', source: userGuide, phase: 'Start here' \},\n {2}\{ file: 'QUICK-START.md', label: 'Quick start', source: quickStart, phase: 'Start here' \},\n/)
   assert.ok(videos.some((video) => video.src === 'user-guide/media/clip-first-steps.webm'), 'Getting started shows the clip')
   assert.ok(parts.some((part) => part.kind === 'link' && part.href === 'QUICK-START.md'), 'the user guide links to the Quick start')
 })

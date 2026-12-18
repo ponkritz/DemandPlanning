@@ -4,7 +4,7 @@
 |---|---|
 | Document | SDP-DPH-001 |
 | Part of | [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) |
-| Standards | ISO 13485:2016 §4.1.6 and §7.3; IEC 62304:2006+A1:2015 (applied as the software life-cycle process); FDA guidance *Computer Software Assurance for Production and Quality System Software* (CSA); ISO 14971 for the risk management vocabulary |
+| Standards | ISO 13485:2016 §4.1.6 and §7.3; the V-model for the arrangement of the documents; IEC 62304 terms where they help (no compliance claim, no safety class); FDA guidance *Computer Software Assurance for Production and Quality System Software* (CSA); ISO 14971 for the risk management vocabulary |
 | Status | Process description, for approval by the process owner and QA |
 
 This document describes how the software is developed, verified, released and maintained, and maps each activity to the clause that asks for it. It is a description of the as-practised process with the evidence each step leaves; whether the process is **compliant** is decided by the organisation's quality assurance in an audit, not by this document. Where a step is not yet fully in place, it says so (§11).
@@ -13,11 +13,11 @@ This document describes how the software is developed, verified, released and ma
 
 **Intended use.** The tool supports Quality Engineering planning: it reads work items from Azure DevOps and release documents from Windchill exports, lets team members record planned and actual hours on Azure DevOps Tasks, and shows capacity, utilization, releases and baselines. It does not control, release or record anything in a product's design history file itself; the systems of record stay Azure DevOps, Windchill and the governed Git repository.
 
-**Regulatory status (to be confirmed by QA).** The tool is not part of a medical device and does not implement a function of one. It is **software used in the quality management system** in the sense of ISO 13485 §4.1.6 (and 21 CFR 820.70(i) / the QMSR), which requires its validation for the intended use, proportionate to the risk. IEC 62304 strictly applies to medical device software; it is applied here, at the request of the product owner, as the structured life-cycle model for the development process, with the software treated as **Class A** (no injury or damage to health is possible from a software failure; the worst effect is a wrong planning figure or an unintended work-item change, both recoverable in the system of record). The FDA CSA guidance's **risk-based** approach decides how much assurance each feature needs (§6).
+**Regulatory status (to be confirmed by QA).** The tool is not part of a medical device and does not implement a function of one. It is **software used in the quality management system** in the sense of ISO 13485 §4.1.6 (and 21 CFR 820.70(i) / the QMSR), which requires its validation for the intended use, proportionate to the risk. The documents are arranged by the **V-model** and the design-control elements of ISO 13485 (planning, inputs, outputs, review, verification, validation, transfer, changes), with a separate risk and security track ([VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1; product owner's decision, 18 Dec 2026). IEC 62304 applies to medical device software, so this tool does not claim compliance with it and has no software safety class. Its terms are used where they help, for example SOUP for the third-party components; the IEC 62304 columns below show where a step matches that standard. The worst effect of a failure is a wrong planning figure or an unintended work-item change, both recoverable in the system of record. The FDA CSA guidance's **risk-based** approach decides how much assurance each feature needs (§6).
 
 | Decision | Value | Rationale |
 |---|---|---|
-| IEC 62304 safety class | A (assumed; QA to confirm) | No hazardous situation can arise from the software; see the DFMEA severity scale: the highest severity is an unintended write to Azure DevOps or credential theft, both recoverable and outside patient safety |
+| Governing requirement | ISO 13485 §4.1.6 (QMS software validation), arranged by the V-model; no IEC 62304 safety class (QA to confirm) | The tool is QMS software, not part of a medical device; see the DFMEA severity scale: the highest severity is an unintended write to Azure DevOps or credential theft, both recoverable and outside patient safety |
 | CSA risk of the intended use | **Not high process risk** for most features; **high process risk** features: the writes to Azure DevOps (effort, states, iterations, new items) and the credential handling, because a failure there could compromise the record in a quality-system tool | CSA: "high process risk" = a failure may compromise safety or quality in a way that reaches product quality or patient safety; here the writes reach a controlled record |
 | Software of unknown provenance (SOUP) | Listed and version-pinned in [SOFTWARE-COMPONENTS.md](SOFTWARE-COMPONENTS.md) §2; every component with version, licence and hash in the generated [SWBOM.md](SWBOM.md) (CI-08), regenerated by the daily package update; vulnerabilities checked daily | IEC 62304 §5.3.3, §5.3.4, §7.1.3 |
 
@@ -39,8 +39,8 @@ The process is **incremental**: every change goes through the whole life cycle i
 |---|---|---|---|---|
 | Planning | 5.1 | 7.3.2 | This document; [PROJECT-PLAN.md](PROJECT-PLAN.md) (phases, risks, ownership); CLAUDE.md (working rules; AGENTS.md points other coding agents, e.g. Codex, to them) | Documents in Git |
 | Requirements analysis | 5.2 | 7.3.3 (inputs) | [REQUIREMENTS-SPECIFICATION.md](REQUIREMENTS-SPECIFICATION.md): user requirements (UR) → system requirements (SR) → detailed requirements, each with verification method, priority and trace | Requirement rows; the pull request that adds them |
-| Architectural design | 5.3 | 7.3.4 (outputs) | [SOFTWARE-COMPONENTS.md](SOFTWARE-COMPONENTS.md) §1 (software items by layer), §2 (SOUP), §3 (platforms); REQUIREMENTS-SPECIFICATION.md §1.2 (system boundary, external systems) | Component inventory kept with every change |
-| Detailed design | 5.4 | 7.3.4 | The header comment of every source file states what it does and which rule it implements; the detailed requirements are the design specification of behaviour | Source files |
+| Architectural design | 5.3 | 7.3.4 (outputs) | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) §2 (architecture overview); [SOFTWARE-COMPONENTS.md](SOFTWARE-COMPONENTS.md) §1 (software items by layer), §2 (SOUP), §3 (platforms); REQUIREMENTS-SPECIFICATION.md §1.2 (system boundary, external systems) | Component inventory kept with every change |
+| Detailed design | 5.4 | 7.3.4 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) §3: the detail of each requirement area under the requirement's ID (labels, texts, formats, algorithms); the header comment of every source file states what it does and which rule it implements | TECHNICAL-DESIGN.md; source files |
 | Implementation and unit verification | 5.5 | 7.3.4, 7.3.6 | TypeScript with strict typing (`tsc -b`), lint (`oxlint`), unit tests (`node --test tests/*.test.mjs`); every behaviour change comes with a test | CI log of each pull request |
 | Integration and integration testing | 5.6 | 7.3.6 | The web build (`vite build`) and the desktop package (electron-builder) in CI; the end-to-end suite (`pnpm test:e2e`) drives the built app in Chromium | CI log; E2E results |
 | System testing | 5.7 | 7.3.6 (verification) | [TEST-PLAN.md](TEST-PLAN.md) §6: L1 automated, L2 static, L3 manual system cases with steps and expected results; coverage matrix §7 | Result record TEST-PLAN.md §8; CI log |
@@ -61,7 +61,7 @@ Every change — feature, fix, dependency update, document correction — follow
 2. **Risk.** Review the DFMEA rows and the security threats the change touches; add a row when a new function or control appears; name the rows in the pull request.
 3. **Design and code.** Implement with a header comment per file that states the rule; keep the component inventory (SOFTWARE-COMPONENTS.md) current when a file is added, removed or repurposed.
 4. **Tests.** Add or change the L1 unit test, the TEST-PLAN.md §6 case (steps, expected results), the §7 coverage row and, where the case is a user scenario, the E2E scenario and the UAT day.
-5. **Documents.** Update README.md and any other `docs/` file that describes the changed area; add one change note in `docs/changes/` (bump type and release-notes text) instead of changing the version; the traceability matrix is regenerated by CI after the merge (CI-09, CI-11).
+5. **Documents.** Write in Simple English and put the detail in TECHNICAL-DESIGN.md (§12). Update README.md and any other `docs/` file that describes the changed area; add one change note in `docs/changes/` (bump type and release-notes text) instead of changing the version; the traceability matrix is regenerated by CI after the merge (CI-09, CI-11).
 6. **Checks before pushing.** `npx tsc -b`, `pnpm lint`, `pnpm test` (which includes the traceability and validation-package checks), `pnpm -s build:web`, and `pnpm test:e2e` when the change touches the UI.
 7. **Pull request.** Describe the change and its test plan; CI runs the change-note check, lint, version check, unit tests, the traceability check, the build, the Windows package and the E2E suite (also on a 4x slower CPU, CI-12); a human reviews.
 8. **Merge and release.** Squash-merge to `main`; CI's release commit sets the version, writes the release-notes entry and regenerates the generated documents (CI-11), then CI tags and releases it, publishes the desktop installers (`desktop-latest`, with SHA-256 sums and `latest.json`) and deploys the web app; the deployment is checked (build number and revision).
@@ -137,9 +137,69 @@ The developer and reviewers know this process, the CLAUDE.md working rules, Type
 
 | Gap | Clause | Plan |
 |---|---|---|
-| The safety classification (§1) and the "software used in the QMS" status are the development team's assessment, not yet confirmed by QA | IEC 62304 §4.3; ISO 13485 §4.1.6 | QA review of §1; record the decision in this document |
+| The regulatory position (§1: software used in the QMS, validated under ISO 13485 §4.1.6, no IEC 62304 safety class) is the development team's assessment, not yet confirmed by QA | ISO 13485 §4.1.6 | QA review of §1; record the decision in this document |
 | Reviews are recorded as GitHub pull-request approvals; a one-person team may merge its own work when CI is green | ISO 13485 §7.3.5 | Require one reviewer other than the author (branch protection) once a second maintainer is named (PROJECT-PLAN.md risk 1) |
 | Installers are not code-signed; the updater verifies SHA-256 only | IEC 62304 §5.8.7 (delivery integrity) | Company certificate (R-06, LIM-05) |
 | GitHub Actions pinned by tag, not SHA | IEC 62304 §8 (configuration items) | Pin and let Dependabot update (R-07) |
 | Manual L3 system tests and UAT are recorded per release by hand (TEST-PLAN.md §8); no tool enforces the record | ISO 13485 §7.3.6, §7.3.7 | Keep the result record with each release tag; the E2E suite reduces the manual part |
 | Behaviour against a real Azure DevOps Server is verified only through UAT | IEC 62304 §5.7 | Test server for CI if one becomes available (LIM-06) |
+
+## 12. How we write documents
+
+Product owner's decision, 18 Dec 2026: "Write documents in Simple English. Precise. Keep all the detailing only to Technical Design." This section is the rule. It applies to every new or changed text in `docs/` and in README.md. Older text is rewritten area by area.
+
+### 12.1 Simple English
+
+- Write short sentences. Aim for 20 words or fewer.
+- Use common words. Use the words the app shows.
+- Put one idea in each sentence.
+- Use active voice with a clear subject: "The app saves the row", not "The row is saved".
+- Use the same term for the same thing in every document.
+- Keep history and reasons out of user documents. They go to the change note or to TECHNICAL-DESIGN.md.
+
+### 12.2 Where each document belongs
+
+The documents follow the V-model and the design-control elements of ISO 13485. [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1 shows the map. The Documentation page groups the documents by the same phases (DOC-18).
+
+| Phase | Documents | Design-control element | What the text holds |
+|---|---|---|---|
+| 1 Plan | VALIDATION-PACKAGE, PROJECT-PLAN, DEVELOPMENT-PROCESS, CONFIGURATION-MANAGEMENT | Design and development planning | Who does what, in which order, and how changes are controlled. |
+| 2 Design inputs | REQUIREMENTS-SPECIFICATION, UI-STANDARDS | Design inputs | One requirement per row, by the rules of §12.3. One way to build each kind of screen element. |
+| 3 Risk and security | DFMEA, SECURITY-ASSESSMENT | Risk management (inputs to design) | Failure modes, threats, controls and the requirements that hold the controls. |
+| 4 Design outputs | [TECHNICAL-DESIGN](TECHNICAL-DESIGN.md), SOFTWARE-COMPONENTS, SWBOM, azure-devops-connection | Design outputs | How the app does it: labels, exact wording, layout, error texts, file formats, algorithms, code names. Each detail sits under its requirement ID. |
+| 5 Verification | VERIFICATION-PLAN, TEST-PLAN, TRACEABILITY-MATRIX, CODE-REVIEW-BACKLOG | Design verification and design review | Test cases as steps and expected results that a tester can see. |
+| 6 Validation | UAT-PLAN | Design validation | What the users do, and what they must see, to accept the app. |
+| 7 Release and transfer | RELEASE-NOTES, KNOWN-ISSUES, QUICK-START, USER-GUIDE, README | Design transfer and design changes | What a person can do, and where to find it in the app. What changed in each version. What is still open. |
+
+### 12.3 Requirement rows
+
+The rows follow the INCOSE *Guide for Writing Requirements*. In our own words:
+
+- **One short "shall" sentence.** Add the key numbers: limits, times, counts.
+- **Singular.** One requirement per row. A row that lists several behaviours is split.
+- **Active voice, clear subject.** "The app shall …", "The desktop app shall …".
+- **Measurable and verifiable.** A tester can show that the row is met by test, demonstration, inspection or analysis.
+- **No vague words.** Not "fast", "easy", "user-friendly", "etc.", "and/or", "as appropriate", "if possible".
+- **No design detail.** Labels, exact message texts, layout, file formats, algorithms and code names go to TECHNICAL-DESIGN.md under the same ID.
+- **No history.** Who asked for it, and when, goes to the change note.
+
+### 12.4 Example
+
+Before: part of the OND-28 row as it is today. It is shortened; "…" marks the cuts.
+
+> A row shall be **saved to Git at once**: the drawer's **Save to Git** (OND-29) writes the row's change — added or changed, with its log entry (OND-21) and, for a new row, who added it and when (OND-20) — to the page's file as one commit, "{page}: add row {ID} ({key})" / "{page}: update row {ID}"; a row is no longer removed by its editors: **Hide row** / **Show row** (OND-39) commits … Each save is the **queued, merged save** of GIT-17 … where both saves changed the same entry the **later save wins** … A conflict at write time reads, merges and tries again (at most 3 times, GIT-17). Progress and result are a **Background jobs** entry … A failed save keeps the edit in the drawer with the reason and **Retry** … A save without a change writes nothing.
+
+What is wrong: about ten requirements in one row; exact commit messages and job texts; words a tester cannot check ("at once").
+
+After: the same content as single rows. The new rows get their IDs when the OND area is rewritten.
+
+| ID | Requirement | Ver. | Pri. |
+|---|---|---|---|
+| OND-28 | The app shall write a saved row change to the page's file in Git as one commit. | T | M |
+| *(new ID)* | When another person saved the file after it was read, the app shall merge both saves before it writes. | T | M |
+| *(new ID)* | When both saves changed the same row, the app shall keep the later save. | T | M |
+| *(new ID)* | When a write fails with a conflict, the app shall read, merge and retry up to 3 times. | T | M |
+| *(new ID)* | When a save fails, the app shall keep the edit in the drawer and offer Retry. | T | M |
+| *(new ID)* | The app shall write nothing when a save has no change. | T | M |
+
+TECHNICAL-DESIGN.md then holds, under OND-28, the commit messages, the Background jobs texts, the merge rules for columns and logs, and the save queue.

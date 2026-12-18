@@ -261,6 +261,10 @@ body:has(.modal-backdrop){overflow:hidden}
 .docs-toc li a{display:block;padding:5px 8px;border-radius:6px;color:var(--text-2);font-size:13px;line-height:1.35;text-decoration:none}
 .docs-toc li a:hover{background:var(--surface-2);color:var(--text)}
 .docs-panel .panel-heading{justify-content:flex-end}
+/* DOC-18: the documents' tabs grouped by V-model phase — each phase a labelled group with the tab rule under its own tabs, the groups wrapping; the row keeps its own rule (UI-44). */
+.overview-tabs.docs-tabs{flex-wrap:wrap;align-items:flex-end;gap:14px 18px;padding-bottom:10px}
+.docs-phase{display:flex;flex-direction:column;gap:4px;min-width:0}
+.docs-phase-tabs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px;border-bottom:1px solid var(--field-border)}
 .markdown{max-width:1000px;color:var(--text);font-size:14px;line-height:1.6}
 .markdown h2{font-size:24px;margin:4px 0 14px}
 .markdown h3{font-size:18px;margin:30px 0 10px;padding-top:14px;border-top:1px solid var(--line-soft)}

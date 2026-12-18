@@ -1,0 +1,102 @@
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { openPage, startApp } from './helpers.mjs'
+
+// HLP-01…HLP-10 (TC-HLP-07, TC-HLP-08, UAT): Ask the app in the top bar opens a drawer that answers from the documents
+// of this build, in the browser — a User guide passage as plain text with where it comes from, "Go to … →" to the page it
+// names and "Open in Documentation →" at its section; a question the documents do not answer says so. No request
+// leaves the page for an answer. Synthetic data only; every step waits for what it needs, never for a time.
+let app
+before(async () => { app = await startApp() })
+after(async () => { await app.stop() })
+
+async function askPanel(page) {
+  await page.locator('header.topbar').getByRole('button', { name: 'Ask the app' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Ask the app' })
+  await drawer.waitFor()
+  return drawer
+}
+async function ask(drawer, question) {
+  const before = await drawer.locator('.ask-turn').count()
+  const input = drawer.getByRole('textbox', { name: 'Your question' })
+  await input.fill(question)
+  await input.press('Enter')
+  await drawer.locator('.ask-turn').nth(before).waitFor()
+  return drawer.locator('.ask-turn').first()
+}
+
+test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as text, and Go to … → opens Settings → Pages & reports → Broadcasts; nonsense says nothing matches', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  const outside = []
+  page.on('request', (request) => { if (!request.url().startsWith(app.url)) outside.push(request.url()) })
+  const drawer = await askPanel(page)
+  // HLP-01: the question field has the focus; nothing asked yet shows how to ask.
+  assert.equal(await drawer.getByRole('textbox', { name: 'Your question' }).evaluate((element) => element === document.activeElement), true)
+  await drawer.getByText('Ask how to do something, where to find it or what the app can do.').waitFor()
+
+  const turn = await ask(drawer, 'how do I add a broadcast')
+  assert.match(await turn.locator('.ask-question').innerText(), /You asked:\s+how do I add a broadcast/)
+  const first = turn.locator('.ask-passage').first()
+  assert.match(await first.locator('.ask-source').innerText(), /^User guide › Admin › Broadcasts/, 'HLP-04: the User guide\'s how-to first, not its release history')
+  const passage = await first.locator('.ask-text').innerText()
+  assert.match(passage, /Add broadcast/)
+  assert.doesNotMatch(passage, /\*\*|\[BRD-\d+\]\(|<\/?[a-z]+>/, 'HLP-06: plain text, no Markdown or HTML')
+  assert.equal(await first.locator('.ask-text *').count(), 0, 'the passage is one text node, nothing rendered from the document')
+  // HLP-06: one passage, short (its lead line and steps); Show all gives the whole passage; the others behind More answers.
+  assert.equal(await turn.locator('.ask-passage').count(), 1, 'one answer shown')
+  assert.ok(passage.length <= 700, `short: ${passage.length} characters`)
+  await first.getByRole('button', { name: 'Show all' }).click()
+  await first.getByRole('button', { name: 'Show less' }).waitFor()
+  assert.ok((await first.locator('.ask-text').innerText()).length > passage.length, 'Show all: the whole passage')
+  await turn.getByRole('button', { name: 'More answers (2)' }).click()
+  await turn.locator('.ask-passage').nth(2).waitFor()
+  assert.equal(await turn.locator('.ask-passage').count(), 3, 'at most three passages')
+  assert.equal(await first.getByRole('button', { name: 'Open in Documentation →' }).count(), 1)
+
+  // HLP-05: Go to … → closes the drawer and opens the Settings page and its section the passage names.
+  await first.getByRole('button', { name: 'Go to Pages & reports → Broadcasts →' }).click()
+  await drawer.waitFor({ state: 'detached' })
+  await page.locator('header.topbar h1', { hasText: 'Pages & reports' }).waitFor()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Broadcasts', exact: true, selected: true }).waitFor()
+
+  // HLP-08: a question the documents do not answer.
+  const again = await askPanel(page)
+  const none = await ask(again, 'xyzzy plugh frobnicate')
+  await none.getByText('Nothing in the documents of this build matches your question.').waitFor()
+  assert.equal(await none.locator('.ask-passage').count(), 0)
+  await none.getByRole('button', { name: 'Open the User guide →' }).waitFor()
+  await page.keyboard.press('Escape')
+  await again.waitFor({ state: 'detached' })
+  assert.deepEqual(outside, [], 'HLP-09: no request leaves the app for an answer')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Documentation → opens the User guide at the passage\'s section', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  const drawer = await askPanel(page)
+  const capabilities = await ask(drawer, 'What can the app do?')
+  const features = capabilities.locator('.ask-features li')
+  await features.first().waitFor()
+  assert.ok(await features.count() >= 10, 'the README areas')
+  assert.equal(await features.filter({ hasText: /^Broadcasts$/ }).count(), 1)
+  assert.match(await capabilities.locator('.ask-source').first().innerText(), /^User guide › .*What the app is for$/)
+
+  const where = await ask(drawer, 'where do I find Backlog Health')
+  const first = where.locator('.ask-passage').first()
+  assert.match(await first.locator('.ask-source').innerText(), /^User guide › Reports › Backlog Health$/)
+  // HLP-10: the section's screenshot, a file of this build, with the document's alt text; a click opens it full size.
+  const picture = first.getByRole('img', { name: 'Backlog Health' })
+  await picture.waitFor()
+  await page.waitForFunction((element) => element.complete && element.naturalWidth > 0, await picture.elementHandle())
+  const src = await picture.evaluate((element) => element.currentSrc || element.src)
+  assert.ok(src.startsWith('data:') || new URL(src).origin === new URL(app.url).origin, `served by the app itself: ${src.slice(0, 60)}`)
+  assert.equal(await first.locator('a.ask-image').getAttribute('target'), '_blank')
+  await first.getByRole('button', { name: 'Open in Documentation →' }).click()
+  await drawer.waitFor({ state: 'detached' })
+  await page.getByRole('tablist', { name: 'Documents' }).getByRole('tab', { name: 'User guide', selected: true }).waitFor()
+  // HLP-06: the section is scrolled into view (its heading in the window).
+  await page.waitForFunction(() => { const heading = document.getElementById('backlog-health'); if (!heading) return false; const box = heading.getBoundingClientRect(); return box.top >= 0 && box.top < window.innerHeight })
+  assert.deepEqual(errors, [])
+  await context.close()
+})

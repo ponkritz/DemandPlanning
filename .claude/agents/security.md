@@ -26,6 +26,7 @@ security assessment current. Read `CLAUDE.md` and `docs/SECURITY-ASSESSMENT.md` 
 
 ## Rules
 
+- **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - Report findings with a concrete path (input → code → effect) and a proportionate fix; say plainly when something is
   fine. Never print secret values, even from test fixtures. Do not weaken a control to make a test pass.
 - Fixes to product code go back to the lead (or the owning specialist); you edit only the assessment.

@@ -42,6 +42,26 @@ test('TC-DOC-01: the Documentation page has one tab per document in docs/, each 
   await context.close()
 })
 
+test('TC-DOC-08: Documentation groups the document tabs under the V-model phases, in order', async () => {
+  const { page, context, errors } = await openPage(app)
+  await navigate(page, 'Documentation')
+  const tablist = page.getByRole('tablist', { name: 'Documents' })
+  await tablist.getByRole('tab').first().waitFor()
+  // DOC-18: the phase names above the tabs, in the order of VALIDATION-PACKAGE.md §1.1, with Start here first (DOC-12).
+  const phases = (await tablist.locator('.docs-phase-label').allInnerTexts()).map((label) => label.trim().toLowerCase())
+  assert.deepEqual(phases, ['start here', '1 plan', '2 design inputs', '3 risk and security', '4 design outputs', '5 verification', '6 validation', '7 release and transfer', 'reference'])
+  const tabsOf = async (phase) => (await tablist.locator('.docs-phase').filter({ has: page.locator('.docs-phase-label', { hasText: new RegExp(`^${phase}$`, 'i') }) }).getByRole('tab').allInnerTexts()).map((label) => label.trim())
+  assert.deepEqual(await tabsOf('Start here'), ['User guide', 'Quick start'])
+  assert.deepEqual(await tabsOf('2 Design inputs'), ['Requirements', 'UI standards'])
+  assert.deepEqual(await tabsOf('4 Design outputs'), ['Technical design', 'Software components', 'SWBOM', 'Azure DevOps setup'])
+  assert.deepEqual(await tabsOf('7 Release and transfer'), ['Version history', 'Release notes', 'Known issues'])
+  // Every tab names its phase to assistive technology.
+  const described = await tablist.getByRole('tab', { name: 'Technical design' }).getAttribute('aria-describedby')
+  assert.match(await text(page.locator(`[id="${described}"]`)), /4 Design outputs/i)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 test('TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')

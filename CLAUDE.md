@@ -4,6 +4,7 @@
 
 Update the documents **in the same commit / pull request** as the code, never as a follow-up:
 
+- **Write in Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): short sentences, active voice, one idea each. Requirement rows: one measurable "shall" sentence per row, with its key numbers. Put the detail (labels, exact texts, layout, formats, algorithms, code names) in `docs/TECHNICAL-DESIGN.md` under the requirement's ID. A new document gets its V-model phase (`src/docs/index.ts`, `docs/VALIDATION-PACKAGE.md` §1.1).
 - `docs/REQUIREMENTS-SPECIFICATION.md`: add or change the requirement row(s) (`| ID | text | Ver. | Pri. | Trace |`). Retire a row by prefixing its text with `*(Retired — see …)*` instead of deleting it.
 - `docs/TEST-PLAN.md`: a test case in §6 for each new or changed requirement (`**TC-AREA-NN Title** — Req … — L1 \`file.test.mjs\` ("test name") ; browser check …`), plus its row in the §7 coverage matrix and, when relevant, the use-case table. Test-case IDs must stay unique.
 - `docs/UAT-PLAN.md`: when a case is marked **UAT**, or a UAT case is retired.

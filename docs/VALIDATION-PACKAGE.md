@@ -5,7 +5,8 @@
 | Document | VP-DPH-001 |
 | Product | I&D Quality Demand Planning, the version in `package.json` and the newest entry of [RELEASE-NOTES.md](RELEASE-NOTES.md) (build number and revision in the app footer and in `build-info.json`) |
 | Purpose | The validation file of the software: the documents that show what it must do, how it was built, how it was verified and validated, what its risks are and how they are controlled |
-| Standards | ISO 13485:2016 §4.1.6 and §7.3; IEC 62304 (life-cycle process, Class A assumed); FDA guidance on Computer Software Assurance (CSA) — see [DEVELOPMENT-PROCESS.md](DEVELOPMENT-PROCESS.md) §1 for the classification and its caveats |
+| Standards | ISO 13485:2016 §4.1.6 (validation of software used in the quality management system), arranged by the V-model and the ISO 13485 design-control elements, with a separate risk and security track (§1.1); IEC 62304 terms where they help (for example SOUP), with no claim of IEC 62304 compliance and no software safety class; FDA guidance on Computer Software Assurance (CSA) — see [DEVELOPMENT-PROCESS.md](DEVELOPMENT-PROCESS.md) §1 |
+| Regulatory position | The tool is software used in the quality management system, not part of a medical device. **QA should confirm this position.** |
 | Status | For approval (§5) |
 
 Every document of the package lives in `docs/`, is versioned with the code, is bundled into each build and is shown on the Documentation page of the running app, so the package always describes the build that shows it. The traceability matrix is generated from the other documents and checked by the test suite, so the chain from user need to test result cannot silently break.
@@ -34,6 +35,46 @@ The app also provides **Documentation → Tool Validation Package** for native f
 | 12 | [azure-devops-connection.md](azure-devops-connection.md) | — | Set-up guide for the Azure DevOps connections | User documentation |
 | 12a | [USER-GUIDE.md](USER-GUIDE.md) | UG-DPH-001 | The user guide: tasks with steps for every area, with screenshots and short clips made from synthetic data by `scripts/user-guide-shots.mjs`; the first document on the Documentation page | User documentation |
 | 13 | [README.md](https://github.com/ponkritz/DemandPlanning/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
+| 14 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) | TDS-DPH-001 | How the app does what the requirements say: the architecture overview, then the detail of each requirement area (labels, texts, layout, formats, algorithms, code names) under the requirement's ID | Design outputs |
+| 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: the brief for the CP release reporting | Reference |
+
+### 1.1 V-model map
+
+The documents are arranged in numbered phases. Each phase names the ISO 13485 design-control element it serves. Files keep their names and places. The Documentation page shows the same phases in the same order (DOC-18).
+
+| Phase | Document | What it proves | Design-control element |
+|---|---|---|---|
+| 1 Plan | VALIDATION-PACKAGE.md | The package is complete and approved | Design and development planning |
+| 1 Plan | PROJECT-PLAN.md | Phases, risks and owners are planned | Design and development planning |
+| 1 Plan | DEVELOPMENT-PROCESS.md | Every change follows one controlled process | Design and development planning |
+| 1 Plan | CONFIGURATION-MANAGEMENT.md | Each build is identified and its changes are controlled | Design and development planning; design changes |
+| 2 Design inputs | REQUIREMENTS-SPECIFICATION.md | What the app must do: user (UR), system (SR) and detailed requirements | Design inputs |
+| 2 Design inputs | UI-STANDARDS.md | One way to build each kind of screen element | Design inputs |
+| 3 Risk and security | DFMEA.md | Design failure modes are found and controlled | Risk management (security track) |
+| 3 Risk and security | SECURITY-ASSESSMENT.md | Threats are found and controlled; findings are tracked | Risk management (security track) |
+| 4 Design outputs | TECHNICAL-DESIGN.md | How each requirement is built | Design outputs |
+| 4 Design outputs | SOFTWARE-COMPONENTS.md | Every source file and third-party component is known | Design outputs |
+| 4 Design outputs | SWBOM.md | Every third-party component (SOUP) with version, licence and hash | Design outputs |
+| 4 Design outputs | azure-devops-connection.md | How the app connects to Azure DevOps | Design outputs |
+| 5 Verification | VERIFICATION-PLAN.md | What is checked on every build, and the evidence kept | Design verification |
+| 5 Verification | TEST-PLAN.md | Every requirement has a test case with expected results | Design verification |
+| 5 Verification | TRACEABILITY-MATRIX.md | The chain from need to test has no gap | Design verification |
+| 5 Verification | CODE-REVIEW-BACKLOG.md | Code review findings are recorded and tracked | Design review |
+| 6 Validation | UAT-PLAN.md | The intended users accept the app for its intended use | Design validation |
+| 7 Release and transfer | RELEASE-NOTES.md | What changed in each version | Design transfer; design changes |
+| 7 Release and transfer | KNOWN-ISSUES.md | Open bugs, issues and accepted limits of the release | Design transfer |
+| 7 Release and transfer | QUICK-START.md, USER-GUIDE.md, README.md | Users can learn and use the app | Design transfer |
+| Reference | CP_Release_Reporting_Implementation.md | Background brief for one feature | — |
+
+The Documentation page shows the User guide and the Quick start first, under **Start here**, so that users find them (DOC-12, DOC-16). They still belong to phase 7.
+
+**The V pairs.** Each design level on the left side of the V is checked by a test level on the right side:
+
+| Left side (design) | Right side (test) | Where |
+|---|---|---|
+| User requirements (UR) | User acceptance tests | UAT-PLAN.md |
+| System requirements (SR) | System tests (L3 manual cases) | TEST-PLAN.md §6 |
+| Detailed requirements and technical design | Unit tests (L1) and end-to-end tests (E2E) | TEST-PLAN.md §6; `tests/`, `e2e/` |
 
 ## 2. How the package is kept valid
 
