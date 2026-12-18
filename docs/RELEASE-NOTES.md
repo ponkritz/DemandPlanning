@@ -2,6 +2,16 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v15.5.0 — 2026-12-18
+
+**Added and changed**
+- **App address and desktop updates** — let the Tool Owner redirect the app to its new web address and repository; keep DemandPlanning as this repository's built-in update source (MOV-01…MOV-06).
+- **Design defaults and dialogs** — add editable table, chart and pop-up defaults with live previews, optional alternating row colors and unsaved-change prompts (UI-45…UI-51).
+- **Broadcasts, insights and navigation** — support assigned broadcast tasks and links to menu pages, configurable Insights rights, and Home shortcuts for adding page rows (BRD-13…BRD-21, RIN-01…RIN-03, NAV-62, KB-347).
+- **Records, connection cleanup and fetch feedback** — open record forms in drawers, clarify failed connection refreshes, consolidate duplicate connections and load release code on demand (REC-18, CON-156…CON-158, FET-26…FET-27, NFR-08).
+
+DF-1573…DF-1581, DF-1583…DF-1585, DF-1588; SM-763…SM-769, SM-772; LIM-710, LIM-712, LIM-713, LIM-715, LIM-718; TC-BRD-10…TC-BRD-14, TC-RIN-01…TC-RIN-04, TC-NAV-61, TC-FET-15, TC-CON-128, TC-UI-41…TC-UI-46, TC-REC-19, TC-MOV-01…TC-MOV-03.
+
 ## v15.4.0 — 2026-12-18
 
 **Added**
