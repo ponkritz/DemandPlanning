@@ -3,7 +3,7 @@ import { resourceMappingPage } from './qePage'
 import { visibleTiles, type HomeLink, type HomeTile } from './homeTiles'
 import { settingsPagesFor, mySettingsLabel, type SettingsTab } from './settingsTabs'
 import { profileForStream, releaseMenuEntries } from './streams'
-import { placementOf, type menuGroups } from './menuLayout'
+import { homeButtons, placementOf, type menuGroups } from './menuLayout'
 import type { BacklogView } from './backlogViews'
 import type { AzureWorkspace } from './useAzureWorkspace'
 import type { WindchillWorkspace } from './useWindchill'
@@ -40,7 +40,10 @@ export function homeTilesOf({ allowed, setPage, access, azure, my, onDemand, men
   const resourceMapping = resourceMappingPage(onDemand.pages)
   // Its menu link (shown only when the viewer may open it, as in the menu) is what the tile opens.
   const resourceMappingLink = resourceMapping ? addedLinks(placementOf(menu.layout, resourceMapping.id).group).find((link) => link.key === `ondemand:${resourceMapping.id}`) : undefined
+  // NAV-60: Quick links — a button for each page with Show a button on Home (PGB-40) that the viewer sees in the menu, in its order.
+  const quickLinks = homeButtons(menu.layout, (groupId) => addedLinks(groupId).map((link) => ({ id: link.key.slice('ondemand:'.length), name: link.label, link }))).map(({ page, label }): HomeLink => ({ ...page.link, key: `home:${page.id}`, label }))
   const homeTiles = visibleTiles([
+    tileOf({ key: 'quick-links', title: 'Quick links', detail: 'Pages put on Home with Show a button on Home.', tone: 'rose', links: quickLinks }),
     // NAV-53: My Work ends with the Time Writing backlog (QMS-0025), as in the menu.
     tileOf({ key: 'mywork', title: 'My Work', detail: `Your dashboard, Time Writing, your tasks, the Sprint check and your PI reviews.`, tone: 'sky', open: firstAllowed('activities', 'mywork'), links: [...pageLink('mydash'), ...pageLink('activities'), ...pageLink('mywork'), ...pageLink('bulk'), ...pageLink('mypireview'), ...addedLinks('my-work')], ...(my.known && azure.items.length ? { badge: `${my.pending.length} open` } : {}) }),
     tileOf({ key: 'qms', title: timeWriting.name, detail: 'The Time Writing backlog: Epics, Features, User Stories and Tasks.', tone: 'peach', open: access.sees('board') ? () => openView(timeWriting.id) : undefined, links: [] }),

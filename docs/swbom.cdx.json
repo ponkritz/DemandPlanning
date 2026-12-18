@@ -138,8 +138,8 @@
     {
       "type": "library",
       "name": "@electron/get",
-      "version": "5.1.0",
-      "purl": "pkg:npm/%40electron/get@5.1.0",
+      "version": "5.1.1",
+      "purl": "pkg:npm/%40electron/get@5.1.1",
       "scope": "excluded",
       "licenses": [
         {
@@ -151,7 +151,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "de4481b46f0e6dc4d57d76a79b9bd527a52704b115995b1193533ebc6a82b8c055f972c26c962e5907ee97ec88cb41900ec4a52b490712b8841e7ed23e4e049c"
+          "content": "382e97495357971906d3779ecabdb83f0027fa8984472165655ad43e49ada6072a985d9629d477fd9ee43501bbaffff050d615c37e15b440907c5ab6fefc138e"
         }
       ],
       "properties": [
@@ -4368,8 +4368,8 @@
     {
       "type": "library",
       "name": "electron",
-      "version": "44.13.0",
-      "purl": "pkg:npm/electron@44.13.0",
+      "version": "44.13.2",
+      "purl": "pkg:npm/electron@44.13.2",
       "scope": "required",
       "licenses": [
         {
@@ -4381,7 +4381,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e2bc33e4bd70b5de0de3d5be83784d6a25c9a806d4258a659f0d210977adcfb7467fe19e17cc518f36ef08ecf5ed4baf85c8f8fe52ca928955964b9892def763"
+          "content": "98f1730d0b464a8a1f0bb3c18e4d562a2a714df2930edfca742bd971339c072f30a49e1bdf1931ff4e07f2fadde4b1813b0e3a04e1e67e76f7d1d17ac2a2b559"
         }
       ],
       "properties": [
@@ -9076,8 +9076,8 @@
     {
       "type": "library",
       "name": "sax",
-      "version": "1.6.2",
-      "purl": "pkg:npm/sax@1.6.2",
+      "version": "1.8.1",
+      "purl": "pkg:npm/sax@1.8.1",
       "scope": "excluded",
       "licenses": [
         {
@@ -9089,7 +9089,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "2ecaee5e6c092dc24e16b96519f253285cfbedaaacadeb5bbf084d8445b73e4f6de0ce56362c13f30771a07067ba9b0c548c3c2d219dfd9a17b161e8d766137b"
+          "content": "79e4df61e36ac79ab05669d5723adeab3291d2d23ba3f79320a4845230f75b08ded639e3334b494afb78b82827dc7b976c17bb802e7cb0684c92517ab8248ea5"
         }
       ],
       "properties": [

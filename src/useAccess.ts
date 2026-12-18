@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
-import { setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
+import { setBroadcastsGuard, setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
 import { blobSha } from './planningSplit'
 import type { PeopleSave } from './useGitPeople'
 import { guardAzureWrites } from './azureClient'
@@ -63,6 +63,9 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   // QFC-04: the Formula columns of the tables are written only with the right of Save view for everyone, never in View as.
   const formulasAllowed = Boolean(current.policy) && !active && rights.actions.has('layout.defaults')
   useEffect(() => { setTableFormulasGuard(formulasAllowed) }, [formulasAllowed])
+  // BRD-11: the broadcasts, likewise with broadcast.manage.
+  const broadcastsAllowed = Boolean(current.policy) && !active && rights.actions.has('broadcast.manage')
+  useEffect(() => { setBroadcastsGuard(broadcastsAllowed) }, [broadcastsAllowed])
   // PM-49 (KB-190): the PI Review Meeting writers in Git storage check the viewer's rights themselves (meetingWrites.ts),
   // and only once this scope's access.json was read — not from the copy cached in this browser, not after a failed read
   // (fail closed, M08-101, KB-271).

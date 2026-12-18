@@ -10,7 +10,7 @@ import type { HistoryFile } from './history.ts'
 import { sheetTable, type KpiTracker } from './kpiTracker.ts'
 import { isMine, myNames, piPathOf, type Me } from './myWork.ts'
 import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
-import { completedCount, releaseDetailOf, supportedCount, type ReleaseStream } from './releaseOverview.ts'
+import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
 import { completedRows, monthCounts, windchillLinesOf, type StreamMonthCount, type WindchillInput } from './cumulativeReleases.ts'
 import { connectionDatasets, fieldIdOf, isConnectionSource, missingConnection, type ConnectionInput } from './azureQuerySources.ts'
 import { streamSourceName, toolListTabLabel } from './toolValidationsBasics.ts'
@@ -198,7 +198,7 @@ export function releaseRows(months: string[], streamsOf: (month: string, days?: 
       const base = { 'rl-stream': stream.name, 'rl-month': `${month}-01` }
       const entered = Boolean(stream.noData && stream.entered)
       if (entered && stream.entered?.completed != null) for (let at = 0; at < stream.entered.completed; at++) rows.push({ cells: { ...base, 'rl-release': enteredRelease, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Completed', 'rl-docs': '', 'rl-source': 'Entered by an Admin' } })
-      else for (const release of stream.releases) rows.push({ cells: { ...base, 'rl-release': releaseDetailOf(release)?.label ?? [release.name, release.release].filter(Boolean).join(' '), 'rl-type': release.type ?? '', 'rl-approved': dateOf(release.approvalDate), 'rl-status': 'Completed', 'rl-docs': String(release.documents), 'rl-source': 'Data' } })
+      else for (const release of stream.releases) rows.push({ cells: { ...base, 'rl-release': [release.name, release.release].filter(Boolean).join(' '), 'rl-type': release.type ?? '', 'rl-approved': dateOf(release.approvalDate), 'rl-status': 'Completed', 'rl-docs': String(release.documents), 'rl-source': 'Data' } })
       if (entered && stream.entered?.supported != null) for (let at = 0; at < stream.entered.supported; at++) rows.push({ cells: { ...base, 'rl-release': enteredRelease, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Supported', 'rl-docs': '', 'rl-source': 'Entered by an Admin' } })
       else for (const supported of stream.supportedEntries ?? []) rows.push({ cells: { ...base, 'rl-release': supported.label, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Supported', 'rl-docs': '', 'rl-source': 'Data' } })
     }

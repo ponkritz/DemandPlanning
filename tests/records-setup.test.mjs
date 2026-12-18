@@ -41,7 +41,7 @@ test('REC-04, REC-05: the three menu areas and the three manage actions are perm
     for (const key of recordKeys) assert.ok(policy.roles[role].areas.includes(key), `${role} sees ${key}`)
     for (const key of manageKeys) assert.equal(policy.roles[role].actions.includes(key), ['Tool Owner', 'Admin', 'Product Owner'].includes(role), `${role} · ${key}`)
   }
-  assert.match(serializeAccess(policy), /"permissions": 15/)
+  assert.match(serializeAccess(policy), /"permissions": 16/)
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'a file of this version is read as written')
 })
 
@@ -76,7 +76,7 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   assert.ok(rightsFor(readDenied, 'pm@example.com').areas.has('risks'), 'the People Manager allows it')
   // Saved again: permissions 14, taken as written — Manage removed from the Product Owner stays removed.
   const again = parseAccess(JSON.stringify(olderFile(policy)))
-  assert.match(serializeAccess(again), /"permissions": 15/)
+  assert.match(serializeAccess(again), /"permissions": 16/)
   setCell(again.roles['Product Owner'], 'risks.manage', 'unset')
   assert.ok(!parseAccess(serializeAccess(again)).roles['Product Owner'].actions.includes('risks.manage'))
   // From 14 on, conduct gives no right on the entries.

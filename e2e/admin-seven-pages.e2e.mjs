@@ -89,7 +89,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'], 'the Team tree is PO & Team mapping → Team members (SET-40); PAL-08: the Change log after Role rights')
   await openAdmin(page, 'Pages & reports')
-  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Risks, improvements, AI initiatives'])
+  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Broadcasts', 'Risks, improvements, AI initiatives'])
   await openAdmin(page, 'Data & history')
   assert.deepEqual(await tabs(page), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
   await page.getByRole('tab', { name: 'Demo data' }).click()

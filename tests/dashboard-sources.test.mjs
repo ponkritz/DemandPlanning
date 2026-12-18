@@ -382,3 +382,25 @@ test('QV-97: the release data sources — a release Completed in a month is not 
   assert.deepEqual(kinds('S&S IT', '2026-10'), monthReleaseRows(streamsOf('2026-10'), windchill, '2026-10', profiles).filter((row) => row.stream === 'S&S IT').map((row) => `${row.kind} ${row.release}`))
   assert.ok(monthReleaseRows(streamsOf('2026-10'), windchill, '2026-10', profiles).some((row) => row.stream === 'DP' && row.kind === 'Supported' && row.release === 'DoseNav 2.1'), 'Pulse Check’s own Counted releases table is unchanged')
 })
+
+test('QV-97: the dashboard data sources — IOCC by the title rule and “Like IOCC”: a release Completed in the month is not also Supported in it; Supported-only stays (TC-QV-82)', async () => {
+  const { completedCount, supportedCount } = await import('../src/releaseOverview.ts')
+  const { monthReleaseRows } = await import('../src/pulseReleaseRows.ts')
+  const { setCustomStreams } = await import('../src/streams.ts')
+  const none = { views: [], sources: [] }
+  const source = (connectionId, rows) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'SELECT [System.Id] FROM WorkItems', fetchedAt: '2026-11-20T08:00:00Z', items: rows })
+  const doc = (title, approvalDate) => item('Document', title, { areaPath: 'DHP\\IOCC\\Core', approvalDate })
+  // Patient Monitor 1.4: Release Notes signed in November (Completed); Infusion Hub 2.0: only its Release Plan (Supported).
+  const flatItems = [doc('Patient Monitor Release Notes 1.4', '2026-11-05T10:00:00Z'), doc('Infusion Hub Release Plan 2.0', '2026-11-06T10:00:00Z')]
+  const flat = defaultStreamReleases({ azureSources: [source('flat', flatItems)] }, [{ id: 'flat', reason: 'IOCC', role: 'reference', query: 'SELECT [System.Id] FROM WorkItems' }], '2026-11', 'UTC').find((stream) => stream.name === 'IOCC')
+  assert.deepEqual([completedCount(flat), supportedCount(flat)], [1, 2], 'the Release page and Pulse Check keep QV-36 (Supported includes Completed)')
+  assert.deepEqual(releaseCountsOf(flat), { completed: 1, supported: 1 })
+  assert.deepEqual(monthReleaseRows([supportedOnly(flat)], none, '2026-11').map((row) => row.kind), ['Completed', 'Supported'])
+  assert.equal(flat.supported, 2, 'the cached stream is not changed')
+  // A custom stream “Like IOCC” follows the same rule.
+  setCustomStreams([{ name: 'Gateways', rule: 'iocc', source: 'azure' }])
+  try {
+    const gateways = defaultStreamReleases({ azureSources: [source('gw', flatItems)] }, [{ id: 'gw', reason: 'Gateways', role: 'reference', query: 'SELECT [System.Id] FROM WorkItems' }], '2026-11', 'UTC').find((stream) => stream.name === 'Gateways')
+    assert.deepEqual(releaseCountsOf(gateways), { completed: 1, supported: 1 })
+  } finally { setCustomStreams([]) }
+})

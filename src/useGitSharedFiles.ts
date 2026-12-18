@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps, react/immutability -- the refs and functions passed in are
    useGitStorage's own (one hook split into parts): the linter cannot see that and reports what it did not in one hook. */
-import { assertCanChangeTableFormulas, assertCanManageStreams } from './accessSave'
+import { assertCanChangeTableFormulas, assertCanManageBroadcasts, assertCanManageStreams } from './accessSave'
 import { useCallback } from 'react'
 import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, type GitConfig } from './gitStorage'
 import { historyPath } from './history'
@@ -19,6 +19,9 @@ import { mergeStoryHoursText, storyHoursFile } from './storyHours'
 import { mergeHistoryText, mergeKpiTrackerText, mergeViewsDefaultsText } from './gitSaveQueue'
 import type { GitTracking } from './useGitTracking'
 import type { GitSaveQueue } from './useGitSaveQueue'
+
+// BRD-09: the name only (broadcasts.ts is loaded with the banner, not with the main script, NFR-08).
+const broadcastsFile = 'broadcasts.json'
 
 type SharedFilesNeeds = Pick<GitTracking, 'trackRead' | 'trackWrite' | 'saving' | 'rememberSaved' | 'watch' | 'seenText'> & Pick<GitSaveQueue, 'queueText'> & {
   isSample: boolean
@@ -151,6 +154,18 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     return queueText(siblingConfig(config, storyHoursFile), token, text, commitMessage, mergeStoryHoursText)
   }
+  // BRD-09, BRD-11: the broadcasts (broadcasts.json next to the planning data), read by everyone with Git storage; saved
+  // with broadcast.manage and a token that can write, queued and merged by broadcast (GIT-17). Never with the sample.
+  const readBroadcasts = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, broadcastsFile), token)
+  }, [config, token])
+  async function writeBroadcasts(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanManageBroadcasts()
+    return queueText(siblingConfig(config, broadcastsFile), token, text, commitMessage, { load: async () => (await import('./broadcasts')).mergeBroadcastsText })
+  }
   // PGB-03: the menu layout (menu-layout.json next to the planning data): custom groups, group settings and the added
   // pages' placement. Read by everyone with Git storage; saved queued and merged by group and page (GIT-17).
   const readMenuLayout = useCallback(async () => {
@@ -258,5 +273,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

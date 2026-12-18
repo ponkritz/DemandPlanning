@@ -41,6 +41,7 @@ const fileNames: [RegExp, string][] = [
   [/(^|\/)personal-views-defaults\.json$/, 'Default views'],
   [/(^|\/)personal-views\/[^/]+\.json$/, 'Your views'],
   [/(^|\/)history-hours\.json$/, 'Historical hours'],
+  [/(^|\/)broadcasts\.json$/, 'Broadcasts'],
   [/(^|\/)kpi-tracker\.json$/, 'KPI tracker'],
   [/(^|\/)tool-validations\.json$/, 'Tool Validations master list'],
   [/(^|\/)pi-review-form\.json$/, 'PI Review form'],
@@ -157,6 +158,9 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // REC-08: the setup of the records is loaded quietly on every page (Home buttons and pages follow it); only Admin →
   // Pages & reports, where someone may be editing it, shows the notice. REC-01: each kind's file is its page's data.
   if (name === 'records-setup.json') return { pages: ['admin:pages'], quiet: 'recordsSetup', loader: 'recordsSetup' }
+  // BRD-09: a newer broadcasts.json is read at the next start or Load from Git (no notice on every page); Admin → Pages &
+  // reports, where someone may be editing the broadcasts, shows it.
+  if (name === 'broadcasts.json') return { pages: ['admin:pages'], loader: 'remount' }
   if (name === 'risks/risks.json') return { pages: ['risks'], loader: 'remount' }
   if (name === 'improvements/improvements.json') return { pages: ['improvements'], loader: 'remount' }
   if (name === 'ai-initiatives/ai-initiatives.json') return { pages: ['initiatives'], loader: 'remount' }

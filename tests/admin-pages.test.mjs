@@ -23,7 +23,7 @@ test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-
   assert.deepEqual(labels('pireview'), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   assert.deepEqual(labels('resources'), ['People', 'Role rights', 'Change log'], 'the Team tree is Team members of PO & Team mapping (SET-40); PAL-08: the Change log after Role rights')
   assert.deepEqual(labels('capacity'), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
-  assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Risks, improvements, AI initiatives'], 'REC-08')
+  assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Table & chart defaults', 'Broadcasts', 'Risks, improvements, AI initiatives'], 'REC-08, BRD-02')
   assert.deepEqual(labels('storage'), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'], 'SET-55: Git storage is in My settings')
   assert.ok(!Object.values(adminSections).flat().some((section) => /Read-only sources|Period control|Capacity roles|History$/.test(section.label)), 'no section of the old names (Read-only sources removed)')
 })

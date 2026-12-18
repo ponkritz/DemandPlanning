@@ -47,8 +47,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       electron:
-        specifier: ^44.13.0
-        version: 44.13.0(supports-color@11.0.0)
+        specifier: ^44.13.2
+        version: 44.13.2(supports-color@11.0.0)
       electron-builder:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@11.0.0)
@@ -90,8 +90,8 @@ packages:
     resolution: {integrity: sha512-F+nKc0xW+kVbBRhFzaMgPy3KwmuNTYX1fx6+FxxoSnNgwYX6LD7AKBTWkU0MQ6IBoe7dz069CNkR673sPAgkCQ==}
     engines: {node: '>=14'}
 
-  '@electron/get@5.1.0':
-    resolution: {integrity: sha512-3kSBtG8ObcTVfXanm5vVJ6UnBLEVmVsRk1M+vGqCuMBV+XLCbJYuWQful+yIy0GQDsSlK0kHEriEHn7SPk4EnA==}
+  '@electron/get@5.1.1':
+    resolution: {integrity: sha512-OC6XSVNXlxkG03eeyr24PwAn+omERyFlZVrUPkmtpgcqmF2WKdR3/Z7kNQG7r//wUNYVw34VtECQfFq2/vwTjg==}
     engines: {node: '>=22.12.0'}
 
   '@electron/notarize@2.5.0':
@@ -737,8 +737,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@44.13.0:
-    resolution: {integrity: sha512-4rwz5L1wtd4N49W+g3hNaiXJqAbUJYplnw0hCXetz7dGf+GeF8xRjzbvCOz17Uuvhcj4/lLKkolVlkuYkt73Yw==}
+  electron@44.13.2:
+    resolution: {integrity: sha512-mPFzDQtGSoofC7PBjk1WKipxTfKTDt/KdCvZcTOcBy8wpJ4b3xkx/04H8vrd5LGBOw46BOHmfnb30dF6wqK1WQ==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -1373,8 +1373,8 @@ packages:
   sanitize-filename@1.6.4:
     resolution: {integrity: sha512-9ZyI08PsvdQl2r/bBIGubpVdR3RR9sY6RDiWFPreA21C/EFlQhmgo20UZlNjZMMZNubusLhAQozkA0Od5J21Eg==}
 
-  sax@1.6.2:
-    resolution: {integrity: sha512-LsruXmwJLcJOFrllGfJTKFz77aqsretbvwhNhEW3Pk9t4M5WNiwT8wdxoHBnupsMVIw8LSGd/ZoXsWHo12YTew==}
+  sax@1.8.1:
+    resolution: {integrity: sha512-eeTfYeNqx5qwVmnVcjreqzKR0tI7o/eTIKSEUjD3Wwje1jnjM0tJSvt4uCgn3HuXbBe7gC58sGhMklF6uCSOpQ==}
     engines: {node: '>=11.0.0'}
 
   scheduler@0.28.0:
@@ -1682,7 +1682,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@electron/get@5.1.0(supports-color@11.0.0)':
+  '@electron/get@5.1.1(supports-color@11.0.0)':
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
       env-paths: 3.0.0
@@ -2101,7 +2101,7 @@ snapshots:
   builder-util-runtime@9.7.0(supports-color@11.0.0):
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
-      sax: 1.6.2
+      sax: 1.8.1
     transitivePeerDependencies:
       - supports-color
 
@@ -2337,10 +2337,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.13.0(supports-color@11.0.0):
+  electron@44.13.2(supports-color@11.0.0):
     dependencies:
       '@electron-internal/extract-zip': 1.0.11
-      '@electron/get': 5.1.0(supports-color@11.0.0)
+      '@electron/get': 5.1.1(supports-color@11.0.0)
       '@types/node': 24.19.5
     transitivePeerDependencies:
       - supports-color
@@ -2970,7 +2970,7 @@ snapshots:
     dependencies:
       truncate-utf8-bytes: 1.0.2
 
-  sax@1.6.2: {}
+  sax@1.8.1: {}
 
   scheduler@0.28.0: {}
 
