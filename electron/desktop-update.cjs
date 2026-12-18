@@ -6,7 +6,9 @@ const { Readable } = require('stream')
 // Desktop self-update from the rolling "desktop-latest" GitHub release. CI publishes latest.json next to the
 // installers; the app compares build numbers, downloads only the installer for this platform from the fixed
 // release address, verifies its SHA-256 against latest.json, then starts it (Windows) or opens it (macOS).
-const releaseBase = 'https://github.com/ponkritz/DemandPlanning/releases/download/desktop-latest/'
+// MOV-05: the release address of the source this computer confirmed (update-source.cjs); the built-in one by default.
+const { releaseBaseOf } = require('./update-source.cjs')
+const defaultBase = releaseBaseOf('')
 const installerNames = { win32: 'Demand-Planning-Hub-Setup.exe', darwin: 'Demand-Planning-Hub-mac.dmg' }
 
 function validateManifest(value) {
@@ -30,7 +32,7 @@ function currentBuild(distDir) {
   catch { return { buildNumber: 0, revision: '', version: '' } }
 }
 
-async function checkForUpdate(fetch, distDir, platform = process.platform) {
+async function checkForUpdate(fetch, distDir, platform = process.platform, releaseBase = defaultBase) {
   const response = await fetch(`${releaseBase}latest.json?t=${Date.now()}`, { cache: 'no-store' })
   if (response.status === 404) throw new Error('No published desktop build was found (or the repository is private). Download the installer from the website instead.')
   if (!response.ok) throw new Error(`Could not check for updates (${response.status}).`)
@@ -41,7 +43,7 @@ async function checkForUpdate(fetch, distDir, platform = process.platform) {
 }
 
 // Streams the installer to disk while hashing it; the file is removed unless size and SHA-256 both match.
-async function downloadUpdate(fetch, distDir, targetDir, onProgress = () => {}, platform = process.platform) {
+async function downloadUpdate(fetch, distDir, targetDir, onProgress = () => {}, platform = process.platform, releaseBase = defaultBase) {
   const response = await fetch(`${releaseBase}latest.json?t=${Date.now()}`, { cache: 'no-store' })
   if (!response.ok) throw new Error(`Could not read the update information (${response.status}).`)
   const latest = validateManifest(await response.json())
@@ -71,4 +73,4 @@ async function downloadUpdate(fetch, distDir, targetDir, onProgress = () => {}, 
   return { path: target, buildNumber: file.buildNumber }
 }
 
-module.exports = { releaseBase, installerNames, validateManifest, currentBuild, checkForUpdate, downloadUpdate }
+module.exports = { releaseBase: defaultBase, installerNames, validateManifest, currentBuild, checkForUpdate, downloadUpdate }

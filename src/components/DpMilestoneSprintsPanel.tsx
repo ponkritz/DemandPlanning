@@ -6,7 +6,7 @@ import { dpMilestoneSprintsJobKey, lastRunText, lastRunVersion, nextRunText, rea
 import { jobRanToday } from '../dpMilestoneMatches'
 import { dayText, planTotals, totalsText, type ReleasePlan } from '../dpMilestoneSprints'
 import { dpMilestoneSprintsOf, type DpMilestoneSprintSettings } from '../dpMilestoneSprintSettings'
-import { normalizeReleaseSourceSettings } from '../releaseSource'
+import { normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
 import type { GitStorage } from '../useGitStorage'
 import { useDpMilestoneView } from '../useDpMilestoneSprints'

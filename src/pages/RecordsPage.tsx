@@ -77,11 +77,13 @@ function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fi
   // REC-11, REC-13: what stops a manager's change of the order or the charts ('' = nothing).
   const block = useWriteBlock()
   const manageReason = store.blocked || block.noteFor('on this page', `${key}.manage`)
+  // RIN-01, RIN-02: the Insights tab needs the kind's own Insights right (a role, or the person named in People & access).
+  const insightsReason = store.blocked || block.noteFor('on this page', `${key}.insights`)
   const table = <AllRecords kind={kind} kindKey={key} azure={azure} store={store} name={name} manage={manage} manageReason={manageReason} fields={fields} setup={setup} lists={lists} />
   const charts = kind.chartsOf(store.file)?.charts.length ?? 0
   return <Page intro={intro[key]} actions={<><button type="button" className="ghost" onClick={onRecord}>{recordLabel[key]}</button>{settingsGear}</>}>
     <ResultTabs id={`records:${key}`} mainLabel="Data" rawLabel="Insights" rawCount={charts} main={table}
-      raw={store.listNote ? table : <Suspense fallback={<p className="muted" role="status">Loading the Insights…</p>}><RecordsInsights kind={kind} store={store} git={git} name={name} setup={setup} setupReason={manageReason} views={views} /></Suspense>} />
+      raw={store.listNote ? table : <Suspense fallback={<p className="muted" role="status">Loading the Insights…</p>}><RecordsInsights kind={kind} store={store} git={git} name={name} setup={setup} setupReason={insightsReason} views={views} /></Suspense>} />
   </Page>
 }
 

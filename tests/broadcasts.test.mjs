@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { cleanLink, doneBy, doneCount, isCompleted, markDone, safeUrl } from '../src/broadcasts.ts'
+import { assertCanMarkBroadcastDone, setBroadcastDoneGuard } from '../src/accessSave.ts'
 import { addBroadcast, addDays, broadcastProblem, cleanMessage, dismissedFor, dismissFor, emptyBroadcasts, endBroadcast, endOf, mergeBroadcastsText, parseBroadcasts, removeBroadcast, serializeBroadcasts, shownBroadcasts, statusOf, visibleTo } from '../src/broadcasts.ts'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
 import { assertCanManageBroadcasts, setBroadcastsGuard } from '../src/accessSave.ts'
@@ -109,7 +111,7 @@ test('BRD-02, BRD-11: “Broadcasts” is permissions 16 — Tool Owner and Admi
   const read = parseAccess(JSON.stringify(older))
   assert.ok(rightsFor(read, 'ada@example.com').actions.has('broadcast.manage'), 'an older file: Admin gets it')
   assert.ok(!rightsFor(read, 'tm@example.com').actions.has('broadcast.manage') && !rightsFor(read, 'sm@example.com').actions.has('broadcast.manage'), 'nobody else')
-  assert.match(serializeAccess(read), /"permissions": 16/)
+  assert.match(serializeAccess(read), /"permissions": 17/)
   setBroadcastsGuard(false)
   assert.throws(() => assertCanManageBroadcasts(), /Not saved: only people with “Broadcasts/)
   setBroadcastsGuard(true)
@@ -120,11 +122,101 @@ test('BRD-02, BRD-11: “Broadcasts” is permissions 16 — Tool Owner and Admi
   assert.deepEqual(pagesOfFile('data/broadcasts.json', 'data/planning-data.json').pages, ['admin:pages'], 'no notice on every page for a newer file')
 })
 
-test('BRD-10: the banner and the setup show the message as text only — never HTML, Markdown or a link (TC-BRD-06)', () => {
+test('BRD-10, BRD-14: the banner and the setup show the message as text only — never HTML, Markdown or a link; a link only as its own button (TC-BRD-06)', () => {
   for (const file of ['src/components/BroadcastBanner.tsx', 'src/components/BroadcastsPanel.tsx']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
-    assert.doesNotMatch(source, /dangerouslySetInnerHTML|innerHTML|<Markdown|markdown|href=/, file)
+    assert.doesNotMatch(source, /dangerouslySetInnerHTML|innerHTML|<Markdown|markdown/, file)
+    // BRD-14: the only link is a link's own checked https:// address (safeUrl when read), never the message.
+    assert.deepEqual([...source.matchAll(/href=\{([^}]*)\}/g)].map((found) => found[1]), file.endsWith('Banner.tsx') ? ['link.url'] : [], file)
     assert.doesNotMatch(source, /window\.confirm/, `${file}: confirmations are pop-ups`)
   }
   assert.match(readFileSync(new URL('../src/components/BroadcastBanner.tsx', import.meta.url), 'utf8'), /\{entry\.message\}/)
+})
+
+test('BRD-13: links — up to three, a page of the app or an https:// web link; anything else is left out (TC-BRD-10)', () => {
+  assert.equal(safeUrl('https://example.invalid/team/wiki?page=1'), 'https://example.invalid/team/wiki?page=1')
+  for (const bad of ['http://example.invalid', 'javascript:alert(1)', 'data:text/html,x', 'https://user:pw@example.invalid', 'ftp://example.invalid', 'example.invalid', `https://example.invalid/${'x'.repeat(500)}`, 42]) assert.equal(safeUrl(bad), '', String(bad).slice(0, 40))
+  assert.deepEqual(cleanLink({ page: 'pulse', label: '' }), { label: 'pulse', page: 'pulse' })
+  assert.deepEqual(cleanLink({ url: 'https://example.invalid/x', label: '' }), { label: 'example.invalid', url: 'https://example.invalid/x' })
+  assert.equal(cleanLink({ page: '../admin', url: 'javascript:x' }), null)
+  const read = parseBroadcasts(JSON.stringify({ schema: 1, kind: 'broadcasts', broadcasts: { 'b-1': { message: 'Read the plan', start: '2026-12-17', days: 3, links: [{ page: 'pulse', label: 'Pulse<b>' }, { url: 'javascript:alert(1)', label: 'x' }, { url: 'https://example.invalid/a' }, { page: 'home' }, { page: 'admin' }] } } }))
+  assert.deepEqual(read.broadcasts['b-1'].links, [{ label: 'Pulse<b>', page: 'pulse' }, { label: 'example.invalid', url: 'https://example.invalid/a' }, { label: 'home', page: 'home' }], 'the bad one left out, at most three')
+  assert.match(broadcastProblem({ message: 'x', days: 3, start: '2026-12-17', links: [{ url: 'http://example.invalid' }] }, '2026-12-17'), /Link 1: .*https:\/\//)
+  assert.equal(broadcastProblem({ message: 'x', days: 3, start: '2026-12-17', links: [{ page: 'pulse' }, { url: 'https://example.invalid' }] }, '2026-12-17'), '')
+})
+
+test('BRD-15, BRD-16: assigned to people — only they see it (by name, letter case ignored), it cannot be dismissed, roles are not used; no e-mail kept (TC-BRD-11)', () => {
+  const file = addBroadcast(emptyBroadcasts(), 'b-t', input({ message: 'Sign the plan', people: ['Ana Costa', 'ben okafor', 'Ben Okafor', 'eve@example.com', ' '], audience: ['Admin'] }), 'Tina', at)
+  const task = file.broadcasts['b-t']
+  assert.deepEqual(task.people, ['Ana Costa', 'ben okafor'], 'each once, no e-mail address')
+  assert.deepEqual(task.audience, [], 'assigned to people: the roles are not used')
+  assert.ok(visibleTo(task, [], 'ANA COSTA') && !visibleTo(task, ['Admin'], 'Chen Wei') && !visibleTo(task, ['Admin'], ''), 'only the people, whatever their roles')
+  assert.deepEqual(shownBroadcasts(file, '2026-12-17', [], ['b-t'], 'Ana Costa').map((entry) => entry.id), ['b-t'], 'a task is not hidden by Dismiss')
+  assert.deepEqual(shownBroadcasts(file, '2026-12-17', ['Admin'], [], 'Chen Wei'), [])
+  assert.deepEqual(parseBroadcasts(serializeBroadcasts(file)), file, 'round trip')
+  // Never a task turned into a broadcast for everyone: a person with only an e-mail address is refused, not left out.
+  assert.match(broadcastProblem({ message: 'x', days: 3, start: '2026-12-17', people: ['Ana Costa', 'eve@example.com'] }, '2026-12-17'), /eve@example\.com has no display name/)
+  assert.equal(broadcastProblem({ message: 'x', days: 3, start: '2026-12-17', people: ['Ana Costa', 'Ben Okafor <ben@example.com>'] }, '2026-12-17'), '')
+  const named = addBroadcast(emptyBroadcasts(), 'b-n', input({ people: ['Ben Okafor <ben@example.com>'] }), 'Tina', at).broadcasts['b-n']
+  assert.deepEqual(named.people, ['Ben Okafor'], 'a trailing <e-mail> of an identity is not kept')
+  assert.ok(visibleTo(named, [], 'ben okafor <ben@example.com>') && visibleTo(named, [], 'Ben  Okafor'))
+})
+
+test('BRD-17…BRD-19: Mark as done — only one\'s own name; gone for them; completed when everyone is done; done marks of two saves kept together (TC-BRD-12)', () => {
+  let file = addBroadcast(emptyBroadcasts(), 'b-t', input({ people: ['Ana Costa', 'Ben Okafor'] }), 'Tina', at)
+  assert.equal(markDone(file, 'b-t', 'Chen Wei', at), file, 'not assigned: nothing changes')
+  const ana = markDone(file, 'b-t', 'ana costa', '2026-12-17T10:00:00Z')
+  assert.deepEqual(ana.broadcasts['b-t'].done, { 'Ana Costa': '2026-12-17T10:00:00.000Z' }, 'stored under the name as assigned')
+  assert.ok(doneBy(ana.broadcasts['b-t'], 'Ana Costa') && doneCount(ana.broadcasts['b-t']) === 1 && !isCompleted(ana.broadcasts['b-t']))
+  assert.deepEqual(shownBroadcasts(ana, '2026-12-17', [], [], 'Ana Costa'), [], 'gone for Ana')
+  assert.equal(shownBroadcasts(ana, '2026-12-17', [], [], 'Ben Okafor').length, 1, 'still there for Ben')
+  assert.equal(statusOf(ana.broadcasts['b-t'], '2026-12-17'), 'active')
+  // Ana and Ben mark it done at the same time from two browsers: both marks are kept; then it is completed.
+  const ben = markDone(file, 'b-t', 'Ben Okafor', '2026-12-17T10:01:00Z')
+  const merged = parseBroadcasts(mergeBroadcastsText(serializeBroadcasts(file), serializeBroadcasts(ana), serializeBroadcasts(ben), true))
+  assert.deepEqual(Object.keys(merged.broadcasts['b-t'].done).sort(), ['Ana Costa', 'Ben Okafor'])
+  assert.equal(statusOf(merged.broadcasts['b-t'], '2026-12-17'), 'completed')
+  assert.deepEqual(shownBroadcasts(merged, '2026-12-17', [], [], 'Ben Okafor'), [], 'completed: nobody sees it')
+  // A done mark for someone not assigned, or with no valid time, is not read.
+  file = parseBroadcasts(JSON.stringify({ schema: 1, kind: 'broadcasts', broadcasts: { 'b-t': { ...ana.broadcasts['b-t'], done: { 'Ana Costa': 'x', 'Chen Wei': at } } } }))
+  assert.equal(file.broadcasts['b-t'].done, undefined)
+})
+
+test('BRD-20: marking done needs no right, but never in View as (TC-BRD-12)', () => {
+  setBroadcastDoneGuard(false)
+  assert.throws(() => assertCanMarkBroadcastDone(), /View as/)
+  setBroadcastDoneGuard(true)
+  assertCanMarkBroadcastDone()
+  const source = readFileSync(new URL('../src/useGitSharedFiles.ts', import.meta.url), 'utf8')
+  const body = source.slice(source.indexOf('async function markBroadcastDone'), source.indexOf('// PGB-03'))
+  assert.match(body, /trackRead\(target, token\)/, 'applied to the file as it is in Git')
+  assert.match(body, /\(_base: string \| null, _mine: string, theirs: string\) => apply\(theirs\)/, 'on a merge: only the done mark on their file')
+  assert.doesNotMatch(body, /assertCanManageBroadcasts/)
+})
+
+test('BRD-16: the task pop-up — once per opening of the app, after the other start pop-ups, never together with the PI review pop-ups; the risk question waits for it (TC-BRD-11)', () => {
+  const banner = readFileSync(new URL('../src/components/BroadcastBanner.tsx', import.meta.url), 'utf8')
+  assert.match(banner, /takeStartSlot\('broadcast'\)/, 'the start slot of the PI review pop-ups')
+  assert.match(banner, /let phase: Phase = 'waiting'/, 'kept outside the component: once per page load')
+  assert.match(banner, /title=\{tasks\.length === 1 \? 'A task for you'/)
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /<BroadcastBanner [^\n]*me=\{access\.viewingAs \? '' : my\.self\.me\.name \?\? ''\} waiting=\{startPopupsWait \|\| riskAsking \|\| riskOpen\} onShown=\{setBroadcastShown\}/)
+  assert.match(app, /guarded\(\(\) => setPageNow\(key as Page\), 'page'\)/, 'a page link through the leave guard')
+  assert.match(app, /nav=\{linkNav\}/)
+})
+
+test('BRD-21: a link can open every page of the menu — built-in pages, added pages and Release Details entries — and is kept from Git by its key (TC-BRD-14)', async () => {
+  const { cleanLink } = await import('../src/broadcasts.ts')
+  assert.deepEqual(cleanLink({ label: 'CoNQ', page: 'ondemand:p-conq' }), { label: 'CoNQ', page: 'ondemand:p-conq' })
+  assert.deepEqual(cleanLink({ label: 'Clinical Platform', page: 'release:clinical-platform' }), { label: 'Clinical Platform', page: 'release:clinical-platform' })
+  assert.deepEqual(cleanLink({ label: 'PI Review', page: 'pireview' }), { label: 'PI Review', page: 'pireview' }, 'a built-in page as before')
+  assert.equal(cleanLink({ label: 'x', page: 'javascript:alert(1)' }), null, 'no other characters (no parentheses, spaces or slashes)')
+  assert.equal(cleanLink({ label: 'x', page: `ondemand:${'a'.repeat(90)}` }), null, 'at most 80 characters')
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /\.\.\.releaseLinks\.map\(\(pin\) => \(\{ key: pin\.id/, 'the Release Details and Other views entries, by the menu pin keys')
+  assert.match(app, /\.\.\.onDemand\.pages\.map\(\(entry\) => \(\{ key: `ondemand:\$\{entry\.id\}`/, 'the added pages')
+  assert.match(app, /if \(key\.startsWith\('ondemand:'\)\) \{ openOnDemand/, 'an added page opens as from the menu')
+  assert.match(app, /if \(target\.page === 'board'\) openView\(target\.viewId\); else openWindchill\(target\.viewId\)/, 'a stream opens its view or export')
+  const panel = readFileSync(new URL('../src/components/BroadcastsPanel.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /<optgroup key=\{group\} label=\{group\}>/, 'the pages grouped as in the menu')
 })

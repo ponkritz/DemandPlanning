@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 // Per-Epic setup for new Features: which optional User Stories are offered (all ticked by default), the Time Writing
 // User Story (title, Description, Assigned to, Area and Iteration Path) and the defaults of the month Time Writing Task. Kept in the Git data repository as feature-setup.json, shared by everyone. Titles are
 // plain text, optionally with placeholders filled in at creation: {feature} (the whole Feature title), {program},

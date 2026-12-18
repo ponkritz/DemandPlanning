@@ -1,6 +1,6 @@
 import { normalizeBaseUrl } from './azureClient.ts'
 import { maxProject, maxQueryName } from './azureQueryRef.ts'
-import { checkWorkItemQuery, maxWiqlLength } from './releaseSource.ts'
+import { checkWorkItemQuery, maxWiqlLength } from './releaseQuery.ts'
 
 // PGB-28, PGB-29 A Table (Query) page's custom query: a WIQL text pasted from Azure DevOps (the query → Edit query →
 // WIQL), as for a stream connection's query (CON-78) — a flat list or a tree / direct-links query — with the server and

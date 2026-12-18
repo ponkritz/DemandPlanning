@@ -320,7 +320,7 @@ test('PIR-233, PIR-219, PIR-221: one start pop-up at a time — the completion p
   // The app: the completion pop-up is mounted with the gate of the other start pop-ups (not in View as, not with the
   // sample, with the connection and its PAT), waits for the other start pop-ups, and the risk question waits for it.
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  assert.match(app, /waiting=\{startPopupsWait \|\| reminderShown \|\| moveShown \|\| completionShown\} onAsking=\{setRiskAsking\}/)
+  assert.match(app, /waiting=\{startPopupsWait \|\| reminderShown \|\| moveShown \|\| completionShown \|\| broadcastShown\} onAsking=\{setRiskAsking\}/, 'BRD-16: and for the broadcast task pop-up')
   assert.match(app, /\{store\.ready && !access\.viewingAs && !azure\.isSample && azure\.config && azure\.pat\.trim\(\) && azure\.items\.length > 0 && my\.self\.known && <Suspense fallback=\{null\}><PiReviewCompletion [^\n]*waiting=\{startPopupsWait \|\| riskAsking \|\| riskOpen\}[^\n]*onShown=\{setCompletionShown\}/)
   // NFR-08: loaded on demand, never imported by the main script directly.
   const modules = readFileSync(new URL('../src/appModules.ts', import.meta.url), 'utf8')

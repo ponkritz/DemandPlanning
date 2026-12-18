@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url')
 const { spawn } = require('child_process')
 const { requestAzureDevOps } = require('./azure-devops.cjs')
 const { checkForUpdate, downloadUpdate } = require('./desktop-update.cjs')
+const { isRepo, readSource, releaseBaseOf, writeSource } = require('./update-source.cjs')
 const { windchillUrl, testWindchill, queryWindchill } = require('./windchill.cjs')
 const { sharePointFileUrl, readSharePointFile } = require('./sharepoint-file.cjs')
 const { savePdf } = require('./pdf-export.cjs')
@@ -25,7 +26,36 @@ ipcMain.handle('app-update:reload', (event) => {
 // Desktop update: check the published build, then download, verify and start the installer for this platform.
 ipcMain.handle('desktop-update:check', async (event) => {
   if (!trustedSender(event)) throw new Error('Untrusted update request.')
-  return checkForUpdate((url, options) => net.fetch(url, options), distDir)
+  return { ...await checkForUpdate((url, options) => net.fetch(url, options), distDir, process.platform, releaseBaseOf(updateSource())), source: updateSource() }
+})
+// MOV-05: the source of this computer's updates, and a new one asked for by the app (the Tool Owner set where the app
+// has moved): only a GitHub owner/name, and only after the person allows it in this native dialog — the web page itself
+// cannot change it.
+// MOV-06: the switch baked into this build (build-info.json); off when missing. Off: the built-in source is always used.
+function updateSourceChangeAllowed() {
+  try { return JSON.parse(require('fs').readFileSync(path.join(distDir, 'build-info.json'), 'utf8')).allowUpdateSourceChange === true } catch { return false }
+}
+const updateSource = () => updateSourceChangeAllowed() ? readSource(app.getPath('userData')) : 'ponkritz/DemandPlanning'
+ipcMain.handle('desktop-update:source', async (event) => {
+  if (!trustedSender(event)) throw new Error('Untrusted update request.')
+  return updateSource()
+})
+ipcMain.handle('desktop-update:set-source', async (event, repo) => {
+  if (!trustedSender(event)) throw new Error('Untrusted update request.')
+  if (!isRepo(repo)) throw new Error('Not a GitHub repository (owner/name).')
+  const dir = app.getPath('userData')
+  // MOV-06: only a build made with ALLOW_UPDATE_SOURCE_CHANGE=true lets the app change the update source at all.
+  if (!updateSourceChangeAllowed()) return { source: readSource(dir), changed: false, disabled: true }
+  if (readSource(dir) === repo) return { source: repo, changed: false }
+  const window = BrowserWindow.fromWebContents(event.sender)
+  const answer = await dialog.showMessageBox(window, {
+    type: 'question', buttons: ['Take updates from the new place', 'Not now'], defaultId: 1, cancelId: 1, noLink: true,
+    title: 'The app has moved', message: `Take this app's updates from github.com/${repo}?`,
+    detail: `Your Tool Owner set that the app is now released from the GitHub repository ${repo} (its desktop-latest release). Allow this only if your team told you the app has moved. Each update is still checked against the SHA-256 published with it.\n\nUntil now: github.com/${readSource(dir)}`,
+  })
+  if (answer.response !== 0) return { source: readSource(dir), changed: false }
+  writeSource(dir, repo)
+  return { source: repo, changed: true }
 })
 let installing = false
 ipcMain.handle('desktop-update:install', async (event) => {
@@ -38,7 +68,7 @@ ipcMain.handle('desktop-update:install', async (event) => {
     const result = await downloadUpdate((url, options) => net.fetch(url, options), distDir, path.join(app.getPath('temp'), 'demand-planning-hub-update'), (received, total) => {
       const percent = Math.floor(received / total * 100)
       if (percent !== last && !event.sender.isDestroyed()) { last = percent; event.sender.send('desktop-update:progress', { received, total }) }
-    })
+    }, process.platform, releaseBaseOf(updateSource()))
     if (process.platform === 'win32') {
       // The installer replaces the app files; saved data and PATs live in the user profile and are kept.
       spawn(result.path, [], { detached: true, stdio: 'ignore' }).unref()

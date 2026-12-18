@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { roles, type Role } from '../access'
+import { roles } from '../access'
 import { recordJob } from '../backgroundJobs'
-import { addBroadcast, addDays, broadcastProblem, broadcastsFile, broadcastsNow, defaultDays, emptyBroadcasts, endBroadcast, endOf, maxDays, maxMessage, newBroadcastId, parseBroadcasts, removeBroadcast, serializeBroadcasts, setBroadcasts, statusOf, subscribeBroadcasts, type Broadcast, type BroadcastsFile, type BroadcastStatus, type Severity } from '../broadcasts'
+import { pages } from '../pages/registry'
+import { addBroadcast, cleanPeople, doneBy, doneCount, isTask, maxLinks, maxUrl, safeUrl, type BroadcastInput, type BroadcastLink, type LinkPage, addDays, broadcastProblem, broadcastsFile, broadcastsNow, defaultDays, emptyBroadcasts, endBroadcast, endOf, maxDays, maxMessage, newBroadcastId, parseBroadcasts, removeBroadcast, serializeBroadcasts, setBroadcasts, statusOf, subscribeBroadcasts, type Broadcast, type BroadcastsFile, type BroadcastStatus, type Severity } from '../broadcasts'
 import { utcToday } from '../businessTime'
 import { formatDate, formatDateTime } from '../format'
 import { useWriteBlock } from '../useCan'
@@ -12,16 +13,24 @@ import { MultiSelect } from './MultiSelect'
 import { Modal, Notice, Pill, RequiredLegend, RequiredMark, TablePanel, WriteBlocked, type Tone } from './ui'
 
 type Row = { id: string; status: BroadcastStatus } & Broadcast
-const statusLabel: Record<BroadcastStatus, string> = { scheduled: 'Scheduled', active: 'Active', ended: 'Ended' }
-const statusTone: Record<BroadcastStatus, Tone> = { scheduled: 'info', active: 'open', ended: 'neutral' }
-const audienceText = (audience: readonly Role[]) => audience.length ? audience.join(', ') : 'Everyone'
+const statusLabel: Record<BroadcastStatus, string> = { scheduled: 'Scheduled', active: 'Active', completed: 'Completed', ended: 'Ended' }
+const statusTone: Record<BroadcastStatus, Tone> = { scheduled: 'info', active: 'open', completed: 'neutral', ended: 'neutral' }
+const audienceText = (entry: Pick<Broadcast, 'audience' | 'people'>) => entry.people?.length ? entry.people.join(', ') : entry.audience.length ? entry.audience.join(', ') : 'Everyone'
+// BRD-19: who of the people assigned marked it done, and who not yet.
+const doneText = (entry: Broadcast) => isTask(entry) ? `${doneCount(entry)} of ${entry.people!.length} done` : ''
+const doneTitle = (entry: Broadcast) => isTask(entry) ? `Done: ${entry.people!.filter((name) => doneBy(entry, name)).join(', ') || 'nobody yet'}. Not yet: ${entry.people!.filter((name) => !doneBy(entry, name)).join(', ') || 'nobody'}.` : ''
+// BRD-21: the pages a link can open — every page of the menu (given by the app: built-in, added and Release Details pages),
+// else the built-in ones; a page no longer in the menu keeps its key as its name.
+const builtIn: LinkPage[] = pages.filter((page) => !page.hidden && page.id !== 'admin').map((page) => ({ key: page.id, label: page.label, group: page.group }))
 const short = (message: string) => message.length > 60 ? `${message.slice(0, 59)}…` : message
 
 // BRD-02…BRD-05: Admin → Pages & reports → Broadcasts — every broadcast in broadcasts.json (current, scheduled and ended,
 // newest start first) with End now and Remove, and Add broadcast… (message, Info / Warning, start date, number of days,
 // audience). Changed by the holders of “Broadcasts: add, end and remove notices shown to the team” (by default Tool Owner
 // and Admin); saved to Git at once (queued and merged, GIT-17) with who and when. Everyone else does not see the section.
-export function BroadcastsPanel({ git, by }: { git: GitStorage; by: string }) {
+export function BroadcastsPanel({ git, by, people, linkPages = builtIn }: { git: GitStorage; by: string; people: string[]; linkPages?: LinkPage[] }) {
+  const pageLabel = (key: string) => linkPages.find((page) => page.key === key)?.label ?? builtIn.find((page) => page.key === key)?.label ?? key
+  const linkText = (link: BroadcastLink) => link.url ? `${link.label} (${link.url})` : `${link.label} (page ${pageLabel(link.page!)})`
   const file = useSyncExternalStore(subscribeBroadcasts, broadcastsNow)
   const today = utcToday(useNow(60000))
   const [error, setError] = useState('')
@@ -49,23 +58,25 @@ export function BroadcastsPanel({ git, by }: { git: GitStorage; by: string }) {
     { id: 'start', label: 'Start', value: (row) => row.start, render: (row) => formatDate(row.start), firstSortDesc: true },
     { id: 'days', label: 'Days', value: (row) => row.days, align: 'right' },
     { id: 'until', label: 'Last day shown', value: (row) => addDays(endOf(row), -1), render: (row) => endOf(row) <= row.start ? '—' : formatDate(addDays(endOf(row), -1)) },
-    { id: 'audience', label: 'Audience', value: (row) => audienceText(row.audience) },
+    { id: 'audience', label: 'Audience', value: (row) => audienceText(row) },
+    { id: 'done', label: 'Done', value: (row) => doneText(row), render: (row) => isTask(row) ? <span title={doneTitle(row)}>{doneText(row)}</span> : <span className="muted">—</span> },
+    { id: 'links', label: 'Links', value: (row) => (row.links ?? []).map(linkText).join('; '), defaultHidden: true },
     { id: 'added', label: 'Added', value: (row) => `${formatDateTime(row.at)} · ${row.by}`, render: (row) => <>{formatDateTime(row.at)} <small className="muted">· {row.by}</small></> },
     { id: 'ended', label: 'Ended by', value: (row) => row.endedBy ?? '', defaultHidden: true },
     { id: 'actions', label: 'Actions', sortable: false, export: false, render: (row) => <div className="button-row">
-      {row.status !== 'ended' && <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`End the broadcast “${short(row.message)}” now`} onClick={() => setAsking({ row, kind: 'end' })}>End now</button>}
+      {row.status !== 'ended' && row.status !== 'completed' && <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`End the broadcast “${short(row.message)}” now`} onClick={() => setAsking({ row, kind: 'end' })}>End now</button>}
       <button type="button" className="text-button danger-text" disabled={Boolean(blocked)} title={blocked || undefined} aria-label={`Remove the broadcast “${short(row.message)}”`} onClick={() => setAsking({ row, kind: 'remove' })}>Remove</button>
     </div> },
   ]
   return <>
     {error && <Notice tone="error">{broadcastsFile} was not read: {error}</Notice>}
-    <TablePanel className="admin-section broadcasts-setup" title="Broadcasts" info={`A short notice at the top of every page for the people of its audience, from its start date for the number of days set (UTC days). Each person can dismiss it. Shown as plain text: a link is shown as text, not opened. Saved to Git as ${broadcastsFile}; people see a new broadcast when they next open the app or load from Git.`}
+    <TablePanel className="admin-section broadcasts-setup" title="Broadcasts" info={`A short notice at the top of every page for the people of its audience, from its start date for the number of days set (UTC days). Each person can dismiss it. Shown as plain text, with up to three links as buttons (a page of the app or an https:// web link). Assigned to people, it is a task: it pops up for them once each time they open the app, they cannot dismiss it, each marks it as done, and once everyone is done it is completed (the Done column says who is done). Saved to Git as ${broadcastsFile}; people see a new broadcast when they next open the app or load from Git.`}
       count={`${rows.filter((row) => row.status !== 'ended').length} of ${rows.length} broadcasts current or scheduled`}
       action={<button type="button" className="primary" disabled={Boolean(blocked)} title={blocked || undefined} onClick={() => setAdding(true)}>＋ Add broadcast…</button>}>
       <WriteBlocked reason={blocked} />
       <DataTable id="admin-broadcasts" columns={columns} rows={rows} rowKey={(row) => row.id} exportName="Broadcasts" defaultSort={{ id: 'start', desc: true }} empty="No broadcasts yet." />
     </TablePanel>
-    {adding && <AddDialog today={today} blocked={blocked} onClose={() => setAdding(false)} onSave={async (input) => {
+    {adding && <AddDialog linkPages={linkPages} today={today} blocked={blocked} people={people} onClose={() => setAdding(false)} onSave={async (input) => {
       await save(addBroadcast(broadcastsNow(), newBroadcastId(new Date()), input, by, new Date().toISOString()), `Add broadcast: ${short(input.message)}`, `Saved to Git: the broadcast “${short(input.message)}”, shown from ${formatDate(input.start)} for ${input.days} day${input.days === 1 ? '' : 's'}.`)
       setAdding(false)
     }} />}
@@ -78,33 +89,53 @@ export function BroadcastsPanel({ git, by }: { git: GitStorage; by: string }) {
   </>
 }
 
-function AddDialog({ today, blocked, onSave, onClose }: { today: string; blocked: string; onSave: (input: { message: string; severity: Severity; start: string; days: number; audience: Role[] }) => Promise<void>; onClose: () => void }) {
+function AddDialog({ linkPages, today, blocked, people, onSave, onClose }: { linkPages: LinkPage[]; today: string; blocked: string; people: string[]; onSave: (input: BroadcastInput) => Promise<void>; onClose: () => void }) {
+  const pageLabel = (key: string) => linkPages.find((page) => page.key === key)?.label ?? key
+  const groups = [...new Set(linkPages.map((page) => page.group))]
   const [message, setMessage] = useState('')
   const [severity, setSeverity] = useState<Severity>('info')
   const [start, setStart] = useState(today)
   const [days, setDays] = useState(String(defaultDays))
   const [audience, setAudience] = useState<string[]>([])
+  const [assigned, setAssigned] = useState<string[]>([])
+  const [links, setLinks] = useState<{ kind: 'page' | 'url'; page: string; url: string; label: string }[]>([])
+  const setLink = (index: number, change: Partial<(typeof links)[number]>) => setLinks((list) => list.map((link, at) => at === index ? { ...link, ...change } : link))
+  const chosenLinks = links.map((link): BroadcastLink => link.kind === 'page' ? { label: link.label.trim() || pageLabel(link.page), page: link.page } : { label: link.label.trim(), url: link.url.trim() })
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const why = blocked || (busy ? 'Saving to Git…' : '')
   async function submit() {
-    const problem = broadcastProblem({ message, days: Number(days), start }, today)
+    const problem = broadcastProblem({ message, days: Number(days), start, people: assigned, links: chosenLinks.map((link) => link.page ? link : { url: safeUrl(link.url) ? link.url : '' }) }, today)
     if (problem || why) { setFailure(problem); return }
     setBusy(true); setFailure('')
-    try { await onSave({ message, severity, start, days: Number(days), audience: roles.filter((role) => audience.includes(role)) }) } catch (error) { setFailure(`Not saved: ${error instanceof Error ? error.message : String(error)}`); setBusy(false) }
+    try { await onSave({ message, severity, start, days: Number(days), audience: assigned.length ? [] : roles.filter((role) => audience.includes(role)), links: chosenLinks, people: assigned }) } catch (error) { setFailure(`Not saved: ${error instanceof Error ? error.message : String(error)}`); setBusy(false) }
   }
   return <Modal eyebrow="SETTINGS · BROADCASTS" title="Add a broadcast" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <RequiredLegend />
       <label><span className="field-label">Message<RequiredMark /></span><textarea required rows={3} maxLength={maxMessage} aria-describedby="broadcast-count" value={message} onChange={(event) => setMessage(event.target.value)} /><small id="broadcast-count" className={`field-count${message.length >= maxMessage ? ' at-limit' : ''}`}>{message.length} / {maxMessage}</small></label>
-      <small>Plain text: a link is shown as text.</small>
+      <small>Plain text: a web address typed here is shown as text; add it under Links to make it a button.</small>
       <label>Severity<select value={severity} onChange={(event) => setSeverity(event.target.value === 'warning' ? 'warning' : 'info')}><option value="info">Info</option><option value="warning">Warning</option></select></label>
       <label><span className="field-label">Start date<RequiredMark /></span><input type="date" required min={today} value={start} onChange={(event) => setStart(event.target.value)} /></label>
       <small>The UTC day it is first shown; today or later.</small>
       <label><span className="field-label">Number of days<RequiredMark /></span><input type="number" required min={1} max={maxDays} step={1} value={days} onChange={(event) => setDays(event.target.value)} /></label>
       <small>Shown for this many days from the start date (1 to {maxDays}), then gone by itself.</small>
-      <MultiSelect label="Audience" options={roles.map((role) => [role, role])} value={audience} onChange={setAudience} emptyLabel="Everyone" />
-      <small>No role chosen: everyone sees it.</small>
+      <fieldset className="plain-fieldset broadcast-links-edit"><legend className="field-label">Links</legend>
+        {links.map((link, index) => <div key={index} className="form-row">
+          <label>Link {index + 1}<select value={link.kind} onChange={(event) => setLink(index, { kind: event.target.value === 'url' ? 'url' : 'page' })}><option value="page">A page of the app</option><option value="url">A web link</option></select></label>
+          {link.kind === 'page'
+            ? <label>Page<select value={link.page} onChange={(event) => setLink(index, { page: event.target.value })}>{groups.map((group) => <optgroup key={group} label={group}>{linkPages.filter((page) => page.group === group).map((page) => <option key={page.key} value={page.key}>{page.label}</option>)}</optgroup>)}</select></label>
+            : <label>Web link<input type="url" inputMode="url" placeholder="https://…" maxLength={maxUrl} value={link.url} onChange={(event) => setLink(index, { url: event.target.value })} /></label>}
+          <label>Button text<input type="text" maxLength={60} placeholder={link.kind === 'page' ? pageLabel(link.page) : 'The web site’s name'} value={link.label} onChange={(event) => setLink(index, { label: event.target.value })} /></label>
+          <button type="button" className="text-button danger-text" aria-label={`Remove link ${index + 1}`} onClick={() => setLinks((list) => list.filter((_, at) => at !== index))}>Remove</button>
+        </div>)}
+        {links.length < maxLinks && <button type="button" className="text-button" onClick={() => setLinks((list) => [...list, { kind: 'page', page: linkPages[0]?.key ?? 'home', url: '', label: '' }])}>＋ Add link</button>}
+        <small>Up to {maxLinks}: a page of the app (opened here, for those whose role can open it) or a web link that starts with https:// (opened in a new tab).</small>
+      </fieldset>
+      <MultiSelect label="Assign to people" search options={people.filter((name) => cleanPeople([name]).length > 0).map((name) => [name, name])} value={assigned} onChange={setAssigned} emptyLabel="Nobody (by audience)" />
+      <small>A task: only these people see it; it pops up for them once each time they open the app, until each marks it as done. When everyone is done it is completed and gone.</small>
+      <MultiSelect label="Audience" options={roles.map((role) => [role, role])} value={assigned.length ? [] : audience} onChange={setAudience} emptyLabel={assigned.length ? 'The people assigned' : 'Everyone'} disabled={assigned.length > 0} />
+      <small>{assigned.length ? 'Assigned to people: the roles are not used.' : 'No role chosen: everyone sees it.'}</small>
       {failure && <Notice tone="error">{failure}</Notice>}
       <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="primary" disabled={Boolean(why)}>Add broadcast</button></div>
     </form>

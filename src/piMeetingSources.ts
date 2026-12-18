@@ -10,7 +10,7 @@
 import { defaultStreamReleases, modelMonth, modelPartOf } from './releaseOverview.ts'
 import { windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
 import { allStreams, labelOf, sameStream, type StreamDef } from './streams.ts'
-import { normalizeReleaseSourceSettings, streamEpics } from './releaseSource.ts'
+import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings.ts'
 import { bulkEpicFor, bulkStreams, loadMyBulkEpics, type BulkStream } from './bulkEpics.ts'
 import { classificationOf, detectClassification, type EpicSetupFile } from './epicSetup.ts'
 import type { ReleaseInput } from './piMeetingData.ts'

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Modal, Notice } from './ui'
-import { desktopDownloads, detectOs } from '../desktopDownloads'
+import { desktopDownloadsFor, detectOs } from '../desktopDownloads'
+import { useAppLocationValue } from '../useAppLocation'
 
 // Sidebar entry and dialog for downloading the desktop app; hidden inside the desktop app itself.
 export function DesktopDownload() {
+  const desktopDownloads = desktopDownloadsFor(useAppLocationValue().repo)
   const [open, setOpen] = useState(false)
   if (typeof window !== 'undefined' && window.azureDevOps) return <p className="desktop-note">Desktop app</p>
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent)

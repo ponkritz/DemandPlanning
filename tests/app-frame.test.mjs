@@ -25,6 +25,13 @@ test('FET-25: the result of a fetch is a Background jobs entry, not a notice abo
   assert.deepEqual(fetchAllResult(3, 3), { text: '3 of 3 connections fetched and saved.', failed: false })
   assert.deepEqual(fetchAllResult(1, 1), { text: '1 of 1 connection fetched and saved.', failed: false })
   assert.deepEqual(fetchAllResult(1, 2), { text: '1 of 2 connections fetched and saved. See Admin → Streams for the one that failed.', failed: true })
+  // FET-26: the connections not fetched are named, so the count and the list agree; without names, the number.
+  assert.deepEqual(fetchAllResult(11, 13, ['Pedestal', 'CP']), { text: '11 of 13 connections fetched and saved. Not fetched: Pedestal, CP — see Admin → Streams for the reason.', failed: true })
+  assert.equal(fetchAllResult(11, 13).text, '11 of 13 connections fetched and saved. See Admin → Streams for the 2 that failed.')
+  // FET-27: a connection whose fetch failed and loaded its data saved to Git shows Failed in Admin → Streams, not Fetched.
+  const panel = readFileSync(new URL('../src/components/AzureConnections.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /if \(status\?\.state === 'ok' && status\.message\.startsWith\('Fetch failed'\)\) return \['danger', 'Failed'\]/)
+  assert.ok(panel.indexOf("startsWith('Fetch failed')") < panel.indexOf("'Connected' : 'Fetched'"), 'checked before Fetched')
   // The entry as the workspace records it (recordJob): finished, named after the connection.
   resetJobs()
   recordJob('azure:fetch-time-writing', 'Fetch Time Writing · Time Writing', { text: 'Time Writing fetched from Azure DevOps and saved.' })

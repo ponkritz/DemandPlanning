@@ -1,7 +1,7 @@
 import { streamLabel } from '../streams'
 import { useState } from 'react'
 import { monthName } from '../format'
-import { countStreams, normalizeReleaseSourceSettings } from '../releaseSource'
+import { countStreams, normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
 import { fixedCountsStream } from '../pageSettings'
 import { Panel } from './ui'

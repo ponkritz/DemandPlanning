@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addGroup, emptyLayout, homeButtons, homeLabelFor, mergeMenuLayoutText, movePage, pagesOfGroup, parseMenuLayout, placePage, removePlacement, serializeMenuLayout, setHidden } from '../src/menuLayout.ts'
@@ -59,4 +60,30 @@ test('PGB-40: the button label — empty or the page’s name keeps none (the pa
   assert.equal(homeLabelFor({ home: false, label: 'Cost of Non-Quality' }, 'CoNQ'), '', 'no label without the button')
   const placed = placePage(emptyLayout(), 'conq', { group: 'on-demand', home: true })
   assert.equal(homeButtons(placed, () => [{ id: 'conq', name: 'Cost of Non-Quality (renamed)' }])[0].label, 'Cost of Non-Quality (renamed)')
+})
+
+test('NAV-62: Home’s head buttons — a table page’s button adds a row in its own row form on Home (with the page’s rights and save), a Dashboard or query page opens; no Quick links tile (TC-NAV-61)', () => {
+  const tiles = readFileSync(new URL('../src/appHomeTiles.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(tiles, /key: 'quick-links'/, 'no Quick links tile')
+  assert.match(tiles, /return \{ homeTiles, homePageButtons \}/)
+  const pages = readFileSync(new URL('../src/AppPages.tsx', import.meta.url), 'utf8')
+  assert.match(pages, /const addsRow = Boolean\(stored\) && !stored!\.source && kindOf\(menu\.layout, entry\.id\) !== 'dashboard'/)
+  assert.match(pages, /onClick: addsRow \? \(\) => setHomeAdding\(entry\.id\) : entry\.open/)
+  const home = readFileSync(new URL('../src/pages/HomePage.tsx', import.meta.url), 'utf8')
+  assert.match(home, /＋ \{entry\.label\}<\/button>/)
+  assert.ok(home.indexOf('pageButtons.length > 0') < home.indexOf('{onAddPage && <button'), 'after the Record buttons, before ＋ Add page…')
+  const page = readFileSync(new URL('../src/pages/OnDemandPage.tsx', import.meta.url), 'utf8')
+  const body = page.slice(page.indexOf('export function HomeAddRow'))
+  assert.match(body, /pageRights\(viewer, menu\.layout, page\.id\)/, 'the page’s own rights')
+  assert.match(body, /block\.noteFor\('on this page', 'ondemand\.edit'\)/)
+  assert.match(body, /rowSave\(base, keyed, 'add', \{ by: me \}\)/, 'the page’s own save')
+  assert.match(body, /<RowDrawer page=\{page\} row=\{draft\} isNew startEditing/)
+  const modules = readFileSync(new URL('../src/appModules.ts', import.meta.url), 'utf8')
+  assert.match(modules, /export const HomeAddRow = lazy\(\(\) => import\('\.\/pages\/OnDemandPage'\)/, 'loaded with the click (NFR-08)')
+})
+
+test('KB-347 (NAV-62): a page’s Home button has a background of its own — the accent with white text, in light and dark (TC-NAV-61)', () => {
+  const home = readFileSync(new URL('../src/pages/HomePage.tsx', import.meta.url), 'utf8'), css = readFileSync(new URL('../src/fresh.css', import.meta.url), 'utf8')
+  assert.match(home, /className="ghost home-record home-record-page"/)
+  assert.match(css, /\.home-record-page\{background:var\(--accent\)!important;color:var\(--surface\)!important\}/, 'not the white text of .home-record on no background')
 })

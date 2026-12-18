@@ -391,18 +391,20 @@ Cases marked **UAT** are also run in acceptance testing.
   - Step 8: (c) and (d) give no Sprint: Time Writing items go to the project root with "No current Sprint was found …: the new Time Writing item is at the project root.", Sprint check shows "No current Sprint found: …".
   - Step 9: the milestone still gets no Sprint by this rule (EPS-10 unchanged); PI Review's current and next PI are unchanged (PIR-02, PIR-25).
 
-**TC-NAV-60 A page with a button on Home: added from Home, opened from Quick links, unticked, not shown without access** — Req NAV-60, NAV-61, PGB-40 — **UAT** — E2E `home-page-button.e2e.mjs` ("TC-NAV-60: a page added from Home with Show a button on Home gets a button in Quick links that opens it; unticked, the button is gone; no button for a person who may not open the page"); browser check: as a Tool Owner, Home → ＋ Add page… — Show a button on Home is ticked; add a Table page "Supplier issues" with the Button label "Suppliers" — Home shows Quick links with Suppliers, which opens the page; Admin → Pages & reports → Edit page → untick → Save to Git — Quick links is gone; a person whose role does not include On-Demand pages sees neither Quick links nor ＋ Add page… on Home.
+**TC-NAV-60 A page with a button on Home: added from Home, a button in Home's head that adds a row, unticked, not shown without access** — Req NAV-60, NAV-61, NAV-62, PGB-40 — **UAT** — E2E `home-page-button.e2e.mjs` ("TC-NAV-60: a page added from Home with Show a button on Home gets a button in Home’s head next to Record Risk; unticked, the button is gone; no button for a person who may not open the page; the button adds a row in the page’s own form"); browser check: as a Tool Owner, Home → ＋ Add page… — Show a button on Home is ticked; add a Table page "Supplier issues" with the Button label "Suppliers" — Home shows Quick links with Suppliers, which opens the page; Admin → Pages & reports → Edit page → untick → Save to Git — Quick links is gone; a person whose role does not include On-Demand pages sees neither Quick links nor ＋ Add page… on Home.
 - Pre: Git storage set up; a Tool Owner and a second person whose role does not include On-Demand pages; the tile view (NAV-46).
 - Steps:
   1. As the Tool Owner, Home → ＋ Add page…; add a Table page "Supplier issues" with the Button label "Suppliers".
-  2. Home → Quick links → Suppliers.
+  2. Home → ＋ Suppliers in the head (next to Record Risk).
   3. Admin → Pages & reports → Menu groups & pages → Edit page Supplier issues: untick Show a button on Home, Save to Git; open Home.
   4. Tick it again; open Home as the second person.
 - Expected:
   - Step 1: Show a button on Home is ticked in the pop-up; the page opens after Add page; `menu-layout.json` has `home: true` and `homeLabel: "Suppliers"` for the page.
-  - Step 2: Home shows the tile Quick links first with the button Suppliers (the page's icon); it opens Supplier issues.
-  - Step 3: Quick links is gone from Home; the page stays in the menu.
-  - Step 4: the second person sees neither Quick links nor ＋ Add page… on Home.
+  - Step 2: Home's head shows ＋ Suppliers after the Record buttons (no Quick links tile); it opens the page's New row form on Home; a value typed and Save to Git adds the row to the page's file in Git and Home stays (the E2E does this with CoNQ).
+  - Step 3: the button is gone from Home's head; the page stays in the menu.
+  - Step 4: the second person sees neither the button nor ＋ Add page… on Home.
+
+**TC-NAV-61 Home's head buttons add a row; a Dashboard or query page opens** — Req NAV-62, NAV-60 — L1 `home-page-button.test.mjs` ("KB-347 (NAV-62): a page’s Home button has a background of its own — the accent with white text, in light and dark (TC-NAV-61)", "NAV-62: Home’s head buttons — a table page’s button adds a row in its own row form on Home (with the page’s rights and save), a Dashboard or query page opens; no Quick links tile (TC-NAV-61)"). Expected: no Quick links tile; the head buttons are built from the pages with Show a button on Home; a table page's button opens HomeAddRow (the page's RowDrawer, new row, its rights via pageRights and the ondemand.edit reason, its own rowSave), a Dashboard or Table (Query) page's button opens the page; the buttons sit after the Record buttons and before ＋ Add page…; HomeAddRow is loaded on demand.
 
 **TC-NAV-50 Pages fill the width inside a border, with set margins** — Req NAV-50 — L1 `page-layout.test.mjs` ("NAV-50: the page margins default to 10 / 20 / 10 / 20 px with a border"; "NAV-50: each side is kept between 0 and 64 px; anything else falls back to its default"; "NAV-50: a saved layout is read back; a broken saved value gives the defaults"; "NAV-50: applying sets one CSS variable per side and turns the border off only when asked"); E2E `shell.e2e.mjs` ("TC-NAV-50: every page fills the width beside the menu inside a border, with the margins of Look & feel, also when the menu is folded"); browser check in the desktop app: fold the menu — the page widens; set Left to 40 — the gap grows at once.
 
@@ -567,6 +569,8 @@ Cases marked **UAT** are also run in acceptance testing.
 
 ### 6.3 Fetch and auto-save
 
+**TC-CON-128 In use per connection; Clean up duplicates with details and a backup** — Req CON-156, CON-157, CON-158 — **UAT** (UC-02) — L1 `connection-cleanup.test.mjs` ("CON-156, CON-157: Not used = an exact copy of another connection or one its stream does not read; the read one and the Names connection are kept (TC-CON-128)"; "CON-157: before the CP Names connection is known, no CP connection is offered (the Names one is never offered); Time Writing and own views never (TC-CON-128)"; "CON-156…CON-158: Stream mapping shows In use per connection; Clean up duplicates… removes only the ticked ones for everyone, none pre-ticked, each as Remove for everyone (TC-CON-128)"); E2E `stream-safety.e2e.mjs` ("TC-CON-128: Stream mapping says which connections are Used and Not used; Clean up duplicates… removes the ticked ones for everyone, backed up, and the stream still reads its own"). Pre: a Tool Owner; the shared setup with the Digital Platform connections DP [Completed Releases], DP second and DP third and Tool Validations'. Steps: 1. Admin → Streams → Stream mapping. 2. Clean up duplicates… (2). 3. Tick DP second; Download backup (JSON). 4. Remove 1 for everyone. Expected: (1) the column In use: Used for DP [Completed Releases] and Tool Validations, Not used — No stream reads it — for DP second and DP third; (2) none ticked, Remove disabled with "Tick the connections to remove.", each with server · project, last fetch and Show the query; (3) a JSON file with the definition and no PAT; (4) DP second leaves azure-views.json (a backup in azure-views-backups/), DP third and the read connection stay, the button says (1), Digital Platform still reads DP [Completed Releases]; no page errors.
+
 **TC-FET-01 Query fetch with parents** — Req FET-02, FET-03
 - L1: `connections.test.mjs` (query paging, parent backfill), `azure-devops.test.mjs` (batches of 200, no partial import).
 - L3:
@@ -653,6 +657,8 @@ Cases marked **UAT** are also run in acceptance testing.
   - L1: the bound is `maxHistoryEntries` = 5,000 for each record; `boundedHistory` keeps the last entries in the order they were added and returns a record that fits unchanged; a date the history gives in another form than a whole ISO date and time is set on the item of that fetch and not written to the record, so the item is read again at the next fetch.
 
 **TC-FET-12 Fetch results in Background jobs** — Req FET-25, FET-22, FET-09 — L1 `app-frame.test.mjs` ("FET-25: the result of a fetch is a Background jobs entry, not a notice above every page; partly done counts as failed (TC-FET-12)"); E2E `month-task-states.e2e.mjs` ("TC-FET-12: the result of ⟳ Time Writing and of ↻ Refresh is a Background jobs entry, not a notice above the page"); browser check: ⟳ Time Writing adds "Fetch Time Writing · {connection}" — "Time Writing fetched from Azure DevOps and saved." to Background jobs and no notice above the page; ↻ Refresh adds "Fetch all connections" — "1 of 1 connection fetched and saved."; with a refused PAT the entry needs a look and the error notice about the kept data stays above the page; Discard of an empty preview adds "Discard preview".
+
+**TC-FET-15 The connections not fetched are named; a failed fetch shows Failed** — Req FET-26, FET-27 — L1 `app-frame.test.mjs` ("FET-25: the result of a fetch is a Background jobs entry, not a notice above every page; partly done counts as failed (TC-FET-12)"). Expected: 11 of 13 with two names says "Not fetched: Pedestal, CP — see Admin → Streams for the reason."; without names "… for the 2 that failed."; Admin → Streams gives a fetch that failed and loaded the data saved to Git the Status Failed (danger), checked before Fetched.
 
 **TC-FET-08 Cloud fetch at start** — Req FET-20, CON-45 — browser check with Azure DevOps mocked: with a cloud Time Writing connection and an on-prem connection, opening the app sends the cloud fetch once and nothing to the on-prem server; a rejected PAT shows the usual error and keeps the saved data. Settings shows one tab at a time, the shared tabs only with "manage shared settings", and reopens on the last tab; "Fetch work items from Azure DevOps →" opens the Azure DevOps tab. Live check needed: the QMS-0025 data refreshes after Force Update. **UAT**
 
@@ -2100,6 +2106,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-DOC-05 Version history** — Req DOC-15, DOC-01 — L1 `version-history.test.mjs` ("DOC-15: the release notes as rows — date, version, kind, title, text and PR per change, in the file’s order (TC-DOC-05)", "DOC-15: one row per release — its date, kinds, changes and PR, newest first (TC-DOC-05)", "DOC-15: change titles and inline markdown (TC-DOC-05)", "DOC-15: every version of this build’s release notes is in the Version history, the newest first (TC-DOC-05)"); E2E `documents-and-data.e2e.mjs` ("TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search", "TC-DOC-01: the Documentation page has one tab per document in docs/, each rendered without raw Markdown"): the tab right before Release notes; columns Date, Version, Kind, Changes, PR; the first row is the version of package.json; search "#49" gives one row, v15.5.0 with its two changes (Added, Changed); Kind Added keeps it, Kind Fixed leaves none; Reset filters brings all back; the Release notes stay a document.
 
 **TC-DOC-06 Quick start** — Req DOC-16, DOC-01 — L1 `user-guide.test.mjs` ("DOC-16: the Quick start has its three sections, shows only pictures and the clip of the user guide's folders, and every link lands on a heading of the user guide"; "DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip"); inspection: `pnpm build:web && node scripts/user-guide-shots.mjs --videos --only clip-first-steps` remakes the clip from the synthetic sample; browser check: Documentation → Quick start shows the pictures and plays the clip.
+**TC-DOC-07 Private Tool Validation Package downloads** — Req DOC-17 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
 - Steps:
   1. Open the profile menu and choose **User guide**.
   2. Scroll through the guide; open a section from "On this page".
@@ -2113,9 +2120,6 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - The **Quick start** names each button it asks you to click and where it is (the top bar from left to right; ＋ Add a new activity, Planned (h) / Actual (h) and Save n activities on Time Writing; the type filter, Edit and Close <type> on My Tasks [Board]; ＋ Add block… and Customize on My dashboard), each with a close-up that outlines those buttons (`qs-top-bar`, `qs-time-writing`, `qs-my-tasks`, `qs-my-dashboard`); its clip outlines each button in turn.
 
 ### 6.19 User interface
-
-
-**TC-DOC-07 Private Tool Validation Package downloads** — Req DOC-17 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
 
 **TC-UI-01 Theme** — Req UI-01, UI-02 — L1 `theme.test.mjs`.
 
@@ -2249,7 +2253,30 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - The tabs use `role="tab"` and `aria-selected`.
   - Sortable headings have `aria-sort`.
 
+**TC-UI-41 Design defaults: Edit… and Save, pop-up sizes, Reset asks first** — Req UI-45, UI-47, UI-12 — E2E `documents-and-data.e2e.mjs` ("TC-UI-41: Design defaults — each section a summary with Edit… and Save, pop-up sizes for every pop-up, Reset asks first"; and TC-UI-04, which unticks CSV with Tables → Edit… → Save) ; browser check (Admin → Pages & reports → Design defaults).
+- Pre: E2E: a fresh browser with the roles file (the Admin right "Table, chart and page defaults").
+- Steps: open Design defaults; Pop-ups shows Pop-up 620 px; Edit… → Save is disabled before a change → Pop-up 720 → Save; Reset to the built-in defaults… → Cancel; Reset… → Reset for everyone.
+- Expected: the summary and `--popup-width` follow each save (720 px; the confirmation itself 720 px wide); Cancel changes nothing; the reset brings back 620 px; no console error.
+
+**TC-UI-42 Design defaults: built-in values, checked values, one width per size** — Req UI-45, UI-46, UI-47 — L1 `design-defaults.test.mjs` ("UI-47: pop-up sizes — the built-in 620 / 680 / 1180 px, only the listed widths kept from Git (TC-UI-42)", "UI-47: every pop-up reads its width from the CSS variables the app sets on the page root (TC-UI-42)", "UI-45: the Design defaults page — summaries with Edit…, Save only after a change, Reset asks first, the person named (TC-UI-42)") ; review of UI-STANDARDS §12 (the precedence rule, UI-46).
+- Pre: L1 none.
+- Expected: the built-in widths are today's; an unlisted width or a text falls back to the built-in; every pop-up size reads its CSS variable (no fixed width left on a large editor); the page has no inline tick that saves; Reset asks first; the audit names the person; §12 states the order own → for everyone → Admin → built-in and that safety rules are not settings.
+**TC-UI-43 Unsaved changes ask first in every pop-up and drawer** — Req UI-48 — L1 `unsaved-guard.test.mjs` ("UI-48: Modal and Drawer ask before unsaved changes are lost; searches, a table's filters and data-guard=off are not changes (TC-UI-43)", "UI-48: the pop-ups with their own question keep it, and no page builds a second Discard your changes? (TC-UI-43)"); E2E `unsaved-guard.e2e.mjs` ("TC-UI-43: a pop-up with a typed field asks on × and Escape — Keep editing keeps it, Discard changes closes it; without a change, and with Cancel, it closes at once") ; browser check (any settings editor).
+- Pre: E2E: a fresh browser with the roles file.
+- Steps: open an Edit… pop-up, press Escape (closes at once); open it again, type in a field, press Escape → the question; Keep editing → still open with the text; × → Discard changes → closed; open, type, Cancel → closed without a question.
+- Expected: the question shows only after a change, names the pop-up, Keep editing first and Discard changes last; nothing is saved by Discard changes; no console error.
+
 ### 6.20 CI and deployment
+
+**TC-UI-45 A live preview of the design defaults** — Req UI-50, UI-45 — L1 `design-defaults.test.mjs` ("UI-50: the preview draws the real table and chart under the values given, and the pop-up widths only as scaled boxes (TC-UI-45)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-45: How it looks shows the sample table, chart and pop-up widths; an Edit… pop-up previews its values before Save and Cancel leaves everything as saved") ; browser check (Admin → Pages & reports → Design defaults).
+- Pre: E2E: a fresh browser with the roles file.
+- Steps: open Design defaults; How it looks shows the sample table (Comfortable), the sample chart and Pop-up 620 px; Tables → Edit… → Row density Compact → the pop-up's sample table is compact at once; Cancel → the page's sample table is still Comfortable; Pop-ups → Edit… → Pop-up 720 → its preview shows 720 px while the app's pop-ups stay 620 px; Cancel.
+- Expected: the preview follows the values being chosen; nothing is saved or changed in the app before Save; no console error.
+
+**TC-UI-46 Alternating row colours** — Req UI-51 — L1 `design-defaults.test.mjs` ("UI-51: Alternating row colours — a Design default of every table, off unless set; kept from Git as a yes/no only (TC-UI-46)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-46: Alternating row colours — switched on in Design defaults → Tables, every table shows every second row tinted").
+- Pre: E2E: a fresh browser with the roles file.
+- Steps: Design defaults → Tables → Edit… → tick Alternating row colours → Save.
+- Expected: off by default; the preview turns striped as soon as it is ticked; after Save every second row is tinted.
 
 **TC-INS-04 Workflow** — Req CI-01…04, NFR-01, IF-01, IF-03, IF-04
 - Inspect `.github/workflows/build-and-deploy.yml` and the source.
@@ -5349,7 +5376,15 @@ Test data for this section (TD-REC): TD-RSK and TD-IMP, with a few risks, improv
 
 **TC-REC-12 The order in the file** — Req REC-11, REC-12 — L1 `records-on-demand.test.mjs` ("REC-11, REC-12: the order — set by a manager, schema 3 only while it is set, read back byte for byte; entries recorded later follow, oldest first; a removal leaves it (TC-REC-12)"; "REC-11: an entry moved before or after another (movedIds)"): no order is schema 1 and listed as released; the order written as `{ ids, changedAt, changedBy }` and read back byte for byte; two entries added later follow, oldest first, and are not written into it; a removed entry leaves it; every ordered entry removed drops it (schema 1 again); Close keeps the place; a save of the fields keeps it (schema 3 with the setup).
 
-**TC-REC-13 The Insights tab of a records page; a viewer sees it read only** — Req REC-13, REC-14, REC-17 — **UAT** — L1 `records-on-demand.test.mjs` ("REC-13: the Insights page of a kind — a column per field shown (dropdowns as Dropdown, Features as Multi-select), Recorded by / Recorded / Last changed / Closed, a row per entry in the order (TC-REC-13)"); E2E `records-on-demand.e2e.mjs` ("TC-REC-13: a manager adds a chart on the Insights tab of Risks, saved in risks/risks.json; a viewer without the manage right sees it read only"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-REC.
+**TC-REC-13 The Insights tab of a records page; a viewer sees it read only** — Req REC-13, REC-14, REC-17, RIN-02 — **UAT** — L1 `records-on-demand.test.mjs` ("REC-13: the Insights page of a kind — a column per field shown (dropdowns as Dropdown, Features as Multi-select), Recorded by / Recorded / Last changed / Closed, a row per entry in the order (TC-REC-13)"); E2E `records-on-demand.e2e.mjs` ("TC-REC-13: a manager adds a chart on the Insights tab of Risks, saved in risks/risks.json; a viewer without the manage right sees it read only"): against a mocked GitHub and a fake dev.azure.com, also with `E2E_CPU_SLOWDOWN=4`; UAT with TD-REC. *(Changed 18 Dec 2026 by RIN-02: the viewer without the right reads "Risks: add and change Insights" as the reason, not the manage right.)*
+
+**TC-RIN-01 One Insights right per kind, and older roles files** — Req RIN-01 — L1 `records-setup.test.mjs` ("RIN-01: each kind has its own Insights right (permissions 17) — the starting matrix gives it where the manage right is; an older access.json gives it to the roles holding that kind's manage right, no one else (TC-RIN-01)"), with `access.test.mjs` and the permissions tests of the other areas (permissions 17). Expected: the three rights are in the group Risks, improvements and AI initiatives, since 17, labelled "…: add and change Insights (charts and tables)"; the starting matrix gives each where the kind's manage right is; a file written with permissions 16 gives each to exactly the roles that hold the kind's manage right there (a Team Member holding improvements.manage gets improvements.insights only; a Product Owner without risks.manage does not get risks.insights from the starting matrix); saved again, a right taken away stays away while the manage right stays.
+
+**TC-RIN-02 Named people and the Insights tab** — Req RIN-02, RIN-03 — L1 `records-setup.test.mjs` ("RIN-02, RIN-03: a person named in People & access gets a kind's Insights right whatever their roles; only the Insights rights can be given; the records pages and Check access follow it (TC-RIN-02)"). Expected: a grant is kept by the lower-case work e-mail and only for the Insights rights (work.edit given is dropped); the person holds it, nobody else, and their roles are unchanged; Check access says allowed, given to the person; access.json writes `grants` and reads it back, leaving out a non-e-mail key and any other right; no grant writes no `grants` key; the records page checks the kind's Insights right; People & access saves the grant with the roles in one access.json save.
+
+**TC-RIN-03 Without the right, the Insights tab says which right** — Req RIN-02 — E2E `records-on-demand.e2e.mjs` (TC-REC-13: Tia Member, a Team Member, sees the chart and a disabled ＋ Add chart / table whose reason names "Risks: add and change Insights"). Expected: as TC-REC-13, the reason naming the kind's Insights right.
+
+**TC-RIN-04 Add Insights given to a person in People & access** — Req RIN-01, RIN-02, RIN-03 — **UAT** (UC-49) — E2E `records-insights-access.e2e.mjs` ("TC-RIN-04: the Tool Owner gives a Team Member Add Insights for Improvements in People & access; she adds a chart there, not on Risks"). Pre: access.json with Tom Owner as Tool Owner and Tia Member as Team Member (no Insights right by role); a fake dev.azure.com giving both their names. Steps: 1. As Tom open Admin → People & access, open Tia Member, Edit, Add Insights → Improvements, Save. 2. As Tia open Improvements → Insights, ＋ Add chart / table, title "Improvements by status", Add chart. 3. Open Risks → Insights. Expected: (1) access.json holds `"grants": { "tia.member@example.com": ["improvements.insights"] }`, permissions 17, her roles unchanged, and her drawer shows Add Insights: Improvements; (2) the button is enabled and the chart is saved in improvements/improvements.json, changed by Tia Member; (3) ＋ Add chart / table is disabled and the reason names "Risks: add and change Insights"; no page errors.
 - Pre: as TC-REC-11.
 - Steps:
   1. As the Tool Owner open Risks → Insights (0); press ＋ Add chart / table; title "Risks by severity", Bar / column, Categories by Severity (Dropdown); read the preview; press Add chart.
@@ -5369,6 +5404,11 @@ Test data for this section (TD-REC): TD-RSK and TD-IMP, with a few risks, improv
 **TC-REC-17 The Insights tab loaded on demand** — Req REC-17 — L1 `records-on-demand.test.mjs` ("REC-17: the Insights tab is loaded on demand — the page imports it only with import(), and the main script does not import the records page or its Insights (TC-REC-17)"); E2E `main-script-size.e2e.mjs` (the main script within NFR-08); browser check: `pnpm build:web` lists `RecordsInsights-*.js` as its own chunk; KNOWN-ISSUES LIM-493 (an older version and schema 3).
 
 **TC-REC-18 The records' remaining branches** — Req REC-02, RSK-02, RSK-06, RSK-07, RFE-02 — L1 `records-gaps.test.mjs` ("REC-02, RSK-02, RSK-06, RSK-07, RFE-02: the records branches — a base that cannot be read in the merge, a new id drawn again on a collision, a Feature without a usable ID, an Epic without a usable ID, the list while it is read, the save's failure text and time stamp (TC-REC-18)"): a merge whose base cannot be read keeps both sides' records; a new id already in the file, or taken by an earlier draft of the same save, is drawn again; a Feature with an ID that is not a positive safe integer refuses the save; Epic for created Features refuses an ID that is not a work item ID and clears with none; the list says "Reading the improvements from Git storage…" while the file is read; a failed save's text starts with "Not saved" once; the save's time is UTC to the second (M10-047).
+
+**TC-REC-19 The Record form in a drawer** — Req REC-18, REC-03 — E2E `record-risk.e2e.mjs` (every scenario opening Record Risk asserts the drawer on the right: TC-RSK-01 and the others); `record-improvement.e2e.mjs`, `record-ai-initiative.e2e.mjs` (the same form, its footer's reason and Save) ; browser check (Home → Risk, Improvement, AI Initiative).
+- Pre: E2E: a mocked GitHub with the roles file.
+- Steps: Home → Record Risk; type a title; Save to Git; open it again, type, press Escape.
+- Expected: the form opens in a drawer from the right with Cancel and Save to Git in its footer; it saves as before; Escape with a typed title asks "Discard the risk you typed?".
 
 ### 6.44 Content / Model Releases
 
@@ -5715,13 +5755,38 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 
 **TC-BRD-05 The right, the write guard and the section** — Req BRD-02, BRD-11, BRD-09 — L1 `broadcasts.test.mjs` ("BRD-02, BRD-11: “Broadcasts” is permissions 16 — Tool Owner and Admin by default and for an older access.json; the write guard; Admin → Pages & reports → Broadcasts (TC-BRD-05)"); `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"). Expected: the starting matrix gives the right to Tool Owner and Admin only; an access.json of permissions 15 gives it to its Admin and to nobody else, and is written back as permissions 16; the write is refused while the guard is closed; the section Broadcasts follows Table & chart defaults and is hidden without the right; a newer broadcasts.json shows a notice only on Admin → Pages & reports.
 
-**TC-BRD-06 Text only** — Req BRD-10 — L1 `broadcasts.test.mjs` ("BRD-10: the banner and the setup show the message as text only — never HTML, Markdown or a link (TC-BRD-06)"). Inspection: the banner and the setup render the message as a React text child; neither uses `dangerouslySetInnerHTML`, Markdown or a link; no `window.confirm`. Expected: as inspected; see also TC-BRD-07 (a message with HTML and a URL is shown as typed).
+**TC-BRD-06 Text only** — Req BRD-10, BRD-14 — L1 `broadcasts.test.mjs` ("BRD-10, BRD-14: the banner and the setup show the message as text only — never HTML, Markdown or a link; a link only as its own button (TC-BRD-06)"). Inspection: the banner and the setup render the message as a React text child; neither uses `dangerouslySetInnerHTML` or Markdown; the only `href` is the banner's `link.url` (a link's own address, checked https:// when read); no `window.confirm`. Expected: as inspected; see also TC-BRD-07 (a message with HTML and a URL is shown as typed).
 
 **TC-BRD-07 Broadcast for 3 days, dismissed, gone after its last day** — Req BRD-02…BRD-11 — **UAT** (UC-57) — E2E `broadcast-notices.e2e.mjs` ("TC-BRD-07: the Tool Owner broadcasts a notice for 3 days; a Team Member sees it as text and dismisses it; after its last day it is gone; a Team Member cannot add one"). Pre: access.json with a Tool Owner, everyone else a Team Member; broadcasts.json with one 30-day broadcast for everyone; the browser's clock on 17 Dec 2026. Steps: 1. As the Tool Owner open Admin → Pages & reports → Broadcasts, ＋ Add broadcast…, type a message with `<b>…</b>` and a URL, Number of days 3 (7 by default), Severity Warning, Add broadcast. 2. As a Team Member on 19 Dec open the app; Dismiss the broadcast; reload. 3. Open Pages & reports. 4. As a Scrum Master on 20 Dec open the app. Expected: broadcasts.json in Git holds the broadcast (start 17 Dec, 3 days, Warning, everyone) without an e-mail; the table lists it Active and the banner shows it; the Team Member sees it in the Warning tone as the text typed (no bold, no link) and, dismissed, not again after the reload while the other broadcast stays; the Team Member has no Broadcasts section and no Add broadcast; on 20 Dec it is not shown while the 30-day broadcast is.
 
 **TC-BRD-08 ＋n more, End now and Remove** — Req BRD-05, BRD-08 — E2E `broadcast-notices.e2e.mjs` ("TC-BRD-08: more than three broadcasts — the newest three and ＋n more; End now and Remove ask first and are saved to Git"). Expected: of five current broadcasts the newest three are shown and ＋2 more opens a pop-up with all five; End now asks first, writes the end day to Git, lists it as Ended and takes it out of the banner; Remove asks first and takes it out of Git and the table.
 
 **TC-BRD-09 No server, no Azure DevOps** — Req BRD-12 — Inspection: the broadcasts are read and written only through Git storage (`readBroadcasts`, `writeBroadcasts` in `src/useGitSharedFiles.ts`); no request to Azure DevOps or any other host is added; an app version before this one does not read `broadcasts.json` (it treats a change to it as an unknown file: the general newer-data notice). Expected: as inspected.
+
+**TC-BRD-10 Links: a page of the app or an https:// web link** — Req BRD-13, BRD-10 — L1 `broadcasts.test.mjs` ("BRD-13: links — up to three, a page of the app or an https:// web link; anything else is left out (TC-BRD-10)"). Expected: an https:// address is kept; http://, javascript:, data:, ftp:, an address with a user name and password, one without a scheme and one over 500 characters are refused; a page link keeps its id, a link without a button text gets the page id or the host; a broadcasts.json with a bad link, more than three links or a page id that is not an id keeps the good ones, at most three; Add broadcast… names the link that is not https:// ("Link 1: choose a page, or type a web link that starts with https://").
+
+**TC-BRD-11 Assigned to people — only they see it, as a pop-up** — Req BRD-15, BRD-16 — L1 `broadcasts.test.mjs` ("BRD-15, BRD-16: assigned to people — only they see it (by name, letter case ignored), it cannot be dismissed, roles are not used; no e-mail kept (TC-BRD-11)"; "BRD-16: the task pop-up — once per opening of the app, after the other start pop-ups, never together with the PI review pop-ups; the risk question waits for it (TC-BRD-11)"). Expected: the people are kept by display name, each once, never an e-mail address, and the roles are dropped; only the people see it (letter case ignored), not an Admin who is not assigned; Dismiss does not hide a task; the file round-trips; the pop-up takes the PI review pop-ups' start slot, opens once per page load and the risk question waits for it; a page link goes through the leave guard.
+
+**TC-BRD-12 Mark as done, completed, two people at once** — Req BRD-17, BRD-18, BRD-19, BRD-20, BRD-11 — L1 `broadcasts.test.mjs` ("BRD-17…BRD-19: Mark as done — only one's own name; gone for them; completed when everyone is done; done marks of two saves kept together (TC-BRD-12)"; "BRD-20: marking done needs no right, but never in View as (TC-BRD-12)"). Expected: someone not assigned changes nothing; the mark is stored under the name as assigned with the time; the task is gone for that person and still shown to the other; two saves made at the same time keep both marks and the task is Completed and shown to nobody; a mark for someone not assigned or without a valid time is not read; the save needs no right but is refused in View as, applies only the mark to the file read from Git and, on a merge, only the mark on their file.
+
+**TC-BRD-13 A task with links for two people, each marks it done** — Req BRD-13…BRD-20 — **UAT** (UC-57) — E2E `broadcast-tasks.e2e.mjs` ("TC-BRD-13: a broadcast with links assigned to two people pops up for them, each marks it done, then it is completed; nobody else sees it"). Pre: the synthetic sample's work items with the work e-mails of Ana Costa, Ben Okafor, Chen Wei and Emil Novak; everyone a Tool Owner in access.json; the browser's clock on 17 Dec 2026. Steps: 1. As Emil open Admin → Pages & reports → Broadcasts, ＋ Add broadcast…, type "Sign the PI 2027.1 release plan.", ＋ Add link → Pulse Check, ＋ Add link → A web link http://example.invalid/plan with the button text "The plan", Assign to people Ana Costa and Ben Okafor, Add broadcast; change the address to https://, Add broadcast. 2. As Ana open the app; Later; Pulse Check → in the notice; Mark as done; reload. 3. As Chen open the app and Pages & reports → Broadcasts. 4. As Ben open the app and Mark as done in the pop-up; open Pages & reports → Broadcasts. Expected: (1) the http:// link is refused with its reason; broadcasts.json holds the two names (no e-mail), the two links and no roles; the table says 0 of 2 done; Emil does not see it; (2) "A task for you" pops up with the message, Pulse Check → and The plan → (a new tab, the https:// address); Later closes it; the notice has no Dismiss; Pulse Check → opens Pulse Check; Mark as done saves Ana's name only and the notice goes; after the reload no pop-up; (3) Chen sees neither the notice nor the pop-up; (4) both names are in Git, the row is Completed with 2 of 2 done and nobody sees it; no page errors.
+
+**TC-BRD-14 Every page of the menu as a link** — Req BRD-21, BRD-13, BRD-14 — L1 `broadcasts.test.mjs` ("BRD-21: a link can open every page of the menu — built-in pages, added pages and Release Details entries — and is kept from Git by its key (TC-BRD-14)"); E2E `broadcast-tasks.e2e.mjs` ("TC-BRD-14: a link to a Release Details stream — it is in the Page list under its menu group; where the stream is not set up the link says so"); opening a built-in page: TC-BRD-13 ; browser check (Admin → Pages & reports → Broadcasts → Add broadcast… → Link → Page).
+- Pre: L1 none; E2E: the synthetic sample on a mocked GitHub (its streams not connected in this browser).
+- Steps: Add broadcast… → ＋ Add link → the Page list has the Release Details group with the streams; choose one; save; look at the banner.
+- Expected: the streams are offered by their menu keys, grouped as in the menu; saved as that key; the banner's link says "not set up on this computer"; a key outside the pattern is dropped when read.
+**TC-MOV-01 The app-location file and the links** — Req MOV-01, MOV-03, MOV-04 — L1 `app-location.test.mjs` ("MOV-01, MOV-02: app-location.json is read strictly — https addresses and GitHub owner/name only; written and read back (TC-MOV-01)", "MOV-03, MOV-04: the notice shows away from the new address; the desktop links follow the repository, else the built-in one (TC-MOV-01)").
+- Pre: L1 none.
+- Expected: only https addresses and GitHub owner/name are kept; anything else is ignored; the notice shows on an old address and in the desktop app, not at the new address; the download links are today's until a repository is set.
+
+**TC-MOV-02 The desktop updater's source** — Req MOV-05, MOV-06 — L1 `app-location.test.mjs` ("MOV-05, MOV-06: the desktop updater keeps the fixed desktop-latest release and its SHA-256; a new repository only with the repository switch and the person's own confirmation (TC-MOV-02)") ; desktop check (a build with ALLOW_UPDATE_SOURCE_CHANGE=true: the dialog, Not now, then Take updates from the new place).
+- Pre: L1 none; desktop check: a Windows or macOS build.
+- Expected: the release address is always github.com/{owner/name}/releases/download/desktop-latest/; without the switch the built-in source is used and nothing is asked; with it the desktop app asks in its own dialog; the SHA-256 check is unchanged.
+
+**TC-MOV-03 The Tool Owner sets where the app has moved** — Req MOV-01…MOV-04 — E2E `app-location.e2e.mjs` ("TC-MOV-03: the Tool Owner sets the new web address and repository; every copy says the app has moved and the desktop links follow; a Team Member cannot set it") ; browser check (Admin → Pages & reports → App address).
+- Pre: E2E: a mocked GitHub; a Tool Owner and a Team Member.
+- Steps: the Tool Owner opens App address → Edit… (starts with ponkritz/DemandPlanning) → a new web address and repository → Save to Git; the Team Member opens the app.
+- Expected: app-location.json holds them (no e-mail); the Team Member sees "This app has moved to …" with the link and the desktop links of the new repository, and no App address section.
 
 ## 7. Requirements coverage matrix
 
@@ -5768,8 +5833,9 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | NAV-57 | TC-NAV-57 |
 | NAV-58 | TC-NAV-58 |
 | NAV-59 | TC-NAV-59 |
-| NAV-60 | TC-NAV-60, TC-PGB-31 |
+| NAV-60 | TC-NAV-60, TC-PGB-31, TC-NAV-61 |
 | NAV-61 | TC-NAV-60 |
+| NAV-62 | TC-NAV-60, TC-NAV-61 |
 | CON-01…03 | TC-CON-01 |
 | CON-04…08, CON-19 | TC-CON-02 |
 | CON-09 | TC-CON-03 |
@@ -5859,6 +5925,8 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | FET-22 | TC-FET-10 |
 | FET-23, FET-24 | TC-FET-11, TC-FET-13 (FET-24), TC-FET-14 (FET-24) |
 | FET-25 | TC-FET-12 |
+| FET-26 | TC-FET-15 |
+| FET-27 | TC-FET-15 |
 | TWN-01…06 | TC-TWN-01 |
 | TWN-07, TWN-08 | TC-TWN-02 |
 | TWN-09 | TC-TWN-03, TC-ATM-05 |
@@ -6186,7 +6254,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UI-09 | TC-UI-04 |
 | UI-10 | TC-UI-04, TC-UI-05 |
 | UI-11 | TC-UI-05 |
-| UI-12 | TC-UI-04 |
+| UI-12 | TC-UI-04, TC-UI-41 |
 | UI-13 | TC-UI-06 |
 | UI-14 | TC-UI-07 |
 | UI-15 | TC-UI-08 |
@@ -6218,6 +6286,12 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UI-42 | TC-UI-38, TC-SET-27 |
 | UI-43 | TC-UI-39, TC-PIR-346 |
 | UI-44 | TC-UI-40 |
+| UI-45 | TC-UI-41, TC-UI-42 |
+| UI-46 | TC-UI-42 |
+| UI-47 | TC-UI-41, TC-UI-42 |
+| UI-50 | TC-UI-45 |
+| UI-51 | TC-UI-46 |
+| UI-48 | TC-UI-43 |
 | CI-01…04 | TC-INS-04, TC-CI-01 |
 | CI-05 | TC-UPD-01 |
 | CI-06 | TC-CI-02 |
@@ -7064,6 +7138,9 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | CON-153 | TC-CON-125, TC-TVL-64 |
 | CON-154 | TC-CON-124, TC-CON-126 |
 | CON-155 | TC-CON-124, TC-CON-127 |
+| CON-156 | TC-CON-128 |
+| CON-157 | TC-CON-128 |
+| CON-158 | TC-CON-128 |
 | GIT-29 | TC-GIT-24 |
 | GIT-30 | TC-GIT-25, TC-CON-79 |
 | GIT-31 | TC-GIT-26 |
@@ -7241,7 +7318,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | REC-02 | TC-REC-01, TC-REC-02, TC-REC-18 |
 | REC-03 | TC-REC-01 |
 | REC-04 | TC-REC-04, TC-REC-05 |
-| REC-05 | TC-REC-01, TC-REC-02, TC-REC-04, TC-REC-05 |
+| REC-05 | TC-REC-01, TC-REC-02, TC-REC-04, TC-REC-05, TC-RIN-01 |
 | REC-06 | TC-REC-01, TC-REC-03, TC-REC-09 |
 | REC-07 | TC-REC-01, TC-REC-03, TC-REC-07, TC-REC-08, TC-RCF-01 |
 | REC-08 | TC-REC-01, TC-REC-06, TC-REC-09 |
@@ -7249,11 +7326,15 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | REC-10 | TC-REC-10, TC-REC-11, TC-UI-36 |
 | REC-11 | TC-REC-11, TC-REC-12 |
 | REC-12 | TC-REC-11, TC-REC-12, TC-REC-14 |
-| REC-13 | TC-REC-13 |
+| REC-13 | TC-REC-13, TC-RIN-02, TC-RIN-04 |
 | REC-14 | TC-REC-13, TC-REC-14 |
 | REC-15 | TC-REC-15 |
 | REC-16 | TC-REC-16, TC-REC-11 |
 | REC-17 | TC-REC-17, TC-REC-13 |
+| REC-18 | TC-REC-19 |
+| RIN-01 | TC-RIN-01, TC-RIN-04 |
+| RIN-02 | TC-RIN-02, TC-RIN-03, TC-RIN-04 |
+| RIN-03 | TC-RIN-02, TC-RIN-04 |
 | DSC-01 | TC-DSC-01 |
 | DSC-02 | TC-DSC-02, TC-DSC-15, TC-DSC-45, TC-DSC-46 |
 | DSC-03 | TC-DSC-03, TC-DSC-20, TC-DSC-21, TC-DSC-27, TC-DSC-40, TC-DSC-45, TC-DSC-47 |
@@ -7394,23 +7475,38 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | BRD-02 | TC-BRD-05, TC-BRD-07 |
 | BRD-03 | TC-BRD-03, TC-BRD-07 |
 | BRD-04 | TC-BRD-03, TC-BRD-07 |
-| BRD-05 | TC-BRD-01, TC-BRD-08 |
+| BRD-05 | TC-BRD-01, TC-BRD-08, TC-BRD-13 |
 | BRD-06 | TC-BRD-01, TC-BRD-07 |
 | BRD-07 | TC-BRD-02, TC-BRD-07 |
 | BRD-08 | TC-BRD-02, TC-BRD-07, TC-BRD-08 |
 | BRD-09 | TC-BRD-04, TC-BRD-05, TC-BRD-07 |
-| BRD-10 | TC-BRD-04, TC-BRD-06, TC-BRD-07 |
-| BRD-11 | TC-BRD-05, TC-BRD-07 |
+| BRD-10 | TC-BRD-04, TC-BRD-06, TC-BRD-07, TC-BRD-10 |
+| BRD-11 | TC-BRD-05, TC-BRD-07, TC-BRD-12 |
 | BRD-12 | TC-BRD-09 |
+| BRD-13 | TC-BRD-10, TC-BRD-13 |
+| BRD-14 | TC-BRD-06, TC-BRD-11, TC-BRD-13 |
+| BRD-15 | TC-BRD-11, TC-BRD-13 |
+| BRD-16 | TC-BRD-11, TC-BRD-13 |
+| BRD-17 | TC-BRD-12, TC-BRD-13 |
+| BRD-18 | TC-BRD-12 |
+| BRD-19 | TC-BRD-12, TC-BRD-13 |
+| BRD-20 | TC-BRD-12 |
+| BRD-21 | TC-BRD-14 |
+| MOV-01 | TC-MOV-01, TC-MOV-03 |
+| MOV-02 | TC-MOV-03 |
+| MOV-03 | TC-MOV-01, TC-MOV-03 |
+| MOV-04 | TC-MOV-01, TC-MOV-03 |
+| MOV-05 | TC-MOV-02 |
+| MOV-06 | TC-MOV-02 |
 
 ### Use-case coverage
 
 | Use case | Test cases |
 |---|---|
 | UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54, TC-NAV-56, TC-NAV-57, TC-UI-37, TC-UI-38 |
-| UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-STR-12…14, TC-STR-16 |
-| UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-CON-124…127 |
-| UC-03 | TC-CON-03, TC-FET-01…06, TC-FET-09, TC-FET-12 |
+| UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-STR-12…14, TC-STR-16, TC-CON-128 |
+| UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-CON-124…127, TC-CON-128 |
+| UC-03 | TC-CON-03, TC-FET-01…06, TC-FET-09, TC-FET-12, TC-FET-15 |
 | UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-MON-11, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51, TC-SPD-07, TC-SPD-08, TC-MON-12, TC-MON-13, TC-BKL-55 |
 | UC-05 | TC-MON-07, TC-FET-11, TC-FET-13, TC-FET-14 |
 | UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32, TC-SPD-07, TC-SPD-08, TC-NAV-59 |
@@ -7422,14 +7518,14 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-11 | TC-BAS-01…04 |
 | UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44, TC-GIT-45, TC-GIT-47 |
 | UC-13 | TC-SNP-01…03 |
-| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SET-42, TC-SET-43, TC-SPD-04 |
+| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17, TC-UI-41, TC-UI-42, TC-UI-45, TC-UI-46, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SET-42, TC-SET-43, TC-SPD-04 |
 | UC-15 | TC-STO-01…04, TC-SNP-04 |
 | UC-16 | TC-UPD-01, TC-UPD-02, TC-UPD-03 |
 | UC-17 | TC-DSK-01…03, TC-INS-02 |
 | UC-18 | TC-SMP-01, TC-ATM-06, TC-GIT-04, TC-SMP-02 |
 | UC-19 | TC-INS-04, TC-CI-01, TC-CI-02, TC-CI-03, TC-CI-07, TC-CI-08, TC-DOC-03 |
 | UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06, TC-DOC-07 |
-| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-NAV-60, TC-CON-105, TC-CON-112 |
+| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-NAV-60, TC-CON-105, TC-CON-112, TC-NAV-61 |
 | UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95, TC-CON-110, TC-CON-113, TC-CON-124, TC-CON-127 |
 | UC-23 | *(Retired — QE Mapping removed, see TC-NAV-54)* TC-QEM-01…10 |
 | UC-24 | TC-PCK-01…10 |
@@ -7457,7 +7553,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-46 | TC-RSK-01…12, TC-PIR-279, TC-PIR-280, TC-PIR-281, TC-RCF-16 |
 | UC-47 | TC-IMP-01…06, TC-AII-01…07 |
 | UC-48 | TC-DSC-01…15 |
-| UC-49 | TC-REC-01…17 |
+| UC-49 | TC-REC-01…17, TC-RIN-01, TC-RIN-02, TC-RIN-03, TC-RIN-04, TC-REC-19 |
 | UC-50 | TC-CMR-01…21, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01, TC-STR-11, TC-STR-16, TC-STR-17 |
 | UC-51 | TC-RCF-01…19, TC-REC-01 |
 | UC-52 | TC-RFE-01…07 |
@@ -7465,7 +7561,9 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-54 | TC-PAL-01…14, TC-CAP-31, TC-CAP-32, TC-CAP-37 |
 | UC-55 | TC-QFC-01…16 |
 | UC-56 | TC-PIS-01…20, TC-PIS-22…27, TC-CHT-77 |
-| UC-57 | TC-BRD-01…09, TC-SET-13 |
+| UC-57 | TC-BRD-01…09, TC-BRD-10, TC-BRD-11, TC-BRD-12, TC-BRD-13, TC-SET-13, TC-BRD-14 |
+| UC-57 | TC-BRD-01…09, TC-BRD-10, TC-BRD-11, TC-BRD-12, TC-BRD-13, TC-SET-13 |
+| UC-60 | TC-MOV-01, TC-MOV-02, TC-MOV-03 |
 
 ## 8. Result record
 

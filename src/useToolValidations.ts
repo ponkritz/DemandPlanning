@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
-import { readSource } from './toolSources'
 import { columnsReason, emptyFile, listReason, streamSourceId, toolValidationsFile } from './toolValidationsBasics'
 import type { Refused, ToolListConnection, ToolValidationsFile } from './toolValidations'
 import { loadModule, useModule } from './useModule'
@@ -23,7 +22,8 @@ import type { DashboardAzure, DashboardHours } from './pages/CustomDashboardPage
 // TVL-04: the tools of the Tool Validations query are appended whenever its data is fetched — shown at once to everyone
 // (worked out here from the data fetched), and saved to Git by the app of someone who may edit the list.
 // NFR-08: the reader, the writer and the merge load with toolValidations.ts at the first use (an empty list until then).
-const core = () => import('./toolValidations')
+// NFR-08: toolSources.ts (readSource) imports toolValidations.ts' readers, so it loads with it, never with the first script.
+const core = () => Promise.all([import('./toolValidations'), import('./toolSources')]).then(([tv, sources]) => ({ ...tv, readSource: sources.readSource }))
 const cacheKey = 'demand-planning-tool-validations-v1'
 type Core = Awaited<ReturnType<typeof core>>
 function cached(tv: Core): { file: ToolValidationsFile; refused: Refused[] } { try { return tv.parseToolValidations(localStorage.getItem(cacheKey)) } catch { return { file: emptyFile(), refused: [] } } }
@@ -119,7 +119,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   // TVL-41…TVL-43: every other confirmed Tool List source is merged by itself (new tools added, known ones updated, nothing
   // marked or removed) whenever its data, its mapping or the list changes — saved by whoever may edit the list, one source
   // and one save at a time; a failed save is not tried again for the same data (Retry, GIT-17).
-  const nextMerge = useMemo(() => tv && loaded ? tv.pendingMerges(state.file, (source) => readSource(source, sources), new Date().toISOString().slice(0, 19) + 'Z', by || undefined) : null, [tv, loaded, state.file, sources, by])
+  const nextMerge = useMemo(() => tv && loaded ? tv.pendingMerges(state.file, (source) => tv.readSource(source, sources), new Date().toISOString().slice(0, 19) + 'Z', by || undefined) : null, [tv, loaded, state.file, sources, by])
   const queued = git.queueState(toolValidationsFile)
   const merging = useRef(false), mergeTried = useRef('')
   const reasonNow = useRef(reason)

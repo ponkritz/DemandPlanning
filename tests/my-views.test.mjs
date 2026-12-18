@@ -53,7 +53,7 @@ test('Admin and My settings: the pages, and older links opening where they moved
   assert.deepEqual(resolveSettings('connections', 'email'), { tab: 'my', section: 'email' })
   assert.deepEqual(resolveSettings('connections', 'mapping'), { tab: 'connections', section: 'mapping' })
   assert.deepEqual(resolveSettings('connections', 'views'), { tab: 'storage', section: 'views' })
-  assert.deepEqual(resolveSettings('tables'), { tab: 'pages', section: 'tables' }, 'SET-28: Table & chart defaults moved to Pages & reports')
+  assert.deepEqual(resolveSettings('tables'), { tab: 'pages', section: 'tables' }, 'SET-28: Design defaults moved to Pages & reports')
   assert.deepEqual(resolveSettings('pack', 'tables'), { tab: 'pages', section: 'tables' })
   assert.deepEqual(resolveSettings('look', 'tables'), { tab: 'pages', section: 'tables' })
   assert.deepEqual(resolveSettings('history'), { tab: 'storage', section: 'history' })

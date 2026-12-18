@@ -3,7 +3,7 @@ import type { AppState } from './domain'
 import { normalizeRules, normalizeScopes, type BaselineRule, type ReleaseScope } from './baseline.ts'
 import { normalizeCapacitySettings, normalizeProfiles, type CapacitySettings, type ResourceProfile } from './capacity.ts'
 import { normalizeTableDefaults, type TableDefaults } from './tableDefaults.ts'
-import { normalizeReleaseSourceSettings, type ReleaseSourceSettings } from './releaseSource.ts'
+import { normalizeReleaseSourceSettings, type ReleaseSourceSettings } from './releaseSettings.ts'
 
 // Planning data kept in a private GitHub repository: estimation rules, release scopes, the resource
 // region/role mapping and the capacity settings (absence Epic, hours per day, thresholds, holidays and common

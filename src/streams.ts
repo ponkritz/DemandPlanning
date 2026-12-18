@@ -1,5 +1,5 @@
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
-import type { ModelFolderFilter } from './releaseSource.ts'
+import type { ModelFolderFilter } from './releaseSettings.ts'
 
 // The release streams the team works with, in this order. DP, CP, IOCC, Content and Tool Validations come from an
 // Azure DevOps connection with a query (connection named like the stream); S&S IT and ECP from a Windchill export. Release Details and Pulse Check show exactly these. Each stream reads its releases

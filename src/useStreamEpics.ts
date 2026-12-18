@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { normalizeReleaseSourceSettings, streamEpics } from './releaseSource'
+import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
 import { bulkEpicFor, loadMyBulkEpics, type BulkStream } from './bulkEpics'
 import { streamNamedBy } from './streams'
 import { dpBulkDatesOf } from './dpBulkDateSettings'

@@ -1,5 +1,5 @@
 import { normalizeProfiles, profileOf, type CapacitySettings, type Region, type ResourceProfile, type ResourceRole } from './capacity.ts'
-import { normalEmail, roles as accessRoles, withMemberRoles, type AccessPolicy, type Role } from './access.ts'
+import { normalEmail, roles as accessRoles, withMemberRoles, type AccessPolicy, type Action, type Role } from './access.ts'
 
 // Admin → People & access → People (CAP-58…CAP-62): the read-only list of people, its Status and filters, and the
 // changes the drawer and the bulk edit make — profiles (planning data) and app access roles (access.json) — worked out
@@ -45,6 +45,8 @@ export interface PersonEntry {
   // The email is one saved in the profile before v7.0.0, not one Azure DevOps gives (CAP-51).
   emailSaved?: boolean
   roles: Role[]
+  // RIN-03: the Insights rights given to the person themselves (People & access), besides their roles.
+  grants?: Action[]
   profile: ResourceProfile
   status: PersonStatus
   // The small line under the name: the months of Time Writing, or where the person comes from.
@@ -83,8 +85,8 @@ export function missingOf(entry: PersonEntry): string[] {
 }
 
 // The fields of a person the drawer edits; joinedOn / leftOn '' = none.
-export interface PersonForm { region: Region | ''; role: ResourceRole | ''; peopleManager: boolean; reportsTo: string; joinedOn: string; leftOn: string; roles: Role[] }
-export const formOf = (entry: PersonEntry): PersonForm => ({ region: entry.profile.region ?? '', role: entry.profile.role ?? '', peopleManager: Boolean(entry.profile.peopleManager), reportsTo: entry.profile.reportsTo ?? '', joinedOn: entry.profile.joinedOn ?? '', leftOn: entry.profile.leftOn ?? '', roles: entry.roles })
+export interface PersonForm { region: Region | ''; role: ResourceRole | ''; peopleManager: boolean; reportsTo: string; joinedOn: string; leftOn: string; roles: Role[]; grants: Action[] }
+export const formOf = (entry: PersonEntry): PersonForm => ({ region: entry.profile.region ?? '', role: entry.profile.role ?? '', peopleManager: Boolean(entry.profile.peopleManager), reportsTo: entry.profile.reportsTo ?? '', joinedOn: entry.profile.joinedOn ?? '', leftOn: entry.profile.leftOn ?? '', roles: entry.roles, grants: entry.grants ?? [] })
 
 // CAP-59: the profile fields the form changes (undefined clears one), and whether the app access roles changed.
 export function profilePatch(entry: PersonEntry, form: PersonForm): Partial<ResourceProfile> {
@@ -98,6 +100,7 @@ export function profilePatch(entry: PersonEntry, form: PersonForm): Partial<Reso
   if (form.leftOn !== before.leftOn) patch.leftOn = form.leftOn || undefined
   return patch
 }
+export const sameGrants = (a: readonly Action[], b: readonly Action[]) => a.length === b.length && a.every((key) => b.includes(key))
 export const sameRoles = (a: readonly Role[], b: readonly Role[]) => a.length === b.length && a.every((role) => b.includes(role))
 // A Left on before the Time tracking started is refused (the stored profile would drop it, CAP-14).
 export const formError = (form: PersonForm) => form.joinedOn && form.leftOn && form.leftOn < form.joinedOn ? 'Left on cannot be before Time tracking started.' : ''

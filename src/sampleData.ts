@@ -1,6 +1,6 @@
 import type { AzureWorkItem, ReleasePlan } from './domain'
 import type { AzureBacklogScope, AzureConfig } from './azureDevOps'
-import type { ReleaseSourceSnapshot } from './releaseSource'
+import type { ReleaseSourceSnapshot } from './releaseSettings'
 import type { Region, ResourceProfile } from './capacity'
 import type { ReleaseScope } from './baseline'
 

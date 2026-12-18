@@ -360,6 +360,13 @@ A notice for the whole team, or some roles, at the top of every page for a set n
 2. Type the **Message** (plain text, up to 300 characters), choose **Info** or **Warning**, the **Start date** (today) and the **Number of days** (7; 1 to 30), and the **Audience** (empty: everyone). Choose **Add broadcast**.
 3. Everyone in the audience sees it from the start day when they next open the app or load from Git. **Dismiss** hides it for you in this browser; after its last day it goes by itself. **End now** or **Remove** in the list stops it earlier.
 
+**Links and tasks in a broadcast** [BRD-13…BRD-20]
+
+1. In **＋ Add broadcast…**, choose **＋ Add link** (up to 3): **A page of the app** and the page (every page of the menu, grouped as in the menu: the built-in pages, your own added pages and the Release Details streams), or **A web link** and its address (it must start with https://), and the **Button text** if you want another one.
+2. To give a few people a task, open **Assign to people** and tick them. Only they see it; the roles are not used.
+3. Each of them gets a pop-up **A task for you** when they open the app — as the PI review reminder — with the message, the links and **Mark as done**. **Later** closes it until the next time they open the app; the notice stays at the top of every page.
+4. When they have done it, they choose **Mark as done**: it is gone for them. The **Done** column of the list shows "1 of 2 done" (point at it for the names). When everyone is done, the broadcast is **Completed** and nobody sees it any more.
+
 **Other views are yours** [v12.0.0, v11.2.0]
 
 Your own views are saved in a file of your own in Git and nobody else sees them. Delete one from its page with **⋯ → Delete this view…**.
@@ -371,6 +378,13 @@ Your admin can give everyone with your role a starting set of views. They appear
 **Load latest Release Details** [v12.4.0]
 
 When the shared Stream mapping changed, a pop-up asks you to **Load latest Release Details**. The load runs in Background jobs.
+
+**Which connections are used, and cleaning up** [CON-156…CON-158]
+
+1. Open **Admin → Streams → Stream mapping**. The column **In use** says **Used** for each connection a stream reads, and **Not used** (with why) for the others.
+2. Choose **Clean up duplicates… (n)**. Each unused connection shows its server · project, when it was last fetched and its query (**Show the query**).
+3. Tick the ones to remove. **Download backup (JSON)** keeps their definitions on your computer (never a PAT).
+4. Choose **Remove … for everyone**. Each is backed up in Git; **Removed connections** can restore it.
 
 **Remove a view for everyone** [v10.29.0]
 
@@ -566,7 +580,7 @@ The menu on the left groups the pages: **Data Insights**, **My Work** (ending wi
 - Click a group heading to fold or unfold it; **Expand all** / **Collapse all** do every group at once. The app remembers your choice.
 - **«** in the menu header folds the menu to icons; **»** shows the names again.
 - **Customize menu** (profile menu) pins or hides pages in your own menu. The entries of **Release Details** (Digital Platform, Clinical Platform and the other streams, the Windchill exports) have the **Pinned** box only: tick it to see the entry under **Pinned**. A stream that is not set up yet is listed as "not set up" and shows nowhere until it is.
-- **Quick links** on Home: a button for each page put on Home with **Show a button on Home** (in ＋ Add page and in Admin → Pages & reports → Menu groups & pages → Edit), with its own label or the page name. **＋ Add page…** on Home (for those who may add pages) opens Add page with that box ticked; untick it in Edit to take the button away.
+- **A page's button on Home** (NAV-62): "＋ {its label}" in Home's head, next to Record Risk, for each page put on Home with **Show a button on Home**; for a table page it opens the page's **New row** form right there (Save to Git adds the row and Home stays), a Dashboard or query page opens. Each page put on Home with **Show a button on Home** (in ＋ Add page and in Admin → Pages & reports → Menu groups & pages → Edit), with its own label or the page name. **＋ Add page…** on Home (for those who may add pages) opens Add page with that box ticked; untick it in Edit to take the button away.
 - **Classic view** (profile menu) opens the app on My dashboard instead of Home; **Tile view** switches back.
 
 On a phone the menu is behind **☰** at the top left; it closes when you choose a page.
@@ -1185,7 +1199,13 @@ Each tab has its own **Columns**, sorting by a column heading, filters for State
 
 ### Risks, improvements and AI initiatives
 
-**Home → Record Risk** (Record Improvement, Record AI Initiative) records an entry; **Data Insights → Risks** (Improvements, AI Initiatives) lists everyone's, with a filter for each dropdown field next to the search, **Reset filters**, **Export** and, on your own entries, **Change…**, **Close** / **Reopen** and **Remove…**.
+**Home → Record Risk** (Record Improvement, Record AI Initiative) opens its form in a drawer from the right — Cancel and Save to Git at the bottom — and records an entry; **Data Insights → Risks** (Improvements, AI Initiatives) lists everyone's, with a filter for each dropdown field next to the search, **Reset filters**, **Export** and, on your own entries, **Change…**, **Close** / **Reopen** and **Remove…**.
+
+**Who may add charts on the Insights tab** [RIN-01…RIN-03]. Each page has its own right, **"Risks: add and change Insights (charts and tables)"** (Improvements, AI initiatives alike), given by role in Admin → People & access → **Role rights**. To give it to a few people whatever their role, as an Admin or the Tool Owner:
+
+1. Open **Admin → People & access**, click the person and choose **Edit**.
+2. Open **Add Insights** and tick **Risks**, **Improvements** and/or **AI initiatives**. Choose **Save**.
+3. The person can now use **＋ Add chart / table** on those pages' Insights tab. **Check access** says "Given to this person in People & access".
 
 **Set up the fields** (holders of the kind's "change, close, reopen and remove anyone's …" permission; by default Tool Owner, Admin and Product Owner): Admin → Pages & reports → **Risks, improvements, AI initiatives** → the kind → **Fields of …** → **Edit fields…** (or the page's ⚙).
 
@@ -1870,6 +1890,10 @@ The **Admin** group holds the shared setup in nine pages, in this order: **Overv
 
 **Where the former pages went.** Stream options is part of **Streams** (Epics to match is a column of the Stream mapping; your own bulk creation Epics are in **My settings → My bulk creation Epics**); Epic & Feature setup is **Feature setup**; PI Review Setup — formerly Feature & PI setup → PI Review form — and the Groups of PO & Team mapping are **PI Review setup**, one tab each: **Dates and reminders** (formerly Review start), **Review form**, **Meeting presentation**, **Teams** (named Groups until 16 Dec 2026) and **PowerPoint template**; People & roles is **People & access** (its Capacity roles are under **Capacity & time → Capacity**); Reports and Pages & menu are **Pages & reports** (with **Table & chart defaults**, formerly in Look & feel); Data & sharing and History are **Data & history**. Search settings finds a setting by its former name too, and a page or section you had open before opens in its new place. *SET-26…SET-29*
 
+**Closing a pop-up with changes.** When you have typed, ticked or chosen something in a pop-up or a drawer, × and Escape (and a click beside a drawer) ask **Discard your changes?** first: **Keep editing** takes you back with everything as you left it, **Discard changes** closes it without saving. Nothing changed, or **Cancel**: it closes at once. A search box or a table's filters inside a pop-up are not changes.
+
+**When the app has moved.** If the app has a new address, a yellow line at the top says **This app has moved to …** — open the link and use the new address from now on. In the desktop app you may be asked once **"Take this app's updates from github.com/…?"**: accept only if your team told you the app has moved. (Tool Owner: set the new address in Admin → Pages & reports → **App address**; the form starts with today's values.)
+
 **Settings on the page.** Where a number on a page depends on a shared setting, a small orange **⚙** sits right after its name — *Change <setting>* — when your role may change that setting. It opens **only that one setting** in a pop-up: on Time Writing the **Capacity** tile opens the Standard deductions (Travel, Breaks, Meetings) and the **last day** tile the Month locks and the **Leave and holidays** block the Holidays and common activities; on Team Capacity the tiles Full capacity, PTO, Holidays and Standard deductions open Funded hours per day, Hour classification, Holidays and common activities and Standard deductions, and the Actual work tile the Utilization bands; each Team overview insight opens its own thresholds; a stream's panel on Pulse Check and the counts of a Release Details page open that stream's Release counts for the month shown. It is the same editor as in Admin, saved the same way (Save, then Save to Git; the same rights) — a value that cannot be saved, such as an empty field, is refused with the reason and nothing is changed —, and the pop-up says where else the setting is used and has **Open in Admin →**. Escape, × or Close (Cancel in a form) closes it.
 
 The pages with settings also have a **⚙** at the top right, named *Settings for <page>*. It **lists the settings used on that page** with their current values; choose one to change it in the same pop-up, and **← All settings for <page>** to go back to the list.
@@ -1884,7 +1908,7 @@ The pages with settings also have a **⚙** at the top right, named *Settings fo
 | Pulse Check | Release counts, Monthly pack setup, Calculation profiles, NPRA maximum |
 | A Release Details page (Digital Platform, Clinical Platform, Interoperability, Content / Model Releases, …) | That stream's row of Stream mapping, its Release counts (Clinical Platform, Digital Platform, Interoperability) and its Release Classification — Setup per Epic of the stream's bulk creation Epic (Digital Platform, Interoperability, Content), where the Release Classification field and its rules are under Fields & title |
 
-You see only the settings you may change; a Team Member sees no ⚙. In View as the ⚙ follows the viewed person's or role's rights, the pop-up says that nothing is saved and every editor in it is read only. The ⚙ next to a tile or title is not printed and is not part of an export or the Monthly pack. Table & chart defaults and your personal settings are not listed: they stay in Admin, Look & feel and My settings. *SET-46…SET-54*
+You see only the settings you may change; a Team Member sees no ⚙. In View as the ⚙ follows the viewed person's or role's rights, the pop-up says that nothing is saved and every editor in it is read only. The ⚙ next to a tile or title is not printed and is not part of an export or the Monthly pack. Design defaults and your personal settings are not listed: they stay in Admin, Look & feel and My settings. *SET-46…SET-54*
 
 ### Overview and Search settings
 
@@ -2068,7 +2092,7 @@ The notice is then gone. Someone still on an older app version that shows QE Map
 
 ### Look & feel
 
-**Look & feel** (profile menu) has a tab each for **Page layout** (margins and border), **Theme and zoom** and **Start view and menu** — all yours, on this computer. The shared table and chart design is in **Admin → Pages & reports → Table & chart defaults**.
+**Look & feel** (profile menu) has a tab each for **Page layout** (margins and border), **Theme and zoom** and **Start view and menu** — all yours, on this computer. The shared table, chart and pop-up design is in **Admin → Pages & reports → Design defaults**: each section (**Tables**, **Charts**, **Pop-ups**) shows its current values; **Edit…** opens them in a pop-up, **Save** shares them with everyone (after Save to Git), and **Reset to the built-in defaults…** asks first. Pop-ups sets how wide pop-ups open on a wide screen — Pop-up (forms, 620 px built in), Wide pop-up (680 px) and Large editor (1180 px). What you change for yourself on a table still wins. **Alternating row colours** (Tables → Edit…) tints every second row of every table. **How it looks**, under the sections, shows a sample table, a sample chart and the pop-up widths to scale with the saved values; in each **Edit…** pop-up the same sample changes as you choose, so you see the result before **Save** (nothing changes for anyone until then).
 
 ![Look & feel](user-guide/images/look-and-feel.png)
 

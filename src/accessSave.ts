@@ -32,4 +32,14 @@ export function assertCanChangeTableFormulas() { if (!tableFormulasAllowed) thro
 // never in View as; useAccess sets it, fail closed until a policy is loaded.
 let broadcastsAllowed = false
 export function setBroadcastsGuard(allowed: boolean) { broadcastsAllowed = allowed }
+// BRD-17, BRD-20: marking a task done needs no right — only one's own Done is written — but never in View as.
+let broadcastDoneAllowed = false
+export function setBroadcastDoneGuard(allowed: boolean) { broadcastDoneAllowed = allowed }
+export function assertCanMarkBroadcastDone() { if (!broadcastDoneAllowed) throw new Error('Not saved: in View as nothing is saved to Git.') }
 export function assertCanManageBroadcasts() { if (!broadcastsAllowed) throw new Error('Not saved: only people with “Broadcasts: add, end and remove notices shown to the team” can change the broadcasts. Nothing was changed in Git.') }
+
+// MOV-02: app-location.json (where the app has moved) is written only by the Tool Owner ("Manage pages and menu groups"),
+// never in View as.
+let appLocationAllowed = false
+export function setAppLocationGuard(allowed: boolean) { appLocationAllowed = allowed }
+export function assertCanSetAppLocation() { if (!appLocationAllowed) throw new Error('Not saved: only the Tool Owner (“Manage pages and menu groups”) sets where the app has moved. Nothing was changed.') }

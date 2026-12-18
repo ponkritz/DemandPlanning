@@ -1,3 +1,4 @@
+import type { LinkPage } from '../broadcasts'
 import { streamLabel } from '../streams'
 import { Fragment, lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { subscribeJobs } from '../backgroundJobs'
@@ -28,7 +29,7 @@ import { groupOf } from '../history'
 import { fetchTeamMembers } from '../azureDevOps'
 import { HistoryPanel } from '../components/HistoryPanel'
 import type { HistoryStore } from '../useHistory'
-import { TableDefaultsPanel } from '../components/TableDefaultsPanel'
+import { DesignDefaultsPanel } from '../components/DesignDefaultsPanel'
 import { PageLayoutPanel, StartViewPanel, ThemePanel } from '../components/LookAndFeel'
 import type { StartView } from '../homeTiles'
 import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
@@ -47,7 +48,7 @@ import { AccessPanel } from '../components/AccessPanel'
 import { SharedTimePanel } from '../components/SharedTimePanel'
 import { CalculationProfilesPanel } from '../components/CalculationProfilesPanel'
 import { CapacityRolesPanel } from '../components/CapacityRolesPanel'
-import { defaultPolicy, toolOwnerExists, type Action, type Role } from '../access'
+import { canManagePages, defaultPolicy, toolOwnerExists, withGrants, type Action, type Role } from '../access'
 import { PeoplePanel } from '../components/PeoplePanel'
 import { ChangeLogPanel } from '../components/PeopleLog'
 import { usePeopleLog } from '../usePeopleLog'
@@ -73,6 +74,7 @@ import { RecordsSetupPanel } from '../components/RecordsSetupPanel'
 const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').then((module) => ({ default: module.RecordFieldsPanel })))
 // RFE-02: the Epic for created Features of improvements and AI initiatives, loaded on demand.
 // BRD-02: the broadcasts setup, loaded when its section is opened (NFR-08).
+const AppLocationPanel = lazy(() => import('../components/AppLocationPanel').then((module) => ({ default: module.AppLocationPanel })))
 const BroadcastsPanel = lazy(() => import('../components/BroadcastsPanel').then((module) => ({ default: module.BroadcastsPanel })))
 const RecordFeatureEpicPanel = lazy(() => import('../components/RecordFeatureEpicPanel').then((module) => ({ default: module.RecordFeatureEpicPanel })))
 import { recordKinds, type RecordKindKey } from '../recordsSetup'
@@ -93,7 +95,7 @@ const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month:
 
 // The Windchill host and views setup is hidden (Windchill exports are imported under Release Details instead).
 // Everyone sets up their own connections and tokens here; the shared sections need the role right to manage them.
-export function AdminPage({ store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only, pageNameOf }: PageProps & { only?: PageSettingsOnly; pageNameOf?: (key: string) => string | null; piReview?: (part: PiSetupPart) => ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
+export function AdminPage({ store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only, pageNameOf, linkPages }: PageProps & { linkPages?: LinkPage[]; only?: PageSettingsOnly; pageNameOf?: (key: string) => string | null; piReview?: (part: PiSetupPart) => ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
   const [everything, setEverything] = useState<{ busy: boolean; loaded?: string[]; failed?: string[] }>({ busy: false })
   // GIT-33, GIT-34: Load everything runs as the background job of the forced load (Jobs done); one at a time.
   const loadJobRunning = useSyncExternalStore(subscribeJobs, anyLoadRunning)
@@ -172,7 +174,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     : `${teamNames.has(person.name) || person.sources.includes('team') ? 'Team member' : 'Assigned To in Azure DevOps'} · no Time Writing yet`
   const entryOf = (name: string, inAzure: boolean, note?: string): PersonEntry => {
     const profile = profiles[name] ?? {}, email = emailOf(name)
-    return { name, email, emailSaved: Boolean(email) && !emailOfName.has(name), roles: appRolesOf(email), profile, status: personStatus(profile, inAzure, utcToday()), note }
+    return { name, email, emailSaved: Boolean(email) && !emailOfName.has(name), roles: appRolesOf(email), grants: email ? access.policy?.grants?.[email] ?? [] : [], profile, status: personStatus(profile, inAzure, utcToday()), note }
   }
   const listedNames = new Set(resources.map((person) => person.name))
   const peopleEntries: PersonEntry[] = [
@@ -201,15 +203,17 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
     audit('Resource', names.length === 1 ? names[0] : `${names.length} people`, detail)
   }
   // CAP-59, PAL-04: the drawer, Mark as left… and Not part of the team — the profile and the roles in ONE commit.
-  async function savePerson(person: { name: string; email?: string }, patch: Partial<ResourceProfile>, chosen: Role[] | null, detail: string) {
+  async function savePerson(person: { name: string; email?: string }, patch: Partial<ResourceProfile>, chosen: Role[] | null, detail: string, given: Action[] | null = null) {
     const changesProfile = Object.keys(patch).length > 0
     if (changesProfile && peopleReason) throw new Error(peopleReason)
     const base = profilesNow()
     const profilesPart = changesProfile ? { profiles: { base, mine: patchProfiles(base, [person.name], patch) } } : {}
     const roles = chosen ? setRolesFor(access.policy ?? defaultPolicy(access.email), [person], chosen) : null
-    if (roles?.changed.length) {
+    // RIN-03: the person's own Insights rights, in the same access.json save (and commit) as their roles.
+    const granted = given && person.email ? withGrants(roles?.policy ?? access.policy ?? defaultPolicy(access.email), person.email, given) : null
+    if (roles?.changed.length || granted) {
       if (!accessEditable) throw new Error(accessReason)
-      await access.save(roles.policy, `People & access: ${detail}`, undefined, { ...profilesPart, ...named })
+      await access.save(granted ?? roles!.policy, `People & access: ${detail}`, undefined, { ...profilesPart, ...named })
     } else if (changesProfile) await git.savePeople({ message: `People & access: ${detail}`, ...profilesPart, ...named })
     else return
     if (changesProfile) audit('Resource', person.name, detail)
@@ -413,9 +417,11 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       // PGB-12: the menu groups, the added pages and the row locks.
       menu: pagesMenu,
       pack: <MonthlyPackSetupPanel pack={monthlyPack} git={git} items={azure.items} />,
-      // UI-12: Table & chart defaults.
-      tables: <TableDefaultsPanel store={store} git={git} canEdit={can('layout.defaults')} />,
-      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the broadcasts…</p>}><BroadcastsPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} /></Suspense>,
+      // UI-12: Design defaults.
+      tables: <DesignDefaultsPanel store={store} git={git} canEdit={can('layout.defaults')} by={nameOf(azure.items, azure.creatorEmail)} />,
+      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the broadcasts…</p>}><BroadcastsPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} people={peopleEntries.map((entry) => entry.name)} linkPages={linkPages} /></Suspense>,
+      // MOV-02: where the app lives — the Tool Owner ("Manage pages and menu groups") only.
+      location: <Suspense fallback={<p className="muted" role="status">Loading the app address…</p>}><AppLocationPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} canEdit={!git.connected ? 'Connect Git storage first: the app address is shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded: nothing is saved to Git.' : access.viewingAs ? 'Read only while viewing as someone else.' : canManagePages(access.policy, access.rights) ? '' : 'Only the Tool Owner (“Manage pages and menu groups”) sets where the app lives.'} /></Suspense>,
       // REC-08: the setup of each kind of the shared records (SET-43 sub-sections).
       // RCF-06: under it the kind's fields (its manage permission), loaded on demand.
       ...(recordsEnv ? Object.fromEntries(recordKinds.map((kind) => [`records:${kind}`, <Fragment key={kind}><RecordsSetupPanel kind={kind} env={recordsEnv} /><Suspense fallback={<p className="muted" role="status">Loading the fields…</p>}><RecordFieldsPanel kind={kind} env={recordsEnv} />{kind !== 'risks' && <RecordFeatureEpicPanel kind={kind} env={recordsEnv} items={azure.items} />}</Suspense></Fragment>])) : {}),

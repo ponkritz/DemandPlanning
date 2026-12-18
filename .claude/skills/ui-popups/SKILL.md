@@ -23,7 +23,7 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
 - `Modal` already handles: focus moves in, Tab stays inside, Escape and × close, focus returns to the opener. Do not re-implement any of it. When the opener was disabled or is gone by the time the pop-up opens or closes (a button disabled while a background job prepares the pop-up; a Remove button removed by the removal), pass `restoreFocus={() => element}` — as `Drawer` does.
 - **Click beside**: a pop-up with input stays open (default `form={true}`); a pop-up without input passes `form={false}` to close on that click.
 - `blocking` only for a pop-up that must be answered (no ×, Escape does nothing) — rare; name it in the PR.
-- **Unsaved changes in a `full` pop-up**: Close, × and Escape ask first in a pop-up naming what would be lost — **Keep editing** (`ghost`) then **Discard changes** (`danger-button`); without changes they close at once (pass the asking `onClose` to `Modal`).
+- **Unsaved changes — built in** (UI-48): every `Modal` with input notices a field typed in, ticked or chosen (not a search or a table's filters) and then asks on × and Escape: "Discard your changes?" — **Keep editing** then **Discard changes**. Do not build your own question; Cancel and the main action close at once. Pass `dirty` when the pop-up knows better (e.g. changes kept outside its fields); mark a field that is not a change (a filter inside the pop-up) with `data-guard="off"`; `guard={false}` only for a pop-up that asks in its own words (name it in the PR).
 - **Slide viewer** (§4b): a `full` `Modal`, one 16:9 slide at a time; under it **Previous** / **Next** (`ghost`), "n / N", `Segmented` **Fit to window** (default) / **Actual size**; ← → Home End with the focus on the slides; a polite live region says "Slide n of N: {title}"; `restoreFocus` returns the focus to the opener when it was disabled while the deck was prepared.
 - **Confirmations** of a write or a removal: a `Modal` that **names what will change** (like the Close pop-up). `window.confirm` only for a single, undoable, local change.
 
@@ -63,5 +63,5 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
 - [ ] Right size (default / `wide` / `full` with `modal-scroll`).
 - [ ] `.modal-actions`: Cancel first, one primary (or `danger-button`) last.
 - [ ] Confirmations name what changes; no `window.confirm` for writes.
-- [ ] A `full` pop-up with unsaved changes asks Keep editing / Discard changes on Close, × and Escape.
+- [ ] No own unsaved-changes question: `Modal` asks (UI-48); a filter field in it has `data-guard="off"`; `guard={false}` only with its own question.
 - [ ] A slide viewer has Fit to window / Actual size, ← → Home End, the slide's name announced and the focus back on its opener.

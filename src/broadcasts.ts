@@ -4,15 +4,22 @@
 // characters, never HTML), Info or Warning, a start day (UTC, NAV-51) and 1–30 days, an audience (no roles: everyone),
 // who added it and when, and — after End now — the day it was ended and by whom. Display names only, never an e-mail.
 // Shown (BRD-06): start ≤ today < the end (start + days, or the day it was ended). Dismissed per person in this browser.
+// BRD-13…BRD-20: a broadcast can carry up to three links (a page of the app or an https:// web link) and be assigned to
+// people by name (a task): it then pops up for them once per opening of the app, they cannot dismiss it, each marks it
+// done (their own name and time in the file), and it is completed — no longer shown — once everyone assigned is done.
 // Pure apart from the cached copy and the dismissals in localStorage (both guarded): no DOM, Git or network.
 import { mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { roles, type Role } from './access.ts'
 
 export const broadcastsFile = 'broadcasts.json'
 export const broadcastsKind = 'broadcasts'
-export const maxMessage = 300, maxDays = 30, defaultDays = 7, maxBroadcasts = 200, maxShown = 3
+export const maxMessage = 300, maxDays = 30, defaultDays = 7, maxBroadcasts = 200, maxShown = 3, maxLinks = 3, maxLabel = 60, maxUrl = 500, maxPeople = 50
 export type Severity = 'info' | 'warning'
-export interface Broadcast { message: string; severity: Severity; start: string; days: number; audience: Role[]; by: string; at: string; ended?: string; endedBy?: string }
+// BRD-13: a link — a page of the app by its id, or a web link (https:// only); label: the button's text.
+export interface BroadcastLink { label: string; page?: string; url?: string }
+// BRD-15, BRD-17: people — the display names it is assigned to (a task; empty or missing: by audience); done — per name
+// assigned, when they marked it done.
+export interface Broadcast { message: string; severity: Severity; start: string; days: number; audience: Role[]; by: string; at: string; ended?: string; endedBy?: string; links?: BroadcastLink[]; people?: string[]; done?: Record<string, string> }
 export interface BroadcastsFile { schema: 1; kind: typeof broadcastsKind; broadcasts: Record<string, Broadcast> }
 export const emptyBroadcasts = (): BroadcastsFile => ({ schema: 1, kind: broadcastsKind, broadcasts: {} })
 
@@ -24,6 +31,39 @@ const who = (value: unknown) => { const text = typeof value === 'string' ? value
 const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 const isoTime = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : new Date(0).toISOString()
 const idPattern = /^[a-z0-9-]{1,40}$/
+// BRD-21: a page of the menu by its key — a built-in page ("pireview"), an added page ("ondemand:<id>") or a Release
+// Details / Other views entry ("release:<stream>", "view:<id>", "windchill:<id>", the keys of the menu's pins, MYD-36).
+const pagePattern = /^[\w:.-]{1,80}$/
+// BRD-21: a page a broadcast can link to — its key, its name and its menu group (Admin's list, the banner's labels).
+export interface LinkPage { key: string; label: string; group: string }
+// A display name as the app shows it: a trailing "<e-mail>" of an identity is not part of it.
+const bare = (name: string) => name.replace(/\s*<[^>]*>\s*$/, '').replace(/\s+/g, ' ').trim()
+const key = (name: string) => bare(name).toLowerCase()
+// BRD-13: a web link is https:// only (no other scheme, no user name or password in it), at most 500 characters.
+export function safeUrl(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const text = value.trim()
+  if (!text || text.length > maxUrl) return ''
+  try { const url = new URL(text); return url.protocol === 'https:' && !url.username && !url.password && url.hostname ? url.href : '' } catch { return '' }
+}
+const cleanLabel = (value: unknown) => typeof value === 'string' ? cleanMessage(value).slice(0, maxLabel) : ''
+// The default label of a web link: its host.
+export const hostOf = (url: string) => { try { return new URL(url).hostname } catch { return url } }
+export function cleanLink(value: unknown): BroadcastLink | null {
+  const entry = record(value)
+  if (!entry) return null
+  const label = cleanLabel(entry.label)
+  if (typeof entry.page === 'string' && pagePattern.test(entry.page)) return { label: label || entry.page, page: entry.page }
+  const url = safeUrl(entry.url)
+  return url ? { label: label || hostOf(url), url } : null
+}
+// BRD-15: the people's display names — cleaned as "by" (an e-mail address is never kept), each once, at most 50.
+export function cleanPeople(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>(), out: string[] = []
+  for (const entry of value) { const name = typeof entry === 'string' ? bare(entry).slice(0, 120) : ''; if (!name || name.includes('@') || seen.has(key(name))) continue; seen.add(key(name)); out.push(name) }
+  return out.slice(0, maxPeople)
+}
 export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
 
 // The strict reader: anything that is not the file is refused as a whole (the broadcasts in use stay); an entry that is
@@ -39,7 +79,11 @@ export function parseBroadcasts(source: string): BroadcastsFile {
     const entry = record(value), message = cleanMessage(entry?.message), days = Number(entry?.days)
     if (!idPattern.test(id) || !entry || !message || !isDay(entry.start) || !Number.isInteger(days) || days < 1 || days > maxDays) continue
     const audience = Array.isArray(entry.audience) ? roles.filter((role) => (entry.audience as unknown[]).includes(role)) : []
-    out[id] = { message, severity: entry.severity === 'warning' ? 'warning' : 'info', start: entry.start, days, audience, by: who(entry.by), at: isoTime(entry.at), ...(isDay(entry.ended) ? { ended: entry.ended, endedBy: who(entry.endedBy) } : {}) }
+    const links = Array.isArray(entry.links) ? entry.links.map(cleanLink).filter((link): link is BroadcastLink => link != null).slice(0, maxLinks) : []
+    const people = cleanPeople(entry.people), doneIn = record(entry.done), done: Record<string, string> = {}
+    // BRD-17: a done mark only for a person it is assigned to (by name, letter case ignored), with a valid time.
+    if (doneIn) for (const [name, time] of Object.entries(doneIn)) { const person = people.find((entry) => key(entry) === key(name)); if (person && typeof time === 'string' && Number.isFinite(Date.parse(time))) done[person] = isoTime(time) }
+    out[id] = { message, severity: entry.severity === 'warning' ? 'warning' : 'info', start: entry.start, days, audience, by: who(entry.by), at: isoTime(entry.at), ...(isDay(entry.ended) ? { ended: entry.ended, endedBy: who(entry.endedBy) } : {}), ...(links.length ? { links } : {}), ...(people.length ? { people } : {}), ...(Object.keys(done).length ? { done } : {}) }
   }
   return { schema: 1, kind: broadcastsKind, broadcasts: out }
 }
@@ -56,25 +100,46 @@ export const mergeBroadcastsText: Merge = (baseText, mineText, theirsText, mineL
   const base = safeParse(baseText), mine = safeParse(mineText), theirs = safeParse(theirsText)
   if (!mine || !theirs) return mineText
   // A merge that is not a valid file (more than 200 broadcasts) keeps the later save.
-  try { return serializeBroadcasts({ schema: 1, kind: broadcastsKind, broadcasts: mergeKeyed(base?.broadcasts ?? null, mine.broadcasts, theirs.broadcasts, mineLater) }) } catch { return mineLater ? mineText : theirsText }
+  // BRD-18: the done marks of a broadcast in both saves are kept together (two people marking it done at the same time).
+  const merged = mergeKeyed(base?.broadcasts ?? null, mine.broadcasts, theirs.broadcasts, mineLater)
+  for (const [id, entry] of Object.entries(merged)) {
+    const done = { ...theirs.broadcasts[id]?.done, ...mine.broadcasts[id]?.done, ...entry.done }
+    if (Object.keys(done).length) merged[id] = { ...entry, done }
+  }
+  try { return serializeBroadcasts({ schema: 1, kind: broadcastsKind, broadcasts: merged }) } catch { return mineLater ? mineText : theirsText }
 }
 
 // BRD-06: the first day it is no longer shown — start + days, or the day it was ended when that is earlier.
 export const endOf = (entry: Broadcast) => { const end = addDays(entry.start, entry.days); return entry.ended && entry.ended < end ? entry.ended : end }
-export type BroadcastStatus = 'scheduled' | 'active' | 'ended'
-export const statusOf = (entry: Broadcast, today: string): BroadcastStatus => today >= endOf(entry) ? 'ended' : today < entry.start ? 'scheduled' : 'active'
-// BRD-07: no roles is everyone; else one of the person's roles must be in it.
-export const visibleTo = (entry: Broadcast, mine: readonly Role[]) => !entry.audience.length || entry.audience.some((role) => mine.includes(role))
-// BRD-06…BRD-08: the broadcasts this person sees today, newest first (added last first).
-export function shownBroadcasts(file: BroadcastsFile, today: string, mine: readonly Role[], dismissed: readonly string[]): ({ id: string } & Broadcast)[] {
-  return Object.entries(file.broadcasts).filter(([id, entry]) => statusOf(entry, today) === 'active' && visibleTo(entry, mine) && !dismissed.includes(id))
+// BRD-15…BRD-19: a task is a broadcast assigned to people; it is completed once every one of them marked it done.
+export const isTask = (entry: Broadcast) => Boolean(entry.people?.length)
+export const doneBy = (entry: Broadcast, name: string) => Boolean(name.trim()) && Object.keys(entry.done ?? {}).some((person) => key(person) === key(name))
+export const doneCount = (entry: Broadcast) => (entry.people ?? []).filter((person) => doneBy(entry, person)).length
+export const isCompleted = (entry: Broadcast) => isTask(entry) && doneCount(entry) === entry.people!.length
+export type BroadcastStatus = 'scheduled' | 'active' | 'completed' | 'ended'
+export const statusOf = (entry: Broadcast, today: string): BroadcastStatus => today >= endOf(entry) ? 'ended' : isCompleted(entry) ? 'completed' : today < entry.start ? 'scheduled' : 'active'
+// BRD-07, BRD-15: assigned to people — only those people (by display name, letter case ignored); else no roles is
+// everyone, or one of the person's roles must be in it.
+export const visibleTo = (entry: Broadcast, mine: readonly Role[], me = '') => isTask(entry) ? entry.people!.some((person) => Boolean(me.trim()) && key(person) === key(me)) : !entry.audience.length || entry.audience.some((role) => mine.includes(role))
+// BRD-06…BRD-08, BRD-16: the broadcasts this person sees today, newest first (added last first) — a task until they
+// marked it done (a task cannot be dismissed).
+export function shownBroadcasts(file: BroadcastsFile, today: string, mine: readonly Role[], dismissed: readonly string[], me = ''): ({ id: string } & Broadcast)[] {
+  return Object.entries(file.broadcasts).filter(([id, entry]) => statusOf(entry, today) === 'active' && visibleTo(entry, mine, me) && (isTask(entry) ? !doneBy(entry, me) : !dismissed.includes(id)))
     .map(([id, entry]) => ({ id, ...entry })).sort((a, b) => b.at.localeCompare(a.at) || b.start.localeCompare(a.start) || a.id.localeCompare(b.id))
 }
 
 // BRD-04: what is wrong with a new broadcast ('' when it can be added); start: a day from today on.
-export function broadcastProblem(input: { message: string; days: number; start: string }, today: string): string {
+export function broadcastProblem(input: { message: string; days: number; start: string; links?: readonly { page?: string; url?: string }[]; people?: readonly string[] }, today: string): string {
   const text = input.message.trim()
   if (!text) return 'Type the message.'
+  // BRD-15: a person who cannot be kept (an e-mail address, no name) is refused — never a task turned into a broadcast for everyone.
+  const people = input.people ?? [], kept = cleanPeople(people)
+  const dropped = people.filter((name) => !kept.some((entry) => key(entry) === key(name)))
+  if (dropped.length) return `Assign to people: ${dropped.join(', ')} has no display name (only an e-mail address); choose people by their name.`
+  if (people.length > maxPeople) return `Assign to people: at most ${maxPeople}.`
+  // BRD-13: each link a page, or a web link that starts with https://.
+  for (const [index, link] of (input.links ?? []).entries()) if (!link.page && !safeUrl(link.url)) return `Link ${index + 1}: choose a page, or type a web link that starts with https:// (at most ${maxUrl} characters).`
+  if ((input.links ?? []).length > maxLinks) return `At most ${maxLinks} links.`
   if (text.length > maxMessage) return `The message is ${text.length} characters: keep it to ${maxMessage}.`
   if (!Number.isInteger(input.days) || input.days < 1 || input.days > maxDays) return `Number of days: a whole number from 1 to ${maxDays}.`
   if (!isDay(input.start)) return 'Choose the start date.'
@@ -82,11 +147,18 @@ export function broadcastProblem(input: { message: string; days: number; start: 
   return ''
 }
 export const newBroadcastId = (now: Date, random = Math.random()) => `b-${now.getTime().toString(36)}-${Math.floor(random * 1e6).toString(36)}`
-export function addBroadcast(file: BroadcastsFile, id: string, input: { message: string; severity: Severity; start: string; days: number; audience: readonly Role[] }, by: string, at: string): BroadcastsFile {
-  return { ...file, broadcasts: { ...file.broadcasts, [id]: { message: cleanMessage(input.message), severity: input.severity, start: input.start, days: input.days, audience: roles.filter((role) => input.audience.includes(role)), by: who(by), at: isoTime(at) } } }
+export interface BroadcastInput { message: string; severity: Severity; start: string; days: number; audience: readonly Role[]; links?: readonly BroadcastLink[]; people?: readonly string[] }
+export function addBroadcast(file: BroadcastsFile, id: string, input: BroadcastInput, by: string, at: string): BroadcastsFile {
+  const links = (input.links ?? []).map(cleanLink).filter((link): link is BroadcastLink => link != null).slice(0, maxLinks), people = cleanPeople(input.people ?? [])
+  return { ...file, broadcasts: { ...file.broadcasts, [id]: { message: cleanMessage(input.message), severity: input.severity, start: input.start, days: input.days, audience: people.length ? [] : roles.filter((role) => input.audience.includes(role)), by: who(by), at: isoTime(at), ...(links.length ? { links } : {}), ...(people.length ? { people } : {}) } } }
 }
 // BRD-05: End now — not shown from today on; the entry stays (listed as ended). Remove takes it out of the file (Git keeps it).
 export const endBroadcast = (file: BroadcastsFile, id: string, today: string, by: string): BroadcastsFile => file.broadcasts[id] ? { ...file, broadcasts: { ...file.broadcasts, [id]: { ...file.broadcasts[id], ended: today, endedBy: who(by) } } } : file
+// BRD-17: the person marks a task done — their own name (as it is assigned) and the time; nothing for anyone else.
+export function markDone(file: BroadcastsFile, id: string, me: string, at: string): BroadcastsFile {
+  const entry = file.broadcasts[id], person = entry?.people?.find((name) => key(name) === key(me))
+  return entry && person ? { ...file, broadcasts: { ...file.broadcasts, [id]: { ...entry, done: { ...entry.done, [person]: isoTime(at) } } } } : file
+}
 export const removeBroadcast = (file: BroadcastsFile, id: string): BroadcastsFile => { const { [id]: _gone, ...rest } = file.broadcasts; return { ...file, broadcasts: rest } }
 
 // BRD-08: the broadcasts a person dismissed, per person (their e-mail, lower case) in this browser; kept only while the

@@ -34,7 +34,7 @@ pnpm test:e2e   # after build:web, when the UI changed
 
 - PATs stay in browser / desktop local storage; never in Git, backups or SharePoint. One PAT per server.
 - Writes go to dev.azure.com only; on-premises servers are read-only (web app and desktop proxy).
-- The desktop updater downloads only from the fixed `desktop-latest` release and verifies SHA-256.
+- The desktop updater downloads only from the fixed `desktop-latest` release and verifies SHA-256 — of the built-in repository, or (MOV-05, MOV-06) of the repository Admin → App address names, only in a build with the repository variable `ALLOW_UPDATE_SOURCE_CHANGE=true` and after the person confirms it in the desktop app's own dialog.
 
 ## Agent team
 

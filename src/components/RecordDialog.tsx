@@ -7,7 +7,7 @@ import type { RecordsStore } from '../useRecords'
 import { MultiSelect } from './MultiSelect'
 import { PersonPicker } from './PersonPicker'
 import { SearchSelect } from './SearchSelect'
-import { Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
+import { Drawer, Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 
 // RSK-02…RSK-07, IMP-02…IMP-04, AII-02…AII-05, REC-03, REC-07: the Record pop-up of the shared records for one kind
 // (risks, scopes for improvement, AI initiatives) — the Record form only, no tabs: one form, one pop-up and one save for
@@ -197,14 +197,22 @@ export function RecordDialog({ kind, store, name, email, items, fields, people =
   }
   // RSK-07: a reason that does not pass by itself (the file is not just being read).
   const unusable = Boolean(store.blocked) && !store.reading
+  const formId = useId()
   const link = seeAll ? <button type="button" className="text-button" onClick={seeAll}>See all {many} →</button> : null
   return <>
-    <Modal eyebrow={`${area} · RECORD`} title={spec.record} full onClose={close}>
-      <div className="risk-popup"><form className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
+    {/* REC-11: the Record form is a drawer from the right, as a page's ＋ button on Home (NAV-62, UI-STANDARDS §4a): the
+        fields in its body, Save to Git and Cancel in its footer. ×, Escape and a click beside it ask first when something
+        was typed (its own question below names what would be lost). */}
+    <Drawer eyebrow={`${area} · RECORD`} title={spec.record} className="record-drawer" guard={false} onClose={close}
+      footer={<>
+        {error && <Notice tone="error" className="drawer-error">{error} Correct it and save again.</Notice>}
+        <div className="drawer-actions risk-actions">{!unusable && link}<WriteBlocked reason={why} /><button type="button" className="ghost" onClick={close}>Cancel</button><button type="submit" form={formId} className="primary" disabled={Boolean(why)}>{saving ? 'Saving…' : 'Save to Git'}</button></div>
+      </>}>
+      <form id={formId} className="risk-form" onSubmit={(event) => { event.preventDefault(); save() }}>
         {unusable && <Notice tone="warning">{store.blocked}{link && <> {link}</>}</Notice>}
         <RequiredLegend />
         <FieldsInfo kind={kind} setup={setup} />
-        <div className="risk-blocks modal-scroll">
+        <div className="risk-blocks">
           {drafts.map((draft, index) => <fieldset key={index} className="risk-block" disabled={saving || unusable}>
             <legend>{spec.One} {index + 1}</legend>
             <RecordFields kind={kind} draft={draft} onChange={(next) => setDraft(index, next)} lists={lists} label={`${spec.One} ${index + 1}`} setup={setup} />
@@ -212,15 +220,8 @@ export function RecordDialog({ kind, store, name, email, items, fields, people =
           </fieldset>)}
           <div className="button-row"><button type="button" className="ghost" disabled={saving || unusable} onClick={() => setDrafts((list) => [...list, kind.emptyDraft(setup)])}>＋ Add another {one}</button></div>
         </div>
-        {error && <Notice tone="error">{error} Correct it and save again.</Notice>}
-        <div className="modal-actions risk-actions">
-          {!unusable && link}
-          <WriteBlocked reason={why} />
-          <button type="button" className="ghost" onClick={close}>Cancel</button>
-          <button className="primary" disabled={Boolean(why)}>{saving ? 'Saving…' : 'Save to Git'}</button>
-        </div>
-      </form></div>
-    </Modal>
+      </form>
+    </Drawer>
     {asking && <Modal eyebrow={`${area} · RECORD`} title={typed.length === 1 ? `Discard the ${one} you typed?` : `Discard the ${typed.length} ${many} you typed?`} form={false} onClose={() => setAsking(null)}>
       <p>{typed.length === 1 ? `This ${one} is` : `These ${many} are`} not saved yet and would be lost: {typed.map((draft) => `“${draft.title.trim().slice(0, 60) || `${spec.a} without a title`}”`).join(', ')}.</p>
       <div className="modal-actions">

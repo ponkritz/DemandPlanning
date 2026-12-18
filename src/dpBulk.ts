@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import type { ReleaseEntry } from './releaseSource.ts'
+import type { ReleaseEntry } from './releaseSettings.ts'
 import { fieldOf } from './dpReleases.ts'
 import { dpFeatureTitle, dpProgramOf, dpServiceOf, dpVersionOf, type BoardHit } from './dpBoardMatch.ts'
 import { dpReleaseName } from './dpMilestones.ts'

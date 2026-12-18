@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import type { ReleaseEntry } from './releaseSource.ts'
+import type { ReleaseEntry } from './releaseSettings.ts'
 import type { BoardHit } from './dpBoardMatch.ts'
 import { fullMatch, similarNote } from './dpBulk.ts'
 

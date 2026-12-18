@@ -74,9 +74,11 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'menu', label: 'Menu groups & pages', scope: 'everyone' },
     { key: 'pack', label: 'Monthly pack', scope: 'everyone', needs: ['pack.setup'] },
     // UI-12
-    { key: 'tables', label: 'Table & chart defaults', scope: 'everyone', needs: ['layout.defaults'] },
+    { key: 'tables', label: 'Design defaults', scope: 'everyone', needs: ['layout.defaults'] },
     // BRD-02: the team's broadcasts — only for the holders of broadcast.manage (Tool Owner and Admin by default).
     { key: 'broadcasts', label: 'Broadcasts', scope: 'everyone', needs: ['broadcast.manage'] },
+    // MOV-02: where the app lives (it has moved) — the Tool Owner.
+    { key: 'location', label: 'App address', scope: 'everyone', needs: ['pages.manage'] },
     // REC-08: per kind (SET-43) its On / Off — "Shared setup in Git …" (no new permission).
     // RCF-06: the fields of each kind — its manage permission (risks.manage …).
     { key: 'records', label: 'Risks, improvements, AI initiatives', scope: 'everyone', needs: ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'], children: [

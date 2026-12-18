@@ -310,7 +310,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
           <EditorTabs id={tabsId} label="Chart settings" current={shownTab} onChoose={setTab} tabs={tabs.map((key) => ({ key, label: editorTabLabels[key], count: counts[key], error: tried ? errors[key] : undefined }))} />
           <div className="od-tab-panel" role="tabpanel" id={panelId(tabsId, shownTab)} aria-label={editorTabLabels[shownTab]}>{panels[shownTab]()}</div>
         </div>
-        <section className="od-insight-preview" aria-label="Preview">
+        <section className="od-insight-preview" aria-label="Preview" data-guard="off">
           <p className="eyebrow">PREVIEW</p>
           {/* KB-86: the preview shows the chart as its panel (or card) does — title, ⓘ and "Filtered", no long subtitle. */}
           {isCard(draft) ? <div className="metric-grid compact od-kpi-cards"><KpiCard page={page} insight={{ ...preview, title: draft.title.trim() || 'Untitled' }} info={<>{insightSubject(page, draft)}. Its own filters: {filterText(page, draft)}.</>} action={preview.filters.length ? <Pill>Filtered</Pill> : undefined} /></div>

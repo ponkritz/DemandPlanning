@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import { approvalMonthOf } from './releaseSource.ts'
+import { approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 
 // Clinical Platform (CP) release reporting (docs/CP_Release_Reporting_Implementation.md). The CP data set is the

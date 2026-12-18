@@ -173,7 +173,7 @@ test('GIT-30, GIT-31: never in View as, with the sample, without Git, without th
   assert.match(app, /!streamsSkipped && !loadRunning && \(streamsDue \|\| streamsRun\.failed\) && <StreamsUpdatePrompt/)
   const ui = readFileSync(new URL('../src/components/ui.tsx', import.meta.url), 'utf8')
   assert.match(ui, /\{!blocking && <button type="button" className="icon-button"/)
-  assert.match(ui, /close\.current = blocking \? \(\) => undefined : onClose/)
+  assert.match(ui, /close\.current = blocking \? \(\) => undefined : attempt/)
 })
 
 test('GIT-32: Continue without loading only in a GitHub outage — every failure a server error or no answer (TC-GIT-27)', async () => {

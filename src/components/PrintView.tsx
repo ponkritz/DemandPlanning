@@ -51,7 +51,7 @@ function PdfDialog({ eyebrow, pageName, items, desktop, pageNumbers, sample, onC
   const charts = all ? items.map((item) => item.id) : options.charts
   const noneReason = charts.length ? '' : 'Tick at least one chart or card.'
   const tick = (id: string, on: boolean) => set({ charts: on ? items.filter((item) => item.id === id || options.charts.includes(item.id)).map((item) => item.id) : options.charts.filter((entry) => entry !== id) })
-  return <Modal eyebrow={eyebrow} title="Export PDF" onClose={onCancel}>
+  return <Modal eyebrow={eyebrow} title="Export PDF" guard={false} onClose={onCancel}>
     <form className="pgb-form pdf-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!noneReason) onExport({ ...options, charts }) }}>
       <fieldset><legend>Charts</legend>
         <label className="check"><input type="radio" name="pdf-charts" checked={all} onChange={() => { setAll(true); set({ charts: items.map((item) => item.id) }) }} />All ({items.length})</label>

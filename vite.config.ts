@@ -12,7 +12,9 @@ if (revision === 'unknown') { try { revision = execFileSync('git', ['rev-parse',
 const builtAt = new Date().toISOString()
 let buildNumber = Number(process.env.GITHUB_RUN_NUMBER) || 0
 if (!buildNumber) { try { buildNumber = Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { encoding: 'utf8' }).trim()) || 0 } catch { /* Builds outside Git carry build number 0. */ } }
-const metadata = { app: 'demandplanning', formatVersion: 1, version: pkg.version, buildId: process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT || '1'}` : `local-${revision.slice(0, 8)}-${builtAt.replace(/[^\d]/g, '')}`, builtAt, revision, buildNumber }
+// MOV-06: allowUpdateSourceChange — the repository variable ALLOW_UPDATE_SOURCE_CHANGE (true) baked into this build: only
+// then may Admin → App address change where the desktop app takes its updates from.
+const metadata = { app: 'demandplanning', formatVersion: 1, version: pkg.version, buildId: process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}.${process.env.GITHUB_RUN_ATTEMPT || '1'}` : `local-${revision.slice(0, 8)}-${builtAt.replace(/[^\d]/g, '')}`, builtAt, revision, buildNumber, allowUpdateSourceChange: process.env.ALLOW_UPDATE_SOURCE_CHANGE === 'true' }
 
 // SEC-CSP (NFR-09): the built page carries a Content-Security-Policy. Scripts only from the app itself (file: for the
 // desktop app, which loads dist/index.html from disk); requests to any https host (dev.azure.com, on-premises servers,

@@ -291,7 +291,7 @@ test('TC-PIR-365: PIR-261 — PI Review Testing retired: no page, no area, no Ro
   assert.deepEqual(read.roles['Team Member'], policy.roles['Team Member'])
   const saved = serializeAccess(read)
   assert.doesNotMatch(saved, /pitesting/)
-  assert.match(saved, /"permissions": 16/)
+  assert.match(saved, /"permissions": 17/)
   // A pin, hidden entry or page count of it is left out where it is read; a key of it opens PI Review.
   const views = parseViews(JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['pitesting', 'snapshots'], hidden: ['pitesting'] }, filters: {} }))
   const known = (id) => pages.find((page) => page.id === id)

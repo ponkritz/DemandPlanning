@@ -1,6 +1,6 @@
 import type { AzureWorkItem } from './domain'
 import { fieldOf } from './dpReleases.ts'
-import { approvalMonthOf } from './releaseSource.ts'
+import { approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 
 // DP from its own query (Release work items with the milestone fields DRPE / DRPC / DRfH / DDT, each a Date and a
