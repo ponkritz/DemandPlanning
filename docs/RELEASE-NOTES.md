@@ -2,6 +2,15 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v15.4.0 — 2026-12-18
+
+**Added**
+- **Home shortcuts and broadcast notices** — add the latest Test navigation shortcuts and time-limited admin notices (PGB-40, NAV-60…NAV-61, BRD-01…BRD-12).
+- **Interoperability release counts** — use the current document-title counting rule and remove the earlier release-tree interpretation (QV-103…QV-104).
+- **Dependency and security updates** — sync the tested package updates from `ponkritz/Test`.
+
+DF-1549, DF-1560…DF-1563, DF-1570…DF-1571, SM-760…SM-761; TC-QV-93, TC-BRD-01…TC-BRD-09, TC-PGB-31, TC-NAV-60.
+
 ## v15.3.0 — 2026-12-17
 
 **Added**
