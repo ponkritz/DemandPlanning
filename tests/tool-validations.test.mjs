@@ -432,7 +432,7 @@ test('TVL-25: the list’s co-owners written as co-owners of each tab page — m
   assert.deepEqual(tabOwnerCounts(layout, 'checklist'), { fromList: 2, byHand: 1 })
   // The rights of the page (PGB-10) follow: a list co-owner may set up the Table and build the dashboard anywhere.
   const viewer = (email) => ({ email, can: () => false, readOnly: false, manager: false })
-  assert.deepEqual(pageRights(viewer('ben@x.com'), layout, 'checklist'), { setup: true, rows: true, owner: true })
+  assert.deepEqual(pageRights(viewer('ben@x.com'), layout, 'checklist'), { setup: true, rows: true, owner: true, editAll: true })
   assert.equal(canBuildDashboard(viewer('ben@x.com'), layout, 'tool-dash'), true)
   // Someone adds a co-owner to the page by hand; the list loses Ben and Hand and gains Cy.
   layout = placePage(layout, 'checklist', { owners: [...layout.pages.checklist.owners, 'dee@x.com'] })

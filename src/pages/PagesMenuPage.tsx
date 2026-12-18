@@ -186,9 +186,9 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
         recordJob(`pages:${stored.id}`, `Rename page · ${stored.name}`, { text: `${outcomeText(saved)} ${store.filePath(stored.id)}` })
       }
       const before = placementOf(layout, stored.id)
-      if (!before.placed || before.type !== edit.kind || before.icon !== edit.icon || before.group !== edit.group || before.owners.join() !== edit.owners.join() || Boolean(before.hidden) !== edit.hidden || Boolean(before.home) !== edit.home || (before.homeLabel ?? '') !== edit.homeLabel) {
+      if (!before.placed || before.type !== edit.kind || before.icon !== edit.icon || before.group !== edit.group || before.owners.join() !== edit.owners.join() || Boolean(before.hidden) !== edit.hidden || Boolean(before.home) !== edit.home || (before.homeLabel ?? '') !== edit.homeLabel || (before.contribute ?? '') !== (edit.contribute ?? '') || (before.contributors ?? []).join() !== (edit.contributors ?? []).join()) {
         const target = findGroup(layout, edit.group)?.name ?? edit.group
-        await saveLayout(placePage(layout, stored.id, { type: edit.kind, icon: edit.icon, group: edit.group, owners: edit.owners, hidden: edit.hidden, home: edit.home, homeLabel: edit.homeLabel }, pageIds), `Edit page · ${edit.name.trim()}`, `Pages & menu: ${before.group !== edit.group ? `move ${edit.name.trim()} to ${target}` : `change ${edit.name.trim()}`}`)
+        await saveLayout(placePage(layout, stored.id, { type: edit.kind, icon: edit.icon, group: edit.group, owners: edit.owners, contribute: edit.contribute, contributors: edit.contribute === 'named' ? edit.contributors : undefined, hidden: edit.hidden, home: edit.home, homeLabel: edit.homeLabel }, pageIds), `Edit page · ${edit.name.trim()}`, `Pages & menu: ${before.group !== edit.group ? `move ${edit.name.trim()} to ${target}` : `change ${edit.name.trim()}`}`)
       }
       setPageDialog(null)
     }} />}

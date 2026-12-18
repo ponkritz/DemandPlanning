@@ -159,8 +159,9 @@ test('TC-GIT-14: the notice names the app user who saved, not the GitHub account
   const owner = await person(gh, tool)
   const c = await person(gh, cleo)
   for (const { page } of [owner, c]) { await navigate(page, 'CoNQ'); await page.locator('.od-panel table tbody tr', { hasText: 'CONQ-0002' }).waitFor() }
-  const addRow = c.page.getByRole('button', { name: '＋ Add row' })
-  assert.equal(await addRow.isDisabled(), true, 'a Team Member may not edit rows yet')
+  // PGR-04: Cleo (a Team Member, a contributor) may not change a row Ana added — until her role is allowed to edit rows.
+  const addRow = c.page.locator('.od-panel table tbody tr', { hasText: 'CONQ-0002' }).getByRole('button', { name: /^Edit row / })
+  assert.equal(await addRow.isDisabled(), true, 'a Team Member may not edit others\' rows yet')
 
   // The Tool Owner changes a row: the commit names the app user after the [saved …] stamp (GIT-22).
   await owner.page.locator('.od-panel table tbody tr', { hasText: 'CONQ-0001' }).locator('td', { hasText: 'Scrap' }).click()

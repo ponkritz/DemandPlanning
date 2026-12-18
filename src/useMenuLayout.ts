@@ -56,7 +56,7 @@ export type MenuLayoutStore = ReturnType<typeof useMenuLayout>
 // TVL-15: hidden — the page is placed hidden from the menu (a page that lives as a tab of Tool Validations).
 // TVL-25: ownersFromList — the owners that come from the Tool Validations list's co-owners (a tab's page).
 // PGB-23: source — a Table (Query) page's saved query reference, kept in its page file (absent: Build your own).
-export interface NewPage { kind: PageKind; name: string; description: string; icon: string; group: string; newGroup: string | null; owners: string[]; hidden?: boolean; ownersFromList?: string[]; source?: PageSource; tabOf?: string; columns?: OnDemandColumn[]; home?: boolean; homeLabel?: string }
+export interface NewPage { kind: PageKind; name: string; description: string; icon: string; group: string; newGroup: string | null; owners: string[]; hidden?: boolean; ownersFromList?: string[]; source?: PageSource; tabOf?: string; columns?: OnDemandColumn[]; home?: boolean; homeLabel?: string; contribute?: 'named' | 'owners'; contributors?: string[] }
 // PGB-40: home, homeLabel — Show a button on Home and its label (empty: the page's name).
 // TVL-38: columns — the columns the new page starts with (a Tool Validations manual list made from ＋ Add source…).
 // PGB-34: tabOf — the new page is a tab of that page (its file names the host; it is placed hidden in the host's group).
@@ -72,7 +72,7 @@ export async function createPage(store: OnDemandStore, menu: MenuLayoutStore, in
   if (input.source && input.kind === 'dashboard') throw new Error('A Dashboard has no table source: untick Table (Query).')
   const created = { ...emptyPage(id, input.name, input.description, input.source), ...(input.tabOf ? { tabOf: input.tabOf } : {}), ...(input.columns?.length && !input.source ? { columns: input.columns } : {}) }
   const saved = await store.save(created, `Pages & menu: add the ${kindLabel(input.kind)}${input.source ? ' (Query)' : ''} page ${created.name} to ${groupName}`)
-  layout = placePage(layout, id, { type: input.kind, group, icon: input.icon, owners: input.owners, ...(input.hidden ? { hidden: true } : {}), ...(input.home ? { home: true, homeLabel: input.homeLabel } : {}), ...(input.ownersFromList?.length ? { ownersFromList: input.ownersFromList } : {}) }, store.pages.map((page) => page.id))
+  layout = placePage(layout, id, { type: input.kind, group, icon: input.icon, owners: input.owners, ...(input.hidden ? { hidden: true } : {}), ...(input.home ? { home: true, homeLabel: input.homeLabel } : {}), ...(input.ownersFromList?.length ? { ownersFromList: input.ownersFromList } : {}), ...(input.contribute ? { contribute: input.contribute, ...(input.contribute === 'named' ? { contributors: input.contributors ?? [] } : {}) } : {}) }, store.pages.map((page) => page.id))
   const placed = await menu.save(layout, input.hidden ? `Pages & menu: place ${created.name} (${input.tabOf ? `a tab of the page ${input.tabOf}` : 'a tab of Tool Validations'}, hidden from the menu)` : `Pages & menu: place ${created.name} in ${groupName}${input.newGroup != null ? ' (new group)' : ''}`)
   recordJob(`pages:${id}`, `Add page · ${created.name}`, { text: `${outcomeText(saved)} ${store.filePath(id)}; ${outcomeText(placed).toLowerCase()} ${menu.path}` })
   return id

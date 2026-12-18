@@ -45,7 +45,10 @@ export interface GroupSettings { name?: string; order?: number; acceptsPages: bo
 // (the page is a tab of Tool Validations), a subset of owners; the others were added by hand. Only these are removed again
 // when they leave the list.
 // PGB-40: home — the page has a button on Home (NAV-60); homeLabel — its label when it is not the page's name.
-export interface Placement { type: string; group: string; order: number; icon: string; owners: string[]; hidden?: boolean; ownersFromList?: string[]; home?: boolean; homeLabel?: string }
+// PGR-01…PGR-05: contribute — who adds rows to the page and changes the rows they added: everyone who sees the page
+// (absent, the default), only the people named in contributors ('named', work e-mails) or only its owners ('owners').
+export type ContributeMode = 'everyone' | 'named' | 'owners'
+export interface Placement { type: string; group: string; order: number; icon: string; owners: string[]; hidden?: boolean; ownersFromList?: string[]; home?: boolean; homeLabel?: string; contribute?: 'named' | 'owners'; contributors?: string[] }
 export interface MenuLayout { schema: 1; kind: 'menu-layout'; groups: Record<string, GroupSettings>; pages: Record<string, Placement> }
 export const emptyLayout = (): MenuLayout => ({ schema: 1, kind: 'menu-layout', groups: {}, pages: {} })
 
@@ -93,7 +96,7 @@ export function parseMenuLayout(raw: string): MenuLayout {
     const group = typeof entry.group === 'string' && (customIdPattern.test(entry.group) || builtInGroups.some((item) => item.id === entry.group)) ? entry.group : onDemandGroup
     const icon = pageIcons.some((item) => item.icon === entry.icon) ? entry.icon as string : defaultIcon
     const owners = ownersOf(entry.owners)
-    pages[id] = { type, group, order: number(entry.order) ?? 0, icon, owners, ...optional({ hidden: entry.hidden === true, home: entry.home === true, homeLabel: entry.homeLabel }), ...fromList(owners, entry.ownersFromList) }
+    pages[id] = { type, group, order: number(entry.order) ?? 0, icon, owners, ...optional({ hidden: entry.hidden === true, home: entry.home === true, homeLabel: entry.homeLabel }), ...fromList(owners, entry.ownersFromList), ...contributing(entry.contribute, entry.contributors) }
   }
   return { schema: 1, kind: 'menu-layout', groups, pages }
 }
@@ -106,6 +109,15 @@ function optional(page: { hidden?: boolean; home?: boolean; homeLabel?: unknown 
   const label = page.home ? homeLabelOf(page.homeLabel) : ''
   return { ...(page.hidden ? { hidden: true } : {}), ...(page.home ? { home: true } : {}), ...(label ? { homeLabel: label } : {}) }
 }
+// PGR-02: who contributes — written only when it is not everyone; the people named only with 'named' (work e-mails).
+export function contributing(mode: unknown, people: unknown): { contribute?: 'named' | 'owners'; contributors?: string[] } {
+  if (mode === 'owners') return { contribute: 'owners' }
+  if (mode === 'named') return { contribute: 'named', contributors: ownersOf(people) }
+  return {}
+}
+// PGR-01: the person who adds a page is its owner (first among its owners), with the co-owners they name.
+export const creatorFirst = (email: string, owners: string[]) => email ? [...new Set([email.trim().toLowerCase(), ...owners])] : owners
+export const contributeOf = (placement: Pick<Placement, 'contribute'>): ContributeMode => placement.contribute ?? 'everyone'
 // TVL-25: the owners written from the Tool Validations list — only those still among the page's owners, written only when
 // there are some.
 function fromList(owners: string[], value: unknown): { ownersFromList?: string[] } {
@@ -116,7 +128,7 @@ function fromList(owners: string[], value: unknown): { ownersFromList?: string[]
 export function serializeMenuLayout(layout: MenuLayout) {
   const sortedKeys = <T>(entries: Record<string, T>) => Object.fromEntries(Object.keys(entries).sort().map((key) => [key, entries[key]]))
   const groups = sortedKeys(Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, { ...(group.name != null ? { name: group.name, order: group.order ?? 0 } : {}), acceptsPages: group.acceptsPages, owners: group.owners }])))
-  const pages = sortedKeys(Object.fromEntries(Object.entries(layout.pages).map(([id, page]) => [id, { type: page.type, group: page.group, order: page.order, icon: page.icon, owners: page.owners, ...optional(page), ...fromList(page.owners, page.ownersFromList) }])))
+  const pages = sortedKeys(Object.fromEntries(Object.entries(layout.pages).map(([id, page]) => [id, { type: page.type, group: page.group, order: page.order, icon: page.icon, owners: page.owners, ...optional(page), ...fromList(page.owners, page.ownersFromList), ...contributing(page.contribute, page.contributors) }])))
   return `${JSON.stringify({ schema: 1, kind: 'menu-layout', groups, pages }, null, 2)}\n`
 }
 
@@ -209,7 +221,7 @@ export function placePage(layout: MenuLayout, pageId: string, placement: Partial
   const others = pageIds.filter((id) => id !== pageId && placementOf(layout, id).group === group).map((id) => placementOf(layout, id).order).filter((order) => order < Number.MAX_SAFE_INTEGER)
   const order = placement.order ?? (moved ? Math.max(0, ...others) + 1 : current.order)
   const owners = ownersOf(placement.owners ?? current.owners)
-  return { ...layout, pages: { ...layout.pages, [pageId]: { type: placement.type ?? current.type, group, order, icon: placement.icon ?? current.icon, owners, ...optional({ hidden: placement.hidden ?? current.hidden, home: placement.home ?? current.home, homeLabel: 'homeLabel' in placement ? placement.homeLabel : current.homeLabel }), ...fromList(owners, placement.ownersFromList ?? current.ownersFromList) } } }
+  return { ...layout, pages: { ...layout.pages, [pageId]: { type: placement.type ?? current.type, group, order, icon: placement.icon ?? current.icon, owners, ...optional({ hidden: placement.hidden ?? current.hidden, home: placement.home ?? current.home, homeLabel: 'homeLabel' in placement ? placement.homeLabel : current.homeLabel }), ...fromList(owners, placement.ownersFromList ?? current.ownersFromList), ...('contribute' in placement ? contributing(placement.contribute, placement.contributors) : contributing(current.contribute, current.contributors)) } } }
 }
 // Reorder within a group (↑ ↓): the group's pages get orders 1…n, so pages never placed before are placed too.
 export function movePage<T extends { id: string; name: string }>(layout: MenuLayout, pages: T[], pageId: string, by: -1 | 1): MenuLayout {
@@ -319,11 +331,24 @@ export function moveReason(viewer: Viewer, layout: MenuLayout, pageId: string, t
 }
 // Setting up a page (columns, options, prefix, insights) and editing its rows: the role-wide right (CON-103), or a
 // co-owner of the page or of its group. Fail closed: nothing without the roles file.
+// PGR-03: rows — adding rows (and changing one's own); editAll — changing anyone's rows (owners, the Tool Owner and, until
+// PGR-06 retires it, the role right "Edit On-Demand data"). contribute: everyone who sees the page, the people named, or
+// only the owners (PGR-02).
 export function pageRights(viewer: Viewer, layout: MenuLayout, pageId: string) {
-  if (viewer.readOnly) return { setup: false, rows: false, owner: false }
+  if (viewer.readOnly) return { setup: false, rows: false, owner: false, editAll: false }
   const owner = isPageOwner(layout, pageId, viewer.email) || isGroupOwner(layout, placementOf(layout, pageId).group, viewer.email)
-  return { setup: viewer.can('ondemand.setup') || owner, rows: viewer.can('ondemand.edit') || owner, owner }
+  const editAll = viewer.manager || viewer.can('ondemand.edit') || owner
+  return { setup: viewer.manager || viewer.can('ondemand.setup') || owner, rows: editAll || contributes(layout, pageId, viewer.email), owner, editAll }
 }
+// PGR-02: whether the viewer is a contributor of the page by its setting (not counting owners).
+export function contributes(layout: MenuLayout, pageId: string, email: string) {
+  const placement = layout.pages[pageId]
+  const mode = placement ? contributeOf(placement) : 'everyone'
+  return mode === 'everyone' || (mode === 'named' && Boolean(email) && (placement?.contributors ?? []).includes(normalEmail(email)))
+}
+// PGR-04: a row is the viewer's own when it was added under their work e-mail (or, without one, their name — the "by"
+// every save writes, OND-20). A row without who added it (added before OND-19) is nobody's own: its owners change it.
+export const ownRow = (row: { addedBy?: string }, me: string) => Boolean(me && row.addedBy) && row.addedBy!.trim().toLowerCase() === me.trim().toLowerCase()
 // CON-107, DSH-09: building an On-Demand Dashboard (blocks, tabs, filters, copying blocks to it) — the role right "Build
 // On-Demand Dashboards" (every dashboard), or a co-owner of the page or of its group. "Set up On-Demand pages" does not
 // give it (it keeps the table pages). Fail closed: nothing without the roles file (CON-101).

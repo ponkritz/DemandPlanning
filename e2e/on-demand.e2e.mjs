@@ -133,15 +133,17 @@ test('TC-OND-07: a viewer without the On-Demand rights sees the page read only �
   await first.waitFor()
   // The value no longer in the options is kept and marked.
   assert.match(await text(first), /Rework not in the list/)
-  for (const name of ['＋ Add row', 'Set up columns…']) assert.equal(await page.getByRole('button', { name }).isDisabled(), true, `${name} is disabled`)
+  // PGR-03: everyone who sees the page contributes by default — ＋ Add row is open; setting it up is not.
+  assert.equal(await page.getByRole('button', { name: '＋ Add row' }).isDisabled(), false, '＋ Add row is open to a contributor')
+  assert.equal(await page.getByRole('button', { name: 'Set up columns…' }).isDisabled(), true, 'Set up columns… is disabled')
   // OND-61: the page's other actions are in its ⋯ menu, disabled there.
   const pageMenu = await menuOf(page, 'page CoNQ')
   for (const name of ['＋ Add page…', 'Rename page…', 'Hide page', 'Delete page…']) assert.equal(await pageMenu.getByRole('menuitem', { name }).isDisabled(), true, `${name} is disabled`)
   await page.keyboard.press('Escape')
   assert.equal(await first.getByRole('button', { name: /^Edit row/ }).isDisabled(), true)
   assert.equal(await first.getByRole('button', { name: /^Hide row/ }).isDisabled(), true)
-  assert.equal(await text(page.locator('.od-panel .write-blocked')), 'Your role does not allow “Edit On-Demand data (rows)”, “Set up On-Demand pages (pages, columns, options)”. An Admin can change this in Admin → People & access → Role rights.')
-  assert.match(await first.getByRole('button', { name: /^Edit row/ }).getAttribute('title'), /Your role does not allow “Edit On-Demand data \(rows\)”/)
+  assert.equal(await text(page.locator('.od-panel .write-blocked')), 'Your role does not allow “Set up On-Demand pages (pages, columns, options)”. An Admin can change this in Admin → People & access → Role rights.')
+  assert.match(await first.getByRole('button', { name: /^Edit row/ }).getAttribute('title'), /You can change the rows you added/, 'PGR-04: a row someone else added')
   assert.equal(writes.length, 0, 'nothing is written')
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
   await context.close()

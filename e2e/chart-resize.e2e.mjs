@@ -124,7 +124,7 @@ test('TC-CHT-13: the owner sets a chart to ⅔ × Large with its own axis names 
   await menu.waitFor()
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Rename page…')
   await page.keyboard.press('ArrowDown')
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Hide page')
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Page rights…', 'PGR-05: Page rights… after Rename page…')
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'More actions: page CoNQ')
