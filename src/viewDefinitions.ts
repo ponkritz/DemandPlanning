@@ -1,5 +1,5 @@
 import { forgetAzureConnectionProfile, listAzureConnectionProfiles, loadAzureConnectionProfile, loadServerPat, saveAzureConnectionProfile, saveServerPat, serverKey, viewsBaselineKey, type AzureConnectionProfileSummary } from './azureCredentials.ts'
-import { dataSetOfProfile, streamOfProfile } from './streams.ts'
+import { streamOfProfile } from './streams.ts'
 import type { JobResult } from './backgroundJobs.ts'
 export { serverKey }
 
@@ -98,9 +98,9 @@ export async function shareStreamMapping(name: string, id: string | undefined, g
     return { failed: true, text: `“${name}” saved here, but not to Git: ${failure instanceof Error ? failure.message : String(failure)}. Use “Save stream mapping to Git” to retry.` }
   }
 }
-// The stream mapping (DP, CP, IOCC, Content, Tool Validations and DP's data sets) set by an admin in Git is enforced:
+// The stream mapping (DP, CP, IOCC, Content and Tool Validations) set by an admin in Git is enforced:
 // a user's own change to one of these connections is replaced by Git at the next sync. Time Writing stays personal.
-const enforced = (view: AzureConnectionProfileSummary) => view.role !== 'time-tracking' && Boolean(streamOfProfile(view) || dataSetOfProfile(view))
+const enforced = (view: AzureConnectionProfileSummary) => view.role !== 'time-tracking' && Boolean(streamOfProfile(view))
 const fingerprint = (view: AzureConnectionProfileSummary) => JSON.stringify(clean(view))
 function readBaseline(storage: Pick<Storage, 'getItem'>): Record<string, string> {
   try { const raw = JSON.parse(storage.getItem(baselineKey) ?? '{}') as unknown; return raw && typeof raw === 'object' ? raw as Record<string, string> : {} } catch { return {} }
@@ -244,9 +244,12 @@ export function gitSyncedIds(storage: Pick<Storage, 'getItem'> = localStorage) {
 // kept — the one with an ID from the shared setup in Git, else from a preset (preferred, in that order), else the
 // first — so no view is fetched, listed or matched twice. Saving a connection that would duplicate another is refused.
 const sameQuery = (query?: string) => (query ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
-export function connectionKey(view: Pick<AzureConnectionProfileSummary, 'url' | 'baseUrl' | 'role' | 'query'>) {
+// STR-21: the stream a connection belongs to is part of the key — a stream duplicated with Duplicate stream… reads the
+// same server, project and query under its own name, which is not a duplicate; two such connections of one stream are.
+export function connectionKey(view: Pick<AzureConnectionProfileSummary, 'url' | 'baseUrl' | 'role' | 'query'> & Partial<Pick<AzureConnectionProfileSummary, 'viewName' | 'reason' | 'mine'>>) {
   const path = (() => { try { return decodeURIComponent(new URL(view.url).pathname).replace(/\/_backlogs\/.*$/, '').replace(/\/+$/, '').toLowerCase() } catch { return view.url.toLowerCase() } })()
-  return [serverKey(view), path, view.role, sameQuery(view.query)].join('|')
+  const stream = view.viewName || view.reason ? streamOfProfile({ viewName: view.viewName, reason: view.reason ?? '', role: view.role, mine: view.mine })?.name ?? '' : ''
+  return [serverKey(view), path, view.role, sameQuery(view.query), stream.toLowerCase()].join('|')
 }
 export function duplicateConnections(profiles: AzureConnectionProfileSummary[], preferred: string[] = []) {
   const rank = (id: string) => { const at = preferred.indexOf(id); return at < 0 ? preferred.length : at }
@@ -261,7 +264,7 @@ export function duplicateConnections(profiles: AzureConnectionProfileSummary[], 
   return remove
 }
 // The saved connection a new or edited one would duplicate (same server, project, role and query), if any.
-export function duplicateOf(view: Pick<AzureConnectionProfileSummary, 'url' | 'baseUrl' | 'role' | 'query'> & { id?: string }, profiles: AzureConnectionProfileSummary[]) {
+export function duplicateOf(view: Pick<AzureConnectionProfileSummary, 'url' | 'baseUrl' | 'role' | 'query'> & Partial<Pick<AzureConnectionProfileSummary, 'viewName' | 'reason' | 'mine'>> & { id?: string }, profiles: AzureConnectionProfileSummary[]) {
   if (view.role === 'time-tracking') return undefined
   const key = connectionKey(view)
   return profiles.find((profile) => profile.id !== view.id && profile.role !== 'time-tracking' && connectionKey(profile) === key)

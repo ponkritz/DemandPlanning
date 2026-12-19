@@ -79,7 +79,7 @@ export function StartFromFileDialog({ eyebrow, page, file: initial, reason, rowF
         {columns?.refused && <Notice tone="error">{columns.refused}</Notice>}
         {read && drafts.length > 0 && <>
           <p className="muted">The columns of {uploadName(read.name)}, each with the type suggested from its values. Check and change the name, type and Required of each; the rows below are checked for the columns as you set them.{columns?.rowIdLeftOut ? ' The “Row ID” column is left out: a new page has no rows to update.' : ''}</p>
-          <DataTable id="start-from-file:columns" columns={table} rows={drafts} rowKey={(draft) => draft.id} status={`${drafts.length} of ${drafts.length} column${drafts.length === 1 ? '' : 's'}`} empty="No columns in the file." />
+          <DataTable id="start-from-file:columns" groupFilter={false} columns={table} rows={drafts} rowKey={(draft) => draft.id} status={`${drafts.length} of ${drafts.length} column${drafts.length === 1 ? '' : 's'}`} empty="No columns in the file." />
         </>}
         {plan && read && <PlanPreview plan={plan} fileName={read.name} page={page} start />}
       </div>

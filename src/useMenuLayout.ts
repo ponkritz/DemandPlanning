@@ -5,6 +5,7 @@ import { addGroup, emptyLayout, findGroup, kindLabel, menuLayoutFile, parseMenuL
 import { emptyPage, pageIdFor, type OnDemandColumn } from './onDemand'
 import type { PageSource } from './pageType'
 import { updateMarkerStem } from './pageFiles'
+import { reservedPageIds } from './builtinPageTabs'
 import type { GitStorage } from './useGitStorage'
 import type { OnDemandStore } from './useOnDemand'
 
@@ -67,7 +68,8 @@ export async function createPage(store: OnDemandStore, menu: MenuLayoutStore, in
   let layout: MenuLayout = menu.layout, group = input.group
   if (input.newGroup != null) { const added = addGroup(layout, input.newGroup); layout = added.layout; group = added.id }
   const groupName = findGroup(layout, group)?.name ?? group
-  const id = pageIdFor(input.name, [...store.pages.map((page) => page.id), ...Object.keys(layout.pages), updateMarkerStem])
+  // PGB-41: never the id of a built-in page that takes tabs (a tab page names its host by id).
+  const id = pageIdFor(input.name, [...store.pages.map((page) => page.id), ...Object.keys(layout.pages), ...reservedPageIds, updateMarkerStem])
   // PGB-22: only a table page has a source (pageType.newPageType never makes another combination).
   if (input.source && input.kind === 'dashboard') throw new Error('A Dashboard has no table source: untick Table (Query).')
   const created = { ...emptyPage(id, input.name, input.description, input.source), ...(input.tabOf ? { tabOf: input.tabOf } : {}), ...(input.columns?.length && !input.source ? { columns: input.columns } : {}) }

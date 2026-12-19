@@ -13,13 +13,14 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - `.segmented` — `src/fresh.css` (two to four exclusive options, `role="radiogroup"`, buttons with `role="radio"` and `aria-checked`)
 - `Segmented` — `src/components/ui.tsx` (the segmented control with the keyboard of a radio group: one Tab stop, ← → ↑ ↓ Home End choose, disabled options skipped and greyed; `label`, `options: { key, label, disabled?, title? }[]`, `value`, `onChange`). New segmented controls use it; the hand-built ones are brought onto it area by area
 - `.inline-select` — `src/fresh.css` (a labelled `<select>` inside a toolbar, e.g. Group by)
+- `FilterBar` — `src/components/FilterBar.tsx` (the one filter row, UI-49: one line, ▾ More filters, Reset filters kept in view, ▾ (Fold the filters) folds it, remembered by `id`; `DataTable` wraps its `toolbar` in it — never wrap it again)
 
 ## Rules
 
 - **Sections of a page** → `SectionTabs`. **Views of one result** → `ResultTabs`. Never a third tab implementation. A tab may nest a **second `ResultTabs` row** for the views of one thing it lists (Tool Validations: a source's own tab → `mainLabel="Table"` `rawLabel="Source"`): give it its own `id` and a `label` (never "Result"), never nest a third row (UI-STANDARDS §7).
 - The chosen tab is clearly highlighted and remembered per page (both blocks do it). **Tabs look like tabs** (UI-44): the one look is the shared `.overview-tabs` / `.backlog-tab` rule in `src/fresh.css` (rule under the row, boxed tabs, tinted inactive tabs, the chosen tab on the surface with an accent bar via `aria-selected`, hover tint, focus ring; tokens only) — a tab row you build uses `SectionTabs` / `ResultTabs`, or a `div.overview-tabs` with `role="tablist"` and `role="tab"` + `aria-selected` buttons of class `backlog-tab`; never colours, borders or underlines of your own.
 - **One filter bar** under the panel heading, in this order: `MultiSelect` filters → segmented controls → search box **last** → **Reset filters** (`ghost`) at the end. Every control is **36 px high** (`--control-height`) with its label above (or beside it), bottoms aligned on one row — set by **one shared rule** in `src/fresh.css` (UI-43) that lists the row classes (`pir-filters`, `people-filters`, `tool-filter-bar`, `dash-filters`, `compact-filters`, `data-table-toolbar` …, and every `button-row` with `role="group"`); you never set a height on a field or button of a row, and a button label never wraps. A new kind of row is added to that list (and to the sweep `e2e/ui-filter-rows.e2e.mjs`), not given a height of its own. Not in pop-ups, drawers and table cells. The wording is "Reset filters", never "Clear filters".
-- **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (`filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity). With `oneLine` (UI-40; the records pages) Filter by column, Group by and the table's actions join this line too, every control `--control-height` tall, the filters with `inlineLabel`. Pages still to convert: Version history; People, PI Review, My PI Review, Tool Validations (own wrappers).
+- **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (every table by default, UI-61, or `filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity); a table without filters gets a filter row of Group by alone — never place Group by yourself. With `oneLine` (UI-40; the records pages) Filter by column, Group by and the table's actions join this line too, every control `--control-height` tall, the filters with `inlineLabel`. Pages still to convert: Version history; People, PI Review, My PI Review, Tool Validations (own wrappers).
 - **Epic filter**: the Epic picker of UI-STANDARDS §3 — `MultiSelect` with `search`, options "#id title" (see `ui-forms`).
 - **Period**: the top-bar month is the default everywhere. A page needing another period offers **one** control: the segmented toggle **Show: Selected month / All months** (not a drop-down repeating the month), or one period picker — the same on every page.
 
@@ -47,7 +48,7 @@ A page's filters (not of one table, e.g. a period bar):
 </div>
 ```
 
-The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pulse Check (`src/pages/PulseCheckPage.tsx`, its period bar). Do not invent a new wrapper class.
+A page's filter row (not a table's) is a `FilterBar` (UI-49) around those controls: `<FilterBar id="page:<page key>" label="Release filters">…</FilterBar>` — it gives the row its group, one line, More filters and the fold. Do not invent a new wrapper class.
 
 ## Pattern — tabs
 
@@ -67,6 +68,6 @@ The wrapper is a `button-row` with `role="group"` and an `aria-label`, as on Pul
 - [ ] A new segmented control is `Segmented` (arrow keys, one Tab stop); a disabled option has its reason in visible text next to it.
 - [ ] Filter bar order: MultiSelect → segmented → search → Reset filters.
 - [ ] Every control of the row is 36 px (`--control-height`) from the shared rule — no `height`, `min-height`, `line-height` or padding tricks on a field or button of a row; the row is a `button-row` group (or a listed row class) so the rule reaches it.
-- [ ] A table's filter bar is its `DataTable` `toolbar` (a `button-row` group), not a bar above the table.
+- [ ] A table's filter bar is its `DataTable` `toolbar` (a `button-row` group), not a bar above the table; a page's filter row is a `FilterBar` (UI-49); the label of Reset filters is exactly "Reset filters" (the row keeps it in view).
 - [ ] Period defaults to the top-bar month; one period control at most.
 - [ ] An Epic filter is `MultiSelect` with `search` and "#id title" options.

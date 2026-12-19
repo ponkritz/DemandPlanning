@@ -369,7 +369,7 @@ export async function fileSha(config: GitConfig, token: string, fetchImpl: Fetch
 // GIT-16: loading the planning data from Git replaces what is in this browser. With unsaved changes the person is asked
 // first, naming what goes; on a save conflict (someone else saved first) the text says so.
 export function replaceUnsavedText(conflict = false) {
-  return `${conflict ? 'Someone else saved the planning data in Git after you started editing. ' : ''}Your changes to the planning data are not saved to Git yet (baselines, release scope, the region / role mapping, the capacity settings with holidays and common activities, table defaults). Loading the latest from Git replaces them with the copy in Git, and they are lost.\n\nLoad from Git anyway?`
+  return `${conflict ? 'Someone else saved the planning data in Git after you started editing. ' : ''}Your changes to the planning data are not saved to Git yet (the region / role mapping, the capacity settings with holidays and common activities, table defaults). Loading the latest from Git replaces them with the copy in Git, and they are lost.\n\nLoad from Git anyway?`
 }
 export function confirmReplace(dirty: boolean, conflict = false, ask: (text: string) => boolean = (text) => window.confirm(text)) {
   return !dirty || ask(replaceUnsavedText(conflict))

@@ -27,7 +27,7 @@ export function MultiSelect({ label, options, value, onChange, emptyLabel = 'All
   const chosen = value.filter((entry) => options.some(([key]) => key === entry))
   const summary = !chosen.length ? emptyLabel : chosen.length === 1 ? options.find(([key]) => key === chosen[0])?.[1] ?? chosen[0] : `${chosen.length} selected`
   const toggle = (key: string) => onChange(chosen.includes(key) ? chosen.filter((entry) => entry !== key) : [...chosen, key])
-  return <div className={inlineLabel ? 'multi-select multi-select-inline' : 'multi-select'} ref={box}>
+  return <div className={inlineLabel ? 'multi-select multi-select-inline' : 'multi-select'} ref={box} data-filter-active={chosen.length > 0 ? 'true' : undefined}>
     {!inlineLabel && <span className="multi-label">{label}{required && <RequiredMark />}</span>}
     <button ref={button} type="button" className="multi-button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${summary}`} disabled={disabled} title={title} onClick={() => setOpen(!open)}><span>{inlineLabel && <span className="multi-inline-label">{label}: </span>}{summary}</span><span aria-hidden="true">▾</span></button>
     {open && <div className="multi-list" role="listbox" aria-multiselectable="true" aria-required={required || undefined} aria-label={label}>

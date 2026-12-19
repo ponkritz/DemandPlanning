@@ -68,7 +68,7 @@ function FixTimeWritingTitlesDialog({ azure, absenceEpicId, onClose }: { azure: 
       {!scan && !error && <p className="muted" role="status">{progress}</p>}
       {scan && scan.notChecked > 0 && <Notice tone="warning">{scan.notChecked} Feature{scan.notChecked === 1 ? '' : 's'} not checked against the title history: at most {scanHistoryLimit} title histories are read per run. Rename these, then run Fix Time Writing titles again.</Notice>}
       {scan && !rows.length && <EmptyState title="All Time Writing titles follow their Feature’s title." detail={`Checked ${scan.checked} Feature${scan.checked === 1 ? '' : 's'} whose titles looked out of line in the loaded backlog; fetch the backlog again (↻) after a rename in Azure DevOps.`} />}
-      {rows.length > 0 && <DataTable id="health:time-writing-titles" rows={rows} rowKey={rowKey} columns={columns} status={`${chosen.length} of ${rows.length} item${rows.length === 1 ? '' : 's'} ticked`} empty="No Time Writing titles to fix." selection={{ selected, onChange: setSelected, label: (row) => `#${row.id} ${row.from}` }} />}
+      {rows.length > 0 && <DataTable id="health:time-writing-titles" groupFilter={false} rows={rows} rowKey={rowKey} columns={columns} status={`${chosen.length} of ${rows.length} item${rows.length === 1 ? '' : 's'} ticked`} empty="No Time Writing titles to fix." selection={{ selected, onChange: setSelected, label: (row) => `#${row.id} ${row.from}` }} />}
     </div>
     <div className="modal-actions">
       <WriteBlocked reason={scan ? stop : ''} />

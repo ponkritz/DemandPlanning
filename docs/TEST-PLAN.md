@@ -144,7 +144,7 @@ Cases marked **UAT** are also run in acceptance testing.
   2. Note the header items.
   3. On Overview, type `2026-13` and then `2026-09` in the month picker.
 - Expected:
-  - The header shows only the title, the Team/Individual switch (Overview and Monthly only), the data chip with ↻, the month picker (on Overview, Monthly, Baselines, Snapshots and Settings only; not on Documentation), and the theme toggle.
+  - The header shows only the title, the Team/Individual switch (Overview and Monthly only), the data chip with ↻, the month picker (on Overview, Monthly, Snapshots and Settings only; not on Documentation), and the theme toggle.
   - Hovering the title shows the page description.
   - No page repeats a header inside its content.
   - `2026-13` is not accepted. `2026-09` updates the page.
@@ -269,7 +269,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-17 Load from Git, fetch fallback and the shared connection setup** — Req CON-34 — L1 `view-definitions.test.mjs` (missing connections added with the same-server PAT or view only, unchanged ones follow Git, ones changed here kept, restore makes them follow again); browser check with a mocked GitHub and an unreachable server: a fresh browser gets CP and DP from Git, Fetch without a PAT says "loaded the data saved to Git (fetched …)". **UAT**
 
-**TC-CON-18 Baselines read-only with a read-only Git token** — Req CON-35 — L1 `git-storage.test.mjs` (no push permission, read-only fine-grained token (403 on an empty write), writable (422), unknown; the probe carries no content); browser check with a mocked GitHub: 403 shows the view-only bar and greyed-out rules without Save; 422 stays editable. **UAT**
+**TC-CON-18 Planning data read-only with a read-only Git token** — Req CON-35 — L1 `git-storage.test.mjs` (no push permission, read-only fine-grained token (403 on an empty write), writable (422), unknown; the probe carries no content); browser check with a mocked GitHub: 403 shows the view-only bar on Admin → Capacity & time (Capacity, Month locks); 422 stays editable (the greyed-out Baselines rules went with the page, NAV-65). **UAT**
 
 **TC-CON-19 Duplicate Time Writing connections** — Req CON-39 — browser check with a mocked GitHub: two QMS-0025 connections show the warning; Keep … remove the other leaves QMS-0025 and DP and writes azure-views.json without the duplicate. **UAT**
 
@@ -301,9 +301,9 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-NAV-24 Servers, PATs and stream mapping** — Req NAV-24 — L1 `connections.test.mjs` (one PAT per server: another project on the same collection uses it, changing it changes it for all, other servers untouched, fallback to the connection's own PAT), `view-definitions.test.mjs`; browser check with Azure DevOps mocked: Settings lists the two servers; saving a PAT for the on-prem server marks it saved; Set up of IOCC and CP saves and fetches them without asking for a PAT, and no PAT is stored on the connections; Pedestal is under Other views. **UAT**
 
-**TC-NAV-25 DP releases from Pedestal and DHFI** — Req NAV-25 — L1 `dp-releases.test.mjs` (Pedestal fields read by name; a Pedestal Release Title names the release and its version; a DHFI document is dated by its approval date, else its Closed Date; every Pedestal Release is listed, dated by its DHFI documents, with "No DHFI yet" for the rest). **UAT**
+**TC-NAV-25 DP releases from Pedestal and DHFI** — *(Retired — see TC-STR-24: the data sets and `dp-releases.test.mjs` are removed, STR-24; its fieldOf and fuzzy match tests moved to `release-source.test.mjs`.)* Req NAV-25 — L1 (removed) `dp-releases.test.mjs` (Pedestal fields read by name; a Pedestal Release Title names the release and its version; a DHFI document is dated by its approval date, else its Closed Date; every Pedestal Release is listed, dated by its DHFI documents, with "No DHFI yet" for the rest). **UAT**
 
-**TC-NAV-26 Fuzzy Feature match** — Req NAV-26 — L1 `dp-releases.test.mjs` ("the fuzzy match ignores spacing inside words and never takes another version as the same release"; "dpReleases returns the same result for the same inputs and indexes the DHFI list by version").
+**TC-NAV-26 Fuzzy Feature match** — Req NAV-26 — L1 `release-source.test.mjs` ("the fuzzy match ignores spacing inside words and never takes another version as the same release"; "a field is read by name whatever the reference prefix (fieldOf)"), `streams.test.mjs` (the matchScore checks).
 
 **TC-NAV-27 Writes go to dev.azure.com only** — Req NAV-27 — L1 `azure-devops.test.mjs` ("writes go to dev.azure.com only: on-premises servers are read-only in the web app and in the desktop proxy"; "desktop bridge constrains credentials to Azure DevOps and rejects writes and oversized batches").
 
@@ -319,7 +319,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-NAV-37 Expand all / Collapse all in the menu** — Req NAV-37, NAV-17 — E2E `shell.e2e.mjs` ("TC-NAV-37: Expand all and Collapse all open and close every menu heading, and are remembered"); browser check: with a page pinned, Collapse all closes every heading while the pinned page stays; Expand all opens them; at 900px the buttons are hidden; on a phone (off-canvas menu) they work.
 
-**TC-NAV-33 Get started pop-up** — Req NAV-33 — L1 `setup-guide.test.mjs` ("release streams: DP's Pedestal and DHFI data sets count, and the missing ones are named"; "a first-time user: Git first, the rest waits for the step it depends on"; "partly set up: Git and the connection done, the PAT is next, then Fetch"; "fully set up: nothing required left; region and streams follow the facts and who may change them"); browser check: a new browser without data opens the pop-up by itself with "Connect the shared Git storage" as the next step and the PAT and fetch steps "After the step above"; "Open Storage settings" closes it and shows Settings → Storage; the top bar shows "Setup · 0/4" and reopens it; a reload opens it again; after "Don't show again automatically" a reload does not, the Setup button still does; at 390 × 844 nothing overflows. **UAT**
+**TC-NAV-33 Get started pop-up** — Req NAV-33 — L1 `setup-guide.test.mjs` ("release streams: only the streams count — the retired data sets Pedestal and DHFI are not asked for (STR-24)"; "a first-time user: Git first, the rest waits for the step it depends on"; "partly set up: Git and the connection done, the PAT is next, then Fetch"; "fully set up: nothing required left; region and streams follow the facts and who may change them"); browser check: a new browser without data opens the pop-up by itself with "Connect the shared Git storage" as the next step and the PAT and fetch steps "After the step above"; "Open Storage settings" closes it and shows Settings → Storage; the top bar shows "Setup · 0/4" and reopens it; a reload opens it again; after "Don't show again automatically" a reload does not, the Setup button still does; at 390 × 844 nothing overflows. **UAT**
 
 **TC-NAV-38 Enter the setup values in the Get started pop-up** — Req NAV-38, NAV-33 — E2E `shell.e2e.mjs` ("TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps it closed after a reload": the GitHub token and Azure DevOps PAT fields (hidden input) and Your work email, marked autocomplete "email"; saving the email stores it in this browser and the field goes away) — **UAT**; browser check: in a new browser, paste the GitHub token in step 1 and press Connect & load — the shared setup loads and the step shows Done; click the work email field — the browser offers your saved email; choose it, then enter the Azure DevOps PAT in step 3 — both turn Done without opening Settings; a wrong token shows the refusal in the step.
 
@@ -343,7 +343,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-NAV-53 QMS-0025 in My Work, Backlog Health in Data & governance** — Req NAV-53, NAV-17, NAV-37, NAV-42, NAV-43, CON-40, CON-42 — L1 `format.test.mjs` ("NAV-53: QMS-0025 ends My Work, Backlog Health sits before Documentation in Data & governance, I&D Board holds no page and its remembered collapsed state is forgotten (TC-NAV-53)"); E2E `shell.e2e.mjs` ("TC-NAV-53: QMS-0025 is the last entry of My Work and Backlog Health sits before Documentation in Data & governance; no I&D Board heading, its old collapsed state forgotten; who sees them is unchanged": the My Work and Data & governance lists in order, no I&D BOARD heading, a stored I&D Board collapse not counted by Expand all, the collapsed heading of the open page highlighted, the Home tiles, a Team Member still without Backlog Health, a Product Owner with QMS-0025 alone in My Work; "TC-NAV-01 / TC-NAV-17": the headings without I&D Board); browser check at 1440 px, light and dark: the menu and Home as above; with a page added to I&D Board in Admin → Pages & reports → Menu groups & pages (its group accepting pages) the I&D BOARD heading and tile come back with that page, and its co-owners keep their rights on it. **UAT**
 
-**TC-NAV-54 QE Mapping removed from the app** — Req NAV-54 — L1 `retired-data.test.mjs` ("NAV-54: QE Mapping is no longer a page — not in the menu, Data & governance or Ctrl K; a remembered visit to it is not counted (TC-NAV-54)"), `format.test.mjs` ("NAV-53: …": Data & governance is Baselines, Snapshots, Backlog Health, Documentation), `page-builder.test.mjs` ("PGB-15, PGB-16: …"); E2E `remove-qe-mapping.e2e.mjs` ("TC-NAV-54: no QE Mapping in the menu, on Home or among the pins — a pin kept from an earlier version is left out": personal views from an earlier version pin QE Mapping and Snapshots; only Snapshots is pinned; Data & governance has no QE Mapping; Home has no QE Mapping tile and its search finds nothing), `shell.e2e.mjs` ("TC-NAV-42", "TC-NAV-53", "TC-CON-63": the Home tiles and the menu without QE Mapping).
+**TC-NAV-54 QE Mapping removed from the app** — Req NAV-54 — L1 `retired-data.test.mjs` ("NAV-54: QE Mapping is no longer a page — not in the menu, Data & governance or Ctrl K; a remembered visit to it is not counted (TC-NAV-54)"), `format.test.mjs` ("NAV-53: …": Data & governance is Snapshots, Backlog Health, Documentation since NAV-65), `page-builder.test.mjs` ("PGB-15, PGB-16: …"); E2E `remove-qe-mapping.e2e.mjs` ("TC-NAV-54: no QE Mapping in the menu, on Home or among the pins — a pin kept from an earlier version is left out": personal views from an earlier version pin QE Mapping and Snapshots; only Snapshots is pinned; Data & governance has no QE Mapping; Home has no QE Mapping tile and its search finds nothing), `shell.e2e.mjs` ("TC-NAV-42", "TC-NAV-53", "TC-CON-63": the Home tiles and the menu without QE Mapping).
 
 **TC-NAV-55 Resource Mapping tile on Home** — Req NAV-55, NAV-43 — E2E `home-resource-mapping.e2e.mjs` ("TC-NAV-55: Home shows a Resource Mapping tile when the page exists, and it opens the page; no page, no tile"); browser check: with the Resource Mapping page in Git, Home shows its tile next to On-Demand and it opens the page.
 
@@ -405,6 +405,9 @@ Cases marked **UAT** are also run in acceptance testing.
   - Step 4: the second person sees neither the button nor ＋ Add page… on Home.
 
 **TC-NAV-61 Home's head buttons add a row; a Dashboard or query page opens** — Req NAV-62, NAV-60 — L1 `home-page-button.test.mjs` ("KB-347 (NAV-62): a page’s Home button has a background of its own — the accent with white text, in light and dark (TC-NAV-61)", "NAV-62: Home’s head buttons — a table page’s button adds a row in its own row form on Home (with the page’s rights and save), a Dashboard or query page opens; no Quick links tile (TC-NAV-61)"). Expected: no Quick links tile; the head buttons are built from the pages with Show a button on Home; a table page's button opens HomeAddRow (the page's RowDrawer, new row, its rights via pageRights and the ondemand.edit reason, its own rowSave), a Dashboard or Table (Query) page's button opens the page; the buttons sit after the Record buttons and before ＋ Add page…; HomeAddRow is loaded on demand.
+
+**TC-NAV-65 Baselines removed from the app** — Req NAV-65, CON-159, GIT-03 — **UAT** — L1 `retired-data.test.mjs` ("NAV-65: Baselines is no longer a page — not in the menu, Data & governance or the page search; a remembered visit or a key of it names no page (TC-NAV-65)"), `format.test.mjs` ("NAV-53: …": Data & governance is Snapshots, Backlog Health, Documentation); E2E `remove-baselines.e2e.mjs` ("TC-NAV-65: no Baselines in the menu, on Home, in the page search or Role rights — an old pin, page count and right of it are left out; the baseline data stays in Git": personal views from an earlier version pin Baselines and Snapshots, only Snapshots is pinned; Home has no Planning & Baselines tile and its search finds nothing; an old broadcast link to Baselines says "Baselines: this page is no longer in the app" (BRD-14); Role rights has no Baselines row; `setup/baseline-rules.json` and `setup/release-scopes.json` are not written), `shell.e2e.mjs` ("TC-NAV-42", "TC-NAV-53": the Home tiles and the menu without Baselines), `remove-testing.e2e.mjs` ("TC-NAV-56").
+**TC-NAV-64 Tool Validations sources under Release Details, not Other views** — Req NAV-63, NAV-32 — L1 `menu-order.test.mjs` ("NAV-63: the connections and Windchill exports that are Tool Validations sources are listed under Release Details, not Other views (TC-NAV-64)"); browser check: a connection added as a Tool Validations source (Another Azure DevOps query) is in the menu under Release Details after Tool Validations and no longer under Other views.
 
 **TC-NAV-50 Pages fill the width inside a border, with set margins** — Req NAV-50 — L1 `page-layout.test.mjs` ("NAV-50: the page margins default to 10 / 20 / 10 / 20 px with a border"; "NAV-50: each side is kept between 0 and 64 px; anything else falls back to its default"; "NAV-50: a saved layout is read back; a broken saved value gives the defaults"; "NAV-50: applying sets one CSS variable per side and turns the border off only when asked"); E2E `shell.e2e.mjs` ("TC-NAV-50: every page fills the width beside the menu inside a border, with the margins of Look & feel, also when the menu is folded"); browser check in the desktop app: fold the menu — the page widens; set Left to 40 — the gap grows at once.
 
@@ -468,7 +471,7 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-24 Load everything from Git; roles by the connection email** — Req CON-55, CON-41 — browser check with GitHub mocked: Settings → Storage → Load everything from Git reads the planning data (its `setup/` part files, else planning-data.json — GIT-42), azure-views.json, azure-data, windchill-data, access.json and feature-setup.json once each and lists what was loaded; Settings → Access says "You are me@x.com (the email on your Time Writing connection)". **UAT**
 
-**TC-ACC-01 Roles and access** — Req CON-41, CON-42, CON-43, CON-44 — L1 `access.test.mjs` (no policy = read-only, CON-101; union of roles; default role for unknown or unlisted email; no default role = nothing; Backlog Health only for its roles; unknown roles, areas, actions and invalid emails dropped; broken file refused; the editor cannot remove their own "manage access"; a role without "change work items" is refused before anything is sent while reads still work); browser check with mocked GitHub and Azure DevOps: email shown from the connection's email field, Set up roles → add a member, tick Scrum Master → Save to Git commits access.json once; with a cached Team Member policy the menu has no Backlog Health, Bulk actions, Release Details, Baselines or Snapshots and Settings shows only Azure DevOps, Storage and Access. **UAT**
+**TC-ACC-01 Roles and access** — Req CON-41, CON-42, CON-43, CON-44 — L1 `access.test.mjs` (no policy = read-only, CON-101; union of roles; default role for unknown or unlisted email; no default role = nothing; Backlog Health only for its roles; unknown roles, areas, actions and invalid emails dropped; broken file refused; the editor cannot remove their own "manage access"; a role without "change work items" is refused before anything is sent while reads still work); browser check with mocked GitHub and Azure DevOps: email shown from the connection's email field, Set up roles → add a member, tick Scrum Master → Save to Git commits access.json once; with a cached Team Member policy the menu has no Backlog Health, Bulk actions, Release Details or Snapshots and Settings shows only Azure DevOps, Storage and Access. **UAT**
 
 **TC-ACC-03 Add members by name** — Req CON-74 — browser check with the Time Writing backlog loaded: Settings → Access → Choose a person lists the people Assigned To an item in QMS-0025 by name (members already listed left out; two people with the same name show their email); pick one and Add member adds their email with the everyone-else role; the table shows the name with the email under it, sorted by name; Other (enter an email)… shows the email field and adds a person not in the backlog; without the backlog loaded only the email field and the hint are shown.
 
@@ -570,6 +573,8 @@ Cases marked **UAT** are also run in acceptance testing.
 ### 6.3 Fetch and auto-save
 
 **TC-CON-128 In use per connection; Clean up duplicates with details and a backup** — Req CON-156, CON-157, CON-158 — **UAT** (UC-02) — L1 `connection-cleanup.test.mjs` ("CON-156, CON-157: Not used = an exact copy of another connection or one its stream does not read; the read one and the Names connection are kept (TC-CON-128)"; "CON-157: before the CP Names connection is known, no CP connection is offered (the Names one is never offered); Time Writing and own views never (TC-CON-128)"; "CON-156…CON-158: Stream mapping shows In use per connection; Clean up duplicates… removes only the ticked ones for everyone, none pre-ticked, each as Remove for everyone (TC-CON-128)"); E2E `stream-safety.e2e.mjs` ("TC-CON-128: Stream mapping says which connections are Used and Not used; Clean up duplicates… removes the ticked ones for everyone, backed up, and the stream still reads its own"). Pre: a Tool Owner; the shared setup with the Digital Platform connections DP [Completed Releases], DP second and DP third and Tool Validations'. Steps: 1. Admin → Streams → Stream mapping. 2. Clean up duplicates… (2). 3. Tick DP second; Download backup (JSON). 4. Remove 1 for everyone. Expected: (1) the column In use: Used for DP [Completed Releases] and Tool Validations, Not used — No stream reads it — for DP second and DP third; (2) none ticked, Remove disabled with "Tick the connections to remove.", each with server · project, last fetch and Show the query; (3) a JSON file with the definition and no PAT; (4) DP second leaves azure-views.json (a backup in azure-views-backups/), DP third and the read connection stay, the button says (1), Digital Platform still reads DP [Completed Releases]; no page errors.
+
+**TC-CON-129 An older access.json with the Baselines area is read** — Req CON-159 — L1 `access.test.mjs` ("CON-159: an access.json that lists the removed Baselines area and its action is read, not refused — the keys are dropped (TC-CON-129)": the area, the action and the denial are dropped, every other right is kept, saved again without them; a file from before CON-94 is read too); E2E `remove-baselines.e2e.mjs` ("TC-NAV-65": Role rights with such a file).
 
 **TC-FET-01 Query fetch with parents** — Req FET-02, FET-03
 - L1: `connections.test.mjs` (query paging, parent backfill), `azure-devops.test.mjs` (batches of 200, no partial import).
@@ -1104,7 +1109,7 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-CON-66 Hours and moving disabled inside the forms** — Req CON-105, CON-102 — browser check with a role that may create and edit work items but not enter hours or move (Role rights: Allow azure.write and work.edit, Not set work.hours and work.move): Edit on a Task shows Original Estimate and Completed Work disabled with the line "Your role does not allow “Enter planned and actual hours”…"; changing a Feature's PI shows "Also move its open User Stories" disabled with the reason; ＋ Time Writing Task shows the hours fields disabled and the line "… The month Tasks are created without hours.", and Add still creates the Tasks; with the rights all are enabled. *Changed 12 Dec 2026 (CON-105, M01-005):* without work.move the Feature's PI select itself is disabled with the reason (so Also move its open User Stories is not reached); without work.state the State select is disabled; see TC-CON-113.
 
 
-**TC-CON-44 DP and DHFI defaults** — Req CON-76 — L1 `connections.test.mjs` ("pre-filled connections from the shared setup …": DP reads the Release work items of DHP with DDTDate, SourceProgram, PsName and Release; DHFI [Approved] reads the DHP.Vault documents, hidden from the menu); browser check in a fresh browser with only the on-prem PAT: Settings → Azure DevOps → Stream mapping → Set up DP, Pedestal and DHFI from their defaults; Release Details → DP lists Release items for the DDT month; Get started shows the release streams step done.
+**TC-CON-44 DP default** — Req CON-76 — L1 `connections.test.mjs` ("pre-filled connections from the shared setup: Time Writing and the four stream views, until saved or dismissed; no Pedestal or DHFI preset (STR-24)": DP reads the Release work items of DHP with DDTDate, SourceProgram, PsName and Release; no Pedestal or DHFI preset); browser check in a fresh browser with only the on-prem PAT: Settings → Azure DevOps → Stream mapping → Set up DP from its default; Release Details → DP lists Release items for the DDT month; Get started shows the release streams step done.
 
 **TC-CON-43 Title fields in the Feature setup** — Req CON-75 — L1 `feature-setup.test.mjs` ("title fields per Epic: up to five, unique names, saved with the setup …"); browser check with GitHub mocked: Settings → Feature setup → an Epic → ＋ Add title field three times (Platform / Custom.Platform, Release Name, Number), the preview of a story titled "{Platform} review" with the sample "CP 2 | Atlas | 4.1" shows "CP 2 review"; Save to Git writes titleFields; a sixth field cannot be added.
 
@@ -1531,6 +1536,25 @@ TC-OVR-01 to TC-OVR-03 tested the earlier Overview and are **retired** with OVR-
   - Step 3: the file has the four columns with the same values as the page, the Total / team row included; a formula-like cell is neutralised as in every column.
   - Step 4: every ad-hoc figure shows "—"; the imported hours still count in Planned work and Actual work.
 
+**TC-CAP-58 Team Capacity's period starts on the top-bar month** — *(Retired — see TC-CAP-60)* Req CAP-88
+- Expected: Team Capacity's period of Year, Quarter and Month started on the top-bar month (the page period was not kept: CAP-87).
+
+**TC-CAP-59 Team Capacity's tiles give Team overview's figures** — *(Retired — see TC-CAP-60)* Req CAP-89
+- Expected: Team Capacity's headline tiles had Team overview's figures (the tiles were not kept: CAP-87).
+
+**TC-CAP-60 Team overview's tabs on Team Capacity, and the Team overview notice** — Req CAP-87, CAP-89, CAP-90, OV-17, CAP-35, CAP-65, CAP-66, MYD-11 — **UAT** — E2E `team-capacity-redesign.e2e.mjs` ("TC-CAP-60: Team Capacity keeps Team members as it was and shows Team overview’s tabs after it, each with its own period; Team overview points to Team Capacity"; "TC-CAP-60: Team Capacity keeps Team overview’s rights — a Scrum Master reads Old Calculation, a Team Member has no Team Capacity")
+- Pre: synthetic sample; a Tool Owner (steps 1–3), a Scrum Master and a Team Member (step 4).
+- Steps:
+  1. Open Team Capacity.
+  2. Open each tab: Workload, Streams, Plan quality, Old Calculation, Definitions; then Team members again.
+  3. Open Team overview; press Open Team Capacity → in the notice.
+  4. As a Scrum Master open Team Capacity → Old Calculation; as a Team Member look at the menu.
+- Expected:
+  - Step 1: the tabs Team members, Workload, Streams, Plan quality, Old Calculation, Definitions, in this order, Team members chosen. Team members is the page as before: the top-bar month, the Team workload table and its filters; no headline tiles.
+  - Step 2: each tab is Team overview's tab with Team overview's filter row (Year, Quarter, Month …) inside it, on the quarter of the top-bar month; Old Calculation has Edit Standard Hours for a Tool Owner.
+  - Step 3: the notice "Team overview is moving to Team Capacity …"; the link opens Team Capacity.
+  - Step 4: the Scrum Master sees the tab but no Edit Standard Hours ("changed by roles that manage shared settings") and the shared-time tick boxes are disabled; the Team Member has neither Team Capacity nor Team overview in the menu.
+
 **TC-CAP-52 Status on the Utilization bands** — Req CAP-81, CAP-66, CAP-72 — L1 `team-capacity.test.mjs` ("CAP-81: Overloaded, Balanced and Capacity follow the Utilization bands of the settings, as the colour of the plan utilization (TC-CAP-52)"): with synthetic members and the bands 100 / 80, 5 / 2, 120 / 1 and 1 / 0, every member with available hours and planned work has the Status of the band of their plan utilization (bandOf), the default unchanged and a lower *Overloaded above* making a member Overloaded sooner; E2E `team-capacity.e2e.mjs` ("TC-CAP-50: …": Overloaded in the danger pill beside the ↑ red utilization with the default bands); browser check: set *Overloaded above* to 90 % in Admin → Capacity & time — a member planned at 95 % shows ↑ red and Overloaded.
 
 **TC-CAP-46 Change a holiday's hours on Time Writing** — Req CAP-76, CAP-73, CAP-60, MON-06, MON-07 — **UAT** — L1 `regional-holidays.test.mjs` ("CAP-76: a holiday’s hours can be changed for your own region; everyone’s or another region’s need the right to edit the holidays; not after the actuals lock (TC-CAP-46)", "CAP-76: the new holiday hours follow Time Writing’s lock rules and are checked (TC-CAP-46)", "CAP-76: each listed holiday keeps its own Original Estimate and Completed Work (TC-CAP-46)"); E2E `holiday-hours.e2e.mjs` ("TC-CAP-46: Time Writing — a Team Member changes the hours of their own region’s holiday; everyone’s holiday needs the right to edit the holidays"): against a mocked dev.azure.com, a Team Member in the Netherlands changes Kings Day from 8 h to 4 h (a negative value is refused, Save hours disabled); one PATCH to dev.azure.com for that Task only, with Original Estimate and Completed Work before the planning lock, Completed Work only after it; the list shows 4 h; everyone's Year-end shutdown is disabled with the reason.
@@ -1558,13 +1582,15 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 ### 6.10 Baselines
 
-**TC-BAS-01 Release rows and calculation** — Req BAS-01…04 — L1 `baseline.test.mjs`.
+*Retired with the Baselines page (NAV-65): its removal is tested by TC-NAV-65 and TC-CON-129; the normalisers kept for the planning data by TC-GIT-02. The unit tests of `baseline.test.mjs` for the formula, caps and release rows ("one formula for every stream …", "Serviceability: …", "release rows: …", TC-BAS-01, TC-BAS-03) and "sample scopes match sample releases …" (TC-BAS-01, SMP-04) were removed with the code; "rules and scopes are normalised …" stays as "GIT-03: …" under TC-GIT-02.*
+
+**TC-BAS-01 Release rows and calculation** — *(Retired — see TC-NAV-65)* Req BAS-01…04 — L1 `baseline.test.mjs`.
 - Worked example (A): CP rule 2 h × (14 + 11 × assets). With 10 assets: 2 × (14 + 110) = 248 h. With max 200, the result is 200 h, shown as "capped from 248h".
 - Expected (L3, TD-01):
   - The CP v3.1 row shows growth from the 8-asset version to the 10-asset version.
   - Variance = actual − baseline.
 
-**TC-BAS-02 Scope form** — Req BAS-05…07
+**TC-BAS-02 Scope form** — *(Retired — see TC-NAV-65)* Req BAS-05…07
 - Steps:
   1. Open Set scope on a CP release (driver: assets).
   2. Leave the assets count empty.
@@ -1575,7 +1601,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 3: the form shows "2h × (14 + 11 × assets) = 124 units × 2h = 248h", a version is added, and the audit shows "Baseline".
   - Step 4: the BAS-07 warning shows, saving is allowed, and the audit shows "Re-baseline".
 
-**TC-BAS-03 Rules editor** — Req BAS-08…10
+**TC-BAS-03 Rules editor** — *(Retired — see TC-NAV-65)* Req BAS-08…10
 - Steps:
   1. Check that every stream row has the same fields (hours per unit, fixed units per release, driver, units per driver, maximum).
   2. Add a duplicate stream and a negative hours value, and set DP's hours per unit to 0.
@@ -1587,7 +1613,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - Step 4: the draft changes, but nothing is saved until "Save rules".
   - A rule saved earlier with release types (old DP) reads as 0h per document after the upgrade (L1 `baseline.test.mjs`).
 
-**TC-BAS-04 Task plan check** — Req BAS-11
+**TC-BAS-04 Task plan check** — *(Retired — see TC-NAV-65)* Req BAS-11
 
 | OE | CW | Flag |
 |---|---|---|
@@ -1661,7 +1687,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-GIT-31 The forced load reads the Stream mapping only; Load everything reads everything** — Req GIT-36, GIT-37, GIT-38 — L1 `other-views.test.mjs` ("GIT-33…GIT-38: Load everything and Load latest Release Details as background jobs — listed in Jobs done, one at a time (either kind), the version recorded only when every part loaded (TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-31)") ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": the mocked GitHub's request log during Load latest Release Details holds only azure-views.json, its markers, custom-streams.json and other-views/ files; Load everything from Git on the Git storage tab reads the planning data (setup/ or planning-data.json), access.json, azure-data/ and windchill-data/ too; no Load from Git tab) ; browser check: the pop-up's job lists "Loaded: custom streams; connection setup"; the Release Details pages fetch as before; My settings → Servers and PATs (Git storage) has the Load everything from Git panel and there is no Load from Git section.
 
-**TC-GIT-02 Connect, create, save, load** — Req GIT-02…04, GIT-06, GIT-08, GIT-12 — **UAT**
+**TC-GIT-02 Connect, create, save, load** — Req GIT-02…04, GIT-06, GIT-08, GIT-12 — **UAT** — L1 `baseline.test.mjs` ("GIT-03: the baseline rules and release scopes kept in the planning data are normalised as read, including the earlier types + line items shape (TC-GIT-02)": kept for older app versions since NAV-65)
 - Pre: TD-03.
 - Steps:
   1. Connect with "Remember" ticked.
@@ -1783,7 +1809,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-SET-12 No starter views in View as, with the sample, without Git or a work email** — Req SET-24 — L1 `role-starters.test.mjs` ("SET-24: why no starter views are copied — View as, sample, no Git, no work email (TC-SET-12)") ; browser check: without a work email My settings → My views says the starter views need your work email; in View as and with the synthetic sample nothing is copied; a read-only Git token still copies them.
 
-**TC-SET-13 Admin in seven pages** — Req SET-26, SET-27, SET-28, ADM-01 — **UAT** — L1 `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: Admin has nine pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates") ; UAT: as a Tool Owner the Admin menu lists Overview, Streams, Feature setup, PO & Team mapping, PI Review setup, People & access, Capacity & time, Pages & reports and Data & history, and Admin opens on the Overview; a link or bookmark to an old page (Stream options, PI Review Setup, History) opens its new place; a Scrum Master set up with only "PI Review: set up the review form" sees PI Review setup and, read only, Feature setup's Lists and User Story templates. *Changed 14 Dec 2026 (SET-42, PIR-251, UI-42):* the PI Review setup tabs begin with Dates and reminders (Search settings "review start" opens it, "pi review setup" opens Review form); the Scrum Master sees "PI Review start date (locked)" with "Locked" and no Edit start date…; the Overview and Capacity & time → Capacity alternate their panels and My settings is not tinted (TC-UI-38).
+**TC-SET-13 Admin in seven pages** — Req SET-26, SET-27, SET-28, ADM-01 — **UAT** — L1 `admin-pages.test.mjs` ("SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates") ; UAT: as a Tool Owner the Admin menu lists Overview, Streams, Feature setup, PO & Team mapping, PI Review setup, People & access, Capacity & time, Pages & reports and Data & history, and Admin opens on the Overview; a link or bookmark to an old page (Stream options, PI Review Setup, History) opens its new place; a Scrum Master set up with only "PI Review: set up the review form" sees PI Review setup and, read only, Feature setup's Lists and User Story templates. *Changed 14 Dec 2026 (SET-42, PIR-251, UI-42):* the PI Review setup tabs begin with Dates and reminders (Search settings "review start" opens it, "pi review setup" opens Review form); the Scrum Master sees "PI Review start date (locked)" with "Locked" and no Edit start date…; the Overview and Capacity & time → Capacity alternate their panels and My settings is not tinted (TC-UI-38).
 
 **TC-SET-14 Pages and sections by the rights of their sections** — Req SET-27, SET-31, SMP-06 — L1 `admin-pages.test.mjs` ("SET-27: a page for the holders of a right of one of its sections; sections without the right hidden (TC-SET-14)"), `pi-review-setup.test.mjs` ("PIR-29, SET-26, SET-27, SET-42: the PI Review form is the tab Review form of PI Review setup …"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …" — the Scrum Master's sections; Latest changes and Changes only with Shared setup in Git) ; browser check: a Team Member sees Feature setup with Setup per Epic and, read only, Lists and User Story templates, no PI Review setup, Streams without Bulk creation, Data & history without Connections in Git, Historical hours and Changes, and no Latest changes on the Overview; Demo data offers Reset synthetic MVP data only to an Admin or Tool Owner.
 
@@ -1801,7 +1827,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-SET-21 PO & Team mapping, end to end** — Req SET-37, SET-38, SET-39, SET-40, SET-41 — **UAT** — E2E `admin-seven-pages.e2e.mjs` ("TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — Product Owners (Edit, Save to Git), Team members (moved from People & access); Groups moved on to PI Review setup (TC-SET-27); Search and old places lead there; a Team Member sees the Product Owners read only"; also at 4× slower CPU) ; UAT: as a Tool Owner the Admin menu shows PO & Team mapping right after Feature setup, with Product Owners and Team members (Groups: PI Review setup → Groups, SET-42); in Product Owners, Edit on an Epic, pick its Product Owner, Save to Git — the table shows the name and a second person gets it from Git; PI Review setup → Groups shows the groups with Edit groups…; Team members shows the Team tree; Setup per Epic no longer shows a Product Owner, the Meeting presentation's Groups row links to the tab Groups, People & access has People and Role rights only; Ctrl K "team tree" opens Team members; a Team Member sees the Product Owners read only with the reason. *Changed 17 Dec 2026 (PIR-292):* the shown texts say Team / Teams — "Edit groups…" is "Edit teams…"; "PI Review setup → Groups" is "PI Review setup → Teams"; the stored keys (`teams`, `groupDividerCounts`, `groupStreams`, `group:<name>`), {GroupName} / {GroupShort} and General / Misc keep their names; test names keep the earlier wording (TC-PIR-400).*
 
-**TC-SET-22 The page, its sections and who sees them** — Req SET-37, SET-27 — L1 `admin-pages.test.mjs` ("SET-37, SET-42: PO & Team mapping right after Feature setup — Product Owners and Team members, each with the right it had before (TC-SET-22)", "SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"), `access.test.mjs`, `my-views.test.mjs` (the page lists); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …" — a Scrum Master with only "PI Review: set up the review form" sees no PO & Team mapping, its Groups in PI Review setup) ; browser check: an Admin (no `pireview.setup`) sees Product Owners and Team members and no PI Review setup.
+**TC-SET-22 The page, its sections and who sees them** — Req SET-37, SET-27 — L1 `admin-pages.test.mjs` ("SET-37, SET-42: PO & Team mapping right after Feature setup — Product Owners and Team members, each with the right it had before (TC-SET-22)", "SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)"), `access.test.mjs`, `my-views.test.mjs` (the page lists); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …" — a Scrum Master with only "PI Review: set up the review form" sees no PO & Team mapping, its Groups in PI Review setup) ; browser check: an Admin (no `pireview.setup`) sees Product Owners and Team members and no PI Review setup.
 
 **TC-SET-23 The Team tree and the old words still lead there** — Req SET-41, SET-28 — L1 `admin-pages.test.mjs` ("SET-41: the Team tree opens Team members; Search settings finds the sections by their former places (TC-SET-23)", "SET-28: every former page and section opens where it lives now (TC-SET-15)"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-21: …" — Ctrl K "team tree", "product owner", "presenting teams").
 
@@ -1957,7 +1983,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-SET-40 The settings icons in orange** — Req SET-54 — L1 `targeted-settings.test.mjs` ("SET-54: every ⚙ that opens settings shares one class, drawn with the settings-icon tokens only", "SET-54: the orange of a ⚙ keeps a contrast of at least 3:1 on a tile or panel, on the page background and on hover, in the light theme and both dark-theme blocks") ; E2E `targeted-settings.e2e.mjs` ("TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme; a disabled one stays muted") ; inspection and browser check below.
 
-**TC-SET-41 Git storage in My settings → Servers and PATs** — Req SET-55, SET-28 — L1 `admin-pages.test.mjs` ("SET-55: Git storage is in My settings → Servers and PATs — every old place, the Get started step and Search settings open it there (TC-SET-41)": Data & history → Git storage and the former Load from Git open My settings → Servers and PATs; Data & history has no Git storage section; the Get started step opens it there; Search settings finds Servers and PATs for "git storage token repository"), L1 `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)": Data & history without Git storage) ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": Data & history has no Git storage tab; Load everything from Git is run from My settings → Servers and PATs), E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …"); browser check: My settings → Servers and PATs shows the Azure DevOps servers and PATs, then Git storage (repository, Git token) and Load everything from Git.
+**TC-SET-41 Git storage in My settings → Servers and PATs** — Req SET-55, SET-28 — L1 `admin-pages.test.mjs` ("SET-55: Git storage is in My settings → Servers and PATs — every old place, the Get started step and Search settings open it there (TC-SET-41)": Data & history → Git storage and the former Load from Git open My settings → Servers and PATs; Data & history has no Git storage section; the Get started step opens it there; Search settings finds Servers and PATs for "git storage token repository"), L1 `admin-pages.test.mjs` ("SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)": Data & history without Git storage) ; E2E `own-other-views.e2e.mjs` ("TC-GIT-28: …": Data & history has no Git storage tab; Load everything from Git is run from My settings → Servers and PATs), E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …"); browser check: My settings → Servers and PATs shows the Azure DevOps servers and PATs, then Git storage (repository, Git token) and Load everything from Git.
 - Pre: synthetic sample, a Tool Owner; a page with an item ⚙ and a page ⚙ (Time Writing), My PI Review with the ⚙ PI Review Setup; the theme button of the top bar.
 - Steps:
   1. Inspection: read the rules of `.settings-gear` in `src/fresh.css` and the class of the three ⚙ buttons (`PageSettings.tsx`, `PiFormSetupPanel.tsx`).
@@ -2038,6 +2064,28 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - The PAT is replaced by "[redacted]".
 - L3 on ENV-DW against an on-prem server where available (OI-13).
 
+**TC-DSK-04 ChatGPT panel isolation** — *(Retired — see TC-DSK-07)* Req DSK-14 — L1 `chatgpt-panel.test.mjs` ("DSK-14: the ChatGPT panel runs in its own session, sandboxed, with no preload and no Node (TC-DSK-04)"); inspect `electron/main.cjs` (the ChatGPT block).
+- Expected:
+  - The panel's webPreferences have partition `persist:chatgpt`, contextIsolation on, nodeIntegration off, sandbox on, no `preload` and no `session` of the app.
+  - Permission requests and checks are refused; a download is cancelled; a `<webview>` is not attached.
+  - Only the app's own frame can open the panel (DSK-03).
+- Not run in a real desktop app for the POC (Electron cannot be started in CI).
+
+**TC-DSK-05 ChatGPT panel navigation allow-list** — *(Retired — see TC-DSK-07)* Req DSK-13 — L1 `chatgpt-panel.test.mjs` ("DSK-13: the ChatGPT panel shows only the OpenAI / ChatGPT hosts and their sign-in pages; other https links go to the system browser (TC-DSK-05)").
+- Expected:
+  - chatgpt.com, auth.openai.com, openai.com, hosts under oaistatic.com and the Microsoft and Google sign-in pages are shown in the panel.
+  - Look-alike hosts (`chatgpt.com.evil.com`, `evilopenai.com`), a user name in the address, another port, and other https hosts open in the system browser.
+  - http, `javascript:`, `data:` and `file:` links are dropped.
+
+**TC-DSK-06 ChatGPT button and build switch** — *(Retired — see TC-DSK-07)* Req DSK-12, DSK-15 — L1 `chatgpt-panel.test.mjs` ("DSK-12, DSK-15: the ChatGPT button is desktop-only and the build switch ALLOW_CHATGPT_PANEL is on unless false (TC-DSK-06)"); E2E `shell.e2e.mjs` ("TC-NAV-01 / TC-NAV-17: the sidebar shows the groups in order, with Documentation under Data & governance": no ChatGPT button in the web app; "TC-DSK-06: the ChatGPT button shows in the top bar only with the desktop bridge, and asks the desktop app to open the panel").
+- Expected:
+  - The web app shows no ChatGPT button.
+  - With the desktop bridge, the top bar shows **ChatGPT**; pressing it asks the desktop app to open the panel and marks the button pressed.
+  - The switch is on unless `ALLOW_CHATGPT_PANEL` is `false`; the main process refuses to open the panel when it is off.
+- Desktop check (not done for the POC): press ChatGPT, sign in with email and password, press it again to close the panel.
+
+**TC-DSK-07 The ChatGPT panel is gone** — Req DSK-16 — L1 `desktop-update.test.mjs` ("DSK-16: no ChatGPT panel, button or build switch (TC-DSK-07)").
+
 **TC-DSK-03 Self-update** — Req DSK-07…10 — **UAT** — L1 `desktop-update.test.mjs` (manifest validation, build comparison, checksum mismatch deletes the file).
 - Pre: TD-06.
 - Steps:
@@ -2106,7 +2154,6 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 **TC-DOC-05 Version history** — Req DOC-15, DOC-01 — L1 `version-history.test.mjs` ("DOC-15: the release notes as rows — date, version, kind, title, text and PR per change, in the file’s order (TC-DOC-05)", "DOC-15: one row per release — its date, kinds, changes and PR, newest first (TC-DOC-05)", "DOC-15: change titles and inline markdown (TC-DOC-05)", "DOC-15: every version of this build’s release notes is in the Version history, the newest first (TC-DOC-05)"); E2E `documents-and-data.e2e.mjs` ("TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search", "TC-DOC-01: the Documentation page has one tab per document in docs/, each rendered without raw Markdown"): the tab right before Release notes; columns Date, Version, Kind, Changes, PR; the first row is the version of package.json; search "#49" gives one row, v15.5.0 with its two changes (Added, Changed); Kind Added keeps it, Kind Fixed leaves none; Reset filters brings all back; the Release notes stay a document.
 
 **TC-DOC-06 Quick start** — Req DOC-16, DOC-01 — L1 `user-guide.test.mjs` ("DOC-16: the Quick start has its three sections, shows only pictures and the clip of the user guide's folders, and every link lands on a heading of the user guide"; "DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip"); inspection: `pnpm build:web && node scripts/user-guide-shots.mjs --videos --only clip-first-steps` remakes the clip from the synthetic sample; browser check: Documentation → Quick start shows the pictures and plays the clip.
-**TC-DOC-07 Private Tool Validation Package downloads** — Req DOC-17 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
 - Steps:
   1. Open the profile menu and choose **User guide**.
   2. Scroll through the guide; open a section from "On this page".
@@ -2119,7 +2166,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - No section is a placeholder: My dashboard editing, Save view for everyone and the chart editor's tabs are described with their steps and screenshots.
   - The **Quick start** names each button it asks you to click and where it is (the top bar from left to right; ＋ Add a new activity, Planned (h) / Actual (h) and Save n activities on Time Writing; the type filter, Edit and Close <type> on My Tasks [Board]; ＋ Add block… and Customize on My dashboard), each with a close-up that outlines those buttons (`qs-top-bar`, `qs-time-writing`, `qs-my-tasks`, `qs-my-dashboard`); its clip outlines each button in turn.
 
-**TC-DOC-08 Documents grouped by V-model phase** — Req DOC-18 — L1 `validation-package.test.mjs` ("DOC-18: every bundled document has a phase, in the order of the V-model map (TC-DOC-08)"); E2E `documents-and-data.e2e.mjs` ("TC-DOC-08: Documentation groups the document tabs under the V-model phases, in order")
+**TC-DOC-07 Documents grouped by V-model phase** — Req DOC-17 — L1 `validation-package.test.mjs` ("DOC-17: every bundled document has a phase, in the order of the V-model map (TC-DOC-07)"); E2E `documents-and-data.e2e.mjs` ("TC-DOC-07: Documentation groups the document tabs under the V-model phases, in order")
 - Steps:
   1. Open Documentation.
   2. Read the group names above the tabs, left to right.
@@ -2129,6 +2176,8 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - User guide and Quick start are under Start here.
   - Every other tab is under the phase that §1.1 gives its document.
   - Version history is under 7 Release and transfer, right before Release notes.
+
+**TC-DOC-08 Private Tool Validation Package downloads** — Req DOC-18 — L1 `tool-validation.test.mjs`: configured repository and branch, authenticated read-only GET, fixed folders, path rejection, binary fidelity above 1 MB and safe errors. E2E `tool-validation.e2e.mjs`: missing configuration, list/search, DOCX download bytes, denied access, refresh and connection settings. Execute the same workflow in Web and Windows Desktop; verify downloaded PDF, Word and CSV files open in their native viewers. No private content or PAT is included in app exports or the public build. **UAT**
 
 ### 6.19 User interface
 
@@ -2142,7 +2191,7 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-UI-05 Dates exported as Excel date-times** — Req UI-10, UI-11 — L1 `table-defaults.test.mjs` ("export: dates become real date-times in Excel and CSV; numbers stay numbers; formulas neutralised (TC-UI-05)"); E2E `documents-and-data.e2e.mjs` (as TC-UI-04); browser check: export DP's query output as Excel and as CSV, open both in Excel — Changed Date / DDT Date are dates (right-aligned, formattable as Long Date and time), numbers are numbers, a cell starting with "=" stays text.
 
-**TC-UI-06 Page tables on the table default** — Req UI-13 — E2E `documents-and-data.e2e.mjs` ("TC-UI-06: the page tables follow the table default too — My Work keeps its tree, Backlog Health its lists, each with Columns and one Export"); browser check: on Pulse Check (Ongoing activities, Windchill exports, Supported Releases), CP, Baselines, Snapshots, My Tasks [Board], Bulk actions, Monthly Time Writing and Backlog Health — every table has Columns, Wrap text, Comfortable / Compact and one Export ▾ (Excel / CSV); the summary tables — Dashboard, Pulse Check's release counts / last vs this month / work closed and opened, the capacity summaries, Insights, the Monthly pack KPI table and Documentation — stay plain, without that toolbar; open a Feature on My Tasks [Board] — its Stories and Tasks appear as rows under it; Backlog Health has no Export CSV or Columns dialog of its own; Monthly Time Writing's Original Estimate / Completed Work cells still edit.
+**TC-UI-06 Page tables on the table default** — Req UI-13 — E2E `documents-and-data.e2e.mjs` ("TC-UI-06: the page tables follow the table default too — My Work keeps its tree, Backlog Health its lists, each with Columns and one Export"); browser check: on Pulse Check (Ongoing activities, Windchill exports, Supported Releases), CP, Snapshots, My Tasks [Board], Bulk actions, Monthly Time Writing and Backlog Health — every table has Columns, Wrap text, Comfortable / Compact and one Export ▾ (Excel / CSV); the summary tables — Dashboard, Pulse Check's release counts / last vs this month / work closed and opened, the capacity summaries, Insights, the Monthly pack KPI table and Documentation — stay plain, without that toolbar; open a Feature on My Tasks [Board] — its Stories and Tasks appear as rows under it; Backlog Health has no Export CSV or Columns dialog of its own; Monthly Time Writing's Original Estimate / Completed Work cells still edit.
 
 **TC-UI-07 Desktop zoom and Auto** — Req UI-14 — L1 `desktop-zoom.test.mjs` ("UI-14: Auto zoom fits the 1440 × 880 layout into the window, 67%–100% in 5% steps; − / + in 10% steps, 50%–200%"; "UI-14: the zoom setting is kept per computer — Auto on by default, a hand-set zoom turns it off"); E2E `shell.e2e.mjs` ("TC-UI-07: the desktop app zooms — Auto fits the window, − / + / 100% and Ctrl keys set it by hand and turn Auto off; the browser has no zoom control"); desktop check: on a 1366 × 768 screen (or a smaller window) the app opens zoomed out so the whole page fits; resize the window — the zoom follows; Ctrl + / Ctrl − / Ctrl + wheel change it and untick Auto; restart — the zoom is kept.
 
@@ -2232,11 +2281,11 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
 
 **TC-UI-35 Assigned to stays in its column on the Edit form** — Req UI-39, BKL-20 — E2E `backlog.e2e.mjs` ("TC-UI-35: the Edit form of a User Story keeps every field in its own column — Assigned to does not run into State": a User Story read from a fake dev.azure.com into the Edit form at 1440 px; no input, drop-down or person picker of the first row of fields ends past its column — before the fix Assigned to ran 63 px into State; KB-249); browser check: open Edit on a User Story — Assigned to, State, Sprint, Story Points and Priority each in their own box.
 
-**TC-UI-36 The controls of a records table on one line** — Req UI-40, REC-10, UI-37 — E2E `records-on-demand.e2e.mjs` ("TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter by column, Group by and Export on one line of one control height at 1440 px, wrapping at 800 px"): with one synthetic risk and a Severity dropdown (two filters, Status and Severity) at 1440 × 900 the buttons Status: All and Severity: All, Search, Reset filters, Filter by column, Group by, Columns, the density pick list and Export stand on one line (the same top within 3 px), in this order, each 36 px tall (`--control-height`); the filter's label is inside its button ("Status: All ▾"); the filters and the grouping are the groups "Risk filters" and "Group and filter the table"; Tab from Status goes Severity, Search, Reset filters, Filter by column, Group by, Columns, Wrap text, density — the visual order; grouped by Severity, Group by stays on the filters' line (then by and Expand all / Collapse all follow, the table's actions wrap to the right of the next line); at 800 px the controls wrap onto further lines, all inside the window, and the page does not scroll sideways (also with `E2E_CPU_SLOWDOWN=4`); the On-Demand tables (`table-group-filter.e2e.mjs`, TC-UI-20) and Team Capacity (`team-capacity.e2e.mjs`, TC-CAP-50, TC-UI-33) keep their layout ; browser check: Improvements and AI Initiatives at 1280, 1440 and 1920 px and on a phone in both themes — one line where it fits, wrapping otherwise, with more dropdown filters set up; a screen reader names "Status: All" and the groups.
+**TC-UI-36 The controls of a records table on one line** — Req UI-49, UI-40, REC-10, UI-37 — E2E `records-on-demand.e2e.mjs` ("TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter by column, Group by and Export on one line of one control height at 1440 px, wrapping at 800 px"): with one synthetic risk and a Severity dropdown (two filters, Status and Severity) at 1440 × 900 the buttons Status: All and Severity: All, Search, Reset filters, Filter by column, Group by, Columns, the density pick list and Export stand on one line (the same top within 3 px), in this order, each 36 px tall (`--control-height`); the filter's label is inside its button ("Status: All ▾"); the filters and the grouping are the groups "Risk filters" and "Group and filter the table"; Tab from Status goes Severity, Search, Reset filters, Filter by column, Group by, Columns, Wrap text, density — the visual order; grouped by Severity, Group by stays on the filters' line (then by and Expand all / Collapse all follow, the table's actions wrap to the right of the next line); at 800 px the controls wrap onto further lines, all inside the window, and the page does not scroll sideways (also with `E2E_CPU_SLOWDOWN=4`); the On-Demand tables (`table-group-filter.e2e.mjs`, TC-UI-20) and Team Capacity (`team-capacity.e2e.mjs`, TC-CAP-50, TC-UI-33) keep their layout ; browser check: Improvements and AI Initiatives at 1280, 1440 and 1920 px and on a phone in both themes — one line where it fits, wrapping otherwise, with more dropdown filters set up; a screen reader names "Status: All" and the groups. Since UI-49 the scenario opens the real filter row (not every filter in view): the controls in view — ▾, the filters shown, Reset filters, ▾ More filters (n) when something waits behind it, Columns, density, Export — are on one line of one height in that order, and Group by is chosen from More filters.
 
 **TC-UI-37 Every mandatory field is marked** — Req UI-41 — L1 `required-fields.test.mjs` ("UI-41: RequiredMark is the red * hidden from screen readers, RequiredLegend the "* Required" line (TC-UI-37)", "UI-41: a required control is tinted until filled (not when disabled or read-only) and red with its reason once left empty — tokens only (TC-UI-37)", "UI-41: no label says "(optional)" or "— required" — a field without * is optional (TC-UI-37)", "UI-41: every label with a required control carries the * on the line of its text (TC-UI-37)", "UI-41: a form with a required field shows the "* Required" legend (TC-UI-37)"): a scan of `src/` — no label with its own text directly before a required control lacks the \*, the \* always sits in the label's `field-label` span, every file that marks a field shows the legend (or the form that holds it does), no "(optional)" / "— required" / "(required)" in a label or in the Tool Validations field mapping, the tint, border and reason rules use tokens only and `--required-soft` is in the light and both dark token blocks; E2E `required-fields.e2e.mjs` ("TC-UI-37: required fields — a red * on each required label, "* Required" once per form, no "(optional)", a tint until filled and a red border with its reason once left empty (Record risk, Add server; light and dark)", "TC-UI-37: Add server (My settings → Servers and PATs) — Organization / collection and PAT carry the *, Server URL does not; the legend once"): in the Record risk pop-up the legend "\* Required" shows once, the title's label has the red \* (aria-hidden, generated content without alternative text, on the line of the label text), the optional Description none; the empty title is tinted #fff7e0, the normal surface once typed in, and emptied and left (Tab) it has the red border #dc2626 and "Required: fill this in."; in dark mode the tint #2b2410 and the light-red \*; in Add server, Organization / collection and PAT carry the \* and the tint, the accessible name stays "Organization / collection", Server URL has neither; also `record-ai-initiative.e2e.mjs` (Initiative, Tool and Status carry the \*, Benefit and Description not) and `pi-review-form.e2e.mjs` (the bulk review's required column headings carry the \*) ; browser check the forms in light and dark mode at 1440 and 390 px.
 
-**TC-UI-38 Alternating section highlight on Admin pages** — Req UI-42, UI-32, SET-26, SET-42 — **UAT** — L1 `ui-field-contrast.test.mjs` ("TC-UI-38: UI-42 the Admin section highlight — one token --section-alt in the light and both dark blocks keeps --text / --text-2 at 4.5:1 and --field-border at 3:1, differs from --surface; set once in CSS, only on the Admin menu pages"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: Admin has nine pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates": the Overview and Capacity & time → Capacity alternate, My settings → Servers and PATs is not tinted; "TC-SET-27: …": Dates and reminders, 4 panels, in light and dark) ; browser check (1440 px, light and dark): UI-STANDARDS §2, §11.
+**TC-UI-38 Alternating section highlight on Admin pages** — Req UI-42, UI-32, SET-26, SET-42 — **UAT** — L1 `ui-field-contrast.test.mjs` ("TC-UI-38: UI-42 the Admin section highlight — one token --section-alt in the light and both dark blocks keeps --text / --text-2 at 4.5:1 and --field-border at 3:1, differs from --surface; set once in CSS, only on the Admin menu pages"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates": the Overview and Capacity & time → Capacity alternate, My settings → Servers and PATs is not tinted; "TC-SET-27: …": Dates and reminders, 4 panels, in light and dark) ; browser check (1440 px, light and dark): UI-STANDARDS §2, §11.
 - Pre: L1 none (`src/index.css`, `src/fresh.css`, `src/App.css`, `src/components/ui.tsx`, `src/pages/*.tsx`, `src/components/*.tsx`); E2E and UAT: synthetic data, a Tool Owner.
 - Steps:
   1. `pnpm test`: in the light block and both dark blocks (the chosen dark theme and the system's) of `src/index.css` take `--section-alt` and `--surface`; measure `--text`, `--text-2` and `--field-border` on the tint; count the uses of the token; read how `Page` marks panels and which pages pass `alternatePanels`.
@@ -2264,30 +2313,88 @@ Expected (L3): an India holiday applies only to people mapped to India, and a pe
   - The tabs use `role="tab"` and `aria-selected`.
   - Sortable headings have `aria-sort`.
 
-**TC-UI-41 Design defaults: Edit… and Save, pop-up sizes, Reset asks first** — Req UI-45, UI-47, UI-12 — E2E `documents-and-data.e2e.mjs` ("TC-UI-41: Design defaults — each section a summary with Edit… and Save, pop-up sizes for every pop-up, Reset asks first"; and TC-UI-04, which unticks CSV with Tables → Edit… → Save) ; browser check (Admin → Pages & reports → Design defaults).
-- Pre: E2E: a fresh browser with the roles file (the Admin right "Table, chart and page defaults").
-- Steps: open Design defaults; Pop-ups shows Pop-up 620 px; Edit… → Save is disabled before a change → Pop-up 720 → Save; Reset to the built-in defaults… → Cancel; Reset… → Reset for everyone.
-- Expected: the summary and `--popup-width` follow each save (720 px; the confirmation itself 720 px wide); Cancel changes nothing; the reset brings back 620 px; no console error.
+**TC-UI-41 Design defaults: Edit… and Save, pop-up sizes, Reset asks first** — Req UI-45, UI-47, UI-53, UI-12 — E2E `documents-and-data.e2e.mjs` ("TC-UI-41: Design defaults — each tab a summary with Edit… and Save, pop-up sizes for every pop-up, Reset asks first"; and TC-UI-04, which unticks CSV with Tables → Edit… → Save) ; browser check (Admin → Design defaults → Pop-ups).
+- Pre: E2E: a 1280 px browser with the roles file (the Admin right "Table, chart and page defaults").
+- Steps: open Design defaults → Pop-ups; the summary reads Pop-up 50 % of the window, at least 480 px, at most 620 px; Edit… → Save is disabled before a change → Share of the window 60 %, At most 720 px → Save; Reset to the built-in defaults… → Cancel; Reset… → Reset for everyone.
+- Expected: the summary and `--popup-width` (`clamp(480px, 60vw, 720px)`) follow each save; the confirmation itself is 720 px wide on the 1280 px window; Cancel changes nothing; the reset brings back the built-in values; no console error.
 
-**TC-UI-42 Design defaults: built-in values, checked values, one width per size** — Req UI-45, UI-46, UI-47 — L1 `design-defaults.test.mjs` ("UI-47: pop-up sizes — the built-in 620 / 680 / 1180 px, only the listed widths kept from Git (TC-UI-42)", "UI-47: every pop-up reads its width from the CSS variables the app sets on the page root (TC-UI-42)", "UI-45: the Design defaults page — summaries with Edit…, Save only after a change, Reset asks first, the person named (TC-UI-42)") ; review of UI-STANDARDS §12 (the precedence rule, UI-46).
+**TC-UI-42 Design defaults: built-in values, checked values, one width per size** — Req UI-45, UI-46, UI-47 — L1 `design-defaults.test.mjs` ("UI-53: sizes as a share of the window with limits — the built-in values give today's widths on a 1440 px screen (TC-UI-48)", "UI-53, UI-54: every pop-up and drawer reads its width from the CSS variables on the page root, capped by the screen (TC-UI-48, TC-UI-49)", "UI-52: the Design defaults page — a summary with Edit… per settable tab, Save only after a change, one Reset that asks first, the person named (TC-UI-47)") ; review of UI-STANDARDS §12 (the precedence rule, UI-46).
 - Pre: L1 none.
-- Expected: the built-in widths are today's; an unlisted width or a text falls back to the built-in; every pop-up size reads its CSS variable (no fixed width left on a large editor); the page has no inline tick that saves; Reset asks first; the audit names the person; §12 states the order own → for everyone → Admin → built-in and that safety rules are not settings.
+- Expected: the built-in widths are today's on a 1440 px screen; an unlisted value or a text falls back to the built-in; every pop-up size reads its CSS variable (no fixed width left on a large editor); the page has no inline tick that saves; Reset asks first; the audit names the person; §12 states the order own → for everyone → Admin → built-in and that safety rules are not settings.
 **TC-UI-43 Unsaved changes ask first in every pop-up and drawer** — Req UI-48 — L1 `unsaved-guard.test.mjs` ("UI-48: Modal and Drawer ask before unsaved changes are lost; searches, a table's filters and data-guard=off are not changes (TC-UI-43)", "UI-48: the pop-ups with their own question keep it, and no page builds a second Discard your changes? (TC-UI-43)"); E2E `unsaved-guard.e2e.mjs` ("TC-UI-43: a pop-up with a typed field asks on × and Escape — Keep editing keeps it, Discard changes closes it; without a change, and with Cancel, it closes at once") ; browser check (any settings editor).
 - Pre: E2E: a fresh browser with the roles file.
 - Steps: open an Edit… pop-up, press Escape (closes at once); open it again, type in a field, press Escape → the question; Keep editing → still open with the text; × → Discard changes → closed; open, type, Cancel → closed without a question.
 - Expected: the question shows only after a change, names the pop-up, Keep editing first and Discard changes last; nothing is saved by Discard changes; no console error.
+**TC-UI-44 One filter row you can fold** — Req UI-49, UI-43 — L1 `filter-bar.test.mjs` ("UI-49: the filter row — one line, More filters only when something does not fit, Reset filters kept, the fold remembered per row (TC-UI-44)", "UI-49: every table's filters and the dashboard filter rows use the one FilterBar (TC-UI-44)"); E2E `filter-bar.e2e.mjs` ("TC-UI-44: Team Capacity's filters on one line — More filters shows the rest, Reset filters stays, Filters folds the row with the count in use and stays folded after a reload"); and the sweep of TC-UI-39 (every control of a `.filter-bar` is `--control-height`) ; browser check (Team Capacity, PI Review, Dashboard at 1300 and 900 px).
+- Pre: E2E: the synthetic sample, a 1300 px window.
+- Steps: open Team Capacity; the row shows its first filters, Reset filters and ▾ More filters (n); More filters → every filter shown, Fewer filters → one line again; choose a Region; ▾ (Fold the filters) → the row is one button "▸ Filters · 1 in use"; reload → still folded; ▸ Filters → open again.
+- Expected: the filters before More filters are on one line with Reset filters; n is the number hidden; the fold and its count are right and remembered; no console error.
 
 ### 6.20 CI and deployment
 
-**TC-UI-45 A live preview of the design defaults** — Req UI-50, UI-45 — L1 `design-defaults.test.mjs` ("UI-50: the preview draws the real table and chart under the values given, and the pop-up widths only as scaled boxes (TC-UI-45)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-45: How it looks shows the sample table, chart and pop-up widths; an Edit… pop-up previews its values before Save and Cancel leaves everything as saved") ; browser check (Admin → Pages & reports → Design defaults).
+**TC-UI-45 A live preview of the design defaults** — Req UI-50, UI-45 — L1 `design-defaults.test.mjs` ("UI-50: the preview draws the real building blocks under the values given, sizes only as scaled boxes (TC-UI-45)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-45: How it looks shows the sample table, chart and pop-up widths; an Edit… pop-up previews its values before Save and Cancel leaves everything as saved") ; browser check (Admin → Design defaults).
 - Pre: E2E: a fresh browser with the roles file.
-- Steps: open Design defaults; How it looks shows the sample table (Comfortable), the sample chart and Pop-up 620 px; Tables → Edit… → Row density Compact → the pop-up's sample table is compact at once; Cancel → the page's sample table is still Comfortable; Pop-ups → Edit… → Pop-up 720 → its preview shows 720 px while the app's pop-ups stay 620 px; Cancel.
+- Steps: Design defaults → Tables: How it looks shows the sample table (Comfortable); Edit… → Row density Compact → the pop-up's sample table is compact at once; Cancel → the page's sample table is still Comfortable; Charts: the sample chart with Data labels; Pop-ups: Pop-up 620 px on the 1440 px screen; Edit… → At most 720 px → its preview shows 720 px while the app's pop-ups keep theirs; Cancel.
 - Expected: the preview follows the values being chosen; nothing is saved or changed in the app before Save; no console error.
 
-**TC-UI-46 Alternating row colours** — Req UI-51 — L1 `design-defaults.test.mjs` ("UI-51: Alternating row colours — a Design default of every table, off unless set; kept from Git as a yes/no only (TC-UI-46)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-46: Alternating row colours — switched on in Design defaults → Tables, every table shows every second row tinted").
+**TC-UI-56 Group by on every table by default** — Req UI-61, UI-25, UI-37, UI-49, UI-43 — L1 `table-groups.test.mjs` ("UI-61: Group by is on every table by default — Group by only; groupFilter true keeps Group by and Filter by column, false opts out (TC-UI-56)"); E2E `table-group-filter.e2e.mjs` ("TC-UI-56: a table that had no Group by — Pages & reports' Menu groups — offers Group by in a filter row of its own, groups by Kind, keeps the grouping after a reload, and folding the row hides Group by"); and the full E2E suite (the tables that had Group by unchanged: TC-UI-20…TC-UI-25, TC-UI-33, TC-UI-36, TC-CAP-50, TC-CAP-51) ; browser check (Pages & reports, Pulse Check, PI Review at 1400 and 900 px).
+- Pre: E2E: the synthetic sample, a 1400 px window, a fresh browser.
+- Steps: open Pages & reports → Menu groups & pages. The Menu groups table shows a row "Group the table" with ▾ and Group by. It has no Filter by column. Group by is as high as the fold button. Group by lists Kind, not Group or Order. Choose Kind → group rows "▾ Kind: value n rows", every row still shown. ▾ (Fold the filters) → Group by hidden, the table still grouped. ▸ Filters → Group by back with Kind. Reload → still grouped. A saved view without a grouping loads without one (or with the built-in grouping); a table with `groupFilter={false}` has no Group by.
+- Expected: Group by on a table that had none, in its foldable filter row, without Filter by column; the grouping kept in the own view; the tables that had Group by unchanged; no console error.
+
+**TC-UI-57 The columns offered by Group by by default** — Req UI-61, QFC-13 — L1 `table-groups.test.mjs` ("UI-61: on a table with Group by by default only columns whose values repeat are offered — no ID, figure or column without values; groupable true or a chosen column always (TC-UI-57)") ; browser check (PI Review's Features: Epic, State, Assigned to, Iteration offered, no ID; a table whose columns all differ per row has no Group by).
+- Pre: L1: synthetic rows (State, Sites, IDs, figures).
+- Steps: offer a column of IDs, of repeated states (any case), a Multi-select, a column without values, a right-aligned figure, a column marked groupable / not groupable, a chosen column whose values no longer repeat, no rows.
+- Expected: offered only when two rows share a value (not within one row), never a figure unless marked groupable, never one marked not groupable; a chosen column stays offered; no rows → nothing offered.
+
+**TC-UI-58 Group by ignores case** — Req UI-62, UI-25, UI-26 — L1 `table-groups.test.mjs` ("UI-62: Group by ignores case and the spaces around a value — one group, labelled with the spelling most rows use (the first on a tie), every row counted; pick lists once per value; the cells unchanged (TC-UI-58)"); E2E `table-group-filter.e2e.mjs` ("TC-UI-58: Group by ignores case — "Rita Gomez", "rita gomez" and " RITA GOMEZ" are one group of 4 rows labelled "Rita Gomez"; the cells keep their spelling") ; browser check (an On-Demand table with an Assignee typed in two cases).
+- Pre: E2E: a CoNQ page with synthetic rows whose Assignee is typed in different cases and spaces.
+- Steps: group by Assignee; close and open the merged group; read the cells.
+- Expected: one group "Rita Gomez 4 rows" (the spelling most rows use); closing it hides all 4 rows; the cells keep "rita gomez" and "RITA GOMEZ"; a saved pick-list filter in another case still matches; a pick list offers each value once.
+
+**TC-UI-46 Alternating row colours** — Req UI-51 — L1 `design-defaults.test.mjs` ("UI-51: Alternating row colours — a Design default of every table, off unless set; kept from Git as a yes/no only (TC-UI-46)", "UI-51: the stripe token --row-stripe shows on a light screen — at least 1.15:1 on --surface in the light theme, text still readable on it (TC-UI-46, KB-351)"); E2E `documents-and-data.e2e.mjs` ("TC-UI-46: Alternating row colours — switched on in Design defaults → Tables, every table shows every second row tinted").
 - Pre: E2E: a fresh browser with the roles file.
 - Steps: Design defaults → Tables → Edit… → tick Alternating row colours → Save.
-- Expected: off by default; the preview turns striped as soon as it is ticked; after Save every second row is tinted.
+- Expected: off by default; the preview turns striped as soon as it is ticked; after Save every second row is tinted, with a tint that is easy to see in the light theme too (`--row-stripe`, at least 1.15:1 on white, KB-351).
+
+**TC-UI-47 Design defaults: an Admin page with a tab per kind of component** — Req UI-52, SET-26, SET-28 — L1 `design-defaults.test.mjs` ("UI-52: the Design defaults page — a summary with Edit… per settable tab, Save only after a change, one Reset that asks first, the person named (TC-UI-47)"), `admin-pages.test.mjs` ("SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)", "SET-28: every former page and section opens where it lives now (TC-SET-15)"); E2E `design-defaults-page.e2e.mjs` ("TC-UI-47: a Pages & reports remembered on Design defaults opens the new page on its Tables tab") ; browser check (Admin → Design defaults).
+- Pre: E2E: a browser with the roles file and Pages & reports remembered on its former section Design defaults.
+- Steps: open Admin → Design defaults.
+- Expected: the page follows Pages & reports in the menu with the fourteen tabs; the Tables tab is chosen; Pages & reports has no Design defaults section; no console error.
+
+**TC-UI-48 Pop-up sizes as a share of the window with limits** — Req UI-53, UI-47 — L1 `design-defaults.test.mjs` ("UI-53: sizes as a share of the window with limits — the built-in values give today's widths on a 1440 px screen (TC-UI-48)", "UI-53: an older file with fixed px widths still reads — the same width on a 1440 px screen (within 5%) (TC-UI-48)", "UI-53, UI-54: every pop-up and drawer reads its width from the CSS variables on the page root, capped by the screen (TC-UI-48, TC-UI-49)"); E2E `design-defaults-page.e2e.mjs` (TC-UI-55).
+- Pre: L1 none.
+- Expected: 620 / 680 / 1180 px on a 1440 px screen with the built-in values; 512 px on 1024 px, never below at least and never above at most; every old px width of UI-47 read within 5 % of itself on 1440 px; unlisted values fall back; at least above at most corrected when read and not savable in Edit…; the clamp sits inside the variable, the outer rule keeps a phone at its whole width.
+
+**TC-UI-49 Drawer width** — Req UI-54 — L1 `design-defaults.test.mjs` ("UI-53, UI-54: every pop-up and drawer reads its width from the CSS variables on the page root, capped by the screen (TC-UI-48, TC-UI-49)"); E2E `design-defaults-page.e2e.mjs` (TC-UI-55: the Drawers summary), `row-drawer.e2e.mjs` (a drawer about 520 px wide) ; browser check (open a table row in its drawer).
+- Pre: L1 none.
+- Expected: the drawer is 520 px on a 1440 px screen with the built-in values, follows `--drawer-width`, and uses the whole width on a phone.
+
+**TC-UI-50 KPI cards per row and room** — Req UI-55 — L1 `design-defaults.test.mjs` ("UI-55: KPI cards — tiles per row and room from the Design defaults, Auto keeps the count rule, the narrow screens keep theirs (TC-UI-50)"); E2E `design-defaults-page.e2e.mjs` (TC-UI-55: the KPI cards summary and six sample tiles) ; browser check (set 6 per row, open Team overview).
+- Pre: L1 none.
+- Expected: Auto and Compact built in; unlisted values fall back; `Metrics` reads the values from the shared defaults (the preview its own); 4, 5 or 6 columns only from 1000 px.
+
+**TC-UI-51 Filter rows and the Filter by column row start as set** — Req UI-56 — L1 `design-defaults.test.mjs` ("UI-56: the Filter by column row starts as the Design default says (TC-UI-51)"); E2E `design-defaults-page.e2e.mjs` (TC-UI-55: the Tabs & filters summary) ; browser check (set both, open a Table page).
+- Pre: L1 none.
+- Expected: filter rows start open and the Filter by column row hidden, as before. When set, a filter row the person has not folded or opened starts folded, and the Filter by column row starts shown. A row the person folded or opened keeps their choice.
+
+**TC-UI-52 Dates and numbers through the shared helpers** — Req UI-57 — L1 `design-defaults.test.mjs` ("UI-57: dates and numbers — the shared helpers follow the team format; the built-in keeps today's output (TC-UI-52)"), `format.test.mjs` (the built-in outputs unchanged); E2E `design-defaults-page.e2e.mjs` (TC-UI-55: the sample date 18 Dec 2026) ; browser check (set 2026-12-18, open Pulse Check).
+- Pre: L1 none.
+- Expected: As built in keeps every helper's former output; 18 Dec 2026, 2026-12-18 and 18/12/2026 for dates, dates in tables and date and time; 0, 1 or 2 decimals for hours; thousands separator on or off for hours and counts; unlisted values fall back.
+
+**TC-UI-53 The team's page layout and a person's own** — Req UI-58, NAV-50 — L1 `design-defaults.test.mjs` ("UI-58: page layout — the person's own wins, else the team default, else the built-in (TC-UI-53)"); E2E `design-defaults-page.e2e.mjs` (TC-UI-55), `shell.e2e.mjs` ("TC-NAV-50: every page fills the width beside the menu inside a border, with the margins of Look & feel, also when the menu is folded").
+- Pre: E2E: a fresh browser with the roles file.
+- Steps: Design defaults → Page layout → Edit… → Left 40, Right 40 → Save; Look & feel → Page layout; Left 12 → Enter; Use the team default.
+- Expected: the team default applies at once (40 px each side); Look & feel shows Team default with the team values; their own 12 px wins and shows Your own layout; Use the team default brings back 40 px.
+
+**TC-UI-54 Every kind of component with its fixed rules and Documentation** — Req UI-59 — L1 `design-defaults.test.mjs` ("UI-59: a tab for every kind of component of UI-STANDARDS, each with its fixed rules and a link to its section (TC-UI-54)"), `leave-guard.test.mjs` (the Documentation link through the leave guard); E2E `design-defaults-page.e2e.mjs` (TC-UI-55) ; review of the fixed rules against UI-STANDARDS.
+- Pre: L1 none.
+- Expected: every section of UI-STANDARDS (§1 to §9, §11, §12) has a tab; each tab names its section heading as it is in the standard and at least two fixed rules; Edit… exactly on the settable tabs; Read § 4a in Documentation → opens Documentation on 4a. Drawers.
+
+**TC-UI-55 Design defaults end to end** — Req UI-52, UI-53, UI-54, UI-55, UI-56, UI-57, UI-58, UI-59 — **UAT** — E2E `design-defaults-page.e2e.mjs` ("TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of the window with limits, the team page layout and a person's own, fixed rules with their Documentation, Reset asks first"; also with `E2E_CPU_SLOWDOWN=4`) ; browser check by the product owner.
+- Pre: a 1440 px browser with the roles file (the Admin right "Table, chart and page defaults"); synthetic data only.
+- Steps: open Admin → Design defaults; read the summaries of Tables, Drawers, KPI cards, Tabs & filters and Dates & numbers; Buttons; Pop-ups → Edit… → 70 %, at most 840 px, the preview on 1024 px, at least 800 above at most 560 → back → Save; Reset… → Cancel; Page layout → Edit… → 40 / 40 → Save; Look & feel → own 12 → Use the team default; Drawers → Read §4a in Documentation →; Reset for everyone.
+- Expected: the fourteen tabs; the built-in summaries; Buttons without Edit…; the preview changes before Save and the app after (840 px pop-up); at least above at most cannot be saved; the team layout applies, the own one wins and goes; the Documentation opens on 4a. Drawers; Reset brings back every built-in value; no console error.
 
 **TC-INS-04 Workflow** — Req CI-01…04, NFR-01, IF-01, IF-03, IF-04
 - Inspect `.github/workflows/build-and-deploy.yml` and the source.
@@ -3131,6 +3238,14 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 
 **TC-OND-158 A Tool Owner adds the "Next validation date" Formula column** — Req OND-152, OND-145, OND-146, OND-147, OND-148, OND-149, OND-150 — **UAT** — E2E `on-demand-formula.e2e.mjs` ("TC-OND-158: a Tool Owner adds the Formula column “Next validation date” = EDATE([Validation date], [Frequency (months)]) — live preview, a wrong kind refused with the reason, the table shows and sorts the dates"); browser check: as the E2E — Set up columns… → add "Next validation date", type Formula, `=EDATE([Validation date], [Frequency (months)])`: the preview on the first rows shows the dates, a wrong kind (`=EDATE([Frequency (months)], 1)`) is refused with the reason, Save keeps the formula with column ids in the page file, and the table shows and sorts the dates.
 
+**TC-OND-160 Edit selected rows: one value in the chosen fields of every ticked row** — Req OND-160, OND-161, OND-162 — L1 `bulk-edit.test.mjs` ("Edit selected rows: the chosen fields get one value in every ticked row, nothing else changes (TC-OND-160)", "Edit selected rows: an empty value clears the field; a row that already holds the values gets no entry (TC-OND-160)"); browser check: TC-OND-163.
+
+**TC-OND-161 Edit selected rows: hidden, locked and other people's rows are skipped and named** — Req OND-160, OND-163, PGR-04 — L1 `bulk-edit.test.mjs` ("Edit selected rows: hidden, locked and not-own rows are skipped and named (TC-OND-161)"); browser check: TC-OND-163 (a contributor cannot tick another person's row).
+
+**TC-OND-162 Edit selected rows: the checks of the pop-up** — Req OND-161 — L1 `bulk-edit.test.mjs` ("Edit selected rows: the pop-up's checks — rows, fields, required, options, numbers, formulas (TC-OND-162)").
+
+**TC-OND-163 Edit selected rows on a Table page: tick, Change {n} rows, Save to Git, History, Background jobs** — Req OND-160, OND-161, OND-162, OND-163, PGR-04 — E2E `bulk-edit.e2e.mjs` ("TC-OND-163: Edit selected rows — the owner ticks two rows, sets the QE once, saved to Git with a History entry per row; a contributor ticks only their own rows"); browser check (also on a 4x slower CPU): tick QER-0001 and QER-0002 → **Edit selected rows (2)…** → "Change 2 rows": Save to Git disabled, tick **Change QE**, type "Sam Example", **Save to Git** — both rows show Sam Example, each with a History entry "Changed with Edit selected rows", the third row unchanged, the selection cleared, Background jobs "Edit selected rows · QE releases": "QE: 2 rows changed". As a contributor, another person's row cannot be ticked; their own row can.
+
 **TC-OND-103 Grouped and filtered On-Demand rows: drawer, search and Export** — Req OND-132, UI-25, UI-26 — E2E `table-group-filter.e2e.mjs` ("TC-OND-103: on a grouped and filtered On-Demand table a row opens in the drawer with Previous / Next in the order shown, a text filter works with the search, and Export writes the filtered rows in the order of the groups"); browser check: group an On-Demand page by a Multi-select column and filter a text column; a row opens in the drawer with "n of m" over the rows shown; Edit and Hide in the row and a row locked by someone else (TC-OND-30) behave as without grouping; Export (Excel and CSV) holds the filtered rows shown once each, in the order of the groups (rows in closed groups left out, TC-UI-25), with a hidden grouped-by column included; the sticky scroll bar (TC-UI-18) follows the table when groups open and close.
 
 ### 6.28a Page file names
@@ -3183,9 +3298,9 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 
 **TC-STR-05 Custom Windchill streams** — Req STR-03, STR-02 — L1 `custom-streams.test.mjs` ("STR-03: a custom Windchill stream — “Like S&S IT” has its export, “Like ECP” its exports read by project; ECP keeps its own (TC-STR-05)"); browser check: a custom stream "Field Actions" (Like ECP): ＋ Field Actions under Windchill exports opens the import with the ECP logic; two exports "Field Actions - EU" and "Field Actions - US" are listed on their own and in Pulse Check, read by project; ECP's own exports stay under ECP
 
-**TC-STR-06 Tool Owner adds “Labeling” and gets its Release page** — Req STR-01, STR-02, STR-03 — **UAT** — E2E `custom-streams.e2e.mjs` ("TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like Content), map a connection named “Labeling” — the menu lists it under Release Details and its Release page has the §10 parts"); UAT with Git storage: add the stream, map its query in the Stream mapping (Add query), open Release Details → Labeling — source bar, Releases in the month with "What was counted", Releases | Source data tabs, the common columns with Time Writing Feature, Planned (h), Booked (h), QMS-0025 match (Create Feature) and Select / Create Features; another computer gets the stream at its next start
+**TC-STR-06 Tool Owner adds “Labeling” and gets its Release page** — Req STR-01, STR-17, STR-02, STR-03 — **UAT** — E2E `custom-streams.e2e.mjs` ("TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like Content), map a connection named “Labeling” — the menu lists it under Release Details and its Release page has the §10 parts"); UAT with Git storage: add the stream, map its query in the Stream mapping (Add query), open Release Details → Labeling — source bar, Releases in the month with "What was counted", Releases | Source data tabs, the common columns with Time Writing Feature, Planned (h), Booked (h), QMS-0025 match (Create Feature) and Select / Create Features; another computer gets the stream at its next start
 
-**TC-STR-07 Read only without the right** — Req STR-07 — E2E `custom-streams.e2e.mjs` ("TC-STR-07: a viewer without “Change the stream mapping” sees the custom streams read only — ＋ Add stream…, Edit and Remove disabled with the reason; the stream is still in the menu"); browser check: as Team Member ＋ Add stream…, Edit and Remove are disabled with the reason; without Git storage the line says to connect it; with the synthetic sample loaded nothing is saved
+**TC-STR-07 Read only without the right** — Req STR-07, STR-17 — E2E `custom-streams.e2e.mjs` ("TC-STR-07: a viewer without “Change the stream mapping” sees the added streams read only — ＋ Add stream…, Edit and Remove disabled with the reason; the stream is still in the menu"); browser check: as Team Member ＋ Add stream…, Edit and Remove are disabled with the reason; without Git storage the line says to connect it; with the synthetic sample loaded nothing is saved
 
 **TC-STR-08 A custom stream never takes a built-in stream's connection** — Req STR-08, STR-05 — L1 `custom-streams.test.mjs` ("STR-08: a custom stream (or earlier name) that would take a built-in stream’s connection is refused; “DP Labels” still keeps its own (TC-STR-08)"); browser check as Tool Owner: ＋ Add stream… "DP Completed" (Like DP) is refused naming "DP [Completed Releases]" and DP; "DP Labels" is added and DP stays set up on Pulse Check. Changed by CMR-10: the refusal names the built-in stream as "Content / Model Releases", and that name itself is refused (TC-CMR-10).
 
@@ -3227,6 +3342,29 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 - Pre: the stream definitions of the build; the synthetic Windchill export imported under the name "S&S IT" (Release Details → ＋ Service Platform fills in that name); a custom stream file with a stream "Service Platform" saved before.
 - Steps: (1) read the shown name of the key "S&S IT"; (2) the titles of exports named "S&S IT", "S&S IT export", "ECP - Type 1" and "Service Platform"; (3) the Release Details menu with and without the export, and the export page's title, ⋯ and Background jobs entry after the import; (4) Pulse Check: the Supported summary, Windchill exports table, Counted releases and the Year chart; tick Service Platform under Streams not counted and read ⓘ; (5) the rule of a custom Windchill stream, the folder filter summary of Content / Model Releases and the PI Review Meeting's reason without an export; (6) the keys: the stream's name, the stream of "S&S IT export", the Monthly pack line Serviceability, the pin id, the Streams not counted entry saved, the export's stored name; (7) the stream of "Service Platform" and "Service Platform export"; add a custom stream "Service Platform"; read the saved one.
 - Expected: (1) Service Platform; (2) "Service Platform", "Service Platform export", "ECP - Type 1" and "Service Platform" (an export of that name stays as named); (3) Service Platform between Interoperability and Tool Validations, imported or with ＋; the title "Service Platform", "More actions: Service Platform", "Import Windchill export · Service Platform"; (4) "Service Platform [4]", its row, cells, legend and column read Service Platform; "Not counted (Streams filter): Service Platform."; (5) "Like Service Platform — Windchill path", "Service Platform export · 2nd folder of the Location: …", "No Windchill export imported for Service Platform (Release Details → Service Platform)."; (6) S&S IT, S&S IT, `streams: ["S&S IT"]`, `release:s-s-it`, the filter keeps "S&S IT", the export keeps its name "S&S IT" in the Windchill data and in Git; (7) no stream; refused with "“Service Platform” is the name of the built-in stream or page “Service Platform”: choose another name."; the saved one read, named in the note with the built-in S&S IT.
+
+**TC-STR-18 The Stream mapping as a hierarchy; ＋ Add stream… with the Epic picker; IEN (Capabilities)** — Req STR-16, STR-17, STR-18, STR-19, STR-20 — **UAT** — E2E `custom-streams.e2e.mjs` ("TC-STR-18: the Stream mapping lists every stream with its sources and roles; ＋ Add stream… with the Epic picker; IEN (Capabilities) in the menu"), `custom-streams.e2e.mjs` ("TC-STR-06: …": the added stream's parent row "Added by the Tool Owner" and its Stream query row).
+- Pre: Git storage with an Epic setup holding two Epics; the Tool Owner role; no stream added yet.
+- Steps: (1) Release Details in the menu; (2) Admin → Streams → Stream mapping: the parent rows and the roles of the source rows of Digital Platform, Clinical Platform, Content / Model Releases, Tool Validations and IEN (Capabilities); (3) ▾ on Digital Platform, then ▸; (4) ＋ Add stream…, name "Labeling", open Epics to match Features in, tick one Epic, type another ID under Other Epic IDs, Add stream; (5) Edit on the Labeling row, untick the known Epic, Save to Git.
+- Expected: (1) IEN (Capabilities) with ＋, no entry named ECP; (2) Time Writing, Digital Platform, Clinical Platform, Interoperability, Content / Model Releases, Tool Validations, Service Platform, IEN (Capabilities); DP: Stream query, Release register (Pedestal), Approved documents (DHFI); CP: Release tree, Names; Content: Stream query, Model releases (Windchill); Tool Validations: Tool List, Validation Documents; IEN (Capabilities): Windchill export; (3) the DP sources fold and show again; (4) the Epics A–Z by title; custom-streams.json holds both Epic IDs; the row says Added by the Tool Owner, no "Custom"; (5) the typed Epic is shown as "(not on the board now)" and kept; only it is saved.
+
+**TC-STR-19 ＋ Add stream… on the Stream mapping, for everyone to see** — Req STR-17, STR-07 — E2E `custom-streams.e2e.mjs` ("TC-STR-06: …": ＋ Add stream… in the Stream mapping's actions; "TC-STR-07: …": disabled with the line "＋ Add stream…, Edit and Remove of an added stream: …" and Edit / Remove of the added stream's row disabled); browser check: Admin → Streams with one stream shown (a Release page's ⚙ → Stream mapping) still has ＋ Add stream….
+
+**TC-STR-20 ECP is shown as IEN (Capabilities); the key ECP stays** — Req STR-19 — L1 `stream-names.test.mjs` ("STR-19: ECP is shown as IEN (Capabilities) — menu, export names, rule name; the key ECP stays what is stored and matched; the label claims nothing (TC-STR-20)"), `custom-streams.test.mjs` ("NAV-52: …"), `release-pins.test.mjs` ("MYD-36: Windchill exports and Other views"), `pi-meeting-sources.test.mjs` ("PIR-208: a Windchill stream without an imported export says why …"); E2E `shell.e2e.mjs` ("TC-NAV-52: …"), `documents-and-data.e2e.mjs` ("TC-CON-53 / TC-QV-43: …", "TC-CON-55 / TC-QV-28: …"), `pulse-streams.e2e.mjs` ("TC-QV-48: …": Streams not counted keeps the key ECP).
+
+**TC-STR-21 The Epics offered in Add / Edit stream** — Req STR-18, STR-20 — L1 `custom-streams.test.mjs` ("STR-18: the Epics offered in Add / Edit stream — fetched Epics and the Epic setup, each once, A–Z; a chosen Epic not known stays offered; typed IDs checked (TC-STR-21)"); E2E in TC-STR-18.
+
+**TC-STR-22 Duplicate stream: the pop-up, the warning, the copy and its Release page** — Req STR-21, STR-22, STR-23 — **UAT** — E2E `custom-streams.e2e.mjs` ("TC-STR-06: …": ⋯ → Duplicate stream… on Labeling — the name "Labeling (copy)", what is copied, the warning; custom-streams.json holds the copy with copyOf; the connection "Labeling (copy)" is shared in azure-views.json; the copy's row says Duplicate of Labeling and its Release page counts the same releases), `custom-streams.e2e.mjs` ("TC-STR-22: Duplicate stream… on Digital Platform shows what is copied and the double-count warning; Clinical Platform says why it cannot be duplicated").
+- Pre: Git storage; the Tool Owner role; a stream "Labeling" with its connection fetched.
+- Steps: (1) Admin → Streams → Stream mapping → ⋯ on Clinical Platform; (2) ⋯ on Digital Platform → Duplicate stream…, read the pop-up, Cancel; (3) ⋯ on Labeling → Duplicate stream…, keep the name, Duplicate stream; (4) open the copy under Release Details.
+- Expected: (1) Duplicate stream… disabled with the reason (its own tree rule); (2) "Digital Platform (copy)", the rule counted as Digital Platform by its milestone dates, Fuzzy, the Epics, the source, the warning; nothing saved; (3) the copy in custom-streams.json with the rule, matching, Epics and copyOf; a connection "Labeling (copy)" with the same server, project and query, shared and fetched; the row "Duplicate of Labeling"; (4) its Release page with the same releases; Labeling unchanged.
+
+**TC-STR-23 The copy's entry, DP's counting and the duplicate key** — Req STR-21, STR-22, STR-23 — L1 `custom-streams.test.mjs` ("STR-21, STR-22: Duplicate stream — the copy’s entry has the rule, matching and Epics of the stream, and copyOf; a copied connection is named for the copy; CP cannot be duplicated; an older app version keeps the copy as a stream like it (TC-STR-23)"; "STR-22: a duplicate of Digital Platform counts as DP does — its own Release query by the milestone dates; an added stream “Like DP” keeps the path rule (TC-STR-23)"; "STR-23: a duplicated stream’s connection reads the same server, project and query under its own stream — not a duplicate; two such connections of one stream still are (TC-STR-23)").
+
+**TC-STR-24 The retired data sets are removed; old setups still load** — Req STR-24 — L1 `custom-streams.test.mjs` ("STR-24: a saved setup with the retired Pedestal and DHFI connections still loads — they are ordinary connections (Other views), not part of the stream mapping, and no preset or key brings them back (TC-STR-24)"), `setup-guide.test.mjs` ("release streams: only the streams count — the retired data sets Pedestal and DHFI are not asked for (STR-24)"), `connections.test.mjs` ("pre-filled connections from the shared setup: Time Writing and the four stream views, until saved or dismissed; no Pedestal or DHFI preset (STR-24)"); E2E `custom-streams.e2e.mjs` ("TC-STR-18: …": no Pedestal or DHFI row).
+
+**TC-STR-25 A copy of Digital Platform matches in its own Epics and creates under its own bulk Epic** — Req STR-25, STR-22, QV-57, QV-59 — **UAT** — L1 `custom-streams.test.mjs` ("STR-25: Edit keeps a copy of Digital Platform a copy; a copy of DP has a bulk creation Epic of its own (TC-STR-25)"); E2E `dp-copy-epics.e2e.mjs` ("TC-STR-25: a copy of Digital Platform matches in its own Epics and creates Features under its own bulk creation Epic"): Digital Platform duplicated as "Service Platform [Pedestal]"; its Edit with Epic #300 keeps `copyOf`; Bulk creation lists the copy and saves its Epic #300 to Git while DP keeps #100; on the copy only the release whose Feature is under #300 is matched and Create Features works under Epic #300.
+
 
 ### 6.30 Page builder
 
@@ -3291,6 +3429,19 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 **TC-PGB-30 Charts on Team Capacity — added, moved and sized for everyone, kept after a reload** — Req PGB-39, CHT-47 — **UAT** — L1 `page-tabs.test.mjs` ("PGB-39: Team Capacity’s rows as a data source, its builders, its file; a dashboard file keeps blocks over it (TC-PGB-30)"); E2E `page-tabs-insights.e2e.mjs` ("TC-PGB-30: charts are added to Team Capacity over its rows, moved and sized for everyone, and kept after a reload"); UAT: as the Tool Owner on Team Capacity (a month with planned and actual work) Insights → ＋ Add chart…, a bar chart of Planned work (h) by Team member — it shows the table's rows; add a second of Actual work (h); filter the table by Region — the charts follow; Arrange on the page, drag the second chart to the left and size the first taller with its corner, Done arranging; reload — the charts, their place and size are kept; `dashboards/builtin-teamcapacity.json` holds only the blocks; as a Team Member the charts show read only, ＋ Add chart… disabled with the reason.
 
 **TC-PGB-31 Show a button on Home: stored with the page's place, label default, menu order, only pages the viewer sees** — Req PGB-40, NAV-60 — L1 `home-page-button.test.mjs` ("PGB-40: the Home button is a field of the page’s place — written only when set, kept by edits and moves, read back, merged (TC-PGB-31)", "NAV-60: Home’s Quick links — the flagged pages in the menu’s order, the label chosen or the page’s name, the page’s icon (TC-PGB-31)", "NAV-60: only the pages the viewer sees — hidden, removed and pages the viewer may not open have no button (TC-PGB-31)", "PGB-40: the button label — empty or the page’s name keeps none (the page’s name, following a rename), another is kept (TC-PGB-31)"); browser check: Add page shows Show a button on Home not ticked when opened from the menu; ticking it shows Button label with the page name as placeholder.
+
+**TC-PGB-34 Order of the menu groups: built-in groups move too, the sidebar follows, the order is kept and merged** — Req PGB-44, PGB-45, PGB-04 — **UAT** — L1 `menu-order.test.mjs` ("PGB-44: every group moves, built-in ones too; the order is kept in menu-layout.json, read back, and a layout without it keeps the default order (TC-PGB-34)"); E2E `menu-order.e2e.mjs` ("TC-PGB-34: the Tool Owner moves the built-in group My Work up and Pulse Check up in Data Insights — the sidebar follows at once, menu-layout.json keeps the order"); browser check: Admin → Pages & reports → Menu groups & pages shows ↑ ↓ on every group, the first ↑ and last ↓ disabled; after ↑ on My Work the sidebar shows My work above Data insights and Admin last; Restore the default order puts them back.
+
+**TC-PGB-35 Two saves that move groups are merged; an older app version keeps the default order; Home buttons follow** — Req PGB-44, NAV-62 — L1 `menu-order.test.mjs` ("PGB-44, GIT-17: two saves that move groups are merged field by field; a save of an older app version keeps the default order; Home buttons follow the order (TC-PGB-35)").
+
+**TC-PGB-36 The pages of the tool in a built-in group move among themselves** — Req PGB-45 — L1 `menu-order.test.mjs` ("PGB-45: the pages of the tool in a built-in group move among themselves (Team Capacity, Pulse Check …); the order is kept per group, unknown ids dropped (TC-PGB-36)"); E2E `menu-order.e2e.mjs` ("TC-PGB-34: …", Pulse Check up); browser check: Team Capacity and Pulse Check are rows of Data Insights in the Pages table with ↑ ↓.
+
+**TC-PGB-37 Tab pages listed under their host, without ↑ ↓; ↑ ↓ skip tabs and hidden pages** — Req PGB-46 — L1 `menu-order.test.mjs` ("PGB-46: ↑ ↓ of an added page skip the tab pages and move a shown page past hidden ones, so every move changes the menu (TC-PGB-37)"); E2E `menu-order.e2e.mjs` ("TC-PGB-37: the tab pages of Tool Validations and of an added page are listed under their host, without ↑ ↓, and stay out of the menu").
+
+**TC-PGB-38 A page renamed by someone else is shown with its new name without a reload** — Req PGB-47, GIT-18, GIT-21 — L1 `menu-order.test.mjs` ("PGB-47: a page renamed elsewhere (its file moved) is read again when the folder is listed, unless it is the page in use with unsaved edits (TC-PGB-38)"); E2E `menu-order.e2e.mjs` ("TC-PGB-38: a page renamed by someone else shows its new name in the menu and on Menu groups & pages, without a reload"); also with `E2E_CPU_SLOWDOWN=4`.
+**TC-PGB-32 Team Capacity's tabs: the file, the merge, the rights, a lost list found again** — Req PGB-41, PGB-42, PGB-43 — L1 `builtin-page-tabs.test.mjs` ("PGB-42: the file keeps the tabs and co-owners of Team Capacity only, validated; an empty list is written as before (TC-PGB-32)", "PGB-42: two saves merge — a tab each person added stays, a removal and a rename are kept, co-owners merge as sets (TC-PGB-32)", "PGB-41, PGB-43: who changes Team Capacity’s tabs — the Tool Owner and its co-owners; only the Tool Owner names the co-owners (TC-PGB-32)", "PGB-41, PGB-38: a tab page names Team Capacity, so a lost list is found again and put back (TC-PGB-32)"): `builtin-page-tabs.json` holds `pages.teamcapacity` with `owners` (work emails, lower case) and `tabs` (`id`, `name`, the rules of PGB-37); another page id is dropped; a file that is not this file is refused; two saves merge the tabs by id and the co-owners as sets; Team Capacity's tab pages go to its own menu group (Data insights); no added page takes the id `teamcapacity`; a newer file opens Team Capacity afresh (GIT-18). Rights: the Tool Owner and a co-owner — not a role right alone; nothing without the roles file, in View as, without Git, with a read-only token or the sample; only the Tool Owner names the co-owners. Browser check: as the Tool Owner, ⋯ → Co-owners… on Team Capacity, add a person, Save to Git — `builtin-page-tabs.json` lists their work email.
+
+**TC-PGB-33 A co-owner adds a tab to Team Capacity; someone else cannot** — Req PGB-41, PGB-42, PGB-43 — **UAT** — E2E `team-capacity-tabs.e2e.mjs` ("TC-PGB-33: a co-owner of Team Capacity adds a tab — it shows after Team Capacity’s own content, saved in builtin-page-tabs.json; its page is hidden and names Team Capacity", "TC-PGB-33: someone who is not a co-owner sees Team Capacity’s tab, read only, and cannot add a tab"); UAT: as a co-owner of Team Capacity (not the Tool Owner) open Team Capacity, ⋯ → ＋ Add tab…, name it "Leave plans", keep Table (Build your own), Add tab — the tab row shows Team Capacity first and Leave plans second, open; Co-owners… is disabled; the new tab is not in the menu; as someone who is not a co-owner open Team Capacity — Leave plans shows its rows read only; ＋ Add tab… and Tabs… are disabled with "Only the Tool Owner and the co-owners of Team Capacity add and change its tabs".
 
 ### 6.31 On-Demand Dashboard pages
 
@@ -4035,7 +4186,7 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 
 **TC-PIR-190 Open PI Meeting with the team template shows every slide's text** — Req PIR-189, PIR-168, PIR-172, PIR-186 — E2E `pi-meeting-deck-text.e2e.mjs` ("TC-PIR-190: Open PI Meeting with the team template in Storage shows the text of every slide — template slides on navy fills and in a table, and the deck's own slides — readable (light mode)" and the same "(dark mode)"): with a synthetic template (navy fills, theme colours, a navy table) in the mocked Storage, the Scrum Master opens the meeting on PI Review in the light and in the dark colour scheme; every slide on screen has visible text, each text run reads at WCAG AA on what is painted behind it (4.5:1, 3:1 for large text; the topmost element with a background under it), the Feature slide shows its title, Learnings, Struggles and the template's fixed text (Status board, Next steps, Owner, Due), the Title its fixed subtitle; **Download HTML** in Conduct holds the same text; no console error. Browser check (KB-177): a slide build that fails shows the error with what to do in place of "Building the slides…".
 
-**TC-PIR-191 My PI Review: the meeting in Review only, with its text** — Req PIR-186, PIR-181 — E2E `pi-meeting-deck-text.e2e.mjs` ("TC-PIR-191: Open PI Meeting on My PI Review shows the template slides with their text, and its mode bar offers Review only (no Conduct to choose)"): the mode bar has no Conduct, the Review line names the person's slides (the overview slides for people with the conduct right — by default People Manager too — or the post right, KB-178) and, for the Scrum Master, says the meeting is arranged and downloaded on PI Review; every slide's text visible and readable; no console error.
+**TC-PIR-191 My PI Review: the meeting in Review only, with its text** — Req PIR-186, PIR-181, PIR-409 — E2E `pi-meeting-deck-text.e2e.mjs` ("TC-PIR-191: Preview My PI Presentation on My PI Review shows the template slides with their text, and its mode bar offers Review only (no Conduct to choose)"): the mode bar has no Conduct, the Review line names the person's slides (the overview slides for people with the conduct right — by default People Manager too — or the post right, KB-178) and, for the Scrum Master, says the meeting is arranged and downloaded on PI Review; every slide's text visible and readable; no console error.
 
 **TC-PIR-192 The deck keeps the PI it was built for** — Req PIR-187, PIR-188 — L1 `pi-meeting-arrange.test.mjs` ("PIR-187, PIR-188: a deck built for one PI saves and downloads for that PI after the page switched to another PI; a build that ends after the switch is not opened (TC-PIR-192)"): a deck built for PI 26.4 is not shown when PI 27.1 is chosen (`deckFor`); its save, through the real queued Git write against the fake GitHub, writes only `PI-26.4/arrangement.json` (PI 27.1's untouched) and its result names PI 26.4; the HTML copy's path is in PI 26.4's folder (KB-179, DF-707). Browser check: on PI Review choose Open PI Meeting, switch the PI before it opens — the Background jobs entry says it was built but not opened, and no meeting opens on the other PI.
 
@@ -4458,6 +4609,12 @@ Pre: as TC-OND-156. Steps: enter each formula and read the field and the rows. E
 **TC-PIR-406 Feature ID and Epic ID in PI Review** — Req PIR-296, PIR-04, PIR-44, PIR-246, PIR-247, PIR-283 — L1 `pi-meeting-flow.test.mjs` ("PIR-296: the Epics of a team divider with their IDs — “#110 Audits”; General / Misc by Epic ID with “No Epic” last; the .pptx carries the same text", "PIR-296: Topics for discussion names each point’s Features by ID and title, also a point joined from several Features; Learnings and Struggles per person keep the titles", "PIR-296: a Feature slide shows the Epic with its ID — the Epic fact “#110 Audits” in the HTML deck and {Epic} of the .pptx; “No Epic” without one"); E2E `pi-review.e2e.mjs` ("TC-PIR-06: the current PI is preselected, its Features listed, a Discussion read in the drawer as plain text from both pages, and Read all Discussions completes"), `pi-meeting-default-flow.e2e.mjs` ("TC-PIR-404: the default flow — a setup never saved gets Title, Closure, Topics, Tools, Risks and the Action list; with teams each team’s divider with one count In the PI, then Closure per team; a Per-Epic slide set up in Edit meeting presentation… is in the deck") ; browser check (1440 px, light and dark): PI Review shows Feature ID first and Epic ID beside Epic (right-aligned, a link to the Epic); Conduct PI Meeting: a team divider lists "#110 Audits", Topics names "#204 Title" for each Feature of a point, a Feature slide's Epic fact reads "#110 Audits"; Download .pptx shows the same texts. Pre: teams Platform Services (#110 Audits) and Quality Tools (#100 Tools), General / Misc included; two Features of one person to Discuss during Meeting with the same Learning. Expected: the dividers list "#110 Audits" and "#100 Tools", "#120 Plans"; General / Misc names "No Epic" last; the shared Learning names "#201 Feature 201, #204 Feature 204"; a Feature without a title by its ID once; Learnings and Struggles per person keeps the titles alone; the Feature slide and {Epic} read "#110 Audits", "No Epic" without an Epic.
 
 **TC-PIR-407 Learnings and Struggles of every reviewed Feature, also under an Epic tagged to no team** — Req PIR-297, PIR-276, PIR-45, PIR-199, PIR-246, PIR-247, PIR-181 — L1 `pi-meeting-themes-all.test.mjs` ("TC-PIR-407: the build keeps the reviewed Features of an Epic in no team with Learnings or Struggles apart (themeOnly) — not in the deck’s Features (PIR-297, PIR-276)", "TC-PIR-407: a Feature under an Epic not tagged to any team appears on the Learnings, the Struggles, the Learnings and Struggles per person and the Topics for discussion slides (HTML deck and .pptx); no other slide names it (PIR-297)", "TC-PIR-407: a scoped Review — a person scope still shows only that person’s Features, also those in no team’s Epic (PIR-297, PIR-181)"); E2E `pi-meeting-group-dividers.e2e.mjs` ("TC-PIR-370: with groups the sections per person start with a divider per group …": Lee Park's Feature #205 under Plans #120, tagged to no team, is on the Themes slides and on his own Learnings and Struggles per person slide, and on no other slide), `pi-meeting-default-flow.e2e.mjs` ("TC-PIR-404: the default flow — …": with teams, the default deck's Topics for discussion has Lee Park's slide with "#205 Plan archive" for his Learning and Struggle, and no other slide names him) ; browser check (1440 px, light and dark): Open PI Meeting with teams and General / Misc not included shows the Learnings and Struggles of a Feature under an Epic in no team. Pre: team Platform Services with Epic Tools #100; Audits #110 in no team; Features 201 (Rita, Discuss during Meeting), 203 (Ana) under Tools, 202 (Ken, Discuss during Meeting) and 204 (Ken) under Audits with the same Learning, 205 (Ken) under Audits with only "None"; every kind shown. Expected: the deck's Features are 201 and 203, `themeOnly` 202 and 204 (205 left out); the Learnings and Struggles slides list #202 and #204; Learnings and Struggles per person has Ana Silva, Ken Ito and Rita Gomez, Ken's shared point naming "Feature 202, Feature 204"; Topics for discussion has Ken Ito ("#202 Feature 202", not 204, reviewed offline) and Rita Gomez; no other slide names 202, 204 or Ken; the .pptx carries the same; with General / Misc included nothing is kept apart; Ken's scoped Review shows his slide, Ana's (Product Owner of Audits) her Feature and those of Audits, not Rita's; a meeting without `themeOnly` gives its slides as before.
+
+**TC-PIR-408 My PI Review: the columns of PI Review, the old ones shown** — Req PIR-408 — L1 `my-pi-presentation.test.mjs` ("TC-PIR-408: My PI Review offers the columns of PI Review in its order (its own review columns in place of Date and Time of Comment); the columns of before stay the default; a view saved before keeps the columns it shows"): the order is PI Review’s with My review and Date of my review in place of Date and Time of Comment; shown by default: Feature ID, Title, State, My review, Date of my review, Move to Next PI, Review mode, Actions (in My Epics also Epic and Assigned to); a field of the form setup is offered, hidden; a view saved in this browser that hides a column gets the new columns added to its hidden list once (a mark), so a column ticked on later stays shown; a view that hides none is left alone. Browser check: in `my-pi-presentation.e2e.mjs` (TC-PIR-409) the Columns list of My PI Review is PI Review’s list with the two review columns in place of Date and Time of Comment.
+
+**TC-PIR-409 Preview My PI Presentation: a slide per Feature with Learnings and Struggles** — Req PIR-409, PIR-410, PIR-411, PIR-408, PIR-181 — **UAT** — L1 `my-pi-presentation.test.mjs` ("TC-PIR-409: Preview My PI Presentation gives a slide per reviewed Feature with its Learnings and Struggles and the person’s Learnings and Struggles, whatever the setup, the Conduct arrangement or the advice of the review"): with Sections per person and Learnings and Struggles per person hidden in the setup and the person’s section hidden in Conduct, Open PI Meeting has no Feature slide; the preview has one for each of 4 Features (Review Offline, Discuss Learnings, Discuss Struggles, Discuss during Meeting), each with both texts, the Learnings and Struggles per person slide, no “Reviewed offline (no Feature slide)” line; the .pptx plan has the same 4 Feature slides with {Learnings} and {Struggles} filled. E2E `my-pi-presentation.e2e.mjs` ("TC-PIR-409: Preview My PI Presentation — every PI Review column offered on My PI Review (today’s shown by default); the preview shows a slide per reviewed Feature with its Learnings and Struggles and downloads a copy; the Product Owner may preview another person’s list; on someone else’s list no Preview, download or Export"): Rita (People Manager, Product Owner of Epic #100) sees the button Preview My PI Presentation (no Open PI Meeting); the preview shows #201 (reviewed offline) with its Learnings and Struggles and her Learnings and Struggles slide; Download .pptx gives My-PI-Presentation-PI-2026.4-Rita-Gomez-….pptx, Download HTML a file with the texts; Ana’s list (Epic #110): no Preview, no Export, the reason shown; Ken’s list (Epic #100): Preview and Export, his slides only. Also on a 4x slower CPU.
+
+**TC-PIR-410 Who may preview, download and export** — Req PIR-411, PIR-410 — L1 `my-pi-presentation.test.mjs` ("TC-PIR-410: preview, download and Export only on one’s own list or for the Product Owner of the Epics of all the Features listed; the copy’s file name names the PI and the person"): one’s own list is allowed; another person’s list is allowed only when every Feature listed is under an Epic whose Product Owner is the viewer (by work email) — one Feature without an Epic or under another Epic, or an empty list, gives the reason “This is <name>’s list. Preview, download and Export are for your own list, or for the Product Owner of the Epics of all the Features listed.”; the file name is My-PI-Presentation-PI-<PI>-<person>-<yyyy-mm-dd-hhmm>.pptx (accents dropped). Browser check: in TC-PIR-409.
 
 
 **TC-PIR-268 The new placeholders in the one list and the upload warning** — Req PIR-196, PIR-197, PIR-195, PIR-111 — L1 `pi-meeting-feature-texts.test.mjs` ("PIR-196, PIR-197: the placeholders are in the one list (the setup’s table, the upload check); a {Field:Name} the form does not have is named in the upload warning (TC-PIR-268)"): the six entries ({ReviewedOffline} of PIR-195 too) are in the list once; a template using {Field:Nope} is warned "Unknown placeholders, left as written: {Field:Nope}." with the form's fields, the others known.
@@ -5368,7 +5525,7 @@ Test data for this section (TD-REC): TD-RSK and TD-IMP, with a few risks, improv
 
 **TC-REC-08 Hidden fields** — Req REC-07, RSK-05 — L1 `records-setup.test.mjs` ("REC-07: Hidden — a new entry stores the field empty, a change keeps the stored value, and the risks file stays byte for byte as released (TC-REC-08)"): a new risk with Description and Features hidden is stored with "" and [] (the risks file byte for byte as released), a change keeps the stored description and Features, a hidden benefit is stored empty and the AI initiatives file keeps its field order; E2E `records-setup-pages.e2e.mjs` ("TC-REC-01: …": no Description in the form, the page and the Change… pop-up); browser check: with Description hidden the page's search does not find a word of a description and Export has no Description column.
 
-**TC-REC-09 The pages in the menu, the setup section and the page ⚙, loaded on demand** — Req REC-01, REC-06, REC-08, REC-09, SET-26, SET-27 — L1 `records-setup.test.mjs` ("REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)"), `format.test.mjs` ("page registry has unique ids, known groups and header text for every page"), `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"), `page-settings.test.mjs` ("SET-52: the settings each page lists, in order — individual settings, not Admin sections"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …": the four sections of Pages & reports); browser check: the build's main script stays under 1,000,000 bytes and 300,000 compressed (NFR-08) and the pages' script is fetched only when a page is first opened ("Loading the page…" meanwhile); a bookmark of a page of a kind turned off opens Home; the page ⚙ "Settings for Risks" lists "Risks: on / off and fields" and opens the same editor.
+**TC-REC-09 The pages in the menu, the setup section and the page ⚙, loaded on demand** — Req REC-01, REC-06, REC-08, REC-09, SET-26, SET-27 — L1 `records-setup.test.mjs` ("REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)"), `format.test.mjs` ("page registry has unique ids, known groups and header text for every page"), `admin-pages.test.mjs` ("SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)"), `page-settings.test.mjs` ("SET-52: the settings each page lists, in order — individual settings, not Admin sections"); E2E `admin-seven-pages.e2e.mjs` ("TC-SET-13: …": the four sections of Pages & reports); browser check: the build's main script stays under 1,000,000 bytes and 300,000 compressed (NFR-08) and the pages' script is fetched only when a page is first opened ("Loading the page…" meanwhile); a bookmark of a page of a kind turned off opens Home; the page ⚙ "Settings for Risks" lists "Risks: on / off and fields" and opens the same editor.
 
 **TC-REC-10 Columns, views, Group by and Filter by column on a records page** — Req REC-10, UI-25, UI-26 — E2E `records-on-demand.e2e.mjs` ("TC-REC-11: a manager moves a risk up — the order is saved for everyone and the Risks slide follows it; grouped by Severity the moves wait for Reset layout"): Group by Severity groups the risks under "Severity: High" and "Severity: Low", Reset layout returns to the order; browser check: Columns hides and moves a column, Filter by column on Severity offers Low and High as a pick list, a Tool Owner saves the view for everyone and a Team Member sees it.
 
@@ -5764,7 +5921,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 
 **TC-BRD-04 broadcasts.json read strictly and merged** — Req BRD-01, BRD-09, BRD-10 — L1 `broadcasts.test.mjs` ("BRD-09, BRD-10: broadcasts.json — read strictly, texts cleaned and cut, no e-mail kept, merged by broadcast (TC-BRD-04)"). Expected: a file written is read back the same; not JSON or another schema is refused as a whole; invalid entries (days, start, id, empty message) are left out; a hostile message is kept as text, control characters removed, cut to 300; an unknown severity reads as Info, unknown roles are dropped, an e-mail in `by` becomes "someone"; two saves meanwhile keep both additions and the End now, a removal meanwhile is kept.
 
-**TC-BRD-05 The right, the write guard and the section** — Req BRD-02, BRD-11, BRD-09 — L1 `broadcasts.test.mjs` ("BRD-02, BRD-11: “Broadcasts” is permissions 16 — Tool Owner and Admin by default and for an older access.json; the write guard; Admin → Pages & reports → Broadcasts (TC-BRD-05)"); `admin-pages.test.mjs` ("SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)"). Expected: the starting matrix gives the right to Tool Owner and Admin only; an access.json of permissions 15 gives it to its Admin and to nobody else, and is written back as permissions 16; the write is refused while the guard is closed; the section Broadcasts follows Table & chart defaults and is hidden without the right; a newer broadcasts.json shows a notice only on Admin → Pages & reports.
+**TC-BRD-05 The right, the write guard and the section** — Req BRD-02, BRD-11, BRD-09 — L1 `broadcasts.test.mjs` ("BRD-02, BRD-11: “Broadcasts” is permissions 16 — Tool Owner and Admin by default and for an older access.json; the write guard; Admin → Pages & reports → Broadcasts (TC-BRD-05)"); `admin-pages.test.mjs` ("SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)"). Expected: the starting matrix gives the right to Tool Owner and Admin only; an access.json of permissions 15 gives it to its Admin and to nobody else, and is written back as permissions 16; the write is refused while the guard is closed; the section Broadcasts follows Table & chart defaults and is hidden without the right; a newer broadcasts.json shows a notice only on Admin → Pages & reports.
 
 **TC-BRD-06 Text only** — Req BRD-10, BRD-14 — L1 `broadcasts.test.mjs` ("BRD-10, BRD-14: the banner and the setup show the message as text only — never HTML, Markdown or a link; a link only as its own button (TC-BRD-06)"). Inspection: the banner and the setup render the message as a React text child; neither uses `dangerouslySetInnerHTML` or Markdown; the only `href` is the banner's `link.url` (a link's own address, checked https:// when read); no `window.confirm`. Expected: as inspected; see also TC-BRD-07 (a message with HTML and a URL is shown as typed).
 
@@ -5796,7 +5953,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 
 **TC-MOV-03 The Tool Owner sets where the app has moved** — Req MOV-01…MOV-04 — E2E `app-location.e2e.mjs` ("TC-MOV-03: the Tool Owner sets the new web address and repository; every copy says the app has moved and the desktop links follow; a Team Member cannot set it") ; browser check (Admin → Pages & reports → App address).
 - Pre: E2E: a mocked GitHub; a Tool Owner and a Team Member.
-- Steps: the Tool Owner opens App address → Edit… (starts with ponkritz/DemandPlanning) → a new web address and repository → Save to Git; the Team Member opens the app.
+- Steps: the Tool Owner opens App address → Edit… (starts with ponkritz/Test) → a new web address and repository → Save to Git; the Team Member opens the app.
 - Expected: app-location.json holds them (no e-mail); the Team Member sees "This app has moved to …" with the link and the desktop links of the new repository, and no App address section.
 **TC-PGR-01 Who contributes, and only one's own rows** — Req PGR-02, PGR-03, PGR-04 — L1 `page-builder.test.mjs` ("PGR-01…PGR-04: who contributes is the page's own setting — everyone by default, the people named or only the owners; a contributor changes only the rows they added (TC-PGR-01)", and the PGB-08…PGB-11 rights test updated for contributors).
 - Pre: L1 none.
@@ -5807,6 +5964,8 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 - Expected: the creator's e-mail is the first owner; ＋ Add page… asks who contributes; Page rights… is on the page for its owners and the Tool Owner.
 
 **TC-PGR-03 A Team Member contributes; the owner limits it on the page** — Req PGR-01…PGR-05 — E2E `page-rights.e2e.mjs` ("TC-PGR-03: a Team Member contributes by default and edits only the rows they added; the owner sets \"Only the owners\" in Page rights…, and then the Team Member views only") ; browser check (an On-Demand page as a Team Member and as its owner).
+
+**TC-PGR-04 Contributors can change every row** — Req PGR-07, PGR-04 — L1 `page-builder.test.mjs` ("PGR-07: \"Contributors can change every row\" — off by default; on, every contributor changes any row, not the owners' bulk tools (TC-PGR-04)"); E2E `bulk-edit.e2e.mjs` ("TC-OND-163: …"); browser check: the owner ticks **Contributors can change every row** in ⋯ → Page rights… and saves; a contributor can then tick and edit a row someone else added.
 - Pre: E2E: a mocked GitHub; everyone a Team Member without On-Demand role rights; CoNQ owned by Ana with a row by Tom and a row by Ana.
 - Steps: Tom opens CoNQ; Ana opens ⋯ → Page rights… → Only the owners → Save to Git; Tom opens CoNQ again.
 - Expected: Tom adds rows and edits his row, not Ana's (the reason names who added it), and cannot open Page rights… or Upload Excel…; menu-layout.json holds contribute "owners"; then Tom's ＋ Add row and Edit are disabled with the reason.
@@ -5825,11 +5984,23 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 
 **TC-HLP-06 What the app can do; no answer** — Req HLP-07, HLP-08 — L1 `ask-the-app.test.mjs` ("HLP-07, HLP-08: what the app can do — the README areas; a question the documents do not answer (TC-HLP-06)"). Expected: "What can the app do?", "what are its capabilities", "What is the app for?" are capability questions, "how do I add a broadcast" is not; the answer is the User guide's "What the app is for" and the README's areas (Broadcasts, On-Demand pages …, not Desktop downloads); "xyzzy plugh frobnicate" and "how do I" have no answer.
 
-**TC-HLP-07 Ask how to add a broadcast and go there; nonsense** — Req HLP-01, HLP-04, HLP-05, HLP-06, HLP-08, HLP-09 — **UAT** (UC-59) — E2E `ask-the-app.e2e.mjs` ("TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as text, and Go to … → opens Settings → Pages & reports → Broadcasts; nonsense says nothing matches"). Pre: the synthetic start, the Tool Owner's rights. Steps: 1. Top bar → **Ask the app**. 2. Type "how do I add a broadcast", press Enter. 3. Choose **Go to Pages & reports → Broadcasts →** under the first passage. 4. Open Ask the app again, ask "xyzzy plugh frobnicate". 5. Press Escape. Expected: the drawer opens with the focus in Your question and an empty state with examples; the answer shows "You asked: how do I add a broadcast", at most three passages, the first from "User guide › Admin › Broadcasts" (not the release history) as plain text naming ＋ Add broadcast, with Open in Documentation →; only that one passage is shown, short — Show all gives the whole passage and More answers (2) the other two; step 3 closes the drawer and opens Settings → Pages & reports on Broadcasts; step 4 says "Nothing in the documents of this build matches your question." with Open the User guide →; Escape closes without a question; no request leaves the app; no page error.
+**TC-HLP-07 Ask how to add a broadcast and go there; nonsense** — Req HLP-01, HLP-04, HLP-05, HLP-06, HLP-08, HLP-09 — **UAT** (UC-59) — E2E `ask-the-app.e2e.mjs` ("TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as text, and Go to … → opens Settings → Pages & reports → Broadcasts; nonsense says nothing matches"). Pre: the synthetic start, the Tool Owner's rights. Steps: 1. Top bar → **Ask the app**. 2. Type "how do I add a broadcast", press Enter. 3. Choose **List broadcasts** under the first passage. 4. Open Ask the app again, ask "xyzzy plugh frobnicate". 5. Press Escape. Expected: the drawer opens with the focus in Your question and an empty state with examples; the answer shows "You asked: how do I add a broadcast", at most three passages, the first from "User guide › Admin › Broadcasts" (not the release history) as plain text naming ＋ Add broadcast, with Open in Documentation →; only that one passage is shown, short — Show all gives the whole passage and More answers (2) the other two; step 3 closes the drawer and opens Settings → Pages & reports on Broadcasts; step 4 says "Nothing in the documents of this build matches your question." with Open the User guide →; Escape closes without a question; no request leaves the app; no page error.
 
 **TC-HLP-08 What the app can do; a picture; Open in Documentation at the section** — Req HLP-06, HLP-07, HLP-10 — E2E `ask-the-app.e2e.mjs` ("TC-HLP-08: "What can the app do?" lists the README areas; Open in Documentation → opens the User guide at the passage's section"). Expected: "What can the app do?" shows the User guide's "What the app is for" and at least ten README areas, Broadcasts among them; "where do I find Backlog Health" shows "User guide › Reports › Backlog Health" first with its screenshot (alt text "Backlog Health", loaded from the app itself, opening full size in a new tab), and its Open in Documentation → opens Documentation on the User guide with the heading Backlog Health in the window.
 
 **TC-HLP-10 Short form and pictures** — Req HLP-06, HLP-10 — L1 `ask-the-app.test.mjs` ("HLP-06, HLP-10: the short form — lead line and numbered steps, at most 320 characters; the User guide screenshot of the passage or its section (TC-HLP-10)"). Expected: the short form is the lead sentence and the first sentence of each step (else the first three bullets), "…" when steps are left out, no Markdown; a passage shows its own screenshot, else its section's first, never one from the README; every picture an answer can show is a `user-guide/images/*.png` of the build, shown only through `mediaUrl`; More answers (n) in the drawer.
+
+**TC-HLP-11 Task search** — Req HLP-11 — L1 `ask-the-app.test.mjs` checks synonyms, spelling, ambiguity and unrelated resets.
+
+**TC-HLP-12 Local status** — Req HLP-12 — L1 `ask-the-app.test.mjs` checks page, access and source state. E2E `ask-the-app.e2e.mjs` checks offline prompts.
+
+**TC-HLP-13 Feature discovery** — Req HLP-13 — L1 `ask-the-app.test.mjs` verifies registry coverage, active IDs and change note lookup.
+
+**TC-HLP-14 Broadcast actions** — Req HLP-14 — **UAT** (UC-59) — E2E `broadcast-notices.e2e.mjs` checks the owner's list, a cancelled draft and a Team Member without management actions. L1 `ask-the-app.test.mjs` checks the request phrases.
+
+**TC-HLP-15 Admin shortcuts** — Req HLP-14, HLP-15 — **UAT** (UC-59) — E2E `ask-the-app.e2e.mjs` opens a capacity editor, a new team list and a broadcast draft without writable Git. The draft cannot be submitted. L1 `ask-the-app.test.mjs` checks all sections, nested permissions and registered editors.
+
+**TC-HLP-16 App actions** — Req HLP-16 — **UAT** (UC-59) — E2E `ask-the-app.e2e.mjs` searches actions, opens Monthly pack and Customize menu. L1 `ask-the-app.test.mjs` checks registration, permissions, disabled pages, custom tables, query pages, dashboards and changes to the viewer's rights.
 
 **TC-HLP-09 No request, loaded on demand, only places one may open** — Req HLP-01, HLP-05, HLP-06, HLP-09 — L1 `ask-the-app.test.mjs` ("HLP-09: in the browser only — the answer code makes no request and holds no key; the drawer loads on demand (TC-HLP-09)"); `bundle-split.test.mjs` (TC-PERF-01). Expected: `src/askTheApp.ts` and `src/components/AskTheApp.tsx` call no fetch, XMLHttpRequest, WebSocket or beacon, name no http(s) address and use no browser storage; the shell imports the drawer only through `lazy()` in `appModules.ts`; the button needs the Documentation page; Go to … → is offered only for allowed pages and Settings sections, Open in Documentation → only with the Documentation page; the drawer never asks to discard. Inspection: the built main script `index-*.js` holds no passage text (TC-PERF-01's size check stays under 300,000 bytes compressed).
 
@@ -5851,7 +6022,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | NAV-29 | TC-NAV-29 |
 | NAV-30 | TC-NAV-30 |
 | NAV-31 | TC-NAV-31 |
-| NAV-32 | TC-NAV-17, TC-NAV-32 |
+| NAV-32 | TC-NAV-17, TC-NAV-32, TC-NAV-64 |
 | NAV-33 | TC-NAV-33 |
 | NAV-34 | TC-NAV-34 |
 | NAV-36 | TC-NAV-36, TC-BKL-52 |
@@ -5868,7 +6039,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | NAV-47 | TC-NAV-47 |
 | NAV-48 | TC-NAV-48 |
 | NAV-49 | TC-NAV-48 |
-| NAV-50 | TC-NAV-50 |
+| NAV-50 | TC-NAV-50, TC-UI-53 |
 | NAV-51 | TC-NAV-51, TC-NAV-03, TC-MON-03, TC-NAV-59 |
 | NAV-52 | TC-NAV-52 |
 | NAV-53 | TC-NAV-53 |
@@ -5881,6 +6052,8 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | NAV-60 | TC-NAV-60, TC-PGB-31, TC-NAV-61 |
 | NAV-61 | TC-NAV-60 |
 | NAV-62 | TC-NAV-60, TC-NAV-61 |
+| NAV-65 | TC-NAV-65 |
+| NAV-63 | TC-NAV-64 |
 | CON-01…03 | TC-CON-01 |
 | CON-04…08, CON-19 | TC-CON-02 |
 | CON-09 | TC-CON-03 |
@@ -6162,6 +6335,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | OV-14 | TC-OV-14 |
 | OV-15 | TC-OV-15 |
 | OV-16 | TC-OV-15 |
+| OV-17 | TC-CAP-60 |
 | OVR-09, CAP-01…09 | TC-CAP-01 |
 | CAP-04, CAP-05, CAP-10…12 | TC-CAP-02 |
 | CAP-13 | TC-CAP-03 |
@@ -6173,7 +6347,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | CAP-31 | TC-CAP-07 |
 | CAP-32 | TC-CAP-08, TC-HIS-11 |
 | CAP-33, CAP-34 | TC-CAP-09, TC-PAL-04 |
-| CAP-35 | TC-CAP-10 |
+| CAP-35 | TC-CAP-10, TC-CAP-60 |
 | CAP-36 | TC-CAP-11 |
 | CAP-37 | TC-CAP-12 |
 | CAP-38 | TC-CAP-13 |
@@ -6203,8 +6377,8 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | CAP-62 | TC-CAP-34, TC-SET-26 |
 | CAP-63 | TC-CAP-35, TC-CAP-36 |
 | CAP-64 | TC-CAP-35, TC-ACT-23 |
-| CAP-65 | TC-CAP-36, TC-CAP-37 |
-| CAP-66 | TC-CAP-37, TC-CAP-50 |
+| CAP-65 | TC-CAP-36, TC-CAP-37, TC-CAP-60 |
+| CAP-66 | TC-CAP-37, TC-CAP-50, TC-CAP-60 |
 | CAP-67 | TC-CAP-36, TC-CAP-37 |
 | CAP-68 | TC-CAP-37, TC-CAP-38, TC-CAP-40, TC-CAP-41 |
 | CAP-69 | TC-CAP-37, TC-CAP-39 |
@@ -6225,6 +6399,9 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | CAP-84 | TC-CAP-54, TC-CAP-55, TC-CAP-56 |
 | CAP-85 | TC-CAP-56 |
 | CAP-86 | TC-CAP-57 |
+| CAP-87 | TC-CAP-60 |
+| CAP-89 | TC-CAP-60 |
+| CAP-90 | TC-CAP-60 |
 | BAS-01…04 | TC-BAS-01 |
 | BAS-05…07 | TC-BAS-02 |
 | BAS-08…10 | TC-BAS-03 |
@@ -6280,6 +6457,11 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | DSK-04…06 | TC-DSK-02 |
 | DSK-07…10 | TC-DSK-03 |
 | DSK-11 | TC-PIR-05 |
+| DSK-12 | TC-DSK-06 |
+| DSK-13 | TC-DSK-05 |
+| DSK-14 | TC-DSK-04 |
+| DSK-15 | TC-DSK-06 |
+| DSK-16 | TC-DSK-07 |
 | SMP-01…04 | TC-SMP-01 |
 | SMP-05 | TC-SMP-02 |
 | SMP-06 | TC-SMP-02 |
@@ -6313,7 +6495,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UI-22 | TC-UI-14, TC-UI-16 |
 | UI-23 | TC-UI-15, TC-UI-17 |
 | UI-24 | TC-UI-18, TC-UI-19 |
-| UI-25 | TC-UI-20, TC-UI-21, TC-OND-103, TC-REC-10 |
+| UI-25 | TC-UI-20, TC-UI-21, TC-OND-103, TC-REC-10, TC-UI-56 |
 | UI-26 | TC-UI-20, TC-UI-22, TC-OND-103, TC-REC-10 |
 | UI-27 | TC-UI-20, TC-UI-23 |
 | UI-28 | TC-UI-20, TC-UI-24 |
@@ -6324,7 +6506,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UI-33 | TC-UI-29, TC-QV-55 |
 | UI-35 | TC-UI-31, TC-CAP-51 |
 | UI-36 | TC-UI-32, TC-CAP-53 |
-| UI-37 | TC-UI-33, TC-CAP-50, TC-CAP-51, TC-UI-36 |
+| UI-37 | TC-UI-33, TC-CAP-50, TC-CAP-51, TC-UI-36, TC-UI-56 |
 | UI-38 | TC-UI-34 |
 | UI-39 | TC-UI-35 |
 | UI-40 | TC-UI-36, TC-RFE-07 |
@@ -6334,10 +6516,21 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UI-44 | TC-UI-40 |
 | UI-45 | TC-UI-41, TC-UI-42 |
 | UI-46 | TC-UI-42 |
-| UI-47 | TC-UI-41, TC-UI-42 |
+| UI-47 | TC-UI-41, TC-UI-42, TC-UI-48 |
 | UI-50 | TC-UI-45 |
 | UI-51 | TC-UI-46 |
+| UI-52 | TC-UI-47, TC-UI-55 |
+| UI-53 | TC-UI-48, TC-UI-41, TC-UI-55 |
+| UI-54 | TC-UI-49, TC-UI-55 |
+| UI-55 | TC-UI-50, TC-UI-55 |
+| UI-56 | TC-UI-51, TC-UI-55 |
+| UI-57 | TC-UI-52, TC-UI-55 |
+| UI-58 | TC-UI-53, TC-UI-55 |
+| UI-59 | TC-UI-54, TC-UI-55 |
 | UI-48 | TC-UI-43 |
+| UI-49 | TC-UI-44, TC-UI-36, TC-UI-56 |
+| UI-61 | TC-UI-56, TC-UI-57 |
+| UI-62 | TC-UI-58 |
 | CI-01…04 | TC-INS-04, TC-CI-01 |
 | CI-05 | TC-UPD-01 |
 | CI-06 | TC-CI-02 |
@@ -6389,7 +6582,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | MYD-08 | TC-MYD-04, TC-UI-17 |
 | MYD-09 | TC-MYD-03 |
 | MYD-10 | TC-MYD-05 |
-| MYD-11 | TC-MYD-05 |
+| MYD-11 | TC-MYD-05, TC-CAP-60 |
 | MYD-12 | TC-MYD-05 |
 | MYD-13 | TC-MYD-06 |
 | MYD-14 | TC-MYD-07, TC-MYD-09 |
@@ -6673,6 +6866,10 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | OND-150 | TC-OND-154, TC-OND-155, TC-OND-156, TC-OND-158 |
 | OND-151 | TC-OND-152 |
 | OND-152 | TC-OND-156, TC-OND-157, TC-OND-158 |
+| OND-160 | TC-OND-160, TC-OND-161, TC-OND-163 |
+| OND-161 | TC-OND-160, TC-OND-162, TC-OND-163 |
+| OND-162 | TC-OND-160, TC-OND-163 |
+| OND-163 | TC-OND-161, TC-OND-163 |
 | CON-103 | TC-OND-06, TC-OND-07, TC-OND-13, TC-PUB-01 |
 | CON-104 | TC-CON-65 |
 | CON-105 | TC-CON-66, TC-CON-113 |
@@ -6689,6 +6886,16 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | STR-13 | TC-STR-13, TC-STR-14 |
 | STR-14 | TC-STR-15, TC-STR-16 |
 | STR-15 | TC-STR-17, TC-STR-16 |
+| STR-16 | TC-STR-18 |
+| STR-17 | TC-STR-06, TC-STR-07, TC-STR-18, TC-STR-19 |
+| STR-18 | TC-STR-18, TC-STR-21 |
+| STR-19 | TC-STR-20, TC-STR-18 |
+| STR-20 | TC-STR-18, TC-STR-21 |
+| STR-21 | TC-STR-22, TC-STR-23 |
+| STR-22 | TC-STR-22, TC-STR-23 |
+| STR-23 | TC-STR-22, TC-STR-23 |
+| STR-24 | TC-STR-24, TC-STR-18 |
+| STR-25 | TC-STR-25 |
 | CON-106 | TC-PGB-06 |
 | CON-107 | TC-DSH-13 |
 | CON-108 | TC-CON-67 |
@@ -6701,7 +6908,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | PGB-01 | TC-PGB-01, TC-PGB-07, TC-PGB-17 |
 | PGB-02 | TC-PGB-01, TC-PGB-03, TC-PGB-04 |
 | PGB-03 | TC-PGB-01, TC-PGB-02, TC-PGB-08 |
-| PGB-04 | TC-PGB-01, TC-PGB-03, TC-PGB-11 |
+| PGB-04 | TC-PGB-01, TC-PGB-03, TC-PGB-11, TC-PGB-34 |
 | PGB-05 | TC-PGB-01, TC-PGB-09, TC-PGB-17 |
 | PGB-06 | TC-PGB-01, TC-PGB-04, TC-PGB-11 |
 | PGB-07 | TC-PGB-11, TC-PGB-19 |
@@ -6737,6 +6944,13 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | PGB-38 | TC-PGB-29 |
 | PGB-39 | TC-PGB-30 |
 | PGB-40 | TC-PGB-31, TC-NAV-60 |
+| PGB-44 | TC-PGB-34, TC-PGB-35 |
+| PGB-45 | TC-PGB-34, TC-PGB-36 |
+| PGB-46 | TC-PGB-37 |
+| PGB-47 | TC-PGB-38 |
+| PGB-41 | TC-PGB-32, TC-PGB-33 |
+| PGB-42 | TC-PGB-32, TC-PGB-33 |
+| PGB-43 | TC-PGB-32, TC-PGB-33 |
 | DSH-01 | TC-DSH-01, TC-DSH-02, TC-DSH-10 |
 | DSH-02 | TC-DSH-01, TC-DSH-09 |
 | DSH-03 | TC-DSH-01, TC-DSH-08, TC-DSH-11, TC-DSH-16, TC-TVL-12, TC-DSH-17 |
@@ -7050,7 +7264,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | PIR-172 | TC-PIR-173, TC-PIR-175, TC-PIR-201, TC-PIR-255 |
 | PIR-173 | TC-PIR-173, TC-PIR-174, TC-PIR-235 |
 | PIR-180 | TC-PIR-184, TC-PIR-187, TC-PIR-209, TC-CON-110 |
-| PIR-181 | TC-PIR-185, TC-PIR-187, TC-PIR-191, TC-PIR-213, TC-PIR-233, TC-PIR-240, TC-PIR-241, TC-PIR-278, TC-PIR-327, TC-PIR-374 |
+| PIR-181 | TC-PIR-185, TC-PIR-187, TC-PIR-191, TC-PIR-213, TC-PIR-233, TC-PIR-240, TC-PIR-241, TC-PIR-278, TC-PIR-327, TC-PIR-374, TC-PIR-409 |
 | PIR-182 | TC-PIR-180, TC-PIR-222 |
 | PIR-183 | TC-PIR-181, TC-PIR-183, TC-PIR-187, TC-PIR-194, TC-PIR-195, TC-PIR-245, TC-PIR-259, TC-PIR-278, TC-PIR-343, TC-PIR-374 |
 | PIR-184 | TC-PIR-182, TC-PIR-317, TC-PIR-318 |
@@ -7157,6 +7371,10 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | PIR-295 | TC-PIR-405 |
 | PIR-296 | TC-PIR-406 |
 | PIR-297 | TC-PIR-407 |
+| PIR-408 | TC-PIR-408, TC-PIR-409 |
+| PIR-409 | TC-PIR-409, TC-PIR-191 |
+| PIR-410 | TC-PIR-409, TC-PIR-410 |
+| PIR-411 | TC-PIR-409, TC-PIR-410 |
 | CON-115 | TC-LST-07, TC-LST-10 |
 | CON-116 | TC-CON-72 |
 | CON-117 | TC-CON-73 |
@@ -7187,6 +7405,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | CON-156 | TC-CON-128 |
 | CON-157 | TC-CON-128 |
 | CON-158 | TC-CON-128 |
+| CON-159 | TC-CON-129, TC-NAV-65 |
 | GIT-29 | TC-GIT-24 |
 | GIT-30 | TC-GIT-25, TC-CON-79 |
 | GIT-31 | TC-GIT-26 |
@@ -7491,7 +7710,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | QFC-10 | TC-QFC-05, TC-QFC-15 |
 | QFC-11 | TC-QFC-09, TC-QFC-15 |
 | QFC-12 | TC-QFC-10, TC-QFC-15 |
-| QFC-13 | TC-QFC-14 |
+| QFC-13 | TC-QFC-14, TC-UI-57 |
 | QFC-14 | TC-QFC-11 |
 | QFC-15 | TC-QFC-07, TC-QFC-12, TC-QFC-15 |
 | QFC-16 | TC-QFC-13 |
@@ -7549,6 +7768,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | PGR-03 | TC-PGR-01, TC-PGR-03 |
 | PGR-04 | TC-PGR-01, TC-PGR-03 |
 | PGR-05 | TC-PGR-02, TC-PGR-03 |
+| PGR-07 | TC-PGR-04, TC-OND-163 |
 | HLP-01 | TC-HLP-07, TC-HLP-09 |
 | HLP-02 | TC-HLP-02 |
 | HLP-03 | TC-HLP-01 |
@@ -7559,33 +7779,39 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | HLP-08 | TC-HLP-06, TC-HLP-07 |
 | HLP-09 | TC-HLP-07, TC-HLP-09 |
 | HLP-10 | TC-HLP-08, TC-HLP-10 |
+| HLP-11 | TC-HLP-11 |
+| HLP-12 | TC-HLP-12 |
+| HLP-13 | TC-HLP-13 |
+| HLP-14 | TC-HLP-14, TC-HLP-15 |
+| HLP-15 | TC-HLP-15 |
+| HLP-16 | TC-HLP-16 |
 
 ### Use-case coverage
 
 | Use case | Test cases |
 |---|---|
-| UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54, TC-NAV-56, TC-NAV-57, TC-UI-37, TC-UI-38 |
-| UC-02 | TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-STR-12…14, TC-STR-16, TC-CON-128, TC-CON-124…127 |
+| UC-01 | TC-NAV-01…06, TC-NAV-33, TC-NAV-37, TC-UI-01, TC-UI-02, TC-UI-03, TC-CON-36, TC-CON-38, TC-NAV-38, TC-NAV-39, TC-NAV-40, TC-NAV-41, TC-NAV-42, TC-NAV-45, TC-NAV-46, TC-NAV-47, TC-NAV-48, TC-UI-09, TC-UI-10, TC-UI-11, TC-UI-12, TC-NAV-50, TC-SET-08, TC-NAV-51, TC-NAV-52, TC-NAV-53, TC-NAV-54, TC-NAV-56, TC-NAV-57, TC-UI-37, TC-UI-38, TC-NAV-65 |
+| UC-02 | TC-STR-18, TC-STR-19, TC-STR-21, TC-STR-22, TC-STR-23, TC-STR-24, TC-STR-25, TC-CON-01…07, TC-CON-17…19, TC-CON-44, TC-CON-28, TC-NAV-02, TC-NAV-34, TC-QV-14, TC-QV-16, TC-QV-23, TC-QV-24, TC-CON-46, TC-QV-25, TC-CON-47, TC-QV-38, TC-QV-39, TC-QV-40, TC-FET-11, TC-FET-13, TC-FET-14, TC-STR-02, TC-STR-03, TC-CON-75, TC-CON-76, TC-CON-77, TC-CON-78, TC-CON-79, TC-CON-80, TC-CON-100, TC-CON-101, TC-CON-103, TC-STR-12…14, TC-STR-16, TC-CON-128, TC-CON-124…127 |
 | UC-03 | TC-CON-03, TC-FET-01…06, TC-FET-09, TC-FET-12, TC-FET-15 |
 | UC-04 | TC-TWN-01, TC-TWN-02, TC-MON-01…06, TC-MON-09, TC-MON-10, TC-MON-11, TC-ATM-19, TC-BKL-18, TC-ACT-14, TC-ACT-15, TC-ACT-16, TC-ACT-17, TC-ACT-18…22, TC-ACT-23, TC-CAP-35, TC-BKL-29, TC-BKL-30, TC-BKL-31, TC-BKL-33, TC-NAV-51, TC-SPD-07, TC-SPD-08, TC-MON-12, TC-MON-13, TC-BKL-55 |
 | UC-05 | TC-MON-07, TC-FET-11, TC-FET-13, TC-FET-14 |
 | UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-CON-34, TC-CON-43, TC-BKL-30, TC-BKL-31, TC-BKL-32, TC-SPD-07, TC-SPD-08, TC-NAV-59 |
 | UC-07 | TC-BKL-01…09, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-37, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-19, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-CON-35, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-BKL-51, TC-UI-35, TC-SET-37, TC-MON-12, TC-BKL-52, TC-BKL-53, TC-BKL-54, TC-BKL-55, TC-BKL-56, TC-NAV-59 |
-| UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55, TC-QV-56, TC-STR-11…16, TC-QV-75, TC-QV-76, TC-QV-77, TC-QV-78, TC-QV-79, TC-QV-80, TC-QV-83, TC-QV-84, TC-QV-85, TC-QV-93, TC-QV-86…90, TC-QV-94, TC-CON-124, TC-CON-126, TC-TVL-64, TC-TVL-66 |
+| UC-08 | TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55, TC-QV-56, TC-STR-11…16, TC-QV-75, TC-QV-76, TC-QV-77, TC-QV-78, TC-QV-79, TC-QV-80, TC-QV-83, TC-QV-84, TC-QV-85, TC-QV-93, TC-QV-86…90, TC-QV-94, TC-CON-124, TC-CON-126, TC-TVL-64, TC-TVL-66, TC-NAV-64, TC-UI-56, TC-UI-58 |
 | UC-09 | TC-OV-11…15, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-10, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48, TC-CAP-49, TC-CAP-50, TC-CAP-51, TC-UI-31, TC-CAP-52, TC-CAP-53, TC-UI-32, TC-UI-33, TC-CAP-54, TC-CAP-55, TC-UI-34, TC-CAP-56, TC-CAP-57 |
 | UC-10 | TC-OV-11 (Months, Streams), TC-OV-13 |
-| UC-11 | TC-BAS-01…04 |
+| UC-11 | *(Retired — Baselines removed, see TC-NAV-65)* TC-BAS-01…04 |
 | UC-12 | TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-GIT-08, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44, TC-GIT-45, TC-GIT-47 |
 | UC-13 | TC-SNP-01…03 |
-| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17, TC-UI-41, TC-UI-42, TC-UI-45, TC-UI-46, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SET-42, TC-SET-43, TC-SPD-04 |
+| UC-14 | TC-SET-01…07, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17, TC-UI-41, TC-UI-42, TC-UI-45, TC-UI-46, TC-UI-47…55, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SET-42, TC-SET-43, TC-SPD-04 |
 | UC-15 | TC-STO-01…04, TC-SNP-04 |
 | UC-16 | TC-UPD-01, TC-UPD-02, TC-UPD-03 |
-| UC-17 | TC-DSK-01…03, TC-INS-02 |
+| UC-17 | TC-DSK-01…06, TC-INS-02 |
 | UC-18 | TC-SMP-01, TC-ATM-06, TC-GIT-04, TC-SMP-02 |
 | UC-19 | TC-INS-04, TC-CI-01, TC-CI-02, TC-CI-03, TC-CI-07, TC-CI-08, TC-DOC-03 |
 | UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06, TC-DOC-07, TC-DOC-08 |
-| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-NAV-60, TC-CON-105, TC-CON-112, TC-NAV-61 |
-| UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95, TC-CON-110, TC-CON-113, TC-CON-124, TC-CON-127 |
+| UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-NAV-60, TC-CON-105, TC-CON-112, TC-NAV-61, TC-NAV-65 |
+| UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95, TC-CON-110, TC-CON-113, TC-CON-124, TC-CON-127, TC-CON-129 |
 | UC-23 | *(Retired — QE Mapping removed, see TC-NAV-54)* TC-QEM-01…10 |
 | UC-24 | TC-PCK-01…10 |
 | UC-25 | TC-WSP-01…07 |
@@ -7601,10 +7827,10 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-35 | TC-ADM-01, TC-ADM-02, TC-ADM-03 |
 | UC-36 | TC-STT-01, TC-STT-02, TC-STT-03, TC-STT-04, TC-STT-05, TC-STT-06 |
 | UC-37 | TC-OND-01…34, TC-OND-40…65, TC-OND-90…103, TC-OND-120…126, TC-OND-128, TC-OND-129, TC-OND-131…158, TC-CHT-01…42, TC-CHT-50…79, TC-UI-20, TC-UI-25 |
-| UC-38 | TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-CHT-73…79, TC-DSH-01…23, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-PGB-01…31, TC-TVL-12, TC-TVL-23, TC-TVL-47 |
+| UC-38 | TC-CHT-02, TC-CHT-11, TC-CHT-13…27, TC-CHT-29…37, TC-CHT-39, TC-CHT-40, TC-CHT-42, TC-CHT-50…57, TC-CHT-59, TC-CHT-60…69, TC-CHT-71, TC-CHT-72, TC-CHT-73…79, TC-DSH-01…23, TC-OND-129, TC-OND-131, TC-OND-133, TC-OND-135…137, TC-PGB-01…31, TC-TVL-12, TC-TVL-23, TC-TVL-47, TC-PGB-34, TC-PGB-35, TC-PGB-36, TC-PGB-37, TC-PGB-38, TC-PGB-01…33 |
 | UC-39 | TC-TVL-01…51, TC-TVL-01…33, TC-TVL-01…40, TC-TVL-54, TC-TVL-68, TC-TVL-64…67, TC-CON-125, TC-TVL-69, TC-TVL-70, TC-TVL-71…74 |
-| UC-40 | TC-CON-110, TC-CON-111, TC-EPS-10, TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-PIR-260…315, TC-PIR-319…343, TC-PIR-319…346, TC-PIR-347, TC-PIR-348, TC-PIR-355…357, TC-PIR-359…369, TC-PIR-370…374, TC-PIR-375, TC-PIR-376…393, TC-PIR-395…404, TC-REC-16, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-SET-42, TC-UI-27, TC-UI-29, TC-PIR-376…382, TC-PIR-406, TC-PIR-407 |
-| UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99 |
+| UC-40 | TC-CON-110, TC-CON-111, TC-EPS-10, TC-PIR-01…61, TC-PIR-64…68, TC-PIR-75…79, TC-PIR-81…119, TC-PIR-140…145, TC-PIR-150…175, TC-PIR-180…195, TC-PIR-210…214, TC-PIR-220…226, TC-PIR-230…238, TC-PIR-240…257, TC-PIR-260…315, TC-PIR-319…343, TC-PIR-319…346, TC-PIR-347, TC-PIR-348, TC-PIR-355…357, TC-PIR-359…369, TC-PIR-370…374, TC-PIR-375, TC-PIR-376…393, TC-PIR-395…404, TC-REC-16, TC-SET-21, TC-SET-24, TC-SET-25, TC-SET-27, TC-SET-42, TC-UI-27, TC-UI-29, TC-PIR-376…382, TC-PIR-406, TC-PIR-407, TC-PIR-408…410 |
+| UC-41 | TC-LST-01…11, TC-OND-98, TC-OND-99, TC-OND-160…163 |
 | UC-42 | TC-PUB-01…13 |
 | UC-43 | TC-TOUR-01…06 |
 | UC-44 | TC-SPD-01…16 |
@@ -7613,7 +7839,7 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-47 | TC-IMP-01…06, TC-AII-01…07 |
 | UC-48 | TC-DSC-01…15 |
 | UC-49 | TC-REC-01…17, TC-RIN-01, TC-RIN-02, TC-RIN-03, TC-RIN-04, TC-REC-19 |
-| UC-50 | TC-CMR-01…21, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01, TC-STR-11, TC-STR-16, TC-STR-17 |
+| UC-50 | TC-STR-20, TC-CMR-01…21, TC-QV-16, TC-QV-26, TC-QV-33, TC-QV-45, TC-CNB-01, TC-STR-08, TC-PCK-01, TC-STR-11, TC-STR-16, TC-STR-17 |
 | UC-51 | TC-RCF-01…19, TC-REC-01 |
 | UC-52 | TC-RFE-01…07 |
 | UC-53 | retired: see UC-40, TC-PIR-359…369, TC-PIR-375 |
@@ -7621,9 +7847,9 @@ The preview page PI Review Testing is retired (PIR-261; PRT-01…PRT-21, UR-50, 
 | UC-55 | TC-QFC-01…16 |
 | UC-56 | TC-PIS-01…20, TC-PIS-22…27, TC-CHT-77 |
 | UC-57 | TC-BRD-01…09, TC-BRD-10, TC-BRD-11, TC-BRD-12, TC-BRD-13, TC-SET-13, TC-BRD-14 |
+| UC-58 | TC-PGR-01, TC-PGR-02, TC-PGR-03, TC-PGR-04 |
 | UC-60 | TC-MOV-01, TC-MOV-02, TC-MOV-03 |
-| UC-58 | TC-PGR-01, TC-PGR-02, TC-PGR-03 |
-| UC-59 | TC-HLP-01…09, TC-HLP-10 |
+| UC-59 | TC-HLP-01…09, TC-HLP-10…16 |
 
 ## 8. Result record
 

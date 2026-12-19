@@ -35,6 +35,31 @@ export const parseTabOf = (raw: unknown, self: string) => typeof raw === 'string
 // Written only when set.
 export const pageTabsPart = (tabs: PageTab[] | undefined): { tabs?: PageTab[] } => tabs?.length ? { tabs: tabs.map(({ id, name }) => ({ id, name })) } : {}
 export const tabOfPart = (tabOf: string | undefined): { tabOf?: string } => tabOf ? { tabOf } : {}
+// Two saves of a list merged by tab id (GIT-17): a tab one save added stays, one it removed goes, a name both changed is
+// the later save's; the order follows the save that changed it. Without a base (never read here) both sides' tabs stay.
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+function later<T>(base: T | undefined, mine: T | undefined, theirs: T | undefined, mineLater: boolean): T | undefined {
+  if (same(mine, base)) return theirs
+  if (same(theirs, base)) return mine
+  return mineLater ? mine : theirs
+}
+export function mergePageTabs(base: PageTab[] | null, mine: PageTab[], theirs: PageTab[], mineLater: boolean): PageTab[] {
+  const index = (list: PageTab[] | null) => new Map((list ?? []).map((entry) => [entry.id, entry]))
+  const b = index(base), m = index(mine), t = index(theirs)
+  const ids = [...new Set([...theirs.map((entry) => entry.id), ...mine.map((entry) => entry.id)])]
+  const tabs = ids.flatMap((id) => { const value = base ? later(b.get(id), m.get(id), t.get(id), mineLater) : m.get(id) ?? t.get(id); return value ? [value] : [] })
+  const order = later(base ? base.map((entry) => entry.id) : undefined, mine.map((entry) => entry.id), theirs.map((entry) => entry.id), mineLater) ?? []
+  return [...order.flatMap((id) => tabs.filter((entry) => entry.id === id)), ...tabs.filter((entry) => !order.includes(entry.id))]
+}
+
+// ---- the host of a list of tabs (PGB-34, PGB-41) ----
+// An added page keeps its list in its own page file; a built-in page (Team Capacity, PGB-41) in builtin-page-tabs.json.
+// The tabs UI (usePageTabs, src/components/PageTabs.tsx) works on this alone, whichever the host is.
+// group, owners: where a new tab's page is placed and who co-owns it (the host's). reason: why the viewer may not change
+// the list ('' when they may); owns: the viewer holds the host's change right (Git aside), so they set up its tabs.
+// where: the file that keeps the list, for the texts and Background jobs. loaded: the list is read (no orphan notice before).
+export interface SavedTabs { merged: boolean; unchanged: boolean; keptNewer: boolean }
+export interface TabsHost { id: string; name: string; tabs: PageTab[]; group: string; owners: string[]; reason: string; owns: boolean; where: string; loaded: boolean; saveTabs: (change: (tabs: PageTab[]) => PageTab[], message: string) => Promise<SavedTabs> }
 
 // ---- changing the list (PGB-34, PGB-35) ----
 // The main tab is named after the page; a tab's name is unique on the page (whatever the case or the spaces).

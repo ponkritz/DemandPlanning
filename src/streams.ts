@@ -24,7 +24,8 @@ export type ReleaseRule = 'path' | 'dp' | 'iocc' | 'tool' | 'cp' | 'title'
 // name its Windchill export is matched by).
 // models (CMR-03…CMR-07): the stream also counts the model releases of the S&S IT Windchill export (Content / Model
 // Releases), by the folder filter of the shared settings.
-export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; labelClaims?: boolean; models?: boolean }
+// copyOf (STR-21): an added stream duplicated from this stream (its key); shown only.
+export interface StreamDef { name: string; source: 'azure' | 'windchill'; rule: ReleaseRule; fuzzy: boolean; project?: boolean; aliases?: string[]; custom?: boolean; epics?: number[]; label?: string; labelClaims?: boolean; models?: boolean; copyOf?: string }
 export const defaultStreams: StreamDef[] = [
   { name: 'DP', label: 'Digital Platform', source: 'azure', rule: 'dp', fuzzy: true },
   { name: 'CP', label: 'Clinical Platform', source: 'azure', rule: 'cp', fuzzy: true },
@@ -33,10 +34,15 @@ export const defaultStreams: StreamDef[] = [
   { name: 'Content', label: 'Content / Model Releases', labelClaims: true, source: 'azure', rule: 'title', fuzzy: false, models: true },
   { name: 'Tool Validations', source: 'azure', rule: 'tool', fuzzy: false },
   { name: 'S&S IT', label: 'Service Platform', source: 'windchill', rule: 'path', fuzzy: false },
-  // ECP: projects "<number> <name>" from the Location's second folder (CON-83).
-  { name: 'ECP', source: 'windchill', rule: 'path', fuzzy: false, project: true, aliases: ['QRE'] },
+  // ECP: projects "<number> <name>" from the Location's second folder (CON-83). STR-19: shown as IEN (Capabilities);
+  // "ECP" stays the key and the name its Windchill exports are matched by (the label claims nothing, as STR-15).
+  { name: 'ECP', label: 'IEN (Capabilities)', source: 'windchill', rule: 'path', fuzzy: false, project: true, aliases: ['QRE'] },
 ]
 export const defaultMatchThreshold = 80
+// STR-22: a stream that reads and counts as Digital Platform does — DP itself, or a duplicate of it (Duplicate stream…):
+// its own Release query, counted by its milestone dates (DDT Date Completed, a milestone Done Supported, QV-24…QV-26,
+// QV-53…QV-56), its own Epics and settings. Any other added stream "Like DP" keeps the path rule (STR-03).
+export const readsLikeDp = (stream: Pick<StreamDef, 'rule' | 'custom' | 'copyOf'> | undefined) => stream?.rule === 'dp' && (!stream.custom || stream.copyOf === defaultStreams.find((entry) => entry.rule === 'dp')?.name)
 
 // STR-02: the streams of the app — the built-in ones above, then the custom ones from the shared setup in Git
 // (custom-streams.json, read by useCustomStreams), in the order they were added. Everything that lists or looks up
@@ -217,22 +223,8 @@ export function exportForStream<T extends { name: string; exportFile?: string }>
   return own.find((view) => namesStream(view.name, stream.name)) ?? own[0]
 }
 
-// Data sets that feed a stream without being one: DP combines the Pedestal release register (DHP, Release work items)
-// with the DHFI documents (see dpReleases). Each is the connection whose view name (or name) carries the data set's
-// name as a word — "Releases (Pedestal)", "DHFI [Approved]" — or the shared setup's connection for it.
-export interface DataSetDef { name: string; aliases: string[]; presetKey?: string; presetId?: string }
-export const dataSets: DataSetDef[] = [
-  { name: 'Pedestal', aliases: ['pedestal', 'pedastal'], presetKey: 'dhp-on-prem', presetId: 'd382a4ad433a4f09b102f2f3e0e5a870' },
-  { name: 'DHFI', aliases: ['dhfi'], presetKey: 'dhfi-approved', presetId: 'f4de17f3cc0ad4d5d0d23493ab5900e5' },
-]
-export const dataSetNamed = (name: string) => dataSets.find((set) => set.name.toLowerCase() === name.toLowerCase())
-export function namesDataSet(name: string | undefined, set: DataSetDef) { const words = tokens(name); return set.aliases.some((alias) => words.includes(alias)) }
-export function profileForDataSet(name: string, profiles: AzureConnectionProfileSummary[]) {
-  const set = dataSetNamed(name)
-  if (!set) return undefined
-  return profiles.find((profile) => profile.role !== 'time-tracking' && (profile.id === set.presetId || namesDataSet(profile.viewName, set) || namesDataSet(profile.reason, set)))
-}
-export const dataSetOfProfile = (profile: Pick<AzureConnectionProfileSummary, 'id' | 'viewName' | 'reason' | 'role' | 'mine'>) => profile.role === 'time-tracking' || profile.mine ? undefined : dataSets.find((set) => profile.id === set.presetId || namesDataSet(profile.viewName, set) || namesDataSet(profile.reason, set))
+// STR-24: the retired data sets Pedestal and DHFI (NAV-25) are gone: a connection named after one is an ordinary
+// connection (an Other view); Digital Platform counts from its own Release query (QV-22, QV-24…QV-26).
 
 // How a Windchill export is read (CON-83, CON-87): an export set up with the ECP logic (or, without a setup, one named
 // ECP / QRE) by project at its project folder (2nd by default); the others by release (S&S IT's rules).
@@ -310,8 +302,10 @@ export function releaseMenuEntries<T extends SetupView & { id: string }>(views: 
   const azure: ReleaseMenuEntry<T>[] = allStreams().filter((stream) => stream.source === 'azure').map((stream) => ({ kind: 'azure', stream, label: labelOf(stream) }))
   const exports = windchillStreamExports(views)
   // STR-15: a stream's one export is listed under the stream's label (S&S IT → Service Platform); an ECP export by its name.
-  const windchill: ReleaseMenuEntry<T>[] = exports.map(({ stream, name, view }) => ({ kind: 'windchill', stream, label: stream.project ? name : labelOf(stream), view }))
+  // STR-19: an export of a stream read by project shows the stream's label in place of its key ("ECP - Type 1" →
+  // "IEN (Capabilities) - Type 1"); one not imported yet is the stream's label.
+  const windchill: ReleaseMenuEntry<T>[] = exports.map(({ stream, name, view }) => ({ kind: 'windchill', stream, label: stream.project ? view ? labelForView(name, 'windchill') : labelOf(stream) : labelOf(stream), view }))
   // After the last export of a stream read by project, one entry adds another (only once it has an export).
-  const adds: ReleaseMenuEntry<T>[] = exports.filter(({ stream, view }, index) => view && stream.project && exports[index + 1]?.stream !== stream).map(({ stream }) => ({ kind: 'add-export', stream, label: `${stream.name} export` }))
+  const adds: ReleaseMenuEntry<T>[] = exports.filter(({ stream, view }, index) => view && stream.project && exports[index + 1]?.stream !== stream).map(({ stream }) => ({ kind: 'add-export', stream, label: `${labelOf(stream)} export` }))
   return [...[...azure, ...windchill].sort((a, b) => byLabel(a.label, b.label)), ...adds]
 }

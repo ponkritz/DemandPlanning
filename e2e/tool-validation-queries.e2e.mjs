@@ -96,7 +96,7 @@ const tile = (page, label) => page.locator('.release-counts article').filter({ h
 // the connection's name or columns; `category` (when given) is checked as pre-selected and confirmed.
 async function addQuery(page, rowName, query, category) {
   const mapping = page.locator('.connection-panel', { hasText: 'STEP 2' })
-  await mapping.locator('tbody tr').filter({ has: page.locator('td:first-child strong', { hasText: new RegExp(`^${rowName}$`) }) }).getByRole('button', { name: 'Add query' }).click()
+  await mapping.locator(`tbody tr.stream-source[data-source="${rowName}"]`).getByRole('button', { name: 'Add query' }).click()
   const form = page.getByRole('dialog', { name: 'New connection' })
   await form.locator('label', { hasText: /^Server/ }).locator('select').selectOption('https://dev.azure.com/example')
   await form.locator('label', { hasText: /^Project/ }).locator('input').fill('DHP')
@@ -383,7 +383,7 @@ test('TC-TVL-30: Stream mapping Add query asks the category — Tool List or Val
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, /Streams$/)
   const mapping = page.locator('.connection-panel', { hasText: 'STEP 2' })
-  const rowNamed = (name) => mapping.locator('tbody tr').filter({ has: page.locator('td:first-child strong', { hasText: new RegExp(`^${name}$`) }) })
+  const rowNamed = (name) => mapping.locator(`tbody tr.stream-source[data-source="${name}"]`)
   assert.equal(await rowNamed('Tool Validations · Validation Documents').count(), 1, 'the second row is named Validation Documents')
 
   // Add query on the Tool Validations row: Category asked, Tool List pre-selected (its name and columns say no documents).

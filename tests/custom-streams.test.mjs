@@ -26,15 +26,15 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
   assert.deepEqual(parseCustomStreams(serializeCustomStreams(parsed.streams)).streams, parsed.streams, 'serialize → parse keeps every stream')
   assert.match(serializeCustomStreams(parsed.streams), /^\{\n  "schema": 1,\n  "kind": "custom-streams",/)
 
-  const mixed = parseCustomStreams(file([{ name: 'Labeling', rule: 'title' }, { name: 'Tree', rule: 'cp' }, { name: 'Odd', rule: 'formula' }, { name: 'dp', rule: 'title' }, { name: 'Q R E', rule: 'windchill' }, { name: 'Pedestal', rule: 'dp' }, { name: 'labeling', rule: 'tool' }, { name: 'X', rule: 'title' }, 'text', { name: 'Ok', rule: 'tool', aliases: ['Content'] }]))
+  const mixed = parseCustomStreams(file([{ name: 'Labeling', rule: 'title' }, { name: 'Tree', rule: 'cp' }, { name: 'Odd', rule: 'formula' }, { name: 'dp', rule: 'title' }, { name: 'Q R E', rule: 'windchill' }, { name: 'labeling', rule: 'tool' }, { name: 'X', rule: 'title' }, 'text', { name: 'Ok', rule: 'tool', aliases: ['Content'] }]))
   assert.deepEqual(mixed.streams.map((entry) => entry.name), ['Labeling'])
-  assert.deepEqual(mixed.refused.map((entry) => entry.name), ['Tree', 'Odd', 'dp', 'Q R E', 'Pedestal', 'labeling', 'X', '(unnamed)', 'Ok'])
+  assert.deepEqual(mixed.refused.map((entry) => entry.name), ['Tree', 'Odd', 'dp', 'Q R E', 'labeling', 'X', '(unnamed)', 'Ok'])
   const reason = (name) => mixed.refused.find((entry) => entry.name === name).reason
   assert.match(reason('Tree'), /Clinical Platform’s release-folder tree rule cannot be used by a custom stream/)
   assert.match(reason('Odd'), /unknown release rule “formula”\. The rules are dp, iocc, title, tool, windchill, windchill-project\./)
   assert.match(reason('dp'), /is the name of the built-in stream or page “Digital Platform”: choose another name/)
   assert.match(reason('Q R E'), /built-in stream or page “QRE”/, 'an earlier name of a built-in stream too')
-  assert.match(reason('Pedestal'), /built-in data set “Pedestal”/)
+  assert.equal(customStreamProblem({ name: 'Pedestal', rule: 'dp' }), '', 'STR-24: the retired data sets Pedestal and DHFI are no longer reserved names')
   assert.match(reason('labeling'), /clashes with the custom stream “Labeling”/)
   assert.match(reason('X'), /2 to 40 characters/)
   assert.match(reason('Ok'), /earlier name “Content” is the built-in “Content”/)
@@ -47,7 +47,7 @@ test('STR-05: the file read from Git — round trip, each stream checked on its 
 test('STR-01, STR-06: add, rename (the old name kept as an earlier name) and remove; the offered rules by plain names (TC-STR-03)', () => {
   assert.deepEqual(ruleOptions.map((option) => option.label), [
     'Like Digital Platform — release from Area/Iteration path', 'Like Interoperability — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title',
-    'Like Tool Validations — one per tool', 'Like Service Platform — Windchill path', 'Like ECP — Windchill projects',
+    'Like Tool Validations — one per tool', 'Like Service Platform — Windchill path', 'Like IEN (Capabilities) — Windchill projects',
   ])
   assert.ok(ruleOptions.every((option) => option.example && option.gives), 'each with an example')
   let list = addCustomStream([], { name: 'Labeling', rule: 'title', fuzzy: false })
@@ -135,10 +135,10 @@ test('NAV-52: Release Details is one list — every stream A–Z (case ignored),
     { id: 'ecp2', name: 'ECP - Type 2', exportFile: 'e2.csv', logic: 'ecp', projectLevel: 3 },
   ]
   const shown = (entries) => entries.map((entry) => `${entry.kind}:${entry.label}${entry.kind === 'windchill' ? `:${entry.view?.id ?? '+'}` : ''}`)
-  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP - Type 1:ecp1', 'windchill:ECP - Type 2:ecp2', 'windchill:Field Actions:+', 'azure:Interoperability', 'azure:labeling', 'windchill:Service Platform:ss', 'azure:Tool Validations', 'add-export:ECP export'])
+  assert.deepEqual(shown(releaseMenuEntries(views)), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:Field Actions:+', 'windchill:IEN (Capabilities) - Type 1:ecp1', 'windchill:IEN (Capabilities) - Type 2:ecp2', 'azure:Interoperability', 'azure:labeling', 'windchill:Service Platform:ss', 'azure:Tool Validations', 'add-export:IEN (Capabilities) export'])
   // Without exports: each Windchill stream is listed by its shown name (＋, not imported yet; S&S IT as Service Platform, STR-15) and nothing is added after them.
   setCustomStreams([])
-  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:ECP:+', 'azure:Interoperability', 'windchill:Service Platform:+', 'azure:Tool Validations'])
+  assert.deepEqual(shown(releaseMenuEntries([])), ['azure:Clinical Platform', 'azure:Content / Model Releases', 'azure:Digital Platform', 'windchill:IEN (Capabilities):+', 'azure:Interoperability', 'windchill:Service Platform:+', 'azure:Tool Validations'])
 })
 
 import * as customStreamsModule from '../src/customStreams.ts'
@@ -205,4 +205,116 @@ test('STR-07: writeCustomStreams checks “Change the stream mapping” itself (
   const source = [useGitStorageMain, ...[...useGitStorageMain.matchAll(/^import .* from '\.\/(useGit\w+)'\r?$/gm)].map((part) => readFileSync(new URL(`../src/${part[1]}.ts`, import.meta.url), 'utf8'))].join('\n')
   const start = source.indexOf('async function writeCustomStreams(')
   assert.match(source.slice(start, source.indexOf('\n  }\n', start)), /assertCanManageStreams\(\)/)
+})
+
+test('STR-18: the Epics offered in Add / Edit stream — fetched Epics and the Epic setup, each once, A–Z; a chosen Epic not known stays offered; typed IDs checked (TC-STR-21)', async () => {
+  const { epicChoices, typedEpicIds } = await import('../src/customStreams.ts')
+  const items = [
+    { id: 30, title: 'Tools', workItemType: 'Epic', state: 'Active' },
+    { id: 10, title: 'Clinical', workItemType: 'Epic', state: 'New' },
+    { id: 40, title: 'Old', workItemType: 'Epic', state: 'Removed' },
+    { id: 50, title: 'A Feature', workItemType: 'Feature', state: 'Active' },
+  ]
+  const setup = [{ epicId: 10, epicTitle: 'Clinical (setup)' }, { epicId: 20, epicTitle: 'Labels' }]
+  assert.deepEqual(epicChoices(items, setup).map((choice) => choice.label), ['#10 Clinical', '#20 Labels', '#30 Tools'], 'Epics only, not Removed, each once (the fetched title first), A–Z by title')
+  const kept = epicChoices(items, setup, [40, 99])
+  assert.deepEqual(kept.map((choice) => [choice.id, choice.known]), [[10, true], [20, true], [40, true], [30, true], [99, false]], 'a chosen Removed Epic is offered; a chosen unknown one last')
+  assert.equal(kept.at(-1).label, '#99 (not on the board now)')
+  assert.deepEqual(epicChoices([], [], []), [], 'nothing known: nothing offered (Other Epic IDs instead)')
+  assert.deepEqual(typedEpicIds('12345, #67890 12345'), { ids: [12345, 67890] })
+  assert.deepEqual(typedEpicIds(''), { ids: [] })
+  assert.equal(typedEpicIds('12a').bad, '12a')
+  assert.equal(typedEpicIds('0').bad, '0')
+})
+
+test('STR-21, STR-22: Duplicate stream — the copy’s entry has the rule, matching and Epics of the stream, and copyOf; a copied connection is named for the copy; CP cannot be duplicated; an older app version keeps the copy as a stream like it (TC-STR-23)', async () => {
+  const { duplicateEntry, duplicateProblem, copiedViewName } = await import('../src/customStreams.ts')
+  const dp = defaultStreams.find((stream) => stream.name === 'DP'), cp = defaultStreams.find((stream) => stream.name === 'CP')
+  const tool = defaultStreams.find((stream) => stream.name === 'Tool Validations'), ecp = defaultStreams.find((stream) => stream.name === 'ECP')
+  assert.deepEqual(duplicateEntry(dp, ' Digital  Platform (copy) ', [], [11, 12]), { name: 'Digital Platform (copy)', rule: 'dp', fuzzy: true, epics: [11, 12], copyOf: 'DP' }, 'DP: the rule Like DP, fuzzy, its Epics')
+  assert.deepEqual(duplicateEntry(tool, 'Tools 2', [], [5]), { name: 'Tools 2', rule: 'tool', fuzzy: false, copyOf: 'Tool Validations' }, 'Tool Validations: no Epics (its rule searches the whole board)')
+  assert.equal(duplicateEntry(ecp, 'IEN 2').rule, 'windchill-project')
+  assert.match(duplicateProblem(cp), /Clinical Platform reads its releases with a rule of its own/)
+  assert.throws(() => duplicateEntry(cp, 'CP 2'), /rule of its own/)
+  assert.equal(duplicateProblem(dp), '')
+  const entries = [{ name: 'Labeling', rule: 'iocc', fuzzy: true, aliases: ['Labelling'], epics: [7] }]
+  const labeling = customStreamDefs(entries)[0]
+  assert.deepEqual(duplicateEntry(labeling, 'Labeling 2', entries), { name: 'Labeling 2', rule: 'iocc', fuzzy: true, epics: [7], copyOf: 'Labeling' }, 'an added stream: its own settings, not its earlier names')
+  assert.deepEqual([copiedViewName('DP [Completed Releases]', dp, 'Digital Platform (copy)'), copiedViewName('Labeling', labeling, 'Labeling (copy)'), copiedViewName('Release register', dp, 'X')], ['Digital Platform (copy) [Completed Releases]', 'Labeling (copy)', 'X Release register'])
+  // The file keeps copyOf; read back the copy is a stream like its rule (an older app reads it the same and drops copyOf).
+  const list = addCustomStream([], duplicateEntry(dp, 'Digital Platform (copy)', [], [11]))
+  const parsed = parseCustomStreams(serializeCustomStreams(list))
+  assert.deepEqual(parsed.streams, [{ name: 'Digital Platform (copy)', rule: 'dp', fuzzy: true, epics: [11], copyOf: 'DP' }])
+  assert.equal(customStreamDefs(parsed.streams)[0].copyOf, 'DP')
+  assert.equal(streamNamedBy(['Digital Platform (copy) [Completed Releases]'], 'azure', [...defaultStreams, ...customStreamDefs(parsed.streams)])?.name, 'Digital Platform (copy)', 'the copied connection belongs to the copy, not to DP')
+})
+
+test('STR-22: a duplicate of Digital Platform counts as DP does — its own Release query by the milestone dates; an added stream “Like DP” keeps the path rule (TC-STR-23)', async () => {
+  const { defaultStreamReleases } = await import('../src/releaseOverview.ts')
+  const { readsLikeDp } = await import('../src/streams.ts')
+  const item = (id) => ({ key: `o/p/${id}`, id, title: 'x', workItemType: 'Release', state: 'Active', assignedTo: '', areaPath: 'DHP\\DoseNav', iterationPath: 'DHP\\2.1.0\\S1', tags: '', url: '', organization: 'o', project: 'p', syncedAt: '', fields: { PsName: 'DoseNav', Release: '2.1.0', 'Custom.DDTDate': '2026-10-05T00:00:00Z', 'Custom.DDTStatus': 'Done', DRfHDate: '2026-10-02T00:00:00Z', DRfHStatus: 'Done' } })
+  const source = (connectionId) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-10-20T00:00:00Z', items: [item(1)] })
+  setCustomStreams(customStreamDefs([{ name: 'Digital Platform (copy)', rule: 'dp', fuzzy: true, copyOf: 'DP' }, { name: 'Like DP', rule: 'dp', fuzzy: true }]))
+  try {
+    const [copy, like] = allStreams().slice(-2)
+    assert.deepEqual([readsLikeDp(defaultStreams[0]), readsLikeDp(copy), readsLikeDp(like)], [true, true, false])
+    const profiles = [{ id: 'dp', reason: 'DP', role: 'reference' }, { id: 'dpc', reason: 'Digital Platform (copy) [Completed Releases]', role: 'reference' }, { id: 'like', reason: 'Like DP', role: 'reference' }]
+    const state = { azureSources: [source('dp'), source('dpc'), source('like')] }
+    const streams = defaultStreamReleases(state, profiles, '2026-10', 'UTC')
+    const of = (name) => streams.find((stream) => stream.name === name)
+    assert.deepEqual([of('DP').releases.length, of('DP').supported], [1, 1])
+    assert.deepEqual([of('Digital Platform (copy)').releases.map((entry) => `${entry.name} ${entry.release}`), of('Digital Platform (copy)').supported], [['DoseNav 2.1.0'], 1], 'the copy: the same releases and Supported as DP')
+    assert.equal(of('Like DP').supported, undefined, '“Like DP” counts documents by the path rule')
+  } finally { setCustomStreams([]) }
+})
+
+test('STR-24: a saved setup with the retired Pedestal and DHFI connections still loads — they are ordinary connections (Other views), not part of the stream mapping, and no preset or key brings them back (TC-STR-24)', async () => {
+  const { isStreamMapping, splitSetup } = await import('../src/otherViews.ts')
+  const { connectionPresets, pendingPresets } = await import('../src/connectionPresets.ts')
+  const streams = await import('../src/streams.ts')
+  const pedestal = { id: 'd382a4ad433a4f09b102f2f3e0e5a870', url: 'https://tfs.example/tfs/DHPCollection/DHP', reason: 'DHP', viewName: 'Releases (Pedastal)', role: 'reference', query: 'q' }
+  const dhfi = { id: 'f4de17f3cc0ad4d5d0d23493ab5900e5', url: 'https://tfs.example/tfs/DHPCollection/DHP.Vault', reason: 'DHFI', viewName: 'DHFI [Approved]', role: 'reference', query: 'q' }
+  const dp = { id: 'dp', url: 'https://tfs.example/tfs/DHPCollection/DHP', reason: 'DP_Completed', viewName: 'DP [Completed Releases]', role: 'release-source', query: 'q' }
+  assert.deepEqual([isStreamMapping(pedestal), isStreamMapping(dhfi), isStreamMapping(dp)], [false, false, true])
+  const split = splitSetup([pedestal, dhfi, dp])
+  assert.deepEqual([split.mapping.map((view) => view.id), split.other.map((view) => view.id)], [['dp'], [pedestal.id, dhfi.id]], 'kept as Other views, never deleted')
+  assert.equal(streamOfProfile(dhfi), undefined)
+  assert.equal(profileForStream(defaultStreams[0], [pedestal, dhfi, dp])?.id, 'dp', 'DP reads its own Release query')
+  assert.ok(!connectionPresets.some((preset) => /pedast|pedestal|dhfi/i.test(`${preset.key} ${preset.viewName}`)), 'no preset of the data sets')
+  assert.ok(!pendingPresets([], []).some((preset) => preset.id === pedestal.id || preset.id === dhfi.id))
+  for (const name of ['dataSets', 'profileForDataSet', 'dataSetOfProfile']) assert.equal(streams[name], undefined, `${name} is gone`)
+})
+
+test('STR-23: a duplicated stream’s connection reads the same server, project and query under its own stream — not a duplicate; two such connections of one stream still are (TC-STR-23)', async () => {
+  const { connectionKey, duplicateOf, duplicateConnections } = await import('../src/viewDefinitions.ts')
+  setCustomStreams(customStreamDefs([{ name: 'Digital Platform (copy)', rule: 'dp', fuzzy: true, copyOf: 'DP' }]))
+  const base = { url: 'https://tfs.example/tfs/DHPCollection/DHP', baseUrl: 'https://tfs.example/tfs', role: 'release-source', query: 'SELECT [System.Id] FROM WorkItems' }
+  const dp = { ...base, id: 'dp', reason: 'DP_Completed', viewName: 'DP [Completed Releases]' }
+  const copy = { ...base, id: 'copy', reason: 'Digital Platform (copy) [Completed Releases]', viewName: 'Digital Platform (copy) [Completed Releases]' }
+  const twin = { ...base, id: 'twin', reason: 'DP twin', viewName: 'DP twin' }
+  assert.notEqual(connectionKey(dp), connectionKey(copy))
+  assert.equal(duplicateOf(copy, [dp]), undefined, 'saving the copy’s connection is allowed')
+  assert.equal(duplicateOf(twin, [dp])?.id, 'dp', 'a second DP connection with the same query is still refused')
+  assert.deepEqual(duplicateConnections([dp, copy, twin]).map((profile) => profile.id), ['twin'], 'the start-up clean-up keeps the copy')
+})
+
+test('STR-25: Edit keeps a copy of Digital Platform a copy; a copy of DP has a bulk creation Epic of its own (TC-STR-25)', async () => {
+  const { duplicateEntry } = await import('../src/customStreams.ts')
+  const { normalizeBulkEpics, bulkEpicFor, bulkStreamNames } = await import('../src/bulkEpics.ts')
+  const dp = defaultStreams.find((stream) => stream.name === 'DP')
+  const copy = duplicateEntry(dp, 'Service Platform [Pedestal]', [], [100])
+  const list = addCustomStream([], copy)
+  // The Edit pop-up sends the entry without copyOf: it stays a copy of DP while its rule is the same.
+  const edited = changeCustomStream(list, copy.name, { name: copy.name, rule: 'dp', fuzzy: true, epics: [300] })
+  assert.deepEqual(edited[0], { name: 'Service Platform [Pedestal]', rule: 'dp', fuzzy: true, epics: [300], copyOf: 'DP' })
+  // Another rule: no longer a copy of DP.
+  assert.equal(changeCustomStream(list, copy.name, { name: copy.name, rule: 'title', fuzzy: false })[0].copyOf, undefined)
+  // Bulk creation Epics: the built-in streams by key in any case, a copy by its name; nothing on the prototype.
+  assert.deepEqual(normalizeBulkEpics({ dp: '100', 'Service Platform [Pedestal]': 300, __proto__: 5, constructor: 6, x: 7, Content: 0 }), { DP: 100, 'Service Platform [Pedestal]': 300 })
+  assert.deepEqual(bulkEpicFor('Service Platform [Pedestal]', { DP: 100, 'Service Platform [Pedestal]': 300 }, {}), { epicId: 300, source: 'shared' })
+  assert.deepEqual(bulkEpicFor('Service Platform [Pedestal]', { DP: 100 }, {}), { source: 'none' }, 'a copy never falls back to DP\'s Epic')
+  assert.deepEqual(normalizeBulkEpics(JSON.parse('{"__proto__": 5, "Pedestal copy": 9}')), { 'Pedestal copy': 9 }, 'a key __proto__ from Git is dropped')
+  assert.deepEqual(bulkEpicFor('constructor', {}, {}), { source: 'none' })
+  setCustomStreams(edited)
+  try { assert.deepEqual(bulkStreamNames(), ['DP', 'IOCC', 'Content', 'Service Platform [Pedestal]'], 'Admin → Streams → Bulk creation lists the copy') } finally { setCustomStreams([]) }
 })

@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readRequirements } from '../scripts/traceability.mjs'
+import { parseChange } from '../scripts/release-changes.mjs'
+import { pages } from '../src/pages/registry.ts'
+import { adminSections, settingsPages, settingsDestination } from '../src/settingsTabs.ts'
+import { actionGroups, matchActions, pageCommands, pageTasks } from '../src/askActions.ts'
+import { actions } from '../src/access.ts'
+import { settingsCatalogue } from '../src/pageSettings.ts'
+import { adminActions, normalize } from '../src/askHelp.ts'
+import { readdirSync, readFileSync } from 'node:fs'
 import { answer, askSourceWeights, brief, buildIndex, featureHeadings, maxBriefChars, isCapabilityQuestion, maxPassageChars, search, shorten, splitDocument, stem, targetsOf, terms, whereFrom } from '../src/askTheApp.ts'
 import { parseMarkdown } from '../src/markdown.ts'
 
@@ -154,4 +162,180 @@ test('HLP-06, HLP-10: the short form — lead line and numbered steps, at most 3
   const panel = read('src/components/AskTheApp.tsx')
   assert.match(panel, /const src = entry\.passage\.image \? mediaUrl\(entry\.passage\.image\.src\) : undefined/, 'only through the build\'s own media files')
   assert.match(panel, /More answers \(\{hits\.length - 1\}\)/)
+})
+
+test('HLP-11: tasks, corrections and safe fallback (TC-HLP-11)', () => {
+  for (const q of ['How to log time?', 'timesheet', 'time sheet', 'Where do I enter my hours?', 'How do I record PTO?']) {
+    assert.equal(answer(index, q).targets[0].page, 'activities', q)
+  }
+  for (const [q, expected] of [
+    ['How many hours did I log last week?', /weekly/], ['Show me open risks', /status/],
+    ['Who is overloaded this month?', /Team overview/], ['How do I reset my password?', /account provider/],
+    ['How can I export to Excel?', /toolbar/], ['What does NPRA mean?', /non-project/],
+    ['What is my capacity?', /My dashboard/], ['How do I change my PAT?', /Servers and PATs/],
+  ]) assert.match(answer(index, q).text, expected, q)
+  assert.deepEqual(answer(index, 'capcity').choices, ['capacity'])
+  assert.equal(answer(index, 'capacity').choices.length, 3)
+  assert.equal(answer(index, 'reset xyzzy123').kind, 'none')
+  assert.equal(answer(index, 'Where is my dashboard?').hits[0].targets[0].page, 'mydash')
+  assert.equal(answer(index, 'Edit selected rows').hits[0].passage.title, 'Edit selected rows')
+})
+
+test('HLP-12: only the supplied local status determines the checks (TC-HLP-12)', () => {
+  const page = 'activities'
+  assert.match(answer(index, 'What can I do here?', { page }).source, /Time Writing/)
+  assert.match(answer(index, 'Why can’t I edit my hours?', { page }).text, /lock/)
+  assert.match(answer(index, 'Why is Save disabled?', { page, viewingAs: true }).text, /View as/)
+  assert.match(answer(index, 'Why is Save disabled?', { page: 'ondemand', gitConnected: false }).text, /disconnected/)
+  assert.match(answer(index, 'Why is my data missing?', { page, scopeHidden: true }).text, /hidden/)
+  assert.match(answer(index, 'Why is my data missing?', { page, hasItems: false }).text, /No work items/)
+  assert.doesNotMatch(read('src/askHelp.ts'), /fetch\(|XMLHttpRequest|localStorage|sessionStorage|https?:/)
+})
+
+test('HLP-13: every active requirement, menu page and settings section is indexed (TC-HLP-13)', () => {
+  const active = new Set(readRequirements().detailed.filter(r => !r.retired).map(r => r.id))
+  assert.ok(active.size > 0)
+  for (const id of active) {
+    const hit = answer(index, id.toLowerCase()).hits?.[0]
+    assert.ok(hit?.passage.text && hit.passage.title.split(' ')[0] === id, id)
+  }
+  assert.deepEqual(index.destinations.filter(t => t.kind === 'page').map(t => t.page), pages.filter(p => !p.hidden).map(p => p.id))
+  for (const { key } of settingsPages) {
+    assert.deepEqual(index.destinations.filter(t => t.kind === 'settings' && t.tab === key).map(t => t.section), [undefined, ...adminSections[key].flatMap(s => [s.key, ...(s.children ?? []).map(c => c.key)])])
+    assert.equal(settingsDestination(key, 'not-a-section', () => true), undefined)
+    for (const section of adminSections[key]) for (const child of section.children ?? []) {
+      assert.equal(settingsDestination(key, child.key, () => true)?.child.key, child.key)
+      if (child.needs?.length) assert.equal(settingsDestination(key, child.key, () => false), undefined)
+    }
+  }
+  const notes = readdirSync(new URL('../docs/changes/', import.meta.url))
+    .filter(file => file.endsWith('.md') && file !== 'README.md')
+    .map(file => parseChange(read('docs/changes/' + file), file))
+  const released = read('docs/RELEASE-NOTES.md')
+  const actual = buildIndex(sources, [...notes.map(n => n.body), released])
+  assert.match(answer(actual, 'Edit selected rows on On-Demand pages').hits[0].passage.title, /^OND-160/)
+  for (const { file, bump, body } of notes) {
+    if (bump === 'patch') continue
+    for (const line of body.split('\n').filter(line => line.startsWith('- '))) {
+      const label = /^- \*\*([^*]+)\*\*/.exec(line)?.[1]
+      const id = line.match(/\b[A-Z][A-Z0-9]*-\d+\b/)?.[0]
+      assert.ok(label && active.has(id), file + ' needs a bold feature name and active ID in ' + line)
+      const entry = actual.aliases.get(normalize(label))
+      assert.ok(entry && (entry.title.startsWith(id + ' ') || normalize(entry.title) === normalize(label) || entry.title === id), file + ' missing or conflicting label ' + label)
+      assert.ok(answer(actual, label).hits?.some(hit => hit.passage === entry), file + ' cannot find ' + label)
+    }
+  }
+  const note = '- **Future workflow** — select the new button (ZZZ-101).'
+  const spec = doc('# Spec\n\n| ID | Requirement |\n|---|---|\n| ZZZ-101 | A new action. |', 'REQUIREMENTS-SPECIFICATION.md')
+  for (const change of [note, '## v99.0.0\n\n' + note]) {
+    assert.equal(answer(buildIndex([spec], [change]), 'Future workflow').hits[0].passage.title, 'ZZZ-101')
+  }
+})
+
+test('HLP-14: Admin and Broadcast requests use registered targets (TC-HLP-14)', () => {
+  assert.deepEqual(answer(index, 'Admin settings').targets, index.destinations.filter(t => t.kind === 'settings'))
+  for (const q of ['broadcast', 'Add a new broadcast', 'Show me existing broadcasts', 'List broadcasts']) {
+    assert.deepEqual(answer(index, q).targets.map(t => [t.tab, t.section]), [['pages', 'broadcasts']])
+  }
+  assert.equal(answer(index, 'How do I add a broadcast?').kind, 'passages')
+})
+
+test('HLP-15: every Admin section declares actions and every page editor uses its own capability (TC-HLP-15)', () => {
+  const all = () => true, none = () => false
+  const destinations = index.destinations.filter(t => t.kind === 'settings')
+  for (const { key } of settingsPages) {
+    for (const section of adminSections[key].flatMap(s => [s, ...(s.children ?? [])])) {
+      const target = destinations.find(t => t.tab === key && t.section === section.key)
+      assert.ok(target, section.label)
+      const actions = adminActions(target, all)
+      assert.equal(actions[0].kind, 'open')
+      assert.ok(['view', 'catalogue'].includes(section.actions) || section.actions?.length, section.label)
+      if (section.actions === 'catalogue') assert.ok(actions.some(a => a.kind === 'editor'), section.label)
+      if (section.needs?.length) assert.deepEqual(adminActions(target, none), [], section.label)
+      if (Array.isArray(section.actions)) for (const command of section.actions) {
+        assert.ok(actions.some(a => a.label === command.label), command.label)
+        assert.ok(!adminActions(target, none).some(a => a.label === command.label), command.label)
+      }
+    }
+  }
+  for (const setting of Object.values(settingsCatalogue)) {
+    const t = destinations.find(t => t.tab === setting.tab && t.section === (setting.sub ?? setting.section))
+    const offered = can => adminActions(t, can).some(a => a.id === setting.id)
+    assert.ok(offered(all), setting.id)
+    assert.equal(offered(right => !setting.change.includes(right)), false, setting.id)
+    assert.ok(answer(index, 'Edit ' + setting.label).targets?.some(target => target === t), setting.label)
+  }
+  assert.equal(answer(index, 'My capacity').targets[0].page, 'mydash')
+  const lists = answer(index, 'New team list').targets[0]
+  assert.deepEqual(adminActions(lists, right => right === 'setup.values').map(a => a.kind), ['open'])
+  assert.deepEqual(adminActions(lists, right => right === 'lists.manage').map(a => a.kind), ['open', 'listDraft'])
+  const target = answer(index, 'Edit capacity roles').targets[0]
+  assert.deepEqual(adminActions(target, right => right === 'people.capacityRoles').map(a => a.label), ['Capacity', 'Edit Capacity roles'])
+  const risks = answer(index, 'Edit fields of risks').targets[0]
+  assert.deepEqual(adminActions(risks, right => right === 'risks.manage').map(a => a.label), ['Risks', 'Edit Fields of risks'])
+  for (const flags of [{ gitReadOnly: true }, { gitConnected: false }, { sample: true }]) {
+    const broadcast = answer(index, 'Broadcast', { page: 'home', ...flags }).targets[0]
+    assert.deepEqual(adminActions(broadcast, right => right === 'broadcast.manage').map(a => a.kind), ['open', 'broadcastDraft'])
+  }
+})
+
+test('HLP-16: page, feature, editor and custom page capabilities follow the live viewer (TC-HLP-16)', () => {
+  const launched = []
+  const grants = new Set()
+  const allowed = new Set(['home', 'activities', 'ondemand'])
+  const item = { id: 'abc', label: 'Resource mapping', kind: 'table', rows: false, anyRow: false, editAll: false, setup: false,
+    build: false, open: () => launched.push('open'), add: () => launched.push('add') }
+  const source = {
+    allowed: id => allowed.has(id), can: key => grants.has(key), viewingAs: false, writableBacklog: true,
+    open: (page, command) => launched.push([page, command]), edit: id => launched.push(id), custom: [item],
+    views: [], records: [{ key: 'risk', label: 'Record Risk', onClick: () => launched.push('risk') }],
+    profile: [{ key: 'future', label: 'Future menu action', onClick: () => launched.push('future') }],
+  }
+  const find = q => matchActions(actionGroups(source), q)?.[0]
+  assert.equal(find('Record a risk'), undefined)
+  assert.equal(find('Add a new activity'), undefined)
+  assert.equal(find('Add row to Resource mapping'), undefined)
+  assert.equal(find('Edit selected rows'), undefined)
+  assert.equal(find('KPI tracker'), undefined)
+  assert.equal(find('Time Writing').settings.length, 0)
+  find('Future menu action').buttons[0].run()
+  allowed.add('risks')
+  grants.add('azure.write')
+  grants.add('work.hours')
+  grants.add('capacity.settings')
+  find('Add activity').buttons.find(b => b.label === 'Add a new activity').run()
+  find('Record a risk').buttons.find(b => b.label === 'Record Risk').run()
+  assert.ok(find('Time Writing').tasks.includes('Enter hours'))
+  item.rows = true
+  find('Add a row to Resource mapping').buttons.find(b => b.label === 'Add row').run()
+  assert.deepEqual(launched, ['future', ['activities', 'activity'], 'risk', 'add'])
+  assert.equal(find('Resource mapping').tasks.includes('Upload Excel'), false)
+  item.kind = 'query'
+  assert.equal(find('Add row to Resource mapping'), undefined)
+  item.kind = 'dashboard'
+  assert.deepEqual(find('Resource mapping').tasks, [])
+  item.build = true
+  assert.deepEqual(find('Resource mapping').tasks, ['Edit dashboard'])
+  allowed.delete('ondemand')
+  assert.equal(find('Resource mapping'), undefined)
+  grants.clear()
+  assert.equal(find('Add activity'), undefined)
+  assert.equal(find('Time Writing').tasks.length, 0)
+  assert.deepEqual(Object.keys(pageTasks).sort(), pages.map(p => p.id).sort())
+  const full = actionGroups({ ...source, can: () => true, allowed: () => true, addPage: () => {} })
+  for (const page of pages.filter(p => !p.hidden && p.id !== 'admin')) assert.ok(full.some(g => g.key === page.id), page.id)
+  for (const command of Object.values(pageCommands)) {
+    assert.ok(full.find(g => g.key === command.page).buttons.some(b => b.label === command.label))
+  }
+  // Specialized checks are supplied by the profile, custom-page and release registries.
+  // The automatic DP sprint policy has no interactive command.
+  const covered = new Set(['access.viewAs', 'ondemand.setup', 'ondemand.edit', 'dashboards.build', 'work.bulk', 'work.milestoneSprints'])
+  for (const tasks of Object.values(pageTasks)) for (const [, ...rights] of tasks) rights.forEach(r => covered.add(r))
+  for (const def of [...Object.values(pageCommands), ...Object.values(settingsCatalogue)]) (def.needs ?? def.change).forEach(r => covered.add(r))
+  for (const section of Object.values(adminSections).flat().flatMap(s => [s, ...(s.children ?? [])])) {
+    section.needs?.forEach(r => covered.add(r))
+    if (Array.isArray(section.actions)) for (const cmd of section.actions) cmd.needs.forEach(r => covered.add(r))
+  }
+  assert.deepEqual(actions.map(a => a.key).filter(key => !covered.has(key)), [], 'Register new capabilities in Ask the app')
+  assert.doesNotMatch(read('src/askActions.ts'), /fetch\(|localStorage|sessionStorage|https?:/)
 })

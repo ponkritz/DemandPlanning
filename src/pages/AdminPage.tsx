@@ -29,7 +29,6 @@ import { groupOf } from '../history'
 import { fetchTeamMembers } from '../azureDevOps'
 import { HistoryPanel } from '../components/HistoryPanel'
 import type { HistoryStore } from '../useHistory'
-import { DesignDefaultsPanel } from '../components/DesignDefaultsPanel'
 import { PageLayoutPanel, StartViewPanel, ThemePanel } from '../components/LookAndFeel'
 import type { StartView } from '../homeTiles'
 import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
@@ -74,6 +73,8 @@ import { RecordsSetupPanel } from '../components/RecordsSetupPanel'
 const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').then((module) => ({ default: module.RecordFieldsPanel })))
 // RFE-02: the Epic for created Features of improvements and AI initiatives, loaded on demand.
 // BRD-02: the broadcasts setup, loaded when its section is opened (NFR-08).
+// UI-52: Admin → Design defaults, loaded when opened.
+const DesignDefaultsPage = lazy(() => import('../components/DesignDefaultsPage').then((module) => ({ default: module.DesignDefaultsPage })))
 const AppLocationPanel = lazy(() => import('../components/AppLocationPanel').then((module) => ({ default: module.AppLocationPanel })))
 const BroadcastsPanel = lazy(() => import('../components/BroadcastsPanel').then((module) => ({ default: module.BroadcastsPanel })))
 const RecordFeatureEpicPanel = lazy(() => import('../components/RecordFeatureEpicPanel').then((module) => ({ default: module.RecordFeatureEpicPanel })))
@@ -95,7 +96,7 @@ const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month:
 
 // The Windchill host and views setup is hidden (Windchill exports are imported under Release Details instead).
 // Everyone sets up their own connections and tokens here; the shared sections need the role right to manage them.
-export function AdminPage({ store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only, pageNameOf, linkPages }: PageProps & { linkPages?: LinkPage[]; only?: PageSettingsOnly; pageNameOf?: (key: string) => string | null; piReview?: (part: PiSetupPart) => ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
+export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only, pageNameOf, linkPages }: PageProps & { adminDraft?: import('../settingsTabs').AdminDraft; clearAdminDraft?: () => void; linkPages?: LinkPage[]; only?: PageSettingsOnly; pageNameOf?: (key: string) => string | null; piReview?: (part: PiSetupPart) => ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
   const [everything, setEverything] = useState<{ busy: boolean; loaded?: string[]; failed?: string[] }>({ busy: false })
   // GIT-33, GIT-34: Load everything runs as the background job of the forced load (Jobs done); one at a time.
   const loadJobRunning = useSyncExternalStore(subscribeJobs, anyLoadRunning)
@@ -417,9 +418,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       // PGB-12: the menu groups, the added pages and the row locks.
       menu: pagesMenu,
       pack: <MonthlyPackSetupPanel pack={monthlyPack} git={git} items={azure.items} />,
-      // UI-12: Design defaults.
-      tables: <DesignDefaultsPanel store={store} git={git} canEdit={can('layout.defaults')} by={nameOf(azure.items, azure.creatorEmail)} />,
-      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the broadcasts…</p>}><BroadcastsPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} people={peopleEntries.map((entry) => entry.name)} linkPages={linkPages} /></Suspense>,
+      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the broadcasts…</p>}><BroadcastsPanel viewingAs={Boolean(access.viewingAs)} draft={adminDraft === 'broadcastDraft' && can('broadcast.manage')} clearDraft={clearAdminDraft} git={git} by={nameOf(azure.items, azure.creatorEmail)} people={peopleEntries.map((entry) => entry.name)} linkPages={linkPages} /></Suspense>,
       // MOV-02: where the app lives — the Tool Owner ("Manage pages and menu groups") only.
       location: <Suspense fallback={<p className="muted" role="status">Loading the app address…</p>}><AppLocationPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} canEdit={!git.connected ? 'Connect Git storage first: the app address is shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded: nothing is saved to Git.' : access.viewingAs ? 'Read only while viewing as someone else.' : canManagePages(access.policy, access.rights) ? '' : 'Only the Tool Owner (“Manage pages and menu groups”) sets where the app lives.'} /></Suspense>,
       // REC-08: the setup of each kind of the shared records (SET-43 sub-sections).
@@ -502,7 +501,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
         <EpicFeatureEditor key={releaseClass ? `class:${releaseEpic}` : 'setup'} initialEpicId={releaseClass ? releaseEpic : 0} setup={featureSetup} epicSetup={epicSetup} git={git} items={azure.items} dateColumns={dpQueryDateColumns(store.state, azure.connectionProfiles).options} /></>,
       // LST-03…LST-07: Lists — the Value lists and, below them, the team lists from Azure DevOps (two files in Git) —
       // both usable as built-in lists of the On-Demand columns (LST-08).
-      lists: <><EpicSetupPanel section="lists" setup={epicSetup} git={git} items={azure.items} canEdit={can('setup.epic')} canEditLists={can('setup.values')} />{sharedLists && <SharedListsPanel env={sharedLists} />}</>,
+      lists: <><EpicSetupPanel section="lists" setup={epicSetup} git={git} items={azure.items} canEdit={can('setup.epic')} canEditLists={can('setup.values')} />{sharedLists && <SharedListsPanel env={sharedLists} draft={adminDraft === 'listDraft' && sees('lists.manage')} clearDraft={clearAdminDraft} />}</>,
       templates: <><StoryTemplatesPanel setup={epicSetup} featureSetup={featureSetup} git={git} items={azure.items} canEdit={can('setup.values')} />{/* SET-33: My templates stay in Admin (personal). */}{!only && <MyStoryTemplatesPanel email={azure.creatorEmail} viewingAs={Boolean(access.viewingAs)} items={azure.items} epicFile={epicSetup.file} />}</>,
       // BKL-57: the Features that track hours per User Story.
       storyhours: storyHours ? <HoursPerStoryPanel store={storyHours} items={azure.items} me={azure.creatorEmail} /> : null,
@@ -563,6 +562,7 @@ export function AdminPage({ store, month, azure, git, access, featureSetup, epic
       ...(look ? [{ key: 'start', label: 'Start view and menu', scope: 'you' as const, node: <StartViewPanel startView={look.startView} onStartView={look.onStartView} onCustomizeMenu={look.onCustomizeMenu} /> }] : []),
     ]} />}
     {tab === 'pages' && <SectionTabs page="pages" sections={sections('pages', nodes.pages)} />}
+    {tab === 'design' && <Suspense fallback={<p className="muted" role="status">Loading the design defaults…</p>}><DesignDefaultsPage store={store} git={git} canEdit={can('layout.defaults')} by={nameOf(azure.items, azure.creatorEmail)} can={sees} /></Suspense>}
     {tab === 'resources' && !can('people.edit') && <Notice tone="info">People are edited by roles allowed “Edit people” (Role rights).</Notice>}
     {tab === 'capacity' && <SectionTabs page="capacity" sections={sections('capacity', nodes.capacity)} />}
     {tab === 'resources' && <SectionTabs page="resources" sections={sections('resources', nodes.resources)} />}

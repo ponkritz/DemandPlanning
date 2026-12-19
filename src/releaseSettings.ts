@@ -15,7 +15,7 @@ import { labelOf, modelStream, sitStream } from './streams.ts'
 
 // NFR-08: split from releaseSource.ts (which re-exports it) so that the first script does not carry the release register.
 
-// Read-only release source: a second Azure project (e.g. DHFI) queried with a saved WIQL query.
+// Read-only release source: a second Azure project (e.g. DHP.Vault) queried with a saved WIQL query.
 // Approved documents carry their release in the Area or Iteration Path ("…\Name\Release x.y.z", see releasePath).
 // matchThreshold: the % a fuzzy Feature match (DP, IOCC) needs to count as the release's Feature (default 80).
 // featureEpics (QV-57): per stream, the QMS-0025 Epics whose Features (and User Stories) a release may be matched to;

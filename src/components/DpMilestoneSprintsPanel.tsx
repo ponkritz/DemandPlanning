@@ -82,7 +82,7 @@ export function DpMilestoneSprintsPanel({ store, canManage, git }: { store: Page
     {pending && !blocked && git && ['saving', 'synced', 'error', 'conflict'].includes(git.status) && git.message && <Notice tone={git.status === 'error' || git.status === 'conflict' ? 'error' : git.status === 'synced' ? 'success' : 'info'}>{git.message}</Notice>}
     {editing && <DpMilestoneSprintsEditor used={used} totals={view.ready ? totalsText(totals) : ''} onSave={save} onClose={() => setEditing(false)} />}
     {listing && <Modal eyebrow="STREAM OPTIONS · DIGITAL PLATFORM" title="Milestone User Stories of the Digital Platform releases" wide form={false} onClose={() => setListing(false)}>
-      <DataTable id="dp-milestone-sprints-plan" columns={planColumns} rows={rowsOf(view.plans)} rowKey={(row) => row.key} exportName="Digital Platform milestone Sprints" empty="No Digital Platform release is loaded." />
+      <DataTable id="dp-milestone-sprints-plan" groupFilter={false} columns={planColumns} rows={rowsOf(view.plans)} rowKey={(row) => row.key} exportName="Digital Platform milestone Sprints" empty="No Digital Platform release is loaded." />
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setListing(false)}>Close</button></div>
     </Modal>}
   </Panel>

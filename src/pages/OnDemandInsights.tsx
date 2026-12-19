@@ -1,3 +1,4 @@
+import { FilterBar } from '../components/FilterBar'
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { utcToday } from '../businessTime'
 import { ChartOptionsFields } from '../components/ChartOptionsFields'
@@ -383,7 +384,7 @@ function FilterRow({ page, setup, choice, currentYear, onChange }: { page: OnDem
     onChange({ ...choice, fields })
   }
   const numberOrNone = (text: string) => text.trim() === '' || !Number.isFinite(Number(text)) ? undefined : Number(text)
-  return <div className="dash-filters ins-filters compact-filters" role="group" aria-label="Insights filters">
+  return <FilterBar id={`page:on-demand-insights:${page.id}`} className="dash-filters ins-filters compact-filters" label="Insights filters">
     {setup.period && <>
       <MultiSelect label="Year" emptyLabel={String(currentYear)} options={offeredYears(page, setup, choice, currentYear).map((year) => [String(year), String(year)])} value={choice.period.years.map(String)} onChange={(value) => setPeriod({ ...choice.period, years: value.map(Number) })} />
       <MultiSelect label="Quarter" options={offeredQuarters(countingYears).map((quarter) => [quarter, several ? `Q${quarter.slice(6)} ${quarter.slice(0, 4)}` : `Q${quarter.slice(6)}`])} value={choice.period.quarters} onChange={(value) => setPeriod({ ...choice.period, quarters: value })} />
@@ -423,7 +424,7 @@ function FilterRow({ page, setup, choice, currentYear, onChange }: { page: OnDem
     })}
     <button type="button" className="text-button" disabled={!isFiltered(choice)} onClick={() => onChange(emptyChoice())}>Reset filters</button>
     {setup.fields.filter((column) => filterKind(column) === 'money' && amountProblem(choice.fields[column.id])).map((column) => <small key={`error-${column.id}`} className="field-error ins-error" role="alert">{column.name}: {amountProblem(choice.fields[column.id])}</small>)}
-  </div>
+  </FilterBar>
 }
 
 // OND-51, OND-52: the owners' setup of the filter row — the period's Date column (or none) and up to 6 filter columns

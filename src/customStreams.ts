@@ -1,6 +1,6 @@
 import { connectionPresets } from './connectionPresets.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
-import { dataSets, defaultStreams, profileForStream, sameStream, streamLabel, streamNamedBy, toolQueries, type ReleaseRule, type StreamDef } from './streams.ts'
+import { defaultStreams, profileForStream, sameStream, streamLabel, streamNamedBy, toolQueries, type ReleaseRule, type StreamDef } from './streams.ts'
 
 // STR-01…06: streams of our own, added by the Tool Owner (streams.manage, CON-93) without a release of the app. They are
 // kept in the shared setup in Git next to the stream mapping (azure-views.json), in a file of their own
@@ -23,20 +23,21 @@ export const ruleOptions: RuleOption[] = [
   { key: 'title', source: 'azure', rule: 'title', label: 'Like Content / Model Releases — each document is a release by its title', example: 'Title “Label Set ABC_RELEASE v4” → release “Label Set ABC_RELEASE v4”', gives: 'Every document is a release named by its Title (or by the stream’s naming patterns), from the stream’s own Azure DevOps connection only (no Windchill model releases).', bulk: true, counts: 'Releases in the month', epics: true, fuzzy: false },
   { key: 'tool', source: 'azure', rule: 'tool', label: 'Like Tool Validations — one per tool', example: 'Area Path …\\Tools\\Minitab, Title “Minitab 21 Validation Report” → Minitab', gives: 'One entry per tool (its Area Path folder, else the Title before its version or document word), whatever the number of its documents.', bulk: false, counts: 'Releases in the month, Supported', epics: false, fuzzy: false },
   { key: 'windchill', source: 'windchill', rule: 'path', label: 'Like Service Platform — Windchill path', example: 'Location /Products/Service Tool/Release 3.1 → Service Tool, Release 3.1', gives: 'Releases from the Windchill export’s Location and document names.', bulk: false, counts: 'Releases in the month, Supported', epics: false, fuzzy: false },
-  { key: 'windchill-project', source: 'windchill', rule: 'path', project: true, label: 'Like ECP — Windchill projects', example: 'Location /Parent/123456 Patient Monitor/Phase → project 123456 Patient Monitor', gives: 'Projects “<number> <name>” from the Location’s project folder (2nd by default); each export named after the stream on its own.', bulk: false, counts: 'Projects in the month, Supported', epics: false, fuzzy: false },
+  { key: 'windchill-project', source: 'windchill', rule: 'path', project: true, label: 'Like IEN (Capabilities) — Windchill projects', example: 'Location /Parent/123456 Patient Monitor/Phase → project 123456 Patient Monitor', gives: 'Projects “<number> <name>” from the Location’s project folder (2nd by default); each export named after the stream on its own.', bulk: false, counts: 'Projects in the month, Supported', epics: false, fuzzy: false },
 ]
 export const ruleOf = (stream: Pick<StreamDef, 'source' | 'rule' | 'project'>): RuleOption | undefined => ruleOptions.find((option) => option.source === stream.source && option.rule === stream.rule && Boolean(option.project) === Boolean(stream.project))
 
 // One custom stream as kept in the file: name, source, rule (by key), fuzzy Feature matching, aliases (earlier names: a
 // connection or export named after one still belongs to it — a rename keeps the old name as one), Epics.
-export interface CustomStreamEntry { name: string; rule: CustomRule; fuzzy: boolean; aliases?: string[]; epics?: number[] }
+// copyOf (STR-21): the stream (its key) this one was duplicated from — shown only; an older app version drops it on save.
+export interface CustomStreamEntry { name: string; rule: CustomRule; fuzzy: boolean; aliases?: string[]; epics?: number[]; copyOf?: string }
 export interface CustomStreamsFile { schema: 1; kind: typeof kind; streams: CustomStreamEntry[] }
 
 // CMR-10: a built-in stream's shown name (Content / Model Releases) is reserved too, with its stored name (Content).
 // STR-13: the shown names of DP, CP and IOCC (labels that claim nothing) are reserved for a NEW name only: a custom
 // stream saved with one before they existed (its name or an earlier name) is still read and can be edited and renamed.
 const shownOnly = () => defaultStreams.flatMap((stream) => stream.label && !stream.labelClaims ? [stream.label] : [])
-const reserved = (had: string[] = []) => [...defaultStreams.flatMap((stream) => [stream.name, ...(stream.label && stream.labelClaims ? [stream.label] : []), ...(stream.aliases ?? [])]), ...shownOnly().filter((label) => !had.some((name) => sameStream(name, label))), ...dataSets.map((set) => set.name), 'Time Writing', 'QMS-0025', 'BRITE']
+const reserved = (had: string[] = []) => [...defaultStreams.flatMap((stream) => [stream.name, ...(stream.label && stream.labelClaims ? [stream.label] : []), ...(stream.aliases ?? [])]), ...shownOnly().filter((label) => !had.some((name) => sameStream(name, label))), 'Time Writing', 'QMS-0025', 'BRITE']
 // STR-13: the built-in stream (its key) that is now shown under a custom stream's name, for the note in Admin → Streams.
 export const shownNameOwner = (name: string) => defaultStreams.find((stream) => stream.label && !stream.labelClaims && sameStream(stream.label, name))?.name
 const cleanName = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
@@ -78,7 +79,7 @@ export function customStreamProblem(entry: { name: unknown; rule: unknown; alias
   if (!name) return 'Give the stream a name.'
   if (name.length < 2 || name.length > 40 || !/[a-z0-9]/i.test(name)) return `“${name}”: a stream name has 2 to 40 characters with a letter or digit.`
   const clash = reserved(had).find((known) => sameStream(known, name))
-  if (clash) return `“${name}” is the name of the built-in ${dataSets.some((set) => set.name === clash) ? 'data set' : 'stream or page'} “${streamLabel(clash)}”: choose another name.`
+  if (clash) return `“${name}” is the name of the built-in stream or page “${streamLabel(clash)}”: choose another name.`
   if (prototypeName(name)) return `“${name}” cannot be used as a stream name: choose another name.`
   const rule = typeof entry.rule === 'string' ? entry.rule : ''
   if (!ruleOptions.some((option) => option.key === rule)) return rule === 'cp' ? `“${name}”: Clinical Platform’s release-folder tree rule cannot be used by a custom stream; choose another rule.` : `“${name}”: unknown release rule “${String(entry.rule ?? '')}”. The rules are ${ruleOptions.map((option) => option.key).join(', ')}.`
@@ -106,7 +107,8 @@ function clean(raw: Record<string, unknown>): CustomStreamEntry {
   const name = cleanName(raw.name), rule = raw.rule as CustomRule, option = ruleOptions.find((entry) => entry.key === rule)!
   const aliases = (Array.isArray(raw.aliases) ? raw.aliases : []).map(cleanName).filter((alias, index, all) => alias.length >= 2 && alias.length <= 40 && !sameStream(alias, name) && all.findIndex((other) => sameStream(other, alias)) === index).slice(0, maxAliases)
   const epics = option.epics ? [...new Set((Array.isArray(raw.epics) ? raw.epics : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, maxEpics) : []
-  return { name, rule, fuzzy: option.source === 'azure' ? raw.fuzzy === true : false, ...(aliases.length ? { aliases } : {}), ...(epics.length ? { epics } : {}) }
+  const copyOf = cleanName(raw.copyOf).slice(0, 40)
+  return { name, rule, fuzzy: option.source === 'azure' ? raw.fuzzy === true : false, ...(aliases.length ? { aliases } : {}), ...(epics.length ? { epics } : {}), ...(copyOf && !sameStream(copyOf, name) ? { copyOf } : {}) }
 }
 
 // STR-01: the last good file read from Git, kept in this browser (useCustomStreams), so the custom streams are there at
@@ -152,7 +154,7 @@ export function customStreamDefs(entries: CustomStreamEntry[]): StreamDef[] {
   return entries.flatMap((entry) => {
     const option = ruleOptions.find((rule) => rule.key === entry.rule)
     if (!option) return []
-    return [{ name: entry.name, source: option.source, rule: option.rule, fuzzy: entry.fuzzy, custom: true, ...(option.project ? { project: true } : {}), ...(entry.aliases?.length ? { aliases: entry.aliases } : {}), ...(entry.epics?.length ? { epics: entry.epics } : {}) }]
+    return [{ name: entry.name, source: option.source, rule: option.rule, fuzzy: entry.fuzzy, custom: true, ...(option.project ? { project: true } : {}), ...(entry.aliases?.length ? { aliases: entry.aliases } : {}), ...(entry.epics?.length ? { epics: entry.epics } : {}), ...(entry.copyOf ? { copyOf: entry.copyOf } : {}) }]
   })
 }
 
@@ -170,9 +172,57 @@ export function changeCustomStream(list: CustomStreamEntry[], name: string, entr
   if (at < 0) throw new Error(`“${name}” is not a custom stream.`)
   const old = list[at], renamed = !sameStream(old.name, entry.name)
   const aliases = renamed ? [old.name, ...(entry.aliases ?? [])] : entry.aliases
-  const next = { ...entry, ...(aliases?.length ? { aliases } : {}) }
+  // STR-25: Edit keeps what the stream is a copy of (STR-22) while its rule stays the same — the Edit pop-up does not
+  // carry copyOf, and without it a copy of Digital Platform would fall back to the path rule (STR-03).
+  const copyOf = entry.copyOf ?? (old.copyOf && entry.rule === old.rule ? old.copyOf : undefined)
+  const next = { ...entry, ...(copyOf ? { copyOf } : {}), ...(aliases?.length ? { aliases } : {}) }
   const problem = customStreamProblem(next, list.filter((_, index) => index !== at), taken, [old.name, ...(old.aliases ?? [])])
   if (problem) throw new Error(problem)
   return list.map((item, index) => index === at ? clean(next as unknown as Record<string, unknown>) : item)
 }
 export const removeCustomStream = (list: CustomStreamEntry[], name: string) => list.filter((item) => !sameStream(item.name, name))
+
+// STR-18: the Epics the Add / Edit stream pop-up offers — the Epics of the fetched Time Writing data (QMS-0025, not
+// Removed) and the Epics of the shared Epic setup, each once, A–Z by title; an Epic already chosen that is in neither
+// (not fetched yet, or no longer on the board) stays offered as "#id (not on the board now)", so a save never drops it.
+export interface EpicChoice { id: number; label: string; known: boolean }
+export function epicChoices(items: readonly { id: number; title: string; workItemType: string; state: string }[], setup: readonly { epicId: number; epicTitle: string }[] = [], chosen: readonly number[] = []): EpicChoice[] {
+  const found = new Map<number, string>()
+  for (const item of items) if (item.workItemType === 'Epic' && Number.isSafeInteger(item.id) && item.id > 0 && (item.state.trim().toLowerCase() !== 'removed' || chosen.includes(item.id))) found.set(item.id, item.title)
+  for (const epic of setup) if (Number.isSafeInteger(epic.epicId) && epic.epicId > 0 && !found.has(epic.epicId)) found.set(epic.epicId, epic.epicTitle)
+  const known = [...found].map(([id, title]) => ({ id, label: `#${id} ${title}`.trim(), known: true })).sort((a, b) => a.label.replace(/^#\d+\s*/, '').localeCompare(b.label.replace(/^#\d+\s*/, ''), 'en', { sensitivity: 'base' }) || a.id - b.id)
+  const missing = [...new Set(chosen)].filter((id) => !found.has(id)).map((id) => ({ id, label: `#${id} (not on the board now)`, known: false }))
+  return [...known, ...missing]
+}
+// STR-18: the Epic IDs typed for an Epic not in the list ("12345, #67890"): the IDs, or the first part that is not one.
+export function typedEpicIds(text: string): { ids: number[]; bad?: string } {
+  const parts = text.split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean)
+  const bad = parts.find((part) => !/^#?\d+$/.test(part) || Number(part.replace(/^#/, '')) <= 0)
+  return bad ? { ids: [], bad } : { ids: [...new Set(parts.map((part) => Number(part.replace(/^#/, ''))))] }
+}
+
+// STR-21…STR-23: Duplicate stream… — the entry of a copy of any stream: its release rule (an added stream's own, a
+// built-in stream's as the rule "Like <stream>" that reads the same way), its Feature matching, its Epics (a built-in
+// stream's from the shared settings, passed in) and the stream it was copied from. Earlier names are not copied: they
+// belong to the original. Clinical Platform's release-folder tree rule cannot be used by an added stream (STR-03).
+export function duplicateProblem(stream: Pick<StreamDef, 'name' | 'source' | 'rule' | 'project' | 'custom'>, entries: CustomStreamEntry[] = []): string {
+  if (stream.custom) return entries.some((entry) => sameStream(entry.name, stream.name)) ? '' : `“${stream.name}” is not in ${customStreamsFile}.`
+  return ruleOf(stream) ? '' : `${streamLabel(stream.name)} reads its releases with a rule of its own (the release-folder tree) that an added stream cannot use.`
+}
+export function duplicateEntry(stream: StreamDef, name: string, entries: CustomStreamEntry[] = [], epics: number[] = []): CustomStreamEntry {
+  const own = stream.custom ? entries.find((entry) => sameStream(entry.name, stream.name)) : undefined
+  const rule = own?.rule ?? ruleOf(stream)?.key
+  if (!rule) throw new Error(duplicateProblem(stream, entries))
+  const chosen = own ? own.epics ?? [] : epics
+  return { name: name.replace(/\s+/g, ' ').trim(), rule, fuzzy: own ? own.fuzzy : stream.source === 'azure' && stream.fuzzy, ...(ruleOptions.find((option) => option.key === rule)?.epics && chosen.length ? { epics: [...chosen] } : {}), copyOf: stream.name }
+}
+// The view name of the copied connection: the original's with the stream's name (its key, else its shown name) at the
+// start replaced by the new name ("DP [Completed Releases]" → "Labeling [Completed Releases]"), else the new name
+// before it, so the connection belongs to the copy (a name starts with its stream's name).
+export function copiedViewName(viewName: string, stream: Pick<StreamDef, 'name' | 'label'>, name: string): string {
+  const trimmed = viewName.trim()
+  for (const known of [stream.name, stream.label].filter((entry): entry is string => Boolean(entry))) {
+    if (trimmed.toLowerCase().startsWith(known.toLowerCase())) return `${name}${trimmed.slice(known.length)}`
+  }
+  return trimmed ? `${name} ${trimmed}` : name
+}

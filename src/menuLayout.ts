@@ -1,6 +1,6 @@
 import { isEmail, normalEmail, type Action } from './access.ts'
 import { merge3 } from './gitSaveQueue.ts'
-import { pageGroups } from './pages/registry.ts'
+import { pageGroups, pages as registryPages, type PageMeta } from './pages/registry.ts'
 
 // PGB-01…PGB-14 Page builder: pages a Tool Owner (or a group's co-owner) adds without a release of the tool, each of a
 // page type, placed in any menu group that accepts added pages or in a group of their own. The menu layout is one shared
@@ -38,8 +38,10 @@ export const builtInGroupOf = (name: string) => builtInGroups.find((group) => gr
 const customIdPattern = /^g-[a-z0-9][a-z0-9-]{0,37}$/
 const pageIdPattern = /^[a-z0-9][a-z0-9-]{0,39}$/
 
-// What the file keeps. A built-in group has no name or order (the menu fixes them); a custom one has both.
-export interface GroupSettings { name?: string; order?: number; acceptsPages: boolean; owners: string[] }
+// What the file keeps. A built-in group has no name (the menu fixes it); a custom one has a name and an order.
+// PGB-44: a built-in group has an order too once the Tool Owner moved a group (every group then has one, 1…n, in one
+// order with the custom groups); PGB-45: pageOrder — the order of the built-in group's own pages (their page ids).
+export interface GroupSettings { name?: string; order?: number; acceptsPages: boolean; owners: string[]; pageOrder?: string[] }
 // PGB-19: hidden — the page is hidden from the menu, Home and search for everyone (its files stay in Git).
 // TVL-25: ownersFromList — the co-owners of the page that were written there from the Tool Validations list's co-owners
 // (the page is a tab of Tool Validations), a subset of owners; the others were added by hand. Only these are removed again
@@ -48,7 +50,7 @@ export interface GroupSettings { name?: string; order?: number; acceptsPages: bo
 // PGR-01…PGR-05: contribute — who adds rows to the page and changes the rows they added: everyone who sees the page
 // (absent, the default), only the people named in contributors ('named', work e-mails) or only its owners ('owners').
 export type ContributeMode = 'everyone' | 'named' | 'owners'
-export interface Placement { type: string; group: string; order: number; icon: string; owners: string[]; hidden?: boolean; ownersFromList?: string[]; home?: boolean; homeLabel?: string; contribute?: 'named' | 'owners'; contributors?: string[] }
+export interface Placement { type: string; group: string; order: number; icon: string; owners: string[]; hidden?: boolean; ownersFromList?: string[]; home?: boolean; homeLabel?: string; contribute?: 'named' | 'owners'; contributors?: string[]; sharedRows?: true }
 export interface MenuLayout { schema: 1; kind: 'menu-layout'; groups: Record<string, GroupSettings>; pages: Record<string, Placement> }
 export const emptyLayout = (): MenuLayout => ({ schema: 1, kind: 'menu-layout', groups: {}, pages: {} })
 
@@ -87,7 +89,8 @@ export function parseMenuLayout(raw: string): MenuLayout {
     const name = typeof entry.name === 'string' ? cleanName(entry.name) : ''
     if (!builtIn && !name) continue
     if (!builtIn && Object.values(groups).filter((group) => group.name != null).length >= maxGroups) continue
-    groups[id] = { ...(builtIn ? {} : { name, order: number(entry.order) ?? 0 }), acceptsPages: builtIn ? entry.acceptsPages === true || (entry.acceptsPages == null && id === onDemandGroup) : entry.acceptsPages !== false, owners: ownersOf(entry.owners) }
+    const order = number(entry.order), pageOrder = builtIn ? pageOrderOf(id, entry.pageOrder) : []
+    groups[id] = { ...(builtIn ? (order != null ? { order } : {}) : { name, order: order ?? 0 }), ...(pageOrder.length ? { pageOrder } : {}), acceptsPages: builtIn ? entry.acceptsPages === true || (entry.acceptsPages == null && id === onDemandGroup) : entry.acceptsPages !== false, owners: ownersOf(entry.owners) }
   }
   const pages: Record<string, Placement> = {}
   for (const [id, entry] of Object.entries(record(file.pages))) {
@@ -96,7 +99,7 @@ export function parseMenuLayout(raw: string): MenuLayout {
     const group = typeof entry.group === 'string' && (customIdPattern.test(entry.group) || builtInGroups.some((item) => item.id === entry.group)) ? entry.group : onDemandGroup
     const icon = pageIcons.some((item) => item.icon === entry.icon) ? entry.icon as string : defaultIcon
     const owners = ownersOf(entry.owners)
-    pages[id] = { type, group, order: number(entry.order) ?? 0, icon, owners, ...optional({ hidden: entry.hidden === true, home: entry.home === true, homeLabel: entry.homeLabel }), ...fromList(owners, entry.ownersFromList), ...contributing(entry.contribute, entry.contributors) }
+    pages[id] = { type, group, order: number(entry.order) ?? 0, icon, owners, ...optional({ hidden: entry.hidden === true, home: entry.home === true, homeLabel: entry.homeLabel }), ...fromList(owners, entry.ownersFromList), ...contributing(entry.contribute, entry.contributors), ...(entry.sharedRows === true ? { sharedRows: true as const } : {}) }
   }
   return { schema: 1, kind: 'menu-layout', groups, pages }
 }
@@ -127,19 +130,54 @@ function fromList(owners: string[], value: unknown): { ownersFromList?: string[]
 // Groups and pages in id order, so two saves of the same layout are the same text.
 export function serializeMenuLayout(layout: MenuLayout) {
   const sortedKeys = <T>(entries: Record<string, T>) => Object.fromEntries(Object.keys(entries).sort().map((key) => [key, entries[key]]))
-  const groups = sortedKeys(Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, { ...(group.name != null ? { name: group.name, order: group.order ?? 0 } : {}), acceptsPages: group.acceptsPages, owners: group.owners }])))
-  const pages = sortedKeys(Object.fromEntries(Object.entries(layout.pages).map(([id, page]) => [id, { type: page.type, group: page.group, order: page.order, icon: page.icon, owners: page.owners, ...optional(page), ...fromList(page.owners, page.ownersFromList), ...contributing(page.contribute, page.contributors) }])))
+  const groups = sortedKeys(Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, { ...(group.name != null ? { name: group.name, order: group.order ?? 0 } : group.order != null ? { order: group.order } : {}), acceptsPages: group.acceptsPages, owners: group.owners, ...(group.pageOrder?.length ? { pageOrder: group.pageOrder } : {}) }])))
+  const pages = sortedKeys(Object.fromEntries(Object.entries(layout.pages).map(([id, page]) => [id, { type: page.type, group: page.group, order: page.order, icon: page.icon, owners: page.owners, ...optional(page), ...fromList(page.owners, page.ownersFromList), ...contributing(page.contribute, page.contributors), ...(page.sharedRows ? { sharedRows: true as const } : {}) }])))
   return `${JSON.stringify({ schema: 1, kind: 'menu-layout', groups, pages }, null, 2)}\n`
 }
 
 // ---- reading the layout (PGB-02, PGB-04) ----
 const builtInSettings = (layout: MenuLayout, id: string): GroupSettings => layout.groups[id] ?? { acceptsPages: id === onDemandGroup, owners: [] }
-// Every group of the menu in menu order: the built-in ones as the menu has them, then the custom ones by their order.
+// Every group of the menu in menu order. The default order (PGB-04): the built-in ones as the menu has them, the custom
+// ones by their order after On-Demand. PGB-44: once every built-in group has an order (the Tool Owner moved a group),
+// every group follows its order (equal orders: the default order decides). A layout where a built-in group has none (an
+// older app version saved it, LIM-731) is shown in the default order.
 export function menuGroups(layout: MenuLayout): MenuGroup[] {
-  const builtIn = builtInGroups.map((group, index) => { const settings = builtInSettings(layout, group.id); return { id: group.id, name: group.name, builtIn: true, order: index, acceptsPages: settings.acceptsPages, owners: settings.owners } })
+  const builtIn = builtInGroups.map((group, index) => { const settings = builtInSettings(layout, group.id); return { id: group.id, name: group.name, builtIn: true, order: settings.order ?? index, acceptsPages: settings.acceptsPages, owners: settings.owners } })
   const custom = Object.entries(layout.groups).filter(([id, group]) => customIdPattern.test(id) && group.name).map(([id, group]) => ({ id, name: group.name!, builtIn: false, order: group.order ?? 0, acceptsPages: group.acceptsPages, owners: group.owners }))
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
-  return [...builtIn, ...custom]
+  const at = builtIn.findIndex((group) => group.id === onDemandGroup)
+  const standard = [...builtIn.slice(0, at + 1), ...custom, ...builtIn.slice(at + 1)]
+  if (!hasGroupOrder(layout)) return standard
+  return standard.map((group, index) => ({ group, index })).sort((a, b) => a.group.order - b.group.order || a.index - b.index).map(({ group }) => group)
+}
+// PGB-44: whether the layout holds an order of every group (else the default order applies).
+export const hasGroupOrder = (layout: MenuLayout) => builtInGroups.every((group) => typeof layout.groups[group.id]?.order === 'number')
+// The menu's group ids in the default order (where the order of the groups is not saved; PGB-44's Home and defaults).
+export function defaultGroupOrder(layout: MenuLayout): string[] {
+  const unordered = { ...layout, groups: Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, group.name == null ? { ...group, order: undefined } : group])) }
+  return menuGroups(unordered).map((group) => group.id)
+}
+// PGB-45: the built-in pages of a built-in group whose pages are listed one by one (Data Insights, My Work, Data &
+// governance — not Release Details, whose streams are A–Z, NAV-52, nor Other views), in the order kept in pageOrder,
+// then the others in the order of the build. A page of another group or unknown to this build is never in pageOrder.
+const orderable = (page: PageMeta) => !page.hidden && page.id !== 'board' && page.id !== 'ondemand' && page.id !== 'admin' && page.group !== 'Release Details'
+export const builtInPagesInGroup = (groupId: string) => registryPages.filter((page) => orderable(page) && slug(page.group) === groupId)
+function pageOrderOf(groupId: string, value: unknown): string[] {
+  const known = builtInPagesInGroup(groupId).map((page) => page.id as string)
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && known.includes(id)))] : []
+}
+export function builtInPagesOf(layout: MenuLayout, groupId: string): PageMeta[] {
+  const list = builtInPagesInGroup(groupId), kept = layout.groups[groupId]?.pageOrder ?? []
+  const rank = (page: PageMeta) => { const at = kept.indexOf(page.id); return at < 0 ? kept.length + list.indexOf(page) : at }
+  return [...list].sort((a, b) => rank(a) - rank(b))
+}
+// PGB-45: a built-in page moved one place up or down among its group's built-in pages (the whole order is written).
+export function moveBuiltInPage(layout: MenuLayout, groupId: string, pageId: string, by: -1 | 1): MenuLayout {
+  const ids = builtInPagesOf(layout, groupId).map((page) => page.id as string)
+  const from = ids.indexOf(pageId), to = from + by
+  if (from < 0 || to < 0 || to >= ids.length) return layout
+  ids.splice(from, 1); ids.splice(to, 0, pageId)
+  return { ...layout, groups: { ...layout.groups, [groupId]: { ...builtInSettings(layout, groupId), pageOrder: ids } } }
 }
 export const findGroup = (layout: MenuLayout, id: string) => menuGroups(layout).find((group) => group.id === id)
 // PGB-04: a page's placement; a page without one (CoNQ and the pages added before the page builder) is a Table + Insights
@@ -174,7 +212,8 @@ export function addGroup(layout: MenuLayout, name: string, settings: Partial<Gro
   const base = `g-${slug(name).slice(0, 30) || 'group'}`
   let id = base
   for (let n = 2; layout.groups[id] || names(layout).includes(id); n++) id = `${base}-${n}`
-  const order = Math.max(0, ...menuGroups(layout).filter((group) => !group.builtIn).map((group) => group.order)) + 1
+  // PGB-44: last of the custom groups — with an order of every group, last in the menu (before Admin).
+  const order = Math.max(0, ...menuGroups(layout).filter((group) => !group.builtIn || hasGroupOrder(layout)).map((group) => group.order)) + 1
   return { id, layout: { ...layout, groups: { ...layout.groups, [id]: { name: cleanName(name), order, acceptsPages: settings.acceptsPages ?? true, owners: ownersOf(settings.owners ?? []) } } } }
 }
 export function renameGroup(layout: MenuLayout, id: string, name: string): MenuLayout {
@@ -190,13 +229,18 @@ export function setGroupSettings(layout: MenuLayout, id: string, settings: { acc
   const current = layout.groups[id] ?? { acceptsPages: group.acceptsPages, owners: group.owners }
   return { ...layout, groups: { ...layout.groups, [id]: { ...current, acceptsPages: settings.acceptsPages, owners: ownersOf(settings.owners) } } }
 }
-// Custom groups move among themselves (↑ ↓); their orders are written 1…n.
+// PGB-44: every group moves (↑ ↓), built-in ones too; the orders of all groups are written 1…n (a built-in group gets
+// an entry with its settings as they are).
 export function moveGroup(layout: MenuLayout, id: string, by: -1 | 1): MenuLayout {
-  const custom = menuGroups(layout).filter((group) => !group.builtIn).map((group) => group.id)
-  const from = custom.indexOf(id), to = from + by
-  if (from < 0 || to < 0 || to >= custom.length) return layout
-  const order = [...custom]; order.splice(from, 1); order.splice(to, 0, id)
-  return { ...layout, groups: { ...layout.groups, ...Object.fromEntries(order.map((key, index) => [key, { ...layout.groups[key], order: index + 1 }])) } }
+  const order = menuGroups(layout).map((group) => group.id)
+  const from = order.indexOf(id), to = from + by
+  if (from < 0 || to < 0 || to >= order.length) return layout
+  order.splice(from, 1); order.splice(to, 0, id)
+  return { ...layout, groups: { ...layout.groups, ...Object.fromEntries(order.map((key, index) => [key, { ...(layout.groups[key] ?? builtInSettings(layout, key)), order: index + 1 }])) } }
+}
+// PGB-44: the default order again — the built-in groups' orders taken out (the custom groups keep theirs, after On-Demand).
+export function resetGroupOrder(layout: MenuLayout): MenuLayout {
+  return { ...layout, groups: Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => { if (group.name != null) return [id, group]; const next = { ...group }; delete next.order; return [id, next] })) }
 }
 // PGB-06: only an empty custom group can be removed (its pages moved or removed first).
 export function removeGroupReason(layout: MenuLayout, id: string, pageIds: string[]) {
@@ -221,16 +265,20 @@ export function placePage(layout: MenuLayout, pageId: string, placement: Partial
   const others = pageIds.filter((id) => id !== pageId && placementOf(layout, id).group === group).map((id) => placementOf(layout, id).order).filter((order) => order < Number.MAX_SAFE_INTEGER)
   const order = placement.order ?? (moved ? Math.max(0, ...others) + 1 : current.order)
   const owners = ownersOf(placement.owners ?? current.owners)
-  return { ...layout, pages: { ...layout.pages, [pageId]: { type: placement.type ?? current.type, group, order, icon: placement.icon ?? current.icon, owners, ...optional({ hidden: placement.hidden ?? current.hidden, home: placement.home ?? current.home, homeLabel: 'homeLabel' in placement ? placement.homeLabel : current.homeLabel }), ...fromList(owners, placement.ownersFromList ?? current.ownersFromList), ...('contribute' in placement ? contributing(placement.contribute, placement.contributors) : contributing(current.contribute, current.contributors)) } } }
+  return { ...layout, pages: { ...layout.pages, [pageId]: { type: placement.type ?? current.type, group, order, icon: placement.icon ?? current.icon, owners, ...optional({ hidden: placement.hidden ?? current.hidden, home: placement.home ?? current.home, homeLabel: 'homeLabel' in placement ? placement.homeLabel : current.homeLabel }), ...fromList(owners, placement.ownersFromList ?? current.ownersFromList), ...('contribute' in placement ? contributing(placement.contribute, placement.contributors) : contributing(current.contribute, current.contributors)), ...(('sharedRows' in placement ? placement.sharedRows : current.sharedRows) ? { sharedRows: true as const } : {}) } } }
 }
 // Reorder within a group (↑ ↓): the group's pages get orders 1…n, so pages never placed before are placed too.
-export function movePage<T extends { id: string; name: string }>(layout: MenuLayout, pages: T[], pageId: string, by: -1 | 1): MenuLayout {
+// PGB-46: a tab page (PGB-34, TVL-15) has no place of its own in the group (it is listed under its host), and a shown page
+// moves past the hidden pages next to it, so that every ↑ ↓ changes the menu.
+export function movePage<T extends { id: string; name: string; tabOf?: string }>(layout: MenuLayout, pages: T[], pageId: string, by: -1 | 1, tabs: string[] = []): MenuLayout {
   const group = placementOf(layout, pageId).group
-  const ids = pagesOfGroup(layout, pages, group).map((page) => page.id)
-  const from = ids.indexOf(pageId), to = from + by
+  const ids = pagesOfGroup(layout, pages.filter((page) => !page.tabOf && !tabs.includes(page.id)), group).map((page) => page.id)
+  const from = ids.indexOf(pageId)
+  let to = from + by
+  if (from >= 0 && !isHidden(layout, pageId)) while (to >= 0 && to < ids.length && isHidden(layout, ids[to])) to += by
   if (from < 0 || to < 0 || to >= ids.length) return layout
   ids.splice(from, 1); ids.splice(to, 0, pageId)
-  return { ...layout, pages: { ...layout.pages, ...Object.fromEntries(ids.map((id, index) => { const current = placementOf(layout, id); return [id, { type: current.type, group, order: index + 1, icon: current.icon, owners: current.owners, ...optional(current), ...fromList(current.owners, current.ownersFromList) }] })) } }
+  return { ...layout, pages: { ...layout.pages, ...Object.fromEntries(ids.map((id, index) => { const current = placementOf(layout, id); return [id, { type: current.type, group, order: index + 1, icon: current.icon, owners: current.owners, ...optional(current), ...fromList(current.owners, current.ownersFromList), ...contributing(current.contribute, current.contributors), ...(current.sharedRows ? { sharedRows: true as const } : {}) }] })) } }
 }
 // PGB-19: hide or show a page (a field of its placement, merged like the others, GIT-17).
 export const setHidden = (layout: MenuLayout, pageId: string, hidden: boolean, pageIds: string[] = []): MenuLayout => placePage(layout, pageId, { hidden }, pageIds)
@@ -240,8 +288,7 @@ export const isHidden = (layout: MenuLayout, pageId: string) => layout.pages[pag
 // a group's pages as the menu lists them, so hidden pages and pages the viewer may not open have none); the label is
 // the one chosen or the page's name.
 export function homeButtons<T extends { id: string; name: string }>(layout: MenuLayout, shown: (groupId: string) => T[]): { page: T; label: string; icon: string }[] {
-  const custom = menuGroups(layout).filter((group) => !group.builtIn).map((group) => group.id)
-  const order = builtInGroups.flatMap((group) => group.id === onDemandGroup ? [group.id, ...custom] : [group.id])
+  const order = menuGroups(layout).map((group) => group.id)
   return order.flatMap((groupId) => shown(groupId).flatMap((page) => { const placed = layout.pages[page.id]; return placed?.home && !placed.hidden ? [{ page, label: placed.homeLabel || page.name, icon: placed.icon }] : [] }))
 }
 // TVL-25: the co-owners of the Tool Validations list written to a page that is one of its tabs. The owners added by hand
@@ -335,10 +382,13 @@ export function moveReason(viewer: Viewer, layout: MenuLayout, pageId: string, t
 // PGR-06 retires it, the role right "Edit On-Demand data"). contribute: everyone who sees the page, the people named, or
 // only the owners (PGR-02).
 export function pageRights(viewer: Viewer, layout: MenuLayout, pageId: string) {
-  if (viewer.readOnly) return { setup: false, rows: false, owner: false, editAll: false }
+  if (viewer.readOnly) return { setup: false, rows: false, owner: false, editAll: false, anyRow: false }
   const owner = isPageOwner(layout, pageId, viewer.email) || isGroupOwner(layout, placementOf(layout, pageId).group, viewer.email)
   const editAll = viewer.manager || viewer.can('ondemand.edit') || owner
-  return { setup: viewer.manager || viewer.can('ondemand.setup') || owner, rows: editAll || contributes(layout, pageId, viewer.email), owner, editAll }
+  const rows = editAll || contributes(layout, pageId, viewer.email)
+  // PGR-07: anyRow — changing any row one by one or with Edit selected rows: the owners, or every contributor when the
+  // page's owners chose "Contributors can change every row" (sharedRows). Replace… and Upload Excel stay with editAll.
+  return { setup: viewer.manager || viewer.can('ondemand.setup') || owner, rows, owner, editAll, anyRow: editAll || (rows && layout.pages[pageId]?.sharedRows === true) }
 }
 // PGR-02: whether the viewer is a contributor of the page by its setting (not counting owners).
 export function contributes(layout: MenuLayout, pageId: string, email: string) {

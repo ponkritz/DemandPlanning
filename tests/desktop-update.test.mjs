@@ -60,3 +60,13 @@ test('Windows and macOS publish separately: each platform has its own build; the
   assert.equal(mergeManifest(null, 'darwin', { size: 5, sha256: sha('dmg!!'), buildNumber: 7, revision: 'c'.repeat(40), builtAt: '' }).buildNumber, 7, 'first publish with no manifest yet')
   assert.throws(() => validateManifest({ ...merged, files: { win32: { ...merged.files.win32, buildNumber: 0 } } }), /invalid/)
 })
+
+// DSK-16 (TC-DSK-07): the ChatGPT panel of v22.1.0 is removed — no panel module, no button, no IPC, no build switch.
+test('DSK-16: no ChatGPT panel, button or build switch (TC-DSK-07)', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  assert.equal(existsSync(new URL('../electron/chatgpt-panel.cjs', import.meta.url)), false)
+  assert.equal(existsSync(new URL('../src/components/ChatGptButton.tsx', import.meta.url)), false)
+  for (const path of ['electron/main.cjs', 'electron/preload.cjs', 'src/App.tsx', 'vite.config.ts', '.github/workflows/build-and-deploy.yml']) {
+    assert.doesNotMatch(read(path), /chatgpt|CHATGPT/i, `${path} has no ChatGPT code`)
+  }
+})

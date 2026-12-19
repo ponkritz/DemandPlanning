@@ -8,14 +8,14 @@ import { defaultPolicy, rightsFor } from '../src/access.ts'
 import { pagesOfFile } from '../src/gitWatch.ts'
 import { appShellSource } from './app-shell-source.mjs'
 
-// SET-26…SET-29, SET-37…SET-43: Admin in nine pages — the pages and their sections, who sees which (the union of the sections'
+// SET-26…SET-29, SET-37…SET-43, UI-52: Admin in ten pages — the pages and their sections, who sees which (the union of the sections'
 // rights), and every former page and section opening where it lives now. Synthetic data only.
 const can = (...allowed) => (action) => allowed.includes(action)
 const memory = (entries = {}) => { const data = { ...entries }; return { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = String(value) }, removeItem: (key) => { delete data[key] } } }
 
-test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-13)', () => {
-  assert.deepEqual(settingsPages.map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
-  assert.deepEqual(settingsPages.map((page) => page.key), ['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'storage'], 'the keys of the pages that stay are kept')
+test('SET-26, SET-42, UI-52: ten Admin pages in order, each with its sections (TC-SET-13)', () => {
+  assert.deepEqual(settingsPages.map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history'])
+  assert.deepEqual(settingsPages.map((page) => page.key), ['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'design', 'storage'], 'the keys of the pages that stay are kept')
   const labels = (key) => adminSections[key].map((section) => section.label)
   assert.deepEqual(labels('connections'), ['Stream mapping', 'Release counts', 'Bulk creation'])
   assert.deepEqual(labels('epics'), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'], 'SET-42: no PI section left')
@@ -23,7 +23,8 @@ test('SET-26, SET-42: nine Admin pages in order, each with its sections (TC-SET-
   assert.deepEqual(labels('pireview'), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   assert.deepEqual(labels('resources'), ['People', 'Role rights', 'Change log'], 'the Team tree is Team members of PO & Team mapping (SET-40); PAL-08: the Change log after Role rights')
   assert.deepEqual(labels('capacity'), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
-  assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Design defaults', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'], 'REC-08, BRD-02')
+  assert.deepEqual(labels('pages'), ['Menu groups & pages', 'Monthly pack', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'], 'REC-08, BRD-02; UI-52: Design defaults is a page of its own')
+  assert.deepEqual(labels('design'), ['Page layout', 'Panels', 'Forms', 'Pop-ups', 'Drawers', 'Tables', 'Buttons', 'Tabs & filters', 'Messages', 'KPI cards', 'Charts', 'Colours & type', 'Dates & numbers', 'UI defaults'], 'UI-52, UI-59: a tab per kind of component of UI-STANDARDS')
   assert.deepEqual(labels('storage'), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'], 'SET-55: Git storage is in My settings')
   assert.ok(!Object.values(adminSections).flat().some((section) => /Read-only sources|Period control|Capacity roles|History$/.test(section.label)), 'no section of the old names (Read-only sources removed)')
 })
@@ -107,7 +108,7 @@ test('SET-28: every former page and section opens where it lives now (TC-SET-15)
     [['capacity', 'rules'], { tab: 'capacity', section: 'classification' }], [['capacity', 'time'], { tab: 'capacity', section: 'classification' }],
     [['capacity', 'insights'], { tab: 'capacity', section: 'thresholds' }], [['capacity', 'period'], { tab: 'capacity', section: 'locks' }],
     [['capacity', 'history'], { tab: 'storage', section: 'history' }], [['history'], { tab: 'storage', section: 'history' }],
-    [['pack'], { tab: 'pages', section: 'pack' }], [['pack', 'pack'], { tab: 'pages', section: 'pack' }], [['look', 'tables'], { tab: 'pages', section: 'tables' }], [['tables'], { tab: 'pages', section: 'tables' }],
+    [['pack'], { tab: 'pages', section: 'pack' }], [['pack', 'pack'], { tab: 'pages', section: 'pack' }], [['look', 'tables'], { tab: 'design', section: 'tables' }], [['tables'], { tab: 'design', section: 'tables' }], [['pages', 'tables'], { tab: 'design', section: 'tables' }], [['pack', 'tables'], { tab: 'design', section: 'tables' }],
     [['storage', 'sources'], { tab: 'storage', section: 'views' }], [['connections', 'sources'], { tab: 'storage', section: 'views' }],
     [['storage', 'sample'], { tab: 'storage', section: 'sample' }], [['audit'], { tab: 'storage', section: 'changes' }],
     [['resources', 'tree'], { tab: 'mappings', section: 'members' }],
@@ -177,7 +178,7 @@ test('SET-42: PI Review setup — a page of its own with a tab each (Dates and r
 })
 
 test('TC-SET-42: the tab Review start is named Dates and reminders — its key stays start, Search settings finds it by the new and the old words; its four panels in order', () => {
-  assert.deepEqual(adminSections.pireview[0], { key: 'start', label: 'Dates and reminders', scope: 'everyone', needs: ['pireview.setup'] })
+  assert.deepEqual(adminSections.pireview[0], { key: 'start', label: 'Dates and reminders', scope: 'everyone', actions: [{ label: 'Edit dates and reminders', needs: ['pireview.setup'] }], needs: ['pireview.setup'] })
   assert.deepEqual(resolveSettings('pireview', 'start'), { tab: 'pireview', section: 'start' }, 'the key of before opens it')
   const first = (words) => { const entry = searchSettings(words)[0]; return entry && `${entry.tab}:${entry.section}:${entry.label}` }
   for (const words of ['dates and reminders', 'review start', 'pi review starts from', 'start date', 'locked', 'team reminder', 'completion reminder', 'meeting date'])

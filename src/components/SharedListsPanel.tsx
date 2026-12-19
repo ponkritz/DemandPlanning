@@ -23,11 +23,16 @@ export interface SharedListsEnv {
   rowsWith: (ref: string, names: string[]) => number // how many rows hold one of these names in a column of the list
 }
 
-export function SharedListsPanel({ env }: { env: SharedListsEnv }) {
+export function SharedListsPanel({ env, draft, clearDraft }: { env: SharedListsEnv; draft?: boolean; clearDraft?: () => void }) {
   const { store, block } = env
   const file = store.file ?? emptySharedLists()
   const lists = [...file.lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
   const [dialog, setDialog] = useState<{ mode: 'new' } | { mode: 'edit' | 'refresh' | 'log' | 'remove'; list: SharedList } | null>(null)
+  useEffect(() => {
+    if (!draft) return
+    clearDraft?.()
+    setDialog({ mode: 'new' })
+  }, [draft, clearDraft])
   const close = () => setDialog(null)
   return <Panel className="admin-section shared-lists" eyebrow="BUILT-IN LISTS" title="Team lists from Azure DevOps" action={<button type="button" className="primary" disabled={Boolean(block)} title={block || undefined} onClick={() => setDialog({ mode: 'new' })}>＋ New list…</button>} info={<>
     <p>Lists of people — the members of an Azure DevOps team, with their display names (and, to tell people apart, their Azure DevOps identity ids; no emails) — that the On-Demand table pages use as the choices of a column (<strong>Dropdown (built-in list)</strong>, <strong>Multi-select (built-in list)</strong>). The Value lists above can be used the same way.</p>

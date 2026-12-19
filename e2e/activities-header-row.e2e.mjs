@@ -63,6 +63,9 @@ test('TC-ACT-29: the title of Your activities, ＋ Add a new activity, Close Fea
   await page.setViewportSize({ width: 1280, height: 600 })
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await page.waitForFunction(() => window.scrollY > 200)
+  // The narrower window wraps the top bar; its new height reaches --topbar-h one frame later (ResizeObserver, ACT-22):
+  // wait for the sticky row to follow it, then measure.
+  await page.waitForFunction(() => Math.abs(document.querySelector('.activities-page > .page-toolbar').getBoundingClientRect().top - document.querySelector('header.topbar').getBoundingClientRect().bottom) <= 1, null, { timeout: 5000 }).catch(() => undefined)
   const stuck = await page.evaluate(() => {
     const bar = document.querySelector('header.topbar').getBoundingClientRect(), row = document.querySelector('.activities-page > .page-toolbar').getBoundingClientRect(), cards = document.querySelector('.act-top').getBoundingClientRect()
     return { row: Math.abs(row.top - bar.bottom), cards: Math.abs(cards.top - row.bottom) }

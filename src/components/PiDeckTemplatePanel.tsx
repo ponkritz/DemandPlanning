@@ -149,6 +149,6 @@ const placeholderColumns: DataColumn<DeckPlaceholder>[] = [
 ]
 export function PlaceholderTable() {
   return <TablePanel title="Template placeholders" count={`${deckPlaceholders.length} placeholders`} info="The placeholders of the PI Review Meeting template, typed into the text of its first three slides (and of its closing slide). The ones of “Every slide” work on all of them; an unknown placeholder is left as written and named after the upload.">
-    <DataTable id="pireview:deck-placeholders" columns={placeholderColumns} rows={[...deckPlaceholders]} rowKey={(row) => row.name} exportName="PI Review Meeting template placeholders" empty="No placeholders." />
+    <DataTable id="pireview:deck-placeholders" groupFilter={false} columns={placeholderColumns} rows={[...deckPlaceholders]} rowKey={(row) => row.name} exportName="PI Review Meeting template placeholders" empty="No placeholders." />
   </TablePanel>
 }

@@ -89,7 +89,7 @@ test('CMR-03: a change of the folder filter is saved with the release-source set
 test('CMR-01, CMR-02: the stream is shown as “Content / Model Releases”; “Content” stays its key and finds its connections (TC-CMR-01, TC-CMR-02)', () => {
   assert.deepEqual([modelStream().name, labelOf(modelStream())], ['Content', 'Content / Model Releases'])
   assert.equal(streamLabel('Content'), 'Content / Model Releases')
-  assert.equal(streamLabel('ECP'), 'ECP', 'a stream without a label by its name')
+  assert.equal(streamLabel('Tool Validations'), 'Tool Validations', 'a stream without a label by its name')
   assert.equal(streamLabel('Unknown'), 'Unknown')
   for (const name of ['Content', 'content', 'Content [Completed Releases]', 'Content / Model Releases', 'Content / Model Releases [x]']) assert.equal(streamNamedBy([name], 'azure')?.name, 'Content', name)
   assert.equal(streamNamed('Content / Model Releases')?.name, 'Content', 'found by its shown name')

@@ -29,14 +29,13 @@ test('TC-NAV-56: no Testing heading, Planning Overview or Capacity vs Actual in 
   assert.ok(headings.includes('MY WORK') && headings.includes('DATA & GOVERNANCE'), `the other headings are there: ${headings.join(', ')}`)
   assert.equal(headings.some((entry) => /TESTING/.test(entry)), false, `no Testing heading: ${headings.join(', ')}`)
   assert.equal(await page.locator('.sidebar nav button', { hasText: removed }).count(), 0, 'neither page in the menu')
-  assert.match(await text(page.locator('.sidebar nav')), /Time Writing.*Baselines.*Documentation/s, 'the rest of the menu is there')
+  assert.match(await text(page.locator('.sidebar nav')), /Time Writing.*Snapshots.*Documentation/s, 'the rest of the menu is there')
   // The Testing heading folded by an earlier version is forgotten: nothing is folded, so Expand all has nothing to do.
   assert.equal(await page.getByRole('group', { name: 'Menu headings' }).getByRole('button', { name: 'Expand all', exact: true }).isDisabled(), true)
-  // Step 2: Home (the start page) — the tile Planning & Baselines stays, with Baselines as its only link.
-  const tile = page.locator('.home-tile[aria-label="Planning & Baselines"]')
+  // Step 2: Home (the start page) — the tile Snapshots & Documents stays, with Snapshots as its first link.
+  const tile = page.locator('.home-tile[aria-label="Snapshots & Documents"]')
   await tile.waitFor()
-  assert.equal(await text(tile.locator('.home-tile-detail')), 'Release baselines against booked hours.')
-  assert.deepEqual(await tile.locator('.home-link').evaluateAll((list) => list.map((link) => link.getAttribute('aria-label'))), ['Baselines'])
+  assert.equal((await tile.locator('.home-link').evaluateAll((list) => list.map((link) => link.getAttribute('aria-label'))))[0], 'Snapshots')
   assert.doesNotMatch(await text(page.locator('.home')), removed, 'no tile or link names the removed pages')
   assert.doesNotMatch(await text(page.locator('.home')), /being tried out/)
   for (const words of ['planning overview', 'capacity vs actual']) {
@@ -78,8 +77,8 @@ test('TC-NAV-56: no Testing heading, Planning Overview or Capacity vs Actual in 
   await page.locator('.sidebar .nav-pinned button', { hasText: 'Pulse Check' }).waitFor()
   assert.deepEqual(await labels(page, 'PINNED'), ['Snapshots', 'Pulse Check'])
   assert.equal(await page.locator('.sidebar nav button', { hasText: removed }).count(), 0)
-  await navigate(page, 'Baselines')
-  assert.equal(await text(page.locator('header.topbar h1')), 'Baselines')
+  await navigate(page, 'Snapshots')
+  assert.equal(await text(page.locator('header.topbar h1')), 'Snapshots')
   assert.deepEqual(errors, [])
   await context.close()
 })

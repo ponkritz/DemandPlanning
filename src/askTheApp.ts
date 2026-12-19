@@ -1,6 +1,7 @@
 import { parseInline, parseMarkdown, type Block, type ListBlock } from './markdown.ts'
 import { pages, type Page } from './pages/registry.ts'
 import { adminSections, settingsPages, type AdminTab } from './settingsTabs.ts'
+import { destinations, destructive, guidance, normalize, type Guidance, type HelpContext } from './askHelp.ts'
 
 // HLP-01…HLP-10: Ask the app — answers to "how do I…", "where do I find…" and "what can the app do?" from the app's own
 // documents of this build (the User guide first, then the README and the requirements), found by their words in the
@@ -18,10 +19,10 @@ export interface Passage {
   image?: AskImage
   terms: Map<string, number>; length: number; head: Set<string>; trailTerms: Set<string>; sequence: string[]; titleWords: string[]
 }
-export interface AskIndex { passages: Passage[]; df: Map<string, number>; averageLength: number; features: string[]; purpose?: Passage }
+export interface AskIndex { passages: Passage[]; df: Map<string, number>; averageLength: number; features: string[]; purpose?: Passage; destinations: AskTarget[]; byId: Map<string, Passage>; aliases: Map<string, Passage> }
 export interface AskImage { alt: string; src: string }
 export interface AskHit { passage: Passage; score: number; text: string; brief: string; targets: AskTarget[] }
-export type AskAnswer = { kind: 'passages'; hits: AskHit[] } | { kind: 'capabilities'; intro?: AskHit; features: string[] } | { kind: 'none' }
+export type AskAnswer = Guidance | { kind: 'passages'; hits: AskHit[] } | { kind: 'capabilities'; intro?: AskHit; features: string[] } | { kind: 'none' }
 
 // HLP-02: the sources in order of preference; the weight favours the User guide when two passages match as well.
 export const askSourceWeights: Record<string, number> = { 'USER-GUIDE.md': 1, 'README.md': 0.7, 'REQUIREMENTS-SPECIFICATION.md': 0.55 }
@@ -156,14 +157,35 @@ function passage(doc: AskSource, title: string, trail: string[], anchor: string,
 
 // HLP-02, HLP-07: the index of every passage, the document frequency of each word, and what the app can do — the
 // README's headings of its areas (not the build and deployment ones) — with the User guide's "What the app is for".
-export function buildIndex(sources: AskSource[]): AskIndex {
+export function buildIndex(sources: AskSource[], changes: string[] = []): AskIndex {
   const passages = sources.flatMap(splitDocument)
   const df = new Map<string, number>()
   for (const entry of passages) for (const term of new Set([...entry.terms.keys(), ...entry.head, ...entry.trailTerms])) df.set(term, (df.get(term) ?? 0) + 1)
   const averageLength = passages.reduce((sum, entry) => sum + entry.length, 0) / Math.max(1, passages.length)
   const readme = sources.find((source) => source.file === 'README.md')
   const purpose = passages.find((entry) => entry.file === 'USER-GUIDE.md' && /^what the app is for$/i.test(entry.title))
-  return { passages, df, averageLength, features: readme ? featureHeadings(readme.source) : [], ...(purpose ? { purpose } : {}) }
+  const byId = new Map<string, Passage>()
+  for (const entry of passages) {
+    const id = requirementId.exec(entry.title)?.[0]
+    if (entry.file === 'REQUIREMENTS-SPECIFICATION.md' && id) byId.set(id, entry)
+  }
+  // Feature labels survive release when CI moves pending notes into Release notes.
+  // Newest first. Link to the current guide or requirement, never to historical instructions.
+  const aliases = new Map<string, Passage>()
+  const guide = new Map(passages.filter(p => p.file === 'USER-GUIDE.md' && p.weight === 1).map(p => [normalize(p.title), p]))
+  for (const change of changes) {
+    for (const [, label, details] of change.matchAll(/^- \*\*([^*\n]+)\*\*([^\n]*)/gm)) {
+      const name = normalize(label)
+      if (!name || aliases.has(name)) continue
+      for (const id of details.match(/\b[A-Z][A-Z0-9]*-\d+\b/g) ?? []) {
+        const current = byId.get(id)
+        if (!current || /^\*\(Retired/.test(current.raw)) continue
+        aliases.set(name, guide.get(name) ?? current)
+        break
+      }
+    }
+  }
+  return { passages, df, averageLength, destinations: destinations(), byId, aliases, features: readme ? featureHeadings(readme.source) : [], ...(purpose ? { purpose } : {}) }
 }
 
 const notFeatures = /^(run|github actions deployment|documentation|production prerequisites|planned adapters|maintenance-risk controls)$/i
@@ -228,7 +250,10 @@ export function search(index: AskIndex, question: string, limit = maxHits): AskH
   const known = asked.filter((term) => index.df.has(term))
   if (!known.length) return []
   const sequence = terms(question), spoken = words(question).map(stem)
-  const need = Math.ceil(asked.length / 2)
+  // An action alone must never match an unrelated subject such as a different reset.
+  const strict = destructive.test(normalize(question))
+  if (strict && asked.length < 2) return []
+  const need = strict ? asked.length : Math.ceil(asked.length / 2)
   const scored: { passage: Passage; score: number }[] = []
   for (const entry of index.passages) {
     let score = 0, matched = 0
@@ -295,11 +320,28 @@ export function shorten(text: string, max = maxPassageChars): string {
 }
 
 // HLP-04, HLP-07, HLP-08: the answer to a question.
-export function answer(index: AskIndex, question: string): AskAnswer {
-  if (isCapabilityQuestion(question) && index.features.length) {
+export function answer(index: AskIndex, question: string, context: HelpContext = { page: 'home' }): AskAnswer {
+  const id = question.trim().toUpperCase().match(/^(?:WHAT IS |SHOW |EXPLAIN )?([A-Z][A-Z0-9]*-\d+)\??$/)?.[1]
+  if (id) {
+    const p = index.byId.get(id)
+    return p ? { kind: 'passages', hits: [{ passage: p, score: 1, brief: brief(p.text), text: shorten(p.text), targets: targetsOf(p.raw) }] } : { kind: 'none' }
+  }
+  if (!/\bhere\b/i.test(question) && isCapabilityQuestion(question) && index.features.length) {
     const intro = index.purpose ? { passage: index.purpose, score: 0, text: shorten(index.purpose.text), brief: brief(index.purpose.text), targets: targetsOf(index.purpose.raw) } : undefined
     return { kind: 'capabilities', features: index.features, ...(intro ? { intro } : {}) }
   }
+  const help = guidance(question, context, index.destinations, word => index.df.has(stem(word)))
+  // Keep the original guide passage, picture and deep link for exact page lookups.
+  if (help?.lookup && help.targets.length === 1 && help.targets[0].kind === 'page') {
+    const target = help.targets[0]
+    const p = index.passages.find(entry => entry.file === 'USER-GUIDE.md' && entry.weight === 1 && normalize(entry.title) === normalize(target.label))
+    if (p) return { kind: 'passages', hits: [{ passage: p, score: 1, brief: brief(p.text), text: shorten(p.text), targets: [target] }] }
+  }
+  if (help && help.source !== 'Spelling') return help
+  const name = normalize(question)
+  const feature = index.aliases.get(name) ?? index.aliases.get(name.replace(/^(how (do|can) i (use )?|where (is|can i find) |what is |show me )(the )?/, ''))
+  if (feature) return { kind: 'passages', hits: [{ passage: feature, score: 1, brief: brief(feature.text), text: shorten(feature.text), targets: targetsOf(feature.raw) }] }
+  if (help) return help
   const hits = search(index, question)
   return hits.length ? { kind: 'passages', hits } : { kind: 'none' }
 }

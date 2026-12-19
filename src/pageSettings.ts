@@ -68,10 +68,10 @@ const change: Record<string, Action[]> = {
   'capacity:thresholds': ['capacity.rules'],
   'capacity:locks': ['capacity.periods'],
   'pages:pack': ['pack.setup'],
-  'pages:tables': ['layout.defaults'],
   'pages:records': ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'],
 }
-export const changeRights = (tab: AdminTab, section: string): Action[] => change[`${tab}:${section}`] ?? []
+// UI-52: every tab of Design defaults is changed with "Table, chart and page defaults".
+export const changeRights = (tab: AdminTab, section: string): Action[] => change[`${tab}:${section}`] ?? (tab === 'design' ? ['layout.defaults'] : [])
 
 const def = (id: SettingId, label: string, tab: AdminTab, section: string, rights: Action[], fields: string[], extra: Partial<SettingDef> = {}): SettingDef => {
   const entry = adminSections[tab].find((item) => item.key === section)
@@ -148,6 +148,8 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
     row('deductions', 'The tile and column Standard deductions (h)'), row('hoursPerDay', 'Full capacity (h)'), row('sharedTime', 'Holidays (h)'), row('bucketRules', 'PTO (h): which Tasks are PTO'),
     row('capacityRoles', 'Who is left out of the capacity'), row('absenceEpic', 'Leave under it counts as PTO'),
     row('bands', 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'),
+    // CAP-89: Team overview's tiles and tabs on Team Capacity — the same settings as there.
+    row('profiles', 'How the utilization is worked out'), ...insightRows, row('counts', 'The Delivery tile'),
   ],
   pulse: [row('counts', 'Releases: the counts of Clinical Platform, Digital Platform and Interoperability'), row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
   // SET-51: a Release Details page — its stream's row of Stream mapping, its Release counts (CP, DP, IOCC) and the
@@ -170,7 +172,11 @@ export const itemSettings: Record<SettingsPage, Record<string, SettingId>> = {
     plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum',
     resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles',
   },
-  teamcapacity: { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands' },
+  teamcapacity: {
+    deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands',
+    // CAP-89: the panels of Team overview's tabs, the same item ⚙s as there.
+    health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor',
+  },
   pulse: { releases: 'counts', pack: 'pack', npra: 'npra' },
   release: { counts: 'counts' },
   // RFE-02: the item ⚙ next to the reason why Create Feature is disabled without an Epic.

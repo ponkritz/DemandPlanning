@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 import { approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 

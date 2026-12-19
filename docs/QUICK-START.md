@@ -84,7 +84,7 @@ The **Actuals: last day** tile says until when the month can be changed: plan by
 
 ![My Tasks](user-guide/images/my-tasks.png)
 
-### Check your month — Data Insights → My dashboard
+### Check your month — My work → My dashboard
 
 ![＋ Add block… and Customize outlined](user-guide/images/qs-my-dashboard.png)
 

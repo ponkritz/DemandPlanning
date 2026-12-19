@@ -1,5 +1,5 @@
 import { forgetAzureConnectionProfile, listAzureConnectionProfiles, loadAzureConnectionProfile, loadServerPat, saveServerPat, serverKey, type AzureConnectionProfileSummary } from './azureCredentials.ts'
-import { dataSetOfProfile, streamOfProfile } from './streams.ts'
+import { streamOfProfile } from './streams.ts'
 import { cleanView, restoreViews } from './viewDefinitions.ts'
 
 // CON-119…CON-124: Other views belong to the person who added them. The shared connection setup (azure-views.json) keeps
@@ -27,7 +27,7 @@ export function otherViewsPath(email: string) {
 }
 
 // The Stream mapping: what stays shared in azure-views.json for everyone. Any other connection is an Other view.
-export const isStreamMapping = (view: Pick<AzureConnectionProfileSummary, 'id' | 'viewName' | 'reason' | 'role' | 'mine'>) => view.role === 'time-tracking' || Boolean(streamOfProfile(view) || dataSetOfProfile(view))
+export const isStreamMapping = (view: Pick<AzureConnectionProfileSummary, 'id' | 'viewName' | 'reason' | 'role' | 'mine'>) => view.role === 'time-tracking' || Boolean(streamOfProfile(view))
 export const isOtherView = (view: AzureConnectionProfileSummary) => !view.mine && !isStreamMapping(view)
 export function splitSetup<T extends AzureConnectionProfileSummary>(views: T[]) { return { mapping: views.filter((view) => !isOtherView(view)), other: views.filter(isOtherView) } }
 

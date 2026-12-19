@@ -9,7 +9,8 @@ import { qeSourceOf } from '../src/qePage.ts'
 const memory = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: (key) => data.delete(key) } }
 
 test('QV-59: the bulk creation Epic per stream — mine over shared; none built in for any stream (TC-QV-40)', () => {
-  assert.deepEqual(normalizeBulkEpics({ dp: '15000', IOCC: 0, Content: 'x', Other: 5 }), { DP: 15000 })
+  // STR-25: a name that is not built in (a copy of DP) is kept as written; a built-in key in any case.
+  assert.deepEqual(normalizeBulkEpics({ dp: '15000', IOCC: 0, Content: 'x', Other: 5 }), { DP: 15000, Other: 5 })
   assert.deepEqual(normalizeReleaseSourceSettings({ bulkEpics: { IOCC: 21000 } }).bulkEpics, { IOCC: 21000 }, 'shared in the planning data')
   for (const stream of ['DP', 'IOCC', 'Content']) assert.deepEqual(bulkEpicFor(stream, undefined, undefined), { source: 'none' }, `${stream}: no Epic built in`)
   assert.equal('builtInBulkEpics' in bulkEpics, false, 'the built-in Epic IDs are gone')

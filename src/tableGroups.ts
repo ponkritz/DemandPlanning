@@ -15,7 +15,7 @@ export const shownValues = (value: ShownValue): string[] => (Array.isArray(value
 export function matchesColumnFilter(values: string[], filter: string, options?: string[]) {
   const wanted = filter.trim().toLowerCase()
   if (!wanted) return true
-  if (options?.some((option) => option.toLowerCase() === wanted)) return values.some((value) => value.toLowerCase() === wanted)
+  if (options?.some((option) => groupValueKey(option) === wanted)) return values.some((value) => groupValueKey(value) === wanted)
   return values.some((value) => value.toLowerCase().includes(wanted))
 }
 export const activeFilters = (filters: Record<string, string> | undefined) => Object.entries(filters ?? {}).filter(([, value]) => value.trim())
@@ -34,15 +34,32 @@ export const compareGroupValues = (a: string, b: string) => a === '' ? (b === ''
 // One group: its key is the path of values from the outermost level (unique across levels, so that each group can be
 // opened and closed on its own); rows are the rows under it, in the order given (the table's sort).
 export interface TableGroup<T> { key: string; columnId: string; value: string; depth: number; rows: T[]; children: TableGroup<T>[] }
+// UI-62: values that differ only in case or in the spaces around them are one group (the same normalisation as Replace…,
+// normalValue in replaceValues.ts), shown as the spelling most rows use — the first one met on a tie (as distinctValues);
+// the group's key is built from the normalised values, so its open / closed state does not depend on the spelling.
+export const groupValueKey = (value: string) => value.trim().toLowerCase()
 export function groupTree<T>(rows: T[], columnIds: string[], valueOf: (row: T, columnId: string) => ShownValue, path: string[] = []): TableGroup<T>[] {
   const [first, ...rest] = columnIds
   if (!first) return []
-  const groups = new Map<string, T[]>()
+  const groups = new Map<string, { rows: T[]; spellings: Map<string, number> }>()
   for (const row of rows) {
     const values = shownValues(valueOf(row, first))
-    for (const value of values.length ? [...new Set(values)] : ['']) { const list = groups.get(value); if (list) list.push(row); else groups.set(value, [row]) }
+    const seen = new Set<string>()
+    for (const value of values.length ? values : ['']) {
+      const key = groupValueKey(value)
+      const group = groups.get(key) ?? { rows: [], spellings: new Map<string, number>() }
+      groups.set(key, group)
+      group.spellings.set(value, (group.spellings.get(value) ?? 0) + 1)
+      if (!seen.has(key)) { seen.add(key); group.rows.push(row) }
+    }
   }
-  return [...groups.entries()].sort(([a], [b]) => compareGroupValues(a, b)).map(([value, items]) => ({ key: JSON.stringify([...path, value]), columnId: first, value, depth: path.length, rows: items, children: groupTree(items, rest, valueOf, [...path, value]) }))
+  const spelled = [...groups.entries()].map(([key, group]) => ({ key, items: group.rows, value: [...group.spellings].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0] }))
+  return spelled.sort((a, b) => compareGroupValues(a.value, b.value)).map(({ key, items, value }) => ({ key: JSON.stringify([...path, key]), columnId: first, value, depth: path.length, rows: items, children: groupTree(items, rest, valueOf, [...path, key]) }))
+}
+// UI-62: a pick list (Filter by column) offers each value once, whatever its case — the first spelling given.
+export function uniqueOptions(options: readonly string[]): string[] {
+  const seen = new Set<string>()
+  return options.filter((option) => { const key = groupValueKey(option); if (!key || seen.has(key)) return false; seen.add(key); return true })
 }
 export const groupKeys = <T>(groups: TableGroup<T>[]): string[] => groups.flatMap((group) => [group.key, ...groupKeys(group.children)])
 // Every row once, in the order the groups show them (a Multi-select row where it first appears): for Export and for
@@ -101,4 +118,24 @@ export function groupRowLayout(columnIds: string[], totals: Record<string, unkno
   const first = columnIds.findIndex((id) => id in totals)
   const span = first < 0 ? columnIds.length : Math.max(1, first)
   return { span, rest: columnIds.slice(span) }
+}
+
+// UI-61: Group by is on every table by default. groupFilter left out — Group by only, no Filter by column; true — Group by
+// and Filter by column as before (filterByColumn false: Group by only); false — the table opts out (a matrix, a table
+// that draws its own group or total rows, a key-value or one-row table, a table inside a pop-up).
+export function groupMode(groupFilter: boolean | undefined, filterByColumn = true) {
+  return { grouping: groupFilter !== false, columnFilters: groupFilter === true && filterByColumn, byDefault: groupFilter === undefined }
+}
+// UI-61: on a table with Group by by default, a column is offered when it says so (groupable: true), else when it is not
+// a figure (align right) and its values repeat — at least two rows share a value — so an ID, a key, a name or a time of
+// its own (one group per row) is not offered, nor a column with no value at all. A column already chosen stays offered.
+export function offeredByDefault(column: { groupable?: boolean; align?: string }, values: ShownValue[], chosen = false): boolean {
+  if (column.groupable === false) return false
+  if (chosen || column.groupable === true) return true
+  if (column.align === 'right') return false
+  const seen = new Set<string>()
+  for (const value of values) {
+    for (const entry of new Set(shownValues(value).map((text) => text.toLowerCase()))) { if (seen.has(entry)) return true; seen.add(entry) }
+  }
+  return false
 }

@@ -189,7 +189,7 @@ export function timeWritingHours(backlog: AzureWorkItem[]): (featureIds: readonl
 }
 
 // The Features tracking each release (exact rule, or the best fuzzy match at the threshold) and their Time Writing
-// hours, for release entries read from any source (document paths, or the Pedestal register — see dpReleases).
+// hours, for release entries read from any source (document paths, or a release query).
 export function attachFeatures(entries: ReleaseEntry[], backlog: AzureWorkItem[], options: RegisterOptions = {}): ReleaseEntry[] {
   // Exact match: a Feature title in segments split by "|" with one segment equal to the name and one equal to the
   // release ("v", "Release" or "Rel" in front allowed), e.g. "DP | Dose Planning | v1.1.0.1". No partial or nearby

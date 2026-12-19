@@ -62,7 +62,8 @@ const listOf = (gh) => JSON.parse(gh.files()['improvements/improvements.json'])
 
 async function openApp(gh, azure) {
   const profile = { id: 'tw-record', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: tom.uniqueName }
-  const opened = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, init: ({ connection, who }) => {
+  // UI-49: the real filter row (what does not fit the one line waits behind ▾ More filters).
+  const opened = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined, allFilters: false, init: ({ connection, who }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
     localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
     localStorage.setItem('demand-planning-git-token-v1', 'test-token')
@@ -179,14 +180,20 @@ test('TC-RFE-07: a manager sets the Epic for created Features, creates a Feature
   // the same top within 3 px, 36 px tall) — no line of its own above the table.
   const refresh = panel.getByRole('button', { name: 'Read the created Features again' })
   const filters = panel.getByRole('group', { name: 'Improvement filters' })
-  const line = [filters.getByRole('button').first(), filters.getByRole('searchbox'), filters.getByRole('button', { name: 'Reset filters' }), panel.getByRole('button', { name: 'Filter by column' }),
-    panel.getByRole('combobox', { name: 'Group by' }), refresh, panel.getByRole('button', { name: /^Columns/ }), panel.getByRole('combobox', { name: 'Row density' }), panel.getByRole('button', { name: /^Export/ })]
-  const boxes = await Promise.all(line.map(async (control) => { await control.waitFor(); return control.boundingBox() }))
+  // UI-49: the controls in view on the line — the fold ▾, the filters shown, Search, Reset filters, ▾ More filters when
+  // something waits behind it, ↻ and the table's actions (Columns, density, Export).
+  const boxes = await panel.locator('.data-table-toolbar').first().evaluate((bar) => [...bar.querySelectorAll('button, select, input:not([type="checkbox"])')]
+    .filter((control) => !control.closest('[data-filter-hidden], .multi-list, [role="menu"]') && control.getClientRects().length > 0)
+    .map((control) => { const box = control.getBoundingClientRect(); return { name: (control.getAttribute('aria-label') ?? control.textContent).trim(), x: box.x, y: box.y, height: box.height } }))
   for (const [index, box] of boxes.entries()) {
-    assert.ok(Math.abs(box.y - boxes[0].y) <= 3, `control ${index} on the one line (top ${box.y} vs ${boxes[0].y})`)
-    assert.ok(Math.abs(box.height - 36) <= 1, `control ${index} is 36 px tall (${box.height})`)
-    if (index) assert.ok(box.x > boxes[index - 1].x, `control ${index} after control ${index - 1}`)
+    assert.ok(Math.abs(box.y - boxes[0].y) <= 3, `${box.name} on the one line (top ${box.y} vs ${boxes[0].y})`)
+    assert.ok(Math.abs(box.height - 36) <= 1, `${box.name} is 36 px tall (${box.height})`)
+    if (index) assert.ok(box.x > boxes[index - 1].x, `${box.name} after ${boxes[index - 1].name}`)
   }
+  const names = boxes.map((box) => box.name)
+  for (const name of ['Fold the filters', 'Reset filters', 'Read the created Features again', 'Row density']) assert.ok(names.includes(name), `${name} on the line: ${names.join(', ')}`)
+  assert.ok(names.indexOf('Read the created Features again') < names.findIndex((name) => /^Columns/.test(name)), '↻ before Columns')
+  void refresh; void filters
   assert.equal(await panel.locator('.data-table-controls').getByRole('button', { name: 'Read the created Features again' }).count(), 1)
   assert.equal(await panel.locator('.record-feature-note').count(), 0, 'no line above the table once Create Feature can be used')
   await shot(panel.locator('.data-table-toolbar').first(), 'improvements-toolbar')

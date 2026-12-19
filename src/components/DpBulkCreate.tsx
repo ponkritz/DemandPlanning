@@ -6,6 +6,8 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { FeatureSetups } from '../featureSetup'
 import { bulkEpicMissing } from '../bulkEpics'
 import { useDpCreateContext } from '../useDpCreateContext'
+import { useDpStream } from '../useStreamEpics'
+import { streamLabel } from '../streams'
 import { dpCreateLines, dpStorySprints, storySprintText, withStorySprints } from '../dpCreatePlan'
 import type { BoardHit } from '../dpBoardMatch'
 import { createFeatureWithMonthTasks, utcMonthLabel, popupIterationPairs, betweenSuffix, sprintRecheck, readAzureIterations, withFeatureDoD, HierarchyCreationError, type AzureIteration, type IterationPair } from '../azureDevOps'
@@ -31,6 +33,7 @@ export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose 
   // Epic setup fields (EPS-03), the dates (DPF-14, DPF-15) and the Time Writing months (DPF-16).
   const context = useDpCreateContext(featureSetup)
   const { epicId: dpEpicId, setup, classes, dateColumns } = context
+  const dpStream = useDpStream()
   // DPF-06: the QE picked per release in the pop-up (email by release), in place of the QE page's.
   const [picks, setPicks] = useState<Record<string, string>>({})
   const people = boardPeople(azure.items)
@@ -59,12 +62,12 @@ export function DpBulkCreate({ rows, azure, featureSetup, featureMatch, onClose 
     return () => { active = false }
   }, [azure.config, azure.pat])
   const pair = pairs?.[choice]
-  const blocked = azure.isSample ? 'Synthetic sample data is loaded: creating in Azure DevOps is disabled.' : !azure.config || !azure.pat ? 'Connect the QMS-0025 Time Writing connection with a PAT first (My settings → Servers and PATs).' : !dpEpicId ? bulkEpicMissing('DP') : !epic ? `Epic #${dpEpicId} is not on the loaded QMS-0025 board: load the board first.` : !pair ? (error || 'Loading the PI / Sprint…') : !ready.length ? 'None of the selected releases can be created (see the reasons).' : ''
+  const blocked = azure.isSample ? 'Synthetic sample data is loaded: creating in Azure DevOps is disabled.' : !azure.config || !azure.pat ? 'Connect the QMS-0025 Time Writing connection with a PAT first (My settings → Servers and PATs).' : !dpEpicId ? bulkEpicMissing(dpStream) : !epic ? `Epic #${dpEpicId} is not on the loaded QMS-0025 board: load the board first.` : !pair ? (error || 'Loading the PI / Sprint…') : !ready.length ? 'None of the selected releases can be created (see the reasons).' : ''
 
   function create() {
     if (blocked || !azure.config || !epic || !pair) return
     const config = azure.config, token = azure.pat
-    const started = runInBackground(`dp-bulk:${ready.map((line) => line.row.id).join(',')}`, `Create ${ready.length} Digital Platform Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
+    const started = runInBackground(`dp-bulk:${ready.map((line) => line.row.id).join(',')}`, `Create ${ready.length} ${streamLabel(dpStream)} Feature${ready.length === 1 ? '' : 's'}`, async (progress) => {
       // NAV-59: the Sprint chosen is checked again right before the first write.
       progress('Checking the PI / Sprint…')
       const changed = await sprintRecheck(config, token, pair.sprint.path)

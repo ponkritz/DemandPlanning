@@ -38,11 +38,24 @@ export function saveBacklogTab(id: string, storage: Pick<Storage, 'setItem'> = l
 // every Windchill export shown in the menu that is not a default Windchill stream (S&S IT). Without this heading such
 // views had no place in the menu. The Time Writing backlog is under My Work (NAV-53).
 type StreamProfile = Parameters<typeof profileForStream>[1][number]
-export function otherMenuViews<W extends { id: string; name: string; exportFile?: string; logic?: 'standard' | 'ecp'; projectLevel?: number }>(views: BacklogView[], profiles: StreamProfile[], windchill: W[]) {
+// NAV-63: toolSources — the connections and Windchill exports that are sources of Tool Validations (TVL-05: read on
+// their own pages); shown in the menu, they are listed under Release Details right after Tool Validations (`tool`), not
+// under Other views.
+export interface ToolSourceRefs { azure: string[]; windchill: string[] }
+export function otherMenuViews<W extends { id: string; name: string; exportFile?: string; logic?: 'standard' | 'ecp'; projectLevel?: number }>(views: BacklogView[], profiles: StreamProfile[], windchill: W[], toolSources: ToolSourceRefs = { azure: [], windchill: [] }) {
   const streamIds = new Set(allStreams().map((stream) => profileForStream(stream, profiles)?.id).filter(Boolean))
   const streamExports = new Set(windchillStreamExports(windchill).map((entry) => entry.view?.id).filter(Boolean))
+  const azure = views.filter((view) => view.readOnly && !streamIds.has(view.id))
+  const exports = windchill.filter((view) => view.exportFile && !streamExports.has(view.id))
   return {
-    azure: views.filter((view) => view.readOnly && !streamIds.has(view.id)),
-    windchill: windchill.filter((view) => view.exportFile && !streamExports.has(view.id)),
+    azure: azure.filter((view) => !toolSources.azure.includes(view.id)),
+    windchill: exports.filter((view) => !toolSources.windchill.includes(view.id)),
+    tool: { azure: azure.filter((view) => toolSources.azure.includes(view.id)), windchill: exports.filter((view) => toolSources.windchill.includes(view.id)) },
   }
 }
+// NAV-63: the views a Tool Validations file names as its sources (Another Azure DevOps query: a connection id; Windchill
+// export: an export id).
+export const toolSourceRefs = (sources: { kind: string; ref?: string }[]): ToolSourceRefs => ({
+  azure: sources.flatMap((source) => source.kind === 'azure' && source.ref ? [source.ref] : []),
+  windchill: sources.flatMap((source) => source.kind === 'windchill' && source.ref ? [source.ref] : []),
+})

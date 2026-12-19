@@ -98,7 +98,7 @@ export function newerFiles(state: WatchState, listings: Record<string, FolderEnt
 // was saved in another window of this browser.
 export interface RemoteChange { path: string; sha: string | null; by?: string; at?: string; otherWindow?: boolean }
 
-// GIT-18: the pages that show each shared file. A page key is a built-in page's id ('baselines', 'pulse' …), an Admin
+// GIT-18: the pages that show each shared file. A page key is a built-in page's id ('pulse', 'board' …), an Admin
 // page 'admin:<tab>', or an added page 'ondemand:<page id>' (Table, Table + Insights and On-Demand Dashboard alike).
 // '*' is every page; 'admin:*' every Admin page. quiet: loaded without a notice when nothing of it is unsaved here — the
 // menu layout (the menu is refreshed), the default and own views, the access roles away from People & roles (GIT-23)
@@ -114,7 +114,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   const folder = folderOf(planningPath)
   const name = folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
   // GIT-41: the planning data's part files (setup/ next to the data file) and, while there are none, the single file.
-  if (isPlanningPath(path, planningPath)) return { pages: ['baselines', 'admin:*'], quiet: 'planning', loader: 'planning' }
+  if (isPlanningPath(path, planningPath)) return { pages: ['admin:*'], quiet: 'planning', loader: 'planning' }
   // OND-31: a row-file page's page.json and rows folder are the page's data; its locks (OND-35, on the branch `locks`, or
   // in the folder locks/ of the data branch) never raise a notice.
   if (/^locks\//.test(name)) return { pages: [], loader: 'none' }
@@ -125,6 +125,8 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   const dashboard = /^dashboards\/[^/]+\.json$/.test(name) ? pageIdOfPath(name, 'dashboards') : null
   if (dashboard) return { pages: [`ondemand:${dashboard.id}`], loader: 'remount' }
   if (name === 'menu-layout.json') return { pages: ['admin:pages'], quiet: 'menu', loader: 'menu' }
+  // PGB-42: the tabs of the built-in pages: the page that shows them opens afresh.
+  if (name === 'builtin-page-tabs.json') return { pages: ['teamcapacity'], loader: 'remount' }
   if (name === 'personal-views-defaults.json' || /^personal-views\/[^/]+\.json$/.test(name)) return { pages: ['admin:my', 'admin:look'], quiet: 'views', loader: 'views' }
   // GIT-23: the roles are loaded quietly on every page (rights update in place); only Admin → People & access, where
   // someone may be editing them, shows the notice.

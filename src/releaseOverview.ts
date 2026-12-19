@@ -3,7 +3,7 @@ import { myPatternsVersion } from './myNamingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { releaseFor, releaseOf } from './releasePath.ts'
-import { allStreams, defaultStreams, profileForStream, profilesForStream, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
+import { allStreams, defaultStreams, profileForStream, profilesForStream, readsLikeDp, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
 import { statusLabelOf, statusText, toolMasterList, toolMasterVersion, toolMonthReport, toolMonthStatus, toolQueryIndex, type MasterTool } from './toolQueries.ts'
 import { cpMonthReport, cpNameIndex, cpSignatures, fieldReader } from './cpReporting.ts'
 import { countStreams, modelFolderFilter, normalizeReleaseSourceSettings, releaseRegister, streamPatterns, viewDateOf, viewMonthOf, type EnteredCounts, type ModelFolderFilter } from './releaseSource.ts'
@@ -279,7 +279,7 @@ function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSourc
   // only (DP's milestones and data sets are DP's own); "Like IOCC" counts Completed and Supported as IOCC does.
   return allStreams().filter((stream) => stream.source === 'azure').map((stream) => {
     const profile = profileForStream(stream, profiles)
-    if (stream.rule === 'dp' && profile && !stream.custom) return { ...dpStream(state, profile, releaseConnections, month, timeZone, days), name: stream.name }
+    if (readsLikeDp(stream) && profile) return { ...dpStream(state, profile, releaseConnections, month, timeZone, days), name: stream.name }
     if (stream.rule === 'iocc' && profile) return { ...ioccStream(state, profile, releaseConnections, month, timeZone, stream.name, streamArea(stream), days), name: stream.name }
     if (stream.rule === 'cp' && profile) return cpStream(state, profiles, month, timeZone, days)
     if (stream.rule === 'tool' && !stream.custom && profile) { const two = toolReportFor(state, profiles, month, timeZone, days); if (two) return toolStream(two, stream.name) }

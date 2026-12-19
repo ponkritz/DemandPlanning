@@ -51,7 +51,7 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
   await navigate(page, /Streams$/)
   const row = page.locator('tr.model-releases-row')
   await row.waitFor()
-  assert.match(await text(row), /Content \/ Model Releases Model releases from Windchill .*Not set: Content \/ Model Releases reads Azure DevOps only .*Not set/)
+  assert.match(await text(row), /^Model releases from Windchill Model releases \(Windchill\) .*Not set: Content \/ Model Releases reads Azure DevOps only .*Not set/)
   await row.getByRole('button', { name: 'Edit…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit model releases from Windchill' })
   await dialog.waitFor()

@@ -110,7 +110,7 @@ function utilization(fundedHours: number, actualHoursLessAbsence: number | null)
 // The fourth argument is that ID or the whole capacity settings (then mapped holidays and the bucket rules apply too).
 // CAP-64: plan and actual (and each person's) leave out absence — leave under the absence Epic (not training) and
 // holidays (mapped or "Public Holidays - <Region>") — since it is taken off the capacity (CAP-63); allPlan / allActual
-// are every month Task (Baselines' data check).
+// are every month Task.
 export function azureInsights(source: AzureWorkItem[], month: string, today: string, capacitySettings: number | CapacitySettings = defaultCapacitySettings.absenceEpicId) {
   const settings: CapacitySettings = typeof capacitySettings === 'number' ? { ...defaultCapacitySettings, absenceEpicId: capacitySettings } : capacitySettings
   const absenceEpicId = settings.absenceEpicId

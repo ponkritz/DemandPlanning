@@ -80,7 +80,7 @@ test('TC-OND-129: a page added is saved as on-demand/<Name>--<id>.json; renamed,
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'menu-layout.json': layout([['log', 'table']]), ...rowPage('Log--log', 'log', 'Log', 'LOG', [row('LOG-261120-K7Q2', 1, 'Scrap', 10), row('LOG-261121-M3P4', 2, 'Rework', 20)]) } })
   const owner = await person(gh, tool)
   await navigate(owner.page, 'Pages & reports')
-  await pagesTable(owner.page).locator('tbody tr', { hasText: 'Log' }).waitFor()
+  await pagesTable(owner.page).locator('tbody tr', { has: owner.page.locator('strong', { hasText: /^Log$/ }) }).waitFor() // PGB-45: the pages of the tool (Backlog Health) are rows too
 
   // ＋ Add page…: the page file is named after the page (and the note for older apps is written once, OND-121).
   await owner.page.getByRole('button', { name: '＋ Add page…' }).click()
@@ -137,7 +137,7 @@ test('TC-OND-133: CoNQ and the other pages of the form before keep their files �
   } })
   const owner = await person(gh, tool)
   await navigate(owner.page, 'Pages & reports')
-  await pagesTable(owner.page).locator('tbody tr', { hasText: 'Log' }).waitFor()
+  await pagesTable(owner.page).locator('tbody tr', { has: owner.page.locator('strong', { hasText: /^Log$/ }) }).waitFor() // PGB-45: the pages of the tool (Backlog Health) are rows too
   assert.equal(await owner.page.getByRole('button', { name: 'Rename page files…' }).count(), 0, 'no one-time move')
   const before = pagePaths(gh)
 

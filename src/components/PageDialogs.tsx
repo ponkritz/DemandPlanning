@@ -3,7 +3,7 @@ import { MultiSelect } from './MultiSelect'
 import { ownerOptions, ownersFromList } from '../ownerPeople'
 import { OwnerPeopleContext } from '../usePageNames'
 import { usePageNameClash } from '../usePageNames'
-import { contributeOf, creatorFirst, defaultIcon, findGroup, type ContributeMode, homeLabelFor, maxHomeLabel, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
+import { contributeOf, creatorFirst, defaultGroupOrder, defaultIcon, findGroup, type ContributeMode, homeLabelFor, maxHomeLabel, groupNameError, hideReason, groupsForAdding, menuGroups, moveReason, pageIcons, placementOf, type MenuLayout, type PageKind, type Viewer } from '../menuLayout'
 import { editedKind, tableSourceOf, ticksOf, type PageSource, type TypeLock, type TypeTicks } from '../pageType'
 import type { QueryPickerOptions } from '../useAzureQueryPicker'
 import { usePageTypeChoice } from '../usePageTypeChoice'
@@ -99,7 +99,10 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [icon, setIcon] = useState(defaultIcon)
-  const [group, setGroup] = useState(preset && groups.some((entry) => entry.id === preset) ? preset : groups[0]?.id ?? (viewer.manager ? newGroupKey : ''))
+  // PGB-44 (ui-defaults): the group chosen first is the first one the viewer may add to in the default order, so moving
+  // groups never changes what Add page pre-selects.
+  const standard = defaultGroupOrder(layout), first = [...groups].sort((a, b) => standard.indexOf(a.id) - standard.indexOf(b.id))[0]
+  const [group, setGroup] = useState(preset && groups.some((entry) => entry.id === preset) ? preset : first?.id ?? (viewer.manager ? newGroupKey : ''))
   const [groupName, setGroupName] = useState('')
   const [owners, setOwners] = useState<string[]>([])
   const [contribute, setContribute] = useState<ContributeChoice>({ mode: 'everyone', people: [] })

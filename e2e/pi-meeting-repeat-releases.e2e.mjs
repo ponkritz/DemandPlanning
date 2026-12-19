@@ -89,10 +89,13 @@ test('TC-PIR-340: the Releases in the PI slide of a 4-month PI with the Product 
   const cut = await slide.locator('table[aria-label="Releases per stream"] th span.c, table[aria-label="Releases per stream"] td.num div.c').evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1 || cell.scrollHeight > cell.clientHeight + 1).map((cell) => cell.textContent))
   assert.deepEqual(cut, [])
   assert.equal(await slide.locator('img').count(), 0, 'a hostile Type of Release stays text')
-  // The total row with the last part.
+  // The note on the last part; the total row with the last part that holds the table (STR-19: the longer name
+  // "IEN (Capabilities)" can move the note onto a part of its own).
   await goTo(file, total - 1, total)
+  assert.match(await file.locator('.slide.current').innerText(), /a month whose 15th day is inside the PI’s dates[\s\S]*\(entered\): the counts an Admin entered/)
+  let footAt = total - 1
+  while (footAt > first && !(await file.locator('.slide.current tfoot').count())) { footAt -= 1; await goTo(file, footAt, total) }
   assert.match(await file.locator('.slide.current tfoot').innerText(), /^All streams/)
-  assert.match(await file.locator('.slide.current').innerText(), /\(entered\)[\s\S]*a month whose 15th day is inside the PI’s dates/)
   assert.deepEqual(requests, [])
   assert.deepEqual(problems, [])
   await close()

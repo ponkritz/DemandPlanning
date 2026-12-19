@@ -32,7 +32,8 @@ import { useGitPeople } from './useGitPeople'
 export type { GitStatus } from './useGitPlanning'
 export type { RecordFileKind } from './useGitRecords'
 
-// Keeps baseline rules, release scopes and the resource mapping in a GitHub data file. Loads it on start when a
+// Keeps the resource mapping, the capacity settings (and the baseline rules and release scopes of the removed
+// Baselines page, NAV-65, carried as read) in a GitHub data file. Loads it on start when a
 // repository and token are configured in this browser; saving is an explicit commit with a message.
 // The hook is split by concern into the useGit*.ts modules it calls below; they are called in this order so that their
 // effects run in the order they had in one hook.
@@ -45,7 +46,7 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
   const saveQueue = useGitSaveQueue(config, tracking)
   const { queueState, retryQueued, handOverQueued } = saveQueue
   const connected = Boolean(config && token)
-  // A read-only token (e.g. the viewers' shared token): baselines are shown but not edited here.
+  // A read-only token (e.g. the viewers' shared token): the planning data is shown but not edited here.
   const accessKey = config && token ? `${config.owner}/${config.repo}|${token}` : ''
   const [writable, setWritable] = useState<{ key: string; value: boolean | null }>({ key: '', value: null })
   // The pending write check, for saves queued before it has answered (null: the check itself failed).

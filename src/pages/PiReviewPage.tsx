@@ -2,7 +2,7 @@ import { OwnerPeopleContext } from '../usePageNames'
 import type { WindchillInput } from '../cumulativeReleases'
 import type { HistoryFile } from '../history'
 import { lazy, Suspense, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { DataTable, type DataColumn } from '../components/DataTable'
+import { DataTable } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { SectionTabs } from '../components/SectionTabs'
 import { Drawer, EmptyState, Notice, Page, Pill, TablePanel, WriteBlocked } from '../components/ui'
@@ -11,7 +11,7 @@ import { rateLimitWait, shownDateOf, type AzureConfig } from '../azureDevOps'
 import { capacityContext } from '../capacity'
 import { formatDate, formatDateTime } from '../format'
 import type { Area } from '../access'
-import { discussionOf, discussionsVersion, epicOf, latestReviewFor, moveLabel, oneLine, piFeatures, piLabel, stateOptionsOf, readDiscussions, waitingText, reviewHeadingNote, reviewHeadingOf, reviewModeLabel, reviewModes, reviewSplit, samePi, subscribeDiscussions, type ReviewSplit, type SplitFrom } from '../piReview'
+import { discussionOf, discussionsVersion, epicOf, latestReviewFor, moveLabel, piFeatures, piLabel, stateOptionsOf, readDiscussions, waitingText, reviewHeadingNote, reviewHeadingOf, reviewModeLabel, reviewModes, reviewSplit, samePi, subscribeDiscussions } from '../piReview'
 import { discussionReadBlock, isReviewLead, ownFeatures, ownReadBlock, readDiscussionInto as readInto, reviewPageBlock, reviewPostBlock } from '../piReviewPost'
 import { ReviewAction, ReviewDialog } from './PiReviewForm'
 import { PiSetupGear } from '../components/PiFormSetupPanel'
@@ -38,6 +38,7 @@ import { featureClassOf } from '../piReviewSummary'
 import { convertBlock, isOldFormat, oldFormatComments, oldFormatNote, oldFormatSearch } from '../piReviewOldFormat'
 import { ConvertButton, OldFormatFlag } from './OldFormatParts'
 import { DiscussionSearch } from './DiscussionSearch'
+import { oldsOf, piReviewReadWhere, reviewColumns, suggestedHint, type Latest, type Row, type Split } from './piReviewColumns'
 import { backfillText, combinedComments, cutNote, storeStatusLine, usePiReviewStore, type StoredComment } from '../piReviewStore'
 
 // PI Review (PIR-01…PIR-16): choose a PI, see its Features, and read each Feature's Discussion (all pages, newest
@@ -56,7 +57,6 @@ const readTab = () => { try { return localStorage.getItem(tabKey) === 'summary' 
 const saveTab = (tab: string) => { try { localStorage.setItem(tabKey, tab) } catch { /* this visit only */ } }
 const jobKey = 'pireview:read-all'
 const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString()} ${count === 1 ? word : many}`
-type Row = { item: AzureWorkItem; epic?: AzureWorkItem }
 // PIR-77: olds — the Old format filter (temporary, LIM-235).
 // PIR-249: reviews — the Review filter (the Summary's classes, featureClassOf).
 interface Filters { epics: string[]; states: string[]; people: string[]; moves: string[]; modes: string[]; reviews: string[]; text: string; olds: string[] }
@@ -64,15 +64,12 @@ const noFilters: Filters = { epics: [], states: [], people: [], moves: [], modes
 const reviewOptions: [string, string][] = [['reviewed', 'Reviewed'], ['pending', 'Not reviewed'], ['notRead', 'Not read']]
 // PIR-77: the Old format filter — a Feature with an old-format comment, without one, its Discussion not read.
 const oldOptions: [string, string][] = [['old', 'Old format — convert'], ['none', 'No old-format comment'], ['unread', 'Discussion not read']]
-const oldsOf = (item: AzureWorkItem) => { const entry = discussionOf(item.key); return entry?.state === 'done' ? oldFormatComments(entry.comments) : undefined }
 const oldKey = (item: AzureWorkItem) => { const olds = oldsOf(item); return !olds ? 'unread' : olds.length ? 'old' : 'none' }
 
 // PIR-07, PIR-08, PIR-11, PIR-49: the latest review for the chosen PI (the newest comment headed "Feature Review for
 // <that PI>"; none: Not reviewed) of a Feature whose Discussion was read in this page load, split by its
 // headings or suggested from keywords (cached per comment, so sorting and filtering do not parse again). undefined: not
 // read (yet).
-type Split = ReviewSplit & { from: SplitFrom }
-type Latest = { comment?: WorkItemComment; split: Split }
 // PIR-19: split with the headings of the form setup in use (cached per comment and setup).
 const splits = new WeakMap<WorkItemComment, { setup: PiFormSetup; split: Split }>()
 // DSC-08: the comments come from the Discussion read in this page load, else from the PI review store (stored).
@@ -92,12 +89,6 @@ const moveKey = (latest: Latest | undefined) => !latest ? 'unread' : latest.spli
 // PIR-15: the Review mode filter — the normalized advice, Other (text without one), Not given, Not read.
 const modeOptions: [string, string][] = [...reviewModes.map((mode): [string, string] => [mode, mode]), ['other', 'Other text'], ['none', 'Not given'], ['unread', 'Discussion not read']]
 const modeKey = (latest: Latest | undefined) => !latest ? 'unread' : latest.split.reviewMode ?? (latest.split.review ? 'other' : 'none')
-const unreadHint = 'The Discussion is not read yet: open the Feature, or ↻ Read all Discussions.'
-// PIR-11: a text suggested from keywords (the review has no field heading) — marked "(suggested)", in italics, with the tooltip.
-const suggestedHint = 'Suggested from keywords, not headings'
-const suggestedTitle = (text: string) => `${suggestedHint}:\n${text}`
-const keywordNote = 'Suggested texts are a guess: check them against the whole Comment.'
-const Suggested = ({ text }: { text: string }) => <span className="pir-clip pir-suggested"><span className="pir-suggested-mark">(suggested)</span> {oneLine(text)}</span>
 
 // PIR-35: self — who I am (my work email, else my name: My PI Review's "me"), for reading my own Features' Discussions.
 // PIR-150: history — the imported Historical hours, read only by the meeting build (the page's Features and reviews are
@@ -127,7 +118,6 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   const latestOf = (item: AzureWorkItem) => latestFor(item, setup, pi, stored)
   // DSC-08: a Feature whose review is from the store, changed in Azure DevOps since its check (or never checked).
   const storeHint = (item: AzureWorkItem) => discussionOf(item.key)?.state === 'done' ? '' : reviewStore.hint(item)
-  const textColumn = (id: string, label: string, hint: string, pick: (latest: Latest) => string | undefined) => textColumnOf(id, label, hint, pick, latestOf)
   const [withStories, setWithStories] = useState(false)
   const [filters, setFilters] = useState<Filters>(noFilters)
   const [open, setOpen] = useState<{ key: string; order: string[] } | null>(null)
@@ -176,56 +166,12 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
     })
   }
 
-  const commentsCell = (item: AzureWorkItem) => { const entry = discussionOf(item.key); return entry?.state === 'done' ? entry.comments.length : item.commentCount ?? null }
-  const columns: DataColumn<Row>[] = [
-    { id: 'id', label: 'Feature ID', value: ({ item }) => item.id, align: 'right', render: ({ item }) => item.url ? <a href={item.url} target="_blank" rel="noreferrer" title={`Open Feature #${item.id} in Azure DevOps`}>{item.id}</a> : item.id },
-    { id: 'title', label: 'Title', value: ({ item }) => item.title },
-    { id: 'epic', label: 'Epic', value: ({ epic }) => epic?.title ?? '' },
-    // PIR-296: the Epic's ID beside its name (a link to the Epic in Azure DevOps).
-    { id: 'epic-id', label: 'Epic ID', align: 'right', groupable: false, emptyLast: true, value: ({ epic }) => epic?.id ?? '', render: ({ epic }) => epic ? epic.url ? <a href={epic.url} target="_blank" rel="noreferrer" title={`Open Epic #${epic.id} in Azure DevOps`}>{epic.id}</a> : epic.id : '' },
-    // PIR-69: the Product Owner of the Feature's Epic (Setup per Epic), by name.
-    ...(owners.options.length ? [{ id: 'product-owner', label: 'Product Owner', value: ({ epic }: Row) => ownerName(owners.ofEpic(epic?.id)) }] : []),
-    { id: 'state', label: 'State', value: ({ item }) => item.state },
-    { id: 'assigned', label: 'Assigned to', value: ({ item }) => item.assignedTo },
-    { id: 'target', label: 'Target date', value: ({ item }) => item.targetDate?.slice(0, 10) ?? '', render: ({ item }) => formatDate(item.targetDate), firstSortDesc: true },
-    { id: 'iteration', label: 'Iteration', value: ({ item }) => item.iterationPath.split('\\').slice(1).join(' › ') || item.iterationPath },
-    { id: 'comments', label: 'Comments', align: 'right', hint: 'The number of comments in the Feature’s Discussion, once read (open the Feature, or ↻ Read all Discussions) — until then, in grey, the count of the last fetch (DSC-08). Read from Azure DevOps and kept for this page load only.', firstSortDesc: true,
-      value: ({ item }) => commentsCell(item), render: ({ item }) => { const entry = discussionOf(item.key); return entry?.state === 'done' ? `${entry.comments.length.toLocaleString()}${entry.capped ? '+' : ''}` : entry?.state === 'loading' ? <span className="muted">…</span> : entry?.state === 'error' ? <span className="negative" title={entry.error}>Not read</span> : item.commentCount != null ? <span className="muted" title="The comment count of the last fetch: the Discussion is not read yet.">{item.commentCount.toLocaleString()}</span> : <span className="muted">—</span> } },
-    // PIR-09, PIR-49: the latest review for the chosen PI and its split; "—" with the hint until the Discussion is read,
-    // "Not reviewed" when it has no comment headed "Feature Review for <the chosen PI>".
-    { id: 'latest-date', label: 'Date and Time of Comment', firstSortDesc: true, hint: `When the Feature’s latest review for the chosen PI was written (the newest comment headed “Feature Review for ${pi ? piLabel(pi) : 'PI …'}”, whoever wrote it), in your time zone; Not reviewed when there is none. ${reviewHeadingNote} Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.`,
-      value: ({ item }) => { const comment = latestOf(item)?.comment; return comment ? shownDateOf(comment) : '' }, title: ({ item }) => { const latest = latestOf(item), hint = latest ? storeHint(item) : ''; return !latest ? unreadHint : `${latest.comment ? `By ${latest.comment.author}` : `Not reviewed: no comment headed “${reviewHeadingOf(piLabel(pi))}”. ${reviewHeadingNote}`}${hint ? `\n${hint}` : ''}` },
-      render: ({ item }) => { const latest = latestOf(item), hint = latest ? storeHint(item) : ''; const shown = latest?.comment ? formatDateTime(shownDateOf(latest.comment)) : latest ? <span className="muted">Not reviewed</span> : <span className="muted">—</span>; return hint ? <span className="pir-store-hint">{shown} <small className="muted">{hint.startsWith('Not checked') ? '(not checked yet)' : '(changed since the check)'}</small></span> : shown } },
-    textColumn('latest-comment', 'Comment', 'The whole latest review for the chosen PI, as plain text; the full text is in the tooltip and in the Feature’s drawer. A review stored cut at 20,000 characters says so (DSC-03).', (latest) => latest.comment ? `${latest.comment.text}${(latest.comment as StoredComment).cut ? ` ${cutNote}` : ''}` : undefined),
-    textColumn('struggles', 'Struggles', `The text after the heading “Struggles:” (or Challenges, Issues, Problems, Blockers, Impediments, Risks, Pain points, What went wrong, What didn’t go well) in the latest review. Without any heading in the comment, the sentences with words such as blocked, delayed, issue or risk, marked “(suggested)”. ${keywordNote}`, (latest) => latest.split.struggles),
-    textColumn('learnings', 'Learnings', `The text after the heading “Learnings:” (or Lessons, Lessons learnt, Takeaways, What went well, Improvements, Next time) in the latest review. Without any heading in the comment, the sentences with words such as learned, lesson, next time or went well, marked “(suggested)”. ${keywordNote}`, (latest) => latest.split.learnings),
-    { id: 'move', label: 'Move to Next PI', hint: `The text after the heading “Move to next PI:” (or Next PI, Spill over, Carry over, Moving to next PI, Continue in next PI) in the latest review; when it starts with Yes, No or Partly (or Y / N) that value comes first, e.g. “Yes — waiting for vendor”. Without any heading in the comment, the sentences with carry over, next PI, spill over or move to, marked “(suggested)”. Filter it with Move to next PI. ${keywordNote} Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.`,
-      value: ({ item }) => { const latest = latestOf(item); return latest ? moveLabel(latest.split) : '' },
-      title: ({ item }) => { const latest = latestOf(item); if (!latest) return unreadHint; const label = moveLabel(latest.split); return label && latest.split.from === 'Keywords' ? suggestedTitle(label) : label || undefined },
-      render: ({ item }) => { const latest = latestOf(item); if (!latest) return <span className="muted">—</span>; const label = moveLabel(latest.split); return !label ? '' : latest.split.from === 'Keywords' ? <Suggested text={label} /> : <span className="pir-clip">{oneLine(label)}</span> } },
-    // PIR-15: the Review meeting advice and the Additional Remarks of the latest comment.
-    { id: 'review-mode', label: 'Review mode', hint: 'The answer after the heading “Advise to discuss the Feature during the Review meeting:” (or Review meeting, Discuss in meeting, Review mode) in the latest review: Review Offline, Discuss Learnings in Review Meeting, Discuss Struggles in Review Meeting or Discuss during Meeting (also from offline / no — an earlier “Offline Review” — and discuss / meeting / yes), otherwise the text as written. Filter it with Review mode. Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.',
-      value: ({ item }) => { const latest = latestOf(item); return latest ? reviewModeLabel(latest.split) : '' },
-      title: ({ item }) => { const latest = latestOf(item); return !latest ? unreadHint : reviewModeLabel(latest.split) || undefined },
-      render: ({ item }) => { const latest = latestOf(item); return !latest ? <span className="muted">—</span> : <span className="pir-clip">{oneLine(reviewModeLabel(latest.split))}</span> } },
-    textColumn('remarks', 'Additional Remarks', 'The text after the heading “Additional Remarks:” (or Remarks, Additional comments) in the latest review.', (latest) => latest.split.remarks),
-    // PIR-28, PIR-49: the reviewed PI the latest review's heading names ("Feature Review for PI 26.4"), also in the export.
-    // PIR-77 (temporary): the Feature’s old-format comments and who wrote them — leads see who still has to convert (not
-    // exported: the export keeps its columns while the mechanism is temporary).
-    ...(oldFormatSearch ? [{ id: 'old-format', label: 'Old format', export: false, hint: `${oldFormatNote} The authors are named. Filter it with Old format.`,
-      value: ({ item }: Row) => { const olds = oldsOf(item); return olds?.length ? `Old format — ${[...new Set(olds.map((comment) => comment.author))].join(', ')}` : '' },
-      render: ({ item }: Row) => { const olds = oldsOf(item); return !olds ? <span className="muted">—</span> : <OldFormatFlag comments={olds} withAuthor /> } } satisfies DataColumn<Row>] : []),
-    textColumn('reviewed-pi', 'Reviewed PI', 'The PI the latest review is headed for (“Feature Review for PI 26.4”) — the chosen PI; empty when the Feature is Not reviewed.', (latest) => latest.split.reviewedPi),
-    // PIR-20: a column for each field added in the PI Review form setup, by its label.
-    ...customFields(setup).map((field) => textColumn(`field-${field.id}`, field.label, `The text after the heading “${field.heading}:” in the latest review (a field added in the PI Review form setup, Admin → PI Review setup → Review form).`, (latest) => latest.split.extra?.[field.id])),
-    { id: 'split-from', label: 'Split from', defaultHidden: true, export: 'always', hint: 'How Struggles, Learnings and Move to Next PI were filled from the latest review: Headings, Keywords (suggested: the comment has no heading) or None. Exported even while hidden.',
-      value: ({ item }) => latestOf(item)?.split.from ?? '', title: ({ item }) => latestOf(item) ? undefined : unreadHint,
-      render: ({ item }) => latestOf(item)?.split.from ?? <span className="muted">—</span> },
+  // PIR-04…PIR-20: the columns — the one list PI Review and My PI Review share (PIR-408, src/pages/piReviewColumns.tsx).
+  const columns = reviewColumns({ cutNote, pi, setup, latestOf, storeHint, ownerOf: owners.options.length ? (epicId) => ownerName(owners.ofEpic(epicId)) : undefined, readWhere: piReviewReadWhere, filters: true,
     // PIR-13: the row action — Write review…, disabled with the reason (the page's, or the Feature's right) as its tooltip;
     // PIR-34: Edit review… in its place when my own review of the Feature counts for the chosen PI.
-    { id: 'actions', label: 'Actions', export: false, sortable: false,
-      render: ({ item }) => { const own = ownReview(item); return <ReviewAction item={item} own={own} why={reviewPostBlock(poster, item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} /> } },
-  ]
+    actions: { id: 'actions', label: 'Actions', export: false, sortable: false,
+      render: ({ item }) => { const own = ownReview(item); return <ReviewAction item={item} own={own} why={reviewPostBlock(poster, item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} /> } } })
 
   // PIR-16: the search covers every column shown (as the cells show it, and the whole latest review).
   const text = filters.text.trim().toLowerCase()
@@ -326,17 +272,6 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   </Page>
 }
 
-// PIR-09: a text column of the latest review — one line in the cell (line breaks as " · ", cut with …), the whole
-// text in the tooltip and in the export (line breaks kept); "—" with the hint until the Discussion is read. PIR-11: a
-// split text suggested from keywords is marked in the cell and the tooltip (the export has Split from).
-function textColumnOf(id: string, label: string, hint: string, pick: (latest: Latest) => string | undefined, latestOf: (item: AzureWorkItem) => Latest | undefined): DataColumn<Row> {
-  const of = (row: Row) => { const latest = latestOf(row.item); return latest ? pick(latest) ?? '' : '' }
-  // PIR-49: the Reviewed PI comes from the review heading, never suggested.
-  const suggested = (row: Row) => id !== 'latest-comment' && id !== 'reviewed-pi' && latestOf(row.item)?.split.from === 'Keywords'
-  return { id, label, hint: `${hint} Filled once the Discussion is read: open the Feature, or ↻ Read all Discussions.`, value: of,
-    title: (row) => !latestOf(row.item) ? unreadHint : !of(row) ? undefined : suggested(row) ? suggestedTitle(of(row)) : of(row),
-    render: (row) => !latestOf(row.item) ? <span className="muted">—</span> : of(row) && suggested(row) ? <Suggested text={of(row)} /> : <span className="pir-clip">{oneLine(of(row))}</span> }
-}
 
 // PIR-05: one Feature in a drawer (UI-STANDARDS §4a), read only: its details, then its Discussion, newest first, as
 // plain text (mentions as @Name, images as [image]); read when the drawer opens unless read before, ↻ Read again.

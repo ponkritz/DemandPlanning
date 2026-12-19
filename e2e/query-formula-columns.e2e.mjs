@@ -139,7 +139,11 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   const all = await headersOf(table)
   assert.deepEqual(all.slice(-3), ['Hours x2', 'Shout', 'Open?'], 'after the table’s own columns')
   assert.equal(await table.locator('thead th', { hasText: 'Hours x2' }).locator('.column-mark').count(), 1, 'the ƒx mark')
-  await table.locator('thead th', { hasText: 'Hours x2' }).getByRole('button', { name: /About Hours x2/ }).focus()
+  // UI-61: Group by in the filter row makes the page longer — bring the heading into view first, so focusing its ⓘ does
+  // not scroll the page (a scroll closes the tooltip).
+  const about = table.locator('thead th', { hasText: 'Hours x2' }).getByRole('button', { name: /About Hours x2/ })
+  await about.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+  await about.focus()
   assert.match(await text(page.getByRole('tooltip')), /Formula column \(Number\): \[Hours\] \* 2/)
 
   // Sorted by the number of its result: 4, 10, 20 and back.

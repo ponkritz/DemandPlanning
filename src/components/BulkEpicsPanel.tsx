@@ -1,7 +1,7 @@
 import { streamLabel } from '../streams'
 import { useEffect, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { bulkEpicFor, bulkEpicMissing, bulkSharedBlocked, bulkStreams, loadMyBulkEpics, saveMyBulkEpics, type BulkStream } from '../bulkEpics'
+import { bulkEpicFor, bulkEpicMissing, bulkSharedBlocked, bulkStreamNames, loadMyBulkEpics, saveMyBulkEpics, type BulkStream } from '../bulkEpics'
 import { normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
 import type { GitStorage } from '../useGitStorage'
@@ -43,7 +43,7 @@ export function BulkEpicsPanel({ store, items, canManage, git, mode }: { store: 
   const showShared = mode === 'shared', showMine = mode === 'mine'
   return <Panel className="connection-panel bulk-epics" eyebrow="BULK CREATION" title={showMine ? 'My bulk creation Epics' : 'Bulk creation Epics'} info={<ul><li>The Epic under which Create Features (Digital Platform, Interoperability, Content release tables) creates the Features; that Epic's Feature setup gives the DoD, release type sets, User Stories and the QE page (DPF-02).</li><li>Shared (Admin → Streams → Bulk creation): the default for everyone; Save commits it to Git straight away (with any other unsaved planning changes). Mine (My settings → My bulk creation Epics): your own choice in this browser, used instead of the shared one.</li><li>No Epic is built in: a stream with neither is not set, and its Create Features stays disabled until one is mapped.</li></ul>}>
     <div className="azure-table"><table aria-label={showMine ? 'My bulk creation Epics' : 'Bulk creation Epics'}><thead><tr><th>Stream</th>{showShared && <th>Shared</th>}{showMine && <th>Mine</th>}<th>Used</th></tr></thead><tbody>
-      {bulkStreams.map((stream) => {
+      {bulkStreamNames().map((stream) => {
         const used = bulkEpicFor(stream, shared, mine)
         const sharedKey = `shared:${stream}`, mineKey = `mine:${stream}`
         const sharedText = draftOf(sharedKey, shared[stream]), mineText = draftOf(mineKey, mine[stream])

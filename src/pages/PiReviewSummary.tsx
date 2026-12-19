@@ -97,7 +97,7 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
         empty={pi && rows.length ? <EmptyState title="No person matches the filters." detail="Change the filters, or Reset filters." /> : <EmptyState title={!pi ? 'Choose a PI.' : `No Features in ${shownPi}.`} detail={!pi ? 'Pick the PI in the PI list.' : 'Choose another PI, or fetch the data again.'} />} />
     </TablePanel>
     {closedOf && <Modal eyebrow="PI REVIEW · SUMMARY" title={`Features ${closedOf.person} closed in ${shownPi}`} onClose={() => setClosedOf(null)} wide form={false}>
-      <DataTable id="pireview:summary-closed" rows={closedOf.closedItems} rowKey={(item) => item.key} exportName={`Features closed ${closedOf.person} ${shownPi}`} defaultSort={{ id: 'closed', desc: true }} status={plural(closedOf.closedItems.length, 'Feature')}
+      <DataTable id="pireview:summary-closed" groupFilter={false} rows={closedOf.closedItems} rowKey={(item) => item.key} exportName={`Features closed ${closedOf.person} ${shownPi}`} defaultSort={{ id: 'closed', desc: true }} status={plural(closedOf.closedItems.length, 'Feature')}
         columns={[
           { id: 'id', label: 'ID', align: 'right', value: (item) => item.id, render: (item) => <a href={item.url} target="_blank" rel="noreferrer">{item.id}</a> },
           { id: 'title', label: 'Title', value: (item) => item.title },

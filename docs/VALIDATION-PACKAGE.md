@@ -13,7 +13,7 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 
 ## 1. Documents of the package
 
-The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-17). Downloading a file does not record execution or approval.
+The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-18). Downloading a file does not record execution or approval.
 
 | # | Document | ID | Content | Standard clause |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ The app also provides **Documentation → Tool Validation Package** for native f
 
 ### 1.1 V-model map
 
-The documents are arranged in numbered phases. Each phase names the ISO 13485 design-control element it serves. Files keep their names and places. The Documentation page shows the same phases in the same order (DOC-18).
+The documents are arranged in numbered phases. Each phase names the ISO 13485 design-control element it serves. Files keep their names and places. The Documentation page shows the same phases in the same order (DOC-17).
 
 | Phase | Document | What it proves | Design-control element |
 |---|---|---|---|
@@ -100,7 +100,7 @@ The Documentation page shows the User guide and the Quick start first, under **S
 | Dependency audit | 0 advisories (370 packages) | SOFTWARE-COMPONENTS.md §4 |
 | Security assessment | 16 findings: 4 fixed in this build (PT-01, PT-02, PT-07, PT-14), the rest low/informational with planned actions; no high residual risk | SECURITY-ASSESSMENT.md §2–3 |
 | DFMEA | 30 failure modes; every S = 5 mode has a residual detection of 1; one residual RPN ≥ 15 with a planned mitigation | DFMEA.md §7 |
-| Known bugs open | 4 low-severity (KB-03, KB-04, KB-06 and the CI pinning KB-08), none blocking | KNOWN-ISSUES.md §1 |
+| Known bugs open | The known bugs still open or accepted, none blocking; fixed ones are kept in §2 Fixed | KNOWN-ISSUES.md §1.1 |
 | Manual system tests (L3) and UAT (L4) | To be run on the released build per TEST-PLAN.md §8 and UAT-PLAN.md; the result record and the UAT sign-off complete this package | TEST-PLAN.md §8; UAT feedback record |
 
 ## 4. Intended use statement

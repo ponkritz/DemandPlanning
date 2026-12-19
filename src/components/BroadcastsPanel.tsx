@@ -28,7 +28,7 @@ const short = (message: string) => message.length > 60 ? `${message.slice(0, 59)
 // newest start first) with End now and Remove, and Add broadcast… (message, Info / Warning, start date, number of days,
 // audience). Changed by the holders of “Broadcasts: add, end and remove notices shown to the team” (by default Tool Owner
 // and Admin); saved to Git at once (queued and merged, GIT-17) with who and when. Everyone else does not see the section.
-export function BroadcastsPanel({ git, by, people, linkPages = builtIn }: { git: GitStorage; by: string; people: string[]; linkPages?: LinkPage[] }) {
+export function BroadcastsPanel({ draft, clearDraft, viewingAs, git, by, people, linkPages = builtIn }: { viewingAs?: boolean; draft?: boolean; clearDraft?: () => void; git: GitStorage; by: string; people: string[]; linkPages?: LinkPage[] }) {
   const pageLabel = (key: string) => linkPages.find((page) => page.key === key)?.label ?? builtIn.find((page) => page.key === key)?.label ?? key
   const linkText = (link: BroadcastLink) => link.url ? `${link.label} (${link.url})` : `${link.label} (page ${pageLabel(link.page!)})`
   const file = useSyncExternalStore(subscribeBroadcasts, broadcastsNow)
@@ -37,12 +37,20 @@ export function BroadcastsPanel({ git, by, people, linkPages = builtIn }: { git:
   const [adding, setAdding] = useState(false)
   const [asking, setAsking] = useState<{ row: Row; kind: 'end' | 'remove' } | null>(null)
   const { noteFor } = useWriteBlock()
-  const blocked = git.isSample ? 'Synthetic sample data is loaded: broadcasts are not saved to Git.' : !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to add broadcasts.' : git.readOnly ? 'Your Git storage token can only read: ask for one that can write to add broadcasts.' : noteFor('in Git', 'broadcast.manage')
+  const blocked = viewingAs ? 'View as is read-only. Exit View as to save.' : git.isSample ? 'Synthetic sample data is loaded: broadcasts are not saved to Git.' : !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to add broadcasts.' : git.readOnly ? 'Your Git storage token can only read: ask for one that can write to add broadcasts.' : noteFor('in Git', 'broadcast.manage')
+  // A capability opens the draft. Storage availability only affects submission.
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!draft) return
+    clearDraft?.()
+    setAdding(true)
+  }, [draft, clearDraft])
   const { readBroadcasts } = git
   useEffect(() => {
+    setLoaded(false)
     if (!git.connected) return
     let live = true
-    readBroadcasts().then((read) => { if (live) { setBroadcasts(read.text == null ? emptyBroadcasts() : parseBroadcasts(read.text)); setError('') } }, (failure: unknown) => { if (live) setError(failure instanceof Error ? failure.message : String(failure)) })
+    readBroadcasts().then((read) => { if (live) { setBroadcasts(read.text == null ? emptyBroadcasts() : parseBroadcasts(read.text)); setError(''); setLoaded(true) } }, (failure: unknown) => { if (live) setError(failure instanceof Error ? failure.message : String(failure)) })
     return () => { live = false }
   }, [git.connected, readBroadcasts])
   async function save(next: BroadcastsFile, message: string, job: string) {
@@ -76,7 +84,7 @@ export function BroadcastsPanel({ git, by, people, linkPages = builtIn }: { git:
       <WriteBlocked reason={blocked} />
       <DataTable id="admin-broadcasts" columns={columns} rows={rows} rowKey={(row) => row.id} exportName="Broadcasts" defaultSort={{ id: 'start', desc: true }} empty="No broadcasts yet." />
     </TablePanel>
-    {adding && <AddDialog linkPages={linkPages} today={today} blocked={blocked} people={people} onClose={() => setAdding(false)} onSave={async (input) => {
+    {adding && <AddDialog linkPages={linkPages} today={today} blocked={blocked || error || (!loaded ? 'Loading broadcasts…' : '')} people={people} onClose={() => setAdding(false)} onSave={async (input) => {
       await save(addBroadcast(broadcastsNow(), newBroadcastId(new Date()), input, by, new Date().toISOString()), `Add broadcast: ${short(input.message)}`, `Saved to Git: the broadcast “${short(input.message)}”, shown from ${formatDate(input.start)} for ${input.days} day${input.days === 1 ? '' : 's'}.`)
       setAdding(false)
     }} />}

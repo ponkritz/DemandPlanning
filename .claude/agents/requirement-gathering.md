@@ -21,7 +21,10 @@ Flag anything you are not sure of ("I am not certain …"); never invent field n
   `*(Retired — see …)*`, never delete it. IDs stay unique: check with `grep -n "^| AREA-" docs/REQUIREMENTS-SPECIFICATION.md`.
 - `README.md` — the user-facing description of the feature: what a person can do and where to find it.
 - `docs/TECHNICAL-DESIGN.md` — the detail of your requirement rows, under each row's ID in its area's section.
-- `docs/KNOWN-ISSUES.md` — bugs, open issues and limitations (keep fixed rows, add the fixing PR).
+- `docs/KNOWN-ISSUES.md` — bugs, open issues and limitations: a new row goes in §1 Open (its kind's table, next free ID);
+  a fixed or closed row moves to its kind's table in §2 Fixed with the fixing PR in its Status; accepted rows stay in
+  §1; never delete a row; update the Open / Fixed count line at the top. Add a LIM row only for a limitation a user
+  can hit; a note on what a function does not do goes in the requirement text or in `docs/TECHNICAL-DESIGN.md`.
 - The final checklist (below).
 
 ## How you write (`docs/DEVELOPMENT-PROCESS.md` §12)

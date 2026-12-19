@@ -19,7 +19,7 @@ test('SET-52: the settings each page lists, in order — individual settings, no
   assert.deepEqual(names('mywork'), ['Team Holidays and Training Epic', 'Setup per Epic', 'User Story templates'])
   assert.deepEqual(names('mydash'), ['Standard deductions', 'Funded hours per day', 'Utilization bands', 'Calculation profiles', 'Hour classification', 'Holidays and common activities', 'Team Holidays and Training Epic'])
   assert.deepEqual(names('overview'), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights, 'Release counts'])
-  assert.deepEqual(names('teamcapacity'), ['Standard deductions', 'Funded hours per day', 'Holidays and common activities', 'Hour classification', 'Capacity roles', 'Team Holidays and Training Epic', 'Utilization bands'], 'CAP-82: the bands, with Actuals not completed below, on Team Capacity too')
+  assert.deepEqual(names('teamcapacity'), ['Standard deductions', 'Funded hours per day', 'Holidays and common activities', 'Hour classification', 'Capacity roles', 'Team Holidays and Training Epic', 'Utilization bands', 'Calculation profiles', ...insights, 'Release counts'], 'CAP-82: the bands, with Actuals not completed below, on Team Capacity too; CAP-89: and the settings of Team overview’s tiles and tabs')
   assert.deepEqual(Object.keys(pageSettingRows), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no list for the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(names('pulse'), ['Release counts', 'Monthly pack setup', 'Calculation profiles', 'NPRA maximum'])
   assert.deepEqual(names('release'), ['Stream mapping', 'Release counts', 'Release Classification'])
@@ -85,7 +85,7 @@ test('SET-53: a Scrum Master, an Admin and a Product Owner see only the settings
   for (const page of pages.filter((page) => page !== 'activities')) assert.equal(showsPageSettings(page, locksOnly), false, page)
   // Holidays and common activities without the bucket rules: that setting only, not Hour classification.
   assert.deepEqual(labels(settingsFor('teamcapacity', (action) => action === 'capacity.time')), ['Holidays and common activities'])
-  assert.deepEqual(labels(settingsFor('teamcapacity', (action) => action === 'capacity.rules')), ['Hour classification'])
+  assert.deepEqual(labels(settingsFor('teamcapacity', (action) => action === 'capacity.rules')), ['Hour classification', ...insights], 'CAP-89: and the insight thresholds of the analysis tabs')
   // View as: the app passes the viewed role's rights — a Tool Owner viewing as a Team Member sees no ⚙.
   assert.deepEqual(settingsFor('activities', teamMember), [])
   // Fail closed: no roles file loaded → no right → no ⚙.
@@ -97,5 +97,5 @@ test('SET-52: which app pages have settings', () => {
   assert.equal(settingsPageOf('board', 'DP'), 'release', 'a stream’s Release Details page')
   assert.equal(settingsPageOf('windchill', 'S&S IT'), 'release', 'a Windchill export of a stream')
   assert.equal(settingsPageOf('board'), null, 'the backlog or another view')
-  for (const page of ['home', 'admin', 'pireview', 'mypireview', 'docs', 'ondemand', 'bulk', 'health', 'baselines']) assert.equal(settingsPageOf(page), null, `${page}: no page settings (LIM-394; PI Review keeps its own ⚙)`)
+  for (const page of ['home', 'admin', 'pireview', 'mypireview', 'docs', 'ondemand', 'bulk', 'health']) assert.equal(settingsPageOf(page), null, `${page}: no page settings (LIM-394; PI Review keeps its own ⚙)`)
 })

@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { loadSample, navigate, openSection, reloadWithSample, openPage, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -59,9 +59,10 @@ async function openConq(page) {
   return table
 }
 // What the table body shows: group rows as "▸ State: Active 3 rows" (indented by level), data rows by their Title.
+// The third cell of a row, not counting the tick box of Edit selected rows (OND-160).
 const body = (table) => table.locator('tbody tr').evaluateAll((list) => list.map((row) => row.classList.contains('data-table-group')
   ? `${'  '.repeat(Number(row.dataset.groupDepth))}${row.innerText.replace(/\s+/g, ' ').trim()}`
-  : row.querySelectorAll('td')[2]?.innerText.trim() ?? row.innerText.trim()))
+  : [...row.querySelectorAll('td')].filter((cell) => !cell.querySelector('input[type=checkbox][aria-label^="Select "]'))[2]?.innerText.trim() ?? row.innerText.trim()))
 const group = (table, name) => table.locator('tr.data-table-group').getByRole('button', { name })
 
 test('TC-UI-20: the Tool Owner saves Group by State → Assignee, a column filter and Start collapsed for everyone; another person sees it collapsed, opens a group, changes their own filter, and Reset layout brings the owner’s view back', async () => {
@@ -253,6 +254,68 @@ test('TC-UI-25: rows in a closed group are left out of Export and of Previous / 
   await until(async () => (await table.locator('tbody tr[data-row-key]').count()) === 7, 'every row again')
   assert.equal(await exportButton.getAttribute('title'), null, 'nothing left out: no note')
   assert.deepEqual(await exportCsv(), ['Pump seal check', 'Valve audit', 'Gasket trial', 'Torque spec', 'Label review', 'Hose routing', 'Sensor drift'])
+  assert.deepEqual(member.errors, [])
+  await member.context.close()
+})
+
+// UI-61 (TC-UI-56): Group by on every table by default — Pages & reports' Menu groups had no Group by before and has no
+// filters of its own: Group by stands in a filter row of its own ("Group the table") that folds, without Filter by column.
+test('TC-UI-56: a table that had no Group by — Pages & reports\' Menu groups — offers Group by in a filter row of its own, groups by Kind, keeps the grouping after a reload, and folding the row hides Group by', async () => {
+  const { page, errors } = await openPage(app, { roles: true, width: 1400 })
+  await loadSample(page)
+  await openSection(page, 'Pages & reports', 'Menu groups & pages')
+  const table = page.locator('.panel', { has: page.locator('h2', { hasText: 'Menu groups' }) }).locator('.data-table').first()
+  const dataRows = table.locator('tbody tr:not(.data-table-group):not(.data-table-detail)')
+  await dataRows.first().waitFor()
+  const row = table.getByRole('group', { name: 'Group the table' }).first()
+  const groupBy = row.getByRole('combobox', { name: 'Group by' })
+  await groupBy.waitFor()
+  assert.equal(await table.getByRole('button', { name: 'Filter by column' }).count(), 0, 'Group by only: no Filter by column')
+  const offered = await groupBy.locator('option').allInnerTexts()
+  assert.ok(offered.includes('Kind'), `Kind offered (${offered.join(', ')})`)
+  assert.ok(!offered.some((label) => /^(ID|Key|#|Group|Order)$/.test(label)), 'no ID, key or figure column offered (Group is one value per row, Order a figure)')
+  // The control is as high as the row's fold button (one control height, UI-43).
+  const fold = row.locator('.filter-bar-fold')
+  assert.equal(Math.round((await groupBy.boundingBox()).height), Math.round((await fold.boundingBox()).height), 'one control height')
+  const rows = await dataRows.count()
+  await groupBy.selectOption({ label: 'Kind' })
+  await table.locator('tr.data-table-group').first().waitFor()
+  assert.match(await text(table.locator('tr.data-table-group').first()), /^▾ Kind: .+ \d+ rows?$/, 'a group row: column, value and count')
+  assert.equal(await dataRows.count(), rows, 'every row still shown, in its group')
+  assert.equal(await row.getByRole('button', { name: 'Collapse all' }).isEnabled(), true)
+  // Folding the filter row hides Group by (and Collapse all); the grouping stays.
+  await fold.click()
+  await until(async () => !(await groupBy.isVisible()), 'Group by hidden when folded')
+  assert.equal(await table.locator('tr.data-table-group').count() > 0, true, 'still grouped while folded')
+  await row.getByRole('button', { name: /^▸ Filters/ }).click()
+  await groupBy.waitFor()
+  assert.equal(await groupBy.inputValue(), await groupBy.locator('option', { hasText: 'Kind' }).getAttribute('value'))
+  // The grouping is part of the person's own view: kept after a reload.
+  await reloadWithSample(page)
+  await openSection(page, 'Pages & reports', 'Menu groups & pages')
+  await table.locator('tr.data-table-group').first().waitFor()
+  assert.deepEqual(errors, [])
+})
+
+// UI-62 (TC-UI-58): values that differ only in case or surrounding spaces are one group, labelled with the spelling most
+// rows use; the cells keep their own spelling.
+test('TC-UI-58: Group by ignores case — "Rita Gomez", "rita gomez" and " RITA GOMEZ" are one group of 4 rows labelled "Rita Gomez"; the cells keep their spelling', async () => {
+  const spelled = [['Pump seal check', 'Rita Gomez'], ['Valve audit', 'rita gomez'], ['Label review', ' RITA GOMEZ'], ['Torque spec', 'Omar Haddad'], ['Gasket trial', 'Rita Gomez']]
+  const cased = { ...conq, rows: spelled.map(([title, assignee], index) => ({ id: `r${index + 1}`, seq: index + 1, cells: { c1: title, c2: 'Active', c3: assignee, c4: ['Berlin'] } })) }
+  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy), 'on-demand/conq.json': JSON.stringify(cased) } })
+  const member = await open(gh, 'member@example.com')
+  const table = await openConq(member.page)
+  const bar = table.getByRole('group', { name: 'Group and filter the table' })
+  await bar.getByRole('combobox', { name: 'Group by' }).selectOption({ label: 'Assignee' })
+  await table.locator('tr.data-table-group').first().waitFor()
+  assert.deepEqual(await body(table), ['▾ Assignee: Omar Haddad 1 row', 'Torque spec', '▾ Assignee: Rita Gomez 4 rows', 'Pump seal check', 'Valve audit', 'Label review', 'Gasket trial'])
+  const cells = await table.locator('tbody tr[data-row-key]').evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.innerText.trim()).join('|')))
+  assert.ok(cells.some((line) => line.includes('rita gomez')) && cells.some((line) => line.includes('RITA GOMEZ')), 'the cells keep their own spelling')
+  // Collapse the merged group: all 4 rows go; open it again: all 4 back.
+  await group(table, /Assignee: Rita Gomez/).click()
+  await until(async () => (await table.locator('tbody tr[data-row-key]').count()) === 1, 'the merged group closed')
+  await group(table, /Assignee: Rita Gomez/).click()
+  await until(async () => (await table.locator('tbody tr[data-row-key]').count()) === 5, 'the merged group open')
   assert.deepEqual(member.errors, [])
   await member.context.close()
 })

@@ -313,7 +313,8 @@ jobs:
     if: ${{ !cancelled() && needs.release-commit.result != 'failure' }}
     # Pinned: `ubuntu-latest` moved to Ubuntu 26.04, for which Playwright 1.56 has no Chromium build.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # CI-12: the whole E2E suite on a 4x slower CPU took 21-27 minutes in Dec 2026 and outgrew 30 with the larger suite.
+    timeout-minutes: 45
     permissions:
       contents: read
 

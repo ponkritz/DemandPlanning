@@ -40,7 +40,7 @@ export interface ReleasePinInput<W extends WindchillSetup> {
   windchillViews: W[]
   profiles: Profiles
   views: { id: string }[]
-  others: { azure: { id: string; name: string; onPrem: boolean }[]; windchill: { id: string; name: string }[] }
+  others: { azure: { id: string; name: string; onPrem: boolean }[]; windchill: { id: string; name: string }[]; tool?: { azure: { id: string; name: string; onPrem: boolean }[]; windchill: { id: string; name: string }[] } }
   sees: (area: 'release' | 'board') => boolean
 }
 
@@ -63,6 +63,9 @@ export function releasePins<W extends WindchillSetup>({ windchillViews, profiles
       else out.push({ id: idOf(entry.stream), label: entry.label, group: 'Release Details', target: releaseEntryTarget(entry, profiles, views) })
     }
   }
+  // NAV-63: the views that are sources of Tool Validations are under Release Details (same pin ids as before).
+  for (const entry of others.tool?.azure ?? []) if (sees(entry.onPrem ? 'release' : 'board')) out.push({ id: viewPinId('view', entry.id), label: entry.name, group: 'Release Details', target: { page: 'board', viewId: entry.id } })
+  if (sees('release')) for (const entry of others.tool?.windchill ?? []) out.push({ id: viewPinId('windchill', entry.id), label: entry.name, group: 'Release Details', target: { page: 'windchill', viewId: entry.id } })
   for (const entry of others.azure) if (sees(entry.onPrem ? 'release' : 'board')) out.push({ id: viewPinId('view', entry.id), label: entry.name, group: 'Other views', target: { page: 'board', viewId: entry.id } })
   if (sees('release')) for (const entry of others.windchill) out.push({ id: viewPinId('windchill', entry.id), label: entry.name, group: 'Other views', target: { page: 'windchill', viewId: entry.id } })
   return out

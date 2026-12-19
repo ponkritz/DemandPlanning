@@ -1,9 +1,9 @@
 import { BrandMark } from './components/BrandMark'
 import { navKeyOf, pages, pageGroups, pageMeta, type Page } from './pages/registry'
 import { settingsPagesFor, type SettingsTab } from './settingsTabs'
-import { releaseMenuEntries } from './streams'
+import { labelOf, releaseMenuEntries } from './streams'
 import { isReleasePinId, releaseEntryTarget, releasePins } from './releasePins'
-import { addPageReason, builtInGroupOf, isHidden, placementOf, type menuGroups, type Viewer } from './menuLayout'
+import { addPageReason, builtInGroupOf, builtInPagesOf, isHidden, menuGroups, placementOf, type Viewer } from './menuLayout'
 import type { StartView } from './homeTiles'
 import type { BacklogView, otherMenuViews } from './backlogViews'
 import type { GitStorage } from './useGitStorage'
@@ -38,8 +38,12 @@ export interface AppSidebarProps {
 }
 
 export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav, personalViews, onDemand, menu, onDemandPage, openOnDemand, customGroups, groupNameOf, addedPages, addedLabel, my, access, azure, git, viewer, menuGitReason, views, view, openView, openConnection, windchillViews, windchillView, openWindchill, others, isOther, settingsTab, openSettings, setAddPageFor }: AppSidebarProps) {
-  // PGB-04: the menu groups — the built-in ones, with the custom groups of the menu layout after On-Demand.
-  const navGroups: string[] = pageGroups.flatMap((group): string[] => group === 'On-Demand' ? [group, ...customGroups.map((entry) => entry.name)] : [group])
+  // PGB-04, PGB-44: the menu groups in the menu layout's order (by default the built-in ones, with the custom groups
+  // after On-Demand); Admin (Settings) is always last.
+  const navGroups: string[] = [...menuGroups(menu.layout).map((entry) => entry.name), ...pageGroups.filter((group) => group === 'Settings')]
+  // PGB-45: a built-in group's own pages in the order the Tool Owner set.
+  const builtInOrder = (group: string) => { const id = builtInGroupOf(group); return id ? builtInPagesOf(menu.layout, id).map((item) => item.id as string) : [] }
+  const inOrder = <T extends { id: string }>(group: string, list: T[]) => { const order = builtInOrder(group); const rank = (item: T) => { const at = order.indexOf(item.id); return at < 0 ? order.length : at }; return [...list].sort((a, b) => rank(a) - rank(b)) }
   const groupIdOf = (name: string) => builtInGroupOf(name) || customGroups.find((entry) => entry.name === name)?.id || ''
   // Expand all / Collapse all (NAV-37): every heading at once.
   const navKeys = navGroups.map(navKeyOf)
@@ -76,16 +80,27 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
         // Other connections and exports go under "Other views".
         const sections: { key: string; entries: React.ReactNode[] }[] = group === 'Release Details' ? [
           { key: 'release:root', entries: access.sees('release') ? [navButton('brite', pageMeta('brite').icon, 'BRITE', page === 'brite', () => setPage('brite'))] : [] },
-          { key: 'release:streams', entries: access.sees('release') ? [...releaseMenuEntries(windchillViews).map((entry) => {
-            if (entry.kind === 'azure') { const found = releaseEntryTarget(entry, azure.connectionProfiles, views); return found ? navButton(`view:${found.viewId}`, pageMeta('board').icon, entry.label, page === 'board' && view.id === found.viewId, () => openView(found.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not set up: add a connection named “${entry.stream.name}”`} onClick={openConnection}><span className="nav-icon">＋</span>{entry.label}</button> }
-            if (entry.kind === 'windchill') { const shown = releaseEntryTarget(entry, azure.connectionProfiles, views); return shown ? navButton(shown.viewId, windchillMeta.icon, entry.label, page === 'windchill' && windchillView?.id === shown.viewId, () => openWindchill(shown.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not imported yet: import the ${entry.stream.name} export`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button> }
-            // Several ECP exports (CON-87): "＋ ECP export" adds another with its own name and setup.
-            return <button key={`stream:${entry.stream.name}:add`} className="nav-missing" title={`Import another ${entry.stream.name} export (its own name and project folder)`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button>
+          { key: 'release:streams', entries: access.sees('release') ? [...releaseMenuEntries(windchillViews).flatMap((entry) => {
+            // NAV-63: the views that are sources of Tool Validations follow its entry (not under Other views).
+            const sources = entry.kind === 'azure' && entry.stream.rule === 'tool' && !entry.stream.custom ? toolSourceButtons() : []
+            return [streamButton(entry), ...sources]
           }), ...(access.can('windchill.import') ? [navButton('windchill', '＋', windchillMeta.label, page === 'windchill' && !windchillView, () => openWindchill(''))] : [])] : [] },
         ] : group === 'Other views' ? [{ key: group, entries: [
           ...others.azure.filter((entry) => access.sees(entry.onPrem ? 'release' : 'board')).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))),
           ...(access.sees('release') ? others.windchill.map((entry) => navButton(entry.id, pageMeta('windchill').icon, entry.name, page === 'windchill' && windchillView?.id === entry.id, () => openWindchill(entry.id))) : []),
-        ] }] : group === 'On-Demand' ? [{ key: group, entries: addedButtons('on-demand') }] : group === 'Settings' ? [{ key: group, entries: settingsPagesFor(access.can).map((entry) => navButton(`settings:${entry.key}`, pageMeta('admin').icon, entry.label, page === 'admin' && settingsTab === entry.key, () => openSettings(entry.key))) }] : [{ key: group, entries: pages.filter((item) => !personalViews.menu.hidden.includes(item.id) && item.group === group && !item.hidden).flatMap((item) => item.id === 'board' ? (access.sees('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, item.icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : []) : pageButton(item)) }]
+        ] }] : group === 'On-Demand' ? [{ key: group, entries: addedButtons('on-demand') }] : group === 'Settings' ? [{ key: group, entries: settingsPagesFor(access.can).map((entry) => navButton(`settings:${entry.key}`, pageMeta('admin').icon, entry.label, page === 'admin' && settingsTab === entry.key, () => openSettings(entry.key))) }] : [{ key: group, entries: inOrder(group, pages.filter((item) => !personalViews.menu.hidden.includes(item.id) && item.group === group && !item.hidden)).flatMap((item) => item.id === 'board' ? (access.sees('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, item.icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : []) : pageButton(item)) }]
+        function toolSourceButtons(): React.ReactNode[] {
+          return [
+            ...(others.tool?.azure ?? []).filter((entry) => access.sees(entry.onPrem ? 'release' : 'board')).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))),
+            ...(others.tool?.windchill ?? []).map((entry) => navButton(entry.id, windchillMeta.icon, entry.name, page === 'windchill' && windchillView?.id === entry.id, () => openWindchill(entry.id))),
+          ]
+        }
+        function streamButton(entry: ReturnType<typeof releaseMenuEntries>[number]): React.ReactNode {
+            if (entry.kind === 'azure') { const found = releaseEntryTarget(entry, azure.connectionProfiles, views); return found ? navButton(`view:${found.viewId}`, pageMeta('board').icon, entry.label, page === 'board' && view.id === found.viewId, () => openView(found.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not set up: add a connection named “${entry.stream.name}”`} onClick={openConnection}><span className="nav-icon">＋</span>{entry.label}</button> }
+            if (entry.kind === 'windchill') { const shown = releaseEntryTarget(entry, azure.connectionProfiles, views); return shown ? navButton(shown.viewId, windchillMeta.icon, entry.label, page === 'windchill' && windchillView?.id === shown.viewId, () => openWindchill(shown.viewId)) : <button key={`stream:${entry.stream.name}`} className="nav-missing" title={`Not imported yet: import the ${labelOf(entry.stream)} export`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button> }
+            // Several ECP exports (CON-87): "＋ ECP export" adds another with its own name and setup.
+            return <button key={`stream:${entry.stream.name}:add`} className="nav-missing" title={`Import another ${labelOf(entry.stream)} export (its own name and project folder)`} onClick={() => openWindchill('', entry.stream.name)}><span className="nav-icon">＋</span>{entry.label}</button>
+        }
         // PGB-04: the pages added to a built-in group follow its own entries (On-Demand and the custom groups hold only those).
         const groupId = groupIdOf(group)
         if (group !== 'On-Demand' && group !== 'Settings' && groupId) sections.push({ key: `${group}:added`, entries: addedButtons(groupId) })

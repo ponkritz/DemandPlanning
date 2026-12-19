@@ -41,7 +41,7 @@ test('UI-43: the PI Review filter rows have no height of their own and keep thei
 })
 
 test('UI-43: the rows the E2E sweep measures are the rows the shared rule lists (TC-UI-39)', () => {
-  const css = block.match(/:where\((\.pir-filters,[^)]*)\) :is\(select/)?.[1].split(','), measured = sweep.match(/rowSelector = '(\.pir-filters,[^']*)'/)?.[1].split(',')
+  const css = block.match(/:where\((\.filter-bar,\.pir-filters,[^)]*)\) :is\(select/)?.[1].split(','), measured = sweep.match(/rowSelector = '(\.filter-bar,\.pir-filters,[^']*)'/)?.[1].split(',')
   assert.ok(css && css.length >= 15, 'the rule lists the rows')
   assert.deepEqual(measured, css)
 })

@@ -122,7 +122,7 @@ test('PIR-208: a Windchill stream without an imported export says why instead of
   assert.deepEqual(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, none)[0], { stream: 'S&S IT', why: 'No Windchill export imported for Service Platform (Release Details → Service Platform).', releases: [] })
   const notImported = { views: [wcView('w1', 'S&S IT')], sources: [] }
   assert.match(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, notImported)[0].why, /^No Windchill export imported for Service Platform/)
-  assert.match(meetingReleaseInputs(['ECP'], touching, { azureSources: [] }, [], null, none)[0].why, /^No Windchill export imported for ECP/)
+  assert.match(meetingReleaseInputs(['ECP'], touching, { azureSources: [] }, [], null, none)[0].why, /^No Windchill export imported for IEN \(Capabilities\)/)
   assert.equal(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null)[0].why, 'The Windchill exports were not given to this meeting.')
   const row = counted(meetingReleaseInputs(['S&S IT'], touching, { azureSources: [] }, [], null, none)[0])
   assert.deepEqual([row.releases, row.why], [null, 'No Windchill export imported for Service Platform (Release Details → Service Platform).'])

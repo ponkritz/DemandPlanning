@@ -1,3 +1,4 @@
+import { usePageCommand } from '../pageCommands'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isRunning, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { HierarchyCreationError, addTask, addUserStory, betweenSuffix, todaysIterationPairs, ensureAbsenceStoryMonthTask, ensureMonthTask, ensureStoryMonthTask, futureIterationPairs, readAzureIterations, updateAzureTimeWritingEffort, type AzureIteration } from '../azureDevOps'
@@ -169,6 +170,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const write = useWriteBlock()
   const saveWhy = (chosenNew.length ? write.why('azure.write') : '') || write.why('work.hours')
   const createWhy = write.why('azure.write'), closeWhy = write.why('work.state')
+  usePageCommand('activity', my.known && !saving && !createWhy, () => setAddOpen(true))
 
   // Progress: a work or training activity counts as updated once it has actual hours; leave counts once it exists.
   const tracked = [...existing, ...toAdd.filter((row) => row.kind === 'work')]
@@ -606,7 +608,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             "Leave and holidays" and every leave and public holiday row of the month in the same table (so their hours sit
             under Planned (h) and Actual (h)), drawn as one block in its own colour; the Leave rows to add stay folded until
             opened. Sorting orders the rows within each part. */}
-        <DataTable id="time-writing-activities" className="act-table" columns={activityColumns} rows={[...activityRows, ...trainingRows, ...leaveRows]} rowKey={(row) => row.key} exportName={`Time Writing ${label}`} exportOrder={(rows) => absenceLast(rows, (row) => absenceKeys.has(row.key))}
+        <DataTable id="time-writing-activities" groupFilter={false} className="act-table" columns={activityColumns} rows={[...activityRows, ...trainingRows, ...leaveRows]} rowKey={(row) => row.key} exportName={`Time Writing ${label}`} exportOrder={(rows) => absenceLast(rows, (row) => absenceKeys.has(row.key))}
           rowClassName={(row) => [rowClass(row), rowMarked(row) ? 'act-changed' : ''].filter(Boolean).join(' ') || undefined}
           group={(drawn, line, span) => [
             ...drawn.filter((row) => !absenceKeys.has(row.key)).flatMap(line),

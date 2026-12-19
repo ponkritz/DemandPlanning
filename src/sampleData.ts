@@ -2,7 +2,6 @@ import type { AzureWorkItem, ReleasePlan } from './domain'
 import type { AzureBacklogScope, AzureConfig } from './azureDevOps'
 import type { ReleaseSourceSnapshot } from './releaseSettings'
 import type { Region, ResourceProfile } from './capacity'
-import type { ReleaseScope } from './baseline'
 
 // Deterministic synthetic dataset in the exact shape the app reads from Azure DevOps, so every page can be
 // exercised without a connection. Clearly labelled as sample data wherever it is shown; never written to Azure.
@@ -30,17 +29,6 @@ export const sampleProfiles: Record<string, ResourceProfile> = {
   'Chen Wei': { region: 'India', role: 'QE', reportsTo: 'Ben Okafor' },
   'Diya Sharma': { region: 'India', role: 'QMS', reportsTo: 'Ana Costa' },
   'Fatima Zahra': { region: 'US', role: 'CAPA', reportsTo: 'Ana Costa' },
-}
-// Synthetic release scopes for the example estimation rules; CP v3.1 is re-baselined after two assets were scoped in.
-export function sampleReleaseScopes(month: string): ReleaseScope[] {
-  const at = (offset: number, dayOfMonth: number) => day(shiftMonth(month, offset), dayOfMonth).replace('T09:', 'T10:')
-  return [
-    { release: 'DP | Dose Planning | v4.2', stream: 'DP', history: [{ at: at(-3, 3), drivers: { documents: 15 }, reason: 'Initial scope' }] },
-    { release: 'DP | Dose Planning | v4.1', stream: 'DP', history: [{ at: at(-5, 3), drivers: { documents: 8 }, reason: 'Initial scope' }, { at: at(-4, 12), drivers: { documents: 12 }, reason: 'Labeling changes added 4 documents' }] },
-    { release: 'CP | Care Pathways | v3.1', stream: 'CP', history: [{ at: at(-4, 2), drivers: { assets: 8 }, reason: 'Initial scope' }, { at: at(-1, 14), drivers: { assets: 10 }, reason: '2 assets scoped in after SFV' }] },
-    { release: 'CP | Care Pathways | v2.8', stream: 'CP', history: [{ at: at(-5, 2), drivers: { assets: 6 }, reason: 'Initial scope' }] },
-    { release: 'Serviceability | Remote Diagnostics | v1.6', stream: 'Serviceability', history: [{ at: at(-4, 5), drivers: { documents: 22 }, reason: 'Initial scope' }, { at: at(-2, 9), drivers: { documents: 34 }, reason: 'Field-service documents added' }] },
-  ]
 }
 // Synthetic public holidays by region and calendar month (1–12); 8h each. Illustrative only, not a holiday calendar.
 const regionalHolidays: Array<[Region, Record<number, string[]>]> = [
@@ -134,7 +122,7 @@ export function sampleDataset(config: AzureConfig, month: string): { items: Azur
   }
   const scope: AzureBacklogScope = { organization: config.organization, project: config.project, team, itemKeys: items.map((item) => item.key), areaPaths: [areaPath], fetchedAt }
 
-  // Read-only release source (DHFI): approved documents whose Area Path carries the release ("DHFI\<Name>\Release x.y");
+  // Read-only release source (a sample project): approved documents whose Area Path carries the release ("DHFI\<Name>\Release x.y");
   // only the DP, CP, IOCC and Content products release. Author Approval Date decides the month a release counts as completed.
   const productNames: Record<string, string> = { DP: 'Dose Planning', CP: 'Care Pathways', IOCC: 'Operations Console', Content: 'Clinical Library' }
   const releases: Array<[string, Array<[string, number]>]> = [

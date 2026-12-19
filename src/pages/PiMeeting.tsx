@@ -33,14 +33,15 @@ export function MeetingButton({ meeting, editors }: { meeting: PiMeeting; editor
 // does Conduct PI Meeting's line already say the same. KB-224: the focus comes back to the button when the meeting closes.
 // PIR-234: with the whole deck (meeting.scope.full) it first opens the confirmation; a scoped deck (My PI Review always)
 // is built at the click. editors: the PI Review form setup and its reason (PIR-237; none: the editors are disabled).
-export function MeetingOpenButton({ meeting, reviewOnly = false, editors, actions }: { meeting: PiMeeting; reviewOnly?: boolean; editors?: ConfirmEditors; actions?: MeetingActionsEnv }) {
+// PIR-409: label — the button's name (My PI Review: Preview My PI Presentation, with meeting.preview).
+export function MeetingOpenButton({ meeting, reviewOnly = false, editors, actions, label = 'Open PI Meeting' }: { meeting: PiMeeting; reviewOnly?: boolean; editors?: ConfirmEditors; actions?: MeetingActionsEnv; label?: string }) {
   const why = meeting.reviewWhy
   const button = useRef<HTMLButtonElement>(null)
   const [asking, setAsking] = useState(false)
   const shownBeside = !reviewOnly && meeting.shown && why === meeting.why
   const asks = !reviewOnly && asksFirst(meeting.scope)
   const go = () => { setAsking(false); if (!meeting.reviewWhy) meeting.openDeck() }
-  return <><button ref={button} type="button" className="ghost" disabled={Boolean(why)} title={why || (meeting.scope.full ? 'Show the PI Review Meeting of this PI on screen: Review (look only) or Conduct (arrange and hide slides).' : 'Show your slides of the PI Review Meeting of this PI on screen (look only).')} onClick={() => { if (asks) setAsking(true); else meeting.openDeck() }}>Open PI Meeting</button>{asking && asks && <Suspense fallback={null}><PiMeetingConfirm source={meeting.source} editors={editors ?? { block: 'The PI Review form setup is not available on this page.', by: '' }} actionWhy={why} onContinue={go} onClose={() => setAsking(false)} /></Suspense>}{why && !meeting.building && why !== 'Choose a PI first.' && !shownBeside && <WriteBlocked reason={why} />}{meeting.deck && <MeetingDeck key={meeting.deck.at.getTime()} meeting={meeting} reviewOnly={reviewOnly} restoreFocus={() => button.current} actions={actions} />}</>
+  return <><button ref={button} type="button" className="ghost" disabled={Boolean(why)} title={why || (meeting.preview ? 'Show your PI presentation on screen — a slide for each reviewed Feature, with the Learnings and Struggles — and download a copy for your own use.' : meeting.scope.full ? 'Show the PI Review Meeting of this PI on screen: Review (look only) or Conduct (arrange and hide slides).' : 'Show your slides of the PI Review Meeting of this PI on screen (look only).')} onClick={() => { if (asks) setAsking(true); else meeting.openDeck() }}>{label}</button>{asking && asks && <Suspense fallback={null}><PiMeetingConfirm source={meeting.source} editors={editors ?? { block: 'The PI Review form setup is not available on this page.', by: '' }} actionWhy={why} onContinue={go} onClose={() => setAsking(false)} /></Suspense>}{why && !meeting.building && why !== 'Choose a PI first.' && !shownBeside && <WriteBlocked reason={why} />}{meeting.deck && <MeetingDeck key={meeting.deck.at.getTime()} meeting={meeting} reviewOnly={reviewOnly} restoreFocus={() => button.current} actions={actions} />}</>
 }
 
 // PIR-47: the PI's saved meetings (Git), newest first, with Open and Download.

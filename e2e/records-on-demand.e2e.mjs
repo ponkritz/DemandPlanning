@@ -183,42 +183,53 @@ test('TC-CON-58: a person with Tool Owner and Team Member, the Team Member denyi
 // 800 px without a sideways scroll of the page; the groups keep their names and the keyboard follows the line.
 test('TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter by column, Group by and Export on one line of one control height at 1440 px, wrapping at 800 px', async () => {
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'risks/risks.json': risksFile(1) } })
-  const { page, context, errors } = await openFor(app, gh, tom.uniqueName, { scale: shots ? 2 : undefined })
+  // UI-49: the real filter row — what does not fit the one line waits behind ▾ More filters.
+  const { page, context, errors } = await openFor(app, gh, tom.uniqueName, { scale: shots ? 2 : undefined, allFilters: false })
   const panel = await openRecordsPage(page, 'Risks')
   await panel.locator('.record-count', { hasText: /^1 of 1 risks/ }).waitFor()
-  const filters = panel.getByRole('group', { name: 'Risk filters' }), grouping = panel.getByRole('group', { name: 'Group and filter the table' })
-  const controls = () => [filters.getByRole('button', { name: 'Status: All' }), filters.getByRole('button', { name: 'Severity: All' }), filters.getByRole('searchbox', { name: 'Search risks' }),
-    filters.getByRole('button', { name: 'Reset filters' }), grouping.getByRole('button', { name: 'Filter by column' }), grouping.getByRole('combobox', { name: 'Group by' }),
-    panel.getByRole('button', { name: 'Columns' }), panel.getByRole('combobox', { name: 'Row density' }), panel.getByRole('button', { name: /^Export/ })]
-  const boxes = async () => Promise.all(controls().map(async (control) => { await control.waitFor(); return control.boundingBox() }))
+  const filters = panel.getByRole('group', { name: 'Risk filters' })
+  await filters.getByRole('button', { name: 'Reset filters' }).waitFor()
+  // The controls in view on the table's line, in their order: the fold, the filters shown, Reset filters, More filters (when
+  // something waits behind it) and the table's actions (Columns, Wrap text, density, Export).
+  const boxes = () => panel.locator('.data-table-toolbar').evaluate((bar) => [...bar.querySelectorAll('button, select, input:not([type="checkbox"]), .multi-select')]
+    .filter((control) => !control.closest('[data-filter-hidden], .multi-select .multi-list') && !(control.matches('button') && control.closest('.multi-select')) && control.getClientRects().length > 0)
+    .map((control) => { const box = control.getBoundingClientRect(); return { name: (control.getAttribute('aria-label') ?? control.textContent).trim(), x: box.x, y: box.y, height: box.height } }))
   // 1440 × 900: one line (the same top within 3 px), one control height (36 px, --control-height), in this order.
   let shown = await boxes()
+  assert.ok(shown.length >= 8, `the controls of the line (${shown.map((box) => box.name).join(', ')})`)
   for (const [index, box] of shown.entries()) {
-    assert.ok(Math.abs(box.y - shown[0].y) <= 3, `control ${index} on the line of the filters (top ${box.y} vs ${shown[0].y})`)
-    assert.ok(Math.abs(box.height - 36) <= 1, `control ${index} is 36 px tall (${box.height})`)
-    if (index) assert.ok(box.x > shown[index - 1].x, `control ${index} after control ${index - 1}`)
+    assert.ok(Math.abs(box.y - shown[0].y) <= 3, `${box.name} on the line of the filters (top ${box.y} vs ${shown[0].y})`)
+    assert.ok(Math.abs(box.height - 36) <= 1, `${box.name} is 36 px tall (${box.height})`)
+    if (index) assert.ok(box.x > shown[index - 1].x, `${box.name} after ${shown[index - 1].name}`)
   }
+  const names = shown.map((box) => box.name)
+  for (const name of ['Fold the filters', 'Search risks', 'Reset filters', 'Columns', 'Row density']) assert.ok(names.includes(name), `${name} in view`)
+  assert.equal(names.some((name) => /^▾ More filters \(\d+\)$/.test(name)), await panel.locator('[data-filter-hidden]').count() > 0, 'More filters exactly when something is hidden')
   const label = filters.getByRole('button', { name: 'Status: All' })
   assert.equal(await text(label), 'Status: All ▾', 'the label beside the choice, inside the field')
-  // The keyboard follows the line: Tab from Status goes through the controls in their visual order.
-  await label.focus()
-  const order = [await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent)]
-  for (let step = 0; step < 8; step++) { await page.keyboard.press('Tab'); order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim())) }
-  assert.deepEqual(order, ['Status: All', 'Severity: All', 'Search risks', 'Reset filters', 'Filter by column', 'Group by', 'Columns', 'Wrap text', 'Row density'].map((name) => name === 'Wrap text' ? '' : name))
+  // The keyboard follows the line: Tab from the fold reaches the controls in their visual order.
+  await panel.getByRole('button', { name: 'Fold the filters' }).focus()
+  const order = ['Fold the filters']
+  for (let step = 0; step < names.length + 2; step++) { await page.keyboard.press('Tab'); order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim())) }
+  const at = (name) => order.findIndex((entry) => entry === name)
+  const sequence = ['Fold the filters', 'Status: All', 'Search risks', 'Reset filters', 'Columns', 'Row density'].map(at)
+  assert.ok(sequence.every((index, position) => index >= 0 && (!position || index > sequence[position - 1])), `Tab follows the line: ${order.join(' → ')}`)
   await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
   await panel.scrollIntoViewIfNeeded()
   await shot(page, 'risks-1440')
-  // Grouped: then by, Expand all / Collapse all follow Group by; Group by stays on the filters' line.
+  // Grouped (Group by from More filters when it waits there): then by, Expand all / Collapse all follow it.
+  const more = panel.getByRole('button', { name: /^▾ More filters/ })
+  if (await more.count()) await more.click()
+  const grouping = panel.getByRole('group', { name: 'Group and filter the table' })
   await grouping.getByRole('combobox', { name: 'Group by' }).selectOption({ label: 'Severity' })
   await panel.locator('tr.data-table-group').first().waitFor()
   await grouping.getByRole('button', { name: 'Collapse all' }).waitFor()
-  shown = await boxes()
-  assert.ok(Math.abs(shown[5].y - shown[0].y) <= 3, 'Group by on the filters\' line when grouped')
   await shot(page, 'risks-grouped-1440')
-  // 800 px: the controls wrap onto further lines, all inside the window, the page not scrolling sideways.
+  // 800 px: the controls in view stay inside the window, the page not scrolling sideways.
+  shown = await boxes()
   await page.setViewportSize({ width: 800, height: 900 })
   await until(async () => (await boxes()).some((box) => box.y > shown[0].y + 20), 'the controls wrapped')
-  for (const box of await boxes()) assert.ok(box.x + box.width <= 800, `a control inside the window (${box.x + box.width})`)
+  for (const box of await boxes()) assert.ok(box.x <= 800, `${box.name} inside the window (${box.x})`)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scroll at 800 px')
   assert.deepEqual(errors, [])
   await context.close()

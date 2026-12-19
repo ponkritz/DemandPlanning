@@ -10,7 +10,7 @@ import { outcomeText } from '../gitSaveQueue'
 import { defaultIcon, isDashboard, kindLabel, kindOf, placementOf, type PageKind } from '../menuLayout'
 import { withoutHidden, type OnDemandPage as PageFile } from '../onDemand'
 import { ownedMenu } from '../ownedMenu'
-import { addPageTab, addTabReason, maxPageTabName, movePageTab, removePageTab, renamePageTab, tabNameProblem, tabPageName, tabsListProblem, tabsReason, type InsightTarget, type PageTab } from '../pageTabs'
+import { addPageTab, addTabReason, maxPageTabName, movePageTab, removePageTab, renamePageTab, tabNameProblem, tabPageName, tabsListProblem, tabsReason, type InsightTarget, type PageTab, type TabsHost } from '../pageTabs'
 import { changeOtherDashboard } from '../useDashboardPage'
 import { createPage } from '../useMenuLayout'
 import { usePageTypeChoice } from '../usePageTypeChoice'
@@ -22,6 +22,8 @@ import type { CustomTabsEnv } from '../useToolValidations'
 // choice remembered per page in this browser), the notice of tabs an older app version dropped (PGB-38) and the pop-ups.
 // Each tab is its page shown embedded (as Tool Validations' tabs, TVL-15), with the host's rights (ownedMenu): whoever may
 // change the host page sets up and builds its tabs. A tab page itself, and an embedded page, have none of this.
+// PGB-41: the host is a TabsHost — an added page (pageHost, its list in its page file) or a built-in page such as Team
+// Capacity (useBuiltinPageTabs, its list in builtin-page-tabs.json); the pop-ups and the tabs are the same for both.
 
 const OnDemandPage = lazy(() => import('../pages/OnDemandPage').then((module) => ({ default: module.OnDemandPage })))
 const CustomDashboardPage = lazy(() => import('../pages/CustomDashboardPage').then((module) => ({ default: module.CustomDashboardPage })))
@@ -30,15 +32,25 @@ const noop = () => undefined
 const mainKey = '@main'
 const message = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
 
+// An added page as the host of its tabs: the list in its page file, its place and co-owners in the menu layout.
+export function pageHost(env: CustomTabsEnv, page: PageFile): TabsHost {
+  const placement = placementOf(env.menu.layout, page.id)
+  return {
+    id: page.id, name: page.name, tabs: page.tabs ?? [], group: placement.group, owners: placement.owners, loaded: true,
+    reason: tabsReason(env.viewer, env.menu.layout, env.git, page), owns: !tabsReason(env.viewer, env.menu.layout, { connected: true, readOnly: false, isSample: false }, page),
+    where: env.onDemand.filePath(page.id),
+    saveTabs: (change, message) => env.onDemand.update(page.id, (base) => ({ ...base, tabs: change(base.tabs ?? []) }), message),
+  }
+}
+
 // PGB-35: a tab — its page as its type shows it anywhere, embedded; the viewer who may change the host page counts as a
 // co-owner of the tab's page (sets it up, edits its rows, builds its blocks).
-export function TabView({ env, tools, host, tab }: { env: CustomTabsEnv; tools: Dataset[]; host: PageFile; tab: PageTab }) {
+export function TabView({ env, tools, host, tab }: { env: CustomTabsEnv; tools: Dataset[]; host: TabsHost; tab: PageTab }) {
   const page = env.onDemand.pages.find((entry) => entry.id === tab.id)
   if (!page) return <Panel><EmptyState title={env.onDemand.loaded ? `The page of the tab ${tab.name} is not in Git (it was deleted).` : `Reading ${tab.name} from Git…`} detail={env.onDemand.loaded ? `Remove the tab with ⋯ → Tabs… on ${host.name}.` : undefined} /></Panel>
   const layout = env.menu.layout
   const kind = kindOf(layout, tab.id)
-  const owns = !tabsReason(env.viewer, layout, { connected: true, readOnly: false, isSample: false }, host)
-  const menu = owns ? ownedMenu(env.menu, tab.id, env.viewer.email.trim().toLowerCase(), kind) : env.menu
+  const menu = host.owns ? ownedMenu(env.menu, tab.id, env.viewer.email.trim().toLowerCase(), kind) : env.menu
   return <Suspense fallback={<Panel><EmptyState title={`Opening ${tab.name}…`} /></Panel>}>
     {kind === 'dashboard'
       ? <CustomDashboardPage key={tab.id} embedded git={env.git} store={env.onDemand} pageId={tab.id} menu={menu} viewer={env.viewer} views={env.views} onOpen={noop} onAddPage={noop} hours={env.hours} publisherName={env.publisherName} tools={tools} azure={env.azure} />
@@ -48,23 +60,22 @@ export function TabView({ env, tools, host, tab }: { env: CustomTabsEnv; tools: 
 }
 
 // A tab's page: created hidden in the host's group with the host's co-owners, naming its host (PGB-34).
-async function createTabPage(env: CustomTabsEnv, host: PageFile, name: string, kind: PageKind, source?: PageFile['source']) {
-  const placement = placementOf(env.menu.layout, host.id)
-  const id = await createPage(env.onDemand, env.menu, { kind, name: tabPageName(host.name, name), description: '', icon: defaultIcon, group: placement.group, newGroup: null, owners: placement.owners, hidden: true, tabOf: host.id, ...(source ? { source } : {}) })
-  const saved = await env.onDemand.update(host.id, (base) => ({ ...base, tabs: addPageTab(base.tabs ?? [], { id, name }) }), `Pages & menu: add the tab ${name} (${kindLabel(kind)}, page ${id}) to ${host.name}`)
-  recordJob(`pages:${host.id}`, `Add tab · ${host.name} · ${name}`, { text: `${outcomeText(saved)} ${env.onDemand.filePath(host.id)}; the tab's page ${env.onDemand.filePath(id)} (hidden from the menu).` })
+async function createTabPage(env: CustomTabsEnv, host: TabsHost, name: string, kind: PageKind, source?: PageFile['source']) {
+  const id = await createPage(env.onDemand, env.menu, { kind, name: tabPageName(host.name, name), description: '', icon: defaultIcon, group: host.group, newGroup: null, owners: host.owners, hidden: true, tabOf: host.id, ...(source ? { source } : {}) })
+  const saved = await host.saveTabs((tabs) => addPageTab(tabs, { id, name }), `Pages & menu: add the tab ${name} (${kindLabel(kind)}, page ${id}) to ${host.name}`)
+  recordJob(`pages:${host.id}`, `Add tab · ${host.name} · ${name}`, { text: `${outcomeText(saved)} ${host.where}; the tab's page ${env.onDemand.filePath(id)} (hidden from the menu).` })
   return id
 }
 
 // PGB-34: ＋ Add tab… — the tab's name and what it holds: the Page type tick boxes of ＋ Add page (PGB-22).
-export function AddTabDialog({ env, host, onClose }: { env: CustomTabsEnv; host: PageFile; onClose: (added?: string) => void }) {
+export function AddTabDialog({ env, host, onClose }: { env: CustomTabsEnv; host: TabsHost; onClose: (added?: string) => void }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const open = useRef(true)
   useEffect(() => () => { open.current = false }, [])
-  const tabs = host.tabs ?? []
-  const why = tabsReason(env.viewer, env.menu.layout, env.git, host) || addTabReason(tabs)
+  const tabs = host.tabs
+  const why = host.reason || addTabReason(tabs)
   const choice = usePageTypeChoice({ connections: env.azure?.queryConnections ?? [], servers: env.azure?.servers ?? [], profiles: env.azure?.profiles ?? [], viewingAs: env.azure?.viewingAs }, () => setError(''), true)
   const typeReason = typeof choice.result === 'string' ? choice.result : ''
   const submit = async (event: React.FormEvent) => {
@@ -85,7 +96,7 @@ export function AddTabDialog({ env, host, onClose }: { env: CustomTabsEnv; host:
       <RequiredLegend />
       <label><span className="field-label">Tab name<RequiredMark /></span><input aria-label="Tab name" autoFocus required maxLength={maxPageTabName} value={name} onChange={(event) => { setName(event.target.value); setError('') }} /><small>Shown on the tab, after “{host.name}”; up to {maxPageTabName} characters, unique on this page.</small></label>
       {choice.field}
-      <small className="muted">The tab is a page of its own, created in Git at once (in on-demand/, hidden from the menu, Home and search) with the co-owners of {host.name}; its place is saved in the file of {host.name}. Whoever may change {host.name} sets it up; everyone else reads it.</small>
+      <small className="muted">The tab is a page of its own, created in Git at once (in on-demand/, hidden from the menu, Home and search) with the co-owners of {host.name}; its place is saved in {host.where}. Whoever may change {host.name} sets it up; everyone else reads it.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{why ? <WriteBlocked reason={why} /> : typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" disabled={busy} onClick={() => onClose()}>Cancel</button><button className="primary" disabled={busy || Boolean(why) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add tab'}</button></div>
     </form>
@@ -94,12 +105,12 @@ export function AddTabDialog({ env, host, onClose }: { env: CustomTabsEnv; host:
 
 // PGB-35: Tabs… — rename, reorder (↑ ↓) and remove the page's tabs, saved together. A removed tab's page is kept in Git,
 // hidden (no longer naming the host); a Tool Owner deletes it in Admin → Pages & reports → Menu groups & pages.
-export function TabsDialog({ env, host, onClose }: { env: CustomTabsEnv; host: PageFile; onClose: () => void }) {
-  const [draft, setDraft] = useState<PageTab[]>(host.tabs ?? [])
+export function TabsDialog({ env, host, onClose }: { env: CustomTabsEnv; host: TabsHost; onClose: () => void }) {
+  const [draft, setDraft] = useState<PageTab[]>(host.tabs)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const why = tabsReason(env.viewer, env.menu.layout, env.git, host)
-  const before = host.tabs ?? []
+  const why = host.reason
+  const before = host.tabs
   const removed = before.filter((tab) => !draft.some((entry) => entry.id === tab.id))
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -109,19 +120,18 @@ export function TabsDialog({ env, host, onClose }: { env: CustomTabsEnv; host: P
     setBusy(true); setError('')
     try {
       const next = draft.map((tab) => ({ id: tab.id, name: tab.name.trim().replace(/\s+/g, ' ') }))
-      const saved = await env.onDemand.update(host.id, (base) => {
-        // Applied to the page as in Git: renames and order of the draft, removals; a tab someone else added stays, last.
-        let tabs = (base.tabs ?? []).filter((tab) => !removed.some((entry) => entry.id === tab.id))
+      const saved = await host.saveTabs((base) => {
+        // Applied to the list as in Git: renames and order of the draft, removals; a tab someone else added stays, last.
+        let tabs = base.filter((tab) => !removed.some((entry) => entry.id === tab.id))
         for (const tab of next) tabs = tabs.some((entry) => entry.id === tab.id) ? renamePageTab(tabs, tab.id, tab.name) : tabs
         const order = next.map((tab) => tab.id)
-        tabs = [...order.flatMap((id) => tabs.filter((tab) => tab.id === id)), ...tabs.filter((tab) => !order.includes(tab.id))]
-        return { ...base, tabs }
+        return [...order.flatMap((id) => tabs.filter((tab) => tab.id === id)), ...tabs.filter((tab) => !order.includes(tab.id))]
       }, `Pages & menu: the tabs of ${host.name}${removed.length ? ` (remove ${removed.map((tab) => tab.name).join(', ')})` : ''}`)
       for (const tab of removed) {
         if (!env.onDemand.pages.some((entry) => entry.id === tab.id)) continue
         await env.onDemand.update(tab.id, (base) => { const out = { ...base }; delete out.tabOf; return out }, `Pages & menu: ${tabPageName(host.name, tab.name)} is no longer a tab of ${host.name} (kept, hidden)`)
       }
-      recordJob(`pages:${host.id}`, `Tabs · ${host.name}`, { text: `${outcomeText(saved)} ${env.onDemand.filePath(host.id)}${removed.length ? `; removed ${removed.map((tab) => tab.name).join(', ')} — ${removed.length === 1 ? 'its page is' : 'their pages are'} kept in Git, hidden` : ''}.` })
+      recordJob(`pages:${host.id}`, `Tabs · ${host.name}`, { text: `${outcomeText(saved)} ${host.where}${removed.length ? `; removed ${removed.map((tab) => tab.name).join(', ')} — ${removed.length === 1 ? 'its page is' : 'their pages are'} kept in Git, hidden` : ''}.` })
       onClose()
     } catch (failure) { setError(message(failure)); setBusy(false) }
   }
@@ -182,7 +192,7 @@ export function AddInsightsDialog({ env, tools, targets, current, onClose }: { e
       onSave={async (block, colors) => {
         let dashboardId = target.dashboard
         const host = store.pages.find((entry) => entry.id === target.id)
-        if (target.newTab) { if (!host) throw new Error(`${target.name} is no longer there.`); dashboardId = await createTabPage(env, host, target.tab, 'dashboard') }
+        if (target.newTab) { if (!host) throw new Error(`${target.name} is no longer there.`); dashboardId = await createTabPage(env, pageHost(env, host), target.tab, 'dashboard') }
         const saved = await changeOtherDashboard(env.git, dashboardId, (dashboard) => { const out = upsertBlock(dashboard, block); if (colors) out.colors = colors; else delete out.colors; return out }, `Dashboard ${target.kind === 'dashboard' ? target.name : tabPageName(target.name, target.tab)}: add the ${blockTypeLabel(block.type)} ${block.title}`)
         recordJob(`dashboard:${dashboardId}`, `Add insights · ${target.name}`, { text: `${block.title} added to ${where}. ${outcomeText(saved)} ${env.git.dashboardPathOf(dashboardId)}` })
         onClose(target.id, target.kind === 'dashboard' ? mainKey : dashboardId)

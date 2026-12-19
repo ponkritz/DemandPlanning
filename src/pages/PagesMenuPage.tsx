@@ -4,7 +4,7 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { EditPageDialog, GroupDialog, type GroupEdit, type PageEdit } from '../components/PageDialogs'
 import { Modal, Notice, Page, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, SettingsSummary, Panel, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText } from '../gitSaveQueue'
-import { addGroup, addPageReason, deleteReason, findGroup, hideReason, isHidden, setHidden, gitReasonOf, groupReason, groupsForAdding, isDashboard, isGroupOwner, isPageOwner, kindLabel, kindOf, menuGroups, moveGroup, movePage, pageMenuReason, pagesOfGroup, placePage, placementOf, removeGroup, removeGroupReason, removePlacement, renameGroup, setGroupSettings, type MenuGroup, type MenuLayout, type Viewer } from '../menuLayout'
+import { addGroup, addPageReason, builtInPagesOf, deleteReason, hasGroupOrder, moveBuiltInPage, resetGroupOrder, findGroup, hideReason, isHidden, setHidden, gitReasonOf, groupReason, groupsForAdding, isDashboard, isGroupOwner, isPageOwner, kindLabel, kindOf, menuGroups, moveGroup, movePage, pageMenuReason, pagesOfGroup, placePage, placementOf, removeGroup, removeGroupReason, removePlacement, renameGroup, setGroupSettings, type MenuGroup, type MenuLayout, type Viewer } from '../menuLayout'
 import { hasTable, renamePage, type OnDemandPage } from '../onDemand'
 import { maxTimeoutMinutes, minTimeoutMinutes, timeoutError } from '../rowLocks'
 import type { GitStorage } from '../useGitStorage'
@@ -14,6 +14,7 @@ import type { MenuPageName } from '../pageNames'
 import { useToolValidationsEnv } from '../useToolValidations'
 import { ConvertDialog, RemovePageDialog } from './OnDemandPage'
 import { OlderCopies } from '../components/OlderCopies'
+import type { PageMeta } from './registry'
 
 // PGB-12, SET-26: Admin → Pages & reports → Menu groups & pages (shown inside the page's
 // SectionTabs, embedded) — the menu groups (built-in and custom) and the added pages, each a list in the shared
@@ -34,8 +35,14 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
   const [converting, setConverting] = useState<OnDemandPage | null>(null)
   const [timeoutOpen, setTimeoutOpen] = useState(false)
   const [error, setError] = useState('')
-  const gitReason = gitReasonOf(git)
+  // KB-348: nothing is changed while the menu layout is still being read from Git — a change built on the copy kept in
+  // this browser would write that older copy back.
+  const gitReason = gitReasonOf(git) || (git.connected && !menu.loaded ? 'The menu layout is still being read from Git.' : '')
   const groupsReason = gitReason || groupReason(viewer)
+  // A sorted table shows another order than the menu's: ↑ ↓ then say so (UI-STANDARDS §5, onShown).
+  const [groupsSorted, setGroupsSorted] = useState(false)
+  const [pagesSorted, setPagesSorted] = useState(false)
+  const sortedReason = 'The table is sorted by a column: sort it by Order to move rows.'
   const addable = groupsForAdding(viewer, layout)
   // OND-32: converting a table page to row files — Tool Owner only. OND-36: the row lock timeout — the Admin role and
   // the Tool Owner (“Shared setup in Git …” or “Manage pages and menu groups”); nobody without the roles file (CON-101).
@@ -65,48 +72,86 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
     { id: 'pg-kind', label: 'Kind', value: (group) => group.builtIn ? 'Built-in' : 'Custom', render: (group) => <Pill tone={group.builtIn ? 'neutral' : 'info'}>{group.builtIn ? 'Built-in' : 'Custom'}</Pill> },
     { id: 'pg-accepts', label: 'Accepts added pages', value: (group) => group.acceptsPages ? 'Yes' : 'No' },
     { id: 'pg-owners', label: 'Co-owners', value: (group) => group.owners.join(', '), render: (group) => group.owners.length ? group.owners.join(', ') : <span className="muted">—</span> },
-    { id: 'pg-pages', label: 'Added pages', align: 'right', value: (group) => pagesIn(group).length },
+    { id: 'pg-pages', label: 'Added pages', align: 'right', value: (group) => rows.filter((row) => row.page && row.group.id === group.id).length },
     { id: '@actions', label: 'Actions', sortable: false, export: false, render: (group) => {
-      const custom = groups.filter((entry) => !entry.builtIn), at = custom.indexOf(group)
+      const at = groups.indexOf(group), move = groupsReason || (groupsSorted ? sortedReason : '')
       const removeReason = groupsReason || removeGroupReason(layout, group.id, pageIds)
       const add = gitReason || addPageReason(viewer, layout, group.id)
       return <span className="button-row nowrap">
         <button type="button" className="ghost" disabled={Boolean(add)} title={add || undefined} aria-label={`Add a page to ${group.name}`} onClick={() => onAddPage(group.id)}>＋ Page</button>
         <button type="button" className="ghost" disabled={Boolean(groupsReason)} title={groupsReason || undefined} aria-label={`Edit group ${group.name}`} onClick={() => setGroupDialog(group)}>Edit</button>
+        {/* PGB-44: every group moves, built-in ones too (Admin stays last). */}
+        <button type="button" className="text-button" disabled={Boolean(move) || at === 0} title={move || undefined} aria-label={`Move group ${group.name} up`} onClick={() => run(() => saveLayout(moveGroup(layout, group.id, -1), `Move group · ${group.name}`, `Pages & menu: move the group ${group.name} up`))}>↑</button>
+        <button type="button" className="text-button" disabled={Boolean(move) || at === groups.length - 1} title={move || undefined} aria-label={`Move group ${group.name} down`} onClick={() => run(() => saveLayout(moveGroup(layout, group.id, 1), `Move group · ${group.name}`, `Pages & menu: move the group ${group.name} down`))}>↓</button>
         {!group.builtIn && <>
-          <button type="button" className="ghost" disabled={Boolean(groupsReason) || at === 0} title={groupsReason || undefined} aria-label={`Move group ${group.name} up`} onClick={() => run(() => saveLayout(moveGroup(layout, group.id, -1), `Move group · ${group.name}`, `Pages & menu: move the group ${group.name} up`))}>↑</button>
-          <button type="button" className="ghost" disabled={Boolean(groupsReason) || at === custom.length - 1} title={groupsReason || undefined} aria-label={`Move group ${group.name} down`} onClick={() => run(() => saveLayout(moveGroup(layout, group.id, 1), `Move group · ${group.name}`, `Pages & menu: move the group ${group.name} down`))}>↓</button>
           <button type="button" className="text-button danger-text" disabled={Boolean(removeReason)} title={removeReason || undefined} aria-label={`Remove group ${group.name}`} onClick={() => setRemovingGroup(group)}>Remove</button>
         </>}
       </span>
     } },
   ]
 
-  interface Row { page: OnDemandPage; group: MenuGroup; position: number; count: number }
-  const rows: Row[] = groups.flatMap((group) => { const list = pagesIn(group); return list.map((page, index) => ({ page, group, position: index, count: list.length })) })
+  // PGB-45, PGB-46: each group's own pages of the tool first (built-in groups), then its added pages; a tab page (of an
+  // added page, PGB-34, or of Tool Validations, TVL-15) is listed right under its host, not as a page of the group.
+  interface Row { key: string; group: MenuGroup; position: number; count: number; first: number; page?: OnDemandPage; builtIn?: PageMeta; tab?: { host: string; index: number } }
+  const toolTabIds = toolTabs.map((tab) => tab.pageId)
+  const hostOf = (page: OnDemandPage) => page.tabOf && store.pages.some((entry) => entry.id === page.tabOf) ? page.tabOf : ''
+  const tabRows = (host: OnDemandPage, group: MenuGroup): Row[] => store.pages.filter((page) => hostOf(page) === host.id && !toolTabIds.includes(page.id))
+    .map((page) => ({ page, at: (host.tabs ?? []).findIndex((tab) => tab.id === page.id) })).sort((a, b) => (a.at < 0 ? 99 : a.at) - (b.at < 0 ? 99 : b.at) || a.page.name.localeCompare(b.page.name))
+    .map(({ page }, index) => ({ key: page.id, page, group, position: -1, count: 0, first: 0, tab: { host: host.name, index } }))
+  const rows: Row[] = groups.flatMap((group) => {
+    const own = group.builtIn ? builtInPagesOf(layout, group.id) : []
+    const added = pagesIn(group).filter((page) => !hostOf(page) && !toolTabIds.includes(page.id))
+    const count = own.length + added.length
+    const toolRows: Row[] = group.id === 'release-details' ? toolTabs.flatMap((tab, index) => { const page = store.pages.find((entry) => entry.id === tab.pageId); return page ? [{ key: page.id, page, group, position: -1, count: 0, first: 0, tab: { host: 'Tool Validations', index } }] : [] }) : []
+    return [
+      ...own.map((item, index): Row => ({ key: `builtin:${item.id}`, builtIn: item, group, position: index, count: own.length, first: 0 })),
+      ...toolRows,
+      ...added.flatMap((page, index): Row[] => [{ key: page.id, page, group, position: own.length + index, count, first: own.length }, ...tabRows(page, group)]),
+    ]
+  })
+  const addedRows = rows.filter((row) => row.page)
   const pageColumns: DataColumn<Row>[] = [
     { id: 'pp-group', label: 'Group', value: (row) => `${String(groups.indexOf(row.group)).padStart(3, '0')} ${row.group.name}`, exportValue: (row) => row.group.name, render: (row) => row.group.name },
-    { id: 'pp-order', label: 'Order', align: 'right', value: (row) => row.position + 1 },
-    { id: 'pp-page', label: 'Page', value: (row) => row.page.name, render: (row) => <><span aria-hidden="true">{placementOf(layout, row.page.id).icon}</span> <strong>{row.page.name}</strong>{isHidden(layout, row.page.id) && <> <Pill tone="neutral">Hidden</Pill></>}{toolTabs.some((tab) => tab.pageId === row.page.id) && <> <Pill tone="info">Tab of Tool Validations</Pill></>}{row.page.description && <><br /><small className="muted">{row.page.description}</small></>}</> },
+    { id: 'pp-order', label: 'Order', align: 'right', value: (row) => rows.indexOf(row), render: (row) => row.tab ? <span className="muted">Tab {row.tab.index + 1}</span> : row.position + 1 },
+    { id: 'pp-page', label: 'Page', value: (row) => row.page?.name ?? row.builtIn?.label ?? '', render: (row) => {
+      if (row.builtIn) return <><span aria-hidden="true">{row.builtIn.icon}</span> <strong>{row.builtIn.label}</strong> <Pill tone="neutral">Page of the tool</Pill></>
+      const page = row.page!
+      return <><span aria-hidden="true">{placementOf(layout, page.id).icon}</span> <strong>{page.name}</strong>{isHidden(layout, page.id) && !row.tab && <> <Pill tone="neutral">Hidden</Pill></>}{row.tab && <> <Pill tone="info">Tab of {row.tab.host}</Pill></>}{page.description && <><br /><small className="muted">{page.description}</small></>}</>
+    } },
     // PGB-23: a table page's source with its type — Table (Query) for a page over a saved Azure DevOps query.
-    { id: 'pp-type', label: 'Type', value: (row) => `${kindLabel(placementOf(layout, row.page.id).type)}${row.page.source && !isDashboard(layout, row.page.id) ? ' · Query' : ''}` },
-    { id: 'pp-owners', label: 'Co-owners', value: (row) => placementOf(layout, row.page.id).owners.join(', '), render: (row) => { const placed = placementOf(layout, row.page.id), listed = placed.ownersFromList?.length ?? 0
+    { id: 'pp-type', label: 'Type', value: (row) => !row.page ? 'Built-in' : `${kindLabel(placementOf(layout, row.page.id).type)}${row.page.source && !isDashboard(layout, row.page.id) ? ' · Query' : ''}` },
+    { id: 'pp-owners', label: 'Co-owners', value: (row) => row.page ? placementOf(layout, row.page.id).owners.join(', ') : '', render: (row) => { if (!row.page) return <span className="muted">—</span>; const placed = placementOf(layout, row.page.id), listed = placed.ownersFromList?.length ?? 0
       // TVL-25: the co-owners written from the Tool Validations list (a tab's page) are said so.
       return placed.owners.length ? <>{placed.owners.join(', ')}{listed > 0 && <><br /><small className="muted">{listed} from the Tool Validations list</small></>}</> : <span className="muted">—</span> } },
-    { id: 'pp-columns', label: 'Columns', align: 'right', value: (row) => row.page.columns.length },
-    { id: 'pp-rows', label: 'Rows', align: 'right', value: (row) => store.full(row.page.id)?.rows.length ?? row.page.rows.length },
+    { id: 'pp-columns', label: 'Columns', align: 'right', value: (row) => row.page?.columns.length ?? '', render: (row) => row.page ? row.page.columns.length : <span className="muted">—</span> },
+    { id: 'pp-rows', label: 'Rows', align: 'right', value: (row) => row.page ? store.full(row.page.id)?.rows.length ?? row.page.rows.length : '', render: (row) => row.page ? store.full(row.page.id)?.rows.length ?? row.page.rows.length : <span className="muted">—</span> },
     // OND-31: how the page is kept in Git — one file, or one file per row.
-    { id: 'pp-storage', label: 'Storage', value: (row) => row.page.storage === 'rows' ? 'Row files' : isDashboard(layout, row.page.id) ? 'Dashboard' : row.page.source ? 'Query reference' : 'One file', render: (row) => row.page.storage === 'rows' ? <Pill tone="open">Row files</Pill> : isDashboard(layout, row.page.id) ? <span className="muted">—</span> : row.page.source ? 'Query reference' : 'One file' },
+    { id: 'pp-storage', label: 'Storage', value: (row) => !row.page ? '' : row.page.storage === 'rows' ? 'Row files' : isDashboard(layout, row.page.id) ? 'Dashboard' : row.page.source ? 'Query reference' : 'One file', render: (row) => !row.page ? <span className="muted">—</span> : row.page.storage === 'rows' ? <Pill tone="open">Row files</Pill> : isDashboard(layout, row.page.id) ? <span className="muted">—</span> : row.page.source ? 'Query reference' : 'One file' },
     { id: '@actions', label: 'Actions', sortable: false, export: false, render: (row) => {
-      const reason = gitReason || pageMenuReason(viewer, layout, row.page.id)
+      // PGB-45: a page of the tool moves among its group's pages of the tool — the Tool Owner's (as the groups).
+      if (row.builtIn) {
+        const item = row.builtIn, move = groupsReason || (pagesSorted ? sortedReason : '')
+        const step = (by: -1 | 1) => run(() => saveLayout(moveBuiltInPage(layout, row.group.id, item.id, by), `Move page · ${item.label}`, `Pages & menu: move ${item.label} ${by < 0 ? 'up' : 'down'} in ${row.group.name}`))
+        return <span className="button-row nowrap">
+          <button type="button" className="text-button" disabled={Boolean(move) || row.position === 0} title={move || undefined} aria-label={`Move page ${item.label} up`} onClick={() => step(-1)}>↑</button>
+          <button type="button" className="text-button" disabled={Boolean(move) || row.position === row.count - 1} title={move || undefined} aria-label={`Move page ${item.label} down`} onClick={() => step(1)}>↓</button>
+        </span>
+      }
+      const page = row.page!
+      const reason = gitReason || pageMenuReason(viewer, layout, page.id), move = reason || (pagesSorted ? sortedReason : '')
+      // PGB-46: ↑ ↓ only where the move changes the menu (a shown page moves past hidden ones); a tab moves on its host.
+      const moved = (by: -1 | 1) => movePage(layout, store.pages, page.id, by, toolTabIds)
+      const firstAdded = row.position === row.first && row.first > 0 ? `The pages of the tool come first in ${row.group.name}; move them with their own ↑ ↓.` : ''
       return <span className="button-row nowrap">
-        <button type="button" className="text-button" aria-label={`Open ${row.page.name}`} onClick={() => onOpen(row.page.id)}>Open →</button>
-        <button type="button" className="ghost" disabled={Boolean(reason)} title={reason || undefined} aria-label={`Edit page ${row.page.name}`} onClick={() => setPageDialog(row.page)}>Edit</button>
-        <button type="button" className="ghost" disabled={Boolean(reason) || row.position === 0} title={reason || undefined} aria-label={`Move page ${row.page.name} up`} onClick={() => run(() => saveLayout(movePage(layout, store.pages, row.page.id, -1), `Move page · ${row.page.name}`, `Pages & menu: move ${row.page.name} up in ${row.group.name}`))}>↑</button>
-        <button type="button" className="ghost" disabled={Boolean(reason) || row.position === row.count - 1} title={reason || undefined} aria-label={`Move page ${row.page.name} down`} onClick={() => run(() => saveLayout(movePage(layout, store.pages, row.page.id, 1), `Move page · ${row.page.name}`, `Pages & menu: move ${row.page.name} down in ${row.group.name}`))}>↓</button>
-        {row.page.storage !== 'rows' && !row.page.source && hasTable(kindOf(layout, row.page.id)) && store.inGit(row.page.id) && <button type="button" className="ghost" disabled={Boolean(convertReason)} title={convertReason || undefined} aria-label={`Convert ${row.page.name} to row files`} onClick={() => setConverting(row.page)}>Convert…</button>}
-        {(() => { const hide = gitReason || hideReason(viewer, layout, row.page.id), hidden = isHidden(layout, row.page.id); return <button type="button" className="ghost" disabled={Boolean(hide)} title={hide || undefined} aria-label={`${hidden ? 'Show' : 'Hide'} page ${row.page.name}`} onClick={() => run(() => saveLayout(setHidden(layout, row.page.id, !hidden, pageIds), `${hidden ? 'Show' : 'Hide'} page · ${row.page.name}`, `Pages & menu: ${hidden ? 'show' : 'hide'} the page ${row.page.name}`))}>{hidden ? 'Show' : 'Hide'}</button> })()}
-        <button type="button" className="text-button danger-text" disabled={Boolean(deleteBlock)} title={deleteBlock || undefined} aria-label={`Delete page ${row.page.name}`} onClick={() => setRemoving(row.page)}>Delete</button>
+        <button type="button" className="text-button" aria-label={`Open ${page.name}`} onClick={() => onOpen(page.id)}>Open →</button>
+        <button type="button" className="ghost" disabled={Boolean(reason)} title={reason || undefined} aria-label={`Edit page ${page.name}`} onClick={() => setPageDialog(page)}>Edit</button>
+        {!row.tab && <>
+          <button type="button" className="text-button" disabled={Boolean(move) || moved(-1) === layout} title={move || firstAdded || undefined} aria-label={`Move page ${page.name} up`} onClick={() => run(() => saveLayout(moved(-1), `Move page · ${page.name}`, `Pages & menu: move ${page.name} up in ${row.group.name}`))}>↑</button>
+          <button type="button" className="text-button" disabled={Boolean(move) || moved(1) === layout} title={move || undefined} aria-label={`Move page ${page.name} down`} onClick={() => run(() => saveLayout(moved(1), `Move page · ${page.name}`, `Pages & menu: move ${page.name} down in ${row.group.name}`))}>↓</button>
+        </>}
+        {page.storage !== 'rows' && !page.source && hasTable(kindOf(layout, page.id)) && store.inGit(page.id) && <button type="button" className="ghost" disabled={Boolean(convertReason)} title={convertReason || undefined} aria-label={`Convert ${page.name} to row files`} onClick={() => setConverting(page)}>Convert…</button>}
+        {(() => { const hide = gitReason || hideReason(viewer, layout, page.id), hidden = isHidden(layout, page.id); return <button type="button" className="ghost" disabled={Boolean(hide)} title={hide || undefined} aria-label={`${hidden ? 'Show' : 'Hide'} page ${page.name}`} onClick={() => run(() => saveLayout(setHidden(layout, page.id, !hidden, pageIds), `${hidden ? 'Show' : 'Hide'} page · ${page.name}`, `Pages & menu: ${hidden ? 'show' : 'hide'} the page ${page.name}`))}>{hidden ? 'Show' : 'Hide'}</button> })()}
+        <button type="button" className="text-button danger-text" disabled={Boolean(deleteBlock)} title={deleteBlock || undefined} aria-label={`Delete page ${page.name}`} onClick={() => setRemoving(page)}>Delete</button>
       </span>
     } },
   ]
@@ -114,7 +159,7 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
   // What the viewer may do, said once at the top.
   const ownGroups = groups.filter((group) => isGroupOwner(layout, group.id, viewer.email)).map((group) => group.name)
   const ownPages = store.pages.filter((page) => isPageOwner(layout, page.id, viewer.email)).map((page) => page.name)
-  const pageRowsReason = gitReason || (rows.some((row) => !pageMenuReason(viewer, layout, row.page.id)) ? '' : rows.length ? pageMenuReason(viewer, layout, rows[0].page.id) : '')
+  const pageRowsReason = gitReason || (addedRows.some((row) => !pageMenuReason(viewer, layout, row.page!.id)) ? '' : addedRows.length ? pageMenuReason(viewer, layout, addedRows[0].page!.id) : '')
 
   return <Page embedded className="pages-menu-page" intro="The menu groups and the pages added to them without a release of the tool — shared with everyone through Git."
     actions={<>
@@ -138,14 +183,16 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
         ['Your work email', viewer.email || 'Not set: ownership is matched by the work email in My settings.'],
       ]} />
     </Panel>
-    <TablePanel className="pgb-groups" eyebrow="PAGES & MENU" title="Menu groups" detail="Built-in groups keep their name and place; groups of your own follow On-Demand in the menu."
-      info="Accepts added pages: whether pages can be added to (or moved into) the group. Co-owners: people who manage the group’s pages. A group of your own can be removed only when it holds no page.">
+    <TablePanel className="pgb-groups" eyebrow="PAGES & MENU" title="Menu groups" detail="The groups in menu order: ↑ ↓ move any group, built-in ones too; Admin is always last. Built-in groups keep their name."
+      info="Order: the group's place in the menu, on Home and in search, for everyone. Until a group is moved, groups of your own follow On-Demand. Accepts added pages: whether pages can be added to (or moved into) the group. Co-owners: people who manage the group’s pages. A group of your own can be removed only when it holds no page."
+      action={<button type="button" className="ghost" disabled={Boolean(groupsReason) || !hasGroupOrder(layout)} title={groupsReason || (!hasGroupOrder(layout) ? 'The groups are in the default order.' : undefined)} onClick={() => run(() => saveLayout(resetGroupOrder(layout), 'Default group order', 'Pages & menu: put the groups back in the default order'))}>Restore the default order</button>}>
       <WriteBlocked reason={groupsReason && !gitReason ? groupsReason : ''} />
-      <DataTable id="pages-menu:groups" columns={groupColumns} rows={groups} rowKey={(group) => group.id} exportName="Menu groups" status={`${groups.length} of ${groups.length} groups`} />
+      <DataTable id="pages-menu:groups" columns={groupColumns} rows={groups} rowKey={(group) => group.id} exportName="Menu groups" status={`${groups.length} of ${groups.length} groups`} onShown={(_, view) => setGroupsSorted(view.sorted || view.grouped)} />
     </TablePanel>
-    <TablePanel className="pgb-pages" eyebrow="PAGES & MENU" title="Pages" detail="Each added page in its group, in menu order.">
+    <TablePanel className="pgb-pages" eyebrow="PAGES & MENU" title="Pages" detail="Each group's pages in menu order: the pages of the tool first, then the added pages; a tab is listed under its page."
+      info="↑ ↓ move a page within its group: the pages of the tool among themselves (Tool Owner), the added pages among themselves (Tool Owner and the group's co-owners). A tab page is not in the menu: it is shown on its page (Tool Validations, or the added page), whose tabs set its order.">
       <WriteBlocked reason={pageRowsReason && !gitReason ? pageRowsReason : ''} />
-      <DataTable id="pages-menu:pages" columns={pageColumns} rows={rows} rowKey={(row) => row.page.id} exportName="Pages" status={`${rows.length} of ${rows.length} page${rows.length === 1 ? '' : 's'}`} />
+      <DataTable id="pages-menu:pages" columns={pageColumns} rows={rows} rowKey={(row) => row.key} exportName="Pages" status={`${addedRows.length} of ${addedRows.length} added page${addedRows.length === 1 ? '' : 's'}; ${rows.length - addedRows.length} of the tool`} onShown={(_, view) => setPagesSorted(view.sorted || view.grouped)} />
     </TablePanel>
     <Panel className="pgb-row-locks" eyebrow="PAGES & MENU" title="Row locks" action={<button type="button" className="ghost" disabled={Boolean(timeoutReason)} title={timeoutReason || undefined} onClick={() => setTimeoutOpen(true)}>Change…</button>}
       info={<>On a table page converted to row files, Edit takes the row’s lock: others see who is editing and cannot edit that row; viewing, other rows, adding rows, Insights and dashboards never wait. After this many minutes without activity the edit is closed (a warning comes 2 minutes before), its unsaved values are kept as a draft in that browser for one day, and the lock is released. A Tool Owner or the page’s co-owners can release a stuck lock in the row’s drawer. Saved in Git as row-locks.json for everyone.{git.rowLocksHistory && <> <a href={git.rowLocksHistory} target="_blank" rel="noreferrer">History in GitHub</a></>}</>}>
