@@ -337,10 +337,10 @@ export function answer(index: AskIndex, question: string, context: HelpContext =
     const p = index.passages.find(entry => entry.file === 'USER-GUIDE.md' && entry.weight === 1 && normalize(entry.title) === normalize(target.label))
     if (p) return { kind: 'passages', hits: [{ passage: p, score: 1, brief: brief(p.text), text: shorten(p.text), targets: [target] }] }
   }
-  if (help && help.source !== 'Spelling') return help
   const name = normalize(question)
   const feature = index.aliases.get(name) ?? index.aliases.get(name.replace(/^(how (do|can) i (use )?|where (is|can i find) |what is |show me )(the )?/, ''))
   if (feature) return { kind: 'passages', hits: [{ passage: feature, score: 1, brief: brief(feature.text), text: shorten(feature.text), targets: targetsOf(feature.raw) }] }
+  if (help && help.source !== 'Spelling') return help
   if (help) return help
   const hits = search(index, question)
   return hits.length ? { kind: 'passages', hits } : { kind: 'none' }
