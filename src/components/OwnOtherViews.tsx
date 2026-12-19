@@ -8,7 +8,7 @@ import { EmptyState, Modal, Notice, Panel, WriteBlocked } from './ui'
 // CON-120…CON-124: each person's Other views are their own (other-views/<email>.json in Git); the views found in the
 // older shared setup wait in the unassigned list (other-views/unassigned.json) until an admin assigns each one.
 
-const roleText: Record<string, string> = { 'time-tracking': 'Time Writing', 'release-source': 'Releases · DHFI', documents: 'Documents · Vault', reference: 'Reference', 'backlog-view': 'Backlog view' }
+const roleText: Record<string, string> = { 'time-tracking': 'Time Writing', 'release-source': 'Releases', documents: 'Documents · Vault', reference: 'Reference', 'backlog-view': 'Backlog view' }
 const where = (view: AzureConnectionProfileSummary) => { const parts = splitAzureUrl(view.url, view.baseUrl); return `${parts.baseUrl.replace(/^https:\/\//, '')} · ${parts.project}${parts.team ? ` · team ${parts.team}` : ''}` }
 
 // CON-124: Remove one of my Other views — here, from my file in Git and, by a removal marker (CON-110), on every other

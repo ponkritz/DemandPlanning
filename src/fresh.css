@@ -1024,7 +1024,7 @@ th .info-button{margin-left:4px;padding:0 6px;font-size:10px}
    overlay beside it; header and footer stay, the body scrolls. A row that opens it shows it can be clicked and focused. */
 .drawer-backdrop{position:fixed;inset:0;background:var(--overlay);z-index:1000;display:flex;justify-content:flex-end;animation:drawer-fade .16s ease-out}
 body:has(.drawer-backdrop){overflow:hidden}
-.drawer{width:min(520px,100vw);height:100%;max-height:100dvh;background:var(--surface);color:var(--text);box-shadow:-18px 0 50px var(--shadow-strong);display:flex;flex-direction:column;border-left:1px solid var(--line);animation:drawer-in .2s ease-out}
+.drawer{width:min(var(--drawer-width,520px),100vw);height:100%;max-height:100dvh;background:var(--surface);color:var(--text);box-shadow:-18px 0 50px var(--shadow-strong);display:flex;flex-direction:column;border-left:1px solid var(--line);animation:drawer-in .2s ease-out}
 .drawer:focus{outline:none}.drawer:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .drawer-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
 .drawer-heading h2{margin:3px 0 0;font-size:16px;color:var(--heading);overflow-wrap:anywhere}
@@ -1043,6 +1043,10 @@ body:has(.drawer-backdrop){overflow:hidden}
 .ask-text{margin:0;white-space:pre-line;overflow-wrap:anywhere;color:var(--text)}
 .ask-features{margin:0;padding-left:18px;columns:2;column-gap:20px}
 .ask-links{flex-wrap:wrap}
+.ask-passage details>div,.ask-passage details>p{margin:4px 0 6px 12px}
+.ask-settings{display:grid;justify-items:start;gap:6px;padding:6px 0 6px 12px}
+.ask-passage details>summary{cursor:pointer;padding:4px 0}
+.ask-settings .ask-links{padding-left:12px}
 .ask-image{display:block;justify-self:start;max-width:100%}
 .ask-image img{display:block;max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:6px}
 @media (max-width:760px){.ask-features{columns:1}}
@@ -1468,7 +1472,7 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
    A deliberate exception to UI-STANDARDS §5 (one DataTable look): asked for this page by the product owner.
    CAP-80: a group row keeps the group look of every table (UI-25) — not striped, not highlighted on hover. */
 .team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(odd) td { background: var(--surface); }
-.team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(even) td { background: var(--surface-2); }
+.team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):nth-child(even) td { background: var(--row-stripe); }
 .team-capacity-striped tbody tr:not(.matrix-total):not(.data-table-group):hover td { background: var(--accent-soft); }
 /* CAP-72, CAP-85: a row "Planning not completed" keeps the app's row highlight (Tool Validations' amber band: tint and left line,
    tokens only) over the stripes. */
@@ -1566,12 +1570,12 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
    primary buttons — is --control-height (36 px) tall, border-box, and its label never wraps, so the row lines up on one
    line (bottoms aligned; a label above a field, or beside it, does not change that); the row wraps onto a further line only
    when it must. Not in pop-ups, drawers or table cells (one-column forms, §3). One rule — a new row joins the list below. */
-:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"],[type="hidden"]),.multi-button,.segmented,button:not(.segmented button,.info-button,[role="menuitem"],.data-table-filter-note button)):not(:is(.modal,.drawer,[role="dialog"],table,.multi-list,.view-actions-menu,[role="menu"],[role="listbox"],[role="tooltip"]) *){box-sizing:border-box;height:var(--control-height);min-height:var(--control-height)}
-:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(button,.segmented label):not(.info-button,[role="menuitem"]){white-space:nowrap}
-:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented{align-items:stretch}
-:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .danger-button{margin-top:0}
-:where(.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented>:is(button,label){display:inline-flex;align-items:center;padding-block:0}
-:where(.pir-filters,.people-filters,.tool-filter-bar,.dash-filters,.data-table-toolbar,.data-table-group-bar,.page-bar,.data-table-controls,.query-toolbar,.team-filter,.home-head-actions,.backlog-toolbar-actions)>:is(.check,.record-count,.muted){display:inline-flex;align-items:center;min-height:var(--control-height);margin:0}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"],[type="hidden"]),.multi-button,.segmented,button:not(.segmented button,.info-button,[role="menuitem"],.data-table-filter-note button)):not(:is(.modal,.drawer,[role="dialog"],table,.multi-list,.view-actions-menu,[role="menu"],[role="listbox"],[role="tooltip"]) *){box-sizing:border-box;height:var(--control-height);min-height:var(--control-height)}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(button,.segmented label):not(.info-button,[role="menuitem"]){white-space:nowrap}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented{align-items:stretch}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .danger-button{margin-top:0}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented>:is(button,label){display:inline-flex;align-items:center;padding-block:0}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.dash-filters,.data-table-toolbar,.data-table-group-bar,.page-bar,.data-table-controls,.query-toolbar,.team-filter,.home-head-actions,.backlog-toolbar-actions)>:is(.check,.record-count,.muted){display:inline-flex;align-items:center;min-height:var(--control-height);margin:0}
 /* UI-43: a table's cells and headings on one line. Body cells are vertically centred, headings sit on the bottom line of the
    heading row with their ⓘ beside the label (never on a line of its own); the buttons of a row's Actions column are one
    height (--row-action-height, 28 px), centred on the row, side by side without wrapping. */
@@ -1609,7 +1613,46 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .design-preview-screen{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2)}
 .design-preview-popup{display:grid;gap:4px}
 .design-preview-box{display:block;block-size:20px;border:1px solid var(--accent-line);border-radius:6px;background:var(--accent-soft)}
+/* UI-49 (UI-STANDARDS §7): the one filter row — FilterBar. Its filters on one wrapping line, the ones that do not fit
+   hidden whole behind "▾ More filters" (nothing is clipped, so a filter's list is never cut off); "▸ Filters" folds it. */
+.filter-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;flex:1 1 0;min-width:260px}
+.filter-bar [data-filter-wrapper]{display:contents}
+.filter-bar [data-filter-hidden]{display:none!important}
+.filter-bar>.filter-bar-fold,.filter-bar>.filter-bar-more{flex:none;white-space:nowrap;height:var(--control-height);padding-block:0}
+.filter-bar>.filter-bar-more[hidden]{display:none}
+.filter-bar-folded>:not(.filter-bar-fold){display:none!important}
+/* In a table's toolbar the filter row has its own line (the table's controls follow on the next); on a one-line table
+   (UI-40) it shares the line with them. Folded, it is just its button. */
+.data-table-toolbar>.filter-bar{flex:1 1 100%}
+.data-table-one-line>.filter-bar,.data-table-toolbar>.filter-bar-folded{flex:0 1 auto}
+/* UI-61: a row with Group by only (a table without filters of its own) shares the line with the table's controls. */
+.data-table-toolbar>.filter-bar-group-only{flex:1 1 auto}
+/* On a one-line table the row's filters flow on the table's own line with its controls (UI-40), as before. */
+.data-table-one-line>.filter-bar:not(.filter-bar-folded){display:contents}
+.filter-bar-folded{flex:0 1 auto}
+/* UI-55: KPI tiles per row and room from Design defaults (Metrics reads them); Auto keeps the count rule of §9. The
+   breakpoints (two tiles under 1000 px, one on a phone) still apply. */
+@media(min-width:1000px){html body .metric-grid[data-per-row="4"]:not(.od-kpi-cards):not(.od-kpi){grid-template-columns:repeat(4,minmax(0,1fr))}html body .metric-grid[data-per-row="5"]:not(.od-kpi-cards):not(.od-kpi){grid-template-columns:repeat(5,minmax(0,1fr))}html body .metric-grid[data-per-row="6"]:not(.od-kpi-cards):not(.od-kpi){grid-template-columns:repeat(6,minmax(0,1fr))}}
+.metric-grid[data-size="roomy"]{gap:20px}.metric-grid[data-size="roomy"] article{padding:22px 24px}
+/* UI-52: Design defaults — the page's actions, the fixed rules, the preview's screen choice and the page-layout sample. */
+.design-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.design-page .settings-sections{flex-wrap:wrap;overflow:visible;row-gap:6px}
+.design-width-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:560px){.design-width-row{grid-template-columns:1fr}}
+.design-rules{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13px;color:var(--text-2)}
+.design-preview-window{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2);block-size:120px;display:flex;box-sizing:border-box}
+.design-preview-page{flex:1;border-radius:6px;background:var(--surface)}
+.design-preview-page[data-border="on"]{border:1px solid var(--field-border)}
+.design-preview-values{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;font-size:13px}.design-preview-values dt{color:var(--text-2);font-weight:700}.design-preview-values dd{margin:0;font-variant-numeric:tabular-nums}
 
 /* UI-51: Design defaults → Tables → Alternating row colours — every second body row tinted (not group, total or highlighted
-   rows, which keep their own look); hover as every table. */
-.data-table-striped tbody tr:not(.data-table-group):not(.matrix-total):not([class*="hl-"]):nth-child(even) td{background:var(--surface-2)}
+   rows, which keep their own look); hover as every table. The tint is --row-stripe (KB-351): --surface-2 is too close to
+   white to see on many light screens. */
+.data-table-striped tbody tr:not(.data-table-group):not(.matrix-total):not([class*="hl-"]):nth-child(even) td{background:var(--row-stripe)}
+
+/* STR-16: the Stream mapping as a hierarchy — a stream's row, its sources indented 18 px under it (UI-STANDARDS §5). */
+.azure-table tr.stream-parent td{background:var(--row-stripe);border-top:1px solid var(--line)}
+.azure-table tr.stream-parent .stream-toggle{margin-right:6px}.azure-table tr.stream-parent .pill{margin-left:6px}
+.azure-table tr.stream-parent td small{display:block}
+.azure-table tr.stream-source td:first-child{padding-left:30px}
+.stream-epics{display:grid;gap:6px}
+.azure-table tr.stream-parent td:first-child strong{display:inline}

@@ -2,7 +2,7 @@ import { chooseSetup, withLinkedStories, type FeatureSetups } from './featureSet
 import { classificationOf, epicFieldsFor } from './epicSetup'
 import { useEpicSetupFile } from './useEpicSetup'
 import { useQeSource } from './useQeSource'
-import { useBulkEpic, useDpBulkDates } from './useStreamEpics'
+import { useBulkEpic, useDpBulkDates, useDpStream } from './useStreamEpics'
 import type { DpCreateContext } from './dpCreatePlan'
 
 // DPF-17: the settings DP Create Features (bulk) and the New Feature form from a DP release both read — the DP bulk
@@ -10,7 +10,8 @@ import type { DpCreateContext } from './dpCreatePlan'
 // stories), its QE page (DPF-02), its Release Classification (DPF-07) and Epic setup fields (EPS-03), and the DP date
 // columns (DPF-13).
 export function useDpCreateContext(featureSetup: FeatureSetups | null | undefined): DpCreateContext {
-  const epicId = useBulkEpic('DP').epicId ?? 0
+  // STR-25: a copy of DP uses its own bulk creation Epic.
+  const epicId = useBulkEpic(useDpStream()).epicId ?? 0
   const epicFile = useEpicSetupFile()
   const setup = withLinkedStories(chooseSetup(featureSetup, epicId, true).setup, epicFile?.storyTemplates)
   const qe = useQeSource(setup)

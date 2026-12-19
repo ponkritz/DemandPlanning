@@ -49,7 +49,7 @@ The process is **incremental**: every change goes through the whole life cycle i
 | Maintenance | 6 | 7.3.9 (changes) | Every change is a pull request with its documents; the daily dependency check; [KNOWN-ISSUES.md](KNOWN-ISSUES.md) as the problem log | Pull request history; KNOWN-ISSUES.md |
 | Risk management | 7 | 7.3.3 (inputs), 7.1 | [DFMEA.md](DFMEA.md) (design failures) and [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md) (threats, risks, mitigations), each control traced to requirements and tests | The two documents, reviewed per pull request |
 | Configuration management | 8 | 4.2.4, 7.3.10 (file) | Git (`main` protected by CI), semantic version in `package.json`, frozen lockfile, build number and revision in every build, tagged releases | Repository; `build-info.json` |
-| Problem resolution | 9 | 8.3, 8.5.2 | KNOWN-ISSUES.md (known bugs KB, open issues OI, accepted limitations LIM) with severity, status and the fixing pull request | KNOWN-ISSUES.md; pull requests |
+| Problem resolution | 9 | 8.3, 8.5.2 | KNOWN-ISSUES.md (known bugs KB, open issues OI, accepted limitations LIM) with severity, status and the fixing pull request, in two parts: §1 Open and §2 Fixed | KNOWN-ISSUES.md; pull requests |
 | Design review | — | 7.3.5 | The pull request review before merge covers code, documents, traceability and the risk documents; CI must be green | Review and merge record on GitHub |
 | Design and development file | — | 7.3.10 | The Validation Package: all documents in `docs/`, bundled with the build and shown in the app | The Documentation page of the running build |
 
@@ -65,7 +65,7 @@ Every change — feature, fix, dependency update, document correction — follow
 6. **Checks before pushing.** `npx tsc -b`, `pnpm lint`, `pnpm test` (which includes the traceability and validation-package checks), `pnpm -s build:web`, and `pnpm test:e2e` when the change touches the UI.
 7. **Pull request.** Describe the change and its test plan; CI runs the change-note check, lint, version check, unit tests, the traceability check, the build, the Windows package and the E2E suite (also on a 4x slower CPU, CI-12); a human reviews.
 8. **Merge and release.** Squash-merge to `main`; CI's release commit sets the version, writes the release-notes entry and regenerates the generated documents (CI-11), then CI tags and releases it, publishes the desktop installers (`desktop-latest`, with SHA-256 sums and `latest.json`) and deploys the web app; the deployment is checked (build number and revision).
-9. **Record.** KNOWN-ISSUES.md entries opened or closed by the change carry the pull request number.
+9. **Record.** KNOWN-ISSUES.md entries opened or closed by the change carry the pull request number: a new entry goes into §1 Open, a fixed or closed one moves to §2 Fixed.
 
 **Agent team.** When the change is built with Claude Code, the steps above are split between eight agents defined in `.claude/agents/`, each owning its documents or code so that no two agents edit the same file:
 
@@ -127,7 +127,7 @@ The full plan is [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md); the
 
 ## 9. Problem resolution
 
-Problems are recorded in KNOWN-ISSUES.md: **KB** known bugs (behaviour against a requirement in force), **OI** open issues (as-built behaviour needing a decision), **LIM** accepted limitations. Each entry has severity (TEST-PLAN.md §5 scale), status and the affected requirements; a fix is a pull request that references the entry and keeps the row with its closing pull request. Security findings from assessments (PT-NN) are entered as KB rows when they are bugs and as risks (R-NN) when they are hardening actions. UAT defects follow the UAT feedback record and are entered here when confirmed.
+Problems are recorded in KNOWN-ISSUES.md: **KB** known bugs (behaviour against a requirement in force), **OI** open issues (as-built behaviour needing a decision), **LIM** accepted limitations. Each entry has severity (TEST-PLAN.md §5 scale), status and the affected requirements; the register has two parts, **§1 Open** (open and accepted entries) and **§2 Fixed** (fixed, closed, retired or resolved entries), each with one table per kind and a count line at the top. A new entry is added to §1 with the next free ID; a fix is a pull request that references the entry and moves the row, with its ID and its Status naming the closing pull request, to the same kind's table in §2. An accepted entry stays in §1. No row is deleted. A LIM row is added only for a limitation a user can hit; a note on what a function does not do goes in the requirement text or in TECHNICAL-DESIGN.md. Security findings from assessments (PT-NN) are entered as KB rows when they are bugs and as risks (R-NN) when they are hardening actions. UAT defects follow the UAT feedback record and are entered here when confirmed.
 
 ## 10. Training and competence
 
@@ -203,3 +203,13 @@ After: the same content as single rows. The new rows get their IDs when the OND 
 | *(new ID)* | The app shall write nothing when a save has no change. | T | M |
 
 TECHNICAL-DESIGN.md then holds, under OND-28, the commit messages, the Background jobs texts, the merge rules for columns and logs, and the save queue.
+
+
+### Admin action coverage
+
+Declare each new Admin section or child in `src/settingsTabs.ts` with its visibility rights and required `actions` field. Use `view` for navigation, `catalogue` for page editors, or named commands with their existing page capabilities. Register editors once in `settingsCatalogue` with the correct section, child and change rights. Ask the app discovers them automatically. For a custom launch, wire the typed handler to the existing form. Never infer permissions from Git state. Keep save checks in the destination. Run TC-HLP-15 in `tests/ask-the-app.test.mjs` and the Ask browser scenarios.
+
+
+### App action coverage
+
+Register each feature's actions alongside its page in `src/askActions.ts`. Use the page's own permissions. Shared settings, profile entries, custom pages and authorized views are discovered from their registries. For new direct controls, register the command and have the destination consume it with `usePageCommand` under the same checks as its button. Keep row selection, confirmation and saving on the page. Run TC-HLP-16 and add coverage for new capabilities. Never store records or viewer-specific handlers in the search index.

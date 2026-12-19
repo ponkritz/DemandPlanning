@@ -16,7 +16,7 @@ description: How to show and edit one record of a table in the Demand Planning a
 ## Rules
 
 - **When**: viewing / editing **one record of a list**. Keep `Modal` for confirmations, multi-record editors and settings.
-- Opens from the table row (`onRowOpen`), slides in from the right (~520 px; full width on a phone), over a dimmed overlay. `Drawer` does the layout, keyboard and focus; do not re-implement them.
+- Opens from the table row (`onRowOpen`), slides in from the right (the team width of Admin → Design defaults → Drawers, `--drawer-width`: built in 40 % of the window, 400–520 px; full width on a phone — never a width of its own), over a dimmed overlay. `Drawer` does the layout, keyboard and focus; do not re-implement them.
 - **Header**: eyebrow `AREA · CONTEXT` ALL CAPS; title = the record's own ID ("New row" for a new record); optional ‹ › with "n of m" in the table's **current order** (use the `shown` array `onRowOpen` gives you) via `headerActions`; × comes with `Drawer`.
 - **Body (view mode)**: the record's facts first, then label / value pairs (each field's help under its label), then its History — always the shared `ChangeHistory` block ("Changed · date time · who", then "Field: ~~old~~ → new", newest first; an optional small note such as "from Git history"). Never hand-build a History list.
 - **Footer** (always visible, right-aligned):

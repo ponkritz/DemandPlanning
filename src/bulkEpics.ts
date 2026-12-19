@@ -1,15 +1,22 @@
-import { streamLabel } from './streams.ts'
+import { allStreams, readsLikeDp, streamLabel } from './streams.ts'
 // QV-59: the Epic each stream's bulk Feature creation works under — chosen per user (this browser) over a shared
 // default (the shared settings in Git). No Epic is built in; a stream without either has none, and its Create
 // Features is disabled until one is mapped. The Feature setup of that Epic (personal or shared, CON-63) gives the DoD,
 // release type sets, User Stories and the QE page (DPF-02).
 export const bulkStreams = ['DP', 'IOCC', 'Content'] as const
-export type BulkStream = typeof bulkStreams[number]
+// STR-25: a copy of Digital Platform (Duplicate stream…) has a bulk creation Epic of its own, kept under its name.
+export type BulkStream = string
+export const dpCopyNames = () => allStreams().filter((stream) => stream.custom && readsLikeDp(stream)).map((stream) => stream.name)
+export const bulkStreamNames = (): string[] => [...bulkStreams, ...dpCopyNames()]
+const notKeys = new Set(['__proto__', 'constructor', 'prototype'])
 export function normalizeBulkEpics(value: unknown): Partial<Record<BulkStream, number>> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   const result: Partial<Record<BulkStream, number>> = {}
   for (const [stream, raw] of Object.entries(value as Record<string, unknown>)) {
-    const name = bulkStreams.find((entry) => entry.toLowerCase() === stream.trim().toLowerCase())
+    // A built-in stream by its key in any case; any other name (a copy of DP, STR-25) as written — the copy may not be
+    // loaded yet when the settings are read, and a name no stream has any more is simply never asked for.
+    const key = stream.trim()
+    const name = bulkStreams.find((entry) => entry.toLowerCase() === key.toLowerCase()) ?? (key.length >= 2 && key.length <= 40 && !notKeys.has(key) ? key : undefined)
     const id = Number(raw)
     if (name && Number.isSafeInteger(id) && id > 0) result[name] = id
   }
@@ -17,6 +24,7 @@ export function normalizeBulkEpics(value: unknown): Partial<Record<BulkStream, n
 }
 export type BulkEpicSource = 'mine' | 'shared' | 'none'
 export function bulkEpicFor(stream: BulkStream, shared: Partial<Record<BulkStream, number>> | undefined, mine: Partial<Record<BulkStream, number>> | undefined): { epicId?: number; source: BulkEpicSource } {
+  if (notKeys.has(stream)) return { source: 'none' }
   if (mine?.[stream]) return { epicId: mine[stream], source: 'mine' }
   if (shared?.[stream]) return { epicId: shared[stream], source: 'shared' }
   return { source: 'none' }

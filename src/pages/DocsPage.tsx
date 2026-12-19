@@ -36,7 +36,7 @@ function ProjectDocumentation({ at }: { at: string }) {
   // at (HLP-06): the section to show first — Ask the app's "Open in Documentation →" (a heading's anchor).
   useEffect(() => { if (at) requestAnimationFrame(() => document.getElementById(at)?.scrollIntoView({ block: 'start' })) }, [at])
   return <>
-    {/* DOC-18: tabs grouped under the phases of the V-model in their order. */}
+    {/* DOC-17: tabs grouped under the phases of the V-model in their order. */}
     <div className="overview-tabs docs-tabs" role="tablist" aria-label="Documents">{docPhases.map((phase, index) => {
       const entries = projectDocs.filter((entry) => entry.phase === phase).flatMap((entry) => entry.file === 'RELEASE-NOTES.md' ? [{ file: historyTab, label: 'Version history' }, entry] : [entry])
       if (!entries.length) return null

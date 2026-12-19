@@ -20,7 +20,7 @@ test('access: no policy means read-only (CON-101); members get the union of thei
   assert.ok(admin.actions.has('access.manage') && admin.areas.has('health'), 'the first saver is Admin (email lower-cased)')
   const sm = rightsFor(policy, 'SM@example.com')
   assert.ok(sm.areas.has('health'), 'Scrum Master sees Backlog Health')
-  assert.ok(!sm.actions.has('baselines.edit'))
+  assert.ok(!sm.actions.has('pack.text'))
   assert.ok(sm.actions.has('azure.createForOthers'), 'Scrum Masters may create work for others')
   const member = rightsFor(policy, 'someone@example.com')
   assert.deepEqual(member.roles, ['Team Member'])
@@ -28,7 +28,7 @@ test('access: no policy means read-only (CON-101); members get the union of thei
   assert.ok(member.areas.has('mywork') && member.actions.has('azure.write'))
   assert.ok(!member.actions.has('azure.createForOthers'), 'Team Members create work for themselves only')
   const both = rightsFor(policy, 'pm@example.com')
-  assert.ok(both.areas.has('health') && both.areas.has('snapshots') && both.actions.has('baselines.edit'), 'union of People Manager and Product Owner')
+  assert.ok(both.areas.has('health') && both.areas.has('snapshots') && both.actions.has('pack.text') && both.actions.has('pireview.conduct'), 'union of People Manager and Product Owner')
   assert.deepEqual(rightsFor(policy, '').roles, ['Team Member'], 'unknown identity: default role')
   policy.defaultRole = null
   assert.equal(rightsFor(policy, 'someone@example.com').areas.size, 0, 'no default role: nothing but Settings')
@@ -111,7 +111,7 @@ test('CON-150: the Scrum Master sees all of Team insights (PI Review, so they co
   read.roles['Scrum Master'].areas = read.roles['Scrum Master'].areas.filter((area) => area !== 'insights')
   assert.ok(!parseAccess(serializeAccess(read)).roles['Scrum Master'].areas.includes('insights'))
   // A Scrum Master whose areas were changed (an area added or removed) keeps them as written — never more, never less.
-  for (const areas of [formerScrumMasterAreas.filter((area) => area !== 'health'), [...formerScrumMasterAreas, 'baselines']]) {
+  for (const areas of [formerScrumMasterAreas.filter((area) => area !== 'health'), [...formerScrumMasterAreas, 'snapshots']]) {
     const changed = JSON.parse(JSON.stringify(v10)); changed.roles['Scrum Master'].areas = areas
     assert.deepEqual(parseAccess(JSON.stringify(changed)).roles['Scrum Master'].areas, allAreasOf([...areas, ...records]), areas.join(','))
   }
@@ -407,4 +407,21 @@ test('CON-117: an older access.json that lists the removed QE Mapping area and i
   // A file whose only permission of the split (CON-94) was qemapping.edit is still read as split: azure.write alone.
   const split = parseAccess(JSON.stringify({ schema: 1, defaultRole: 'Team Member', roles: { 'Team Member': { areas: [], actions: ['qemapping.edit', 'azure.write'] } }, members: {} }))
   assert.deepEqual(split.roles['Team Member'].actions, ['azure.write'], 'not migrated from the old keys')
+})
+
+test('CON-159: an access.json that lists the removed Baselines area and its action is read, not refused — the keys are dropped (TC-CON-129)', () => {
+  const text = JSON.stringify({ schema: 1, permissions: 17, defaultRole: 'Team Member', roles: {
+    'Product Owner': { areas: ['overview', 'baselines', 'docs'], actions: ['work.edit', 'baselines.edit', 'data.export'], deny: ['baselines'] },
+    'People Manager': { areas: ['baselines'], actions: ['baselines.edit'] },
+  }, members: { 'po@example.com': ['Product Owner'] } })
+  const policy = parseAccess(text)
+  assert.deepEqual(policy.roles['Product Owner'], { areas: ['overview', 'docs'], actions: ['work.edit', 'data.export'] }, 'the area, the action and the denial are dropped; the rest is kept')
+  assert.deepEqual(policy.roles['People Manager'], { areas: [], actions: [] })
+  assert.ok(!areas.some((area) => area.key === 'baselines') && !actions.some((action) => action.key === 'baselines.edit'), 'Role rights no longer lists them')
+  assert.ok(!serializeAccess(policy).includes('baselines'), 'saved again without them')
+  assert.ok(!serializeAccess(defaultPolicy()).includes('baselines'), 'the starting matrix gives them to nobody')
+  assert.ok(rightsFor(policy, 'po@example.com').areas.has('docs'), 'the person keeps the rest of their rights')
+  // A file written before CON-94 (no split permission) that gave baselines.edit: read, nothing else changes.
+  const legacy = parseAccess(JSON.stringify({ schema: 1, defaultRole: 'Team Member', roles: { 'Team Member': { areas: ['overview', 'baselines'], actions: ['azure.write', 'baselines.edit'] } }, members: {} }))
+  assert.ok(!legacy.roles['Team Member'].areas.includes('baselines') && legacy.roles['Team Member'].actions.includes('azure.write') && !legacy.roles['Team Member'].actions.includes('baselines.edit'))
 })

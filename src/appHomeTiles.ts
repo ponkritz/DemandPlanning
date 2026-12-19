@@ -3,7 +3,7 @@ import { resourceMappingPage } from './qePage'
 import { visibleTiles, type HomeLink, type HomeTile } from './homeTiles'
 import { settingsPagesFor, mySettingsLabel, type SettingsTab } from './settingsTabs'
 import { profileForStream, releaseMenuEntries } from './streams'
-import { homeButtons, placementOf, type menuGroups } from './menuLayout'
+import { builtInPagesOf, hasGroupOrder, homeButtons, menuGroups, placementOf } from './menuLayout'
 import type { BacklogView } from './backlogViews'
 import type { AzureWorkspace } from './useAzureWorkspace'
 import type { WindchillWorkspace } from './useWindchill'
@@ -43,23 +43,32 @@ export function homeTilesOf({ allowed, setPage, access, azure, my, onDemand, men
   // NAV-62 (NAV-60 changed): the pages with Show a button on Home (PGB-40) that the viewer sees in the menu, in its order —
   // buttons in Home's head next to Record Risk (each adds a row to its page, AppPages), no longer a Quick links tile.
   const homePageButtons = homeButtons(menu.layout, (groupId) => addedLinks(groupId).map((link) => ({ id: link.key.slice('ondemand:'.length), name: link.label, link }))).map(({ page, label }) => ({ id: page.id, label, open: page.link.open }))
-  const homeTiles = visibleTiles([
+  // PGB-45: a tile's links to the built-in pages of its menu group follow the group's page order.
+  const groupLinks = (groupId: string, except: Page[] = []) => builtInPagesOf(menu.layout, groupId).filter((item) => !except.includes(item.id)).flatMap((item) => pageLink(item.id))
+  const tiles = [
     // NAV-53: My Work ends with the Time Writing backlog (QMS-0025), as in the menu.
-    tileOf({ key: 'mywork', title: 'My Work', detail: `Your dashboard, Time Writing, your tasks, the Sprint check and your PI reviews.`, tone: 'sky', open: firstAllowed('activities', 'mywork'), links: [...pageLink('mydash'), ...pageLink('activities'), ...pageLink('mywork'), ...pageLink('bulk'), ...pageLink('mypireview'), ...addedLinks('my-work')], ...(my.known && azure.items.length ? { badge: `${my.pending.length} open` } : {}) }),
+    tileOf({ key: 'mywork', title: 'My Work', detail: `Your dashboard, Time Writing, your tasks, the Sprint check and your PI reviews.`, tone: 'sky', open: firstAllowed('activities', 'mywork'), links: [...groupLinks('my-work'), ...addedLinks('my-work')], ...(my.known && azure.items.length ? { badge: `${my.pending.length} open` } : {}) }),
     tileOf({ key: 'qms', title: timeWriting.name, detail: 'The Time Writing backlog: Epics, Features, User Stories and Tasks.', tone: 'peach', open: access.sees('board') ? () => openView(timeWriting.id) : undefined, links: [] }),
-    tileOf({ key: 'insights', title: 'Team Insights', detail: 'Team overview, Pulse Check and PI Review; the risks, improvements and AI initiatives recorded.', tone: 'lilac', links: [...pageLink('teamcapacity'), ...pageLink('overview'), ...pageLink('pulse'), ...pageLink('pireview'), ...pageLink('risks'), ...pageLink('improvements'), ...pageLink('initiatives'), ...pageLink('kpitracker'), ...addedLinks('data-insights')] }),
+    tileOf({ key: 'insights', title: 'Team Insights', detail: 'Team overview, Pulse Check and PI Review; the risks, improvements and AI initiatives recorded.', tone: 'lilac', links: [...groupLinks('data-insights'), ...pageLink('kpitracker'), ...addedLinks('data-insights')] }),
     // NAV-53: I&D Board has no page of its own: its tile is shown only while it (or Other views) holds added pages.
     tileOf({ key: 'board', title: 'I&D Board', detail: 'Pages added to I&D Board and Other views.', tone: 'mint', links: [...addedLinks('i-d-board'), ...addedLinks('other-views')] }),
     tileOf({ key: 'release', title: 'Release Details', detail: 'The releases of each stream: Digital Platform, Clinical Platform, Interoperability, Content, Tool Validations and the Windchill exports.', tone: 'lemon', links: [...streamLinks, ...addedLinks('release-details')] }),
-    tileOf({ key: 'planning', title: 'Planning & Baselines', detail: 'Release baselines against booked hours.', tone: 'teal', links: [...pageLink('baselines')] }),
+    // NAV-65: the Planning & Baselines tile went with the Baselines page, its only link.
     ...(resourceMappingLink ? [tileOf({ key: 'resource-mapping', title: 'Resource Mapping', detail: 'Who is the QE of each platform and product — the source of the QE in Digital Platform Create Features.', tone: 'mint', open: resourceMappingLink.open, links: [] })] : []),
     tileOf({ key: 'ondemand', title: 'On-Demand', detail: 'Tables the team sets up itself: CoNQ (Cost of Non-Quality) and more.', tone: 'peach', links: addedLinks('on-demand') }),
     // PGB-04: a tile for each group of your own, with its pages.
     ...customGroups.map((group) => tileOf({ key: `group:${group.id}`, title: group.name, detail: `Pages added to ${group.name}.`, tone: 'lilac', links: addedLinks(group.id) })),
     // NAV-53: Backlog Health is linked here, after Snapshots and before Documentation (its menu group is Data & governance).
-    tileOf({ key: 'records', title: 'Snapshots & Documents', detail: 'Point-in-time snapshots, Backlog Health and the project documents of this build.', tone: 'sand', links: [...pageLink('snapshots'), ...pageLink('health'), ...pageLink('docs'), ...addedLinks('data-governance')] }),
+    tileOf({ key: 'records', title: 'Snapshots & Documents', detail: 'Point-in-time snapshots, Backlog Health and the project documents of this build.', tone: 'sand', links: [...groupLinks('data-governance'), ...addedLinks('data-governance')] }),
     tileOf({ key: 'admin', title: 'Admin', detail: 'Streams, Feature setup, PO and team mapping, PI Review setup, people and roles, capacity, pages and reports, data and history.', tone: 'sky', open: () => openSettings('home'), links: settingsLinks }),
     tileOf({ key: 'my', title: mySettingsLabel, detail: 'Your work email, servers and tokens, your views, bulk creation Epics and naming patterns.', tone: 'mint', open: () => openSettings('my'), links: [] }),
-  ])
+  ]
+  // PGB-44: once the Tool Owner has set the order of the menu groups, the area tiles follow it (each tile by its menu
+  // group; Admin and My settings stay last); until then Home keeps its own order (My Work first).
+  const groupOfTile: Record<string, string> = { mywork: 'my-work', qms: 'my-work', insights: 'data-insights', board: 'i-d-board', release: 'release-details', planning: 'data-governance', 'resource-mapping': 'on-demand', ondemand: 'on-demand', records: 'data-governance' }
+  const order = menuGroups(menu.layout).map((group) => group.id)
+  const rank = (key: string) => { const at = order.indexOf(key.startsWith('group:') ? key.slice('group:'.length) : groupOfTile[key] ?? ''); return at < 0 ? order.length : at }
+  const ordered = hasGroupOrder(menu.layout) ? tiles.map((tile, index) => ({ tile, index })).sort((a, b) => (a.tile ? rank(a.tile.key) : 0) - (b.tile ? rank(b.tile.key) : 0) || a.index - b.index).map(({ tile }) => tile) : tiles
+  const homeTiles = visibleTiles(ordered)
   return { homeTiles, homePageButtons }
 }

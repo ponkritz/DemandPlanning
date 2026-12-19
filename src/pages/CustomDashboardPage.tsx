@@ -1,3 +1,4 @@
+import { FilterBar } from '../components/FilterBar'
 import { useMemo, useState } from 'react'
 import { usePageTabs } from '../usePageTabs'
 import { withBlockBox, withBlockSize } from '../dashboardBlockLayout'
@@ -291,7 +292,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
     {tabsUi.notice}
     {tabsUi.wrap(<>
     {/* DSH-13: the filter row on one line, its status at the end. */}
-    <div className="ins-bar"><div className="dash-filters compact-filters" role="group" aria-label="Dashboard filters">
+    <div className="ins-bar"><FilterBar id={`page:custom-dashboard:${page.id}`} className="dash-filters compact-filters" label="Dashboard filters">
       <MultiSelect label="Year" emptyLabel={String(currentYear)} options={years.map((year) => [String(year), String(year)])} value={viewed.period.years.map(String)} onChange={(value) => setPeriod({ ...viewed.period, years: value.map(Number) })} />
       <MultiSelect label="Quarter" options={offeredQuarters(countingYears).map((quarter) => [quarter, several ? `Q${quarter.slice(6)} ${quarter.slice(0, 4)}` : `Q${quarter.slice(6)}`])} value={viewed.period.quarters} onChange={(value) => setPeriod({ ...viewed.period, quarters: value })} />
       <MultiSelect label="Month" options={offeredMonths(periodQuarters(viewed.period, currentYear)).map((entry) => [entry, several ? `${monthNames[Number(entry.slice(5)) - 1]} ${entry.slice(0, 4)}` : monthNames[Number(entry.slice(5)) - 1]])} value={viewed.period.months} onChange={(value) => setPeriod({ ...viewed.period, months: value })} />
@@ -304,7 +305,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
           onChange={(value) => update({ choices: { ...viewed.choices, [filter.id]: value } })} />
       })}
       <button type="button" className="text-button" disabled={!filtered} onClick={() => update({ period: defaultPeriod(), choices: {} })}>Reset filters</button>
-    </div>
+    </FilterBar>
     {/* UI-23: the period, filters and tab as the view for everyone (Tool Owner). */}
     <PageViewForEveryone entryKey={viewerKey(pageId)} what={`${page.name} period, filters and tab`} value={viewed} onUse={(value) => setViewed(readViewed(pageId, value))} />
     <p className="muted dsh-scope" role="status">Period: {months.length === countingYears.length * 12 ? `${countingYears.join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}{Object.values(viewed.choices).some((value) => value.length) ? ' · filtered' : ''}.</p></div>
@@ -401,7 +402,7 @@ function ArrangeDialog({ blocks, sizeOf, onSize, tabs, sourceOf, onClose, onEdit
   return <>
     <Modal eyebrow="DASHBOARD · BLOCKS" title="Arrange the blocks" wide form={false} onClose={onClose}>
       <p className="muted">KPI tiles are shown in this order above the tabs, charts and tables in this order on their tab, each at its width and height (everyone’s; a viewer may still resize a chart for themselves). Each change is saved to Git at once.</p>
-      <DataTable id="dashboard-blocks" columns={columns} rows={blocks} rowKey={(entry) => entry.id} status={`${blocks.length} of ${maxBlocks} blocks`} empty={<EmptyState title="No blocks yet." detail="Add one with ＋ Add block…" />} />
+      <DataTable id="dashboard-blocks" groupFilter={false} columns={columns} rows={blocks} rowKey={(entry) => entry.id} status={`${blocks.length} of ${maxBlocks} blocks`} empty={<EmptyState title="No blocks yet." detail="Add one with ＋ Add block…" />} />
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Close</button></div>
     </Modal>
     {removing && <Modal eyebrow="DASHBOARD · BLOCKS" title="Remove the block" onClose={() => { if (!busy) setRemoving(null) }}>

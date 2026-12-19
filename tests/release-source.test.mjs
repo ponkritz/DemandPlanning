@@ -259,3 +259,27 @@ test('PERF: similarity with counted bigrams gives the same scores', () => {
   assert.equal(similarity('', ''), 0)
   assert.equal(similarity('A', 'a'), 1)
 })
+
+// Moved from dp-releases.test.mjs when the retired Pedestal / DHFI code was removed (STR-24): fieldOf and the fuzzy match.
+const { fieldOf } = await import('../src/fieldOf.ts')
+const { matchScore: fuzzyScore } = await import('../src/releaseSource.ts')
+const dpRelease = (id, title, fields = {}) => ({ key: `org/dhp/${id}`, id, title, workItemType: 'Release', state: 'Active', assignedTo: '', areaPath: '', iterationPath: '', tags: '', url: '', organization: 'org', project: 'DHP', syncedAt: '', fields })
+
+test('a field is read by name whatever the reference prefix (fieldOf)', () => {
+  const item = dpRelease(1, 'x', { 'Custom.ReleaseIntent': 'Major', 'Philips.DRPEStatus': 'Done', 'PI': 3, 'Custom.Year': '' })
+  assert.equal(fieldOf(item, 'ReleaseIntent'), 'Major')
+  assert.equal(fieldOf(item, 'DRPEStatus'), 'Done')
+  assert.equal(fieldOf(item, 'PI'), '3')
+  assert.equal(fieldOf(item, 'Year'), undefined)
+  assert.equal(fieldOf(item, 'Release'), undefined, 'ReleaseIntent is not Release')
+})
+
+test('the fuzzy match ignores spacing inside words and never takes another version as the same release', () => {
+  assert.ok(fuzzyScore('DP | RS GMS Viewer | v3.0.0.2', 'RSGMS', '3.0.0.2') >= 95)
+  assert.equal(fuzzyScore('RS-GMS 3.0.0.2 release', 'RS GMS', '3.0.0.2'), 100)
+  assert.ok(fuzzyScore('DP | RSGMS | v3.0.0.1', 'RSGMS', '3.0.0.2') < 80, 'another patch version stays below the threshold')
+  assert.ok(fuzzyScore('DP | Project Name | v3.0.0', 'RSGAMS', '3.0.0.2') < 50)
+  assert.ok(fuzzyScore('DP | Dose Planning Lite | v2.0', 'Dose Planning', '2.0') < fuzzyScore('DP | Dose Planning | v2.0', 'Dose Planning', '2.0'), 'the plain Feature wins over the Lite one')
+  assert.ok(fuzzyScore('Dose Planning | v2.1', 'Dose Planning Lite', '2.1') < 80, 'a Feature lacking a word of the name is not a match')
+  assert.equal(fuzzyScore('DP | PM | v2.0', 'PM', '2.0'), 100, 'a two-letter name matches as a whole part')
+})

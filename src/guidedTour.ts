@@ -36,7 +36,7 @@ export const tourSteps: TourStep[] = [
   { id: 'filter', page: 'mywork', target: 'main .chip', label: 'All', title: 'Filter by type', text: 'On My Work → My Tasks [Board], these buttons show one type at a time — Feature, User Story, Bug, Task — with how many you have open.' },
   { id: 'edit', page: 'mywork', target: 'main .text-button', label: 'Edit', title: 'Edit', text: 'Click Edit on a row to change the item in place: title, state, dates and the other fields.' },
   { id: 'close', page: 'mywork', target: 'main button', label: 'Close ', title: 'Close <type>', text: 'Click Close Feature, Close User Story or Close Task to set the item to Closed when the work is done. A New item offers Set … to Active first.' },
-  { id: 'mydash', page: 'mydash', target: 'main button.primary', label: '＋ Add block', title: 'My dashboard', text: 'Data Insights → My dashboard shows your hours against your capacity, your open work and your releases. ＋ Add block… adds a block of your own; Customize moves and resizes them. That is the tour: Take the tour in your profile shows it again.' },
+  { id: 'mydash', page: 'mydash', target: 'main button.primary', label: '＋ Add block', title: 'My dashboard', text: 'My work → My dashboard shows your hours against your capacity, your open work and your releases. ＋ Add block… adds a block of your own; Customize moves and resizes them. That is the tour: Take the tour in your profile shows it again.' },
 ]
 
 // TOUR-10: the step's element — the first shown element matching target whose accessible name or text starts with label.

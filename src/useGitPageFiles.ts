@@ -53,7 +53,9 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
     if (!config || !token) throw new Error('Connect Git storage first.')
     const listing = await (await pageFilesGit()).listPages(config, token)
     const next: Record<string, PageLocation> = {}
-    for (const location of listing.locations) { const before = stems.current[location.id]; if (before && before.stem !== location.stem) dropSeenRef.current(before); next[location.id] = location }
+    // PGB-47 (KB-348): a page whose file moved (renamed by someone else) is said so, to be read again by the caller.
+    const moved = new Set<string>()
+    for (const location of listing.locations) { const before = stems.current[location.id]; if (before && before.stem !== location.stem) { dropSeenRef.current(before); moved.add(location.id) } next[location.id] = location }
     stems.current = next
     updateMarkerSeen.current = Boolean(listing.update)
     // OND-128: the update marker names the oldest app version that knows named page files; an older one says so.
@@ -63,7 +65,7 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
     }
     setPageFilesNote(note)
     try { dashStems.current = Object.fromEntries((await (await pageFilesGit()).listDashboards(config, token)).map((location) => [location.id, location])) } catch { /* read again at the next listing */ }
-    return listing.locations.map(({ id, rows, stem, path, others }) => ({ id, rows, stem, path, others }))
+    return listing.locations.map(({ id, rows, stem, path, others }) => ({ id, rows, stem, path, others, moved: moved.has(id) }))
   }, [config, token])
   const readOnDemand = useCallback(async (id: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')

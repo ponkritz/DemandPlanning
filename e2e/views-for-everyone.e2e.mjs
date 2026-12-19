@@ -148,6 +148,11 @@ test('TC-UI-17: the People list and its filters saved for everyone by the Tool O
   assert.equal(await person.getAttribute('aria-sort'), 'descending', 'the second click on the default sort column')
   const ownerView = await headers(people)
   await panel.getByRole('button', { name: 'Save view for everyone' }).click()
+  // UI-61: the People list has Group by (by default), so the save is confirmed in the pop-up that names the grouping (UI-28).
+  const confirm = owner.page.getByRole('dialog', { name: 'Save view for everyone' })
+  assert.match(await text(confirm), /Group by: no grouping\./)
+  await confirm.getByRole('button', { name: 'Save view for everyone' }).click()
+  await confirm.waitFor({ state: 'detached' })
   await toggleFilter(owner.page, 'Status', 'Not part of the team')
   const filters = owner.page.getByRole('group', { name: 'View for everyone: People filters' })
   await filters.getByRole('button', { name: 'Save view for everyone' }).click()

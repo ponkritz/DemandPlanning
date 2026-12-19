@@ -1,22 +1,33 @@
 import { useEffect, useState } from 'react'
-import { applyPageLayout, defaultPageLayout, loadPageLayout, pageMarginLimits, savePageLayout, type PageLayout } from '../pageLayout'
+import { applyPageLayout, clearOwnPageLayout, effectivePageLayout, loadOwnPageLayout, pageMarginLimits, savePageLayout, type PageLayout } from '../pageLayout'
+import { useTableDefaults } from './tableDesign'
 import { chooseTheme, readThemePreference, themeEvent, type ThemePreference } from '../theme'
 import type { StartView } from '../homeTiles'
 import { Panel } from './ui'
 
-// SET-18: My settings → Look & feel — the settings of how the app looks, one tab each (the shared Tables & charts
-// defaults are a tab of their own for the people allowed to change them).
+// SET-18: My settings → Look & feel — the settings of how the app looks, one tab each (the team's shared design defaults
+// are the Admin page Design defaults, UI-52).
 
-// NAV-50: the page margins (top, right, bottom, left) and the border around the page; applied at once, kept here.
+// NAV-50, UI-58: the page margins (top, right, bottom, left) and the border around the page; applied at once, kept here.
+// Until the person changes them, the team default of Admin → Design defaults → Page layout applies and is shown as
+// "Team default"; their own layout wins (UI-STANDARDS §12). "Use the team default" forgets their own.
 export function PageLayoutPanel() {
-  const [layout, setLayout] = useState<PageLayout>(() => loadPageLayout())
-  const [draft, setDraft] = useState<Record<'top' | 'right' | 'bottom' | 'left', string>>(() => ({ top: String(layout.top), right: String(layout.right), bottom: String(layout.bottom), left: String(layout.left) }))
-  const commit = (next: PageLayout) => { const saved = savePageLayout(next); setLayout(saved); applyPageLayout(saved); setDraft({ top: String(saved.top), right: String(saved.right), bottom: String(saved.bottom), left: String(saved.left) }) }
+  const team = useTableDefaults().pageLayout
+  const [own, setOwn] = useState<PageLayout | null>(() => loadOwnPageLayout())
+  const layout = effectivePageLayout(own, team)
+  const text = (value: PageLayout) => ({ top: String(value.top), right: String(value.right), bottom: String(value.bottom), left: String(value.left) })
+  const [draft, setDraft] = useState<Record<'top' | 'right' | 'bottom' | 'left', string>>(() => text(layout))
+  // The team default can arrive after the panel opened (loaded from Git): the fields follow it while there is no own layout.
+  const teamKey = JSON.stringify(team)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the team default
+  useEffect(() => { if (!own) setDraft(text(effectivePageLayout(null, team))) }, [teamKey, own])
+  const commit = (next: PageLayout) => { const saved = savePageLayout(next); setOwn(saved); applyPageLayout(saved); setDraft(text(saved)) }
+  const useTeam = () => { clearOwnPageLayout(); setOwn(null); const applied = effectivePageLayout(null, team); applyPageLayout(applied); setDraft(text(applied)) }
   const side = (key: 'top' | 'right' | 'bottom' | 'left', label: string) => <label>{label} (px)<input type="number" min={pageMarginLimits.min} max={pageMarginLimits.max} step={1} inputMode="numeric" value={draft[key]}
-    onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} onBlur={() => commit({ ...layout, [key]: Number(draft[key]) })} onKeyDown={(event) => { if (event.key === 'Enter') commit({ ...layout, [key]: Number(draft[key]) }) }} /></label>
-  const isDefault = (['top', 'right', 'bottom', 'left'] as const).every((key) => layout[key] === defaultPageLayout[key]) && layout.border === defaultPageLayout.border
-  return <Panel className="connection-panel look-panel" eyebrow="LOOK & FEEL" title="Page layout" info="Every page fills the width beside the menu — also when you fold the menu — inside a thin border. Set the space between the page and the window on each side (0 to 64 px). Applies at once, on this computer only."
-    action={<button type="button" className="ghost" disabled={isDefault} onClick={() => commit({ ...defaultPageLayout })}>Back to 10 / 20 / 10 / 20</button>}>
+    onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} onBlur={() => { if (Number(draft[key]) !== layout[key]) commit({ ...layout, [key]: Number(draft[key]) }) }} onKeyDown={(event) => { if (event.key === 'Enter') commit({ ...layout, [key]: Number(draft[key]) }) }} /></label>
+  return <Panel className="connection-panel look-panel" eyebrow="LOOK & FEEL" title="Page layout" info="Every page fills the width beside the menu — also when you fold the menu — inside a thin border. Set the space between the page and the window on each side (0 to 64 px). Until you change it, the team default (Admin → Design defaults → Page layout) applies; your own layout applies at once, on this computer only."
+    detail={<span className="page-layout-source" data-source={own ? 'own' : 'team'}>{own ? 'Your own layout' : 'Team default'}</span>}
+    action={<button type="button" className="ghost" disabled={!own} onClick={useTeam}>Use the team default</button>}>
     <div className="look-margins" role="group" aria-label="Page margins">{side('top', 'Top')}{side('right', 'Right')}{side('bottom', 'Bottom')}{side('left', 'Left')}</div>
     <label className="checkbox-label"><input type="checkbox" checked={layout.border} onChange={(event) => commit({ ...layout, border: event.target.checked })} />Show a border around the page</label>
   </Panel>

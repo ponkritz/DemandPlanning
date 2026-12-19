@@ -5,7 +5,7 @@ import { dpBoardCandidates, dpBoardMatch, type BoardMatch, type DpBoardCandidate
 import { utcDay } from './dpBulkDates.ts'
 import { dpReleaseKey, dpReleaseName } from './dpMilestones.ts'
 import type { DpMilestoneSprintSettings } from './dpMilestoneSprintSettings.ts'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 import { isFinishedState } from './workStates.ts'
 
 // DMS-01…DMS-09, DMS-16: the plan of DP milestone Sprints — pure, from data already loaded. For each release of the

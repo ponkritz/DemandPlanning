@@ -25,6 +25,8 @@ import { slideKindLabel } from './piMeetingSlides'
 import { recordReason, recordStamp, type AnyRecords, type RecordFields } from './records'
 import { actionsNotRead, emptyNotes, kindList, notReadLine, notesPath, notesSaveBlock, parseNotes, saveNotes, withActions, type KindList, type PiNotes } from './piMeetingActions'
 import type { ConfirmSource } from './piMeetingConfirm'
+import { myPresentation, myPresentationFile } from './piMyPresentation'
+import { emptyArrangement } from './piMeetingArrange'
 
 // PIR-40…PIR-47 Conduct PI Meeting on PI Review: who may build it and why not, the build as one Background jobs entry
 // (read the Discussions not read yet, build the slides, download the file, then keep a copy in the Git data repository
@@ -85,14 +87,17 @@ export interface MeetingDeck { pi: string; meeting: Meeting; at: Date; file: str
 // PIR-51…PIR-57, PIR-150: the executive context and a row of the PI (src/piMeetingPrepare.ts).
 export type { MeetingContext } from './piMeetingPrepare'
 type Row = MeetingRow
-export interface MeetingInput { pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext; scope: MeetingScope; lists?: boolean; kinds?: MeetingKinds }
+// PIR-409, PIR-410: preview — My PI Review's Preview My PI Presentation: whose (the person whose list it is, "you" for
+// one's own) and block (why the viewer may not preview or download it, '' when they may: presentationBlock).
+export interface MeetingPreview { whose: string; person: string; block: string }
+export interface MeetingInput { preview?: MeetingPreview; pi: string; rows: Row[]; setup: PiFormSetup; start: string; inRange: boolean; config: AzureConfig | null; pat: string; readBlocked: string; viewer: ReviewViewer & { env: { name?: string } | null }; git?: MeetingGit; context?: MeetingContext; scope: MeetingScope; lists?: boolean; kinds?: MeetingKinds }
 type Saved = { state: 'idle' | 'loading' | 'done' | 'error'; paths: string[]; error: string }
 const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const sizeText = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 // PIR-181 (PM-60): scope — whose slides Review shows; required, so a new caller that forgets it
 // cannot show the whole deck to anyone (no fail-open default).
-export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, readBlocked, viewer, git, context, scope, lists = true, kinds }: MeetingInput) {
+export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, readBlocked, viewer, git, context, scope, lists = true, kinds, preview }: MeetingInput) {
   const jobs = useSyncExternalStore(subscribeJobs, listJobs)
   const building = jobs.some((job) => job.key === meetingJobKey && job.state === 'running')
   const shown = canConductMeeting(viewer.can)
@@ -282,14 +287,18 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   useEffect(() => { chosen.current = name }, [name])
   if (deck && !deckFor(deck, name)) setDeck(null)
   const scoped = !scope.full
-  const reviewWhy = why || (scoped && !rows.some((row) => inScope(scope, row.item, row.epic?.id)) ? `None of the Features of ${name} is assigned to you or under an Epic you are the Product Owner of.` : '')
+  // PIR-411: the preview of someone else's list only for its Product Owner (preview.block).
+  const whose = preview?.whose ?? 'you'
+  const reviewWhy = preview?.block || why || (scoped && !rows.some((row) => inScope(scope, row.item, row.epic?.id)) ? `None of the Features of ${name} is assigned to ${whose} or under an Epic ${whose === 'you' ? 'you are' : `${whose} is`} the Product Owner of.` : '')
   function openDeck() {
     if (reviewWhy) return
     const { at, file, prepare } = prepareAt(scoped), pi = name
     runInBackground(meetingJobKey, `${meetingName} · ${pi} · on screen`, async (progress) => {
-      const { meeting, readNote } = await prepare(progress)
-      progress('Reading the slide arrangement…')
-      const saved = await readSaved(pi, true), { template } = await readTemplate(git, 'html')
+      const prepared = await prepare(progress), readNote = prepared.readNote
+      // PIR-409: the preview — a slide per reviewed Feature and the Learnings and Struggles, without this PI's arrangement.
+      const meeting = preview ? myPresentation(prepared.meeting) : prepared.meeting
+      if (!preview) progress('Reading the slide arrangement…')
+      const saved = preview ? { arrangement: emptyArrangement(), savedBy: '', note: '', base: null, blocked: '' } : await readSaved(pi, true), { template } = await readTemplate(git, 'html')
       // PIR-255, PIR-257: the whole deck reads the team's actions; a scoped deck has none (LIM-576).
       const actions = scoped ? null : await readActions(filePi)
       if (!deckFor({ pi }, chosen.current)) return { text: `${meetingTitle(pi)} was built but not opened: ${chosen.current || 'another PI'} is chosen on the page now. Choose ${pi} and open the meeting again.`, failed: true }
@@ -374,11 +383,30 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       setNote({ tone: 'error', text: `${fileOf(path)} could not be read from Git: ${failure instanceof Error ? failure.message : String(failure)}` })
     }
   }
+  // PIR-410: Download .pptx / HTML of the preview — the slides shown, for the person's own use: downloaded only, never
+  // saved to Git (it is not the PI's meeting); refused when the viewer may not preview the list (checked again here).
+  function previewDownload(format: 'html' | 'pptx') {
+    if (!deck || deck.full || !preview || preview.block) return
+    const current = deck, meeting = { ...current.meeting, arrangement: current.arrangement }, file = myPresentationFile(current.pi, preview.person, current.at, format)
+    runInBackground(meetingJobKey, `My PI Presentation · ${current.pi}${format === 'pptx' ? ' · .pptx' : ' · HTML'}`, async (progress) => {
+      if (format === 'pptx') {
+        progress('Building the PowerPoint deck…')
+        const built = await buildMeetingPptx(meeting, current.template, current.at)
+        downloadPptx(built.bytes, file)
+        return { text: `Downloaded ${file} (${built.slides} slides, ${built.builtIn ? 'the built-in layout' : 'the team template'}): your copy, not saved to Git.` }
+      }
+      progress('Building the HTML file…')
+      const drawn = current.template ? await meetingLook(meeting, current.template) : { notes: [] as string[] }
+      const html = await buildMeetingHtml(meeting, drawn.look), slides = drawn.look?.pages.length ?? meetingSlides(meeting).length
+      downloadHtml(html, file.replace(/\.html$/, ''))
+      return { text: `Downloaded ${file} (${slides} slides): your copy, not saved to Git.${drawn.notes.length ? ` ${drawn.notes.join(' ')}` : ''}` }
+    })
+  }
   const build = () => run('html'), buildPptx = () => run('pptx')
   // PIR-234…PIR-238: what the confirmation before the full deck counts from — the build's own inputs (the moved Features
   // read with the build's step, which the build then does not repeat).
   const source: ConfirmSource = { pi, rows, settings: setup.meeting, context, config, pat, readBlocked, builtBy: viewer.env?.name?.trim() || 'Unknown', team: context?.team ?? '', insightSlides: () => countInsightSlides(git, Boolean(viewer.isSample)) }
-  return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload, saveDeckActions, actionsSaveWhy, actionsJob }
+  return { source, shown, why, saveWhy, building, build, buildPptx, saved, refresh, listable, note, open, download, name, deck, openDeck, closeDeck: () => setDeck(null), reviewWhy, scope, arrangeWhy, saveDeckArrangement, reloadNewer, deckDownload, previewDownload, preview, saveDeckActions, actionsSaveWhy, actionsJob }
 }
 export type PiMeeting = ReturnType<typeof usePiMeeting>
 

@@ -47,7 +47,7 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
   })
   const editsHere = useUnsavedEdits()
   const planningChanged = pageChanges.some((change) => change.planning)
-  const unsavedHere = [...editsHere, ...(planningChanged && git.dirty ? ['the planning changes not saved to Git (baselines, release scope, the region / role mapping, the capacity settings, table defaults)'] : [])]
+  const unsavedHere = [...editsHere, ...(planningChanged && git.dirty ? ['the planning changes not saved to Git (the region / role mapping, the capacity settings, table defaults)'] : [])]
   const fullReload = pageChanges.some((change) => targetOf(change.path).loader === 'reload')
   // Load the newer data: each file read again by the area that holds it.
   const [pageReads, setPageReads] = useState(0)
@@ -106,6 +106,11 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
     if (/(^|\/|\|)shared-lists\.json@/.test(quietPaths)) void quietLoad.current.lists()
     if (/(^|\/|\|)records-setup\.json@/.test(quietPaths)) void quietLoad.current.recordsSetup()
   }, [quietPaths])
+  // PGB-47 (KB-348): a page file changed in Git (a page renamed, added or deleted by someone else without a change of the
+  // menu layout): the On-Demand folder is listed again quietly, so the menu and Admin → Menu groups & pages show the
+  // page's new name — the changed data of a page stays a notice on that page (GIT-18).
+  const pagePaths = git.remoteChanges.filter((change) => /(^|\/)on-demand\/[^/]+\.json$/.test(change.path)).map((change) => `${change.path}@${change.sha}`).join('|')
+  useEffect(() => { if (pagePaths) void quietLoad.current.pages().catch(() => undefined) }, [pagePaths])
   useEffect(() => { setAccessNote((note) => note && note.page !== pageKey ? null : note) }, [pageKey])
   // SET-19, CON-118: after an Other view or Windchill export is deleted from its own page, the app opens the start page (Home, or the first
   // page the viewer may open) — never a page for a view that is gone — with a confirmation line there (it goes with the

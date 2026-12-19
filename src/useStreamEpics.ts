@@ -17,6 +17,11 @@ export function useStreamEpics(name: string) {
   return streamEpics(settings, stream?.name ?? name)
 }
 
+// STR-25: the stream a Digital Platform Release page belongs to — DP itself, or a copy of it (Duplicate stream…), so that
+// its QMS-0025 match, Create Feature and Create Features use that stream's Epics and bulk creation Epic.
+export const DpStreamContext = createContext('DP')
+export const useDpStream = () => useContext(DpStreamContext)
+
 // QV-59: the Epic a stream's bulk Feature creation works under (mine, else shared; none built in), and where it comes from.
 export function useBulkEpic(stream: BulkStream) {
   const settings = useContext(ReleaseSettingsContext)

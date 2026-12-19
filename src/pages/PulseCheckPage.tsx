@@ -1,3 +1,4 @@
+import { usePageCommand } from '../pageCommands'
 import { windchillReleases } from '../windchillReleases'
 import { DataTable } from '../components/DataTable'
 import { SupportedReleasesTable } from '../components/DpMonthCounts'
@@ -65,6 +66,7 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
   const settingsGear = usePageSettingsGear()
   const [tab, setTabState] = useState<Tab>(() => { try { const saved = localStorage.getItem(tabKey) as Tab; return tabKeys.includes(saved) ? saved : 'releases' } catch { return 'releases' } })
   const setTab = (next: Tab) => { setTabState(next); try { localStorage.setItem(tabKey, next) } catch { /* convenience only */ } }
+  usePageCommand('monthlyPack', true, () => setTab('pack'))
   // QV-32: the DP Supported Releases list is folded by default (the Supported summary already names them); "Show list"
   // opens it, remembered per viewer.
   const [dpList, setDpListState] = useState(() => { try { return localStorage.getItem(dpListKey) === 'open' } catch { return false } })
@@ -118,7 +120,7 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
       {dpList && stream.supportedReleases!.length > 0 && <SupportedReleasesTable releases={stream.supportedReleases!} />}
     </TablePanel>)}
     <MonthCountedReleases streams={shown} windchill={windchill} month={at} profiles={azure.connectionProfiles} counted={counted} note={note} />
-    {exports.length > 0 && <TablePanel title="Windchill exports" info={<><p>The Windchill streams (Service Platform; ECP later): the export named like the stream, rows as last imported, and the unique releases read from the document names (release name, release number, then the document name). Open one for the release list, its columns, search and filters.</p>{note && <p>{note}</p>}</>} count={`${exports.length} stream${exports.length === 1 ? '' : 's'}${exports.some((entry) => !counted(entry.name)) ? ` · ${exports.filter((entry) => !counted(entry.name)).length} not counted` : ''}`}>
+    {exports.length > 0 && <TablePanel title="Windchill exports" info={<><p>The Windchill streams (Service Platform, IEN (Capabilities)): the export named like the stream, rows as last imported, and the unique releases read from the document names (release name, release number, then the document name). Open one for the release list, its columns, search and filters.</p>{note && <p>{note}</p>}</>} count={`${exports.length} stream${exports.length === 1 ? '' : 's'}${exports.some((entry) => !counted(entry.name)) ? ` · ${exports.filter((entry) => !counted(entry.name)).length} not counted` : ''}`}>
       <DataTable id="pulse:windchill-exports" rows={exports} rowKey={(entry) => entry.view?.id ?? entry.name} exportName="Windchill exports" rowClassName={(entry) => counted(entry.name) ? undefined : 'not-counted'} columns={[
         { id: 'stream', label: 'Stream', value: ({ name }) => streamLabel(name), render: ({ name, view }) => <><strong>{streamLabel(name)}</strong>{view?.exportFile && <small>{view.exportFile}</small>}</> },
         { id: 'counted', label: 'Counted', value: ({ name }) => counted(name) ? 'Counted' : 'Not counted', render: ({ name }) => counted(name) ? <span className="muted">Counted</span> : <NotCounted /> },

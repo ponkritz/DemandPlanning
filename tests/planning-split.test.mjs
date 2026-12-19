@@ -160,7 +160,7 @@ test('GIT-45: no token or PAT in any part file (TC-GIT-44)', async () => {
 
 test('GIT-41: a part file in Git is planning data for the newer-data check and the notice (TC-GIT-39)', () => {
   assert.equal(fileLabel('setup/people.json', 'planning-data.json'), 'Planning data: People')
-  assert.deepEqual(pagesOfFile('setup/capacity.json', 'planning-data.json'), { pages: ['baselines', 'admin:*'], quiet: 'planning', loader: 'planning' })
+  assert.deepEqual(pagesOfFile('setup/capacity.json', 'planning-data.json'), { pages: ['admin:*'], quiet: 'planning', loader: 'planning' })
   assert.deepEqual(pagesOfFile('data/setup/people.json', 'data/planning-data.json').loader, 'planning')
   assert.deepEqual(pagesOfFile('planning-data.json', 'planning-data.json').loader, 'planning')
 })

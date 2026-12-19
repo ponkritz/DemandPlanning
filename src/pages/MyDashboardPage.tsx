@@ -1,3 +1,5 @@
+import { usePageCommand } from '../pageCommands'
+import { FilterBar } from '../components/FilterBar'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { WindchillWorkspace } from '../useWindchill'
 import { capacityContext, itemsForPerson, problemBreakdown, type CapacitySettings } from '../capacity'
@@ -172,6 +174,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', kpi: 'Load the KPI tracker', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
   const addReason = readOnly ? 'View as is read only.' : current.blocks.length >= maxMyBlocks ? `${onOverview ? 'My dashboard' : 'A tab'} holds at most ${maxMyBlocks} blocks of your own: remove one first.` : !sources ? 'No data sources here.' : ''
   const addBlock = () => { const first = firstSource ?? datasets[0]; if (first) setBlockEdit({ block: myBlankBlock(first, dashId('b'), 'bar'), isNew: true }) }
+  usePageCommand('dashboardBlock', !addReason, addBlock)
 
   if (!my.known) return <Page><EmptyState title="Who are you in Azure DevOps?" detail="Set your work email in Admin → Streams → Your work email, or choose your name on My Tasks [Board]. My dashboard then shows your own hours and work." /></Page>
   const capacity = capacityContext(store.state)
@@ -288,12 +291,12 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     {views.note && <Notice tone="warning">{views.note}</Notice>}
     {tabbed(<>
     {/* MYD-24: the period of the blocks (Year / Quarter / Month as On-Demand Dashboards); the sections keep the header month. */}
-    {shownBlocks.length > 0 && <div className="ins-bar"><div className="dash-filters compact-filters" role="group" aria-label="Period of your blocks">
+    {shownBlocks.length > 0 && <div className="ins-bar"><FilterBar id="page:my-dashboard" className="dash-filters compact-filters" label="Period of your blocks">
       <MultiSelect label="Year" emptyLabel={String(currentYear)} options={years.map((year) => [String(year), String(year)])} value={period.years.map(String)} onChange={(value) => setPeriod({ ...period, years: value.map(Number) })} />
       <MultiSelect label="Quarter" options={offeredQuarters(periodYears(period, currentYear)).map((quarter) => [quarter, several ? `Q${quarter.slice(6)} ${quarter.slice(0, 4)}` : `Q${quarter.slice(6)}`])} value={period.quarters} onChange={(value) => setPeriod({ ...period, quarters: value })} />
       <MultiSelect label="Month" options={offeredMonths(periodQuarters(period, currentYear)).map((entry) => [entry, several ? `${monthNames[Number(entry.slice(5)) - 1]} ${entry.slice(0, 4)}` : monthNames[Number(entry.slice(5)) - 1]])} value={period.months} onChange={(value) => setPeriod({ ...period, months: value })} />
       <button type="button" className="text-button" disabled={!filtered || readOnly} onClick={() => views.clearFilter(myDashboardViewKey)}>Reset filters</button>
-    </div><p className="muted dsh-scope" role="status">Your blocks: {months.length === periodYears(period, currentYear).length * 12 ? `${periodYears(period, currentYear).join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((entry) => `${monthNames[Number(entry.slice(5)) - 1]} ${entry.slice(0, 4)}`).join(', ')}. The built-in sections show {label}.</p></div>}
+    </FilterBar><p className="muted dsh-scope" role="status">Your blocks: {months.length === periodYears(period, currentYear).length * 12 ? `${periodYears(period, currentYear).join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((entry) => `${monthNames[Number(entry.slice(5)) - 1]} ${entry.slice(0, 4)}`).join(', ')}. The built-in sections show {label}.</p></div>}
     {tiles.length > 0 && <Metrics>{tiles.map((block) => { const dataset = blockDataset(sourceOf(block.source).dataset, block); return <div key={block.id} className="my-dash-tile" data-block={block.id}><KpiTile dataset={dataset} block={block} narrowed={narrow(dataset, block)} />{loadButton(block.source)}{removedButton(block)}</div> })}</Metrics>}
     {panels.length > 0 && <ChartGrid className="od-insights my-dash-grid" entries={panels.map((id) => { const block = current.blocks.find((entry) => entry.id === id); return block ? { id, kind: kindOf(block.type), size: blockSize(block).size } : { id, kind: 'table' as const, size: sectionSize(id) } })} titleOf={labelOf}
       onResize={(id, size) => { if (!readOnly) resize(id, size) }}>

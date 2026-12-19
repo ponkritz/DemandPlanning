@@ -36,8 +36,8 @@ export function AppPageDialogs({ settingsOpen, settingsPage, settingShown, pageS
   return <>
     {/* SET-46, SET-52: a ⚙ pop-up — the list of the page's settings (page ⚙) or one setting (item ⚙); its editor is the
         Admin one (AdminPage only), saved the same way. SET-53: in View as it says that nothing is saved. */}
-    {settingsOpen && settingsPage && (settingsOpen.list || settingShown) && <Suspense fallback={null}><SettingsDialog pageName={pageName}
-      list={settingsOpen.list ? pageSettings.map((setting) => ({ setting, title: settingTitle(setting.id), value: settingSaves ? settingSaves.settingValueText(setting.id, settingsValueContext) : '', where: pageSettingRows[settingsPage].find((entry) => entry.id === setting.id)?.where ?? '' })) : undefined}
+    {settingsOpen && ((settingsPage && settingsOpen.list) || settingShown) && <Suspense fallback={null}><SettingsDialog pageName={settingsOpen.key === 'ask-admin' ? 'Admin' : pageName}
+      list={settingsOpen.list && settingsPage ? pageSettings.map((setting) => ({ setting, title: settingTitle(setting.id), value: settingSaves ? settingSaves.settingValueText(setting.id, settingsValueContext) : '', where: pageSettingRows[settingsPage].find((entry) => entry.id === setting.id)?.where ?? '' })) : undefined}
       shown={settingShown} title={settingShown ? settingTitle(settingShown.id, settingsOpen.stream) : ''} alsoUsed={settingShown ? alsoUsedBy(settingShown.id, settingsPage) : ''}
       readOnly={access.viewingAs ? `Viewing as ${viewAsLabel(access.viewingAs)}: read only — nothing is saved to Git.` : ''}
       ownActions={Boolean(settingShown && settingSaves?.capacityParts.some((part) => part === settingShown.id))}

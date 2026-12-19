@@ -6,7 +6,7 @@ import { useOwnerFilter } from '../useOwnerFilter'
 import { featureOwner } from '../epicOwners'
 import { countStreams, monthReleaseCount, releaseFolderPosition, releaseRegister, timeWritingHours } from '../releaseSource'
 import { runInBackground } from '../backgroundJobs'
-import { useBulkEpic, useStreamEpics } from '../useStreamEpics'
+import { DpStreamContext, useBulkEpic, useStreamEpics } from '../useStreamEpics'
 import { bulkEpicMissing } from '../bulkEpics'
 import { BulkEpicNotSet } from '../components/BulkEpicsPanel'
 import type { SettingsTab } from '../settingsTabs'
@@ -66,7 +66,7 @@ import { predecessorRef, successorRef, type AzureConfig } from '../azureDevOps'
 import type { PageProps } from './types'
 import type { GitStorage } from '../useGitStorage'
 import { columnName, queryLayout, type QueryColumn, type QueryOrder } from '../queryView'
-import { dataSetOfProfile, defaultMatchThreshold, streamArea, streamOfProfile } from '../streams'
+import { defaultMatchThreshold, readsLikeDp, streamArea, streamOfProfile } from '../streams'
 import { myStreamPatterns, normalizeReleaseSourceSettings, streamPatterns } from '../releaseSettings'
 import { myPatternsFor } from '../myNamingPatterns'
 import { usePageSettingsGear } from '../usePageSettingsGear'
@@ -178,7 +178,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const columns: QueryColumn[] | undefined = stale && current ? current.columns.map((ref) => ({ ref, name: columnName(ref) })) : source?.columns
   // CON-81: a view of its own (not a stream or a stream's data set) shows the Successor and Predecessor IDs read from
   // the work items' Dependency links, as two more columns, when any item has them.
-  const ownView = Boolean(profile && !stream && !dataSetOfProfile({ id: profile.id, viewName: profile.viewName, reason: profile.reason, role }))
+  const ownView = Boolean(profile && !stream)
   const linkColumns = ownView && columns ? ([[successorRef, 'Successor ID'], [predecessorRef, 'Predecessor ID']] as const).filter(([ref]) => source?.items.some((item) => item.fields?.[ref])).map(([ref, name]) => ({ ref, name })) : []
   const viewColumns = linkColumns.length && columns ? [...columns.filter((column) => !linkColumns.some((link) => link.ref === column.ref)), ...linkColumns] : columns
   // TVL-31: Tool List (Azure) shows every column the Tools query selects, in its SELECT order.
@@ -188,7 +188,9 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // Month filter (header month picker): items approved in the month, else changed in it; "All months" turns it off.
   // DP: the month is the DDT Date's (dpMilestones); other views: Author Approval Date, else Changed Date.
   // STR-03: a custom stream "Like DP" lists its releases by DP's path rule (ReleaseView); DP's milestones are DP's own.
-  const isDp = stream?.rule === 'dp' && !stream.custom
+  const isDp = readsLikeDp(stream)
+  // STR-25: the stream whose Epics and bulk creation Epic this DP page uses — DP, or the copy of DP it shows.
+  const dpName = isDp && stream ? stream.name : 'DP'
   const area = streamArea(stream)
   // QV-55: the stream's naming patterns (saved in the shared settings, else built in), once per settings change.
   const savedSettings = store.state.releaseSourceSettings, streamName = stream?.name ?? name
@@ -244,20 +246,20 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const ownerFile = owners.file, ownerActive = owners.active, ownerKeeps = owners.keeps
   const keepRelease = useMemo(() => ownerActive ? (features: (AzureWorkItem | undefined)[]) => ownerKeeps(features.map((feature) => featureOwner(ownerFile, azure.items, feature && (boardById.get(feature.id) ?? feature), boardById))) : undefined, [ownerActive, ownerKeeps, ownerFile, azure.items, boardById])
   // DP rows matched to the QMS-0025 board (Feature / User Story by SourceProgram + Title), with Create Feature.
-  const boardColumn = useDpBoardColumn(isDp ? items : noItems, azure, threshold, assign, featureSetup)
+  const boardColumn = useDpBoardColumn(isDp ? items : noItems, azure, threshold, assign, featureSetup, dpName)
   // QV-53: DP's Month & Year (the DDT Date's month, which the list filters on) and every milestone's month and status.
   // DPF-01…04: the release type, the QE from the QE page and the possible QEs, and ticks for Create Features.
   const [picked, setPicked] = useState<number[]>([])
   const [bulkOpen, setBulkOpen] = useState(false)
   const can = useCan(), bulkWhy = useWriteBlock().why('work.bulk')
   // QV-59: no DP bulk creation Epic is built in — without one mapped, Create Features is disabled and links to the setting.
-  const dpBulkEpic = useBulkEpic('DP').epicId
+  const dpBulkEpic = useBulkEpic(dpName).epicId
   // SET-29: the shared Epics (Admin → Streams → Bulk creation) for those allowed to set them, else My bulk creation Epics.
   const openBulkEpics = onOpenSettings ? () => can('streams.options') ? onOpenSettings('connections', 'bulk') : onOpenSettings('my', 'bulk') : undefined
   const dpSetup = useMemo(() => chooseSetup(featureSetup, dpBulkEpic, true).setup, [featureSetup, dpBulkEpic])
   // DPF-02: the QE page of the DP bulk Epic's setup.
   const qeSource = useQeSource(dpSetup)
-  const dpEpics = useStreamEpics('DP')
+  const dpEpics = useStreamEpics(dpName)
   const dpCandidates = useMemo(() => isDp ? dpBoardCandidates(azure.items, dpEpics) : null, [isDp, azure.items, dpEpics])
   const dpMatches = useDpMatches(isDp ? source?.items : undefined, dpCandidates, threshold)
   const featureMatch = useMemo(() => (row: AzureWorkItem) => dpCandidates ? (dpMatches?.get(row.id) ?? dpBoardMatch(row, dpCandidates, threshold)).feature : undefined, [dpCandidates, dpMatches, threshold])
@@ -401,7 +403,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
 
   // (3) and (4): the Releases | Source data tabs with the Releases table, else why there is nothing to show.
   const raw = (rows: AzureWorkItem[]) => <TablePanel><QueryView formulaView={id} name={name} items={rows} columns={columns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
-  const dpBulk = <><span className="muted">{picked.length} selected</span><button type="button" className="ghost" disabled={!dpShown.length} onClick={() => setPicked(dpShown.filter((item) => !fullMatch(featureMatch(item))).map((item) => item.id))}>Select all shown</button><button type="button" className="ghost" disabled={!picked.length} onClick={() => setPicked([])}>Clear</button><WriteBlocked reason={bulkWhy} />{!bulkWhy && !dpBulkEpic && <BulkEpicNotSet stream="DP" onOpen={openBulkEpics} />}<button type="button" className="primary" disabled={!picked.length || !assign?.canChoose || !can('work.bulk') || !dpBulkEpic} title={bulkWhy ? bulkWhy : !dpBulkEpic ? bulkEpicMissing('DP') : assign?.canChoose ? 'Create a Feature for each selected release, assigned to its QE' : 'Needs the right to create work items for other people (Admin → People & access → Role rights)'} onClick={() => setBulkOpen(true)}>Create Features ({picked.length})</button></>
+  const dpBulk = <><span className="muted">{picked.length} selected</span><button type="button" className="ghost" disabled={!dpShown.length} onClick={() => setPicked(dpShown.filter((item) => !fullMatch(featureMatch(item))).map((item) => item.id))}>Select all shown</button><button type="button" className="ghost" disabled={!picked.length} onClick={() => setPicked([])}>Clear</button><WriteBlocked reason={bulkWhy} />{!bulkWhy && !dpBulkEpic && <BulkEpicNotSet stream={dpName} onOpen={openBulkEpics} />}<button type="button" className="primary" disabled={!picked.length || !assign?.canChoose || !can('work.bulk') || !dpBulkEpic} title={bulkWhy ? bulkWhy : !dpBulkEpic ? bulkEpicMissing(dpName) : assign?.canChoose ? 'Create a Feature for each selected release, assigned to its QE' : 'Needs the right to create work items for other people (Admin → People & access → Role rights)'} onClick={() => setBulkOpen(true)}>Create Features ({picked.length})</button></>
   // TVL-14: the built-in Tool Validations stream has its own tabs — Expiry list, Master list (with the counts and the
   // Current Month Status), Tool List [TFS] (the Tools query's rows, or the fetch empty state), Validation Documents [TFS]
   // (with the two queries) and one per other source — also before a fetch and in a month without documents (the master
@@ -429,7 +431,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     : <TablePanel><QueryView formulaView={id} name={name} items={items} columns={viewColumns} orderBy={orderBy} unresolved={unresolved} /></TablePanel>
   // (1) QV-48, QV-70: the source bar; Show (on CP too since QV-72: All months lists every release container signed in any month; its counts stay the header month's), ↻ and ⋯.
   // QV-73: on the row of the page actions, ⚙ last; the warnings about the data shown under that row.
-  return <Page className="release-page" actions={settingsGear ?? undefined} bar={<>{toolPage && counts}<ReleaseSourceBar name={labelForView(name)} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
+  return <DpStreamContext.Provider value={dpName}><Page className="release-page" actions={settingsGear ?? undefined} bar={<>{toolPage && counts}<ReleaseSourceBar name={labelForView(name)} source={`${config ? `${config.organization} / ${config.project}` : 'connection not found'}${profile?.query ? ' · query' : config?.team ? ` · team ${config.team}` : ''}`}
       fetched={source ? `fetched ${formatDateTime(source.fetchedAt)}${'fromGit' in source && source.fromGit ? ' (desktop app, via Git)' : ''}` : undefined}
       about={notes.length > 0 ? notes.map((note) => <p key={note}>{note}</p>) : undefined}
       period={(source || modelPart?.result) && !toolPage && !isToolDocuments ? <>{period.bar}<ProductOwnerFilter filter={owners} /></> : undefined} primary={refresh} menu={menu} last={viewActions.items} /></>}>
@@ -446,5 +448,5 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     {toolPage ? null : counts}
     {body}
     {viewActions.dialog}
-  </Page>
+  </Page></DpStreamContext.Provider>
 }

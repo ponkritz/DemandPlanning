@@ -1,10 +1,11 @@
+import { PageCommandContext, type PageCommand, type PageRequest } from './pageCommands'
 import { AppLocationContext, useAppLocation } from './useAppLocation'
 import { AppMovedNotice } from './components/AppMovedNotice'
 import { ChartSizeEnvContext } from './useChartSize'
 import { runInBackground } from './backgroundJobs'
 import { TableDefaultsContext } from './components/tableDesign'
 import { ReleaseSettingsContext } from './useStreamEpics'
-import { normalizeTableDefaults } from './tableDefaults'
+import { normalizeTableDefaults, widthCss, widthSizes, widthVariable } from './tableDefaults'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Suspense } from 'react'
 import { recordVisit } from './usageCounts'
 import './App.css'
@@ -20,10 +21,10 @@ import { DataNotices, DataStatus } from './components/DataStatus'
 import { JobsIndicator } from './components/JobsIndicator'
 import { pageFor, pages, pageMeta, type Page } from './pages/registry'
 import { loadStartView, saveStartView, startPageOf, type HomeLink, type StartView } from './homeTiles'
-import { lookLabel, mySettingsLabel, readSettingsTab, sectionAllowed, settingsPages, resolveSettings, saveSettingsSection, saveSettingsTab, settingsLabel, settingsPagesFor, shownSettingsTab, type SettingsTab } from './settingsTabs'
+import { settingsDestination, type AdminDraft, type SubSectionsKey, lookLabel, mySettingsLabel, readSettingsTab, sectionAllowed, settingsPages, resolveSettings, saveSettingsSection, saveSettingsTab, settingsLabel, settingsPagesFor, shownSettingsTab, type SettingsTab } from './settingsTabs'
 import { modelFolderFilter, normalizeReleaseSourceSettings } from './releaseSettings'
 import { ToolValidationsContext } from './useToolValidations'
-import { allStreams, labelOf, dataSets, defaultStreams, profileForDataSet, profileForStream, labelForView, setModelReleaseFilter, setWindchillSetupViews, setToolDocumentsQuery } from './streams'
+import { allStreams, windchillStreamExports, labelOf, defaultStreams, profileForStream, labelForView, setModelReleaseFilter, setWindchillSetupViews, setToolDocumentsQuery } from './streams'
 import { CustomStreamsContext, useCustomStreams, useStreamsVersion } from './useCustomStreams'
 import { useAzureWorkspace, type FetchListener, type GitDataSource } from './useAzureWorkspace'
 import { sharedThroughGit } from './gitSnapshots'
@@ -47,7 +48,7 @@ import { useOnDemand } from './useOnDemand'
 import { useDataMode } from './useDataMode'
 import { useMenuLayout } from './useMenuLayout'
 import { QePagesContext } from './useQeSource'
-import { findGroup, gitReasonOf, groupsForAdding, isDashboard, isHidden, kindOf, menuGroups, pageRights, pagesOfGroup, placementOf, type Viewer } from './menuLayout'
+import { builtInGroupOf, builtInPagesOf, canBuildDashboard, findGroup, gitReasonOf, groupsForAdding, isDashboard, isHidden, kindOf, menuGroups, pageRights, pagesOfGroup, placementOf, type Viewer } from './menuLayout'
 import { usePublishScheduler } from './usePublishScheduler'
 import type { StartFile } from './components/StartFromFileDialog'
 import { OwnerPeopleContext, PageNamesContext } from './usePageNames'
@@ -63,15 +64,16 @@ import { DesktopDownload } from './components/DesktopDownload'
 import { exportStateJson } from './download'
 import { BuildStatus } from './components/BuildStatus'
 import { ZoomControl } from './components/ZoomControl'
-import { applyPageLayout, loadPageLayout } from './pageLayout'
+import { applyPageLayout, effectivePageLayout, loadOwnPageLayout } from './pageLayout'
+import { openDocsEvent, type DocsTarget } from './docsLink'
 import { PersonPicker } from './components/PersonPicker'
 import { ProfileMenu, type ProfileAction } from './components/ProfileMenu'
 import { isReleasePinId, releasePins } from './releasePins'
 import type { LinkPage } from './broadcasts'
 import type { AskTarget } from './askTheApp'
-import { backlogViews, loadBacklogTab, otherMenuViews, saveBacklogTab, timeWritingView } from './backlogViews'
+import { backlogViews, loadBacklogTab, otherMenuViews, saveBacklogTab, timeWritingView, toolSourceRefs } from './backlogViews'
 import { mergeAzureWorkItems } from './azureRead'
-import { formatDateTime } from './format'
+import { formatDateTime, setDisplayFormat } from './format'
 import { utcMonthKey, utcToday } from './businessTime'
 import { loadModule, useModule } from './useModule'
 import { HeaderSlot } from './headerSlot'
@@ -242,8 +244,6 @@ export default function App() {
   const dpMilestoneView = useDpMilestones(store, azure, git, access, my, releaseSources)
   // NAV-42, NAV-46: the start page — Home (the tiles) in the tile view, My dashboard in the classic view.
   const [startView, setStartView] = useState<StartView>(() => loadStartView())
-  // NAV-50: the page margins and border of My settings → Look & feel, applied once at start (and at once when changed there).
-  useEffect(() => { applyPageLayout(loadPageLayout()) }, [])
   const [requested, setPageNow] = useState<Page>(() => startPageOf(loadStartView()))
   // ACT-46, ACT-47, ACT-51: with unsaved Time Writing changes (the page's own count, ACT-45) what the person asked for
   // waits for the answer to one question; without them it runs at once. go: what was asked for; why: the reason named.
@@ -287,6 +287,7 @@ export default function App() {
   const openDocAt = (file: string, anchor: string) => guarded(() => { try { localStorage.setItem('demand-planning-docs-tab-v1', file) } catch { /* this visit only */ } setDocsAt({ visit: docsVisit + 1, anchor }); setDocsVisit((visit) => visit + 1); setPageNow('docs') }, 'page')
   // HLP-01: the Ask the app drawer, loaded with its first opening (NFR-08).
   const [askOpen, setAskOpen] = useState(false)
+  const [askedRow, setAskedRow] = useState<string | null>(null)
   const openOnDemand = (id: string) => guarded(() => { setOnDemandId(id); try { localStorage.setItem('demand-planning-on-demand-page-v1', id) } catch { /* this visit only */ } setPageNow('ondemand') }, 'page')
   // Access roles: each menu entry belongs to an area; Settings is always there (each person's own connections and tokens).
   // A page the viewer's roles do not include falls back to the first one they do.
@@ -305,15 +306,28 @@ export default function App() {
   const windchillView = windchillViews.find((entry) => entry.id === windchillId)
   // "＋ ECP" / "＋ S&S IT" (not imported yet) open the import named after that stream, so the export lands on it (CON-85).
   const [windchillFor, setWindchillFor] = useState('')
-  const tableDesign = useMemo(() => normalizeTableDefaults(store.state.tableDefaults), [store.state.tableDefaults])
+  // UI-57: the team's date and number format is set for the shared format helpers before the pages render with it.
+  const tableDesign = useMemo(() => { const design = normalizeTableDefaults(store.state.tableDefaults); setDisplayFormat(design); return design }, [store.state.tableDefaults])
   // MOV-01, MOV-03: where the app now lives (Admin → App address), read from Git; the notice and the download links follow it.
   const [appLocation, setAppLocation] = useAppLocation(git.connected ? git.readAppLocation : null, git.accessScope ?? '')
   const appLocationValue = useMemo(() => ({ location: appLocation, setLocation: setAppLocation }), [appLocation, setAppLocation])
-  // UI-47: the pop-up widths of Admin → Design defaults, for every Modal (they are portalled to <body>, so on the root).
-  useEffect(() => { const root = document.documentElement.style; root.setProperty('--popup-width', `${tableDesign.popupWidth}px`); root.setProperty('--popup-wide-width', `${tableDesign.popupWideWidth}px`); root.setProperty('--popup-large-width', `${tableDesign.popupLargeWidth}px`) }, [tableDesign.popupWidth, tableDesign.popupWideWidth, tableDesign.popupLargeWidth])
+  // UI-47, UI-53, UI-54: the pop-up and drawer widths of Admin → Design defaults (% of the window with limits), for every
+  // Modal and Drawer (they are portalled to <body>, so on the root).
+  const widthsCss = widthSizes.map((size) => widthCss(tableDesign[size])).join('|')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- set again when one of the widths changes
+  useEffect(() => { const root = document.documentElement.style; for (const size of widthSizes) root.setProperty(widthVariable[size], widthCss(tableDesign[size])) }, [widthsCss])
+  // NAV-50, UI-58: the page margins and border — the person's own (Look & feel, applied at once when changed there), else
+  // the team default of Admin → Design defaults → Page layout, else the built-in one.
+  const teamLayout = JSON.stringify(tableDesign.pageLayout)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applied again when the team default changes
+  useEffect(() => { applyPageLayout(effectivePageLayout(loadOwnPageLayout(), tableDesign.pageLayout)) }, [teamLayout])
+  // UI-59: a Documentation link (a fixed rule of Design defaults) opens the Documentation page on its section, as Ask the
+  // app's does (openDocAt, HLP-06: through the leave guard).
+  useEffect(() => { const go = (event: Event) => { const { file, section } = (event as CustomEvent<DocsTarget>).detail; openDocAt(file, section) }; window.addEventListener(openDocsEvent, go); return () => window.removeEventListener(openDocsEvent, go) })
   const openWindchill = (id: string, stream = '') => guarded(() => { setWindchillId(id); setWindchillFor(id ? '' : stream); setPageNow('windchill') }, 'page')
   // Views shown in the menu that are not the Time Writing backlog nor a default stream: listed under "Other views".
-  const others = otherMenuViews(views, azure.connectionProfiles, windchillViews)
+  // NAV-63: the views that are sources of Tool Validations are listed under Release Details, after Tool Validations.
+  const others = otherMenuViews(views, azure.connectionProfiles, windchillViews, toolSourceRefs(toolValidations.shown.sources))
   const isOther = page === 'board' ? others.azure.some((entry) => entry.id === view.id) : page === 'windchill' && Boolean(windchillView) && others.windchill.some((entry) => entry.id === windchillView?.id)
   // Menu headings and sub-lists can be collapsed; which ones are closed is remembered in this browser.
   // Phones: the sidebar is an off-canvas menu opened from the top bar; it closes on a choice, on Escape or on the backdrop.
@@ -322,8 +336,16 @@ export default function App() {
   const { menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav } = useSidebarState()
   useEffect(() => { setNavOpen(false) }, [page, viewId, windchillId, onDemandId])
   useEffect(() => { if (!navOpen) return; const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setNavOpen(false) }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close) }, [navOpen])
-  // PGB-04: the menu groups — the built-in ones, with the custom groups of the menu layout after On-Demand.
+  // PGB-04: the menu groups — the built-in ones, with the custom groups of the menu layout after On-Demand (PGB-44: in
+  // the order the Tool Owner set).
   const customGroups = menuGroups(menu.layout).filter((group) => !group.builtIn)
+  // PGB-44, PGB-45: Customize menu lists the groups in the menu's order, a group's pages of the tool in its page order.
+  const inMenuOrder = <T extends { id: string; group: string }>(list: T[]): T[] => {
+    const groupRank = ['Home', ...menuGroups(menu.layout).map((group) => group.name), 'Settings']
+    const pageRank = (entry: T) => { const id = builtInGroupOf(entry.group); const at = id ? builtInPagesOf(menu.layout, id).findIndex((item) => item.id === entry.id) : -1; return at < 0 ? 999 : at }
+    const rankOf = (group: string) => { const at = groupRank.indexOf(group); return at < 0 ? groupRank.length : at }
+    return list.map((entry, index) => ({ entry, index })).sort((a, b) => rankOf(a.entry.group) - rankOf(b.entry.group) || pageRank(a.entry) - pageRank(b.entry) || a.index - b.index).map(({ entry }) => entry)
+  }
   const groupNameOf = (id: string) => findGroup(menu.layout, id)?.name ?? 'On-Demand'
   // PGB-04: the added pages of a group that the viewer sees — the On-Demand area (all added pages share it, CON-103) —
   // less the ones hidden in their own menu (MYD-08: "On-Demand" hides them all).
@@ -349,8 +371,10 @@ export default function App() {
   // CON-94, SET-27: a page the viewer may not see (Capacity & time without any of its rights) opens the Overview, header included.
   const settingsTab = shownSettingsTab(settingsAsked, access.can)
   const [settingsVisit, setSettingsVisit] = useState(0)
+  const [adminDraft, setAdminDraft] = useState<AdminDraft>()
+  useEffect(() => { if (page !== 'admin') setAdminDraft(undefined) }, [page])
   // SET-15: an older page or section opens where it lives now.
-  const openSettings = (asked: SettingsTab, askedSection?: string) => guarded(() => { const { tab, section } = resolveSettings(asked, askedSection); if (section) saveSettingsSection(tab, section); saveSettingsTab(tab); setSettingsTab(tab); setSettingsVisit((visit) => visit + 1); setPageNow('admin') }, 'page')
+  const openSettings = (asked: SettingsTab, askedSection?: string, child?: { page: SubSectionsKey; key: string }, draft?: AdminDraft) => guarded(() => { setAdminDraft(draft); const { tab, section } = resolveSettings(asked, askedSection); if (section) saveSettingsSection(tab, section); if (child) saveSettingsSection(child.page, child.key); saveSettingsTab(tab); setSettingsTab(tab); setSettingsVisit((visit) => visit + 1); setPageNow('admin') }, 'page')
   // Azure DevOps connections: the Stream mapping section of Admin → Streams.
   const openConnection = () => openSettings('connections', 'mapping')
   // Get started: the setup steps with their live status; the pop-up opens by itself while a required step is open,
@@ -361,9 +385,7 @@ export default function App() {
     fetched: azure.items.length > 0 && !azure.isSample, sample: azure.isSample,
     region: my.me.name ? capacityContext(store.state).profiles?.[my.me.name]?.region : undefined, canManage: access.can('people.edit'),
     streams: defaultStreams.filter((stream) => stream.source === 'azure').map((stream) => { const profile = profileForStream(stream, azure.connectionProfiles); return { name: stream.name, connected: Boolean(profile && hasServerPat(serverKey(profile))) } }),
-    // DP's data sets count too: without them the DP releases and dates are incomplete.
     fetchProblem: azure.fetchProblem?.kind,
-    dataSets: dataSets.map((set) => { const profile = profileForDataSet(set.name, azure.connectionProfiles); return { name: set.name, connected: Boolean(profile && hasServerPat(serverKey(profile))) } }),
   })
   // NAV-40: where each token is created — the admin's links from Git, else the defaults (GitHub's and Azure DevOps' token pages).
   const linkDefaults: SetupLinks = { github: 'https://github.com/settings/personal-access-tokens/new', ...(azure.config?.organization ? { azure: `https://dev.azure.com/${encodeURIComponent(azure.config.organization)}/_usersSettings/tokens` } : {}) }
@@ -498,9 +520,23 @@ export default function App() {
     addFieldsAudit: (kind, detail) => store.addAudit({ actor: 'u-owner', action: 'Record fields', entity: 'Record fields', entityId: kind, detail }),
   }
   // HLP-05, HLP-06: where Ask the app's answers may send the person — only the pages and Settings sections they can open.
+  const canSeeSetting = (action: Parameters<typeof access.can>[0]) => access.can(action) || (action === 'lists.manage' && ownsAPage(menu.layout, viewedEmail))
+  const canUseAdminAction = (action: Parameters<typeof access.can>[0]) => action === 'streams.manage' ? access.canManageStreams : canSeeSetting(action)
+  const canAddPage = allowed('ondemand') && !access.viewingAs && !access.readOnly && (groupsForAdding(viewer, menu.layout).length > 0 || viewer.manager)
   const askNav = {
-    canOpen: (target: AskTarget) => target.kind === 'page' ? allowed(target.page) : allowed('admin') && settingsPagesFor(access.can).some((entry) => entry.key === target.tab) && (!target.section || sectionAllowed(target.tab, target.section, access.can)),
-    open: (target: AskTarget) => { if (target.kind === 'page') setPage(target.page); else openSettings(target.tab, target.section) },
+    can: canUseAdminAction,
+    edit: (setting: SettingId, stream?: string) => setSettingsAt({ key: 'ask-admin', list: false, setting, stream }),
+    launch: {
+      broadcastDraft: () => openSettings('pages', 'broadcasts', undefined, 'broadcastDraft'),
+      listDraft: () => openSettings('epics', 'lists', undefined, 'listDraft'),
+    },
+    context: { page, viewingAs: Boolean(access.viewingAs), readOnly: access.readOnly, sample: azure.isSample, hasItems: azure.items.length > 0, gitReadOnly: git.readOnly, gitConnected: git.connected, scopeHidden: azure.needsScopedRefresh },
+    canOpen: (target: AskTarget) => target.kind === 'page' ? allowed(target.page) : allowed('admin') && settingsPagesFor(access.can).some((entry) => entry.key === target.tab) && Boolean(settingsDestination(target.tab, target.section, canSeeSetting)),
+    open: (target: AskTarget) => {
+      if (target.kind === 'page') return setPage(target.page)
+      const destination = settingsDestination(target.tab, target.section, canSeeSetting)
+      if (destination) openSettings(target.tab, destination.section, destination.child)
+    },
     ...(allowed('docs') ? { openDoc: openDocAt } : {}),
   }
   const profileActions: ProfileAction[] = [
@@ -527,6 +563,13 @@ export default function App() {
     ...releaseLinks.map((pin) => ({ key: pin.id, label: pin.label, group: pin.group as string })),
     ...onDemand.pages.map((entry) => ({ key: `ondemand:${entry.id}`, label: addedLabel(entry), group: groupNameOf(placementOf(menu.layout, entry.id).group) || 'Pages' })),
   ]
+  const [pageRequest, setPageRequest] = useState<PageRequest | null>(null)
+  const openActionPage = (target: Page, command?: PageCommand) => {
+    const request = command ? { page: target, command, consume: () => setPageRequest(null) } : null
+    if (target === page && command) { setPageRequest(request); return }
+    guarded(() => { setPageRequest(request); setPageNow(target) }, 'page')
+  }
+  useEffect(() => { if (pageRequest && pageRequest.page !== page) setPageRequest(null) }, [page, pageRequest])
   const linkNav = {
     known: (key: string) => linkPages.some((entry) => entry.key === key),
     canOpen: (key: string) => key.startsWith('ondemand:') ? allowed('ondemand') : isReleasePinId(key) ? Boolean(releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees }).find((pin) => pin.id === key)?.target) : allowed(key as Page),
@@ -535,9 +578,34 @@ export default function App() {
       if (key.startsWith('ondemand:')) { openOnDemand(key.slice('ondemand:'.length)); return }
       const target = isReleasePinId(key) ? releaseLinks.find((pin) => pin.id === key)?.target : undefined
       if (target) { if (target.page === 'board') openView(target.viewId); else openWindchill(target.viewId); return }
-      guarded(() => setPageNow(key as Page), 'page')
+      openActionPage(key as Page)
     },
   }
+  // Resolve the same live page, menu and row permissions as the shell. No work items enter help.
+  const askSources = (): import('./askActions').AskSources => ({
+    allowed, can: canUseAdminAction, edit: askNav.edit, profile: profileActions, records: recordActions,
+    viewingAs: Boolean(access.viewingAs), writableBacklog: !view.readOnly && !view.onPrem,
+    open: (id, command) => {
+      if (command) openActionPage(id, command)
+      else if (id === 'windchill') openWindchill('')
+      else setPage(id)
+    },
+    addPage: canAddPage ? () => addPageOn('') : undefined,
+    custom: menuGroups(menu.layout).flatMap(group => addedPages(group.id).map(entry => ({
+      id: entry.id, label: addedLabel(entry), ...pageRights(viewer, menu.layout, entry.id),
+      kind: isDashboard(menu.layout, entry.id) ? 'dashboard' as const : entry.source ? 'query' as const : 'table' as const,
+      build: canBuildDashboard(viewer, menu.layout, entry.id),
+      open: () => openOnDemand(entry.id), add: () => setAskedRow(entry.id),
+    }))),
+    views: releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees })
+      .filter(pin => pin.target && !personalViews.menu.hidden.includes(pin.id))
+      .map(pin => {
+        const stream = pin.group !== 'Release Details' ? undefined : pin.target?.page === 'board'
+          ? allStreams().find(item => profileForStream(item, azure.connectionProfiles)?.id === pin.target?.viewId)?.name
+          : windchillStreamExports(windchillViews).find(entry => entry.view?.id === pin.target?.viewId)?.stream.name
+        return { id: pin.id, label: pin.label, stream, open: () => linkNav.open(pin.id) }
+      }),
+  })
   // SPD-34: the key a page's draw time is kept under — the page's ID, with the view's ID for a view and the export's ID
   // for a Windchill export (the On-Demand page's ID and the Settings tab are in pageKey already). The render in which
   // it changes starts the draw; PageDrawMark, inside the pages' Suspense, ends it. Not while the guided tour runs
@@ -575,11 +643,11 @@ export default function App() {
     <AppSidebar page={page} meta={meta} startView={startView} setPage={setPage} allowed={allowed} menuMini={menuMini} toggleMenuMini={toggleMenuMini} collapsed={collapsed} setCollapsed={setCollapsed} saveCollapsed={saveCollapsed} toggleNav={toggleNav} personalViews={personalViews} onDemand={onDemand} menu={menu} onDemandPage={onDemandPage} openOnDemand={openOnDemand} customGroups={customGroups} groupNameOf={groupNameOf} addedPages={addedPages} addedLabel={addedLabel} my={my} access={access} azure={azure} git={git} viewer={viewer} menuGitReason={menuGitReason} views={views} view={view} openView={openView} openConnection={openConnection} windchillViews={windchillViews} windchillView={windchillView} openWindchill={openWindchill} others={others} isOther={isOther} settingsTab={settingsTab} openSettings={openSettings} setAddPageFor={addPageOn} />
     {/* SET-27, SET-28: only the pages and sections the viewer may open; My settings and Look & feel for everyone. */}
     {searchOpen && <Suspense fallback={null}><SettingsSearch allowed={(entry) => (entry.tab === 'my' || entry.tab === 'look' || settingsPagesFor(access.can).some((item) => item.key === entry.tab)) && sectionAllowed(entry.tab, entry.section, (action) => access.can(action) || (action === 'lists.manage' && ownsAPage(menu.layout, viewedEmail)))} onOpen={openSettings} onClose={() => setSearchOpen(false)} /></Suspense>}
-    {menuEditor && <Suspense fallback={null}><MenuCustomizer pages={[...pages.filter((item) => !item.hidden && item.id !== 'admin' && allowed(item.id)).map(({ id, label, group }) => ({ id, label, group: group as string })), ...releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees }).map((entry) => ({ id: entry.id, label: entry.label, group: entry.group, pinOnly: true, notSetUp: !entry.target })), ...(allowed('ondemand') ? onDemand.pages.filter((entry) => !isHidden(menu.layout, entry.id)).map((entry) => ({ id: `ondemand:${entry.id}`, label: entry.name, group: groupNameOf(placementOf(menu.layout, entry.id).group) })) : [])]} menu={personalViews.menu} onChange={personalViews.setMenu} onClose={() => setMenuEditor(false)} /></Suspense>}
+    {menuEditor && <Suspense fallback={null}><MenuCustomizer pages={inMenuOrder([...pages.filter((item) => !item.hidden && item.id !== 'admin' && allowed(item.id)).map(({ id, label, group }) => ({ id, label, group: group as string })), ...releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees }).map((entry) => ({ id: entry.id, label: entry.label, group: entry.group, pinOnly: true, notSetUp: !entry.target })), ...(allowed('ondemand') ? onDemand.pages.filter((entry) => !isHidden(menu.layout, entry.id)).map((entry) => ({ id: `ondemand:${entry.id}`, label: entry.name, group: groupNameOf(placementOf(menu.layout, entry.id).group) })) : [])])} menu={personalViews.menu} onChange={personalViews.setMenu} onClose={() => setMenuEditor(false)} /></Suspense>}
     <main>
       <header className="topbar" ref={topbarRef}><button type="button" className="menu-button" aria-label={navOpen ? 'Close menu' : 'Open menu'} aria-expanded={navOpen} aria-controls="primary-navigation" onClick={() => setNavOpen((open) => !open)}>{navOpen ? '✕' : '☰'}</button><h1 title={page === 'ondemand' && onDemandPage ? onDemandPage.description || `${onDemandPage.name}, in ${groupNameOf(placementOf(menu.layout, onDemandPage.id).group)}` : meta.detail}>{page === 'board' ? labelForView(view.name) : page === 'windchill' && windchillView ? labelForView(windchillView.name, 'windchill') : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label}</h1><div className="topbar-slot" ref={setHeaderSlot} /><div className="topbar-actions">{openSteps > 0 && <button type="button" className="ghost setup-button" title="What to configure and how" onClick={() => setGuideOpen(true)}>Setup · {steps.filter((step) => step.required && step.state === 'done').length}/{steps.filter((step) => step.required).length}</button>}{allowed('docs') && <button type="button" className="ghost ask-button" onClick={() => setAskOpen(true)}>Ask the app</button>}<JobsIndicator /><DataStatus azure={azure} />{(meta.usesMonth || (page === 'board' && view.readOnly)) && <label className="month-picker"><span className="sr-only">Month</span><input type="month" aria-label="Month" value={month} onChange={(event) => /^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value) && setMonth(event.target.value)} /></label>}{personPage && <label className="topbar-person">Person<PersonPicker label="Person" value={my.chosenName} people={my.people} onChange={(name) => { if (name !== my.chosenName) guarded(() => my.setName(name), 'person') }} meLabel={azure.creatorEmail.trim() ? 'Me' : 'Choose a person…'} /></label>}<ThemeToggle /><ProfileMenu name={my.self.me.name ?? ''} email={azure.creatorEmail.trim()} actions={profileActions} /></div></header>
       {access.viewingAs && <div className="view-as-banner" role="status"><span>👁 Viewing as <strong>{viewAsLabel(access.viewingAs)}</strong>{access.viewingAs.kind === 'role' ? '' : access.rights.roles.length ? ` (${access.rights.roles.join(', ')})` : ' (default role)'} — read only: nothing is saved to Azure DevOps or Git.</span><button type="button" className="ghost" onClick={() => setViewAsOpen(true)}>Change</button><button type="button" className="primary" onClick={() => viewAs?.kind === 'person' ? guarded(() => setViewAs(null), 'person') : setViewAs(null)}>Exit View as</button></div>}
-      {askOpen && <Suspense fallback={null}><AskTheApp nav={askNav} onClose={() => setAskOpen(false)} /></Suspense>}
+      {askOpen && <Suspense fallback={null}><AskTheApp nav={askNav} sources={askSources} currentKey={pageKey} onClose={() => setAskOpen(false)} /></Suspense>}
       {viewAsOpen && <Suspense fallback={null}><ViewAsDialog current={access.viewingAs} people={viewAsPeople(azure.items, access.policy)} onStart={(next) => guarded(() => { setViewAs(next); setViewAsOpen(false); setPageNow(startPageOf(startView)) }, 'page')} onClose={() => setViewAsOpen(false)} /></Suspense>}
       <AppMovedNotice />
       {git.connected && <Suspense fallback={null}><BroadcastBanner git={git} roles={access.rights.roles} person={access.email} me={access.viewingAs ? '' : my.self.me.name ?? ''} waiting={startPopupsWait || riskAsking || riskOpen} onShown={setBroadcastShown} nav={linkNav} /></Suspense>}
@@ -599,9 +667,11 @@ export default function App() {
       {store.cache.status === 'error' && <Notice tone="error"><p>{store.cache.message}</p><div className="button-row"><button className="ghost" onClick={() => exportStateJson(store.state)}>Export JSON backup now</button><button className="primary" onClick={store.retrySave}>Retry browser save</button></div></Notice>}
       <div className="data-notices"><PageGitNotice key={pageKey} page={pageName} changes={pageChanges} unsaved={unsavedHere} fullReload={fullReload} onLoad={loadNewer} />{git.viewsRemoved && <Notice tone="warning" className="views-removed-note">{git.viewsRemoved}{' '}<button type="button" className="text-button" onClick={git.dismissViewsRemoved}>Dismiss</button></Notice>}{goneNote?.page === pageKey && <Notice tone="success" className="view-gone-note">{goneNote.text}{' '}<button type="button" className="text-button" onClick={() => setGoneNote(null)}>Dismiss</button></Notice>}{accessNote?.page === pageKey && <Notice tone="info" className="access-changed-note">{accessNote.text}{' '}<button type="button" className="text-button" onClick={() => setAccessNote(null)}>Dismiss</button></Notice>}</div>
       <SettingsGearContext.Provider value={settingsGears}><PublishButtonContext.Provider value={publishButton}><PublishNoticeContext.Provider value={publishNotice}>
-      <AppPages linkPages={linkPages} page={page} pageReads={pageReads} drawKey={drawKey} homeTiles={homeTiles} homePageButtons={homePageButtons} onHomeAddPage={allowed('ondemand') && !access.viewingAs && !access.readOnly && (groupsForAdding(viewer, menu.layout).length > 0 || viewer.manager) ? () => { setAddFromHome(true); setAddPageFor('') } : undefined} recordActions={recordActions} store={store} pageProps={pageProps} month={month} setMonth={setMonth} setPage={setPage} azure={azure} reportAzure={reportAzure} git={git} access={access} my={my} windchill={windchill} history={history} personalViews={personalViews} onDemand={onDemand} menu={menu} viewer={viewer} viewedEmail={viewedEmail} dataMode={dataMode} dashboardHoursSettings={dashboardHoursSettings} monthlyPack={monthlyPack} saverName={saverName} saverEmail={saverEmail}
+      <PageCommandContext.Provider value={pageRequest?.page === page ? pageRequest : null}>
+      <AppPages linkPages={linkPages} page={page} pageReads={pageReads} drawKey={drawKey} homeTiles={homeTiles} homePageButtons={homePageButtons} askedRow={askedRow} closeAskedRow={() => setAskedRow(null)} onHomeAddPage={canAddPage ? () => { setAddFromHome(true); setAddPageFor('') } : undefined} recordActions={recordActions} store={store} pageProps={pageProps} month={month} setMonth={setMonth} setPage={setPage} azure={azure} reportAzure={reportAzure} git={git} access={access} my={my} windchill={windchill} history={history} personalViews={personalViews} onDemand={onDemand} menu={menu} viewer={viewer} viewedEmail={viewedEmail} dataMode={dataMode} dashboardHoursSettings={dashboardHoursSettings} monthlyPack={monthlyPack} saverName={saverName} saverEmail={saverEmail}
         recordsVersion={recordsVersion} recordsOn={recordsOn} manageOf={manageOf} setRiskOpen={setRiskOpen} setRecordOpen={setRecordOpen} onDemandPage={onDemandPage} openOnDemand={openOnDemand} setAddPageFor={addPageOn} publisherName={publisherName} toolDatasetList={toolDatasetList} dashboardAzure={dashboardAzure} startFile={startFile} startFileUsed={startFileUsed} assign={assign} featureSetup={featureSetup} teamPeople={teamPeople} timeWritingScope={timeWritingScope} myPirVisit={myPirVisit} piReviewVisit={piReviewVisit} docsVisit={docsVisit} docsAt={docsAt.visit === docsVisit ? docsAt.anchor : ''}
-        windchillView={windchillView} windchillViews={windchillViews} windchillFor={windchillFor} openWindchill={openWindchill} otherView={otherView} view={view} openConnection={openConnection} openSettings={openSettings} pageNameOf={pageNameOf} duplicateNames={duplicateNames} piForm={piForm} piFormBlock={piFormBlock} startView={startView} switchView={switchView} setMenuEditor={setMenuEditor} settingsTab={settingsTab} settingsVisit={settingsVisit} epicSetup={epicSetup} listsEnv={listsEnv} steps={steps} setSearchOpen={setSearchOpen} startJob={startJob} />
+        windchillView={windchillView} windchillViews={windchillViews} windchillFor={windchillFor} openWindchill={openWindchill} otherView={otherView} view={view} openConnection={openConnection} openSettings={openSettings} pageNameOf={pageNameOf} duplicateNames={duplicateNames} piForm={piForm} piFormBlock={piFormBlock} startView={startView} switchView={switchView} setMenuEditor={setMenuEditor} settingsTab={settingsTab} settingsVisit={settingsVisit} adminDraft={adminDraft} clearAdminDraft={() => setAdminDraft(undefined)} epicSetup={epicSetup} listsEnv={listsEnv} steps={steps} setSearchOpen={setSearchOpen} startJob={startJob} />
+      </PageCommandContext.Provider>
       </PublishNoticeContext.Provider></PublishButtonContext.Provider></SettingsGearContext.Provider>
       <AppPageDialogs settingsOpen={settingsOpen} settingsPage={settingsPage} settingShown={settingShown} pageSettings={pageSettings} settingsValueContext={settingsValueContext} settingsStream={settingsStream} settingsMonth={settingsMonth} pageName={pageName} settingSaves={settingSaves} setSettingsAt={setSettingsAt} pageProps={pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} listsEnv={listsEnv} monthlyPack={monthlyPack} history={history}
         startJob={startJob} setPage={setPage} openSettings={openSettings} addPageFor={addPageFor} setAddPageFor={addPageOn} homeDefault={addFromHome} viewer={viewer} menu={menu} onDemand={onDemand} dashboardAzure={dashboardAzure} setStartFile={setStartFile} openOnDemand={openOnDemand} />

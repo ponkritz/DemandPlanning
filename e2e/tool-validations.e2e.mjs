@@ -141,7 +141,7 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   await navigate(page, /Streams$/)
   const mapping = page.locator('.connection-panel', { hasText: 'STEP 2' })
   // The stream's own row (TVL-19 adds a "Tool Validations · Validation Documents" row below it, TVL-33).
-  const row = mapping.locator('tbody tr').filter({ has: page.locator('td:first-child strong', { hasText: /^Tool Validations$/ }) })
+  const row = mapping.locator('tbody tr.stream-source[data-source="Tool Validations"]')
   await row.getByRole('button', { name: 'Add query' }).click()
   const form = page.getByRole('dialog', { name: 'New connection' })
   assert.equal(await form.getByLabel('Name', { exact: true }).inputValue(), 'Tool Validations')
@@ -191,14 +191,16 @@ test('TC-TVL-07: the Tool Owner maps the Tool Validations query — its tools la
   await shot(page, 'expiry')
   // KB-93: the window, the filter row and the table's first column line up with the panel's title.
   const left = (locator) => locator.first().evaluate((element) => Math.round(element.getBoundingClientRect().left))
-  const lineUp = async (panel, statusFirst = true) => {
+  // UI-49: the row's fold button (▾) is first on the line, so it — not the Status filter — lines up with the title.
+  const lineUp = async (panel) => {
     const title = await left(panel.locator('.panel-heading h2'))
     // TVL-64: the Master list's controls on one line (UI-40): its filter line has no box of its own, so its first control counts.
-    const edges = [await left(panel.locator('.data-table-toolbar > :not(.data-table-filter-line), .data-table-filter-line > *')), ...(statusFirst ? [await left(panel.getByRole('group', { name: 'Status' }))] : []), await left(panel.locator('thead th').first().locator('span, button').first())]
+    const edges = [await left(panel.locator('.data-table-toolbar .filter-bar-fold, .data-table-toolbar > :not(.filter-bar)')), await left(panel.locator('thead th').first().locator('span, button').first())]
     assert.deepEqual(edges, edges.map(() => title), `the left edges line up with the title at ${title}px`)
   }
-  await lineUp(expiry, false) // TVL-64: the window N first on the table's line, then the Status filter
-  assert.equal(await left(page.locator('.tool-expiry-window')), await left(expiry.locator('.panel-heading h2')), 'the window N lines up with the title')
+  await lineUp(expiry) // TVL-64: the window N first on the table's line, then the Status filter
+  // UI-49: the filter row starts with its fold button (▾), which lines up with the title; the window N follows it.
+  assert.equal(await left(expiry.locator('.filter-bar-fold')), await left(expiry.locator('.panel-heading h2')), 'the fold button lines up with the title')
 
   // TVL-09: my own window — 10 days drops Minitab; Use the team default brings it back.
   const window = page.getByLabel('Days ahead')

@@ -139,7 +139,7 @@ function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Na
   return <>
     {data.currencies.length > 1 && <label className="od-currency-pick">Currency<select aria-label={`Currency of ${block.title}`} value={data.currency} onChange={(event) => setCurrency(event.target.value)}>{data.currencies.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} ({entry.rows} row{entry.rows === 1 ? '' : 's'})</option>)}</select></label>}
     {currencyText(data) && <p className="muted">{currencyText(data)}</p>}
-    <DataTable id={`dashboard-block:${block.id}`} columns={columns} rows={rows} rowKey={(row) => row.key} exportName={block.title} limit={all ? undefined : tableLimit}
+    <DataTable id={`dashboard-block:${block.id}`} groupFilter={false} columns={columns} rows={rows} rowKey={(row) => row.key} exportName={block.title} limit={all ? undefined : tableLimit}
       status={`${Math.min(rows.length, all ? rows.length : tableLimit)} of ${rows.length} row${rows.length === 1 ? '' : 's'}`}
       totals={{ label: 'Total', values: { ...Object.fromEntries(split ? data.seriesTotals.map((value, at) => [`dsh-s${at}`, show(value)]) : []), 'dsh-total': show(data.total) }, exportValues: summaryExportTotals(data, split) }} />
     {(more > 0 || all) && <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all (+${more} more)`}</button>}

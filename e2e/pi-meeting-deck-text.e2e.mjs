@@ -155,16 +155,19 @@ for (const scheme of ['light', 'dark']) {
   })
 }
 
-test('TC-PIR-191: Open PI Meeting on My PI Review shows the template slides with their text, and its mode bar offers Review only (no Conduct to choose)', async () => {
+// PIR-409: on My PI Review the button is Preview My PI Presentation (it was Open PI Meeting).
+test('TC-PIR-191: Preview My PI Presentation on My PI Review shows the template slides with their text, and its mode bar offers Review only (no Conduct to choose)', async () => {
   const { page, context, errors } = await open('light')
   await navigate(page, 'My PI Review')
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Open PI Meeting', exact: true }).click()
+  await page.getByRole('button', { name: 'Preview My PI Presentation', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Preview My PI Presentation', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
   await dialog.locator('.pir-deck-slide').waitFor()
   assert.equal(await dialog.getByRole('radio', { name: 'Conduct' }).count(), 0, 'no Conduct in the mode bar of My PI Review')
-  await dialog.getByText(/^Review: look only\. Your slides only/).waitFor()
-  await dialog.getByText('To arrange or download the meeting, open it on PI Review.').waitFor()
+  // PIR-410: the preview says what it shows and offers a copy (no "open it on PI Review" any more).
+  await dialog.getByText(/^Preview: look only\. A slide for each reviewed Feature of your list/).waitFor()
+  await dialog.getByRole('button', { name: 'Download .pptx', exact: true }).waitFor()
+  assert.equal(await dialog.getByText('To arrange or download the meeting, open it on PI Review.').count(), 0)
   const slides = await slidesOnScreen(dialog)
   await shot(dialog, 'pi-deck-text-my-review')
   for (const slide of slides) { assert.ok(slide.text.length > 0 && slide.runs > 0, `${slide.label}: no text shown`); assert.deepEqual(slide.unreadable, [], `${slide.label}: text hardly readable`) }

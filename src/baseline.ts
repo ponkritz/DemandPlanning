@@ -1,6 +1,6 @@
-import type { AzureWorkItem } from './domain'
-import { isMonthTask, timeWritingStoryIds } from './azureInsights.ts'
-
+// NAV-65, GIT-03: the Baselines page was removed (18 Dec 2026). Its data — the estimation rules (baselineRules) and the
+// release scopes (releaseScopes) — stays in the shared planning data, read and written as before, so that an older app
+// version still shows it; only these normalisers and types are left.
 // Baseline = one estimation rule per stream, the same formula for every stream:
 //   hours per unit × (base units + units per driver × driver count), capped at an optional maximum
 // e.g. CP: 2h × (14 + 11 × assets), Serviceability: 2h × (0 + 1 × documents), max 60h.
@@ -56,52 +56,4 @@ export function normalizeScopes(value: unknown): ReleaseScope[] {
     }).sort((a, b) => a.at.localeCompare(b.at))
     return release && stream && history.length ? [{ release, stream, history }] : []
   })
-}
-
-// Human-readable formula, e.g. "2h × (14 + 11 × assets) · max 60h".
-export function describeRule(rule: BaselineRule) {
-  const driverPart = rule.unitsPerDriver ? `${rule.unitsPerDriver === 1 ? '' : `${rule.unitsPerDriver} × `}${rule.driver}` : ''
-  const units = [rule.baseUnits ? String(rule.baseUnits) : '', driverPart].filter(Boolean).join(' + ') || '0'
-  return `${rule.hoursPerUnit}h × ${units.includes('+') ? `(${units})` : units}${rule.cap ? ` · max ${rule.cap}h` : ''}`
-}
-
-export interface BaselineResult { total: number; units: number; uncapped: number; capped: boolean; missing: string[] }
-export function baselineHours(rule: BaselineRule, scope: Pick<ScopeEntry, 'drivers'>): BaselineResult {
-  const needsDriver = rule.unitsPerDriver > 0
-  const count = scope.drivers[rule.driver]
-  const missing = needsDriver && count == null ? [rule.driver] : []
-  const units = rule.baseUnits + (needsDriver ? (count ?? 0) * rule.unitsPerDriver : 0)
-  const uncapped = units * rule.hoursPerUnit
-  const capped = rule.cap != null && uncapped > rule.cap
-  return { total: capped ? rule.cap! : uncapped, units, uncapped, capped, missing }
-}
-
-const sameStream = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
-// One row per release (a Feature under a stream Epic that has a rule): current scope and baseline, the baseline at
-// first scoping, and actual hours = Completed Work on that Feature's Time Writing Tasks across all months.
-export interface ReleaseBaselineRow { stream: string; feature: AzureWorkItem; rule: BaselineRule; scope?: ReleaseScope; current?: BaselineResult; original?: BaselineResult; actual: number; variance: number | null; growth: number | null }
-export function releaseBaselines(source: AzureWorkItem[], rules: BaselineRule[], scopes: ReleaseScope[]): ReleaseBaselineRow[] {
-  const items = [...new Map(source.filter((item) => item.state.trim().toLowerCase() !== 'removed').map((item) => [item.key, item])).values()]
-  const byId = new Map(items.map((item) => [item.id, item]))
-  const featureOf = (item: AzureWorkItem) => { let current = item.parentId == null ? undefined : byId.get(item.parentId); const seen = new Set<number>(); while (current && current.workItemType !== 'Feature' && !seen.has(current.id)) { seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) } return current?.workItemType === 'Feature' ? current : undefined }
-  const storyIds = timeWritingStoryIds(items)
-  const actual = new Map<number, number>()
-  for (const task of items) {
-    if (task.workItemType !== 'Task' || !(isMonthTask(task) || (task.parentId != null && storyIds.has(task.parentId)))) continue
-    const feature = featureOf(task)
-    if (feature) actual.set(feature.id, (actual.get(feature.id) ?? 0) + (Number.isFinite(task.completedWork) ? Math.max(0, task.completedWork!) : 0))
-  }
-  const rows: ReleaseBaselineRow[] = []
-  for (const rule of rules) {
-    const epics = items.filter((item) => item.workItemType === 'Epic' && sameStream(item.title, rule.stream))
-    for (const feature of items.filter((item) => item.workItemType === 'Feature' && epics.some((epic) => epic.id === item.parentId)).sort((a, b) => a.title.localeCompare(b.title))) {
-      const scope = scopes.find((entry) => sameStream(entry.stream, rule.stream) && entry.release === feature.title)
-      const current = scope ? baselineHours(rule, scope.history[scope.history.length - 1]) : undefined
-      const original = scope ? baselineHours(rule, scope.history[0]) : undefined
-      const booked = actual.get(feature.id) ?? 0
-      rows.push({ stream: rule.stream, feature, rule, scope, current, original, actual: booked, variance: current ? booked - current.total : null, growth: current && original ? current.total - original.total : null })
-    }
-  }
-  return rows
 }

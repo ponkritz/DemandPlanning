@@ -1,6 +1,6 @@
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingStory } from './azureInsights.ts'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 import { matchScore, nameScore, prepareName, versionedScore, prepareTitle, releaseEntryTitle, releaseFeatureTitle, type PreparedName, type PreparedTitle } from './releaseSource.ts'
 
 // DP row (and Windchill release, below) → QMS-0025 board: the Feature and the User Story whose title matches the row's SourceProgram and Title.

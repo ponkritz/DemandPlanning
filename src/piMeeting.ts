@@ -103,7 +103,9 @@ export interface ExtraSlide { after: SlideKind | 'end'; slide: Slide }
 // PIR-297: themeOnly — the reviewed Features left out of the deck because their Epic is in no team (General / Misc not
 // included, PIR-276) whose review has a Learning or a Struggle: read only by the Learnings, the Struggles and the Learnings
 // and Struggles per person (themeFeaturesOf); every other slide, count and list stays without them.
-export interface Meeting { extra?: readonly ExtraSlide[]; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; themeOnly?: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// PIR-409: everyFeature — Preview My PI Presentation (piMyPresentation.ts): every reviewed Feature gets its slide (also one
+// reviewed offline), each showing its Learnings and its Struggles; never set by the meeting builds.
+export interface Meeting { extra?: readonly ExtraSlide[]; everyFeature?: boolean; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; themeOnly?: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -312,8 +314,10 @@ function storyBlocks(review: StoryReview, show?: ReviewShow): Block[] {
     ...(review.remarks ? [section(sectionOf('Additional Remarks', lines(review.remarks), contentWidth))] : []),
   ]
 }
-function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[] {
+function featureBlocks(feature: MeetingFeature, owner = '', person = '', every = false): Block[] {
   const review = feature.review!
+  // PIR-409: the preview shows both parts whatever the advice.
+  const show = every ? 'both' : showOf(review)
   const suggested = review.from === 'Keywords'
   const full = (label: string, value: string) => section(sectionOf(label, lines(value), contentWidth))
   return [
@@ -324,16 +328,16 @@ function featureBlocks(feature: MeetingFeature, owner = '', person = ''): Block[
     ...(feature.team?.length ? [teamBlock(feature.team, feature.teamFrom)] : []),
     ...(suggested ? [paragraph('muted', 'Suggested from keywords: the comment has no headings.')] : []),
     ...(review.from === 'None' ? [full('Comment', review.text)] : [
-      reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : '', showOf(review)),
+      reviewColumns(review.learnings, review.struggles, suggested ? 'suggested' : '', show),
       facts([{ label: 'Move to next PI', value: review.move }, { label: 'Review meeting', value: review.mode }], 'facts wide', 2),
       ...(review.remarks ? [full('Additional Remarks', review.remarks)] : []),
       ...review.fields.map((field) => full(field.label, field.text)),
     ]),
     paragraph('byline', `Review by ${displayName(review.author)}, ${review.date}`, { font: 14, lineHeight: 20, max: 1 }),
-    ...(feature.storyReviews ?? []).flatMap((story) => storyBlocks(story, showOf(review))),
+    ...(feature.storyReviews ?? []).flatMap((story) => storyBlocks(story, show)),
   ]
 }
-const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '') => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person)).map((slide) => ({ ...slide, item: `feature:${feature.id}` }))
+const featureSlides = (kind: SlideKind, eyebrow: string, owner = '', person = '', every = false) => (feature: MeetingFeature): Slide[] => flowSlides(kind, eyebrow, `#${feature.id} ${feature.title}`, featureBlocks(feature, owner, person, every)).map((slide) => ({ ...slide, item: `feature:${feature.id}` }))
 // PIR-99: a group's Feature slides by Assigned To — people in name order ("Unassigned" last), within a person today's
 // order (Discuss during Meeting first, then the other reviewed Features by Epic); each person's run starts with a small
 // heading on its first slide ("Rita Gomez · 2 Features"). The eyebrows count within the group.
@@ -345,7 +349,8 @@ export function reviewedOfflineText(features: readonly MeetingFeature[]): string
 // PIR-195: a Feature reviewed offline (Review Offline) has no Feature slide: it is listed on its person's divider.
 export function byPersonOrder(meeting: Meeting): MeetingFeature[] {
   const order = epicOrderOf(meeting)
-  return reviewed(meeting).filter((feature) => !offline(feature.review)).sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || Number(!isDiscuss(a)) - Number(!isDiscuss(b)) || order(a, b))
+  // PIR-409: in the preview a Feature reviewed offline keeps its slide.
+  return reviewed(meeting).filter((feature) => meeting.everyFeature || !offline(feature.review)).sort((a, b) => comparePeople(assigneeOf(a.assignedTo), assigneeOf(b.assignedTo)) || Number(!isDiscuss(a)) - Number(!isDiscuss(b)) || order(a, b))
 }
 // PIR-158: heading — the small person heading on a person's first slide (PIR-99; not in the sections per person, whose
 // divider names the person); prefix — the start of each Feature slide's eyebrow.
@@ -359,10 +364,10 @@ function byPersonSlides(meeting: Meeting, opts: { heading?: boolean; prefix?: (f
     const name = assigneeOf(feature.assignedTo), person = heading && name !== last ? `${name} · ${plural(perPerson.get(name) ?? 0, 'Feature')}` : ''
     last = name
     const owner = ownerOfEpic(meeting, feature.epicId), start = opts.prefix?.(feature) ?? '', prefix = start ? `${start} · ` : ''
-    if (isDiscuss(feature)) { discussAt += 1; return featureSlides('discuss', `${prefix}DISCUSS DURING MEETING · ${discussAt} OF ${discuss}`, owner, person)(feature) }
+    if (isDiscuss(feature)) { discussAt += 1; return featureSlides('discuss', `${prefix}DISCUSS DURING MEETING · ${discussAt} OF ${discuss}`, owner, person, meeting.everyFeature)(feature) }
     const epic = epicName(feature), at = (seen.get(epic) ?? 0) + 1
     seen.set(epic, at)
-    return featureSlides('reviewed', `${prefix}REVIEWED · ${epic.toUpperCase()}${owner ? ` · PO ${owner.toUpperCase()}` : ''} · ${at} OF ${perEpic.get(epic)}`, owner, person)(feature)
+    return featureSlides('reviewed', `${prefix}REVIEWED · ${epic.toUpperCase()}${owner ? ` · PO ${owner.toUpperCase()}` : ''} · ${at} OF ${perEpic.get(epic)}`, owner, person, meeting.everyFeature)(feature)
   })
 }
 // ---- PIR-86…PIR-89, PIR-96, PIR-97: the groups ----
@@ -432,7 +437,8 @@ const groupPrefix = (section: GroupSection | undefined) => (section ? section.te
 function personSlides(meeting: Meeting, section: PersonSection, at: number, total: number, groups: Map<number, GroupSection>): Slide[] {
   const { name, features } = section, counts = meetingCounts(features)
   const notReviewed = counts.none + counts.unread, moved = features.filter((feature) => feature.movedTo).length
-  const offlineLine = reviewedOfflineText(features)
+  // PIR-409: in the preview the Features reviewed offline have their slides, so they are not listed as without one.
+  const offlineLine = meeting.everyFeature ? '' : reviewedOfflineText(features)
   // PIR-166: without groups the divider names the person's Epics (in the chosen Epic order) instead of their groups.
   const sections = groupSections(meeting)
   const labels = sections.length ? sections.filter((group) => features.some((feature) => group.features.includes(feature))).map((group) => group.label) : [...new Set([...features].sort(epicOrderOf(meeting)).map(epicName))]
@@ -441,7 +447,7 @@ function personSlides(meeting: Meeting, section: PersonSection, at: number, tota
     tiles([
       { label: 'Reviewed', value: String(counts.reviewed), detail: notReviewed ? `${notReviewed} not reviewed${shownKinds(meeting.settings).includes('not-reviewed') ? ' — in “Features not reviewed”' : ''}` : 'every Feature' },
       { label: 'Discuss during Meeting', value: String(counts.discuss), detail: counts.discuss ? 'one slide each, next' : '' },
-      { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, 'listed below, no Feature slide') },
+      { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, meeting.everyFeature ? 'a slide each in this preview' : 'listed below, no Feature slide') },
     ]),
     paragraph('muted', `${sections.length ? 'Teams' : 'Epics'}: ${labels.join(', ')}`, { max: 3 }),
     // PIR-195: the person's Features reviewed offline — listed here, without a Feature slide.

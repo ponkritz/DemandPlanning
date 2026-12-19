@@ -29,7 +29,7 @@ test('STR-11: DP, CP and IOCC are shown as Digital Platform, Clinical Platform a
     assert.equal(labelForView(key), shown)
   }
   assert.equal(streamLabel('Content'), 'Content / Model Releases', 'CMR-01 as before')
-  assert.deepEqual([streamLabel('Tool Validations'), streamLabel('ECP'), streamLabel('My stream')], ['Tool Validations', 'ECP', 'My stream'], 'the others by their name (S&S IT: Service Platform, STR-15)')
+  assert.deepEqual([streamLabel('Tool Validations'), streamLabel('ECP'), streamLabel('My stream')], ['Tool Validations', 'IEN (Capabilities)', 'My stream'], 'the others by their name (S&S IT: Service Platform, STR-15)')
   // The Release Details menu: sorted A–Z by the shown name (NAV-52).
   assert.deepEqual(releaseMenuEntries([]).filter((entry) => entry.kind === 'azure').map((entry) => entry.label), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'Interoperability', 'Tool Validations'])
   assert.equal(changeSettingLabel('counts', 'CP'), 'Change Release counts of Clinical Platform')
@@ -37,10 +37,10 @@ test('STR-11: DP, CP and IOCC are shown as Digital Platform, Clinical Platform a
   for (const [fields, id] of [[releaseFields, 'rl-stream'], [completedFields, 'cr-stream']]) {
     const page = fieldsDataset('k', 'n', 'kind', 'note', fields, ['DP', 'CP', 'IOCC', 'Content', 'ECP'].map((stream) => ({ cells: { [id]: stream } }))).page
     const column = page.columns.find((entry) => entry.id === id)
-    assert.deepEqual(column.shown, { ...shownNames, Content: 'Content / Model Releases' }, `${id}: only the values shown under another text`)
+    assert.deepEqual(column.shown, { ...shownNames, Content: 'Content / Model Releases', ECP: 'IEN (Capabilities)' }, `${id}: only the values shown under another text`)
     assert.deepEqual(bucketsOf(column, 'IOCC'), [{ key: 'IOCC', label: 'Interoperability' }], 'a chart’s category and legend')
     assert.equal(displayText(column, 'DP'), 'Digital Platform', 'a table cell and its export')
-    assert.deepEqual([optionLabel(column, 'CP', '(none)'), optionLabel(column, 'ECP', '(none)'), optionLabel(column, '', '(none)')], ['Clinical Platform', 'ECP', '(none)'], 'a filter’s choices')
+    assert.deepEqual([optionLabel(column, 'CP', '(none)'), optionLabel(column, 'ECP', '(none)'), optionLabel(column, '', '(none)')], ['Clinical Platform', 'IEN (Capabilities)', '(none)'], 'a filter’s choices')
   }
   const source = readFileSync(new URL('../src/streams.ts', import.meta.url), 'utf8')
   for (const [key, shown] of Object.entries(shownNames)) assert.match(source, new RegExp(`\\{ name: '${key}', label: '${shown}', source: 'azure'`), 'the label on the stream definition')
@@ -118,12 +118,12 @@ test('STR-15: S&S IT is shown as Service Platform — menu, export page title, j
   assert.equal(stream.labelClaims, undefined, 'the label claims nothing (as STR-13)')
   assert.match(readFileSync(new URL('../src/streams.ts', import.meta.url), 'utf8'), /\{ name: 'S&S IT', label: 'Service Platform', source: 'windchill'/, 'one definition: the label on the stream')
   // The export page's title and the jobs: the export's stored name with the key replaced; other exports as named.
-  assert.deepEqual(['S&S IT', 'S&S IT export', 'S&S IT [Oct]', 'ECP - Type 1', 'GSS_BST released documents', 'Service Platform'].map((name) => labelForView(name, 'windchill')), ['Service Platform', 'Service Platform export', 'Service Platform [Oct]', 'ECP - Type 1', 'GSS_BST released documents', 'Service Platform'])
+  assert.deepEqual(['S&S IT', 'S&S IT export', 'S&S IT [Oct]', 'ECP - Type 1', 'GSS_BST released documents', 'Service Platform'].map((name) => labelForView(name, 'windchill')), ['Service Platform', 'Service Platform export', 'Service Platform [Oct]', 'IEN (Capabilities) - Type 1', 'GSS_BST released documents', 'Service Platform'])
   // The Release Details menu, A–Z by the shown name: imported or not (＋), the entry is Service Platform.
   const views = [{ id: 'ss', name: 'S&S IT', exportFile: 'ss.csv' }, { id: 'e1', name: 'ECP - Type 1', exportFile: 'e1.csv', logic: 'ecp' }]
   const menu = (list) => releaseMenuEntries(list).map((entry) => entry.label)
-  assert.deepEqual(menu(views), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP - Type 1', 'Interoperability', 'Service Platform', 'Tool Validations', 'ECP export'])
-  assert.deepEqual(menu([]), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'ECP', 'Interoperability', 'Service Platform', 'Tool Validations'])
+  assert.deepEqual(menu(views), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'IEN (Capabilities) - Type 1', 'Interoperability', 'Service Platform', 'Tool Validations', 'IEN (Capabilities) export'])
+  assert.deepEqual(menu([]), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'IEN (Capabilities)', 'Interoperability', 'Service Platform', 'Tool Validations'])
   // Texts: the rule of a custom Windchill stream, the folder filter summary, the PI Review Meeting's reason.
   assert.equal(ruleOptions.find((option) => option.key === 'windchill').label, 'Like Service Platform — Windchill path')
   assert.match(modelFilterSummary({ modelReleases: { level: 2, folders: ['GRP-A'] } }), /^Service Platform export · 2nd folder of the Location: GRP-A/)
@@ -144,4 +144,16 @@ test('STR-15: S&S IT is shown as Service Platform — menu, export page title, j
   assert.match(customStreamProblem({ name: 'Service Platform', rule: 'windchill' }), /“Service Platform” is the name of the built-in stream or page “Service Platform”: choose another name/)
   const saved = parseCustomStreams(file([{ name: 'Service Platform', rule: 'windchill', fuzzy: false }]))
   assert.deepEqual([saved.refused, saved.streams.map((entry) => entry.name), shownNameOwner('Service Platform')], [[], ['Service Platform'], 'S&S IT'])
+})
+
+test('STR-19: ECP is shown as IEN (Capabilities) — menu, export names, rule name; the key ECP stays what is stored and matched; the label claims nothing (TC-STR-20)', () => {
+  assert.equal(streamLabel('ECP'), 'IEN (Capabilities)')
+  assert.equal(defaultStreams.find((stream) => stream.name === 'ECP')?.labelClaims, undefined, 'the label claims nothing')
+  assert.equal(streamNamedBy(['ECP - Type 1'], 'windchill')?.name, 'ECP', 'an export is matched by the key')
+  assert.equal(streamNamedBy(['QRE export'], 'windchill')?.name, 'ECP', 'and by its earlier name')
+  assert.equal(streamNamedBy(['IEN (Capabilities) - Type 1'], 'windchill'), undefined, 'not by the shown name')
+  assert.deepEqual(['ECP', 'ECP - Type 1', 'QRE export'].map((name) => labelForView(name, 'windchill')), ['IEN (Capabilities)', 'IEN (Capabilities) - Type 1', 'QRE export'])
+  assert.equal(ruleOptions.find((rule) => rule.key === 'windchill-project')?.label, 'Like IEN (Capabilities) — Windchill projects', 'the rule keeps its key windchill-project')
+  assert.match(customStreamProblem({ name: 'IEN (Capabilities)', rule: 'title' }), /is the name of the built-in stream or page “IEN \(Capabilities\)”/, 'a new stream cannot take the shown name')
+  assert.equal(customStreamProblem({ name: 'IEN (Capabilities)', rule: 'title' }, [], [], ['IEN (Capabilities)']), '', 'one saved before keeps working (STR-13)')
 })

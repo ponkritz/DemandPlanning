@@ -32,10 +32,10 @@ export const policy = () => { const value = defaultPolicy(); value.defaultRole =
 // The app opened for the person with this work e-mail. riskQuestion: leave the monthly risk question to the scenario;
 // more: further work items of this person's fetch (a Feature assigned to them gives the app their display name).
 // scale: the device scale factor (2 for screenshots).
-export async function openFor(app, gh, email, { riskQuestion = false, more = [], scale } = {}) {
+export async function openFor(app, gh, email, { riskQuestion = false, more = [], scale, allFilters = true } = {}) {
   const calls = []
   const profile = { id: 'tw-record', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: email }
-  const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale, riskQuestion, init: ({ connection, who }) => {
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale, riskQuestion, allFilters, init: ({ connection, who }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection]))
     localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
     localStorage.setItem('demand-planning-git-token-v1', 'test-token')

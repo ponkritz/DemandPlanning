@@ -45,22 +45,22 @@ test('My views: on a server with a PAT, never named after a stream, never a stre
 })
 
 test('Admin and My settings: the pages, and older links opening where they moved (SET-15, TC-SET-06)', () => {
-  // SET-26, SET-37, SET-42: nine pages (SET-15's eleven merged, PO & Team mapping and PI Review setup added; Feature & PI
+  // SET-26, SET-37, SET-42, UI-52: ten pages (SET-15's eleven merged, PO & Team mapping and PI Review setup added; Feature & PI
   // setup is Feature setup); SET-27: a page needs a right for one of its sections.
-  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history'])
+  assert.deepEqual(settingsPagesFor(() => true).map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history'])
   assert.deepEqual(settingsPagesFor(() => false).map((page) => page.label), ['Overview', 'Streams', 'Feature setup', 'People & access', 'Pages & reports', 'Data & history'])
   assert.deepEqual(resolveSettings('connections', 'servers'), { tab: 'my', section: 'servers' })
   assert.deepEqual(resolveSettings('connections', 'email'), { tab: 'my', section: 'email' })
   assert.deepEqual(resolveSettings('connections', 'mapping'), { tab: 'connections', section: 'mapping' })
   assert.deepEqual(resolveSettings('connections', 'views'), { tab: 'storage', section: 'views' })
-  assert.deepEqual(resolveSettings('tables'), { tab: 'pages', section: 'tables' }, 'SET-28: Design defaults moved to Pages & reports')
-  assert.deepEqual(resolveSettings('pack', 'tables'), { tab: 'pages', section: 'tables' })
-  assert.deepEqual(resolveSettings('look', 'tables'), { tab: 'pages', section: 'tables' })
+  assert.deepEqual(resolveSettings('tables'), { tab: 'design', section: 'tables' }, 'SET-28, UI-52: Design defaults is an Admin page of its own')
+  assert.deepEqual(resolveSettings('pack', 'tables'), { tab: 'design', section: 'tables' })
+  assert.deepEqual(resolveSettings('look', 'tables'), { tab: 'design', section: 'tables' })
   assert.deepEqual(resolveSettings('history'), { tab: 'storage', section: 'history' })
   assert.deepEqual(resolveSettings('access'), { tab: 'resources', section: 'rights' })
   assert.deepEqual(resolveSettings('storage', 'git'), { tab: 'my', section: 'servers' }, 'SET-55: Git storage is in My settings → Servers and PATs')
   assert.equal(settingsLabel('my'), 'My settings')
-  assert.equal(settingsLabel('tables'), 'Pages & reports')
+  assert.equal(settingsLabel('tables'), 'Design defaults')
   assert.equal(settingsLabel('look'), 'Look & feel')
   assert.deepEqual(resolveSettings('masters'), { tab: 'epics', section: 'setup' }, 'Master data is replaced by the Epic setup (EPS-01)')
   assert.equal(settingsLabel('masters'), 'Feature setup')

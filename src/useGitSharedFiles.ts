@@ -21,6 +21,8 @@ import { mergeHistoryText, mergeKpiTrackerText, mergeViewsDefaultsText } from '.
 import type { GitTracking } from './useGitTracking'
 import type { GitSaveQueue } from './useGitSaveQueue'
 
+// PGB-42: the name only (builtinPageTabs.ts is loaded with the merge, not with the main script, NFR-08).
+const builtinTabsFile = 'builtin-page-tabs.json'
 // BRD-09: the name only (broadcasts.ts is loaded with the banner, not with the main script, NFR-08).
 const broadcastsFile = 'broadcasts.json'
 
@@ -202,6 +204,17 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     return queueText(siblingConfig(config, menuLayoutFile), token, text, commitMessage, mergeMenuLayoutText)
   }
+  // PGB-42: the tabs and co-owners of the built-in pages that take tabs (builtin-page-tabs.json next to the planning data).
+  // Read by everyone with Git storage; saved queued and merged page by page (GIT-17); the rights are checked on the page.
+  const readBuiltinTabs = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, builtinTabsFile), token)
+  }, [config, token])
+  async function writeBuiltinTabs(text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    return queueText(siblingConfig(config, builtinTabsFile), token, text, commitMessage, { load: async () => (await import('./builtinPageTabs')).mergeBuiltinTabsText })
+  }
   // Historical hours (HIS-04): the imported history (history-hours.json), read by everyone, saved or removed by roles
   // with Manage shared settings (checked on the page).
   const readHistory = useCallback(async () => {
@@ -298,5 +311,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

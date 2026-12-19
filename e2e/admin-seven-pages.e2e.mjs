@@ -30,7 +30,7 @@ const tabs = async (page) => (await page.getByRole('tablist', { name: 'Sections'
 const adminGroup = (page) => page.locator('.sidebar .nav-section', { has: page.locator('button.nav-group', { hasText: 'ADMIN' }) })
 const adminMenu = async (page) => (await adminGroup(page).locator('.nav-items button').allTextContents()).map((label) => label.replace(/^\W+/, '').trim())
 const openAdmin = async (page, label) => { await adminGroup(page).locator('.nav-items button', { hasText: label }).first().click(); await page.locator('header.topbar h1', { hasText: label }).waitFor(); await page.locator('.page-loading').waitFor({ state: 'detached' }) }
-const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Data & history']
+const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history']
 // Opens the app with an Admin page (and its sections) remembered from before, as a browser of an older version had them.
 // UI-42: waits until the page's top-level panels alternate — the 1st, 3rd, … the plain --surface, the 2nd, 4th, … the
 // --section-alt tint (resolved in the theme in use) — and returns how many there are.
@@ -43,14 +43,14 @@ const alternating = (page) => page.waitForFunction(() => {
 }).then((handle) => handle.jsonValue())
 const remembered = ({ tab, sections }) => { localStorage.setItem('demand-planning-settings-tab-v1', tab); if (sections) localStorage.setItem('demand-planning-settings-section-v1', JSON.stringify(sections)) }
 
-test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates', async () => {
+test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   await page.emulateMedia({ colorScheme: 'light' })
   await loadSample(page)
   // The seven pages, in order, in the ADMIN group of the menu.
   await adminGroup(page).locator('.nav-items button', { hasText: 'Data & history' }).waitFor({ state: 'attached' })
   const menu = await adminMenu(page)
-  assert.deepEqual(menu, pages, 'the nine pages, in order')
+  assert.deepEqual(menu, pages, 'the ten pages, in order (UI-52: Design defaults)')
   for (const old of ['Stream options', 'Epic & Feature setup', 'PI Review Setup', 'People & roles', 'Reports', 'Data & sharing', 'Pages & menu', 'History']) assert.ok(!menu.includes(old), `no ${old}`)
   // Admin (the Home tile, the first page) opens on the Overview.
   await openAdmin(page, 'Overview')
@@ -74,7 +74,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   const bulk = page.getByRole('table', { name: 'Bulk creation Epics' })
   await bulk.waitFor()
   assert.deepEqual((await bulk.locator('thead th').allTextContents()).map((label) => label.trim()), ['Stream', 'Shared', 'Used'], 'the shared Epics only (SET-29)')
-  // Feature setup: the four sections; PI Review setup: five; Capacity & time: five; Pages & reports: four; Data & history: six.
+  // Feature setup: the four sections; PI Review setup: five; Capacity & time: five; Pages & reports: five; Design defaults: fourteen; Data & history: five.
   await openAdmin(page, 'Feature setup')
   assert.deepEqual(await tabs(page), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
   await openAdmin(page, 'PI Review setup')
@@ -89,7 +89,12 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'], 'the Team tree is PO & Team mapping → Team members (SET-40); PAL-08: the Change log after Role rights')
   await openAdmin(page, 'Pages & reports')
-  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Design defaults', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'])
+  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'])
+  // UI-52: Design defaults is a page of its own, a tab per kind of component.
+  await openAdmin(page, 'Design defaults')
+  // The page loads with its first use: wait for its tab row, not for a time.
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Page layout' }).waitFor()
+  assert.deepEqual(await tabs(page), ['Page layout', 'Panels', 'Forms', 'Pop-ups', 'Drawers', 'Tables', 'Buttons', 'Tabs & filters', 'Messages', 'KPI cards', 'Charts', 'Colours & type', 'Dates & numbers', 'UI defaults'])
   await openAdmin(page, 'Data & history')
   assert.deepEqual(await tabs(page), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
   await page.getByRole('tab', { name: 'Demo data' }).click()

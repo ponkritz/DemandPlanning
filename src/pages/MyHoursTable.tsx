@@ -25,6 +25,6 @@ export function MyHoursTable({ items, month, settings, names }: { items: readonl
       ...(column.shown ? { shown: (entry: MyHoursRow) => entry.row ? column.shown!(entry.row) : '' } : {}),
     })),
   ], [context, settings])
-  return <DataTable className="my-hours-table team-capacity-striped" id="my-hours" columns={columns} rows={rows} rowKey={entry => `${entry.month}|${entry.name ?? ''}`} exportName="My hours" defaultSort={{ id: 'month', desc: true }}
+  return <DataTable className="my-hours-table team-capacity-striped" id="my-hours" groupFilter={false} columns={columns} rows={rows} rowKey={entry => `${entry.month}|${entry.name ?? ''}`} exportName="My hours" defaultSort={{ id: 'month', desc: true }}
     rowClassName={entry => [entry.month === month ? 'row-current' : '', entry.row?.planningNotCompleted ? 'tvl-hl tvl-hl-amber' : ''].filter(Boolean).join(' ') || undefined} empty="No months." />
 }

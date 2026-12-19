@@ -46,7 +46,7 @@ test('MYD-36: Windchill exports and Other views', () => {
   const pins = byId(releasePins({ ...base, windchillViews: [sit, ecp], others: { azure: [{ id: 'o1', name: 'Mine', onPrem: false }, { id: 'o2', name: 'Server', onPrem: true }], windchill: [{ id: 'w9', name: 'Misc' }] }, sees: (area) => area === 'release' }))
   assert.deepEqual(pins['release:s-s-it'].target, { page: 'windchill', viewId: 'w1' })
   assert.deepEqual(pins['windchill:w2'].target, { page: 'windchill', viewId: 'w2' })
-  assert.equal(pins['windchill:w2'].label, 'ECP - Type 1')
+  assert.equal(pins['windchill:w2'].label, 'IEN (Capabilities) - Type 1', 'STR-19: the export by the stream’s shown name')
   assert.equal(pins['view:o1'], undefined, 'a cloud view needs the board area')
   assert.deepEqual(pins['view:o2'].target, { page: 'board', viewId: 'o2' })
   assert.equal(pins['view:o2'].group, 'Other views')

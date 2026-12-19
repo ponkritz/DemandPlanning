@@ -68,6 +68,7 @@ does not.
 - `SettingsSummary` — `src/components/ui.tsx`
 - `SaveQueueStatus` — `src/components/ui.tsx`
 - `DataTable` — `src/components/DataTable.tsx`
+- `FilterBar` — `src/components/FilterBar.tsx`
 - `SectionTabs` — `src/components/SectionTabs.tsx`
 - `ResultTabs` — `src/components/ResultTabs.tsx`
 - `MultiSelect` — `src/components/MultiSelect.tsx`

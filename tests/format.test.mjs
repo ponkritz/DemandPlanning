@@ -28,7 +28,7 @@ test('page registry has unique ids, known groups and header text for every page'
   assert.equal(new Set(pages.map((page) => page.id)).size, pages.length)
   for (const page of pages) { assert.ok(pageGroups.includes(page.group) || (['home', 'board'].includes(page.id) && page.group === 'Home'), page.id); assert.ok(page.label.trim() && page.detail.trim(), page.id) }
   assert.equal(pageMeta('overview').label, 'Team overview')
-  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['teamcapacity', 'pulse', 'mydash', 'activities', 'baselines', 'windchill', 'snapshots', 'admin'])
+  assert.deepEqual(pages.filter((page) => page.usesMonth).map((page) => page.id), ['teamcapacity', 'pulse', 'mydash', 'activities', 'windchill', 'snapshots', 'admin'])
   assert.deepEqual(pages.filter((page) => page.group === 'Data Insights').map((page) => page.id), ['teamcapacity', 'overview', 'pulse', 'pireview', 'risks', 'improvements', 'initiatives', 'kpitracker'], 'REC-01: Risks, Improvements and AI Initiatives right after PI Review (and PRT-01: the preview PI Review Testing between them)')
   assert.deepEqual(pages.filter((page) => page.group === 'My Work').map((page) => page.label), ['My dashboard', 'Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review'], 'NAV-58: My dashboard leads My Work; QMS-0025 is under Home')
 })
@@ -37,7 +37,7 @@ test('NAV-53, NAV-58: QMS-0025 under Home (in no group), My dashboard in My Work
   assert.ok(!pageGroups.includes('Home'))
   assert.equal(pageMeta('mydash').group, 'My Work', 'NAV-58: My dashboard is in My Work')
   assert.equal(pageMeta('health').group, 'Data & governance')
-  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['baselines', 'snapshots', 'health', 'docs'], 'Backlog Health right before Documentation')
+  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['snapshots', 'health', 'docs'], 'Backlog Health right before Documentation')
   assert.deepEqual(pages.filter((page) => page.group === 'I&D Board'), [], 'no built-in page in I&D Board')
   assert.ok(pageGroups.includes('I&D Board'), 'the group stays for the pages added to it (PGB-02)')
   // The collapsed state: I&D Board's old key and the old Release Details sub-lists are dropped; the others are kept, once each.
@@ -60,7 +60,8 @@ test('NAV-58: the sidebar headings in sentence case with the area square, plain 
   // QMS-0025: the backlog's Views right under Home, outside every group.
   assert.match(sidebar, /nav-section nav-home[^\n]*access\.sees\('board'\)[^\n]*views\.filter\(\(entry\) => !entry\.readOnly\)/)
   // Home: My dashboard in the My Work tile, a QMS-0025 tile of its own, the buttons without "Record" but with their full name.
-  assert.match(tiles, /tileOf\(\{ key: 'mywork'[^\n]*links: \[\.\.\.pageLink\('mydash'\), \.\.\.pageLink\('activities'\)/)
+  // PGB-45: the My Work tile lists its group's pages in the menu's order (My dashboard first unless moved).
+  assert.match(tiles, /tileOf\(\{ key: 'mywork'[^\n]*links: \[\.\.\.groupLinks\('my-work'\)/)
   assert.ok(!/tileOf\(\{ key: 'mydash'/.test(tiles))
   assert.match(tiles, /tileOf\(\{ key: 'qms', title: timeWriting\.name/)
   assert.match(home, /aria-label=\{record\.label\} onClick=\{record\.onClick\}>\{record\.label\.replace\(\/\^Record \/, ''\)\}/)

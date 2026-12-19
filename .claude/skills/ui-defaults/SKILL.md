@@ -19,6 +19,7 @@ description: What a person gets without choosing in the Demand Planning app — 
 - **Sort**: newest first for dated lists; by number for work items (Feature number); by name otherwise. The default sort shows in the header.
 - **Grouping** of a table: none (`DataTable` without `defaultGroupBy`) unless the product owner named one for that table (Team Capacity: Role, then Region); a saved grouping or No grouping wins.
 - **Period**: the top-bar month.
+- **Design defaults** (Admin → Design defaults, UI-52…UI-59): sizes, formats and counts an Admin tunes for everyone — widths as a share of the window with limits, table features, KPI tiles per row, the Filter by column row's start, the date and number format, the team page layout. Read them with `useTableDefaults()`; write dates and numbers with the helpers of `src/format.ts` (never by hand). Order: the person's own → the page's or view's for everyone → the Design default → built in.
 - A default that matters is **visible** on the page (not only in a tooltip) and the **same on every page** that shows the same thing.
 - **Approved exception**: in the PI review form (PIR-13) and the Close pop-up's PI review (PIR-18), **Move to next PI = No** is pre-selected, and shows in the form and the Preview. The Review meeting advice has no default.
 - **Approved exception** (D5, 30 Nov 2026): the PI Review Meeting's Conduct footer has **"Also save a copy to Git"** ticked by default (CON-151); where the copy cannot be saved it is unticked and disabled with the reason next to it.

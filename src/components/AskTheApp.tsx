@@ -1,4 +1,7 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { actionGroups, matchActions, type ActionGroup, type AskSources } from '../askActions'
+import { useRef, useState, type ReactNode } from 'react'
+import { adminActions, type Guidance, type HelpContext } from '../askHelp'
+import { pageMeta } from '../pages/registry'
 import { Drawer, EmptyState } from './ui'
 import { mediaUrl, projectDocs } from '../docs'
 import readme from '../../README.md?raw'
@@ -8,12 +11,16 @@ import { answer, askSourceWeights, buildIndex, whereFrom, type AskAnswer, type A
 // the documents of this build, searched in the browser (src/askTheApp.ts). Loaded on demand with its index (NFR-08).
 // Answers are the documents' own passages as plain text; nothing is sent anywhere.
 export interface AskNav {
+  context: HelpContext
+  can: Parameters<typeof adminActions>[1]
+  edit: (id: import('../pageSettings').SettingId) => void
+  launch: Record<NonNullable<import('../settingsTabs').AdminCommand['launch']>, () => void>
   canOpen: (target: AskTarget) => boolean
   open: (target: AskTarget) => void
   // Absent when the person cannot open the Documentation page.
   openDoc?: (file: string, anchor: string) => void
 }
-interface Turn { id: number; question: string; reply: AskAnswer }
+interface Turn { id: number; question: string; reply: AskAnswer | { kind: 'actions' } }
 
 const askSources = (): AskSource[] => {
   const doc = (file: string) => projectDocs.find((entry) => entry.file === file)
@@ -25,21 +32,26 @@ const askSources = (): AskSource[] => {
   ]
 }
 
-export function AskTheApp({ nav, onClose }: { nav: AskNav; onClose: () => void }) {
-  const index = useMemo(() => buildIndex(askSources()), [])
+// Only static content is cached. Queries and answers live in the open drawer.
+const pending = import.meta.glob(['../../docs/changes/*.md', '!../../docs/changes/README.md'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
+const changes = [...Object.values(pending), projectDocs.find(doc => doc.file === 'RELEASE-NOTES.md')?.source ?? '']
+let cachedIndex: ReturnType<typeof buildIndex> | undefined
+export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; onClose: () => void; sources: () => AskSources; currentKey: string }) {
+  const groups = actionGroups(sources())
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const next = useRef(1)
   const input = useRef<HTMLInputElement>(null)
-  const ask = () => {
-    const text = question.trim()
+  const ask = (query = question) => {
+    const text = query.trim()
     if (!text) { input.current?.focus(); return }
     const id = next.current++
-    setTurns((list) => [{ id, question: text, reply: answer(index, text) }, ...list])
+    const reply = matchActions(groups, text) ? { kind: 'actions' as const } : answer(cachedIndex ??= buildIndex(askSources(), changes), text, nav.context)
+    setTurns((list) => [{ id, question: text, reply }, ...list])
     setQuestion('')
     input.current?.focus()
   }
-  const go = (target: AskTarget) => { onClose(); nav.open(target) }
+  const go = (target: AskTarget) => { if (nav.canOpen(target)) { onClose(); nav.open(target) } }
   const openDoc = nav.openDoc
   const hit = (entry: AskHit, key: string) => <PassageCard key={key} entry={entry} nav={nav} go={go} onClose={onClose} />
   return <Drawer eyebrow="HELP · DOCUMENTS OF THIS BUILD" title="Ask the app" onClose={onClose} guard={false} className="ask-drawer">
@@ -47,18 +59,24 @@ export function AskTheApp({ nav, onClose }: { nav: AskNav; onClose: () => void }
       <label><span className="field-label">Your question</span><input ref={input} type="text" autoFocus autoComplete="off" maxLength={300} value={question} placeholder="How do I add a broadcast?" onChange={(event) => setQuestion(event.target.value)} /></label>
       <div className="button-row"><button type="submit" className="primary">Ask</button></div>
     </form>
-    <p className="muted">Answers from the User guide, README and requirements of this build. Nothing leaves this computer.</p>
+    <p className="muted">Offline help · {pageMeta(nav.context.page).label}. Your questions stay on this device.</p>
     <div className="ask-turns" aria-live="polite">
-      {!turns.length && <EmptyState title="Ask how to do something, where to find it or what the app can do." detail={'For example "How do I add a broadcast?", "Where do I find Backlog Health?" or "What can the app do?".'} />}
+      {!turns.length && <div className="button-row ask-links">{['What can I do here?', 'App actions', 'Why is Save disabled?', 'Why is my data missing?', ...(nav.canOpen({ kind: 'page', page: 'admin', label: 'Admin' }) ? ['Admin settings'] : [])].map(choice =>
+        <button type="button" className="text-button" key={choice} onClick={() => ask(choice)}>{choice}</button>)}</div>}
       {turns.map((turn) => <section key={turn.id} className="ask-turn" aria-label={`Answer to: ${turn.question}`}>
         <p className="ask-question"><strong>You asked:</strong> {turn.question}</p>
+        {turn.reply.kind === 'actions' && <ActionsPanel groups={matchActions(groups, turn.question) ?? []} onClose={onClose} admin={nav.canOpen({ kind: 'page', page: 'admin', label: 'Settings' }) ? () => ask('Admin settings') : undefined} />}
+        {turn.reply.kind === 'guidance' && <HelpCard onClose={onClose} reply={turn.reply} nav={nav} go={go} ask={ask} />}
+        {turn.reply.kind === 'guidance' && turn.reply.source.startsWith('Current page') && /^what can i do here\??$/i.test(turn.question) &&
+          (nav.context.page === 'admin' ? <button type="button" className="text-button" onClick={() => ask('Admin settings')}>Admin settings</button>
+            : <ActionsPanel groups={groups.filter(group => group.key === (currentKey === 'home' ? 'profile' : currentKey))} onClose={onClose} here />)}
         {turn.reply.kind === 'passages' && <Passages hits={turn.reply.hits} render={(entry, at) => hit(entry, `${turn.id}-${at}`)} />}
         {turn.reply.kind === 'capabilities' && <>
           {turn.reply.intro && hit(turn.reply.intro, `${turn.id}-intro`)}
           <article className="ask-passage">
             <p className="ask-source">README › what the app does, area by area</p>
             <ul className="ask-features">{turn.reply.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
-            <p className="muted">Ask about any of them by its name for the steps.</p>
+            <button type="button" className="text-button" onClick={() => ask('App actions')}>App actions</button>
           </article>
         </>}
         {turn.reply.kind === 'none' && <EmptyState title="Nothing in the documents of this build matches your question." detail={openDoc ? 'Try other words, e.g. the name of the page or the button, or read the User guide and find the words on the Documentation page (Ctrl F).' : 'Try other words, e.g. the name of the page or the button.'} />}
@@ -66,6 +84,75 @@ export function AskTheApp({ nav, onClose }: { nav: AskNav; onClose: () => void }
       </section>)}
     </div>
   </Drawer>
+}
+
+// Rebuild from live rights on every render. Stored turns contain no action handlers or private page names.
+function ActionsPanel({ groups, onClose, here, admin }: { groups: ActionGroup[]; onClose: () => void; here?: boolean; admin?: () => void }) {
+  const [filter, setFilter] = useState('')
+  const many = groups.length > 1
+  const shown = groups.filter(group => [group.label, ...group.tasks, ...group.buttons.map(b => b.label), ...group.settings.map(b => b.label)]
+    .some(label => label.toLowerCase().includes(filter.trim().toLowerCase())))
+  return <article className="ask-passage">
+    {many && <input type="search" aria-label="Filter actions" placeholder="Find a page or action" value={filter} onChange={event => setFilter(event.target.value)} />}
+    {many && admin && 'admin settings'.includes(filter.trim().toLowerCase()) && <button type="button" className="text-button" onClick={admin}>Admin settings</button>}
+    {!shown.length && !(many && admin && 'admin settings'.includes(filter.trim().toLowerCase())) && <p className="muted">{groups.length ? 'No matching actions.' : 'No available actions in this view.'}</p>}
+    {shown.map(group => {
+      const buttons = (items: ActionGroup['buttons']) => <div className="button-row ask-links">{items.map(button =>
+        <button type="button" key={button.label} className="text-button" onClick={() => { onClose(); button.run() }}>{button.label}</button>)}</div>
+      const content = <>
+        {buttons(group.buttons.filter(button => !here || !button.label.startsWith('Go to ')))}
+        {group.tasks.length > 0 && <p className="muted">{group.tasks.join(' · ')}</p>}
+        {group.settings.length > 0 && <details><summary>Page settings</summary>{buttons(group.settings)}</details>}
+      </>
+      return many ? <details key={group.key} open={Boolean(filter.trim())}><summary>{group.label}</summary>{content}</details>
+        : <div key={group.key}><p className="ask-source">{group.label}</p>{content}</div>
+    })}
+  </article>
+}
+
+type Actions = { nav: AskNav; go: (target: AskTarget) => void; onClose: () => void }
+
+function TargetActions({ target, nav, go, onClose, compact }: Actions & { target: AskTarget; compact?: boolean }) {
+  if (!nav.canOpen(target)) return null
+  if (target.kind === 'settings') {
+    const actions = adminActions(target, nav.can)
+    const buttons = actions.map(action => <button type="button" className="text-button" key={action.label} onClick={() => {
+      if (!nav.canOpen(target) || !adminActions(target, nav.can).some(current => current.label === action.label)) return
+      if (action.kind === 'open') return go(target)
+      onClose()
+      if (action.kind === 'editor') nav.edit(action.id)
+      else nav.launch[action.kind]()
+    }}>{action.label}</button>)
+    if (compact && actions.some(action => action.kind === 'editor')) return <details><summary>{target.label.split(' → ').at(-1)}</summary><div className="button-row ask-links">{buttons}</div></details>
+    return <>{buttons}</>
+  }
+  return <button type="button" className="text-button" onClick={() => go(target)}>{compact ? target.label.split(' → ').at(-1) : 'Go to ' + target.label + ' →'}</button>
+}
+
+function HelpCard({ reply, nav, go, ask, onClose }: { onClose: () => void; reply: Guidance; nav: AskNav; go: (target: AskTarget) => void; ask: (query: string) => void }) {
+  const allowed = reply.targets.filter(nav.canOpen)
+  if (reply.adminMenu) return <article className="ask-passage">
+    <p className="ask-source">{reply.source}</p>
+    {!allowed.length && <p className="muted">Admin settings are unavailable in this view.</p>}
+    {allowed.map(tab => {
+      if (tab.kind !== 'settings' || tab.section) return null
+      const sections = allowed.filter(t => t.kind === 'settings' && t.tab === tab.tab && t.section)
+      if (!sections.length) return <TargetActions key={tab.tab} target={tab} nav={nav} go={go} onClose={onClose} compact />
+      return <details key={tab.tab} open={reply.source === tab.label}>
+        <summary>{tab.label}</summary>
+        <div className="ask-settings">{sections.map(t => <TargetActions key={t.label} target={t} nav={nav} go={go} onClose={onClose} compact />)}</div>
+      </details>
+    })}
+  </article>
+  return <article className="ask-passage">
+    <p className="ask-source">{reply.source}</p>
+    {(!reply.targets.length || allowed.length > 0) && <p className="ask-text">{reply.text}</p>}
+    {reply.targets.length > 0 && !allowed.length && <p className="muted">This destination is unavailable in your current view.</p>}
+    <div className="button-row ask-links">
+      {allowed.map(target => <TargetActions key={target.label} target={target} nav={nav} go={go} onClose={onClose} />)}
+      {reply.choices.map(choice => <button key={choice} type="button" className="text-button" onClick={() => ask(choice)}>{choice}</button>)}
+    </div>
+  </article>
 }
 
 // HLP-06: the best passage first; the others behind "More answers (n)".
@@ -92,7 +179,7 @@ function PassageCard({ entry, nav, go, onClose }: { entry: AskHit; nav: AskNav; 
     <p className="ask-text">{all ? entry.text : entry.brief}</p>
     {(longer || places.length > 0 || openDoc) && <div className="button-row ask-links">
       {longer && <button type="button" className="text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
-      {places.map((target) => <button key={target.label} type="button" className="text-button" onClick={() => go(target)}>Go to {target.label} →</button>)}
+      {places.map(target => <TargetActions key={target.label} target={target} nav={nav} go={go} onClose={onClose} />)}
       {openDoc && <button type="button" className="text-button" onClick={() => { onClose(); openDoc(entry.passage.file, entry.passage.anchor) }}>Open in Documentation →</button>}
     </div>}
   </article>

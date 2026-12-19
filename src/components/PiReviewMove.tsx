@@ -94,7 +94,7 @@ export function PiReviewMove({ email, name: myName, waiting, onShown, onMoved, o
     if (started) close()
   }
   return <Modal eyebrow="PI REVIEW" title={title} wide form={false} onClose={close}>
-    <DataTable id="pir-move-after-meeting" rows={rows} rowKey={rowKey} columns={columns} defaultSort={{ id: 'id', desc: false }} status={`${rows.length} of ${rows.length} Features`} empty="No Feature to move." />
+    <DataTable id="pir-move-after-meeting" groupFilter={false} rows={rows} rowKey={rowKey} columns={columns} defaultSort={{ id: 'id', desc: false }} status={`${rows.length} of ${rows.length} Features`} empty="No Feature to move." />
     <div className="modal-actions">
       <WriteBlocked reason={why} />
       <button type="button" className="ghost" onClick={close}>Later</button>

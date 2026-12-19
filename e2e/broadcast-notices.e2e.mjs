@@ -106,3 +106,37 @@ test('TC-BRD-08: more than three broadcasts — the newest three and ＋n more; 
   assert.deepEqual(owner.errors, [])
   await owner.context.close()
 })
+
+test('TC-HLP-14: broadcast actions follow access, show saved rows and open a cancellable draft', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': policy(), 'broadcasts.json': JSON.stringify(welcome) } })
+  for (const owner of [true, false]) {
+    const { page, context, errors } = await open(gh, owner ? 'owner@example.com' : 'member@example.com', '2026-12-17T09:00:00Z')
+    try {
+      const help = page.getByRole('dialog', { name: 'Ask the app' })
+      const launch = () => page.locator('header.topbar').getByRole('button', { name: 'Ask the app' }).click()
+      await launch()
+      await help.getByRole('button', { name: 'Admin settings' }).click()
+      if (owner) {
+        await help.locator('summary', { hasText: 'Pages & reports' }).click()
+        await help.getByRole('button', { name: 'List broadcasts' }).click()
+        await page.locator('.broadcasts-setup tbody tr', { hasText: 'Welcome to the PI' }).waitFor()
+        await launch()
+      }
+      const input = help.getByRole('textbox', { name: 'Your question' })
+      await input.fill('Add a new broadcast')
+      await input.press('Enter')
+      await help.locator('.ask-turn').first().getByText(/You asked: Add a new broadcast/).waitFor()
+      if (owner) {
+        await help.getByRole('button', { name: /Add broadcast/ }).click()
+        const dialog = page.getByRole('dialog', { name: 'Add a broadcast' })
+        await dialog.getByRole('textbox', { name: 'Message' }).fill('Draft only')
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await dialog.waitFor({ state: 'detached' })
+        assert.deepEqual(JSON.parse(gh.read('broadcasts.json')), welcome)
+      } else {
+        assert.equal(await help.locator('button').filter({ hasText: /List broadcasts|Add broadcast/ }).count(), 0)
+      }
+      assert.deepEqual(errors, [])
+    } finally { await context.close() }
+  }
+})

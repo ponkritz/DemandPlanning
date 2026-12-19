@@ -149,7 +149,7 @@ test('GIT-16: loading from Git asks first only when there are unsaved changes, a
   assert.equal(asked.length, 0)
   assert.equal(confirmReplace(true, false, no), false, 'unsaved and declined: nothing is loaded')
   assert.equal(confirmReplace(true, false, yes), true, 'unsaved and confirmed: loads')
-  assert.match(asked[0], /not saved to Git yet \(baselines, release scope, the region \/ role mapping, the capacity settings/)
+  assert.match(asked[0], /not saved to Git yet \(the region \/ role mapping, the capacity settings/)
   assert.match(asked[0], /replaces them with the copy in Git, and they are lost/)
   assert.doesNotMatch(asked[0], /Someone else saved/)
   assert.match(replaceUnsavedText(true), /^Someone else saved the planning data in Git after you started editing\./, 'a save conflict says why')

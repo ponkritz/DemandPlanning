@@ -10,8 +10,6 @@ export interface SetupFacts {
   fetched: boolean; sample: boolean
   region?: string; canManage: boolean
   streams: { name: string; connected: boolean }[]
-  // DP's background data sets (Pedestal releases, DHFI documents): the DP views are incomplete without them.
-  dataSets?: { name: string; connected: boolean }[]
   fetchProblem?: FetchProblemKind
 }
 export type StepState = 'done' | 'todo' | 'blocked'
@@ -30,7 +28,7 @@ export interface SetupStep { id: string; title: string; why: string; how: string
 
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const azureReady = facts.timeWriting && Boolean(facts.email) && facts.pat
-  const views = [...facts.streams, ...(facts.dataSets ?? [])]
+  const views = facts.streams
   const connected = views.filter((stream) => stream.connected).length
   const missing = views.filter((stream) => !stream.connected).map((stream) => streamLabel(stream.name))
   return [
@@ -68,8 +66,8 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     {
       id: 'streams', title: 'TFS APAC settings [Digital Platform / Clinical Platform / Interoperability / Content / Model Releases]', required: false, tab: 'connections', section: 'mapping', link: 'tfs',
       state: views.length && connected === views.length ? 'done' : facts.pat ? 'todo' : 'blocked',
-      why: `Release Details, Pulse Check and the Dashboard’s delivery counts read the Digital Platform, Clinical Platform, Interoperability, Content / Model Releases and Tool Validations views from the on-premises Azure DevOps Server; Digital Platform also needs its Pedestal releases and DHFI documents (${connected} of ${views.length} ready${missing.length ? `; missing: ${missing.join(', ')}` : ''}). Only needed if you look at releases.`,
-      how: ['My settings → Servers and PATs → the on-premises server → paste a PAT created on that server (Work Items: Read). The stream connections come from Git.', 'Admin → Streams → Stream mapping: set up any row still marked missing (Digital Platform, Pedestal, DHFI) from its pre-filled default.'],
+      why: `Release Details, Pulse Check and the Dashboard’s delivery counts read the Digital Platform, Clinical Platform, Interoperability, Content / Model Releases and Tool Validations views from the on-premises Azure DevOps Server (${connected} of ${views.length} ready${missing.length ? `; missing: ${missing.join(', ')}` : ''}). Only needed if you look at releases.`,
+      how: ['My settings → Servers and PATs → the on-premises server → paste a PAT created on that server (Work Items: Read). The stream connections come from Git.', 'Admin → Streams → Stream mapping: set up any row still marked missing from its pre-filled default.'],
     },
   ]
 }

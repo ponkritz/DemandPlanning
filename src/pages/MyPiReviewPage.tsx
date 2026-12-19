@@ -1,12 +1,17 @@
 import { OwnerPeopleContext } from '../usePageNames'
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { DataTable, type DataColumn } from '../components/DataTable'
+import { myPiReviewReadWhere, reviewColumns, type Latest, type Row } from './piReviewColumns'
+import { migrateMyPiReviewView, myPiReviewHidden, myPiReviewTable } from '../piReviewColumnSet'
+import { myPresentationLabel, presentationBlock } from '../piMyPresentation'
+import { ownerName } from '../epicOwners'
+import { productOwnerOf } from '../epicSetup'
 import { EmptyState, Notice, Page, Pill, TablePanel, WriteBlocked } from '../components/ui'
 import { formatDateTime } from '../format'
 import { isMine, type Me } from '../myWork'
 import { PersonPicker } from '../components/PersonPicker'
 import { MultiSelect } from '../components/MultiSelect'
-import { discussionOf, discussionStuck, discussionStuckAfterMs, discussionsVersion, moveLabel, oneLine, piFeatures, piLabel, inStates, inReviews, reviewOptionsOf, stateOptionsOf, reviewHeadingNote, reviewModeLabel, samePi, subscribeDiscussions } from '../piReview'
+import { discussionOf, discussionStuck, discussionStuckAfterMs, discussionsVersion, piFeatures, piLabel, inStates, inReviews, reviewOptionsOf, stateOptionsOf, reviewHeadingNote, samePi, subscribeDiscussions } from '../piReview'
 import { myPiReviewPiKey, myPiReviewShowKey, myReviewFeatures, reviewStatusOf, type ReviewStatus } from '../piReviewReminder'
 import { discussionReadBlock, readDiscussionInto, otherPersonBlock, otherPersonShort, otherPiHint, personOf, reviewPageBlock, reviewPeriodOf, reviewPostBlock, type ReviewPeriod } from '../piReviewPost'
 import { ReviewAction, ReviewDialog } from './PiReviewForm'
@@ -33,7 +38,7 @@ import { ownedEpics, ownedFeatures } from '../epicOwners'
 import { epicOf } from '../piReview'
 import { convertBlock, convertTargetOf, oldFormatComments, oldFormatSearch } from '../piReviewOldFormat'
 import { ConvertButton, OldFormatFlag } from './OldFormatParts'
-import { backfillText, checkBlock, checkFeatures, checkJobKey, checkJobLabel, lastCheckedText, storeStatusLine, usePiReviewStore, type StoredComment } from '../piReviewStore'
+import { backfillText, checkBlock, checkFeatures, checkJobKey, checkJobLabel, lastCheckedText, cutNote, storeStatusLine, usePiReviewStore, type StoredComment } from '../piReviewStore'
 import { rateLimitWait } from '../azureDevOps'
 import { isRunning, runInBackground } from '../backgroundJobs'
 
@@ -60,7 +65,7 @@ const statusOf = (item: AzureWorkItem, name: string | undefined, period: ReviewP
 const statusLabel: Record<Status['state'], string> = { unread: 'Not read', loading: 'Reading…', error: 'Not read', none: 'Not reviewed', reviewed: 'Reviewed', other: 'Not reviewed' }
 const statusText = (status: Status) => status.state === 'other' && status.comment && status.count ? `${statusLabel.other} — ${otherPiHint(status.comment.date, status.count)}` : statusLabel[status.state]
 
-// PIR-180, PIR-181: store, git and history — for Open PI Meeting (Review: my slides of the PI's meeting, in its arrangement).
+// PIR-180, PIR-181, PIR-409: store, git and history — for Preview My PI Presentation (the list's slides of the PI's meeting).
 export function MyPiReviewPage({ azure, my, store, git, history }: { azure: AzureWorkspace; my: MyWork; store?: PageProps['store']; git?: MeetingGit; history?: HistoryFile | null }) {
   const { config, pat, items, isSample } = azure
   const poster = useReviewViewer()
@@ -106,7 +111,6 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   const filtered = Boolean(who) || asOwner || Boolean(remembered && !samePi(remembered, fallback.pi)) || oldOnly || states.length > 0 || reviews.length > 0
   const resetFilters = () => { setPerson(''); choose(''); setShow('assigned'); setOldOnly(false); setStates([]); setReviews([]) }
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
-  const epicName = (item: AzureWorkItem) => { const epic = epicOf(items, item, byId); return epic ? epic.title || `#${epic.id}` : '' }
   const readBlocked = discussionReadBlock({ isSample, config, pat })
   // PIR-17, PIR-24: read the shown Features' Discussions not read yet (3 at a time), once per Feature list — and again
   // when "PI Review starts from" changed (PIR-33: the Discussions read before are forgotten). PIR-35: the same read as PI
@@ -179,33 +183,42 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   const convertMe = ownOptions.me
   const convertOf = (item: AzureWorkItem) => { const entry = discussionOf(item.key); return convertTargetOf(entry?.state === 'done' ? entry.comments : undefined, convertMe) }
 
-  // PIR-180, PIR-181: Open PI Meeting — Review of my own slides (the Features assigned to me and those of the Epics I am
+  // PIR-180, PIR-181: the meeting's rows — Review of my own slides (the Features assigned to me and those of the Epics I am
   // the Product Owner of), whatever my role, in this PI's arrangement; the whole deck and Conduct are on PI Review.
   const absenceEpicId = store ? capacityContext(store.state).absenceEpicId : undefined
   const meetingRows = useMemo(() => piFeatures(items, pi, { absenceEpicId }).map((item) => ({ item, epic: epicOf(items, item, byId) })), [items, pi, absenceEpicId, byId])
   const myEmail = poster.email || (self.known ? self.me.email ?? '' : '')
   const context: MeetingContext | undefined = store ? { items, iterations: iterations.list, capacity: capacityContext(store.state), absenceEpicId, withStories: false, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people: knownPeople } : undefined
-  const meeting = usePiMeeting({ pi, rows: meetingRows, setup, start: reviewStartOf(setup), inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context, scope: { full: false, email: myEmail, name: self.known ? self.me.name ?? '' : '', epics: ownedEpics(epicFile, myEmail) }, lists: false })
+  // PIR-409, PIR-410: Preview My PI Presentation — the list's slides: one's own (as Open PI Meeting did), or, for the Product
+  // Owner of the Epics of all the Features listed, the person shown's. The viewer's Epics by their own work email (never
+  // those of the person shown); without it they are the Product Owner of none.
+  const viewerEpics = myEmail ? ownedEpics(epicFile, myEmail) : []
+  const presentWhy = presentationBlock({ other: who, viewerEpics, epicIds: rows.map((item) => epicOf(items, item, byId)?.id) })
+  const scope = who ? { full: false, email: shownMe?.email ?? '', name: shownMe?.name ?? who, epics: asOwner ? owns : [] } : { full: false, email: myEmail, name: self.known ? self.me.name ?? '' : '', epics: ownedEpics(epicFile, myEmail) }
+  const meeting = usePiMeeting({ pi, rows: meetingRows, setup, start: reviewStartOf(setup), inRange: !pi || shownFrom(pi, cutoff), config, pat, readBlocked, viewer: poster, git, context, scope, lists: false, preview: { whose: who || 'you', person: who || (self.known ? self.me.name ?? self.me.email ?? '' : ''), block: presentWhy } })
 
-  const columns: DataColumn<AzureWorkItem>[] = [
-    { id: 'id', label: 'ID', value: (item) => item.id, align: 'right', render: (item) => item.url ? <a href={item.url} target="_blank" rel="noreferrer" title={`Open Feature #${item.id} in Azure DevOps`}>{item.id}</a> : item.id },
-    { id: 'title', label: 'Title', value: (item) => item.title },
-    { id: 'state', label: 'State', value: (item) => item.state },
-    // PIR-71: in My Epics (as Product Owner), the Feature's Epic and assignee.
-    ...(asOwner ? [{ id: 'epic', label: 'Epic', value: (item: AzureWorkItem) => epicName(item) }, { id: 'assigned', label: 'Assigned to', value: (item: AzureWorkItem) => item.assignedTo }] : []),
+  // PIR-408: every column of PI Review's Features table (src/pages/piReviewColumns.tsx: the same ids, labels, order and cells),
+  // with this page's own review columns in place of Date and Time of Comment; the review columns show the review that
+  // counts here — the shown person's own (as My review). The columns shown before stay the default ones (piReviewColumnSet.ts).
+  const latestOf = (item: AzureWorkItem): Latest | undefined => { const shown = status(item); if (shown.state === 'unread' || shown.state === 'loading' || shown.state === 'error') return undefined; return shown.comment && shown.split ? { comment: shown.comment, split: { ...shown.split, from: shown.split.from ?? 'Headings' } } : { split: { from: 'None' } } }
+  const storeHint = (item: AzureWorkItem) => discussionOf(item.key)?.state === 'done' ? '' : reviewStore.hint(item)
+  const ownerOf = (epicFile?.epics ?? []).some((entry) => entry.productOwner) ? (epicId: number | undefined) => ownerName(productOwnerOf(epicFile, epicId)) : undefined
+  const columns: DataColumn<Row>[] = reviewColumns({ cutNote, pi, setup, latestOf, storeHint, ownerOf, readWhere: myPiReviewReadWhere, filters: false, hidden: (id) => myPiReviewHidden(id, asOwner),
+    reviewColumns: [
     { id: 'status', label: who ? 'Their review' : 'My review', hint: `Reviewed: ${who ? `${who} wrote` : 'you wrote'} a review comment for the chosen PI — a comment headed “Feature Review for PI 26.4” counts for PI 26.4 only. Not reviewed: none yet, or only a review for another PI (its date and PI shown)${who ? '; a review posted by someone else does not count' : ''}. ${reviewHeadingNote} Read from Azure DevOps when the page opens.`,
-      value: (item) => statusText(status(item)), title: (item) => status(item).error || (discussionOf(item.key)?.state === 'done' ? undefined : reviewStore.hint(item) || undefined),
-      render: (item) => { const shown = status(item); return <span className="pir-status"><Pill tone={shown.state === 'reviewed' ? 'open' : shown.state === 'none' || shown.state === 'other' ? 'warning' : shown.state === 'error' ? 'danger' : 'neutral'}>{statusLabel[shown.state]}</Pill>{retryOf(item, shown) && <button type="button" className="ghost" aria-label={`Read the Discussion of Feature ${item.id} again`} title={shown.error ? `${shown.error} Read it again.` : 'Read the Discussion again.'} onClick={retryOf(item, shown)}>Retry</button>}{shown.state === 'other' && shown.comment && shown.count && <small className="muted">{otherPiHint(shown.comment.date, shown.count)}</small>}<OldFormatFlag comments={oldOf(item)} /></span> } },
-    { id: 'date', label: who ? 'Date of their review' : 'Date of my review', firstSortDesc: true, value: (item) => { const comment = status(item).comment; return comment ? shownDateOf(comment) : '' }, render: (item) => { const shown = status(item); return shown.comment ? <span title={shown.comment.updated ? `Written ${formatDateTime(shown.comment.date)}, updated ${formatDateTime(shown.comment.updated)}` : undefined}>{formatDateTime(shownDateOf(shown.comment))}</span> : <span className="muted">—</span> } },
-    { id: 'move', label: 'Move to Next PI', value: (item) => { const split = status(item).split; return split ? moveLabel(split) : '' }, render: (item) => { const split = status(item).split; return split ? <span className="pir-clip">{oneLine(moveLabel(split))}</span> : <span className="muted">—</span> } },
-    { id: 'review-mode', label: 'Review mode', value: (item) => { const split = status(item).split; return split ? reviewModeLabel(split) : '' } },
-    { id: 'actions', label: 'Actions', export: false, sortable: false,
+      value: ({ item }: Row) => statusText(status(item)), title: ({ item }: Row) => status(item).error || (discussionOf(item.key)?.state === 'done' ? undefined : reviewStore.hint(item) || undefined),
+      render: ({ item }: Row) => { const shown = status(item); return <span className="pir-status"><Pill tone={shown.state === 'reviewed' ? 'open' : shown.state === 'none' || shown.state === 'other' ? 'warning' : shown.state === 'error' ? 'danger' : 'neutral'}>{statusLabel[shown.state]}</Pill>{retryOf(item, shown) && <button type="button" className="ghost" aria-label={`Read the Discussion of Feature ${item.id} again`} title={shown.error ? `${shown.error} Read it again.` : 'Read the Discussion again.'} onClick={retryOf(item, shown)}>Retry</button>}{shown.state === 'other' && shown.comment && shown.count && <small className="muted">{otherPiHint(shown.comment.date, shown.count)}</small>}<OldFormatFlag comments={oldOf(item)} /></span> } },
+    { id: 'date', label: who ? 'Date of their review' : 'Date of my review', firstSortDesc: true, value: ({ item }: Row) => { const comment = status(item).comment; return comment ? shownDateOf(comment) : '' }, render: ({ item }: Row) => { const shown = status(item); return shown.comment ? <span title={shown.comment.updated ? `Written ${formatDateTime(shown.comment.date)}, updated ${formatDateTime(shown.comment.updated)}` : undefined}>{formatDateTime(shownDateOf(shown.comment))}</span> : <span className="muted">—</span> } },
+    ],
+    actions: { id: 'actions', label: 'Actions', export: false, sortable: false,
       ...(actions.update ? { heading: updateButton, hint: 'With 2 or more Features ticked, Update review for … writes the review of each ticked Feature; the row actions (Review…, Edit review…, Convert…) come back when you clear the selection or tick only one.' } : {}),
       // PIR-34: one action per row — Edit review… in place of Write review… when my own review counts for the PI.
       // PIR-77: Convert… beside it when the Feature has an old-format comment (only its author can convert it).
       // PIR-134: none while 2 or more Features are ticked.
-      render: (item) => { if (!actions.rowActions) return null; const own = editTarget(item), old = convertOf(item); return <span className="button-row"><ReviewAction item={item} own={own} why={actionBlock(item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} />{old && <ConvertButton itemId={item.id} why={convertBlock(poster, item, old, convertMe) || busyOf(item)} onConvert={() => writer.startConvert(item, old, options)} />}</span> } },
-  ]
+      render: ({ item }: Row) => { if (!actions.rowActions) return null; const own = editTarget(item), old = convertOf(item); return <span className="button-row"><ReviewAction item={item} own={own} why={actionBlock(item)} onWrite={() => void writer.start(item)} onEdit={() => { if (own) writer.startEdit(item, own.comment) }} />{old && <ConvertButton itemId={item.id} why={convertBlock(poster, item, old, convertMe) || busyOf(item)} onConvert={() => writer.startConvert(item, old, options)} />}</span> } } })
+  // PIR-408: a view saved in this browser before keeps the columns it shows (once, before the table first shows).
+  migrateMyPiReviewView(columns.map((column) => column.id), asOwner)
+  const tableRows = shownRows.map((item): Row => ({ item, epic: epicOf(items, item, byId) }))
   const reviewed = rows.filter((item) => status(item).state === 'reviewed').length
   const notice = !iterations.done ? '' : fallback.why === 'overlap' || ((fallback.why === 'fallback' || fallback.why === 'none') && !remembered) ? fallback.note : ''
   const toolbar = <span className="people-filters pir-filters">
@@ -228,7 +241,7 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   // is the page's own controls row (Page bar, UI-STANDARDS §1), on the row of the page actions, not in the table's filters.
   const showSwitch = offersEpics && shownMe ? <div className="segmented" role="radiogroup" aria-label="Show">{([['assigned', who ? `Features assigned to ${who}` : 'Features assigned to me'], ['epics', who ? `Epics of ${who} (as Product Owner)` : 'My Epics (as Product Owner)']] as [Show, string][]).map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={show === key} className={show === key ? 'active' : ''} onClick={() => setShow(key)}>{label}</button>)}</div> : undefined
   // PIR-30: ⚙ PI Review Setup in the page actions, when the page is in the viewer's menu (UI-STANDARDS §6).
-  return <Page className="my-pir-page" intro="Your Features of a PI and whether their PI review is written." bar={showSwitch} actions={<>{!reviewStore.off && <><small className="muted pir-last-check">{lastCheckedText(reviewStore.record)}</small><button type="button" className="ghost" disabled={Boolean(checkWhy)} title={checkWhy || 'Read from Azure DevOps the Discussions of the Features shown that changed since their last check, and store their reviews in Git'} onClick={checkNow}>Check now</button></>}<MeetingOpenButton meeting={meeting} reviewOnly /><PiSetupGear /></>}>
+  return <Page className="my-pir-page" intro="Your Features of a PI and whether their PI review is written." bar={showSwitch} actions={<>{!reviewStore.off && <><small className="muted pir-last-check">{lastCheckedText(reviewStore.record)}</small><button type="button" className="ghost" disabled={Boolean(checkWhy)} title={checkWhy || 'Read from Azure DevOps the Discussions of the Features shown that changed since their last check, and store their reviews in Git'} onClick={checkNow}>Check now</button></>}{!presentWhy && <MeetingOpenButton meeting={meeting} reviewOnly label={myPresentationLabel} />}<PiSetupGear /></>}>
     {notice && <Notice tone="warning">{notice}</Notice>}
     {!shownMe ? <EmptyState title="Who are you in Azure DevOps?" detail="Enter your work email on the Time Writing connection, or choose your name in My Tasks [Board]." />
       : <TablePanel title={asOwner ? who ? `Features of the Epics of ${who} (Product Owner)` : 'Features of my Epics (as Product Owner)' : who ? `Features of ${who}` : 'My Features'} info={<>
@@ -237,6 +250,8 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
         <p>Review… posts the review as a new comment in the Feature’s Discussion in Azure DevOps; Edit review… changes your own review of the chosen PI in place. Tick two or more Features and use Update review for … in the Actions heading to review them all in one table.</p>
       </>}>
         <WriteBlocked reason={readBlocked || pageBlock} />
+        {/* PIR-411: someone else's list — no Preview My PI Presentation, no download and no Export (hidden, as Export without its right), with the reason. */}
+        <WriteBlocked reason={rows.length ? presentWhy : ''} />
         {/* DSC-11: why Check now cannot run, as visible text; DSC-03, DSC-08: a store file not used; DSC-12: the backfill. */}
         {!reviewStore.off && !checking && rows.length > 0 && <WriteBlocked reason={checkBlock(poster.env)} />}
         {reviewStore.problems.map((problem) => <Notice key={problem} tone="warning">{problem}</Notice>)}
@@ -246,8 +261,8 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
           <strong>{(bulk.opening ?? picked).length} selected</strong>
           <button type="button" className="text-button" disabled={Boolean(bulk.opening)} onClick={() => setSelected([])}>Clear selection</button>
         </div>}
-        <DataTable id="mypireview:features" className="pir-table" columns={columns} rows={shownRows} rowKey={(item) => item.key}
-          selection={{ selected, onChange: setSelected, label: (item) => `Feature ${item.id}`, blocked: tickBlock }} exportName={`My PI Review ${pi ? piLabel(pi) : ''}${who ? ` ${who}` : ''}${asOwner ? ' Product Owner' : ''}`.trim()} toolbar={toolbar}
+        <DataTable id={myPiReviewTable} className="pir-table" columns={columns} rows={tableRows} rowKey={(row) => row.item.key}
+          selection={{ selected, onChange: setSelected, label: (row) => `Feature ${row.item.id}`, blocked: (row) => tickBlock(row.item) }} exportName={presentWhy ? undefined : `My PI Review ${pi ? piLabel(pi) : ''}${who ? ` ${who}` : ''}${asOwner ? ' Product Owner' : ''}`.trim()} toolbar={toolbar}
           status={`${reviewed} of ${rows.length} reviewed${shownRows.length !== rows.length ? ` · ${shownRows.length} shown` : ''}${reviewStore.ready && rows.length ? ` · ${storeStatusLine(rows, reviewStore.record)}` : ''}`} defaultSort={{ id: 'id' }}
           empty={<EmptyState title={!pi ? 'Choose a PI.' : rows.length ? 'No Feature matches the filters.' : asOwner ? owns.length ? `No Features of ${who ? `${who}’s` : 'your'} Epics in ${piLabel(pi)}.` : `${who || 'You'} ${who ? 'is' : 'are'} not the Product Owner of any Epic${ownerEmail ? '' : ' (no work email known)'}.` : `No Features assigned to ${who || 'you'} in ${piLabel(pi)}.`} detail={!pi ? 'Pick the PI in the PI list.' : rows.length ? 'Change the filters, or Reset filters.' : asOwner && !owns.length ? 'The Product Owner of an Epic is set in Admin → PO & Team mapping → Product Owners (matched by work email).' : who ? 'Choose another PI or person, or Reset filters.' : 'Choose another PI, or fetch the data again.'} />} />
       </TablePanel>}

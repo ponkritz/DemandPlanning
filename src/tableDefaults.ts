@@ -2,14 +2,25 @@ import { csvCell } from './csv.ts'
 import type { XlsxCell } from './xlsx.ts'
 import { pad2 } from './format.ts'
 
-// The design default of every table (UI-07…12): what a table offers and how it starts. One shared setting
-// (My settings → Admin → Pages & reports → Design defaults, saved with the shared app data); every table built on DataTable reads it, so a change
-// here changes them all. Each viewer's own choices per table — widths, column order, hidden columns, wrap, density —
-// are kept in their browser.
+// The team's design defaults (UI-07…12, UI-45…UI-60): what every table offers and how it starts, chart data labels, the
+// sizes of pop-ups and drawers, KPI tiles, the Filter by column row, the on-screen date and number formats and the page
+// layout. One shared setting (Admin → Design defaults, saved with the shared app data as table-defaults.json — the name
+// kept so older files and versions still read it); a change here changes every page. Each viewer's own choices per
+// table — widths, column order, hidden columns, wrap, density — and their own page layout are kept in their browser and win.
 export type TableDensity = 'compact' | 'comfortable'
 export type ExportFormat = 'xlsx' | 'csv'
 export const excelDateFormats = ['yyyy-mm-dd hh:mm', 'dd-mmm-yyyy hh:mm', 'dd/mm/yyyy hh:mm', 'mm/dd/yyyy hh:mm'] as const
 export type ExcelDateFormat = typeof excelDateFormats[number]
+// UI-53: a width as a share of the window with a lower and an upper limit — CSS clamp(min px, pct vw, max px).
+export interface WidthRule { pct: number; min: number; max: number }
+// UI-55: KPI tiles per row ('auto': the count rule of UI-STANDARDS §9) and the room inside a tile.
+export type KpiPerRow = 'auto' | '4' | '5' | '6'
+export type KpiSize = 'compact' | 'roomy'
+// UI-57: the on-screen date format ('builtin': as before — long dates in text, "5 Dec 2026" in tables).
+export const dateFormats = ['builtin', 'd MMM yyyy', 'yyyy-mm-dd', 'dd/mm/yyyy'] as const
+export type DateFormat = typeof dateFormats[number]
+// UI-58: the team's page layout (the person's own in Look & feel wins).
+export interface TeamPageLayout { top: number; right: number; bottom: number; left: number; border: boolean }
 export interface TableDefaults {
   resize: boolean // drag a heading's edge to size a column
   reorder: boolean // drag a heading, or ↑ ↓ in the Columns list, to move a column
@@ -22,27 +33,90 @@ export interface TableDefaults {
   stripedRows: boolean // UI-51: every table's rows in alternating colours (off: as before)
   excelDateFormat: ExcelDateFormat // how dates are shown in an Excel export (they are real date-times either way)
   chartDataLabels: boolean // UI-17: charts start with their values written on them (each chart can switch its own)
-  // UI-46: the widths of the three pop-up sizes (Modal default, wide, and the large editors), in px — Design defaults.
-  popupWidth: number
-  popupWideWidth: number
-  popupLargeWidth: number
+  // UI-47, UI-53: the widths of the three pop-up sizes (Modal default, wide, and the large editors) — % of the window
+  // with limits in px (a number from an older file is read as that width on a 1440 px screen).
+  popupWidth: WidthRule
+  popupWideWidth: WidthRule
+  popupLargeWidth: WidthRule
+  drawerWidth: WidthRule // UI-54
+  kpiPerRow: KpiPerRow // UI-55
+  kpiSize: KpiSize // UI-55
+  filterRowOpen: boolean // UI-56: the Filter by column row of a table starts shown
+  filterBarFolded: boolean // UI-56: every filter row (FilterBar, UI-49) starts folded until the person opens or folds it
+  dateFormat: DateFormat // UI-57
+  hoursDecimals: 0 | 1 | 2 // UI-57: hours shown with at most this many decimals
+  thousands: boolean // UI-57: hours and counts grouped in thousands (1,234)
+  pageLayout: TeamPageLayout // UI-58
 }
-// UI-46: the widths an Admin may choose for each pop-up size (px); the first of each list is the narrowest.
-export const popupWidths = { popupWidth: [560, 620, 720], popupWideWidth: [680, 840, 1040], popupLargeWidth: [980, 1180, 1400] } as const
-export type PopupSize = keyof typeof popupWidths
-export const tableDefaults: TableDefaults = { resize: true, reorder: true, chooseColumns: true, wrapToggle: true, densityToggle: true, exportFormats: ['xlsx', 'csv'], defaultDensity: 'comfortable', defaultWrap: false, stripedRows: false, excelDateFormat: 'yyyy-mm-dd hh:mm', chartDataLabels: false, popupWidth: 620, popupWideWidth: 680, popupLargeWidth: 1180 }
+export type PopupSize = 'popupWidth' | 'popupWideWidth' | 'popupLargeWidth'
+export type WidthSize = PopupSize | 'drawerWidth'
+export const widthSizes: WidthSize[] = ['popupWidth', 'popupWideWidth', 'popupLargeWidth', 'drawerWidth']
+// UI-53: the short lists an Admin chooses from.
+export const widthChoices = {
+  pct: [30, 40, 50, 60, 70, 80, 90, 100],
+  min: [320, 400, 480, 560, 640, 720, 800],
+  max: [520, 560, 620, 680, 720, 840, 980, 1040, 1180, 1400, 1600],
+} as const
+// The screen the built-in values are measured against (today's look on it stays as before the % widths).
+export const referenceScreen = 1440
+export const pageMarginRange = { min: 0, max: 64 } as const
+export const builtInPageLayout: TeamPageLayout = { top: 10, right: 20, bottom: 10, left: 20, border: true }
+export const tableDefaults: TableDefaults = {
+  resize: true, reorder: true, chooseColumns: true, wrapToggle: true, densityToggle: true, exportFormats: ['xlsx', 'csv'], defaultDensity: 'comfortable', defaultWrap: false, stripedRows: false, excelDateFormat: 'yyyy-mm-dd hh:mm', chartDataLabels: false,
+  // On a 1440 px screen: 620, 680 and 1180 px (the fixed widths before UI-53), the drawer 520 px.
+  popupWidth: { pct: 50, min: 480, max: 620 }, popupWideWidth: { pct: 50, min: 560, max: 680 }, popupLargeWidth: { pct: 90, min: 720, max: 1180 }, drawerWidth: { pct: 40, min: 400, max: 520 },
+  kpiPerRow: 'auto', kpiSize: 'compact', filterRowOpen: false, filterBarFolded: false, dateFormat: 'builtin', hoursDecimals: 2, thousands: true, pageLayout: builtInPageLayout,
+}
+
+// The width a rule gives on a screen this wide (px), as CSS clamp() does.
+export const widthOn = (rule: WidthRule, screen: number) => Math.min(rule.max, Math.max(rule.min, Math.round((rule.pct / 100) * screen)))
+// The CSS value of a rule, for the variables on the page root.
+export const widthCss = (rule: WidthRule) => `clamp(${rule.min}px, ${rule.pct}vw, ${rule.max}px)`
+export const widthVariable: Record<WidthSize, string> = { popupWidth: '--popup-width', popupWideWidth: '--popup-wide-width', popupLargeWidth: '--popup-large-width', drawerWidth: '--drawer-width' }
+const nearest = (list: readonly number[], value: number) => list.reduce((best, entry) => Math.abs(entry - value) < Math.abs(best - value) ? entry : best, list[0])
+// A fixed width of an older file (px): the same width on a 1440 px screen — at most that width (the nearest limit), the
+// smallest share of the window that reaches it, at least the built-in lower limit (never more than the upper one).
+export function widthFromPx(px: number, fallback: WidthRule): WidthRule {
+  const max = nearest(widthChoices.max, px)
+  const pct = widthChoices.pct.find((entry) => (entry / 100) * referenceScreen >= max) ?? 100
+  const min = [...widthChoices.min].reverse().find((entry) => entry <= Math.min(fallback.min, max)) ?? widthChoices.min[0]
+  return { pct, min, max }
+}
+function normalizeWidth(raw: unknown, fallback: WidthRule): WidthRule {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 200 && raw <= 4000 ? widthFromPx(raw, fallback) : fallback
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback
+  const value = raw as Record<string, unknown>
+  const pick = (key: 'pct' | 'min' | 'max') => (widthChoices[key] as readonly number[]).includes(value[key] as number) ? value[key] as number : fallback[key]
+  const pct = pick('pct'), min = pick('min'), max = pick('max')
+  // The lower limit is never above the upper one (then the largest lower limit that fits).
+  return { pct, min: min > max ? [...widthChoices.min].reverse().find((entry) => entry <= max) ?? widthChoices.min[0] : min, max }
+}
+const margin = (raw: unknown, fallback: number) => typeof raw === 'number' && Number.isFinite(raw) ? Math.round(Math.min(pageMarginRange.max, Math.max(pageMarginRange.min, raw))) : fallback
+export function normalizeTeamPageLayout(raw: unknown): TeamPageLayout {
+  const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
+  return { top: margin(value.top, builtInPageLayout.top), right: margin(value.right, builtInPageLayout.right), bottom: margin(value.bottom, builtInPageLayout.bottom), left: margin(value.left, builtInPageLayout.left), border: value.border !== false }
+}
 
 // Only known values are kept (a shared setting read from Git is checked like any other input).
 export function normalizeTableDefaults(raw: unknown): TableDefaults {
   const value = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const flag = (key: keyof TableDefaults) => typeof value[key] === 'boolean' ? value[key] as boolean : tableDefaults[key] as boolean
+  const oneOf = <T,>(list: readonly T[], entry: unknown, fallback: T): T => list.includes(entry as T) ? entry as T : fallback
   const formats = Array.isArray(value.exportFormats) ? [...new Set(value.exportFormats.filter((entry): entry is ExportFormat => entry === 'xlsx' || entry === 'csv'))] : tableDefaults.exportFormats
   return {
     resize: flag('resize'), reorder: flag('reorder'), chooseColumns: flag('chooseColumns'), wrapToggle: flag('wrapToggle'), densityToggle: flag('densityToggle'), defaultWrap: flag('defaultWrap'), stripedRows: flag('stripedRows'), chartDataLabels: flag('chartDataLabels'),
     exportFormats: formats,
-    defaultDensity: value.defaultDensity === 'compact' || value.defaultDensity === 'comfortable' ? value.defaultDensity : tableDefaults.defaultDensity,
-    excelDateFormat: (excelDateFormats as readonly string[]).includes(value.excelDateFormat as string) ? value.excelDateFormat as ExcelDateFormat : tableDefaults.excelDateFormat,
-    ...Object.fromEntries((Object.keys(popupWidths) as PopupSize[]).map((key) => [key, (popupWidths[key] as readonly number[]).includes(value[key] as number) ? value[key] as number : tableDefaults[key]])) as Pick<TableDefaults, PopupSize>,
+    defaultDensity: oneOf(['compact', 'comfortable'] as const, value.defaultDensity, tableDefaults.defaultDensity),
+    excelDateFormat: oneOf(excelDateFormats, value.excelDateFormat, tableDefaults.excelDateFormat),
+    popupWidth: normalizeWidth(value.popupWidth, tableDefaults.popupWidth), popupWideWidth: normalizeWidth(value.popupWideWidth, tableDefaults.popupWideWidth),
+    popupLargeWidth: normalizeWidth(value.popupLargeWidth, tableDefaults.popupLargeWidth), drawerWidth: normalizeWidth(value.drawerWidth, tableDefaults.drawerWidth),
+    kpiPerRow: oneOf(['auto', '4', '5', '6'] as const, value.kpiPerRow, tableDefaults.kpiPerRow),
+    kpiSize: oneOf(['compact', 'roomy'] as const, value.kpiSize, tableDefaults.kpiSize),
+    filterRowOpen: flag('filterRowOpen'), filterBarFolded: flag('filterBarFolded'),
+    dateFormat: oneOf(dateFormats, value.dateFormat, tableDefaults.dateFormat),
+    hoursDecimals: oneOf([0, 1, 2] as const, value.hoursDecimals, tableDefaults.hoursDecimals),
+    thousands: flag('thousands'),
+    pageLayout: normalizeTeamPageLayout(value.pageLayout),
   }
 }
 

@@ -67,7 +67,7 @@ test('TC-NAV-54: no QE Mapping in the menu, on Home or among the pins — a pin 
   // The pins come from the personal views in Git: Snapshots shows, the QE Mapping pin does not.
   await page.locator('.sidebar .nav-pinned button', { hasText: 'Snapshots' }).waitFor()
   assert.deepEqual(await labels(page, 'PINNED'), ['Snapshots'], 'the QE Mapping pin falls away')
-  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Baselines', 'Snapshots', 'Backlog Health', 'Documentation'])
+  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Snapshots', 'Backlog Health', 'Documentation'])
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'QE Mapping' }).count(), 0)
   await shoot(page, 'menu-without-qe-mapping')
   await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()

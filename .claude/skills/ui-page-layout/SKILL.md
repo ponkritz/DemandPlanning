@@ -16,7 +16,7 @@ description: How to lay out a page of the Demand Planning app — the Page wrapp
 ## Rules
 
 - Every page returns `<Page>`; the page title is shown **once, in the top bar** — never repeat it as a heading.
-- The page **fills the width** beside the menu (no max-width), inside the thin border, with the margins of Look & feel → Page layout. Never add your own outer margins or max-width.
+- The page **fills the width** beside the menu (no max-width), inside the thin border, with the margins of Look & feel → Page layout (each person's own, else the team default of Admin → Design defaults → Page layout, UI-58). Never add your own outer margins or max-width.
 - Order under the top bar, each part optional:
   1. one **intro sentence** → `intro`
   2. **page actions** (whole-page actions: Export, Refresh ↻, ＋ New …, ⚙ last) → `actions`, right-aligned by `Page`

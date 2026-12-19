@@ -89,11 +89,14 @@ export async function openSampleOnGit(app, { email = 'lead@example.com', policy,
   } })
   return { ...opened, repo }
 }
-export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false, routes, git } = {}) {
+export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false, routes, git, allFilters = true } = {}) {
   const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(scale ? { deviceScaleFactor: scale } : {}) })
   const errors = []
   if (!guide) await context.addInitScript(() => { localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed') })
   if (!tour) await context.addInitScript(() => { localStorage.setItem('demand-planning-tour-v1', 'seen') })
+  // UI-49: every filter row starts with all its filters in view (as after ▾ More filters), so a scenario can use any
+  // filter at any window width; filter-bar.e2e (allFilters: false) checks the one line itself.
+  if (allFilters) await context.addInitScript(() => { try { const map = JSON.parse(localStorage.getItem('demand-planning-filter-bars-v1') ?? '{}'); if (!map['*']) localStorage.setItem('demand-planning-filter-bars-v1', JSON.stringify({ ...map, '*': 'all' })) } catch { /* the default */ } })
   if (roles) await context.addInitScript((text) => { localStorage.setItem('demand-planning-access-v1', text) }, cachedRoles(roles === true ? 'Tool Owner' : roles))
   if (init) await context.addInitScript(init, initArg)
   if (git) {

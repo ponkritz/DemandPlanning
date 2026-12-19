@@ -16,7 +16,10 @@ section ends with **Today** — the main differences found in the inventory of 2
 - Every page is wrapped in `Page` (`components/ui.tsx`). The page title is shown once, in the top bar; a page never
   repeats it as its own heading.
 - The page **fills the width** beside the menu (no maximum width; it widens when the menu is folded) inside a thin
-  border, with the margins of **Look & feel → Page layout** (default 10 / 20 / 10 / 20 px, NAV-50).
+  border, with the margins of **Look & feel → Page layout** (NAV-50): each person's own choice, else the team default
+  of **Admin → Design defaults → Page layout** (built in 10 / 20 / 10 / 20 px with the border, UI-58). Look & feel shows
+  **Team default** until the person changes a value; **Use the team default** forgets their own. A layout saved in a
+  browser before 2026-12-18 counts as the person's own.
 - Optional, in this order under the top bar: one **intro sentence** (`Page intro`), then the **page actions**
   (`Page actions`, right-aligned) for actions on the whole page (Export, Refresh, ＋ New …).
 - A page's own controls row (source, period or filter bar) shares the row of the page actions (`Page` `bar`), ⚙ last.
@@ -119,9 +122,11 @@ value yet: the first change that needs one adds it to `src/components` and to th
   bottom, only the list between them scrolling (its part marked `modal-scroll`); the whole screen at phone width.
   Keyboard and closing rules as every pop-up. Never hand-build a dialog for this.
 - **Widths** (approved 2026-12-18): the widths of the default, `wide` and the large editors (the New Feature form,
-  the insight editor, the PI Review setup, columns and meeting editors) come from **Admin → Pages & reports → Design
-  defaults → Pop-ups** (CSS variables `--popup-width`, `--popup-wide-width`, `--popup-large-width`; built-in 620, 680
-  and 1180 px; UI-47). Never give a pop-up a fixed width of its own; a narrower screen uses its whole width.
+  the insight editor, the PI Review setup, columns and meeting editors) come from **Admin → Design defaults → Pop-ups**
+  as a **share of the window with an "at least" and an "at most"** (CSS variables `--popup-width`, `--popup-wide-width`,
+  `--popup-large-width`, each `clamp(min px, share vw, max px)`; built in 50 % 480–620 px, 50 % 560–680 px, 90 %
+  720–1180 px — 620, 680 and 1180 px on a 1440 px screen; UI-47, UI-53). Fonts and control heights stay fixed. Never
+  give a pop-up a fixed width of its own; a narrower screen uses its whole width.
 - **Unsaved changes** (approved 2026-11-30 for full-size pop-ups; for **every** pop-up and drawer since 2026-12-18,
   UI-48): once a field of a pop-up or drawer is typed in, ticked or chosen (not a search or a table's filters), **×**,
   **Escape** and (a drawer) a click beside it ask first — "Discard your changes?" naming the pop-up, **Keep editing**
@@ -135,7 +140,7 @@ value yet: the first change that needs one adds it to `src/components` and to th
 
 ## 4a. Drawers
 
-**§4a Drawers.** One record of a table, viewed beside the page it belongs to, uses `Drawer` (`components/ui.tsx`), opened by a click on the table row or Enter / Space on it (`DataTable` `onRowOpen`) — not a pop-up. It slides in from the right (about 520 px; the full width on a phone), over a dimmed overlay. Header: eyebrow `AREA · CONTEXT` in ALL CAPS, the record's own ID as the title (sentence case for a new record, e.g. "New row"), optional ‹ › for the previous / next record in the table's current order with "n of m", and ×. Body: read-only by default — the record's facts first, then label / value pairs (with each field's help under its label), then its History. Footer, always visible, right-aligned: in view mode a destructive text button (**Remove …**) on the left and **Edit** (primary); in edit mode the form fields replace the values in place and the footer is **Cancel** then the main action (§3, e.g. **Save to Git**), with the error and Retry above the buttons. Escape, × and a click on the overlay close it; with unsaved edits closing or moving to another record asks first in a pop-up (**Keep editing** / **Discard changes**). Keyboard as in §4 (focus moves in, Tab stays inside, focus returns to the row). No sliding when the system asks for reduced motion. A missing permission disables Edit and Remove with the reason as a `WriteBlocked` line in the footer (§3). Use a drawer for viewing and editing one record of a list; keep `Modal` for confirmations, multi-record editors and settings.
+**§4a Drawers.** One record of a table, viewed beside the page it belongs to, uses `Drawer` (`components/ui.tsx`), opened by a click on the table row or Enter / Space on it (`DataTable` `onRowOpen`) — not a pop-up. It slides in from the right (the width of **Admin → Design defaults → Drawers**, `--drawer-width`: built in 40 % of the window, 400–520 px — 520 px on a 1440 px screen, UI-54; the full width on a phone), over a dimmed overlay. Header: eyebrow `AREA · CONTEXT` in ALL CAPS, the record's own ID as the title (sentence case for a new record, e.g. "New row"), optional ‹ › for the previous / next record in the table's current order with "n of m", and ×. Body: read-only by default — the record's facts first, then label / value pairs (with each field's help under its label), then its History. Footer, always visible, right-aligned: in view mode a destructive text button (**Remove …**) on the left and **Edit** (primary); in edit mode the form fields replace the values in place and the footer is **Cancel** then the main action (§3, e.g. **Save to Git**), with the error and Retry above the buttons. Escape, × and a click on the overlay close it; with unsaved edits closing or moving to another record asks first in a pop-up (**Keep editing** / **Discard changes**). Keyboard as in §4 (focus moves in, Tab stays inside, focus returns to the row). No sliding when the system asks for reduced motion. A missing permission disables Edit and Remove with the reason as a `WriteBlocked` line in the footer (§3). Use a drawer for viewing and editing one record of a list; keep `Modal` for confirmations, multi-record editors and settings.
 
 Approved by the product owner on 2026-11-23.
 
@@ -177,8 +182,9 @@ Approved by the product owner on 2026-11-23.
   whose filters are its `toolbar` (§7) has **Group by**, **then by** and **Expand all / Collapse all** on the line of
   the filters, right after **Reset filters** — not on a row of their own; they wrap onto the next line where they do not
   fit, and the fields there are at least 110 px wide (as the Insights filter row) so that the filters and Group by share
-  the line at 1280 px. It comes with `DataTable` — no page places Group by itself. A table with Filter by column, or
-  without a filter bar, keeps the Group by row under the toolbar.
+  the line at 1280 px. It comes with `DataTable` — no page places Group by itself. A table with Filter by column keeps
+  the Group by row under the toolbar; a table with Group by only and without a filter bar has Group by in a filter row
+  of its own (UI-61, below).
 - **A table's controls on one line** (2026-12-08, UI-40): a table whose filters are its `toolbar` and that has Filter by
   column may set `oneLine` (first the records pages Risks, Improvements, AI Initiatives): filters → Search → Reset
   filters → Filter by column → Group by (then by, Expand all / Collapse all) → the table's own actions (`actions`, e.g. ↻
@@ -191,6 +197,18 @@ Approved by the product owner on 2026-11-23.
 - **Default grouping** (2026-12-03, UI-37): no grouping unless the product owner names one for a table (`defaultGroupBy`,
   e.g. Team Capacity: Role, then Region); it shows in the Group by pick lists, and any grouping the person or a view for
   everyone chose — **No grouping** included — wins over it.
+- **Group by on every table** (2026-12-18, UI-61): every `DataTable` offers **Group by** by default — Group by only, no
+  Filter by column — in the table's filter row (§7, `FilterBar`), so it folds with the filters: after Reset filters
+  where the table has filters (as UI-37), else in a filter row of its own (`Group the table`) at the start of the
+  table's controls line, with its ▾ fold. Offered are the columns whose values repeat in the rows given — never a
+  figure (right-aligned), an ID, a key or a column without values; `groupable: true` offers a column anyway,
+  `groupable: false` never. No column to offer: no Group by control. A table **opts out** with `groupFilter={false}`:
+  a matrix or a table that draws its own group, tree or total rows, a key-value or one-row table, and every table in a
+  pop-up (§4, no filter rows there). `groupFilter` (true) keeps Group by and Filter by column exactly as before.
+- **Group by ignores case** (2026-12-18, UI-62): values that differ only in case or surrounding spaces are one group,
+  shown in the spelling most of its rows use (the first on a tie); counts and subtotals take every row; the cells keep
+  their spelling; a pick list (Filter by column) offers each value once. It comes with `DataTable` — never normalise
+  the rows yourself.
 - **Row-part highlight** (2026-12-03, CAP-83, UI-36): to mark **some cells of a row** (e.g. a member's actual hours by
   their status) a column gives the cell a class (`cellClassName` of `DataColumn`) — never a style, never cells picked
   by position. The class is one of the band tints (`band-tint band-tint-warning | over | balanced`, §9); it is drawn
@@ -271,6 +289,13 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   month / All months, Data / Live / Sample) is a choice of a setting, not a tab row, and keeps its own look (§7 Filters).
 - **Filters**: one filter bar under the panel heading: `MultiSelect` for a filter with several values, a segmented
   control for two to four exclusive options, a search box last, and **Reset filters** (ghost) at the end. Every control of the bar is **36 px high** (`--control-height`), with its label (PI, Person, Review …) **above** it, on one row with the bottoms aligned (product owner, 14 Dec 2026: "all the filters of the same height, aligned in the same row, neat" — "an issue in every page").
+- **One filter row you can fold** (approved 2026-12-18, UI-49): every filter row is the shared **`FilterBar`** — a
+  table's `toolbar` is wrapped in it by `DataTable`; a page's own filter row is `<FilterBar id label>`. Its filters stand
+  on **one line**; what does not fit is hidden whole behind **▾ More filters (n)** (**Fewer filters** puts it away);
+  **Reset filters** always stays in view; **▾** (*Fold the filters*) first folds the row to **▸ Filters · n in use**, remembered per
+  row. In a table the row has its own line above the table's controls. Never clip a row or give it a scroll bar.
+  **Group by** is part of every table's filter row (UI-61, §5): after Reset filters, or — a table without filters —
+  as a row of its own that shares the line with the table's controls; it folds with the row.
   An **Epic** filter is the Epic picker of §3: `MultiSelect`, options "#id title".
 - **One control height in every row of controls** (approved 14 Dec 2026, UI-43): in every filter bar, controls row and toolbar —
   a table's toolbar and its Group by line, the filter rows of People, PI Review, My PI Review, Tool Validations, Insights and
@@ -290,6 +315,9 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   **To convert** (each in its own change): **Version history** (a filter bar above the table; Team Capacity's **Team
   workload** converted 2026-12-03, with Group by on its line, §5); People, PI Review, My PI Review and Tool Validations already pass theirs as `toolbar` but in their
   own wrappers (`people-filters`, `pir-filters`, `tool-filter-bar`) instead of the `button-row` group; the wrappers are rows of the shared control height above.
+- **Start of the filter rows** (2026-12-18, UI-56): **Admin → Design defaults → Tabs & filters** sets whether every
+  filter row (`FilterBar`) starts folded (built in: open) and whether the Filter by column row starts shown (built in:
+  hidden). A row the person folded or opened keeps their choice.
 - **Period**: the top-bar month is the default everywhere. A page that needs another period offers one control,
   **Show: Selected month / All months**, or one period picker — the same on every page.
 
@@ -328,7 +356,9 @@ preview, Discard; FET-25); the other pages still show their results in the page.
 - **Tiles per row** (approved 2026-12-03): the shared grid of `Metrics` decides, never the page: up to **four** tiles
   in one row of four columns; **five or six** in rows of five; **seven or eight** in **two even rows of four** (not
   5 + 3); **nine or more** in rows of five. Every tile in a row is as wide as the others. Under 1000 px two columns,
-  on a phone one. **Today:** six tiles stand as 5 + 1 — a page with six tiles is brought to two rows of three in its
+  on a phone one. **Admin → Design defaults → KPI cards** (2026-12-18, UI-55) may set **4, 5 or 6 per row** on a wide
+  screen instead of this count rule (Auto, built in) and the room inside a tile (Compact, built in, or Roomy); the
+  narrow-screen rule stays. **Today:** six tiles stand as 5 + 1 — a page with six tiles is brought to two rows of three in its
   own change.
 - **Utilization** (approved 2026-12-03): every utilization in % — a tile's value or hint, a table cell, a Total or
   group row — is drawn with the shared **`Util`** (`components/Util.tsx`) in the **Utilization bands** of the capacity
@@ -426,6 +456,11 @@ no rule for them — Content: Completed and Supported; Tool Validations, S&S IT,
   tint of every second panel on the Admin pages. Measured on it: `--text` 16.40:1 light / 13.22:1 dark, `--text-2`
   6.98:1 / 6.82:1 (at least 4.5:1), `--field-border` 3.48:1 / 4.07:1 (at least 3:1, UI-32); against `--surface`
   1.08:1 / 1.09:1 — a light tint, visibly different from a plain panel, not a colour of its own.
+- **Alternating row colours** (2026-12-18, §5, UI-51, KB-351): `--row-stripe` (light #eceff3, dark #1f232c) is the tint
+  of every second row of a striped table (`.data-table-striped`, Team Capacity's `.team-capacity-striped`). Measured on
+  it: `--text` 15.38:1 light / 13.06:1 dark, `--text-2` 6.55:1 / 6.74:1, `--field-border` 3.26:1 / 4.02:1; against
+  `--surface` 1.15:1 / 1.11:1. The light tint is darker than `--surface-2` (1.10:1 on white), which looked white on many
+  light screens.
 - **QMS-0025 columns** (2026-12-15, QV-74, §10): `--qms-soft` is the tint of the heading and cells of the columns that
   come from the QMS-0025 board and `--qms-line` the line under their heading (light #e1e5fb / #4f46e5, dark #252a5a /
   #818cf8). Measured on the tint, light / dark: `--text` 14.19:1 / 11.19:1, `--text-2` 6.05:1 / 5.78:1 (at least 4.5:1),
@@ -473,11 +508,18 @@ What a person gets without choosing (the UI/UX reviewer lists every one in its *
 - A default that matters is **visible** on the page (not only in a tooltip), and the same on every page that shows the
   same thing.
 - **Which default wins** (approved 2026-12-18, UI-46): the person's own choice → the page's or view's setting for
-  everyone → the Admin's **Design default** (Admin → Pages & reports → Design defaults) → the built-in value.
-- **Admin tunes, rules stay**: an Admin design default may set sizes, formats and counts (pop-up widths, table
-  features and export formats, row density, chart data labels); the safety rules of this standard — Cancel first,
-  asking before unsaved changes are lost, nothing pre-ticked that writes for or shares with others, confirmations
-  instead of `window.confirm` — are fixed and never a setting.
+  everyone → the Admin's **Design default** (Admin → Design defaults) → the built-in value.
+- **Admin tunes, rules stay**: an Admin design default may set sizes, formats and counts (pop-up and drawer widths as
+  a share of the window with limits, table features and export formats, row density, chart data labels, KPI tiles per
+  row, the Filter by column row's start, the date and number format on screen, the team page layout); the safety rules
+  of this standard — Cancel first, asking before unsaved changes are lost, nothing pre-ticked that writes for or shares
+  with others, confirmations instead of `window.confirm` — and fonts, control heights and colours are fixed and never a
+  setting. **Admin → Design defaults** (UI-52, UI-59) has a tab for every kind of component of this standard: the
+  settable values with Edit… and a live preview, and the fixed rules read only with a link to their section here.
+- **Dates and numbers** (2026-12-18, UI-57): on screen, dates and numbers are written with the shared helpers of
+  `src/format.ts` (`formatDate`, `formatShortDate`, `formatDateTime`, `formatHours`, `formatInteger`), which follow the
+  team's format of **Admin → Design defaults → Dates & numbers**; never format a date or number on screen by hand.
+  Exports keep their own formats (real dates in Excel and CSV, file names YYYY-MM-DD).
 
 ## Changes to this standard
 
@@ -487,9 +529,13 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-18 | §12, §1, §4, §4a, §7, §9: **Design defaults is an Admin page with a tab per kind of component** (UI-52, UI-59) — the settable values (Edit… with a live preview) and the fixed rules read only with their section; §4 / §4a **pop-up and drawer widths as a share of the window with an "at least" and an "at most"** (`clamp`, built in the same widths on a 1440 px screen; fonts and control heights fixed; UI-53, UI-54); §1 **the team page layout** with each person's own choice winning and "Team default" shown until they change it (UI-58); §9 **KPI tiles per row** 4, 5 or 6 instead of Auto, and Compact / Roomy (UI-55); §7 **the Filter by column row's start** (UI-56); §12 **dates and numbers only through the shared helpers**, in the team's format (UI-57). ("Make design defaults as a separate page in Admin and move sections as tabs"; "Also bring in the page layout into this"; "Do a clean up"; "Maybe we should set defaults in terms of percentages.. and not fixed numbers"; "Every UI / UX design is there — put it in Design Defaults.") | Product owner, 2026-12-18 |
 | 2026-12-18 | §4a Drawers: **the Record forms of Home in a drawer** — Record Risk, Record Improvement and Record AI Initiative open their form (one or more new records) in a `Drawer`, as a page's ＋ button on Home does, instead of a full-size pop-up; their own "Discard the … you typed?" question stays. ("All the home button should be a drawer like the new Buttons.." — REC-18.) | Product owner, 2026-12-18 |
 | 2026-12-18 | §12 UI defaults: **which default wins** — own choice → for everyone → Admin Design default → built-in, and **Admin tunes, rules stay** (sizes, formats and counts are settings; the safety rules are not); §4 Pop-ups: **widths** of the default, wide and large pop-ups from Admin → Design defaults → Pop-ups (built-in 620 / 680 / 1180 px); §3 applied to the Design defaults page itself (summaries with Edit…, Reset asks first). ("Lets talk more about defaults, like design defaults"; "Yes, agree with all three.. start the top 10" — UI-45…UI-47.) | Product owner, 2026-12-18 |
 | 2026-12-18 | §4 Pop-ups and §4a Drawers: **the unsaved-changes question for every pop-up and drawer**, built into `Modal` and `Drawer` — a changed field makes ×, Escape and (a drawer) a click beside it ask "Discard your changes?" (Keep editing / Discard changes); Cancel and the main action close at once; searches and a table's filters are not changes (UI-48; top-10 design default D4). | Product owner, 2026-12-18 |
+| 2026-12-18 | §5 Tables: **Group by ignores case** — "Alex Example" and "ALEX EXAMPLE" are one group, shown in the spelling most rows use; counts and subtotals take every row; the cells unchanged; pick lists once per value. ("Yes, ignore case in Group by." — UI-62.) | Product owner, 2026-12-18 |
+| 2026-12-18 | §5 Tables and §7 Tabs and filters: **Group by on every table** — every `DataTable` offers Group by (no Filter by column) in its foldable filter row, by the columns whose values repeat; a table without filters gets a filter row of Group by alone; opt out with `groupFilter={false}` (matrices, own group or total rows, key-value tables, tables in pop-ups); tables with `groupFilter` unchanged. ("I need Group by also as a default Feature like the filter today" — UI-61.) | Product owner, 2026-12-18 |
+| 2026-12-18 | §7 Tabs and filters: **one filter row you can fold** — the shared `FilterBar` for every table's filters and the dashboard and insights filter rows: one line, ▾ More filters (n) for what does not fit, Reset filters always in view, ▾ (Fold the filters) folds the row to ▸ Filters · n in use, remembered per row; the fold and More buttons are `--control-height` like the rest of the row. ("I need to be able to Minimize, Filters row.. By default set it in 1 row.. Ensure all icons, buttons are of the same height" — UI-49.) | Product owner, 2026-12-18 |
 | 2026-12-17 | §7 Tabs and filters: **Tool Validations' sources are top tabs** — the tab Tool List [Other Source] and its row of source sub tabs give way to one top tab per other source, named after it, each still with the nested row Table and Source; no other change to the nested row rule. ("I want to remove the other sources.. the Windchill, Alm, Npss are sources on its own" — TVL-58.) |
 | 2026-12-16 | §3 Forms (shared settings: a summary plus an Edit… pop-up, "nothing shared is saved on a single tick") — **an exception**: in the PI Review Meeting's Conduct PI Meeting confirmation (PIR-280) the tick **"Show the counts on team dividers"** (named "… on group dividers" until PIR-292) is shown inline, with its help line and the note "Saved for everyone when you continue". It is a pending choice (the saved value until touched), **saved by Continue** with the editor's own saver before the build; Cancel discards it; a failed save stays in the pop-up as a "Not saved: …" error Notice. | Product owner, 2026-12-16 |
 | 2026-12-15 | §10 Release pages and §11 Colours: **the columns from the QMS-0025 board share one soft tint** — Time Writing Feature, Planned (h), Booked (h) and QMS-0025 match, heading and cells, tokens `--qms-soft` / `--qms-line` (light and dark), with the hint "From QMS-0025 (the Time Writing board)" on each heading; QV-74. (Product owner: "In Release details - give a different colour to the column which is pointing to QMS-0025 ID.. it is confusing.") | Product owner, 2026-12-15 |

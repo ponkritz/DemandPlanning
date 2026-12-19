@@ -1,6 +1,6 @@
 import type { AzureWorkItem } from './domain'
 import type { ReleaseEntry } from './releaseSettings.ts'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 import { dpFeatureTitle, dpProgramOf, dpServiceOf, dpVersionOf, type BoardHit } from './dpBoardMatch.ts'
 import { dpReleaseName } from './dpMilestones.ts'
 import { bulkSetFor, type EpicSetup, type ReleaseTypeSetup } from './featureSetup.ts'

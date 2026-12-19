@@ -550,7 +550,7 @@ export function RowsBehind({ page, insight, rows, where, currency, onClose }: { 
   ]
   return <Modal eyebrow={`${insight.type === 'table' ? 'TABLE' : 'CHART'} · ${(insight.title || 'Untitled').toUpperCase()}`} title={`Rows behind ${where}`} wide form={false} onClose={onClose}>
     <p className="muted">{rows.length} row{rows.length === 1 ? '' : 's'} counted in {where} ({valueText(page, insight, currency)}{currency ? '; rows in the shown currency' : ''}){insight.options?.cumulative ? ' — this category’s own rows; the chart shows the running total' : ''}. Read only: edit rows on the table page.</p>
-    <DataTable id={`drill:${page.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={`${insight.title || 'Rows'} – ${where}`} status={`${rows.length} row${rows.length === 1 ? '' : 's'}`} />
+    <DataTable id={`drill:${page.id}`} groupFilter={false} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={`${insight.title || 'Rows'} – ${where}`} status={`${rows.length} row${rows.length === 1 ? '' : 's'}`} />
     <div className="modal-actions"><button type="button" className="primary" onClick={onClose}>Close</button></div>
   </Modal>
 }

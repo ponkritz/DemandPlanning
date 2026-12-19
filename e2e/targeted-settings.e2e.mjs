@@ -437,7 +437,7 @@ test('TC-SET-37: on Pulse Check the ⚙ of a stream’s Release counts, of the N
     const stream = dialog.getByLabel('Stream for entered counts'), counted = dialog.getByLabel('Month for entered counts')
     assert.equal(await stream.inputValue(), 'DP'); assert.equal(await stream.isDisabled(), true, 'the stream is fixed')
     assert.equal(await counted.inputValue(), shown, 'the month the tab shows'); assert.equal(await counted.isDisabled(), true, 'the month is fixed')
-    assert.equal(await alsoUsed(dialog), 'Also used by Team overview and the Release Details pages.')
+    assert.equal(await alsoUsed(dialog), 'Also used by Team overview, Team Capacity and the Release Details pages.', 'CAP-89: the Delivery tile of Team Capacity too')
     await closeSetting(page, dialog, 'Change Release counts of Digital Platform')
   }
   // Step 2: Last month — the NPRA table → the one field NPRA maximum.
@@ -489,6 +489,13 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
       ['Standard deductions', deductions, 'The tile and column Standard deductions (h)'], ['Funded hours per day', '8 h', 'Full capacity (h)'], ['Holidays and common activities', '0 entries', 'Holidays (h)'],
       ['Hour classification', 'Built-in words and tags', 'PTO (h): which Tasks are PTO'], ['Capacity roles', 'Built-in', 'Who is left out of the capacity'], ['Team Holidays and Training Epic', '#37778', 'Leave under it counts as PTO'],
       ['Utilization bands', bands, 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'],
+      // CAP-89: the settings of Team overview's tiles and tabs, now on Team Capacity too.
+      ['Calculation profiles', 'Default: v3 — Current with standard deductions', 'How the utilization is worked out'],
+      ['Insight thresholds: Month-end forecast', '10 %', 'Where the month is heading'], ['Insight thresholds: Plan accuracy', '15 % · 20 %', 'How well do plans predict the hours?'],
+      ['Insight thresholds: Stream momentum', '3 months · 20 % · 8 h', 'Which streams gain or lose effort?'], ['Insight thresholds: Resilience', '80 % · 90 %', 'Where does the team depend on one person?'],
+      ['Insight thresholds: Unusual months', '50 % · 8 h · 3 months', 'Which months stand out for a person?'], ['Insight thresholds: Plan health', '75 points · 50 points', 'How healthy is the plan?'],
+      ['Insight thresholds: Persistent overload', '3 months', 'Repeated overload & concentration'], ['Insight thresholds: Concentration', '20 %', 'Repeated overload & concentration'],
+      ['Release counts', '—', 'The Delivery tile'],
     ],
   }
   for (const [name, rows] of Object.entries(expected)) {

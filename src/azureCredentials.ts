@@ -5,7 +5,7 @@ const legacyKey = (config: AzureConfig) => `demand-planning-azure-pat:${encodeUR
 const profileKey = (config: AzureConfig) => `${legacyKey(config)}:profiles-v1`
 export interface AzurePatProfile { id: string; purpose: string; token: string }
 export interface AzurePatProfileSummary { id: string; purpose: string }
-// What a connection's data is used for: the Time Writing backlog (read & write), the DHFI release documents,
+// What a connection's data is used for: the Time Writing backlog (read & write), a stream's release documents,
 // a document source such as Vault (read only, for document counts), reference data that is only fetched and listed, or a
 // read-only backlog view shown as its own tab on the Backlogs page.
 export type AzureConnectionRole = 'time-tracking' | 'release-source' | 'documents' | 'reference' | 'backlog-view'

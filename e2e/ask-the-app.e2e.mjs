@@ -32,7 +32,7 @@ test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as
   const drawer = await askPanel(page)
   // HLP-01: the question field has the focus; nothing asked yet shows how to ask.
   assert.equal(await drawer.getByRole('textbox', { name: 'Your question' }).evaluate((element) => element === document.activeElement), true)
-  await drawer.getByText('Ask how to do something, where to find it or what the app can do.').waitFor()
+  await drawer.getByRole('button', { name: 'What can I do here?' }).waitFor()
 
   const turn = await ask(drawer, 'how do I add a broadcast')
   assert.match(await turn.locator('.ask-question').innerText(), /You asked:\s+how do I add a broadcast/)
@@ -54,7 +54,7 @@ test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as
   assert.equal(await first.getByRole('button', { name: 'Open in Documentation →' }).count(), 1)
 
   // HLP-05: Go to … → closes the drawer and opens the Settings page and its section the passage names.
-  await first.getByRole('button', { name: 'Go to Pages & reports → Broadcasts →' }).click()
+  await first.getByRole('button', { name: 'List broadcasts' }).click()
   await drawer.waitFor({ state: 'detached' })
   await page.locator('header.topbar h1', { hasText: 'Pages & reports' }).waitFor()
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Broadcasts', exact: true, selected: true }).waitFor()
@@ -99,4 +99,67 @@ test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Document
   await page.waitForFunction(() => { const heading = document.getElementById('backlog-health'); if (!heading) return false; const box = heading.getBoundingClientRect(); return box.top >= 0 && box.top < window.innerHeight })
   assert.deepEqual(errors, [])
   await context.close()
+})
+
+test('TC-HLP-12: page help and follow-ups work offline', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  try {
+    const drawer = await askPanel(page)
+    await context.setOffline(true)
+    const requests = []
+    page.on('request', request => requests.push(request.url()))
+    await drawer.getByRole('button', { name: 'What can I do here?' }).click()
+    await drawer.getByText(/^Current page · /).waitFor()
+    await ask(drawer, 'capcity')
+    await drawer.getByRole('button', { name: 'capacity', exact: true }).click()
+    await drawer.getByRole('button', { name: 'My capacity', exact: true }).click()
+    await drawer.getByRole('button', { name: /Go to My dashboard/ }).waitFor()
+    const turn = await ask(drawer, 'timesheet')
+    await turn.getByRole('button', { name: /Go to Time Writing/ }).waitFor()
+    assert.deepEqual(requests, [])
+    assert.deepEqual(errors, [])
+  } finally { await context.close() }
+})
+
+test('TC-HLP-15: page capabilities open a setting and a broadcast draft without writable storage', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  try {
+    const capacity = await ask(await askPanel(page), 'Edit funded hours per day')
+    await capacity.getByRole('button', { name: 'Edit Funded hours per day', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Funded hours per day' })
+    await editor.waitFor()
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await editor.waitFor({ state: 'detached' })
+    const lists = await ask(await askPanel(page), 'Add a new team list')
+    await lists.getByRole('button', { name: /New team list/ }).click()
+    const list = page.getByRole('dialog', { name: 'New team list' })
+    await list.getByRole('button', { name: 'Cancel' }).click()
+    await list.waitFor({ state: 'detached' })
+    const broadcast = await ask(await askPanel(page), 'Add broadcast')
+    await broadcast.getByRole('button', { name: /Add broadcast/ }).click()
+    const draft = page.getByRole('dialog', { name: 'Add a broadcast' })
+    await draft.getByRole('textbox', { name: 'Message' }).fill('Local draft')
+    assert.ok(await draft.getByRole('button', { name: 'Add broadcast', exact: true }).isDisabled())
+    await draft.getByRole('button', { name: 'Cancel' }).click()
+    assert.deepEqual(errors, [])
+  } finally { await context.close() }
+})
+
+test('TC-HLP-16: App actions opens page commands through existing controls', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  try {
+    const drawer = await askPanel(page)
+    await drawer.getByRole('button', { name: 'App actions', exact: true }).click()
+    const filter = drawer.getByRole('searchbox', { name: 'Filter actions' })
+    await filter.fill('monthly pack')
+    await drawer.getByRole('button', { name: 'Monthly pack', exact: true }).click()
+    await drawer.waitFor({ state: 'detached' })
+    await page.getByRole('tab', { name: /Monthly pack/, selected: true }).waitFor()
+    const next = await askPanel(page)
+    const profile = await ask(next, 'Customize menu')
+    await profile.getByRole('button', { name: 'Customize menu', exact: true }).click()
+    await next.waitFor({ state: 'detached' })
+    await page.getByRole('dialog', { name: /Customize menu/i }).waitFor()
+    assert.deepEqual(errors, [])
+  } finally { await context.close() }
 })

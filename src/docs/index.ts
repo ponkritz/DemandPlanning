@@ -23,7 +23,7 @@ import releaseNotes from '../../docs/RELEASE-NOTES.md?raw'
 import configuration from '../../docs/CONFIGURATION-MANAGEMENT.md?raw'
 import technicalDesign from '../../docs/TECHNICAL-DESIGN.md?raw'
 
-// DOC-18: the documents are grouped by the phases of the V-model (VALIDATION-PACKAGE.md §1.1), in this order. The User
+// DOC-17: the documents are grouped by the phases of the V-model (VALIDATION-PACKAGE.md §1.1), in this order. The User
 // guide and the Quick start come first, under Start here (DOC-12, DOC-16); they belong to phase 7.
 export const docPhases = ['Start here', '1 Plan', '2 Design inputs', '3 Risk and security', '4 Design outputs', '5 Verification', '6 Validation', '7 Release and transfer', 'Reference'] as const
 export type DocPhase = typeof docPhases[number]

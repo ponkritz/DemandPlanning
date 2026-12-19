@@ -204,7 +204,8 @@ test('TC-CON-124: Stream mapping lists every connection of a stream with its rol
   assert.deepEqual((await mapping.locator("thead th").allTextContents()).slice(0, 2), ['Stream', 'Role'])
   const expected = [['Tool Validations', 'Tool List'], ['Tool Validations Signed documents', 'Validation Documents'], ['Tool Validations archive', 'Not used'], ['CP', 'Release tree'], ['CP Releases', 'Other — not used by the stream'], ['CP documents (old)', 'Other — not used by the stream'], ['DP [Completed Releases]', 'Stream query'], ['DP second', 'Other — not used by the stream']]
   for (const [name, role] of expected) assert.equal(await text(roleCell(page, name)), role, name)
-  assert.match(await text(mappingRow(page, 'CP documents (old)').locator('td').first()), /^Clinical Platform CP documents \(old\)$/, 'the stream’s rows carry the stream’s name')
+  assert.equal(await mappingRow(page, 'CP documents (old)').getAttribute('data-stream'), 'CP', 'STR-16: the row sits under its stream (Clinical Platform)')
+  assert.match(await text(mapping.locator('tr.stream-parent[data-stream="CP"]')), /^\S*\s*Clinical Platform/)
   for (const [name] of expected) assert.equal(await mappingRow(page, name).getByRole('button', { name: 'Edit', exact: true }).count(), 1, `Edit on ${name}`)
   await shot(page, 'stream-mapping-roles', mapping)
   // CON-155: removal from the Stream mapping row, for everyone, with the consequence; Cancel removes nothing.

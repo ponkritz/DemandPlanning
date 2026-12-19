@@ -90,6 +90,8 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   // PM-64 (LIM-322): Close, × and Escape with changes not saved ask first (Keep editing / Discard changes, as UI-STANDARDS §4a for drawers).
   const [asking, setAsking] = useState(false)
   const conducting = mode === 'conduct' && canConduct
+  // PIR-409, PIR-410: Preview My PI Presentation (My PI Review): look only, with Download .pptx and Download HTML of a copy.
+  const preview = reviewOnly && meeting.preview && !deck?.full ? meeting.preview : undefined
   // PIR-258: the actions typed in Conduct, held as a draft on the file as the deck read it (merged onto a newer base,
   // PRT-12: never empty notes over the team's file) until Save actions to Git.
   const actions = deck?.actions ?? null
@@ -157,13 +159,13 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   </span>
 
   const sum = (row: ArrangeRow) => row.items.reduce((count, item) => count + item.slides, 0)
-  return <Modal eyebrow={`PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full guard={false} onClose={close} restoreFocus={restoreFocus}>
+  return <Modal eyebrow={preview ? 'MY PI PRESENTATION · PREVIEW' : `PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full guard={false} onClose={close} restoreFocus={restoreFocus}>
     <div className={`pir-deck-body${actions ? ' pma-deck' : ''}`}>
       <div className="pir-deck-mode" role="group" aria-label="Meeting mode">
         <Segmented label="Mode" value={mode} onChange={setMode} options={[{ key: 'review', label: 'Review' }, ...(reviewOnly ? [] : [{ key: 'conduct' as const, label: 'Conduct', disabled: !canConduct, title: conductWhy || undefined }])]} />
-        <small className="muted">{conducting ? `Conduct: move and hide sections and single slides for this PI’s meeting; Save arrangement to Git keeps it for everyone presenting or downloading this PI.${actions ? ' Under a slide marked Action, write the team’s actions; Save actions to Git keeps them.' : ''}` : `Review: look only. ${deck.full ? 'The whole deck' : scopeText(meeting.scope)}${deck.full ? ', in this PI’s arrangement.' : ''}`}</small>
+        {preview ? <small className="muted">{`Preview: look only. A slide for each reviewed Feature of ${preview.whose === 'you' ? 'your list' : `${preview.whose}’s list`}, with the Learnings and Struggles, whatever the meeting setup or this PI’s arrangement hides. Download a copy for your own use: it is not saved to Git.`}</small> : <small className="muted">{conducting ? `Conduct: move and hide sections and single slides for this PI’s meeting; Save arrangement to Git keeps it for everyone presenting or downloading this PI.${actions ? ' Under a slide marked Action, write the team’s actions; Save actions to Git keeps them.' : ''}` : `Review: look only. ${deck.full ? 'The whole deck' : scopeText(meeting.scope)}${deck.full ? ', in this PI’s arrangement.' : ''}`}</small>}
         <WriteBlocked reason={conductWhy} />
-        {reviewOnly && meeting.shown && <small className="muted">To arrange or download the meeting, open it on PI Review.</small>}
+        {reviewOnly && !preview && meeting.shown && <small className="muted">To arrange or download the meeting, open it on PI Review.</small>}
       </div>
       {deck.note && <Notice tone="warning">{deck.note}</Notice>}
       {actions?.note && <Notice tone="warning">{actions.note}</Notice>}
@@ -216,6 +218,10 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
       </div>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>Close</button>
+        {preview && <>
+          <button type="button" className="ghost" disabled={meeting.building} title={meeting.building ? 'Building — see Background jobs.' : 'Download these slides as a PowerPoint deck (.pptx) for your own use.'} onClick={() => meeting.previewDownload('pptx')}>Download .pptx</button>
+          <button type="button" className="ghost" disabled={meeting.building} title={meeting.building ? 'Building — see Background jobs.' : 'Download these slides as one HTML file for your own use.'} onClick={() => meeting.previewDownload('html')}>Download HTML</button>
+        </>}
         {conducting && <>
           <button type="button" className="ghost" disabled={meeting.building} onClick={() => meeting.deckDownload('pptx', draft, false, shownActions)}>Download .pptx</button>
           <label className="checkbox-label" title={copy.reason || undefined}><input type="checkbox" checked={copy.checked} disabled={!copy.available} onChange={(event) => setCopyTicked(event.target.checked)} />{gitCopyLabel}</label>

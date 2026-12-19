@@ -19,6 +19,7 @@ description: How to build pop-ups in the Demand Planning app with Modal — eyeb
   - default — a form;
   - `wide` — a table or a multi-column editor;
   - `full` — a long list or a bulk action: the window less a 20 px margin, header and actions fixed, only the part with class `modal-scroll` scrolls (whole screen on a phone).
+- **Width**: never your own. The default, `wide` and the large editors take the team's width from Admin → Design defaults → Pop-ups — a share of the window with an at least and an at most (`--popup-width`, `--popup-wide-width`, `--popup-large-width`, each a CSS `clamp`; UI-53). A large editor uses `width:min(var(--popup-large-width,1180px),100%)` in `src/fresh.css`.
 - **Footer**: `<div className="modal-actions">` — Cancel (`ghost`) first, the main action (`primary`) last (see `ui-forms`).
 - `Modal` already handles: focus moves in, Tab stays inside, Escape and × close, focus returns to the opener. Do not re-implement any of it. When the opener was disabled or is gone by the time the pop-up opens or closes (a button disabled while a background job prepares the pop-up; a Remove button removed by the removal), pass `restoreFocus={() => element}` — as `Drawer` does.
 - **Click beside**: a pop-up with input stays open (default `form={true}`); a pop-up without input passes `form={false}` to close on that click.

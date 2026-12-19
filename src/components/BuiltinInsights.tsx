@@ -1,3 +1,4 @@
+import { FilterBar } from './FilterBar'
 import { useContext, useMemo, useState } from 'react'
 import { BlockDialog, BlockPanel, KpiTile } from './DashboardBlocks'
 import { ChartGrid } from './ChartSize'
@@ -138,12 +139,12 @@ function InsightsPanel({ page, dataset, env, sources, tools }: { page: BuiltinPa
       {dash.dropped.length > 0 && <Notice tone="warning">{name} insights: {dash.path} — {dash.dropped.join(' ')}</Notice>}
       <SaveQueueStatus state={dash.queue} onRetry={() => void dash.retry()} />
       {arrange && <p className="muted chart-arrange-note" role="status">Arranging the charts for everyone on the 12-column grid: drag a chart by ⠿ to move it (the others make room) and its bottom-right corner to size it — or focus ⠿ or the corner and use the arrow keys, Enter to keep. Each change is saved to Git at once. <button type="button" className="text-button" onClick={() => setArranging(false)}>Done arranging</button></p>}
-      {summary && dashboard.blocks.length > 0 && <div className="ins-bar"><div className="dash-filters compact-filters" role="group" aria-label="Period of the blocks">
+      {summary && dashboard.blocks.length > 0 && <div className="ins-bar"><FilterBar id={`page:insights:${dashboard.id}`} className="dash-filters compact-filters" label="Period of the blocks">
         <MultiSelect label="Year" options={years.map((year) => [String(year), String(year)])} value={shown.period.years.map(String)} onChange={(value) => setPeriod({ ...shown.period, years: value.map(Number) })} />
         <MultiSelect label="Quarter" options={offeredQuarters(periodYears(shown.period, currentYear)).map((quarter) => [quarter, several ? `Q${quarter.slice(6)} ${quarter.slice(0, 4)}` : `Q${quarter.slice(6)}`])} value={shown.period.quarters} onChange={(value) => setPeriod({ ...shown.period, quarters: value })} />
         <MultiSelect label="Month" options={offeredMonths(periodQuarters(shown.period, currentYear)).map((month) => [month, monthShort(month, several)])} value={shown.period.months} onChange={(value) => setPeriod({ ...shown.period, months: value })} />
         <button type="button" className="ghost" disabled={shown.atPi} onClick={() => setChosen(null)}>Reset filters</button>
-      </div><p className="muted dsh-scope" role="status">Period: {periodText}.</p></div>}
+      </FilterBar><p className="muted dsh-scope" role="status">Period: {periodText}.</p></div>}
       {!dashboard.blocks.length && <EmptyState title={summary ? 'No blocks yet.' : 'No charts yet.'} detail={summary ? reason ? 'The Tool Owner adds blocks over the data sources of the app.' : 'Add the first one with ＋ Add block…: a KPI tile, a bar, line, pie or Pareto chart, a pivot table or a narrative over any data source of the app.' : reason ? 'The Tool Owner adds charts over this page’s rows.' : 'Add the first one with ＋ Add chart…: a bar, line, pie or Pareto chart, a KPI tile, a summary table or a narrative over the table above.'} />}
       {tiles.length > 0 && <Metrics>{tiles.map((entry) => <KpiTile key={entry.id} dataset={datasetOf(entry)} block={entry} narrowed={narrow(datasetOf(entry), entry)} />)}</Metrics>}
       {tiles.some((entry) => loadOf(entry)) && <p className="button-row">{[...new Map(tiles.flatMap((entry) => { const button = loadOf(entry); return button ? [[entry.source.split(':')[0], button] as const] : [] })).entries()].map(([key, button]) => <span key={key}>{button}</span>)}</p>}

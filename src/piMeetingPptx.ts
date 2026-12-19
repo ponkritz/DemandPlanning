@@ -430,7 +430,7 @@ export function personValues(meeting: Meeting, section: PersonSection): Values {
   const [inPi, created, closed, carried] = groupTiles(meeting, section.features).map((tile) => tile.value)
   const name = clean(section.name)
   // PIR-195: {ReviewedOffline} — the person's Features reviewed offline (no Feature slide), '' without any.
-  return { AssignedTo: name, GroupName: name, GroupShort: '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried, ReviewedOffline: clean(reviewedOfflineText(section.features)) }
+  return { AssignedTo: name, GroupName: name, GroupShort: '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried, ReviewedOffline: meeting.everyFeature ? '' : clean(reviewedOfflineText(section.features)) }
 }
 const point = (list: string[]) => list.join('\n')
 // PIR-197: the expected status at PI closure, the first that applies — Done (Closed), On Hold (a
@@ -450,7 +450,8 @@ export function expectedStatusAtPiClosure(feature: Pick<MeetingFeature, 'state' 
 // label and its id; {ExpectedStatusAtPIClosure} and {ReasonForNotCompletingFeature} from the data.
 export function featureValues(meeting: Meeting, feature: MeetingFeature, group = ''): Values {
   const review = feature.review
-  const shown = (which: 'learnings' | 'struggles') => which === 'learnings' ? showsLearnings(review) : showsStruggles(review)
+  // PIR-409: the preview shows both parts whatever the advice.
+  const shown = (which: 'learnings' | 'struggles') => meeting.everyFeature || (which === 'learnings' ? showsLearnings(review) : showsStruggles(review))
   const formValues: Values = {}
   for (const field of review?.formValues ?? []) {
     const value = (field.id === 'learnings' || field.id === 'struggles') && !shown(field.id) ? '' : field.text

@@ -110,6 +110,6 @@ export function CumulativeReleasesPanel({ year, data, switches, onSwitches, note
       {toggle('streams', 'Per stream')}{toggle('all', 'All streams')}{toggle('sums', 'Month sum')}
     </div>
     <CumulativeReleasesChart data={data} switches={switches} title={title} />
-    <DataTable id="pulse:cumulative" rows={rows} rowKey={(row) => row.month} exportName={`Completed releases ${year}`} columns={columns} />
+    <DataTable id="pulse:cumulative" groupFilter={false} rows={rows} rowKey={(row) => row.month} exportName={`Completed releases ${year}`} columns={columns} />
   </Panel>
 }

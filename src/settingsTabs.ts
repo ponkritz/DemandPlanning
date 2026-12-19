@@ -1,13 +1,14 @@
 import type { Action } from './access.ts'
 import type { Scope } from './components/ScopeChip'
+import { designTabs } from './designTabs.ts'
 // Settings is a menu group of its own: one page per area, each split into
 // sections shown one at a time (SET-14). The last page and the last section of each page are remembered here.
 // SET-15: the group is headed Admin and holds the shared setup; My settings (what each person sets for themselves)
 // opens from the person's name in the sidebar.
-// SET-26, SET-37, SET-42: Admin has nine pages — Overview, Streams, Feature setup, PO & Team mapping, PI Review setup,
-// People & access, Capacity & time, Pages & reports, Data & history. Every older page key ('options', 'pack', 'audit',
+// SET-26, SET-37, SET-42, UI-52: Admin has ten pages — Overview, Streams, Feature setup, PO & Team mapping, PI Review setup,
+// People & access, Capacity & time, Pages & reports, Design defaults, Data & history. Every older page key ('options', 'pack', 'audit',
 // 'access', 'masters', 'features', 'tables', 'history') and every moved section is still accepted (SET-28: `moved` below).
-export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'pages' | 'storage'
+export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'pages' | 'design' | 'storage'
 export type LegacyTab = 'options' | 'pack' | 'audit' | 'access' | 'masters' | 'features' | 'tables' | 'history'
 export type SettingsTab = AdminTab | 'my' | 'look' | LegacyTab
 export const settingsTabKey = 'demand-planning-settings-tab-v1'
@@ -18,91 +19,94 @@ export const settingsSectionKey = 'demand-planning-settings-section-v1'
 // SET-43: Admin navigation has up to three levels — page → section (tab) → sub-section (a second tab row). A section with
 // children shows them as a second row of tabs, one at a time, each with its own rights (shown to the people allowed one
 // of them, and only within a section they may see); the section's node is then not used.
-export interface AdminSection { key: string; label: string; scope: Scope; needs?: Action[]; children?: AdminSection[] }
+export type AdminDraft = 'broadcastDraft' | 'listDraft'
+export interface AdminCommand { label: string; needs: Action[]; launch?: AdminDraft }
+export interface AdminSection { viewLabel?: string; actions: 'view' | 'catalogue' | AdminCommand[]; key: string; label: string; scope: Scope; needs?: Action[]; children?: AdminSection[] }
 export const adminSections: Record<AdminTab, AdminSection[]> = {
   home: [],
   connections: [
     // AR-051: one row per stream, with its Epics to match Features in.
-    { key: 'mapping', label: 'Stream mapping', scope: 'tool-owner' },
-    { key: 'counts', label: 'Release counts', scope: 'everyone' },
+    { key: 'mapping', label: 'Stream mapping', scope: 'tool-owner', actions: 'catalogue' },
+    { key: 'counts', label: 'Release counts', scope: 'everyone', actions: 'catalogue' },
     // AR-114: the shared Epics only; each person's own ("Mine") is in My settings → My bulk creation Epics.
-    { key: 'bulk', label: 'Bulk creation', scope: 'everyone', needs: ['streams.options'] },
+    { key: 'bulk', label: 'Bulk creation', scope: 'everyone', actions: [{ label: 'Edit bulk creation', needs: ['streams.options'] }], needs: ['streams.options'] },
   ],
   epics: [
     // Everyone who creates Features keeps their own version of the Feature setup here ("Use my own version").
-    { key: 'setup', label: 'Setup per Epic', scope: 'both', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
+    { key: 'setup', label: 'Setup per Epic', scope: 'both', actions: 'catalogue', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
     // LST-03…LST-07: the Value lists and the Team lists from Azure DevOps in one tab (two files in Git).
     // SET-31: Lists and User Story templates are shown to everyone, read only without the right (each with the reason).
-    { key: 'lists', label: 'Lists', scope: 'everyone' },
-    { key: 'templates', label: 'User Story templates', scope: 'everyone' },
+    { key: 'lists', label: 'Lists', scope: 'everyone', actions: [{ label: 'Manage lists', needs: ['setup.values', 'lists.manage'] }, { label: '＋ New team list…', needs: ['lists.manage'], launch: 'listDraft' }] },
+    { key: 'templates', label: 'User Story templates', scope: 'everyone', actions: 'catalogue' },
     // BKL-57: which Features track hours per User Story (story-hours.json); shown to everyone, changed with setup.feature.
-    { key: 'storyhours', label: 'Hours per User Story', scope: 'everyone' },
+    { key: 'storyhours', label: 'Hours per User Story', scope: 'everyone', actions: [{ label: 'Edit hours per User Story', needs: ['setup.feature'] }] },
   ],
   // SET-37…SET-41: the mappings and their rights (SET-27). Product Owners: read only without "Edit the Epic setup";
   // Team members: "Edit people". SET-42: Groups is in PI Review setup.
   mappings: [
-    { key: 'owners', label: 'Product Owners', scope: 'everyone', needs: ['setup.feature', 'setup.epic', 'azure.write'] },
-    { key: 'members', label: 'Team members', scope: 'everyone', needs: ['people.edit'] },
+    { key: 'owners', label: 'Product Owners', scope: 'everyone', actions: [{ label: 'Edit Product Owners', needs: ['setup.epic'] }], needs: ['setup.feature', 'setup.epic', 'azure.write'] },
+    { key: 'members', label: 'Team members', scope: 'everyone', actions: 'view', needs: ['people.edit'] },
   ],
   // SET-42 (PIR-29, PIR-33, PIR-58…PIR-62, PIR-110, SET-39): PI Review setup — each part in a tab of its
   // own, Groups included; all with "PI Review: set up the review form".
   pireview: [
-    { key: 'start', label: 'Dates and reminders', scope: 'everyone', needs: ['pireview.setup'] },
-    { key: 'form', label: 'Review form', scope: 'everyone', needs: ['pireview.setup'] },
-    { key: 'meeting', label: 'Meeting presentation', scope: 'everyone', needs: ['pireview.setup'] },
-    { key: 'groups', label: 'Teams', scope: 'everyone', needs: ['pireview.setup'] },
-    { key: 'template', label: 'PowerPoint template', scope: 'everyone', needs: ['pireview.setup'] },
+    { key: 'start', label: 'Dates and reminders', scope: 'everyone', actions: [{ label: 'Edit dates and reminders', needs: ['pireview.setup'] }], needs: ['pireview.setup'] },
+    { key: 'form', label: 'Review form', scope: 'everyone', actions: [{ label: 'Edit review form', needs: ['pireview.setup'] }], needs: ['pireview.setup'] },
+    { key: 'meeting', label: 'Meeting presentation', scope: 'everyone', actions: [{ label: 'Edit meeting presentation', needs: ['pireview.setup'] }], needs: ['pireview.setup'] },
+    { key: 'groups', label: 'Teams', scope: 'everyone', actions: [{ label: 'Manage teams', needs: ['pireview.setup'] }], needs: ['pireview.setup'] },
+    { key: 'template', label: 'PowerPoint template', scope: 'everyone', actions: [{ label: 'Manage PowerPoint template', needs: ['pireview.setup'] }], needs: ['pireview.setup'] },
   ],
   resources: [
-    { key: 'people', label: 'People', scope: 'everyone', needs: ['people.edit'] },
+    { key: 'people', label: 'People', scope: 'everyone', actions: [{ label: 'Edit people', needs: ['people.edit'] }], needs: ['people.edit'] },
     // SET-30: with "Access for emails not in Azure DevOps".
-    { key: 'rights', label: 'Role rights', scope: 'everyone' },
+    { key: 'rights', label: 'Role rights', scope: 'everyone', actions: [{ label: 'Manage role rights', needs: ['access.manage'] }] },
     // PAL-06, PAL-08: the change log of People and access — only for the managers of people or access.
-    { key: 'log', label: 'Change log', scope: 'everyone', needs: ['people.edit', 'access.manage'] },
+    { key: 'log', label: 'Change log', scope: 'everyone', actions: 'view', needs: ['people.edit', 'access.manage'] },
   ],
   capacity: [
     // Capacity and absence, with the Capacity roles.
-    { key: 'capacity', label: 'Capacity', scope: 'everyone', needs: ['capacity.settings', 'people.capacityRoles'] },
-    { key: 'profiles', label: 'Calculation profiles', scope: 'everyone', needs: ['capacity.settings'] },
+    { key: 'capacity', label: 'Capacity', scope: 'everyone', actions: 'catalogue', needs: ['capacity.settings', 'people.capacityRoles'] },
+    { key: 'profiles', label: 'Calculation profiles', scope: 'everyone', actions: 'catalogue', needs: ['capacity.settings'] },
     // Bucket rules and Holidays and common activities.
-    { key: 'classification', label: 'Hour classification', scope: 'everyone', needs: ['capacity.rules', 'capacity.time'] },
-    { key: 'thresholds', label: 'Thresholds', scope: 'everyone', needs: ['capacity.rules'] },
-    { key: 'locks', label: 'Month locks', scope: 'everyone', needs: ['capacity.periods'] },
+    { key: 'classification', label: 'Hour classification', scope: 'everyone', actions: 'catalogue', needs: ['capacity.rules', 'capacity.time'] },
+    { key: 'thresholds', label: 'Thresholds', scope: 'everyone', actions: 'catalogue', needs: ['capacity.rules'] },
+    { key: 'locks', label: 'Month locks', scope: 'everyone', actions: 'catalogue', needs: ['capacity.periods'] },
   ],
   pages: [
     // PGB-12: shown to everyone; who may change what is shown there, disabled with the reason.
-    { key: 'menu', label: 'Menu groups & pages', scope: 'everyone' },
-    { key: 'pack', label: 'Monthly pack', scope: 'everyone', needs: ['pack.setup'] },
-    // UI-12
-    { key: 'tables', label: 'Design defaults', scope: 'everyone', needs: ['layout.defaults'] },
+    { key: 'menu', label: 'Menu groups & pages', scope: 'everyone', actions: [{ label: 'Manage menu groups & pages', needs: ['pages.manage'] }] },
+    { key: 'pack', label: 'Monthly pack', scope: 'everyone', actions: 'catalogue', needs: ['pack.setup'] },
     // BRD-02: the team's broadcasts — only for the holders of broadcast.manage (Tool Owner and Admin by default).
-    { key: 'broadcasts', label: 'Broadcasts', scope: 'everyone', needs: ['broadcast.manage'] },
+    { key: 'broadcasts', label: 'Broadcasts', viewLabel: 'List broadcasts', scope: 'everyone', actions: [{ label: '＋ Add broadcast…', needs: ['broadcast.manage'], launch: 'broadcastDraft' }], needs: ['broadcast.manage'] },
     // MOV-02: where the app lives (it has moved) — the Tool Owner.
-    { key: 'location', label: 'App address', scope: 'everyone', needs: ['pages.manage'] },
+    { key: 'location', label: 'App address', scope: 'everyone', actions: [{ label: 'Edit app address', needs: ['pages.manage'] }], needs: ['pages.manage'] },
     // REC-08: per kind (SET-43) its On / Off — "Shared setup in Git …" (no new permission).
     // RCF-06: the fields of each kind — its manage permission (risks.manage …).
-    { key: 'records', label: 'Risks, improvements, AI initiatives', scope: 'everyone', needs: ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'], children: [
-      { key: 'risks', label: 'Risks', scope: 'everyone', needs: ['storage.shared', 'risks.manage'] },
-      { key: 'improvements', label: 'Improvements', scope: 'everyone', needs: ['storage.shared', 'improvements.manage'] },
-      { key: 'initiatives', label: 'AI initiatives', scope: 'everyone', needs: ['storage.shared', 'initiatives.manage'] },
+    { key: 'records', label: 'Risks, improvements, AI initiatives', scope: 'everyone', actions: 'view', needs: ['storage.shared', 'risks.manage', 'improvements.manage', 'initiatives.manage'], children: [
+      { key: 'risks', label: 'Risks', scope: 'everyone', actions: 'catalogue', needs: ['storage.shared', 'risks.manage'] },
+      { key: 'improvements', label: 'Improvements', scope: 'everyone', actions: 'catalogue', needs: ['storage.shared', 'improvements.manage'] },
+      { key: 'initiatives', label: 'AI initiatives', scope: 'everyone', actions: 'catalogue', needs: ['storage.shared', 'initiatives.manage'] },
     ] },
   ],
+  // UI-52: Design defaults — a page of its own with a tab per kind of component of UI-STANDARDS (designTabs.ts), each
+  // with what an Admin may set (sizes, formats, counts) and the fixed rules; all with "Table, chart and page defaults".
+  design: designTabs.map((tab) => ({ key: tab.key, label: tab.label, scope: 'everyone' as const, actions: tab.settable ? [{ label: 'Edit design defaults', needs: ['layout.defaults'] as Action[] }] : 'view' as const, needs: ['layout.defaults'] as Action[] })),
   storage: [
     // SET-55: Git storage (repository and Git token, this computer) is in My settings → Servers and PATs.
-    { key: 'views', label: 'Other views', scope: 'both' },
-    { key: 'shared', label: 'Connections in Git', scope: 'tool-owner', needs: ['storage.shared'] },
-    { key: 'history', label: 'Historical hours', scope: 'everyone', needs: ['capacity.history'] },
-    { key: 'changes', label: 'Changes', scope: 'everyone', needs: ['storage.shared'] },
+    { key: 'views', label: 'Other views', scope: 'both', actions: [{ label: 'Manage other views', needs: ['storage.shared'] }] },
+    { key: 'shared', label: 'Connections in Git', scope: 'tool-owner', actions: [{ label: 'Manage connections in Git', needs: ['storage.shared'] }], needs: ['storage.shared'] },
+    { key: 'history', label: 'Historical hours', scope: 'everyone', actions: [{ label: 'Manage historical hours', needs: ['capacity.history'] }], needs: ['capacity.history'] },
+    { key: 'changes', label: 'Changes', scope: 'everyone', actions: 'view', needs: ['storage.shared'] },
     // Synthetic sample, with Reset synthetic MVP data (for the holders of storage.shared).
-    { key: 'sample', label: 'Demo data', scope: 'computer' },
+    { key: 'sample', label: 'Demo data', scope: 'computer', actions: 'view' },
   ],
 }
-const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature setup', mappings: 'PO & Team mapping', pireview: 'PI Review setup', resources: 'People & access', capacity: 'Capacity & time', pages: 'Pages & reports', storage: 'Data & history' }
+const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature setup', mappings: 'PO & Team mapping', pireview: 'PI Review setup', resources: 'People & access', capacity: 'Capacity & time', pages: 'Pages & reports', design: 'Design defaults', storage: 'Data & history' }
 // needs: the union of its sections' permissions; a page with a section for everyone (or no sections) is for everyone.
 const unionOf = (sections: AdminSection[]): Action[] | undefined => !sections.length || sections.some((section) => !section.needs) ? undefined : [...new Set(sections.flatMap((section) => section.needs ?? []))]
 
 // The Admin pages in menu order; needs: shown only to people allowed at least one of these permissions (CON-94, SET-27).
-export const settingsPages: { key: AdminTab; label: string; needs?: Action[] }[] = (['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'storage'] as const)
+export const settingsPages: { key: AdminTab; label: string; needs?: Action[] }[] = (['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'design', 'storage'] as const)
   .map((key) => { const needs = unionOf(adminSections[key]); return { key, label: labels[key], ...(needs ? { needs } : {}) } })
 export const mySettingsLabel = 'My settings'
 // SET-18: Look & feel — the settings of how the app looks, one page with a tab each (opened from the profile menu).
@@ -122,6 +126,16 @@ export const subSectionsFor = (tab: AdminTab, section: string, can: (action: Act
   return entry && sectionAllowed(tab, section, can) ? (entry.children ?? []).filter((child) => !child.needs || child.needs.some(can)) : []
 }
 // SET-43: the key a sub-section row is remembered under ('page:section'), apart from the page's own section.
+// Ask links can name either a section or one of its child tabs. Unknown keys fail closed.
+export function settingsDestination(tab: AdminTab, key: string | undefined, can: (action: Action) => boolean) {
+  if (!key) return { section: undefined, child: undefined }
+  for (const section of sectionsFor(tab, can)) {
+    if (section.key === key) return { section: key, child: undefined }
+    if (subSectionsFor(tab, section.key, can).some(child => child.key === key)) {
+      return { section: section.key, child: { page: subSectionsKey(tab, section.key), key } }
+    }
+  }
+}
 export type SubSectionsKey = `${AdminTab}:${string}`
 export const subSectionsKey = (tab: AdminTab, section: string): SubSectionsKey => `${tab}:${section}`
 // SET-26, CON-94: the Admin page shown for the one asked (a remembered tab, a link): a page the viewer may not see opens
@@ -163,9 +177,12 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   'capacity:rules': { tab: 'capacity', section: 'classification' }, 'capacity:time': { tab: 'capacity', section: 'classification' },
   'capacity:insights': { tab: 'capacity', section: 'thresholds' }, 'capacity:period': { tab: 'capacity', section: 'locks' },
   'capacity:history': { tab: 'storage', section: 'history' }, history: { tab: 'storage', section: 'history' },
-  // Reports and Table and chart defaults (Look & feel) are part of Pages & reports.
+  // Reports are part of Pages & reports.
   pack: { tab: 'pages', section: 'pack' }, 'pack:pack': { tab: 'pages', section: 'pack' },
-  tables: { tab: 'pages', section: 'tables' }, 'pack:tables': { tab: 'pages', section: 'tables' }, 'look:tables': { tab: 'pages', section: 'tables' },
+  // UI-52: Design defaults (Table and chart defaults of Look & feel, then a section of Pages & reports) is a page of its
+  // own; a Pages & reports remembered on it opens the new page (follow).
+  tables: { tab: 'design', section: 'tables' }, 'pack:tables': { tab: 'design', section: 'tables' }, 'look:tables': { tab: 'design', section: 'tables' },
+  'pages:tables': { tab: 'design', section: 'tables', follow: true },
   // Data & sharing → Read-only sources is gone (its By type is in the Other views row); Synthetic sample is Demo data.
   'storage:sources': { tab: 'storage', section: 'views' },
   // History is the section Changes of Data & history; its Reset is in Demo data.

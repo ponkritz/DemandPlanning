@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import { fieldOf } from './dpReleases.ts'
+import { fieldOf } from './fieldOf.ts'
 import { featureMonths, monthKeyOfDate, monthKeyOfLabel, monthLabelOfKey } from './featureMonths.ts'
 
 // DPF-13…DPF-16: the Start date and Target date of a Feature made by DP bulk creation, read from the DP query's own
