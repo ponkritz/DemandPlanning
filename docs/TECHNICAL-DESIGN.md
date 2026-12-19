@@ -2169,6 +2169,8 @@ The search runs in the browser over the documents bundled in the build (`src/ask
 
 **Ask the app** (HLP-01…HLP-10): a ghost button in the top bar (for everyone who may open Documentation) opens a drawer that answers "how do I…", "where do I find…" and "what can the app do?" from the app's own documents of the running build — the User guide first, then this README and the requirements. It searches the question's words in the browser (common words dropped, light stemming, a ranking that prefers headings and the User guide) and shows the best passage **in short, as plain text** — its lead line and steps, **Show all** for the rest, **More answers (n)** for up to two more — with the User guide's screenshot of that section where there is one, its source ("User guide › Reports › Backlog Health"), **Go to … →** for the pages and Settings sections it names that the person may open, and **Open in Documentation →** at its section. "What can the app do?" lists the README's areas; a question nothing matches says so. No server, AI model or key: nothing leaves the computer, and the drawer and its index load only when first opened. It is a keyword search, English only, and answers only what the documents say (KNOWN-ISSUES LIM-717).
 
+For an exact feature label from a release note or pending change note, the current indexed requirement alias wins over a generic page action with similar words (HLP-13). This keeps a feature question linked to the current requirement after the release note has been carried into version history.
+
 ### Non-functional requirements (NFR)
 
 Detail for NFR-xx requirements goes here.
