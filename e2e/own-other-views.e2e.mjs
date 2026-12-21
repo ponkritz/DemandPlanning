@@ -6,9 +6,9 @@ import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
 // TC-CON-79 (UAT), TC-GIT-25 and TC-GIT-26: Other views per person and the forced "Load latest Release Details"
-// (CON-119…CON-124, GIT-29…GIT-31, SET-20), against one mocked GitHub shared by three browsers. The older shared setup
-// (azure-views.json) still lists two Other views. The admin's first start moves them to the unassigned list; a blocking
-// pop-up asks every browser once to load everything from Git; the admin assigns one view to Ana; Ana sees it, and a view
+// (CON-119…CON-124, GIT-29…GIT-31, GIT-60, SET-20), against one mocked GitHub shared by three browsers. The older shared setup
+// (azure-views.json) still lists two Other views. The admin's first start moves them to the unassigned list; every browser loads
+// the Stream mapping from Git by itself (GIT-60); the admin assigns one view to Ana; Ana sees it, and a view
 // she added on her computer goes into her own file; Ben sees neither. A load that fails names what failed and shows the
 // Git storage connection setup in the pop-up with Retry; it can never be skipped. Synthetic data only; every step waits for what it
 // needs, never for a time.
@@ -49,16 +49,11 @@ async function open(gh, email, extra = [], { width = 1440, height = 1000, fail, 
 }
 const ids = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]').map((entry) => entry.id).sort(), profilesKey)
 const prompt = (page) => page.getByRole('dialog', { name: 'Load latest Release Details' })
-// The pop-up blocks the page: no ×, Escape does nothing, and the page under it cannot be clicked.
-async function assertBlocking(page) {
-  const dialog = prompt(page)
-  await dialog.waitFor()
-  assert.equal(await dialog.getByRole('button', { name: 'Close' }).count(), 0, 'no ×')
-  assert.equal(await dialog.getByRole('button', { name: 'Continue without loading' }).count(), 0, 'no way round it before a failed load')
-  await page.keyboard.press('Escape')
-  assert.equal(await dialog.isVisible(), true, 'Escape does not close it')
-  const covered = await page.evaluate(() => { const nav = document.querySelector('.sidebar nav button'); if (!nav) return false; const box = nav.getBoundingClientRect(); const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return Boolean(top?.closest('.modal-backdrop')) })
-  assert.equal(covered, true, 'the page under it cannot be clicked')
+// GIT-60: no pop-up and no click — a newer Streams file is loaded at start as the background job Load latest Release
+// Details; the pop-up shows only when that load failed (GIT-31).
+async function autoLoaded(page) {
+  await loadJobEnds(page)
+  assert.equal(await prompt(page).count(), 0, 'no pop-up when the load worked')
 }
 // GIT-33: the pop-up closes at once and the load runs as a background job, listed in the top bar's Background jobs.
 const loadJob = (page, label = 'Load latest Release Details') => page.getByRole('dialog', { name: 'Background jobs' }).locator('li.job', { hasText: label }).first()
@@ -73,11 +68,6 @@ async function loadJobEnds(page, state = 'done', label = 'Load latest Release De
   await jobsPanel(page)
   await page.locator(`.jobs-panel li.job-${state}`, { hasText: label }).first().waitFor()
   await closeJobs(page)
-}
-async function loadAll(page) {
-  await prompt(page).getByRole('button', { name: 'Load latest Release Details' }).click()
-  await prompt(page).waitFor({ state: 'detached' })
-  await loadJobEnds(page)
 }
 async function otherViewsTab(page) {
   await navigate(page, 'Data & history')
@@ -101,12 +91,10 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
   const gh = repository()
   // The admin's first start: the two Other views leave the shared setup for the unassigned list; the pop-up blocks.
   const admin = await open(gh, 'admin@example.com', [{ ...supplier, token: '' }, { ...audit, token: '' }])
-  await assertBlocking(admin.page)
+  await autoLoaded(admin.page)
   await until(() => gh.read('other-views/unassigned.json'), 'the move to the unassigned list')
   assert.deepEqual(JSON.parse(gh.read('other-views/unassigned.json')).views.map((entry) => entry.id), ['audit-y', 'supplier-x'])
   assert.deepEqual(JSON.parse(gh.read('azure-views.json')).views, [], 'the shared setup keeps the Stream mapping only')
-  await shot(admin.page, 'forced-load-popup')
-  await loadAll(admin.page)
   assert.deepEqual(await ids(admin.page), [], 'unassigned views are nobody’s: not even the admin’s own Other views')
   // Loaded once: the next start does not ask again.
   await admin.page.reload()
@@ -132,8 +120,7 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
   // Ana: the pop-up once; then Supplier X is hers, Audit Y (unassigned) is not, and the view she added here goes into her file.
   const anaLocal = view('ana-local', 'Ana Local')
   const ana = await open(gh, 'ana@example.com', [{ ...supplier, token: '' }, { ...audit, token: '' }, { ...anaLocal, token: '' }])
-  await assertBlocking(ana.page)
-  await loadAll(ana.page)
+  await autoLoaded(ana.page)
   await until(async () => JSON.stringify(await ids(ana.page)) === JSON.stringify(['ana-local', 'supplier-x']), 'Ana’s own Other views only')
   await until(() => JSON.parse(gh.read('other-views/ana@example.com.json') ?? '{"views":[]}').views.some((entry) => entry.id === 'ana-local'), 'the view Ana added here in her file')
   const anaFile = JSON.parse(gh.read('other-views/ana@example.com.json'))
@@ -157,8 +144,7 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
 
   // Ben: had the older shared views here; after the load he has neither Ana's views nor the unassigned one.
   const ben = await open(gh, 'ben@example.com', [{ ...supplier, token: '' }, { ...audit, token: '' }])
-  await assertBlocking(ben.page)
-  await loadAll(ben.page)
+  await autoLoaded(ben.page)
   await until(async () => (await ids(ben.page)).length === 0, 'Ben without others’ Other views')
   await otherViewsTab(ben.page)
   assert.equal(await ben.page.locator('table.connection-table').count(), 0, 'Ben sees no Other view of Ana’s')
@@ -169,12 +155,11 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
 
 test('TC-GIT-26: a failed load names what failed and shows the Git storage setup in the pop-up — no skip for a setup error; Continue without loading only in a GitHub outage (GIT-32); a saved connection and Retry load everything', async () => {
   const gh = repository()
-  let failing = 0 // the HTTP status GitHub answers for the connection setup file; 0: answers normally
-  const person = await open(gh, 'cleo@example.com', [], { fail: (route) => failing && route.request().method() === 'GET' && route.request().url().includes('azure-views-reset.json') ? failing : 0 })
-  await assertBlocking(person.page)
-  // A setup error (the token refused): the setup is shown, and there is no way round it.
-  failing = 401
-  await prompt(person.page).getByRole('button', { name: 'Load latest Release Details' }).click()
+  // A setup error (the token refused) while the load at start runs by itself (GIT-60): the setup is shown, and there
+  // is no way round it.
+  let failing = 401 // the HTTP status GitHub answers for the connection setup file; 0: answers normally
+  let reads = 0 // the first read of the reset marker is the start-up sync's (answered); the load job's read fails
+  const person = await open(gh, 'cleo@example.com', [], { fail: (route) => failing && route.request().method() === 'GET' && route.request().url().includes('azure-views-reset.json') && reads++ > 0 ? failing : 0 })
   // The job fails (Jobs done: needs a look) and the pop-up comes back in its failed state (GIT-35).
   const failed = prompt(person.page).locator('.streams-update-failed')
   await failed.waitFor()
@@ -209,7 +194,7 @@ test('TC-GIT-26: a failed load names what failed and shows the Git storage setup
   // Not loaded: the pop-up comes back at the next start; with GitHub back, Load latest Release Details closes it for good.
   failing = 0
   await person.page.reload()
-  await loadAll(person.page)
+  await autoLoaded(person.page)
   await person.page.reload()
   await person.page.locator('.sidebar nav').waitFor()
   await otherViewsTab(person.page)
@@ -221,32 +206,26 @@ test('TC-GIT-26: a failed load names what failed and shows the Git storage setup
 const readsIn = (calls) => calls.filter((call) => call.startsWith('GET ')).map((call) => call.replace(/^GET \/repos\/example\/storage\/contents\//, '')).filter((path) => !path.startsWith('GET '))
 test('TC-GIT-28: Load latest Release Details runs as a background job reading the Stream mapping only — the pop-up closes at once and stays closed while it runs; Load everything stays on the Git storage tab, one load at a time (TC-GIT-29, TC-GIT-30, TC-GIT-31)', async () => {
   const gh = repository()
-  let gate = null
-  const person = await open(gh, 'dana@example.com', [], { hold: (route) => gate && route.request().method() === 'GET' && route.request().url().includes('azure-views-reset.json') ? gate.promise : null })
-  await prompt(person.page).waitFor()
-  // The start-up reads are done (the on-prem view data and the Windchill exports are listed after the setup sync).
-  await until(() => gh.calls.some((call) => call.endsWith('/contents/azure-data')) && gh.calls.some((call) => call.endsWith('/contents/windchill-data')), 'the start-up reads')
   let release = () => undefined
-  gate = { promise: new Promise((resolve) => { release = resolve }) }
-  const from = gh.calls.length
-  await prompt(person.page).getByRole('button', { name: 'Load latest Release Details' }).click()
-  await prompt(person.page).waitFor({ state: 'detached' })
-  // Running: listed in Background jobs; the app can be used, and the pop-up does not come back meanwhile.
+  let gate = { promise: new Promise((resolve) => { release = resolve }) }
+  let holds = 0 // the first read of the reset marker is the start-up sync's; the load job's comes after it
+  const person = await open(gh, 'dana@example.com', [], { hold: (route) => gate && route.request().method() === 'GET' && route.request().url().includes('azure-views-reset.json') && holds++ > 0 ? gate.promise : null })
+  // GIT-60: the load starts by itself (no pop-up, no click). Running: listed in Background jobs; the app can be used, and the pop-up does not come back meanwhile.
   await jobsPanel(person.page)
   await person.page.locator('.jobs-panel li.job-running', { hasText: 'Load latest Release Details' }).waitFor()
   assert.match(await text(loadJob(person.page)), /Running.*Loading stream mapping…/)
   await shot(person.page, 'release-details-job-running', loadJob(person.page))
   await closeJobs(person.page)
   assert.equal(await prompt(person.page).count(), 0, 'the pop-up stays closed while its job runs')
+  const from = gh.calls.length
   gate = null; release()
   await loadJobEnds(person.page)
   const mappingReads = readsIn(gh.calls.slice(from))
-  // GIT-36: the Stream mapping only — the connection setup with its markers and the person's Other views, and the custom
-  // streams; never the planning data, roles, Feature setup, on-prem view data or Windchill exports.
-  for (const wanted of ['azure-views.json', 'custom-streams.json']) assert.ok(mappingReads.includes(wanted), `reads ${wanted}`)
-  for (const path of mappingReads) assert.match(path, /^(azure-views\.json|azure-views-reset\.json|azure-views-removed\.json|custom-streams\.json|other-views\/[^/]+\.json)$/, `reads only the Stream mapping, not ${path}`)
+  // GIT-36, GIT-61: the Stream mapping and the Windchill exports the streams read — never the planning data, roles,
+  // Feature setup or on-prem view data.
+  for (const path of mappingReads) assert.match(path, /^(azure-views\.json|azure-views-reset\.json|azure-views-removed\.json|custom-streams\.json|other-views\/[^/]+\.json|windchill-data(\/.*)?)$/, `reads only the Stream mapping and the Windchill exports, not ${path}`)
   await jobsPanel(person.page)
-  assert.match(await text(loadJob(person.page)), /Done.*Loaded: custom streams; connection setup/)
+  assert.match(await text(loadJob(person.page)), /Done.*Loaded: custom streams; connection setup.*Windchill exports/)
   await shot(person.page, 'release-details-job-done', loadJob(person.page))
   await closeJobs(person.page)
   assert.equal(await prompt(person.page).count(), 0, 'loaded: the pop-up does not come back')

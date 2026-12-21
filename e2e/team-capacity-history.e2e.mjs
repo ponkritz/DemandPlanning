@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedState } from '../src/seed.ts'
-import { connectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
 import { buildHistoryFile, serializeHistory } from '../src/history.ts'
 import { cachedRoles, navigate, openPage, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'

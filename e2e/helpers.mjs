@@ -15,7 +15,7 @@ import { completeOrder, legacySlideOrder } from '../src/piMeetingSlides.ts'
 import { planningParts, splitPlanning } from '../src/planningSplit.ts'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { sampleDataset, sampleProfiles } from '../src/sampleData.ts'
-import { connectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
 import { seedState } from '../src/seed.ts'
 
 const root = new URL('../', import.meta.url)

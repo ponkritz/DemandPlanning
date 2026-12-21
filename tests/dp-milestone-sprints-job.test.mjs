@@ -221,5 +221,5 @@ test('DMS-20: the plan is worked out only while the switch is On or a page that 
   assert.match(job, /planOf\(input\.rows\.filter\(\(row\) => dueRows\.has\(row\.id\)\)/, 'only the planned releases are planned again')
   // Only the DP table asks for it among the boards; the Admin panel always does while open.
   const board = readFileSync(new URL('../src/pages/BoardPage.tsx', import.meta.url), 'utf8')
-  assert.match(board, /useDpMilestoneView\(isDp\)/)
+  assert.match(board, /useDpMilestoneView\(isDp, dpName\)/)
 })

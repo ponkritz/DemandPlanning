@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { dailyFeatureMatcher, dpMilestoneJobDayKey, dpMilestoneMatchesKey, jobRanToday, markJobDay } from '../src/dpMilestoneMatches.ts'
 import { dpMilestonePlan } from '../src/dpMilestoneSprints.ts'
 import { startDpMilestoneSprintsJob } from '../src/dpMilestoneSprintsJob.ts'
+import { dpMilestoneLastRunKey, dpMilestoneSprintsJobKey, milestoneJobKeyOf, readLastRun, saveLastRun } from '../src/dpMilestoneLastRun.ts'
+import { listJobs, runInBackground } from '../src/backgroundJobs.ts'
 
 // DMS-21 (TC-DMS-15): each DP release's Feature is matched once a day per person and kept in this browser; the job runs
 // once a day. All data is synthetic.
@@ -82,7 +84,54 @@ test('DMS-21: the job runs once a day per person — the day is kept after its c
   startDpMilestoneSprintsJob({ ...base, onChecked: () => checked++, run: () => false })
   assert.equal(checked, 2, 'not started (another job runs): not checked, tried again at the next fetch')
   const hook = readFileSync(new URL('../src/useDpMilestoneSprints.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  assert.match(hook, /!settings\.on \|\| m\.jobRanToday\(today\)\) return/)
-  assert.match(hook, /onChecked: \(\) => m\.markJobDay\(today\)/)
+  assert.match(hook, /!settings\.on \|\| m\.jobRanToday\(today, undefined, stream\)\) return/)
+  assert.match(hook, /onChecked: \(\) => m\.markJobDay\(today, undefined, stream\)/)
   assert.match(hook, /featureOf: matcher\.featureOf, iterations: loaded/)
+})
+
+test('STR-28: a copy of Digital Platform keeps its own milestone Sprints day, last run and job key; DP keeps its keys (TC-STR-28)', async () => {
+  const copy = 'DP-EU', day = '2026-12-07', storage = memory()
+  // Digital Platform keeps its keys and its job key, unchanged.
+  assert.deepEqual([dpMilestoneMatchesKey, dpMilestoneJobDayKey, dpMilestoneLastRunKey, dpMilestoneSprintsJobKey], ['demand-planning-dp-milestone-matches-v1', 'demand-planning-dp-milestone-job-day-v1', 'demand-planning-dp-milestone-last-run-v1', 'dp:milestone-sprints'])
+  assert.equal(milestoneJobKeyOf(), 'dp:milestone-sprints')
+  assert.equal(milestoneJobKeyOf('DP'), 'dp:milestone-sprints')
+  assert.equal(milestoneJobKeyOf(copy), `dp:milestone-sprints:${copy}`)
+  // The day: marking the copy does not mark DP, and marking DP does not mark the copy.
+  markJobDay(day, storage, copy)
+  assert.deepEqual([jobRanToday(day, storage, copy), jobRanToday(day, storage), jobRanToday(day, storage, 'DP')], [true, false, false])
+  assert.equal(storage.map.get(`${dpMilestoneJobDayKey}:${copy}`), day)
+  assert.equal(storage.map.has(dpMilestoneJobDayKey), false)
+  const other = memory()
+  markJobDay(day, other)
+  assert.deepEqual([jobRanToday(day, other), jobRanToday(day, other, copy)], [true, false])
+  assert.equal(other.map.get(dpMilestoneJobDayKey), day, 'DP: the key it always had')
+  // The daily match: kept under the copy's own key.
+  const matcher = dailyFeatureMatcher({ board: [feature(), prd()], epicIds: [], threshold: 80, today: day, storage, stream: copy })
+  matcher.featureOf('k', [release(1)]); matcher.save()
+  assert.equal(storage.map.has(`${dpMilestoneMatchesKey}:${copy}`), true)
+  assert.equal(storage.map.has(dpMilestoneMatchesKey), false, 'DP’s matches untouched')
+  // The last run: separate records; a copy's running record never names DP's Background jobs entry.
+  const now = new Date('2026-12-08T09:14:03.120Z')
+  saveLastRun({ state: 'checked', result: 'Nothing due' }, 'Lena Example', { storage, now, stream: copy })
+  assert.equal(readLastRun(storage, copy).result, 'Nothing due')
+  assert.equal(readLastRun(storage), null, 'DP has no record')
+  assert.equal(storage.map.has(dpMilestoneLastRunKey), false)
+  saveLastRun({ state: 'done', result: '1 moved and closed' }, 'Lena Example', { storage, now })
+  assert.deepEqual([readLastRun(storage).result, readLastRun(storage, copy).result], ['1 moved and closed', 'Nothing due'])
+  let finish
+  runInBackground(dpMilestoneSprintsJobKey, 'Digital Platform milestone Sprints', () => new Promise((resolve) => { finish = resolve }))
+  const dpJob = listJobs().find((entry) => entry.key === dpMilestoneSprintsJobKey).id
+  saveLastRun({ state: 'running', result: '' }, 'Lena Example', { storage, now, stream: copy })
+  assert.equal(readLastRun(storage, copy).job, undefined, 'not DP’s entry')
+  saveLastRun({ state: 'running', result: '' }, 'Lena Example', { storage, now })
+  assert.equal(readLastRun(storage).job, dpJob)
+  finish({ text: 'ok' })
+  // The job: its own Background jobs entry (key and label); DP's unchanged.
+  const base = { config: { organization: 'o', project: 'p', baseUrl: 'https://dev.azure.com/o' }, pat: 'x', rows: [release(1)], board: [feature(), prd()], iterations: [sprint], epicIds: [], threshold: 80, dpFetchedAt: '', today: day, onDone: () => undefined }
+  const seen = []
+  const run = (key, label) => { seen.push([key, label]); return true }
+  startDpMilestoneSprintsJob({ ...base, run })
+  startDpMilestoneSprintsJob({ ...base, run, stream: 'DP' })
+  startDpMilestoneSprintsJob({ ...base, run, stream: copy })
+  assert.deepEqual(seen, [['dp:milestone-sprints', 'Digital Platform milestone Sprints'], ['dp:milestone-sprints', 'Digital Platform milestone Sprints'], [`dp:milestone-sprints:${copy}`, `${copy} milestone Sprints`]])
 })

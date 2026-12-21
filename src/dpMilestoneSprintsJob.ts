@@ -4,7 +4,8 @@ import { readAzureIterations, type AzureIteration } from './azureRead.ts'
 import { runInBackground } from './backgroundJobs.ts'
 import { dpBoardCandidates, type BoardMatch } from './dpBoardMatch.ts'
 import { dayText, dpMilestonePlan, isDue, type MilestoneEntry, type ReleasePlan } from './dpMilestoneSprints.ts'
-import { dpMilestoneSprintsJobKey, type RunEvent } from './dpMilestoneLastRun.ts'
+import { dpMilestoneSprintsJobKey, milestoneJobKeyOf, type RunEvent } from './dpMilestoneLastRun.ts'
+import { streamLabel } from './streams.ts'
 import { closeStates } from './myWork.ts'
 
 // DMS-06, DMS-07, DMS-10, DMS-11, DMS-17, DMS-19: the background job "DP milestone Sprints". It gets the DP rows as
@@ -35,6 +36,8 @@ export interface MilestoneJobInput {
   from?: string
   // When the DP data was fetched, for the audit entry (DMS-17).
   dpFetchedAt: string
+  // STR-28: 'DP' (the default) or a copy of Digital Platform: its own Background jobs entry (key and label).
+  stream?: string
   today: string
   // PERF-…: the plan already worked out on the loaded copy (the app's view); without it the job works it out.
   plans?: ReleasePlan[]
@@ -119,7 +122,8 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
     const totals = [counts.closed ? `${counts.closed} moved and closed` : '', counts.iqoq ? `${counts.iqoq} IQOQ moved` : '', counts.moved ? `${counts.moved} moved, not closed` : '', counts.failed ? `${counts.failed} failed` : ''].filter(Boolean).join(', ')
     return { text: `${totals}. ${lines.join(' · ')}`, failed: counts.failed > 0, totals }
   }
-  const started = (input.run ?? runInBackground)(dpMilestoneSprintsJobKey, 'Digital Platform milestone Sprints', async (progress) => {
+  const stream = input.stream ?? 'DP'
+  const started = (input.run ?? runInBackground)(milestoneJobKeyOf(stream), stream === 'DP' ? 'Digital Platform milestone Sprints' : `${streamLabel(stream)} milestone Sprints`, async (progress) => {
     try {
       const { totals, ...result } = await work(progress)
       input.onRun?.({ state: result.failed ? 'failed' : 'done', result: totals })

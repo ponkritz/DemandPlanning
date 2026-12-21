@@ -8,6 +8,11 @@ import { completedCount, defaultStreamReleases, modelMonth, modelPartOf } from '
 import { boardMatchText, contentTitlePrefix, dpBoardCandidates, releaseBoardMatch } from '../src/dpBoardMatch.ts'
 import { customStreamProblem, parseCustomStreams, ruleOptions } from '../src/customStreams.ts'
 import { defaultPackSetup } from '../src/monthlyPackBasics.ts'
+import { setConnectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture } from './fixtures/connectionPresets.mjs'
+
+// The team's presets come from Git storage (connection-presets.json); the tests use synthetic ones (STR-08 reads them).
+setConnectionPresets(connectionPresetsFixture)
 
 // CMR-01…CMR-12: Content / Model Releases — the Content stream with the model releases of the S&S IT Windchill export
 // (group folders at a level set by the Tool Owner). Synthetic data: placeholder folder and model names only.

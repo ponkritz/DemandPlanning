@@ -88,9 +88,19 @@ test('TC-PGB-34: the Tool Owner moves the built-in group My Work up and Pulse Ch
   await until(async () => /^1 My Work/.test(await text(groups.locator('tbody tr').first())), 'My Work first in the list')
   await until(async () => (await order()).indexOf('my work') < (await order()).indexOf('data insights'), 'My work above Data insights in the sidebar')
   assert.equal((await order()).at(-1).startsWith('admin'), true, 'Admin stays last')
-  // Quality (a group of your own) moved above Release Details.
-  for (let i = 0; i < 3; i++) { const button = groups.getByRole('button', { name: 'Move group Quality up' }); await until(async () => !(await button.isDisabled()), 'the save done'); await button.click() }
-  await until(async () => (await order()).indexOf('quality') === 3, 'Quality fourth in the sidebar')
+  // Quality (a group of your own) moved up three places — past On-Demand and Other views (not in this sidebar: nothing
+  // in them here) and Release Details. Each move waits until it is saved before the next click (a click on the previous
+  // state would be lost), then the sidebar shows Quality above Release Details.
+  const savedOrder = () => Object.entries(JSON.parse(gh.read('menu-layout.json')).groups).sort(([, a], [, b]) => a.order - b.order).map(([id]) => id)
+  for (let i = 0; i < 3; i++) {
+    const button = groups.getByRole('button', { name: 'Move group Quality up' })
+    await until(async () => !(await button.isDisabled()), 'the save done')
+    const before = savedOrder().indexOf('g-quality')
+    await button.click()
+    await until(async () => savedOrder().indexOf('g-quality') === before - 1, `Quality one place up in Git (move ${i + 1})`)
+  }
+  assert.deepEqual(savedOrder(), ['my-work', 'data-insights', 'i-d-board', 'g-quality', 'release-details', 'other-views', 'on-demand', 'data-governance'])
+  await until(async () => { const now = await order(); return now.indexOf('quality') >= 0 && now.indexOf('quality') < now.indexOf('release details') }, 'Quality above Release Details in the sidebar')
   // Pulse Check up among the pages of the tool in Data Insights.
   const pages = page.locator('.pgb-pages')
   const pulseUp = pages.getByRole('button', { name: 'Move page Pulse Check up' })

@@ -132,10 +132,12 @@ test('use a backlog view as Time Writing: it takes over, keeps the creator email
 })
 
 import { duplicateConnections, removeDuplicateConnections, connectionKey } from '../src/viewDefinitions.ts'
-import { connectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresets, setConnectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture } from './fixtures/connectionPresets.mjs'
 test('duplicate connections: same server, project, role and query; the shared ID is kept; Git does not add them back', () => {
   const store = memory()
-  const base = 'https://tfsapac04.ta.philips.com/tfs/DHPCollection'
+  const base = 'https://tfs.example.invalid/tfs/ExampleCollection'
+  setConnectionPresets(connectionPresetsFixture)
   const dp = connectionPresets.find((preset) => preset.key === 'dp-completed')
   assert.equal(dp.id, '93b332d0c3f8465488790b222f294b29', 'presets carry the ID of the shared setup')
   saveAzureConnectionProfile({ id: 'copy1', url: `${base}/DHP.Vault`, baseUrl: base, reason: 'DP_Completed', viewName: 'DP [Completed Releases]', role: 'release-source', query: dp.query, token: 'p' }, store)
@@ -152,7 +154,7 @@ test('duplicate connections: same server, project, role and query; the shared ID
 
 test('duplicates: the copy from Git is kept over a preset copy and a local one; saving a duplicate is refused', () => {
   const store = memory()
-  const base = 'https://tfsapac04.ta.philips.com/tfs/DHPCollection'
+  const base = 'https://tfs.example.invalid/tfs/ExampleCollection'
   const view = (id, query = 'SELECT [System.Id] FROM WorkItems WHERE x = 1') => ({ id, url: `${base}/DHP.Vault`, baseUrl: base, reason: `View ${id}`, role: 'reference', query })
   // Only "fromgit" came from the shared setup; "local" and "preset" (a preset's ID) were saved here later, as earlier
   // versions allowed (a sync never adds a Git copy of a connection already here, and saving a duplicate is refused now).

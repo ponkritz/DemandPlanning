@@ -29,6 +29,8 @@ points to it and repeats what must never be missed. Where the two differ, `CLAUD
 - Read `.claude/skills/ui-design-system/SKILL.md`, then the `.claude/skills/ui-*/SKILL.md` of every component type you
   touch, and follow them literally (building blocks, pattern, checklist). They apply to every agent, not only Claude
   Code, so the app looks the same whoever builds it. `docs/UI-STANDARDS.md` wins where they differ.
+  `pnpm test` runs the UI lint (CI-16): a file may not gain a `window.confirm`, `h4`, hex colour, inline `style` or
+  off-scale font size. A new owner starts with `docs/HANDOVER.md`.
 
 ## Constraints (never break these)
 
@@ -49,8 +51,8 @@ UI/UX, design defaults) reviews the code without editing it; its method is in `d
 ## Working next to another agent
 
 - **One agent per branch and pull request.** Do not change a branch another agent is working on.
-- Each pull request has its own change note, so the version, the release notes and the generated documents no longer
-  conflict. If a conflict appears in a generated file anyway, take `main`'s version of it.
+- Each pull request has its own change note, so pull requests do not conflict on the version, the release notes or
+  the generated documents. If a conflict appears in a generated file anyway, take `main`'s version of it.
 - Requirement, test-case and risk IDs must stay unique: check the highest ID on `main` before adding one.
 
 

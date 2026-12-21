@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
+import { dpBulkDatesSaved, normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
 import { bulkEpicFor, loadMyBulkEpics, type BulkStream } from './bulkEpics'
 import { streamNamedBy } from './streams'
 import { dpBulkDatesOf } from './dpBulkDateSettings'
@@ -30,6 +30,8 @@ export function useBulkEpic(stream: BulkStream) {
 
 // DPF-13: the DP query's date columns that give a Feature made by DP bulk creation its Start and Target dates (shared
 // setting; the defaults DRPE Date and DDT Date without one).
-export function useDpBulkDates() {
-  return dpBulkDatesOf(normalizeReleaseSourceSettings(useContext(ReleaseSettingsContext)).dpBulkDates)
+export function useDpBulkDates(stream?: string) {
+  // STR-28: the stream of the DP page this runs on (DP, or a copy of it with its own dates).
+  const shown = useContext(DpStreamContext)
+  return dpBulkDatesOf(dpBulkDatesSaved(normalizeReleaseSourceSettings(useContext(ReleaseSettingsContext)), stream ?? shown))
 }

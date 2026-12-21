@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedState } from '../src/seed.ts'
-import { connectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
 import { menuOf, navigate, openPage, rolesFile, startApp } from './helpers.mjs'
 
 // PGB-32…PGB-39 against a mocked GitHub, synthetic data only: the Add page pop-up is never left busy (TC-PGB-24); a tab

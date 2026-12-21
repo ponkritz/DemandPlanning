@@ -167,7 +167,7 @@ export function splitAzureUrl(value: string, baseUrl?: string) {
 }
 
 // Same shape as other Azure DevOps tools: an optional server URL (on-prem, e.g. https://tfs.company.com/tfs), the
-// organization (on-prem: the collection, e.g. DHPCollection) and the project. Empty server URL = Azure DevOps Services.
+// organization (on-prem: the collection, e.g. DefaultCollection) and the project. Empty server URL = Azure DevOps Services.
 export function collectionUrlFrom(serverUrl: string, organization: string) {
   const org = organization.trim()
   if (!org || /[/\\?#]/.test(org)) throw new Error(serverUrl.trim() ? 'Enter the collection name (organization), e.g. DefaultCollection.' : 'Enter the Azure DevOps organization name.')

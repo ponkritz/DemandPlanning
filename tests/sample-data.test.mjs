@@ -5,7 +5,7 @@ import { capacityModel } from '../src/capacity.ts'
 import { azureInsights } from '../src/azureInsights.ts'
 import { releaseRegister, completedReleases } from '../src/releaseSource.ts'
 
-const config = { organization: 'Org', project: 'Quality', team: 'InD Quality' }
+const config = { organization: 'Org', project: 'Quality', team: 'Example Team' }
 
 test('the synthetic sample is deterministic and exercises every model the pages use', () => {
   const first = sampleDataset(config, '2026-10'), second = sampleDataset(config, '2026-10')

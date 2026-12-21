@@ -30,6 +30,8 @@ type SnapshotsNeeds = Pick<GitViews, 'readViewRemovals'> & {
 
 // Part of useGitStorage: the LTE / PI Review snapshots, the on-prem views' data (azure-data/) and the Windchill exports
 // (windchill-data/, windchill-analysis/) in Git.
+// GIT-61: the version (blob sha) of each Windchill export file read from Git in this page load, by file name.
+const exportVersions = new Map<string, string>()
 export function useGitSnapshots({ store, isSample, config, token, writeCheck, readViewRemovals }: SnapshotsNeeds) {
   // SNP-04…08: LTE / PI Review snapshots as new files in lte-snapshots/ of the Git data repository (SharePoint is in the
   // backlog). Only with a token that can write, never with the synthetic sample; nothing is kept in the browser.
@@ -200,11 +202,24 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     if (applied) store.update((draft) => { draft.windchillSources = applyWindchillSnapshots(draft.windchillSources, [file]).sources; return draft })
     return { applied, fetchedAt: file.source.fetchedAt }
   }
+  // GIT-61: the Windchill exports in Git whose version (blob sha) differs from the one loaded here — read, applied and
+  // remembered; with none loaded yet (the read at start failed or has not run) every export is read (pullWindchill).
+  // Only a folder listing when nothing changed.
+  async function pullWindchillChanged(): Promise<{ changed: string[]; failed: string[] }> {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (!exportVersions.size) { const result = await pullWindchill(); return { changed: result.files ? [`${result.files} export${result.files === 1 ? '' : 's'}`] : [], failed: result.failed } }
+    const entries = (await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json'))
+    const changed: string[] = [], failed: string[] = []
+    for (const entry of entries.filter((item) => exportVersions.get(item.name) !== item.sha)) {
+      try { const result = await pullWindchillOne(entry.name.replace(/\.json$/, '')); exportVersions.set(entry.name, entry.sha); if (result) changed.push(entry.name.replace(/\.json$/, '')) } catch (failure) { failed.push(`${entry.name}: ${failure instanceof Error ? failure.message : String(failure)}`) }
+    }
+    return { changed, failed }
+  }
   async function pullWindchill() {
     if (!config || !token) throw new Error('Connect Git storage first.')
     const entries = (await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json'))
     const files: WindchillSnapshotFile[] = [], failed: string[] = []
-    for (const entry of entries) { try { const text = await readRawFile({ ...config, path: entry.path }, token); if (text) files.push(parseWindchillSnapshot(text)) } catch { failed.push(entry.name) } }
+    for (const entry of entries) { try { const text = await readRawFile({ ...config, path: entry.path }, token); if (text) { files.push(parseWindchillSnapshot(text)); exportVersions.set(entry.name, entry.sha) } } catch { failed.push(entry.name) } }
     // Views not set up in this browser are added, to show their results.
     const views = loadWindchillViews(), known = new Set(views.map((view) => view.id))
     const added = files.filter((file) => !known.has(file.view.id)).map((file) => file.view)
@@ -213,5 +228,5 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     store.update((draft) => { draft.windchillSources = applyWindchillSnapshots(draft.windchillSources, files).sources; return draft })
     return { files: files.length, applied, added: added.length, failed }
   }
-  return { saveSnapshot, listSnapshots, removeSnapshots, snapshotNotes, pushSnapshot, pullSnapshots, pullSnapshot, pushWindchill, windchillExportFiles, deleteWindchillExport, pushWindchillAnalysis, pullWindchillOne, pullWindchill }
+  return { saveSnapshot, listSnapshots, removeSnapshots, snapshotNotes, pushSnapshot, pullSnapshots, pullSnapshot, pushWindchill, windchillExportFiles, deleteWindchillExport, pushWindchillAnalysis, pullWindchillOne, pullWindchill, pullWindchillChanged }
 }

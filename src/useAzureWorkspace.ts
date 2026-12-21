@@ -16,7 +16,9 @@ import { recordJob } from './backgroundJobs'
 import { forgetSpeedOf, keepSpeedOf, saveFailure, saveMeasurement, speedThresholdsOf, startGitMeasurement, startMeasurement } from './connectionSpeed'
 import { gitRequestCount } from './gitStorage'
 
-const defaultUrl = 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics'
+// A made-up project, so the synthetic sample can be loaded before any connection is set up; the team's own connections
+// come from the presets in Git storage (connection-presets.json), never from the source code.
+const defaultUrl = 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics'
 const defaultConfig = parseAzureProjectUrl(defaultUrl)
 // A saved connection as an Azure config: its project URL read against its own base URL (cloud or on-prem collection).
 export function connectionConfig(profile: Pick<AzureConnectionProfile, 'url' | 'baseUrl' | 'apiVersion'>): AzureConfig {
@@ -52,7 +54,7 @@ export type FetchListener = (profile: AzureConnectionProfileSummary, source: Non
 export interface GitDataSource { available: (id: string) => boolean; load: (id: string) => Promise<{ text: string; items: number } | null> }
 export function useAzureWorkspace(store: PageProps['store'], onFetched?: { current: FetchListener | undefined }, gitData?: { current: GitDataSource | undefined }) {
   const [projectUrl, setProjectUrl] = useState(defaultUrl)
-  const [team, setTeam] = useState('InD Quality')
+  const [team, setTeam] = useState('Example Team')
   const [connectionProfiles, setConnectionProfiles] = useState<AzureConnectionProfileSummary[]>(() => listAzureConnectionProfiles())
   const [activeConnectionProfileId, setActiveConnectionProfileId] = useState(() => listAzureConnectionProfiles()[0]?.id ?? '')
   const [pat, setPat] = useState(() => { const first = listAzureConnectionProfiles()[0]?.id; return first ? loadAzureConnectionProfile(first)?.token ?? '' : loadAzurePat(defaultConfig) })

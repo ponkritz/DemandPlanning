@@ -93,7 +93,8 @@ import { TableFormulasContext, useTableFormulas, useTableFormulasEnvOf } from '.
 import { listCatalog, listsBlock, listUsage, ownsAPage, removeListBlock, serverPatKey } from './sharedLists'
 import { collectionUrl, guardEpicOwners } from './azureClient'
 import { useMonthTaskStates } from './useMonthTaskStates'
-import { DpMilestoneContext } from './useDpMilestoneSprints'
+import { DpMilestoneContext, type DpMilestoneView } from './useDpMilestoneSprints'
+import { dpCopyNames } from './bulkEpics'
 import { valuesOf } from './onDemand'
 import type { SharedListsEnv } from './components/SharedListsPanel'
 import { AskTheApp, BroadcastBanner, GuidedTour, MenuCustomizer, PiReviewCompletion, PiReviewMove, PiReviewReminder, RecordCenter, RiskCenter, SettingsSearch, SetupGuide, ViewAsDialog, dashboardAppCore, isRecordsPage, settingSavesModule } from './appModules'
@@ -111,6 +112,16 @@ import { AppSidebar } from './AppSidebar'
 import { AppPages } from './AppPages'
 import { AppPageDialogs } from './AppPageDialogs'
 
+
+// STR-28: the milestone Sprints of one copy of Digital Platform (its own switch, releases, Epics and job); renders
+// nothing and reports its view to App, which provides it to the copy's table and Admin panel.
+type MilestoneArgs = Parameters<typeof useDpMilestones>
+function DpCopyMilestones({ stream, store, azure, git, access, my, releaseSources, onView }: { stream: string; store: MilestoneArgs[0]; azure: MilestoneArgs[1]; git: MilestoneArgs[2]; access: MilestoneArgs[3]; my: MilestoneArgs[4]; releaseSources: number; onView: (stream: string, view: DpMilestoneView | null) => void }) {
+  const view = useDpMilestones(store, azure, git, access, my, releaseSources, stream)
+  useEffect(() => { onView(stream, view) }, [stream, view, onView])
+  useEffect(() => () => onView(stream, null), [stream, onView])
+  return null
+}
 
 export default function App() {
   const store = useAppStore()
@@ -242,6 +253,15 @@ export default function App() {
   useMonthTaskStates({ config: azure.config, pat: azure.pat, items: azure.items, email: azure.creatorEmail, locks: dashboardHoursSettings, fetched: azure.lastRefreshed, busy: azure.busy, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs), canWrite: !access.readOnly && access.can('work.state'), locksLoaded: !git.connected || ['synced', 'saving', 'empty'].includes(git.status), onChanged: (changed) => azure.applyWorkItems(changed, 'Month Task states', `Month Task states checked: ${changed.map((item) => `#${item.id} ${item.state}`).join(', ')}.`.slice(0, 300)) })
   // DMS-10…DMS-19: DP milestone Sprints (useDpMilestones.ts).
   const dpMilestoneView = useDpMilestones(store, azure, git, access, my, releaseSources)
+  // STR-28: each copy of Digital Platform has its own milestone Sprints (DpCopyMilestones below); DP's view as above.
+  const [copyMilestoneViews, setCopyMilestoneViews] = useState<Record<string, DpMilestoneView>>({})
+  const onCopyMilestoneView = useCallback((stream: string, view: DpMilestoneView | null) => setCopyMilestoneViews((prev) => {
+    if (view ? prev[stream] === view : !(stream in prev)) return prev
+    const next = { ...prev }
+    if (view) next[stream] = view; else delete next[stream]
+    return next
+  }), [])
+  const dpMilestoneViews = useMemo(() => ({ ...copyMilestoneViews, DP: dpMilestoneView }), [copyMilestoneViews, dpMilestoneView])
   // NAV-42, NAV-46: the start page — Home (the tiles) in the tile view, My dashboard in the classic view.
   const [startView, setStartView] = useState<StartView>(() => loadStartView())
   const [requested, setPageNow] = useState<Page>(() => startPageOf(loadStartView()))
@@ -621,6 +641,10 @@ export default function App() {
     if (id === 'admin') return part === 'my' || part === 'look' || settingsPages.some((entry) => entry.key === part) ? settingsLabel(part as SettingsTab) : null
     return part ? null : pages.find((entry) => entry.id === id)?.label ?? null
   }
+  // GIT-62: opening a stream's page (a Release page, a Windchill export) or Admin → Streams checks Git at once (at most
+  // once a minute); what is newer there is loaded by itself (GIT-60, GIT-61).
+  const streamPage = page === 'board' || page === 'windchill' || (page === 'admin' && settingsTab === 'connections') ? `${page}:${page === 'board' ? view.id : page === 'windchill' ? windchillId : settingsTab}` : ''
+  useEffect(() => { if (streamPage) git.checkSoon() }, [streamPage])
   const pageName = page === 'board' ? labelForView(view.name) : page === 'windchill' && windchillView ? labelForView(windchillView.name, 'windchill') : page === 'admin' ? settingsLabel(settingsTab) : page === 'ondemand' && onDemandPage ? onDemandPage.name : meta.label
   // SET-32…SET-35, SET-46, SET-48…SET-53, PUB-01, PUB-02, PUB-19: the page's ⚙ settings, its Publish button and the ⚙ pop-up shown (appPageSettings.tsx).
   const { settingsPage, pageSettings, settingsGears, publishButton, publishNotice, settingsOpen, settingsStream, settingShown, settingsMonth, settingsValueContext } = pageSettingsOf({ page, view, windchillView, windchillViews, azure, access, store, recordsSetup, meta, pageKey, pageName, month, publisherName, settingsAt, setSettingsAt })
@@ -638,7 +662,8 @@ export default function App() {
   // UI-12: every table follows the shared design default.
   // DPF-02, EPS-09: the On-Demand Table pages a bulk Epic's QE page can be, and a page with its built-in lists.
   const qePages = { pages: onDemand.pages.filter((entry) => !isDashboard(menu.layout, entry.id)).map(({ id, name, columns }) => ({ id, name, columns })), page: onDemand.stored }
-  return <AppLocationContext.Provider value={appLocationValue}><QePagesContext.Provider value={qePages}><StoryHoursContext.Provider value={storyHours}><RecordsSetupContext.Provider value={recordsEnv}><ListCatalogContext.Provider value={listCatalogEntries}><PageNamesContext.Provider value={menuNames}><OwnerPeopleContext.Provider value={ownerPeople}><TableDefaultsContext.Provider value={tableDesign}><CustomStreamsContext.Provider value={customStreams}><ReleaseSettingsContext.Provider value={store.state.releaseSourceSettings}><DpMilestoneContext.Provider value={dpMilestoneView}><ReviewEnvContext.Provider value={reviewEnv}><CanContext.Provider value={access.can}><ReadOnlyContext.Provider value={access.readOnly}><EpicSetupContext.Provider value={epicSetup.file}><OnPremContext.Provider value={onPremSources}><ToolValidationsContext.Provider value={toolEnv}><HeaderSlot.Provider value={headerSlot}><ChartSizeEnvContext.Provider value={chartSizeEnv}><TableFormulasContext.Provider value={tableFormulasEnv}><div className={`app-shell${navOpen ? ' nav-open' : ''}${menuMini ? ' nav-mini' : ''}`}>
+  return <AppLocationContext.Provider value={appLocationValue}><QePagesContext.Provider value={qePages}><StoryHoursContext.Provider value={storyHours}><RecordsSetupContext.Provider value={recordsEnv}><ListCatalogContext.Provider value={listCatalogEntries}><PageNamesContext.Provider value={menuNames}><OwnerPeopleContext.Provider value={ownerPeople}><TableDefaultsContext.Provider value={tableDesign}><CustomStreamsContext.Provider value={customStreams}><ReleaseSettingsContext.Provider value={store.state.releaseSourceSettings}><DpMilestoneContext.Provider value={dpMilestoneViews}><ReviewEnvContext.Provider value={reviewEnv}><CanContext.Provider value={access.can}><ReadOnlyContext.Provider value={access.readOnly}><EpicSetupContext.Provider value={epicSetup.file}><OnPremContext.Provider value={onPremSources}><ToolValidationsContext.Provider value={toolEnv}><HeaderSlot.Provider value={headerSlot}><ChartSizeEnvContext.Provider value={chartSizeEnv}><TableFormulasContext.Provider value={tableFormulasEnv}><div className={`app-shell${navOpen ? ' nav-open' : ''}${menuMini ? ' nav-mini' : ''}`}>
+    {dpCopyNames().map((name) => <DpCopyMilestones key={name} stream={name} store={store} azure={azure} git={git} access={access} my={my} releaseSources={releaseSources} onView={onCopyMilestoneView} />)}
     {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
     <AppSidebar page={page} meta={meta} startView={startView} setPage={setPage} allowed={allowed} menuMini={menuMini} toggleMenuMini={toggleMenuMini} collapsed={collapsed} setCollapsed={setCollapsed} saveCollapsed={saveCollapsed} toggleNav={toggleNav} personalViews={personalViews} onDemand={onDemand} menu={menu} onDemandPage={onDemandPage} openOnDemand={openOnDemand} customGroups={customGroups} groupNameOf={groupNameOf} addedPages={addedPages} addedLabel={addedLabel} my={my} access={access} azure={azure} git={git} viewer={viewer} menuGitReason={menuGitReason} views={views} view={view} openView={openView} openConnection={openConnection} windchillViews={windchillViews} windchillView={windchillView} openWindchill={openWindchill} others={others} isOther={isOther} settingsTab={settingsTab} openSettings={openSettings} setAddPageFor={addPageOn} />
     {/* SET-27, SET-28: only the pages and sections the viewer may open; My settings and Look & feel for everyone. */}
@@ -651,7 +676,7 @@ export default function App() {
       {viewAsOpen && <Suspense fallback={null}><ViewAsDialog current={access.viewingAs} people={viewAsPeople(azure.items, access.policy)} onStart={(next) => guarded(() => { setViewAs(next); setViewAsOpen(false); setPageNow(startPageOf(startView)) }, 'page')} onClose={() => setViewAsOpen(false)} /></Suspense>}
       <AppMovedNotice />
       {git.connected && <Suspense fallback={null}><BroadcastBanner git={git} roles={access.rights.roles} person={access.email} me={access.viewingAs ? '' : my.self.me.name ?? ''} waiting={startPopupsWait || riskAsking || riskOpen} onShown={setBroadcastShown} nav={linkNav} /></Suspense>}
-      {!streamsSkipped && !loadRunning && (streamsDue || streamsRun.failed) && <StreamsUpdatePrompt git={git} failed={streamsRun.failed} onRun={() => { void startJob('mapping') }} onContinue={() => { setStreamsSkipped(true); setStreamsRun({}) }} />}
+      {/* GIT-60: the load starts by itself (useLoadJobs); the pop-up shows only after it failed (GIT-31). */}{!streamsSkipped && !loadRunning && streamsRun.failed && <StreamsUpdatePrompt git={git} failed={streamsRun.failed} onRun={() => { void startJob('mapping') }} onContinue={() => { setStreamsSkipped(true); setStreamsRun({}) }} />}
       <DataNotices azure={azure} onOpenConnection={openConnection} />
       {/* CON-101 (fail closed): until the roles file is loaded the app is read-only; say why and what to do. */}
       {movedGit && git.config && <Notice tone="warning" className="git-moved"><strong>The team data has moved</strong> to {movedGit.owner}/{movedGit.repo}. This app is still connected to {git.config.owner}/{git.config.repo}, which is no longer updated.{' '}{git.connected ? <button type="button" className="primary" disabled={git.status === 'loading' || git.status === 'saving'} onClick={() => { if (confirmReplace(git.dirty, git.status === 'conflict')) void git.connect(movedGit, '', false) }}>Switch to {movedGit.owner}/{movedGit.repo}</button> : <button type="button" className="text-button" onClick={() => openSettings('my', 'servers')}>Open Git storage →</button>}</Notice>}

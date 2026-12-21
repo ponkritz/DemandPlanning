@@ -13,6 +13,7 @@ import uiStandards from '../../docs/UI-STANDARDS.md?raw'
 import validationPackage from '../../docs/VALIDATION-PACKAGE.md?raw'
 import traceability from '../../docs/TRACEABILITY-MATRIX.md?raw'
 import knownIssues from '../../docs/KNOWN-ISSUES.md?raw'
+import handover from '../../docs/HANDOVER.md?raw'
 import components from '../../docs/SOFTWARE-COMPONENTS.md?raw'
 import swbom from '../../docs/SWBOM.md?raw'
 import security from '../../docs/SECURITY-ASSESSMENT.md?raw'
@@ -50,6 +51,7 @@ export const projectDocs: ProjectDoc[] = [
   { file: 'UAT-PLAN.md', label: 'UAT plan', source: uat, phase: '6 Validation' },
   { file: 'RELEASE-NOTES.md', label: 'Release notes', source: releaseNotes, phase: '7 Release and transfer' },
   { file: 'KNOWN-ISSUES.md', label: 'Known issues', source: knownIssues, phase: '7 Release and transfer' },
+  { file: 'HANDOVER.md', label: 'Handover to a new owner', source: handover, phase: '7 Release and transfer' },
   { file: 'CP_Release_Reporting_Implementation.md', label: 'CP release reporting brief', source: cpReporting, phase: 'Reference' },
 ]
 

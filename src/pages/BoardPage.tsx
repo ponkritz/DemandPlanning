@@ -264,7 +264,8 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   const dpMatches = useDpMatches(isDp ? source?.items : undefined, dpCandidates, threshold)
   const featureMatch = useMemo(() => (row: AzureWorkItem) => dpCandidates ? (dpMatches?.get(row.id) ?? dpBoardMatch(row, dpCandidates, threshold)).feature : undefined, [dpCandidates, dpMatches, threshold])
   // PIR-69: the DP releases the Product Owner filter keeps, by the QMS-0025 Feature matched.
-  const countStream = stream && ((countStreams as readonly string[]).includes(stream.name) || (stream.custom && stream.rule === 'iocc')) ? stream.name : undefined
+  // STR-27: a copy of Digital Platform (readsLikeDp) has DP's counts — Releases, Completed, Supported, What was counted.
+  const countStream = stream && ((countStreams as readonly string[]).includes(stream.name) || readsLikeDp(stream) || (stream.custom && stream.rule === 'iocc')) ? stream.name : undefined
   // QV-84, QV-85: with a PI or Date range, the stream counted slice by slice as Pulse Check counts the period.
   const counted = !countStream ? undefined : span ? periodStream(period.shown.slices.map((slice) => defaultStreamReleases(store.state, azure.connectionProfiles, slice.month, undefined, slice.days)), countStream) : defaultStreamReleases(store.state, azure.connectionProfiles, month).find((entry) => entry.name === countStream)
   // The Releases table's "Counted as" column and the Completed / Supported tiles as its filter: the releases behind the
@@ -281,7 +282,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
   // DP bulk Epic's Release Classification field) as the first columns; '—' without a bulk Epic or a value found.
   const epicFile = useEpicSetupFile()
   const dpClasses = useMemo(() => classificationOf(epicFile, dpBulkEpic), [epicFile, dpBulkEpic])
-  const milestoneView = useDpMilestoneView(isDp)
+  const milestoneView = useDpMilestoneView(isDp, dpName)
   const dpLead: DataColumn<AzureWorkItem>[] = isDp ? [
     { id: '@dp-name', label: 'Release name', value: (item) => dpRowName(item) },
     { id: '@dp-version', label: 'Version', value: (item) => dpRowVersion(item), render: (item) => dpRowVersion(item) || '—' },
@@ -295,7 +296,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
     { id: '@dp-milestones', label: 'Milestones', value: (item) => dpMilestoneText(item), title: () => '✓ = Done with a date: counts as Supported in that month (DDT ✓ also as Completed)', sortable: false },
     ...(dpJoined ? [{ ...countedColumn<AzureWorkItem>((item) => dpJoined.byRow.get(String(item.id)), () => `no milestone Done in ${periodName}`), id: '@dp-counted' }] : []),
     // DMS-18: per milestone the User Story, its State and Sprint, and what is due or why nothing is.
-    { id: '@dp-milestone-stories', label: 'Milestone User Stories', sortable: false, value: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) : '', render: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) || '—' : milestoneView.sprintsError ? 'Sprints not read' : '—', title: () => milestoneView.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${milestoneView.sprintsError}` : `Automatic updates are ${milestoneView.on ? 'On' : 'Off'} (Admin → Streams → Bulk creation → Digital Platform milestone Sprints). PRD, SFV and DT stories are moved to the Sprint of the done date and closed; IQOQ is only moved — a person verifies and closes it.` },
+    { id: '@dp-milestone-stories', label: 'Milestone User Stories', sortable: false, value: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) : '', render: (item) => milestoneView.ready ? planText(milestoneView.byRow.get(item.id)) || '—' : milestoneView.sprintsError ? 'Sprints not read' : '—', title: () => milestoneView.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${milestoneView.sprintsError}` : `Automatic updates are ${milestoneView.on ? 'On' : 'Off'} (Admin → Streams → Bulk creation → ${dpName === 'DP' ? 'Digital Platform' : streamLabel(dpName)} milestone Sprints). PRD, SFV and DT stories are moved to the Sprint of the done date and closed; IQOQ is only moved — a person verifies and closes it.` },
     ...matchedFeatureColumns<AzureWorkItem>(featureMatch, hoursOf).map((column) => ({ ...column, id: `@dp-${column.id}` })),
   ] : []
   // Items without an approval date fall back to their Changed Date for the month filter; say how many.
@@ -387,7 +388,7 @@ function ReadOnlyView({ id, name, role, azure, store, month, gitNote, otherView,
       </ul>} />
   }
   if (countStream && counted) {
-    const rules = countRules[countStream] ?? countRules.IOCC
+    const rules = countRules[isDp ? 'DP' : countStream] ?? countRules.IOCC
     const value = (count: number | undefined, hint: ReactNode): CountValue => counted.noData && (span || !counted.entered) ? { value: '—', hint: `No data (${counted.noData}) — placeholder` } : counted.noData ? { value: count ?? '—', hint: `Entered by an Admin · no data (${counted.noData})` } : { value: count ?? '—', hint }
     const listed = isDp ? monthItems.length : isCp && cp ? (span && cpShown ? cpShown : cp).report.rows.length : ioccMonth
     counts = <ReleaseCounts inline={toolPage} month={month} {...periodProps} pick={counting}

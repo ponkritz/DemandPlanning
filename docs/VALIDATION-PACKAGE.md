@@ -36,6 +36,7 @@ The app also provides **Documentation → Tool Validation Package** for native f
 | 12a | [USER-GUIDE.md](USER-GUIDE.md) | UG-DPH-001 | The user guide: tasks with steps for every area, with screenshots and short clips made from synthetic data by `scripts/user-guide-shots.mjs`; the first document on the Documentation page | User documentation |
 | 13 | [README.md](https://github.com/ponkritz/DemandPlanning/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
 | 14 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) | TDS-DPH-001 | How the app does what the requirements say: the architecture overview, then the detail of each requirement area (labels, texts, layout, formats, algorithms, code names) under the requirement's ID | Design outputs |
+| 14a | [HANDOVER.md](HANDOVER.md) | HO-DPH-001 | What moves with the repository, what a new owner sets up again, and how a coding agent keeps the app and its UI the same (CI-17) | Design transfer |
 | 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: the brief for the CP release reporting | Reference |
 
 ### 1.1 V-model map
@@ -63,6 +64,7 @@ The documents are arranged in numbered phases. Each phase names the ISO 13485 de
 | 6 Validation | UAT-PLAN.md | The intended users accept the app for its intended use | Design validation |
 | 7 Release and transfer | RELEASE-NOTES.md | What changed in each version | Design transfer; design changes |
 | 7 Release and transfer | KNOWN-ISSUES.md | Open bugs, issues and accepted limits of the release | Design transfer |
+| 7 Release and transfer | HANDOVER.md | A new owner can take over the repository and keep the app the same | Design transfer |
 | 7 Release and transfer | QUICK-START.md, USER-GUIDE.md, README.md | Users can learn and use the app | Design transfer |
 | Reference | CP_Release_Reporting_Implementation.md | Background brief for one feature | — |
 

@@ -7,7 +7,7 @@ import { cleanupCandidates, cleanupReasonText, connectionKey } from '../src/conn
 // CON-156…CON-158 (product owner, 18 Dec 2026: "There are so many duplicates in the stream Json"; "Clearly identify which
 // connection - Stream Connection is used and what is not used"): Used / Not used per connection of the stream mapping and
 // Clean up duplicates…. Synthetic data only.
-const url = 'https://tfs.example.com/tfs/DHPCollection/DHP.Vault', baseUrl = 'https://tfs.example.com/tfs/DHPCollection'
+const url = 'https://tfs.example.com/tfs/ExampleCollection/Example.Vault', baseUrl = 'https://tfs.example.com/tfs/ExampleCollection'
 const view = (id, viewName, extra = {}) => ({ id, url, baseUrl, reason: viewName, viewName, role: 'release-source', query: `SELECT [System.Id] FROM WorkItems WHERE [System.Id] > ${id.length}`, ...extra })
 const tree = view('cp-tree', 'CP', { query: 'SELECT [System.Id] FROM WorkItemLinks WHERE [Source].[System.Id] > 0' }), names = view('cp-names', 'CP Releases'), old = view('cp-old', 'CP documents (old)')
 const iocc = view('io', 'IOCC', { query: 'SELECT [System.Id] FROM WorkItems WHERE [System.AreaPath] UNDER @project' })

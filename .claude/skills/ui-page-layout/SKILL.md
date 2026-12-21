@@ -62,7 +62,7 @@ export default function ExamplePage({ rows, refresh }: Props) {
 - `<h2>{pageTitle}</h2>`, `act-header`, `me-bar` or `p.muted` built as your own intro.
 - A period / filter / source bar as the first child of `Page` while `actions` holds only ⚙ — pass it as `bar`.
 - A Notice used as the intro.
-- Content outside a panel, or a page without `Page` (the Windchill pages are a known gap, not an example).
+- Content outside a panel, or a page without `Page`.
 
 ## Checklist
 

@@ -41,7 +41,7 @@ pages and CSS. You may build the app (`pnpm -s build:web`) and look at it with t
 - **Documents** (`docs/DEVELOPMENT-PROCESS.md` §12): when your slice includes a document or a text in `docs/` or README.md, check the Simple English rule — short sentences, active voice, one idea each, the same term for the same thing; requirement rows singular, measurable, one "shall" sentence with no vague words ("fast", "easy", "etc.", "and/or", "as appropriate") and no design detail, which belongs in `docs/TECHNICAL-DESIGN.md` under the same ID. A breach is a finding (Scope for Improvement, or Weak Design when a row cannot be verified).
 - **Read only.** Never edit, write or delete files, never write to Azure DevOps, Git storage or SharePoint, never print a
   secret. Bash only for reading: `git ls-files`, `git log`, `git grep`, `wc`, and running the existing checks
-  (`pnpm test`, `npx tsc -b`, `pnpm lint`) when they help prove a finding.
+  (`pnpm test`, `npx tsc -b`, `pnpm lint`) when they help prove a finding; also `pnpm -s build:web` and screenshots to the scratch area to look at the pages (see above).
 - **Unbiased.** Judge the code, not its comments, requirement IDs, test names or release notes. A comment or document
   that disagrees with the code is itself a finding. Re-check entries of `docs/KNOWN-ISSUES.md` and
   `docs/CODE-REVIEW-BACKLOG.md` that touch your slice; never assume them fixed or still open.

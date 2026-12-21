@@ -14,9 +14,11 @@ interface Stored { day: string; threshold: number; epics: string; features: numb
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const localStore = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
 const ids = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0)
-function read(storage: Store | null): Stored | null {
+// STR-28: a copy of Digital Platform keeps its own record (key suffixed with its name); DP keeps the key above.
+const keyOf = (key: string, stream: string) => stream === 'DP' ? key : `${key}:${stream}`
+function read(storage: Store | null, stream: string): Stored | null {
   try {
-    const raw = JSON.parse(storage?.getItem(dpMilestoneMatchesKey) ?? 'null') as Partial<Stored> | null
+    const raw = JSON.parse(storage?.getItem(keyOf(dpMilestoneMatchesKey, stream)) ?? 'null') as Partial<Stored> | null
     if (!raw || typeof raw !== 'object' || typeof raw.day !== 'string' || typeof raw.threshold !== 'number' || typeof raw.epics !== 'string' || typeof raw.features !== 'number' || !raw.matches || typeof raw.matches !== 'object' || Array.isArray(raw.matches)) return null
     const matches: Record<string, Kept> = Object.create(null)
     for (const [key, value] of Object.entries(raw.matches)) {
@@ -31,12 +33,12 @@ function read(storage: Store | null): Stored | null {
 // The matcher for one plan: kept matches of today are used while the Feature they name is still a Feature on the board
 // (not Removed); a release without one — new today, its Feature gone, or no Feature matched while Features were added
 // to the board since — is matched now. save() keeps the result; it writes only when something was matched now.
-export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage = localStore() }: { board: AzureWorkItem[]; epicIds: readonly number[]; threshold: number; today: string; storage?: Store | null }) {
+export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage = localStore(), stream = 'DP' }: { board: AzureWorkItem[]; epicIds: readonly number[]; threshold: number; today: string; storage?: Store | null; stream?: string }) {
   const epics = [...epicIds].sort((a, b) => a - b).join(',')
   const byId = new Map(board.map((item) => [item.id, item]))
   const isFeature = (id: number | undefined) => { const item = id == null ? undefined : byId.get(id); return item?.workItemType === 'Feature' && item.state.trim().toLowerCase() !== 'removed' ? item : undefined }
   const features = board.filter((item) => item.workItemType === 'Feature').length
-  const stored = read(storage)
+  const stored = read(storage, stream)
   const valid = stored && stored.day === today && stored.threshold === threshold && stored.epics === epics ? stored : null
   const matches: Record<string, Kept> = Object.create(null)
   let candidates: DpBoardCandidates | undefined, matchedNow = 0
@@ -57,12 +59,13 @@ export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage 
   }
   const save = () => {
     if (!matchedNow && valid) return true
-    try { storage?.setItem(dpMilestoneMatchesKey, JSON.stringify({ day: today, threshold, epics, features, matches })); return true } catch { return false }
+    try { storage?.setItem(keyOf(dpMilestoneMatchesKey, stream), JSON.stringify({ day: today, threshold, epics, features, matches })); return true } catch { return false }
   }
   return { featureOf, save, matchedNow: () => matchedNow }
 }
 
 // DMS-21: the job runs once a day per person: the day it last ran (or found nothing due) on this computer.
 export const dpMilestoneJobDayKey = 'demand-planning-dp-milestone-job-day-v1'
-export function jobRanToday(today: string, storage: Store | null = localStore()) { try { return storage?.getItem(dpMilestoneJobDayKey) === today } catch { return false } }
-export function markJobDay(today: string, storage: Store | null = localStore()) { try { storage?.setItem(dpMilestoneJobDayKey, today) } catch { /* not kept: it runs again at the next fetch */ } }
+// STR-28: stream — 'DP' (the key above) or a copy of Digital Platform (its own day, the key suffixed with its name).
+export function jobRanToday(today: string, storage: Store | null = localStore(), stream = 'DP') { try { return storage?.getItem(keyOf(dpMilestoneJobDayKey, stream)) === today } catch { return false } }
+export function markJobDay(today: string, storage: Store | null = localStore(), stream = 'DP') { try { storage?.setItem(keyOf(dpMilestoneJobDayKey, stream), today) } catch { /* not kept: it runs again at the next fetch */ } }

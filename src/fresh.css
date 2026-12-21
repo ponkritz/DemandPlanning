@@ -430,6 +430,8 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
    running past the panel, and Reset filters stands on the fields' line at its own height. */
 .table-panel>.button-row[role="group"]{flex-wrap:wrap;align-items:flex-end;gap:12px 10px;padding:0 32px;margin-bottom:12px}
 .table-panel>.notice{margin-inline:32px}
+/* CON-162: a summary above the table lines up with the panel's title too. */
+.table-panel>.settings-summary{padding:0 32px 8px}
 /* QV-73: a query's summary strip (State / Type / People chips) inside a table panel lines up with the panel's title and
    toolbar (32px) and follows the heading without a gap of its own; without a heading it keeps the heading's top space. */
 .table-panel .query-view>.view-summary{margin:0 32px 12px}

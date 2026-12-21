@@ -54,3 +54,15 @@ export const isStaleBuildError = (error: unknown) => /failed to fetch dynamicall
 // UPD-07: the address that loads the newest build: the page with a new _dp_refresh, so the browser cannot answer from
 // its cached copy of the old page (which names the old chunks); location.reload() would load that copy again.
 export const freshLoadUrl = (href: string, nonce = String(Date.now())) => updateUrls(href, nonce).reload
+
+// UPD-10: a view whose code is gone loads the new version by itself — once a minute at most per tab (sessionStorage),
+// so a server that does not have it yet shows "Try again" instead of reloading again and again.
+const autoReloadKey = 'demand-planning-stale-reload-v1'
+export function autoReloadAllowed(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.sessionStorage, now = Date.now()) {
+  try {
+    const last = Number(storage?.getItem(autoReloadKey) ?? 0)
+    if (now - last < 60_000) return false
+    storage?.setItem(autoReloadKey, String(now))
+    return true
+  } catch { return false }
+}

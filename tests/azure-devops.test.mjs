@@ -695,7 +695,7 @@ test('the Time Writing story without set paths: the project root iteration (no P
 
 import { assertWritableBase, requestAzure, guardAzureWrites } from '../src/azureDevOps.ts'
 test('writes go to dev.azure.com only: on-premises servers are read-only in the web app and in the desktop proxy', async () => {
-  const onPrem = { organization: 'DHPCollection', project: 'DHP', team: 'Team', baseUrl: 'https://tfs.example.invalid/tfs/DHPCollection' }
+  const onPrem = { organization: 'ExampleCollection', project: 'Example', team: 'Team', baseUrl: 'https://tfs.example.invalid/tfs/ExampleCollection' }
   for (const operation of ['create-feature', 'create-child', 'update-time-writing-effort', 'update-work-item']) {
     assert.throws(() => assertWritableBase(onPrem, operation), /read-only/)
     assert.throws(() => proxyWritableBase({ ...onPrem, operation }), /read-only/)
