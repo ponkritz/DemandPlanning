@@ -10,7 +10,7 @@ import { isOtherView, isStreamMapping } from '../src/otherViews.ts'
 
 // CON-153…CON-155, TVL-55, TVL-56 (KB-339, KB-340): the roles of a stream's connections, what an edit changes, and the
 // guard that ties the automatic append of the master list to its Tool List connection.
-const url = 'https://tfs.example.com/tfs/DHPCollection/DHP.Vault', baseUrl = 'https://tfs.example.com/tfs/DHPCollection'
+const url = 'https://tfs.example.com/tfs/ExampleCollection/Example.Vault', baseUrl = 'https://tfs.example.com/tfs/ExampleCollection'
 const view = (id, viewName, extra = {}) => ({ id, url, baseUrl, reason: viewName, viewName, role: 'release-source', query: `SELECT [System.Id] FROM WorkItems WHERE [System.Id] > ${id.length}`, ...extra })
 const tools = view('tools', 'Tool Validations'), documents = view('docs', 'Tool Validations Signed documents')
 const tree = view('cp-tree', 'CP', { query: 'SELECT [System.Id] FROM WorkItemLinks WHERE [Source].[System.Id] > 0' }), names = view('cp-names', 'CP Releases'), old = view('cp-old', 'CP documents (old)')

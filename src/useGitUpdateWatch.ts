@@ -67,6 +67,9 @@ export function useGitUpdateWatch({ config, token, isSample, dirty, status, load
     window.addEventListener('focus', back); document.addEventListener('visibilitychange', back)
     return () => { window.clearInterval(timer); window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back) }
   }, [config, token, isSample])
+  // GIT-62: a page that shows streams asks for a check at once — at most once a minute, as when the window comes back.
+  const lastAsked = useRef(0)
+  const checkSoon = () => { if (!config || !token || isSample || Date.now() - lastAsked.current < watchFocusGapMs) return; lastAsked.current = Date.now(); void checkForUpdates.current() }
   const remoteChanges = config ? Object.keys(remote).sort().map((path) => ({ ...remote[path], label: fileLabel(path, config.path), planning: isPlanningPath(path, config.path) })) : []
-  return { watchTick, remoteChanges }
+  return { watchTick, remoteChanges, checkSoon }
 }

@@ -11,6 +11,7 @@ import { personalViewsPath, viewsDefaultsPath } from './personalViews'
 import { roleStartersPath } from './roleStarters'
 import { kpiTrackerFile } from './kpiTracker'
 import { customStreamsFile } from './customStreams'
+import { connectionPresetsFile } from './connectionPresets'
 import { toolValidationsFile } from './toolValidationsBasics'
 import { piFormFile } from './fileNames'
 import { mergeSharedListsText, sharedListsFile } from './sharedLists'
@@ -83,6 +84,20 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!config || !token) throw new Error('Connect Git storage first.')
     return trackRead(siblingConfig(config, customStreamsFile), token)
   }, [config, token])
+  // The team's connection presets (connection-presets.json, next to the custom streams): company-internal, so kept in the
+  // private Git storage, not in the source code; read at start by everyone with Git storage (its version is kept);
+  // CON-162: saved by the Tool Owner with a token that can write, with the version read, so a concurrent change is refused.
+  const readConnectionPresets = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return trackRead(siblingConfig(config, connectionPresetsFile), token)
+  }, [config, token])
+  async function writeConnectionPresets(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    // CON-162: CON-93 here too, not only in the panel.
+    assertCanManageStreams()
+    return trackWrite(siblingConfig(config, connectionPresetsFile), token, text, sha, commitMessage)
+  }
   async function writeCustomStreams(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
@@ -311,5 +326,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, readConnectionPresets, writeConnectionPresets, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

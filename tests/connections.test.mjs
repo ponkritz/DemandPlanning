@@ -7,10 +7,10 @@ import { parseAzureProjectUrl } from '../src/azureDevOps.ts'
 const memory = () => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) } }
 
 test('base URL + project (+ team) compose to a project URL and split back', () => {
-  const url = composeAzureUrl('https://dev.azure.com/ALMP-ORG-MSTP01/', 'Patient Safety and Quality', 'InD Quality')
-  assert.equal(url, 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics')
-  assert.deepEqual(parseAzureProjectUrl(url), { organization: 'ALMP-ORG-MSTP01', project: 'Patient Safety and Quality', team: 'InD Quality' })
-  assert.deepEqual(splitAzureUrl(url), { baseUrl: 'https://dev.azure.com/ALMP-ORG-MSTP01', project: 'Patient Safety and Quality', team: 'InD Quality' })
+  const url = composeAzureUrl('https://dev.azure.com/example-org/', 'Quality Project', 'Example Team')
+  assert.equal(url, 'https://dev.azure.com/example-org/Quality%20Project/_backlogs/backlog/Example%20Team/Epics')
+  assert.deepEqual(parseAzureProjectUrl(url), { organization: 'example-org', project: 'Quality Project', team: 'Example Team' })
+  assert.deepEqual(splitAzureUrl(url), { baseUrl: 'https://dev.azure.com/example-org', project: 'Quality Project', team: 'Example Team' })
   assert.equal(composeAzureUrl('https://dev.azure.com/org/Some/Project/Path', 'DHFI'), 'https://dev.azure.com/org/DHFI', 'a pasted project URL keeps only the organization')
   assert.throws(() => composeAzureUrl('http://tfs.example.com/tfs/Coll', 'P'), /https/)
   assert.throws(() => composeAzureUrl('https://user:pw@dev.azure.com/org', 'P'), /https/)
@@ -101,16 +101,16 @@ test('Windows app proxy: on-prem collection base URL and API version; plain http
 
 import { collectionUrlFrom, splitCollectionUrl } from '../src/azureCredentials.ts'
 test('server URL + organization/collection + project, as in other Azure DevOps tools', () => {
-  const collection = collectionUrlFrom('https://tfsapac04.ta.philips.com/tfs', 'DHPCollection')
-  assert.equal(collection, 'https://tfsapac04.ta.philips.com/tfs/DHPCollection')
-  assert.equal(composeAzureUrl(collection, 'DHP'), 'https://tfsapac04.ta.philips.com/tfs/DHPCollection/DHP')
-  assert.deepEqual(parseAzureProjectUrl(composeAzureUrl(collection, 'DHP'), collection), { organization: 'DHPCollection', project: 'DHP', team: '', baseUrl: collection })
-  assert.equal(collectionUrlFrom('https://tfsapac04.ta.philips.com/tfs/DHPCollection/', 'DHPCollection'), collection, 'collection pasted into the server URL is not doubled')
-  assert.equal(collectionUrlFrom('', 'ALMP-ORG-MSTP01'), 'https://dev.azure.com/ALMP-ORG-MSTP01', 'empty server URL = Azure DevOps Services')
+  const collection = collectionUrlFrom('https://tfs.example.invalid/tfs', 'ExampleCollection')
+  assert.equal(collection, 'https://tfs.example.invalid/tfs/ExampleCollection')
+  assert.equal(composeAzureUrl(collection, 'Example'), 'https://tfs.example.invalid/tfs/ExampleCollection/Example')
+  assert.deepEqual(parseAzureProjectUrl(composeAzureUrl(collection, 'Example'), collection), { organization: 'ExampleCollection', project: 'Example', team: '', baseUrl: collection })
+  assert.equal(collectionUrlFrom('https://tfs.example.invalid/tfs/ExampleCollection/', 'ExampleCollection'), collection, 'collection pasted into the server URL is not doubled')
+  assert.equal(collectionUrlFrom('', 'example-org'), 'https://dev.azure.com/example-org', 'empty server URL = Azure DevOps Services')
   assert.equal(collectionUrlFrom('https://dev.azure.com/whatever', 'org'), 'https://dev.azure.com/org')
   assert.throws(() => collectionUrlFrom('https://tfs.example.com/tfs', ''), /collection/)
   assert.throws(() => collectionUrlFrom('https://tfs.example.com/tfs', 'a/b'), /collection/)
-  assert.deepEqual(splitCollectionUrl(collection), { serverUrl: 'https://tfsapac04.ta.philips.com/tfs', organization: 'DHPCollection' })
+  assert.deepEqual(splitCollectionUrl(collection), { serverUrl: 'https://tfs.example.invalid/tfs', organization: 'ExampleCollection' })
   assert.deepEqual(splitCollectionUrl('https://dev.azure.com/org'), { serverUrl: '', organization: 'org' })
 })
 
@@ -139,20 +139,22 @@ test('older Azure DevOps Server: api-version falls back 7.1 → 6.0 and is remem
 
 test('Windows app proxy: version fallback, redirects refused, certificate errors explained', async () => {
   const { requestAzureDevOps } = createRequire(import.meta.url)('../electron/azure-devops.cjs')
-  const input = { organization: 'DHPCollection', project: 'DHP', team: 'DHP', pat: 'p', operation: 'query', query: 'SELECT [System.Id] FROM WorkItems WHERE [System.Id] < 1', baseUrl: 'https://tfsapac04.ta.philips.com/tfs/DHPCollection' }
+  const input = { organization: 'ExampleCollection', project: 'Example', team: 'Example', pat: 'p', operation: 'query', query: 'SELECT [System.Id] FROM WorkItems WHERE [System.Id] < 1', baseUrl: 'https://tfs.example.invalid/tfs/ExampleCollection' }
   const urls = []
   const result = await requestAzureDevOps(input, async (url, options) => {
     urls.push(url); assert.equal(options.redirect, 'manual')
     return url.includes('api-version=7.1') ? new Response('{"message":"VssVersionOutOfRangeException: The requested REST API version 7.1 is out of range"}', { status: 400 }) : new Response('{"workItems":[]}', { status: 200, headers: { 'content-type': 'application/json' } })
   })
   assert.deepEqual(result, { workItems: [] })
-  assert.deepEqual(urls.map((url) => new URL(url).pathname + '?' + new URL(url).searchParams.get('api-version')), ['/tfs/DHPCollection/DHP/_apis/wit/wiql?7.1', '/tfs/DHPCollection/DHP/_apis/wit/wiql?6.0'])
+  assert.deepEqual(urls.map((url) => new URL(url).pathname + '?' + new URL(url).searchParams.get('api-version')), ['/tfs/ExampleCollection/Example/_apis/wit/wiql?7.1', '/tfs/ExampleCollection/Example/_apis/wit/wiql?6.0'])
   await assert.rejects(requestAzureDevOps({ ...input, project: 'Other' }, async () => new Response('', { status: 302, headers: { location: 'https://login' } })), /redirected/)
   await assert.rejects(requestAzureDevOps({ ...input, project: 'Other2' }, async () => { const error = new TypeError('fetch failed'); error.cause = { code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' }; throw error }), /certificate/)
 })
 
-import { connectionPresets, pendingPresets, presetProjectUrl } from '../src/connectionPresets.ts'
+import { connectionPresets, pendingPresets, presetProjectUrl, setConnectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture } from './fixtures/connectionPresets.mjs'
 test('pre-filled connections from the shared setup: Time Writing and the four stream views, until saved or dismissed; no Pedestal or DHFI preset (STR-24)', () => {
+  setConnectionPresets(connectionPresetsFixture)
   assert.deepEqual(connectionPresets.map((preset) => [preset.key, preset.viewName, preset.role]), [
     ['time-writing-cloud', 'QMS-0025', 'time-tracking'], ['dp-completed', 'DP [Completed Releases]', 'release-source'], ['cp-completed', 'CP [Completed Releases]', 'release-source'],
     ['iocc-completed', 'IOCC [Completed Releases]', 'release-source'], ['content-completed', 'Content [Completed Releases]', 'release-source'],
@@ -160,12 +162,12 @@ test('pre-filled connections from the shared setup: Time Writing and the four st
   assert.ok(connectionPresets.every((preset) => !('pat' in preset) && preset.creatorEmail === ''), 'no PAT and no personal email')
   const dp = connectionPresets.find((preset) => preset.key === 'dp-completed')
   // DP reads the DHP Release work items with their milestone dates (QV-24…QV-26).
-  assert.equal(presetProjectUrl(dp), 'https://tfsapac04.ta.philips.com/tfs/DHPCollection/DHP')
+  assert.equal(presetProjectUrl(dp), 'https://tfs.example.invalid/tfs/ExampleCollection/Example')
   assert.match(dp.query, /\[System\.WorkItemType\] = 'Release'/)
   for (const field of ['DDTDate', 'SourceProgram', 'PsName', 'Release']) assert.match(dp.query, new RegExp(`\\[${field}\\]`))
-  const dhp = 'https://tfsapac04.ta.philips.com/tfs/DHPCollection/DHP'
+  const dhp = 'https://tfs.example.invalid/tfs/ExampleCollection/Example'
   assert.deepEqual(pendingPresets([{ url: dhp, reason: 'DP_Completed', viewName: 'DP [Completed Releases]', query: dp.query }], []).map((preset) => preset.key), ['time-writing-cloud', 'cp-completed', 'iocc-completed', 'content-completed'], 'one saved view does not hide the others in the same project')
-  assert.deepEqual(pendingPresets([{ url: 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics', reason: 'x' }], ['dp-completed', 'cp-completed', 'iocc-completed', 'content-completed']), [], 'saved or dismissed: none left')
+  assert.deepEqual(pendingPresets([{ url: 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics', reason: 'x' }], ['dp-completed', 'cp-completed', 'iocc-completed', 'content-completed']), [], 'saved or dismissed: none left')
 })
 
 import { detectOs, desktopDownloads } from '../src/desktopDownloads.ts'
@@ -185,7 +187,7 @@ test('Azure DevOps menu: connections marked Show in menu, named by View name, ba
     { id: 'tw2', reason: 'Time Writing', viewName: 'QMS-0025', role: 'time-tracking' },
     { id: 'dp', reason: 'DP backlog', viewName: 'Digital Platform', role: 'backlog-view' },
     { id: 'ref', reason: 'DHP', role: 'reference' },
-    { id: 'rel', reason: 'DHFI', role: 'release-source', showInMenu: true, baseUrl: 'https://tfs.example.com/tfs/DHPCollection' },
+    { id: 'rel', reason: 'DHFI', role: 'release-source', showInMenu: true, baseUrl: 'https://tfs.example.com/tfs/ExampleCollection' },
     { id: 'cp', reason: 'Clinical Platform', role: 'backlog-view', showInMenu: false },
   ]
   assert.deepEqual(backlogViews(profiles, 'tw2'), [
@@ -212,7 +214,7 @@ test('View name and Show in menu are saved with the connection', () => {
 import { saveAzureConnectionProfile as saveProfile, loadAzureConnectionProfile as loadProfile, loadServerPat, saveServerPat, serverKey as keyOf } from '../src/azureCredentials.ts'
 test('one PAT per server: entered once, used by every connection on that server (collection or cloud organization)', () => {
   const data = new Map(); const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
-  const base = 'https://tfs.example/tfs/DHPCollection'
+  const base = 'https://tfs.example/tfs/ExampleCollection'
   saveProfile({ id: 'dp', url: `${base}/DHP.Vault`, baseUrl: base, reason: 'DP', role: 'release-source', token: 'pat-1' }, storage)
   saveProfile({ id: 'ped', url: `${base}/DHP`, baseUrl: base, reason: 'Pedestal', role: 'reference', token: '' }, storage)
   saveProfile({ id: 'tw', url: 'https://dev.azure.com/Org/Project', reason: 'Time Writing', role: 'time-tracking', token: 'cloud-pat' }, storage)
@@ -230,7 +232,7 @@ test('one PAT per server: entered once, used by every connection on that server 
 })
 test('a PAT copy left on a connection by an earlier version is dropped when the server PAT is saved, replaced or removed', () => {
   const data = new Map(); const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }
-  const base = 'https://tfs.example/tfs/DHPCollection'
+  const base = 'https://tfs.example/tfs/ExampleCollection'
   data.set('demand-planning-azure-connection-profiles-v1', JSON.stringify([{ id: 'dp', url: `${base}/DHP.Vault`, baseUrl: base, reason: 'DP', role: 'release-source', token: 'old-copy' }, { id: 'own', url: `${base}/Other`, baseUrl: base, reason: 'Own', role: 'reference', token: 'different' }]))
   saveServerPat(base, 'old-copy', storage)
   assert.equal(JSON.parse(data.get('demand-planning-azure-connection-profiles-v1'))[0].token, '', 'the copy equal to the server PAT is dropped')
@@ -253,7 +255,7 @@ test('servers added in Settings without a connection are kept once, by their col
 
 test('Other views: read-only views and Windchill exports that are not a default stream, from the cloud or on-prem', async () => {
   const { otherMenuViews } = await import('../src/backlogViews.ts')
-  const onPrem = 'https://tfs.example.com/tfs/DHPCollection'
+  const onPrem = 'https://tfs.example.com/tfs/ExampleCollection'
   const profiles = [
     { id: 'tw', reason: 'Time Writing', role: 'time-tracking', showInMenu: true },
     { id: 'cp', reason: 'CP', role: 'release-source', showInMenu: true, baseUrl: onPrem },
@@ -267,4 +269,52 @@ test('Other views: read-only views and Windchill exports that are not a default 
   const others = otherMenuViews(views, profiles, windchill)
   assert.deepEqual(others.azure.map((view) => view.id), ['mine', 'cloud'], 'streams CP and IOCC stay under Release Details; the backlog under My Work (NAV-53); hidden views stay hidden')
   assert.deepEqual(others.windchill.map((view) => view.id), ['w2'], 'S&S IT is a stream; an export without a file is not listed')
+})
+
+// The team's connection presets are company-internal: read at start from Git storage (connection-presets.json), never
+// from the source code; a PAT, token or password in the file is never read or kept (TC-CON-160).
+import { parseConnectionPresets, presetsVersion, subscribePresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFile } from './fixtures/connectionPresets.mjs'
+test('TC-CON-160: connection-presets.json from Git storage gives the presets; a PAT or token in it is dropped, an unknown role or broken file gives none', () => {
+  assert.deepEqual(parseConnectionPresets(connectionPresetsFile()), connectionPresetsFixture, 'a valid file: every preset as it is')
+  const [time, dp] = connectionPresetsFixture
+  const secret = parseConnectionPresets(connectionPresetsFile([{ ...time, pat: 'e2e-secret-pat', token: 'e2e-secret-token', password: 'e2e-secret-password' }, dp]))
+  assert.deepEqual(secret.map((preset) => preset.key), ['time-writing-cloud', 'dp-completed'])
+  assert.ok(secret.every((preset) => !('pat' in preset) && !('token' in preset) && !('password' in preset)), 'no PAT, token or password is kept')
+  assert.doesNotMatch(JSON.stringify(secret), /e2e-secret/)
+  assert.equal(parseConnectionPresets(connectionPresetsFile([{ ...time, creatorEmail: 'someone@example.com' }]))[0].creatorEmail, '', 'the personal email is not taken from the file')
+  assert.deepEqual(parseConnectionPresets(connectionPresetsFile([{ ...time, role: 'admin' }, { ...dp, role: 7 }, { ...dp, key: 'cp-completed', role: 'release-source' }])).map((preset) => preset.key), ['cp-completed'], 'an unknown role is dropped')
+  assert.deepEqual(parseConnectionPresets(connectionPresetsFile([dp, { ...dp, name: 'Second' }, { ...dp, key: '__proto__' }, { ...dp, key: 'x', query: 5 }, { ...dp, key: 'y', showInMenu: 'yes' }, null, 'text'])).map((preset) => preset.name), ['DP_Completed'], 'keys are unique; wrong types are dropped')
+  for (const text of ['{ not json', '', 'null', '[]', JSON.stringify({ schema: 2, kind: 'connection-presets', presets: [time] }), JSON.stringify({ schema: 1, kind: 'custom-streams', presets: [time] }), JSON.stringify({ schema: 1, kind: 'connection-presets', presets: {} })]) assert.deepEqual(parseConnectionPresets(text), [], text)
+})
+test('TC-CON-160: setConnectionPresets replaces the list for every importer and tells the subscribers', () => {
+  const before = presetsVersion(); let told = 0
+  const stop = subscribePresets(() => { told += 1 })
+  setConnectionPresets([]); assert.deepEqual(connectionPresets, [], 'no file: no presets'); assert.deepEqual(pendingPresets([], []), [])
+  setConnectionPresets(connectionPresetsFixture); assert.equal(connectionPresets.length, 5, 'the live binding reads the new list')
+  stop(); setConnectionPresets(connectionPresetsFixture)
+  assert.equal(told, 2); assert.equal(presetsVersion(), before + 3)
+})
+
+// CON-162: the Tool Owner saves the presets from the app — built from the team's connections in this browser, written
+// field by field: never a PAT, token or password; the file reads back to the same list (TC-CON-162).
+import { presetsFromConnections, serializeConnectionPresets } from '../src/connectionPresets.ts'
+import { composeAzureUrl as composeUrl, collectionUrlFrom as collectionOf } from '../src/azureCredentials.ts'
+const streamOfKey = { 'time-writing-cloud': 'Time Writing', 'dp-completed': 'DP', 'cp-completed': 'CP', 'iocc-completed': 'IOCC', 'content-completed': 'Content' }
+const profileOf = (preset) => { const base = collectionOf(preset.serverUrl, preset.organization); return { profile: { id: preset.id, url: composeUrl(base, preset.project, preset.team), ...(preset.serverUrl ? { baseUrl: base } : {}), reason: preset.name, viewName: preset.viewName, role: preset.role, showInMenu: preset.showInMenu, query: preset.query, token: 'e2e-secret-pat', pat: 'e2e-secret-pat', password: 'e2e-secret-password' }, stream: streamOfKey[preset.key] } }
+test('TC-CON-162: the presets built from the connections in this browser are the team presets, with no PAT; the file reads back to the same list', () => {
+  const built = presetsFromConnections(connectionPresetsFixture.map(profileOf), [])
+  assert.deepEqual(built, connectionPresetsFixture, 'keys from stream and role, IDs, names, server, organization, project, team and query from the connections')
+  const text = serializeConnectionPresets(built)
+  assert.doesNotMatch(text, /e2e-secret/)
+  assert.doesNotMatch(text, /"(pat|token|password)"\s*:/)
+  assert.deepEqual(JSON.parse(text).kind, 'connection-presets')
+  assert.deepEqual(parseConnectionPresets(text), built, 'serialize and parse round-trip')
+  // A PAT, token or password on a preset never reaches the file: it is written field by field.
+  const leaky = serializeConnectionPresets([{ ...built[1], pat: 'e2e-secret-pat', token: 'e2e-secret-token', password: 'e2e-secret-password', creatorEmail: 'someone@example.com' }])
+  assert.doesNotMatch(leaky, /e2e-secret|someone@example/)
+  // A known preset keeps its key; a further connection gets one from its stream and role; each connection once.
+  const [time, dp] = connectionPresetsFixture
+  const more = presetsFromConnections([profileOf(time), profileOf(time), { ...profileOf(dp), part: 'names' }, { ...profileOf(dp), profile: { ...profileOf(dp).profile, id: 'other' }, part: 'names' }], [{ key: 'my-time', id: time.id }])
+  assert.deepEqual(more.map((preset) => preset.key), ['my-time', 'dp-names', 'dp-names-2'])
 })

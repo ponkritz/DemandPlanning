@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { seedState } from '../src/seed.ts'
-import { connectionPresets } from '../src/connectionPresets.ts'
+import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
 import { navigate, openPage, openPerson, openSection, peopleRepo, startApp, text, toggleFilter } from './helpers.mjs'
 
 let app

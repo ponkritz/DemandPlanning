@@ -50,7 +50,7 @@ test('TC-PAL-14: a drawer change is one commit with its log; another manager see
   const a = await as(repo, 'lead@example.com')
   await navigate(a.page, 'People & access')
   await a.page.locator('.people-table tr[data-row-key="Rita Gomez"]').waitFor()
-  assert.equal(await a.page.locator('.git-bar').count(), 0, 'no Git bar on People: nothing waits for Save to Git (TC-PAL-13)')
+  assert.equal(await a.page.locator('section.content .git-bar').count(), 0, 'no Git bar on People: nothing waits for Save to Git (TC-PAL-13); a pop-up over it (the Could not fetch guide) has its own')
   const drawer = await openPerson(a.page, 'Rita Gomez')
   await drawer.getByRole('region', { name: 'History' }).getByText('No changes recorded for Rita Gomez yet.').waitFor()
   await drawer.getByRole('button', { name: 'Edit', exact: true }).click()

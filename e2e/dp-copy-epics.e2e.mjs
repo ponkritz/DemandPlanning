@@ -103,9 +103,19 @@ test('TC-STR-25: a copy of Digital Platform matches in its own Epics and creates
   await dialog.getByLabel('Name of the new stream').fill(copyName)
   await dialog.getByRole('button', { name: 'Duplicate stream', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
-  // Its Epics to match: Pedestal #300 only (Edit on its row).
-  const row = mapping.locator('tbody tr', { hasText: copyName }).first()
-  await row.getByRole('button', { name: 'Edit' }).click()
+  // STR-26: the copy's row is shown as Digital Platform's — no badge, no rule line, Epics with Choose…, Edit / Remove in ⋯.
+  const row = mapping.locator('tr.stream-parent', { hasText: copyName }).first()
+  const dpRow = mapping.locator('tr.stream-parent', { hasText: /^\S*\s*Digital Platform/ }).first()
+  assert.equal(await row.getByText('Added by the Tool Owner').count(), 0)
+  assert.doesNotMatch(await text(row), /Duplicate of|Area\/Iteration path/)
+  assert.equal(await row.getByRole('button', { name: 'Edit', exact: true }).count(), 0, 'Edit is in ⋯, as on Digital Platform')
+  await row.getByRole('button', { name: `More actions: ${copyName}` }).click()
+  for (const label of ['Edit…', 'Remove…', 'Duplicate stream…']) await page.getByRole('menuitem', { name: label }).waitFor()
+  await page.keyboard.press('Escape')
+  assert.ok(await dpRow.count())
+  if (process.env.E2E_SHOTS) await mapping.screenshot({ path: `${process.env.E2E_SHOTS}/stream-mapping-copy.png` })
+  // Its Epics to match: Pedestal #300 only (Choose… on its row, as on Digital Platform's).
+  await row.getByRole('button', { name: `Epics to match ${copyName} Features in` }).click()
   const edit = page.getByRole('dialog', { name: `Edit stream “${copyName}”` })
   await edit.getByLabel('Other Epic IDs').fill('300')
   await edit.getByRole('button', { name: 'Save to Git' }).click()
@@ -120,11 +130,20 @@ test('TC-STR-25: a copy of Digital Platform matches in its own Epics and creates
   await copyRow.getByRole('button', { name: 'Save to Git' }).click()
   await until(async () => /#300 Pedestal releases/.test(await copyRow.innerText()), 'the copy\'s bulk Epic in use')
   assert.match(await text(bulk.locator('tbody tr', { hasText: /^Digital Platform/ }).first()), /#100 DP releases/, 'DP keeps its own bulk Epic')
+  // STR-28: the copy has its own bulk creation dates and its own milestone Sprints — Off until a Tool Owner turns it on.
+  await page.locator('.panel', { has: page.locator('h2', { hasText: `${copyName} bulk creation dates` }) }).first().waitFor()
+  const sprints = page.locator('.panel', { has: page.locator('h2', { hasText: `${copyName} milestone Sprints` }) }).first()
+  await sprints.waitFor()
+  assert.match(await text(sprints), /Automatic updates\s*Off — preview only, nothing is written/i)
+  await page.locator('.panel', { has: page.locator('h2', { hasText: /^Digital Platform milestone Sprints/ }) }).first().waitFor()
 
   // The copy: only the release whose Feature is under #300 is matched.
   const copy = await releasesOf(page, copyName)
   assert.match(copy.lab, /Feature 301 100%/, 'copy: Lab matched under #300')
   assert.doesNotMatch(copy.viewer, /Feature 201/, 'copy: Viewer\'s Feature is under #100, not one of the copy\'s Epics')
+  // STR-27: the copy's Release page has Digital Platform's counts — Releases, Completed, Supported, What was counted.
+  const counts = await text(page.locator('.release-counts').first())
+  for (const part of ['Releases in', 'Completed', 'Supported', 'What was counted']) assert.ok(counts.includes(part), `the copy shows ${part}`)
   // Create Features on the copy works under Epic #300.
   await copy.table.locator('tbody tr', { hasText: 'Viewer' }).first().getByRole('checkbox').check()
   await page.getByRole('button', { name: /^Create Features \(1\)/ }).click()

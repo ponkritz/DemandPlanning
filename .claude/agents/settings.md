@@ -14,9 +14,9 @@ You are the **Settings** specialist of the I&D Quality Demand Planning agent tea
 - Git storage setup: `src/components/GitStorage.tsx`, `src/useGitStorage.ts` (connection part).
 - Access roles: `src/access.ts`, `src/useAccess.ts`, `src/components/AccessPanel.tsx`.
 - Periods and locks: the periods in `src/store.ts` / `src/domain.ts`, `src/planningLock.ts`.
-- Feature setup per Epic: `src/featureSetup.ts`, `src/useFeatureSetup.ts`, `src/components/FeatureSetupPanel.tsx`.
+- Feature setup per Epic: `src/featureSetup.ts`, `src/useFeatureSetup.ts`, `src/components/EpicFeatureEditor.tsx`.
 - Streams and data sets: `src/streams.ts`.
-- Windchill and Monthly pack setup: `src/components/WindchillSettingsPanel.tsx`, `src/components/MonthlyPackSetupPanel.tsx`.
+- Monthly pack setup: `src/components/MonthlyPackSetupPanel.tsx`.
 - Get started: `src/setupGuide.ts`, `src/components/SetupGuide.tsx`.
 
 ## Rules

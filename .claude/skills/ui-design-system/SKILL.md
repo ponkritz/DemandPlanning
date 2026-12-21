@@ -106,5 +106,6 @@ Run this on your diff before every push.
   ```
   git diff origin/main -U0 -- src | grep -E '^\+' | grep -nE 'window\.confirm|#[0-9a-fA-F]{3,8}\b|<h4|font-size:\s*[0-9]+px|style=\{\{' 
   ```
-  A hit is either fixed or named in the pull request as a deliberate exception.
+  A hit is either fixed or named in the pull request as a deliberate exception. `pnpm test` runs the same rules per file
+  against `tests/fixtures/ui-lint-baseline.json` (CI-16, `scripts/ui-lint.mjs`): a file may not gain a hit.
 - [ ] UI changed: `pnpm -s build:web` then `pnpm test:e2e` (CLAUDE.md), and the E2E scenario waits on what the step needs, never on time.

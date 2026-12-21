@@ -54,7 +54,7 @@ test('TC-DOC-08: Documentation groups the document tabs under the V-model phases
   assert.deepEqual(await tabsOf('Start here'), ['User guide', 'Quick start'])
   assert.deepEqual(await tabsOf('2 Design inputs'), ['Requirements', 'UI standards'])
   assert.deepEqual(await tabsOf('4 Design outputs'), ['Technical design', 'Software components', 'SWBOM', 'Azure DevOps setup'])
-  assert.deepEqual(await tabsOf('7 Release and transfer'), ['Version history', 'Release notes', 'Known issues'])
+  assert.deepEqual(await tabsOf('7 Release and transfer'), ['Version history', 'Release notes', 'Known issues', 'Handover to a new owner'])
   // Every tab names its phase to assistive technology.
   const described = await tablist.getByRole('tab', { name: 'Technical design' }).getAttribute('aria-describedby')
   assert.match(await text(page.locator(`[id="${described}"]`)), /4 Design outputs/i)
@@ -574,7 +574,7 @@ test('TC-QV-43: every Release page has the source bar, counts, Releases | Source
   // Time Writing connection comes first so that the sample loads. Nothing is fetched: Azure DevOps answers 401.
   const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
   const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
-  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'IOCC', 'Content', 'Tool Validations'].map(view)]
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Quality%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'IOCC', 'Content', 'Tool Validations'].map(view)]
   const { page, context, errors } = await openPage(app, { roles: true, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
   await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   const guide = page.getByRole('dialog').filter({ hasText: 'Get started' })
@@ -852,7 +852,7 @@ test('TC-QV-40: no bulk creation Epic is built in — without one mapped, Create
   // The same synthetic DP, IOCC and Content release pages as TC-QV-43; nothing is fetched (Azure DevOps answers 401).
   const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
   const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
-  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'IOCC', 'Content'].map(view)]
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Quality%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'IOCC', 'Content'].map(view)]
   const { page, context, errors } = await openPage(app, { roles: true, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
   await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   for (const title of ['Get started', 'Could not fetch from Azure DevOps']) {

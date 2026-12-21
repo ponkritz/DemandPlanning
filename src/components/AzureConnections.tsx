@@ -1,8 +1,8 @@
 import { utcMonthKey } from '../businessTime'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { EmptyState, Modal, Notice, Panel, Pill, type Tone, Info, RequiredLegend, RequiredMark, SettingsSummary, WriteBlocked } from './ui'
 import { formatDateTime } from '../format'
-import { allStreams, labelOf, sameStream, type StreamDef, defaultMatchThreshold, namesStream, profileForStream, sitStream, streamLabel, streamOfProfile, toolCategoryGuess, toolDocumentsSettingFor, toolQueries, toolRoleLabel, type ToolQueryRole } from '../streams'
+import { allStreams, defaultStreams, readsLikeDp, labelOf, sameStream, type StreamDef, defaultMatchThreshold, namesStream, profileForStream, sitStream, streamLabel, streamOfProfile, toolCategoryGuess, toolDocumentsSettingFor, toolQueries, toolRoleLabel, type ToolQueryRole } from '../streams'
 import { ToolQueriesPanel } from './ToolQueriesPanel'
 import { roleQuestion, rolesChanged, streamRoleDiff, streamRoleLabel, streamRoles, streamRoleUse, type RoleQuestion, type StreamRoleKey } from '../streamRoles'
 import { cpReportFor } from '../releaseOverview'
@@ -16,7 +16,8 @@ import { collectionUrlFrom, composeAzureUrl, forgetKnownServer, listKnownServers
 import { defaultReleaseQuery, projectQuery } from '../releaseQuery'
 import type { AzureWorkspace, ConnectionInput } from '../useAzureWorkspace'
 import { isCloudBase } from '../azureDevOps'
-import { connectionPresets, loadDismissedPresets, pendingPresets, saveDismissedPresets } from '../connectionPresets'
+import { ConnectionPresetsPanel } from './ConnectionPresetsPanel'
+import { connectionPresets, loadDismissedPresets, type PresetConnection, pendingPresets, presetsVersion, saveDismissedPresets, subscribePresets } from '../connectionPresets'
 import { timeWritingView } from '../backlogViews'
 import { viewSource } from '../viewSources'
 import type { PageProps } from '../pages/types'
@@ -27,6 +28,7 @@ import { FeatureEpicsPanel } from './FeatureEpicsPanel'
 import { ReleaseCountsAdmin } from './ReleaseCounts'
 import { BulkEpicsPanel } from './BulkEpicsPanel'
 import { DpBulkDatesPanel } from './DpBulkDatesPanel'
+import { dpCopyNames } from '../bulkEpics'
 import { DpMilestoneSprintsPanel } from './DpMilestoneSprintsPanel'
 import { markViewsSynced, shareStreamMapping } from '../viewDefinitions'
 import { recordJob } from '../backgroundJobs'
@@ -110,6 +112,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     : (epicMatchStreams as readonly string[]).includes(name) ? <><small className="plain">{epicsText(featureEpics[name] ?? [])}</small> <button type="button" className="ghost" aria-label={`Epics to match ${streamLabel(name)} Features in`} onClick={() => setEpicsFor(name)}>{canManage ? 'Choose…' : 'View'}</button></>
     : <span className="muted">—</span>
   const removeBlocked = removalBlocked({ allowed: canRemoveForEveryone, viewingAs, git, isSample: azure.isSample })
+  // The connection presets are read from Git at start (connection-presets.json): shown again once they are in.
+  useSyncExternalStore(subscribePresets, presetsVersion)
   const [dismissed, setDismissed] = useState(loadDismissedPresets)
   const presets = pendingPresets(connectionProfiles, dismissed)
   // Only the data of connections that exist here (data of a removed or duplicate connection is not listed).
@@ -165,7 +169,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     // STR-02: the built-in streams, then the custom ones (their rule by the built-in stream it is like).
     // CON-154: every connection of an Azure DevOps stream has its row, with its role (streamRoles: the role the app reads
     // it in) — the connection the stream reads first, then the others; a stream without a connection keeps its one row.
-    ...allStreams().flatMap((stream) => { const profile = profileForStream(stream, connectionProfiles), preset = stream.source === 'azure' && !stream.custom ? presetFor(stream.name) : undefined; const own = roles.filter((entry) => entry.stream.name === stream.name); const row = { name: stream.name, group: stream.name, custom: Boolean(stream.custom), customEpics: stream.custom ? stream.epics ?? [] : undefined, timeWriting: false, windchill: stream.source === 'windchill', profile, preset, rule: stream.custom ? ruleOf(stream)?.label ?? stream.rule : stream.source === 'windchill' ? 'Windchill export' : ruleLabel[stream.rule], where: profile ? whereOf(profile) : preset ? whereOf(placeOf(preset)) : '', query: profile?.query ?? preset?.query ?? '', streamRow: stream.source === 'azure', roleKey: own.find((entry) => entry.profile === profile)?.role as StreamRoleKey | undefined, extra: false }
+    ...allStreams().flatMap((stream) => { const profile = profileForStream(stream, connectionProfiles), preset = stream.source === 'azure' && !stream.custom ? presetFor(stream.name) : undefined; const own = roles.filter((entry) => entry.stream.name === stream.name); const row = { name: stream.name, group: stream.name, custom: Boolean(stream.custom), customEpics: stream.custom ? stream.epics ?? [] : undefined, timeWriting: false, windchill: stream.source === 'windchill', profile, preset, rule: stream.custom && !readsLikeDp(stream) ? ruleOf(stream)?.label ?? stream.rule : stream.source === 'windchill' ? 'Windchill export' : ruleLabel[stream.rule], where: profile ? whereOf(profile) : preset ? whereOf(placeOf(preset)) : '', query: profile?.query ?? preset?.query ?? '', streamRow: stream.source === 'azure', roleKey: own.find((entry) => entry.profile === profile)?.role as StreamRoleKey | undefined, extra: false }
       const tool = stream.rule === 'tool' && !stream.custom
       const further = own.filter((entry) => entry.profile !== profile && !(tool && entry.role === 'documents')).map((entry) => ({ ...row, extra: true, profile: entry.profile, preset: undefined, roleKey: entry.role, rule: streamRoleUse[entry.role] ?? row.rule, where: whereOf(entry.profile), query: entry.profile.query ?? '' }))
       // CMR-03: Content / Model Releases' second source, the S&S IT Windchill export by its folder filter (its own row).
@@ -179,6 +183,9 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     }),
   ]
   const mapped = new Set(mapping.flatMap((row) => row.profile ? [row.profile.id] : []))
+  // CON-162: the connections Save connections as presets… writes — Time Writing and the mapped connections of the
+  // built-in streams, as the Stream mapping shows them (a further connection by its role, e.g. cp-names).
+  const presetConnections: PresetConnection[] = mapping.flatMap((row) => row.profile && !row.windchill && !('custom' in row && row.custom) ? [{ profile: row.profile, stream: row.group, part: 'toolDocuments' in row && row.toolDocuments ? 'documents' : 'extra' in row && row.extra ? ('roleKey' in row && row.roleKey) || 'more' : undefined }] : [])
   // STR-16: the Stream mapping as a hierarchy — Time Writing, then every stream (built-in, then the ones the Tool Owner
   // added) as a parent row, its sources under it, each with its role: DP its Release query,
   // CP its release tree and names, Content / Model Releases its query and the model releases from Windchill, Tool
@@ -360,7 +367,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   return <section id="settings-connections" className="settings-section">
     <div className="settings-section-heading"><div><p className="eyebrow">SETTINGS</p><h2>Azure DevOps <Info>Each connection is one set: base URL (Azure DevOps Services or an on-prem Azure DevOps Server collection), project, PAT and an optional query, plus what its data is used for. Add as many as you need; Fetch all reads every connection read-only, one after another. PATs stay in this browser and are excluded from backups and Git.</Info></h2></div><button className="primary" onClick={onOpenBoard}>Open {timeWritingView(connectionProfiles, activeConnectionProfileId).name} →</button></div>
     {show('email') && <WorkEmailPanel email={azure.creatorEmail} onSave={azure.setCreatorEmail} />}
-    {show('servers') && <Panel className="connection-panel" eyebrow="STEP 1" title="Servers and PATs" action={<button type="button" className="ghost" onClick={() => setNewServer({ serverUrl: '', organization: '', pat: '' })}>＋ Add server</button>} info={<ul><li>One PAT per server: an on-prem collection (e.g. tfsapac04 · DHPCollection, for DHP.Vault and DHP) or a cloud organization (dev.azure.com/ALMP-ORG-MSTP01). Every connection on the server uses it, so it is entered once.</li><li>PATs stay in this browser or desktop app only; they are never saved to Git or backups, and each user enters their own.</li></ul>}>
+    {show('servers') && <Panel className="connection-panel" eyebrow="STEP 1" title="Servers and PATs" action={<button type="button" className="ghost" onClick={() => setNewServer({ serverUrl: '', organization: '', pat: '' })}>＋ Add server</button>} info={<ul><li>One PAT per server: an on-prem collection (e.g. tfs.example.com · DefaultCollection) or a cloud organization (dev.azure.com/your-organization). Every connection on the server uses it, so it is entered once.</li><li>PATs stay in this browser or desktop app only; they are never saved to Git or backups, and each user enters their own.</li></ul>}>
       <div className="azure-table"><table><thead><tr><th>Server</th><th>Projects</th><th>Used by</th><th>PAT</th><th /></tr></thead><tbody>
         {servers.map((server) => <tr key={server.key}>
           <td><strong>{server.label}</strong>{server.onPrem && <Pill tone="info">On-prem</Pill>}</td>
@@ -388,7 +395,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
         <RequiredLegend />
         <div className="connection-form">
           <label>Server URL (on-prem only)<input type="url" value={newServer.serverUrl} onChange={(event) => setNewServer({ ...newServer, serverUrl: event.target.value })} placeholder="Empty for dev.azure.com · e.g. https://tfs.company.com/tfs" /><small>Leave empty for Azure DevOps Services (cloud).</small></label>
-          <label><span className="field-label">Organization / collection<RequiredMark /></span><input required value={newServer.organization} onChange={(event) => setNewServer({ ...newServer, organization: event.target.value })} placeholder={newServer.serverUrl.trim() ? 'e.g. DHPCollection' : 'Azure DevOps organization'} /></label>
+          <label><span className="field-label">Organization / collection<RequiredMark /></span><input required value={newServer.organization} onChange={(event) => setNewServer({ ...newServer, organization: event.target.value })} placeholder={newServer.serverUrl.trim() ? 'e.g. DefaultCollection' : 'Azure DevOps organization'} /></label>
           <label><span className="field-label">PAT<RequiredMark /></span><input type="password" autoComplete="off" required value={newServer.pat} onChange={(event) => setNewServer({ ...newServer, pat: event.target.value })} placeholder="Work Items (Read), or Read & Write for Time Writing" /><small>Stays in this browser or desktop app; used by every connection on this server.</small></label>
         </div>
         {newServer.error && <Notice tone="error">{newServer.error}</Notice>}
@@ -405,13 +412,16 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
       <div className="azure-table"><table><thead><tr><th>Stream</th><th>Role</th><th>In use</th><th>Server · project</th><th>Query</th><th>Rule</th><th>Epics to match</th><th>Status</th><th /></tr></thead><tbody>
         {groups.filter((group) => !stream || group.key === stream).flatMap((group) => {
           const open = !folded.includes(group.key), [groupTone, groupLabel] = groupStatus(group.rows), added = group.added
+          // STR-26: a copy of a built-in stream (Duplicate stream…) is shown as the built-in stream is: no badge, no rule
+          // line, Epics with Choose… (its Edit), and Edit / Remove in its ⋯.
+          const copy = Boolean(added && group.stream?.copyOf && defaultStreams.some((entry) => entry.name === group.stream?.copyOf))
           const parent = <tr key={`stream:${group.key}`} className="stream-parent" data-stream={group.key}>
-            <td><button type="button" className="text-button stream-toggle" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Show'} the sources of ${group.label}`} onClick={() => setFolded(open ? [...folded, group.key] : folded.filter((key) => key !== group.key))}>{open ? '▾' : '▸'}</button><strong>{group.label}</strong>{group.stream?.custom && <Pill tone="info">Added by the Tool Owner</Pill>}{group.stream?.copyOf && <small className="muted">Duplicate of {streamLabel(group.stream.copyOf)}</small>}</td>
-            <td colSpan={5}><small className="plain">{group.rows.length} source{group.rows.length === 1 ? '' : 's'}: {group.rows.map(roleText).join(' · ')}</small>{added && group.stream && <small className="muted">{ruleOf(group.stream)?.label ?? group.stream.rule} · Feature matching: {group.stream.source === 'azure' ? added.fuzzy ? 'Fuzzy (percentage)' : 'Exact' : 'Release name and number'}{added.aliases?.length ? ` · Earlier names: ${added.aliases.join(', ')}` : ''}</small>}</td>
-            <td>{group.stream ? epicsCell(group.key, group.stream.custom ? group.stream.epics ?? [] : undefined) : <span className="muted">—</span>}</td>
+            <td><button type="button" className="text-button stream-toggle" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Show'} the sources of ${group.label}`} onClick={() => setFolded(open ? [...folded, group.key] : folded.filter((key) => key !== group.key))}>{open ? '▾' : '▸'}</button><strong>{group.label}</strong>{group.stream?.custom && !copy && <Pill tone="info">Added by the Tool Owner</Pill>}{group.stream?.copyOf && !copy && <small className="muted">Duplicate of {streamLabel(group.stream.copyOf)}</small>}</td>
+            <td colSpan={5}><small className="plain">{group.rows.length} source{group.rows.length === 1 ? '' : 's'}: {group.rows.map(roleText).join(' · ')}</small>{added && !copy && group.stream && <small className="muted">{ruleOf(group.stream)?.label ?? group.stream.rule} · Feature matching: {group.stream.source === 'azure' ? added.fuzzy ? 'Fuzzy (percentage)' : 'Exact' : 'Release name and number'}{added.aliases?.length ? ` · Earlier names: ${added.aliases.join(', ')}` : ''}</small>}</td>
+            <td>{copy && added && group.stream ? <><small className="plain">{epicsText(group.stream.epics ?? [])}</small> <button type="button" className="ghost" aria-label={`Epics to match ${group.label} Features in`} disabled={Boolean(streamEditor.why)} title={streamEditor.why || undefined} onClick={() => streamEditor.edit(added)}>{canManageStreams ? 'Choose…' : 'View'}</button></> : group.stream ? epicsCell(group.key, group.stream.custom ? group.stream.epics ?? [] : undefined) : <span className="muted">—</span>}</td>
             <td><Pill tone={groupTone}>{groupLabel}</Pill></td>
-            <td><div className="button-row nowrap">{added && <><button type="button" className="ghost" disabled={Boolean(streamEditor.why)} title={streamEditor.why || `Change or rename ${added.name}`} onClick={() => streamEditor.edit(added)}>Edit</button><button type="button" className="text-button danger-text" disabled={Boolean(streamEditor.why)} title={streamEditor.why || `Remove ${added.name}`} onClick={() => streamEditor.remove(added)}>Remove</button></>}
-              {group.stream && (() => { const source = group.stream, blocked = streamEditor.duplicateWhy(source); return <ViewActions label={group.label} items={[{ key: 'duplicate', label: 'Duplicate stream…', disabled: Boolean(blocked), title: blocked || `A new stream with the rules and settings of ${group.label}`, onClick: () => streamEditor.duplicate(source) }]} /> })()}</div></td>
+            <td><div className="button-row nowrap">{added && !copy && <><button type="button" className="ghost" disabled={Boolean(streamEditor.why)} title={streamEditor.why || `Change or rename ${added.name}`} onClick={() => streamEditor.edit(added)}>Edit</button><button type="button" className="text-button danger-text" disabled={Boolean(streamEditor.why)} title={streamEditor.why || `Remove ${added.name}`} onClick={() => streamEditor.remove(added)}>Remove</button></>}
+              {group.stream && (() => { const source = group.stream, blocked = streamEditor.duplicateWhy(source); return <ViewActions label={group.label} items={[...(copy && added ? [{ key: 'edit', label: 'Edit…', disabled: Boolean(streamEditor.why), title: streamEditor.why || `Change or rename ${added.name}`, onClick: () => streamEditor.edit(added) }, { key: 'remove', label: 'Remove…', danger: true, disabled: Boolean(streamEditor.why), title: streamEditor.why || `Remove ${added.name}`, onClick: () => streamEditor.remove(added) }] : []), { key: 'duplicate', label: 'Duplicate stream…', disabled: Boolean(blocked), title: blocked || `A new stream with the rules and settings of ${group.label}`, onClick: () => streamEditor.duplicate(source) }]} /> })()}</div></td>
           </tr>
           return [parent, ...(open ? group.rows.map((row) => { const [tone, label] = row.profile ? statusTone(row.profile) : ['warning' as Tone, row.windchill ? 'Windchill export' : 'Not mapped']; const status = row.profile ? connectionStatus[row.profile.id] : undefined
           // CMR-03: the folder filter row — a summary and Edit… for the Tool Owner (streams.manage), read only for everyone else.
@@ -458,14 +468,15 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
       <FeatureEpicsPanel store={store} items={azure.items} canManage={canManage} fixed={epicsFor} />
       <div className="modal-actions"><button type="button" className="primary" onClick={() => setEpicsFor(null)}>Done</button></div>
     </Modal>}
+    {show('mapping') && !stream && <ConnectionPresetsPanel git={git} canManageStreams={canManageStreams} viewingAs={viewingAs} isSample={azure.isSample} connections={presetConnections} />}
     {show('mapping') && !stream && <ToolQueriesPanel store={store} profiles={connectionProfiles} canManage={canManageStreams} />}
     {show('mapping') && !stream && git && <RemovedConnections git={git} azure={azure} canShare={canManageStreams} />}
     {show('mapping') && !stream && <NamingPatternsPanel store={store} canManage={canManageStreams} />}
     {show('epics') && <FeatureEpicsPanel store={store} items={azure.items} canManage={canManage} />}
     {show('bulk') && <BulkEpicsPanel store={store} items={azure.items} canManage={canManage} git={git} mode="shared" />}
     {show('mybulk') && <BulkEpicsPanel store={store} items={azure.items} canManage={canManage} git={git} mode="mine" />}
-    {show('bulk') && <DpBulkDatesPanel store={store} profiles={connectionProfiles} canManage={canManage} git={git} />}
-    {show('bulk') && <DpMilestoneSprintsPanel store={store} canManage={canManage} git={git} />}
+    {show('bulk') && ['DP', ...dpCopyNames()].map((name) => <DpBulkDatesPanel key={name} stream={name} store={store} profiles={connectionProfiles} canManage={canManage} git={git} />)}
+    {show('bulk') && ['DP', ...dpCopyNames()].map((name) => <DpMilestoneSprintsPanel key={name} stream={name} store={store} canManage={canManage} git={git} />)}
     {show('counts') && <ReleaseCountsAdmin key={`${stream ?? ''}:${countsMonth ?? ''}`} store={store} canManage={canEnterCounts} month={countsMonth ?? utcMonthKey()!} initialStream={stream} fixed={Boolean(stream && countsMonth)} />}
     {show('views') && <Panel className="connection-panel" eyebrow="STEP 3" title="Other views" info="Any other Azure DevOps view: custom queries, backlog views and background sources. Each is saved as soon as it is fetched (an empty Time Writing result never replaces saved data without asking). Nothing is written to Azure DevOps when fetching. Connections on a server with a PAT need no PAT of their own."
       action={<div className="button-row"><button type="button" className="ghost" onClick={() => { setFormError(''); setForm(empty(connectionProfiles.some((profile) => profile.role === 'time-tracking') ? 'reference' : 'time-tracking')) }}>＋ Add connection</button><button type="button" className="primary" disabled={!connectionProfiles.length || fetchingAll || busy} onClick={() => { setFetchingAll(true); void azure.fetchAll().finally(() => setFetchingAll(false)) }}>{fetchingAll ? 'Fetching all…' : 'Fetch all'}</button></div>}>

@@ -85,3 +85,16 @@ test('UPD-07: a view whose code is gone after a newer deploy is recognised, and 
   assert.equal(url.pathname, '/Test2/')
   assert.equal(url.hash, '#/custom', 'the same page')
 })
+
+test('UPD-10: a view whose code is gone loads the new version by itself — once a minute at most per tab (TC-UPD-03)', async () => {
+  const { autoReloadAllowed } = await import('../src/appUpdate.ts')
+  const store = new Map(), storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => { store.set(key, String(value)) } }
+  assert.equal(autoReloadAllowed(storage, 1_000_000), true, 'the first time: reload')
+  assert.equal(autoReloadAllowed(storage, 1_030_000), false, 'again within a minute: no loop')
+  assert.equal(autoReloadAllowed(storage, 1_061_000), true, 'a minute later: reload again')
+  assert.equal(autoReloadAllowed({ getItem: () => { throw new Error('blocked') }, setItem: () => undefined }, 1), false, 'storage blocked: never a loop')
+  // The page shows "Loading the new version…", not a button to wait on.
+  const boundary = readFileSync(new URL('../src/components/ErrorBoundary.tsx', import.meta.url), 'utf8')
+  assert.match(boundary, /Loading the new version…/)
+  assert.doesNotMatch(boundary, />Load the new version</)
+})

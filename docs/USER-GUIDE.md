@@ -1715,13 +1715,24 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 
 The new stream is marked **Added by the Tool Owner**. It gets a Release page, a Pulse Check line, the Dashboard counts and the Monthly pack, like the other streams. It reads one source; other connections named like it are listed as not used (LIM-735). Use **Edit** or **Remove** on its row to change it. Other people see **＋ Add stream…** turned off, with the reason.
 
+**Connection presets (Tool Owner).** The pre-filled connections of the team (Set up on a stream's row) are read from `connection-presets.json` in your Git storage, next to `custom-streams.json`. Without that file a stream has no Set up; add its query with **Add query** instead. The file never holds a PAT.
+
+**Save the connection presets from the app (Tool Owner).**
+1. Set up Time Writing and the streams in **Admin → Streams → Stream mapping** on your computer.
+2. In the **Connection presets** panel below it, choose **Save connections as presets…**.
+3. Check the list: one row per connection, with its role and server · project.
+4. Choose **Save to Git**. The app writes `connection-presets.json` to your Git storage, without any PAT. Everyone gets the presets at their next start.
+
+The result is in **Background jobs**. The button is disabled, with the reason under it, for anyone who may not change the stream mapping, with a read-only Git token, with sample data and in View as. **Download presets** saves the presets as a file.
+
 **How to duplicate a stream (Tool Owner).**
 1. Open **Admin → Streams → Stream mapping**.
 2. On the stream's row, click **⋯** → **Duplicate stream…**.
 3. Type the name of the new stream. It starts as "<name> (copy)".
 4. Read what is copied, and the warning. Click **Duplicate stream**.
-5. On the copy's row, click **Edit**. Under **Epics to match Features in**, choose the copy's own Epics. Its QMS-0025 match column searches only these Epics.
+5. On the copy's row, click **Choose…** under **Epics to match**. Choose the copy's own Epics. The copy's row looks like Digital Platform's: **Edit…** and **Remove…** are in its **⋯**. Its QMS-0025 match column searches only these Epics.
 6. Open **Bulk creation** (the next tab). Type the copy's own Epic ID on its row and click **Save to Git**. **Create Features** and **Create Feature** on the copy use this Epic, never Digital Platform's.
+7. On the same tab the copy has its own **bulk creation dates** and its own **milestone Sprints**. Its milestone Sprints start **Off** (a preview only); a Tool Owner turns them on with **Edit automatic updates…**. Digital Platform's own settings do not change.
 
 The copy gets the release rule, the Feature matching and the Epics of the stream. A copy of Digital Platform counts like Digital Platform: its Release query, by the milestone dates. For an Azure DevOps stream the copy also gets its own connection with the same server, project and query, and the Formula columns of its tables. **Both streams read the same data**, so Pulse Check counts these releases twice until you change the copy's query (Edit on its source row). Tick the copy in the Monthly pack or the PI Review Meeting only once its sources are its own. Clinical Platform cannot be duplicated. See LIM-736.
 

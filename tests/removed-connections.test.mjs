@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mergeViews, removedFromGit } from '../src/viewDefinitions.ts'
 import { fileCommits, readTextAt } from '../src/gitStorage.ts'
 
-const view = (id, viewName, query = '', extra = {}) => ({ id, reason: viewName, viewName, role: 'release-source', url: 'https://tfs.example.invalid/DHPCollection/DHP.Vault', query, ...extra })
+const view = (id, viewName, query = '', extra = {}) => ({ id, reason: viewName, viewName, role: 'release-source', url: 'https://tfs.example.invalid/ExampleCollection/Example.Vault', query, ...extra })
 const cpTree = view('cp-tree', 'CP', 'SELECT [System.Id] FROM WorkItemLinks WHERE 1=1')
 const cpNames = view('cp-names', 'CP Releases', 'SELECT [System.Id] FROM WorkItems WHERE [System.Title] CONTAINS "Release"')
 const dp = view('dp', 'DP', 'SELECT [System.Id] FROM WorkItems WHERE 2=2')

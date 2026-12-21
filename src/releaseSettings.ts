@@ -26,7 +26,7 @@ export interface EnteredCounts { completed?: number; supported?: number }
 // toolValidations (TVL-19, TVL-20): Tool Validations' two queries — which connection is the Signed documents query
 // (its view name or name; "@none": none) and the field whose date makes a tool Completed (default System.ChangedDate).
 export interface ToolValidationsSettings { documentsQuery?: string; completionField?: string }
-export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings }
+export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpBulkDatesByStream?: Record<string, Partial<DpBulkDates>>; dpMilestoneSprintsByStream?: Record<string, DpMilestoneSprintSettings>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings }
 export const defaultReleaseSourceSettings: ReleaseSourceSettings = {}
 export interface ReleaseSourceSnapshot { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[] }
 // origin, folder, windchillDocuments (CMR-05, CMR-06): a Windchill release of Content / Model Releases — its group
@@ -61,10 +61,29 @@ export function normalizeReleaseSourceSettings(value: unknown): ReleaseSourceSet
   // DPF-13: the DP query's date columns that give a bulk-created Feature its Start and Target dates (defaults not stored).
   const dpBulkDates = normalizeDpBulkDates((input as Record<string, unknown>).dpBulkDates)
   const dpMilestoneSprints = normalizeDpMilestoneSprints((input as Record<string, unknown>).dpMilestoneSprints)
+  // STR-28: the same two settings of each copy of Digital Platform, by the copy's name (Digital Platform's own stay above).
+  const dpBulkDatesByStream = byStream((input as Record<string, unknown>).dpBulkDatesByStream, normalizeDpBulkDates)
+  const dpMilestoneSprintsByStream = byStream((input as Record<string, unknown>).dpMilestoneSprintsByStream, normalizeDpMilestoneSprints)
   const toolValidations = normalizeToolValidationsSettings((input as Record<string, unknown>).toolValidations)
   const modelReleases = normalizeModelReleaseSettings((input as Record<string, unknown>).modelReleases)
-  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}) }
+  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}), ...(dpBulkDatesByStream ? { dpBulkDatesByStream } : {}), ...(dpMilestoneSprintsByStream ? { dpMilestoneSprintsByStream } : {}) }
 }
+// STR-28: a map of a stream's name (2 to 40 characters, never a prototype key) to its normalized setting.
+const notStreamKeys = new Set(['__proto__', 'constructor', 'prototype'])
+function byStream<T>(value: unknown, normalize: (entry: unknown) => T | undefined): Record<string, T> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const result: Record<string, T> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const name = key.trim()
+    if (name.length < 2 || name.length > 40 || notStreamKeys.has(name) || name.toUpperCase() === 'DP') continue
+    const normalized = normalize(entry)
+    if (normalized !== undefined) result[name] = normalized
+  }
+  return Object.keys(result).length ? result : undefined
+}
+// STR-28: Digital Platform's bulk creation dates and milestone Sprints, or a copy's own ('DP' = Digital Platform's).
+export function dpBulkDatesSaved(settings: ReleaseSourceSettings, stream = 'DP') { return stream === 'DP' ? settings.dpBulkDates : settings.dpBulkDatesByStream?.[stream] }
+export function dpMilestoneSprintsSaved(settings: ReleaseSourceSettings, stream = 'DP') { return stream === 'DP' ? settings.dpMilestoneSprints : settings.dpMilestoneSprintsByStream?.[stream] }
 // TVL-20: read from the shared settings — a field reference name (letters, digits, _ and ., up to 120) and a connection
 // name of up to 120 characters (control characters dropped); anything else is left out (the defaults apply).
 export const defaultCompletionField = 'System.ChangedDate'

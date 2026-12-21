@@ -78,7 +78,7 @@ test('TC-DPF-09: a Tool Owner sets the Release Classification rules per value in
   // (2) Release Details → DP with the synthetic sample: the Epic setup as last read from Git, Epic #15000 as my DP
   // bulk creation Epic. The sample's DP rows carry x.0 (v7.0, v6.0) and x.y (v4.2 …) numbers.
   const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
-  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/ALMP-ORG-MSTP01/Patient%20Safety%20and%20Quality/_backlogs/backlog/InD%20Quality/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true },
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Quality%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true },
     { id: 'dp', url: 'https://azure.example.com/tfs/Collection/DP', baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: 'DP', viewName: 'DP', role: 'release-source', query, showInMenu: true }]
   const viewer = await openPage(app, { width: 1440, height: 1000, roles: true, init: ({ list, setup }) => {
     localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list))

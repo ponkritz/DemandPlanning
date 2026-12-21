@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from 'react'
-import { subscribeJobs } from './backgroundJobs'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { runInBackground, subscribeJobs } from './backgroundJobs'
 import { streamsUpdateDue } from './streamsUpdate'
 import { loadJobRunning, startLoadJob, type LoadKind } from './loadEverythingJob'
 import { confirmReplace } from './gitStorage'
@@ -36,6 +36,7 @@ export function useLoadJobs({ git, azure, windchill, access, setupSynced, starte
   // The Stream mapping part of a load: the connection setup (azure-views.json with its markers, the person's Other views,
   // CON-120) merged as at start (syncViews), and the custom streams (custom-streams.json).
   async function loadConnectionSetup() { const result = await git.syncViews(azure.creatorEmail); azure.reloadConnectionProfiles(); return result ? `connection setup (${result.added.length} added, ${result.updated.length} updated, ${result.removed.length} removed, ${result.kept.length} kept as changed here)` : 'no connection setup in Git' }
+  async function loadChangedExports() { const result = await git.pullWindchillChanged(); if (result.changed.length) await windchill.reload(); if (result.failed.length) throw new Error(result.failed.join('; ')); return result.changed.length ? `Windchill exports (${result.changed.join(', ')})` : 'Windchill exports (no newer one)' }
   async function loadCustomStreams() { await reloadCustomStreams(); return 'custom streams' }
   // GIT-36: Load latest Release Details — the Stream mapping only (the forced pop-up's job); the Release Details pages
   // then fetch their data as they always do.
@@ -44,6 +45,8 @@ export function useLoadJobs({ git, azure, windchill, access, setupSynced, starte
     const step = async (label: string, run: () => Promise<string>) => { progress(`Loading ${label.toLowerCase()}…`); try { loaded.push(await run()) } catch (failure) { failed.push(`${label}: ${failure instanceof Error ? failure.message : String(failure)}`) } }
     await step('Custom streams', loadCustomStreams)
     await step('Stream mapping', loadConnectionSetup)
+    // GIT-61: the Windchill exports the streams read (S&S IT, ECP, the Model part of Content / Model Releases) too.
+    await step('Windchill exports', loadChangedExports)
     return { loaded, failed }
   }
   // GIT-29…GIT-31: the forced load, once per change of the shared Streams file (azure-views.json)
@@ -66,5 +69,37 @@ export function useLoadJobs({ git, azure, windchill, access, setupSynced, starte
   // GIT-32: Continue without loading after a GitHub outage — for this session; the pop-up comes back at the next start.
   const [streamsSkipped, setStreamsSkipped] = useState(false)
   const streamsDue = streamsUpdateDue({ connected: git.connected, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs), ready: setupSynced && git.status !== 'loading', repository: git.streamsRepository, version: git.streamsVersion, saving: git.streamsSaving })
+  // GIT-60: no click — a newer Streams file in Git (at start or found by the check while the app is open, GIT-18) is
+  // loaded at once as the background job Load latest Release Details, once per version; the pop-up shows only when that
+  // load failed (GIT-31). Never in View as, with the sample or without Git (streamsUpdateDue).
+  const autoVersion = useRef<string | null>(null)
+  useEffect(() => {
+    if (!streamsDue || loadRunning || streamsRun.failed || streamsSkipped || autoVersion.current === git.streamsVersion) return
+    autoVersion.current = git.streamsVersion
+    void startJob('mapping')
+  })
+  // GIT-61, GIT-62: the Windchill exports and the custom streams newer in Git are loaded quietly — after each check while
+  // the app is open (every 5 minutes, when the window comes back, when a stream page is opened) and once after start
+  // (a retry of the read at start). A background job is listed only when something was loaded or failed.
+  const customFile = git.remoteChanges.some((entry) => /(^|\/)custom-streams\.json$/.test(entry.path))
+  const exportsBusy = useRef(false)
+  useEffect(() => {
+    if (!setupSynced || !git.connected || git.isSample || azure.isSample || access.viewingAs || exportsBusy.current || loadRunning) return
+    exportsBusy.current = true
+    void (async () => {
+      try {
+        const result = await git.pullWindchillChanged()
+        if (result.changed.length) await windchill.reload()
+        if (result.changed.length || result.failed.length) runInBackground('streams-auto-exports', 'Windchill exports from Git', async () => ({ text: [result.changed.length ? `Loaded: ${result.changed.join(', ')}.` : '', result.failed.length ? `Not loaded: ${result.failed.join('; ')}.` : ''].filter(Boolean).join(' '), ...(result.failed.length ? { failed: true } : {}) }))
+      } catch (failure) {
+        runInBackground('streams-auto-exports', 'Windchill exports from Git', async () => ({ text: `Not loaded: ${failure instanceof Error ? failure.message : String(failure)}`, failed: true }))
+      } finally { exportsBusy.current = false }
+    })()
+    // Runs after start and after every check of the watch (watchTick).
+  }, [setupSynced, git.watchTick, git.connected, git.isSample, azure.isSample, access.viewingAs])
+  useEffect(() => {
+    if (!customFile || loadRunning) return
+    void reloadCustomStreams().catch(() => undefined)
+  }, [customFile])
   return { startJob, streamsRun, setStreamsRun, loadRunning, streamsSkipped, setStreamsSkipped, streamsDue }
 }
