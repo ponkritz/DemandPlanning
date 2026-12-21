@@ -12,16 +12,17 @@ The clips have no sound. Every clip repeats steps that are written out in full n
 2. [Getting started](#getting-started)
 3. [Finding your way around](#finding-your-way-around)
 4. [Roles and rights](#roles-and-rights)
-5. [Daily work](#daily-work)
-6. [Reports](#reports)
-7. [Release Details](#release-details)
-8. [On-Demand pages](#on-demand-pages)
-9. [Insights: charts, KPI cards and narratives](#insights-charts-kpi-cards-and-narratives)
-10. [On-Demand Dashboards](#on-demand-dashboards)
-11. [Sharing: PDF and interactive HTML](#sharing-pdf-and-interactive-html)
-12. [Admin](#admin)
-13. [Troubleshooting and FAQ](#troubleshooting-and-faq)
-14. [About this guide](#about-this-guide)
+5. [Concepts](#concepts)
+6. [Daily work](#daily-work)
+7. [Reports](#reports)
+8. [Release Details](#release-details)
+9. [On-Demand pages](#on-demand-pages)
+10. [Insights: charts, KPI cards and narratives](#insights-charts-kpi-cards-and-narratives)
+11. [On-Demand Dashboards](#on-demand-dashboards)
+12. [Sharing: PDF and interactive HTML](#sharing-pdf-and-interactive-html)
+13. [Admin](#admin)
+14. [Troubleshooting and FAQ](#troubleshooting-and-faq)
+15. [About this guide](#about-this-guide)
 
 ## Before you start
 
@@ -204,6 +205,7 @@ The menu on the left groups the pages: **Data Insights**, **My Work** (ending wi
 ![The menu](user-guide/images/menu.png)
 
 - **Release Details** is one list: **BRITE**, then every stream — Azure DevOps and Windchill exports alike — from A to Z, then **＋ IEN (Capabilities) export** and **Import Windchill export**.
+- **Remove this export…** (⋯ on a Windchill export's page) removes it from your app for good: the read from Git does not add it back. Import it again to bring it back. **Delete this export…** removes it from Git for everyone.
 - Click a group heading to fold or unfold it; **Expand all** / **Collapse all** do every group at once. The app remembers your choice.
 - **«** in the menu header folds the menu to icons; **»** shows the names again.
 - **Customize menu** (profile menu) pins or hides pages in your own menu. The entries of **Release Details** (Digital Platform, Clinical Platform and the other streams, the Windchill exports) have the **Pinned** box only: tick it to see the entry under **Pinned**. A stream that is not set up yet is listed as "not set up" and shows nowhere until it is.
@@ -250,6 +252,10 @@ Your page permissions decide which actions appear. Connection problems and read-
 **Broadcast actions** [HLP-14]
 
 In **Ask the app**, choose **Admin settings** and expand **Pages & reports**, or type “broadcast”. If you manage broadcasts, **List broadcasts** opens the Admin table. **＋ Add broadcast…** opens a draft even if Git cannot save. Saving requires a successful list read and writable storage. Check the message, dates and audience before submitting. **Cancel** discards the draft. Help runs offline. Opening the table or form uses Admin’s normal Git connection.
+
+**Concept answers** [HLP-17]
+
+Ask “concept of Time Writing”, “what is Pulse Check”, “how does Tool Validations work” or “explain streams”. The answer is that area's concept from [Concepts](#concepts): a heading, one sentence, short bullets with a bold term each and a closing sentence. **Go to … →** opens a page it names, and **Open in the User guide →** opens the concept here. A page name alone, such as “Pulse Check”, still opens the page.
 
 **Search the documents**
 
@@ -347,6 +353,151 @@ An Admin can see the app as a chosen person or as a role — their menu, their p
 View as is read only: nothing is saved to Azure DevOps or Git while it is on. Reloading the page ends it.
 
 ![Viewing as the role Team Member](user-guide/images/view-as-banner.png)
+
+## Concepts
+
+Each main area of the app in short: what it is, its main terms and why it works that way. Ask **Ask the app** for "concept of Time Writing", "what is Pulse Check" or "how does Tool Validations work" to get one of these as the answer [HLP-17].
+
+### Time Writing concept
+
+**Time Writing** is where you plan and book your hours each month, as Tasks in the Time Writing backlog (QMS-0025) in Azure DevOps.
+
+- **Feature:** the piece of work you spend time on, under an Epic of the backlog.
+- **Time Writing User Story:** created with every Feature; it holds the Feature's month Tasks.
+- **Monthly Task:** one Task per month with hours: its Original Estimate is your Plan and its Completed Work your Actual.
+- **Monthly view:** the page shows one month: your activities, your Capacity, Planned and Actual hours, and the last day to update.
+- **Planning and Actuals:** after the plan's last day (by default the 5th) only Actual can change; after the actuals' last day (by default the 4th of the next month) the month is locked (Admin → Capacity & time → Month locks).
+- **Ad-hoc work:** a Task you add after the plan's last day is marked Ad-hoc, and Team Capacity shows its hours apart.
+- **Bulk actions:** Add all takes every suggested missing item at once; Close Features and Close Tasks close your own open work after one confirmation.
+
+So the plan and the actual hours of everyone sit in one place in Azure DevOps, and capacity and the reports read them from there.
+
+### Pulse Check concept
+
+**Pulse Check** is the team's look back at a period: the releases each stream completed or supported, and how the month went.
+
+- **Period:** Month, Quarter, Half-year, Year, PI or Date range; a PI counts its months (each month whose 15th day is inside the PI).
+- **Month tabs:** Releases · last month, Last month, Ongoing activities, Current month releases and Monthly pack.
+- **Completed and Supported:** each stream counts its releases by its own rule, and a release counts once in a period.
+- **Counted releases:** this table lists every release behind the numbers; use Group by Stream or Filter by column to check one.
+- **Streams not counted:** the streams you tick stay on the page, greyed, and are left out of the counts.
+- **YoY charts:** with Period set to Year, two line charts set this year beside last year, per month and cumulative.
+- **Download (Excel):** one sheet of releases per period and a Summary built with Excel formulas over those rows, with In the app and Matches.
+- **IEN from Epics:** IEN (Capabilities) can count the Features of chosen Epics instead of, or with, its Windchill exports; each Feature is one Completed release in its Closed Date month, the same on My dashboard, the Monthly pack and PI Review.
+
+So every number can be traced to the releases behind it, on the page and in Excel.
+
+### Streams and Release details concept
+
+Release Details has one Release page per stream, filled from the stream's sources and counted by its own release rule.
+
+- **Stream mapping:** Admin → Streams → Stream mapping (Tool Owner) maps each stream to its server, project and query, and to the Epics its Features are matched in.
+- **Sources:** each source has a role, for example Digital Platform's Stream query, Clinical Platform's Release tree and Names, or Tool Validations' Tool List and Validation Documents.
+- **Windchill exports:** Service Platform (key S&S IT) and IEN (Capabilities) (key ECP) read a Windchill search exported to CSV, with **Import Windchill export**.
+- **Custom streams:** ＋ Add stream… adds a stream marked Added by the Tool Owner, with its own Release page, Pulse Check line and Monthly pack.
+- **Auto-load from Git:** the Stream mapping, the Windchill exports and the added streams load from Git by themselves at start, every 5 minutes and when you open a stream page.
+- **Removed exports:** Remove this export… takes an export off your app for good, and Delete this export… removes it from Git for everyone.
+- **Release page:** the source bar with Show: Selected month / PI / Date range / All months, the counts Releases, Completed and Supported, and the tabs Releases and Source data.
+- **IEN Pulse Check source:** in Admin → Streams → Stream mapping, the Tool Owner sets IEN's Pulse Check source to Windchill exports (the default), Epics, or Epics and Windchill; a Feature under a chosen Epic counts as one Completed release in its Closed Date month, on Pulse Check, My dashboard, the Monthly pack and PI Review.
+
+So each stream is set up once for the team, and every page counts its releases the same way as **Pulse Check**.
+
+### Team Capacity concept
+
+**Team Capacity** shows each member's capacity, planned work and actual work for a month, a PI or a date range.
+
+- **Capacity:** working days × hours per day, less leave, the public holidays of the region and the standard deductions (Admin → Capacity & time → Capacity).
+- **Planned and actual:** planned work is the Original Estimate of the month Tasks, actual work their Completed Work.
+- **Plan status and Actual status:** Planning not completed (or Actuals not completed), Overloaded, Balanced, Capacity or No capacity.
+- **Utilization bands:** Overloaded above, Has capacity below, Planning not completed below and Actuals not completed below (50 % by default) set these statuses.
+- **Ad-hoc:** Ad-hoc plan (h) and Ad-hoc actual (h) are the hours of Tasks added after the month's planning lock.
+- **Who is listed:** everyone in the team for the month, without people marked Not part of the team, roles not counted and people not employed in the month.
+- **Tabs:** Team members first, then Team overview's Workload, Streams, Plan quality, Old Calculation and Definitions.
+- **Period:** Show: Selected month / PI / Date range; over a PI or a date range every figure is the sum of its whole months, and a month only partly in a date range is left out.
+
+So the team sees at once who has room and who is overloaded, from the same hours everyone writes in **Time Writing**.
+
+### PI Review concept
+
+**PI Review** shows the Features of a PI and what was discussed on them in Azure DevOps; you write your own reviews on **My PI Review**.
+
+- **Features:** the started Features of the chosen PI (the current PI first), with filters for Epic, State, Assigned to and Review.
+- **Discussion:** click a Feature to read its comments; ↻ Read all Discussions reads every Feature's.
+- **Review comment:** a comment headed "Feature Review for PI 26.4" counts, split into Struggles, Learnings and Move to Next PI.
+- **Review form:** Review… posts the review as a new comment; the Scrum Master or the Tool Owner sets its fields in Admin → PI Review setup → Review form.
+- **Summary:** this tab shows the review completion of the PI per person.
+- **Meeting:** Conduct PI Meeting builds the PI Review meeting from the reviews, and a copy is kept in Git.
+- **Move to next PI:** after the meeting, Features whose review says Move to next PI: Yes can be moved with their open User Stories.
+
+So every Feature of a PI gets one review in Azure DevOps, and the meeting is built from those reviews.
+
+### Tool Validations concept
+
+Tool Validations, a Release Details page, keeps the team's master list of validated tools and shows which validations are due.
+
+- **Expiry list:** opens first, on Overdue: the tools overdue, due soon or without a due date; All shows every tool.
+- **Master list:** every tool the team has validated, kept in Git; a tool gone from its source stays, marked Not in source now.
+- **Sources:** tools come from the sources only: the Tool List [TFS] query and the sources added under Setup → Sources.
+- **Due date:** the source's due date, or the validation date plus the validity period (24 months by default).
+- **Setup:** Columns, Sources, Tabs, Team settings and Due date highlights, changed by the Tool Owner and the list's co-owners.
+- **Queries:** Admin → Streams → Stream mapping holds the Tool List and Validation Documents queries and the Completion date.
+
+So no validation runs out unseen, and the month's Completed and Supported tools are the same numbers as on **Pulse Check**.
+
+### Backlog Health concept
+
+**Backlog Health** lists what needs attention in the backlog, for everyone.
+
+- **In older Sprints:** open work whose Sprint has ended.
+- **Features without DoD:** Features whose Description does not mention a DoD.
+- **Unassigned:** open work nobody is assigned to.
+- **Filters and Export:** each tab has Columns, sorting and filters for State, Iteration Path and person; Export all lists writes all three into one file.
+- **Fix Time Writing titles:** finds Time Writing stories and Tasks still named after an old Feature title and renames the ones you tick.
+- **Sprint check:** moves your own User Stories from past Sprints to the current one.
+
+So the backlog stays clean, and the capacity and the reports built on it stay right.
+
+### Feature setup and bulk creation concept
+
+Feature setup holds, per Epic, how a new Feature is built; bulk creation makes a Feature for many releases at once.
+
+- **New Feature:** every page creates a Feature with the same form: Parent Epic, title fields, Acceptance Criteria (Feature DoD), User Stories and Time Writing months.
+- **Setup per Epic:** Admin → Feature setup → Setup per Epic shows an Epic's setup in four sections: Fields & title, Definition of Done, User Stories and Estimate.
+- **All Epics:** the defaults; an Epic without its own setup uses them.
+- **Use my own version (only me):** edits your personal copy of an Epic's setup.
+- **User Story templates:** the team's shared templates and My templates (Admin → Feature setup → User Story templates).
+- **Bulk creation:** Create Features on a Release page creates a Feature for each ticked release under the stream's bulk creation Epic (Admin → Streams → Bulk creation).
+- **Release Classification:** detected from the release number by the rules in the bulk Epic's Setup per Epic.
+
+So every Feature of an Epic gets the same title, DoD, stories and month Tasks, whoever creates it.
+
+### Git storage and shared setup concept
+
+What the team shares lives in a private GitHub repository: the planning data, the connection setup, roles, On-Demand pages, dashboards and the menu.
+
+- **Git storage:** set in My settings → Servers and PATs, with the team's repository, its branch and your GitHub token.
+- **GitHub token:** a fine-grained token for that one repository, read-only to view and read and write to save; it stays in your browser.
+- **One file per part:** the planning data is kept as one file per part in the folder setup/.
+- **Connection presets:** the team's pre-filled connections come from connection-presets.json in Git, saved with Save connections as presets… (Admin → Streams → Stream mapping).
+- **Default connection setup:** at start the app adds the shared connections you do not have yet; connections you changed stay as they are.
+- **Load everything from Git:** loads all shared data at once and lists what was loaded (Admin → Data & history).
+- **Read only until the roles are loaded:** until the roles file is read from Git, nobody can change anything.
+
+So everyone works from the same setup, and no PAT or GitHub token is ever saved to Git.
+
+### Access and roles concept
+
+Your app roles decide which pages you see and which buttons work, and they are kept in Git for the whole team.
+
+- **Roles:** Tool Owner, Admin, Product Owner, People Manager, Scrum Master and Team Member; everyone without a role gets Everyone else.
+- **Highest access applies:** a person with several roles gets the most any of them allows; a Deny counts only when no other role allows the right.
+- **People:** Admin → People & access → People sets each person's app access roles, region and role.
+- **Role rights:** Admin → People & access → Role rights is a matrix of Allow, Deny or Not set per role, and Check access says why.
+- **Greyed-out buttons:** a button you may not use is greyed out, with a reason line next to it.
+- **View as:** an Admin can see the app as a person or a role, read only, to check what they see.
+- **Your own tokens:** what you can read or change is still decided by your own Azure DevOps PAT and GitHub token.
+
+So each person sees what their role needs, and the team changes the rights in one place.
 
 ## Daily work
 
@@ -587,15 +738,16 @@ The tabs: **Overview** (the first: the headline tiles and the demand against cap
 
 **Streams not counted.** Tick streams in **Streams not counted** (next to Period) to leave them out of the counts. They stay on the page, greyed and marked **Not counted**. **Reset filters** counts every stream again.
 
-**Completed releases over the year.** With **Period** set to **Year**, the panel **Completed releases · {year}, cumulative** shows how the year's Completed releases add up month by month:
+**IEN Pulse Check source.** Pulse Check can count IEN (Capabilities) from its Windchill exports (the default), from the **Features of chosen Epics** on the QMS-0025 board, or from **both**. The Tool Owner sets it (see *Streams and added streams*). With Epics, each Feature under a chosen Epic — also under its child Epics, at any depth — is one release, **Completed** in the month of its **Closed Date**; it is never a Supported release (Supported: —). The same Features count in every part of Pulse Check: the Month tabs (IEN's quadrant lists them), the period table, **Counted releases** (one Completed row per Feature with its ID, link, Closed Date and Epic), the charts and **Download (Excel)**. With Epics and Windchill, a Feature whose title starts with the project number of a Windchill release ("PJ-1234 …") is that release and counts once, as the Windchill release. ⓘ of the period table and of Counted releases says which source is used. My dashboard's release sources, the Monthly pack (a line on the stream ECP) and PI Review (the Meeting's Releases slides and PI Review → Summary) count IEN the same way, with the same number; IEN's own Release page keeps the Windchill exports.
 
-- one **line per stream**, adding up its Completed releases from January (**Per stream**);
-- the **All streams** line, adding up all of them (**All streams**, off at first);
-- a grey **column per month** with that month's sum (**Month sum**).
+**Year against last year.** With **Period** set to **Year**, the page shows only two charts, the year-over-year line charts (the period-over-period chart and the per-stream cumulative chart are not shown in a Year). The two line charts show this year beside last year at once — nothing to switch on. This year is the blue line, last year the second colour:
 
-Tick or untick the three switches above the chart. Point at a month to read each stream's total so far. **Data labels** writes the totals on the chart. The table under the chart lists each month's Completed releases per stream; **Export** saves it.
+- **Completed releases per month · {year} vs {last year}** (right after the period table) — each month's Completed releases of both years. Each release counts once, in the latest month it is counted in (as the Month column of Download (Excel)), so the months add up to the **Total** of the table above. **Table** lists Month, both years and the **Change**, with a **Total** row.
+- **Completed releases · {year} and {last year}, cumulative** (right after it) — the **All streams** running total of both years, month by month. A month counts as its Month tab does, so the end of a line can be higher than the table's Total (ⓘ says why). **Table** lists each month's number and running total of both years.
 
-**This period against another.** The panel **Completed and Supported · {period} vs {period compared with}** sets each stream's **Completed** and **Supported** releases beside those of another period, as columns, with an **All streams** group — on **Releases** for its month, and after the period table for a Quarter, Half-year, Year, PI or Date range:
+Point at a month to read both years. **Data labels** writes the numbers on the lines. Streams you left out with **Streams not counted** are in neither chart.
+
+**This period against another.** The panel **Completed and Supported · {period} vs {period compared with}** sets each stream's **Completed** and **Supported** releases beside those of another period, as columns, with an **All streams** group — on **Releases** for its month, and after the period table for a Quarter, Half-year, PI or Date range (a Year shows the year-over-year charts instead):
 
 - **Compare with** → **Previous period** (the default) compares with the same period the table above uses: the month, quarter, half-year or year before, the PI before, or the same number of days just before a range.
 - **Compare with** → **Same period last year** compares with the same months a year earlier (Q4 2026 with Q4 2025), the same days a year earlier for a range (29 February counts as 28 February), or for a PI the PI that ran a year earlier by its dates. When no such PI is known, only this period is shown and ⓘ says why.
@@ -608,6 +760,16 @@ Tick or untick the three switches above the chart. Point at a month to read each
 - Streams you left out with **Streams not counted** stay in the table, greyed, with **Counted** = Not counted; the panel's count leaves them out.
 - **Export** saves the table (Excel or CSV) with the columns you show; **Columns** adds or removes columns.
 - In a period view the Windchill streams' releases are listed as Completed, as the period table counts them under Releases; on the Month tabs they are Supported, as the Supported summary counts them.
+
+**Download the figures in Excel.** With **Period** set to **Quarter**, **Half-year**, **Year**, **PI** or **Date range**, press **Download (Excel)** at the top right (next to ⚙). You get one file, for example `Pulse-Check-Q4-2026.xlsx`, that you can edit:
+
+- **Summary** — the period with its first and last day, the period compared with, the streams not counted and when the file was made; the four tiles; the table **Releases · {period} vs {period compared with}** as on the page, with its Total; **Work closed and opened** per Epic; and **Completed releases per month** with a **line chart** of both periods.
+- **Releases {period}** and **Releases {period compared with}** — one sheet per period with exactly the releases behind its counts, one row per release and kind (Completed or Supported), with **Counted on** (the date that put it in the period), **Month** (the latest month it was counted in), the months, **Data from** (when its data was fetched or imported), the ID, link, documents and details. Streams you left out with **Streams not counted** come last, under the line **Not counted**. Filter **Stream** and **Counted as** to get a number of the Summary.
+- **Work items data** — every Feature and User Story behind the tiles, one row per change (**Opened** or **Closed**), with its Created, Closed Date, Changed and **Counted on** dates.
+
+**The Summary is built from the data.** Every count on it is an Excel formula over the sheets of the file: delete or change a row and the Summary changes with it. **In the app** shows the number Pulse Check showed, and **Matches** says **Yes** when the rows give the same number (**No** shows a difference at once). A stream that counts documents shows the stream's own figure, not a count of rows.
+
+Numbers are numbers and dates are Excel dates; text is written as text cells, never as formulas, so values open in Excel exactly as shown. **Download (Excel)** needs the right to export tables and Excel among the team's export formats (as a table's **Export**); it is not offered in **Month** (use **Export** of a table there).
 
 **Counting by PI or by dates.** **Period** offers **PI** and **Date range** besides Month, Quarter, Half-year and Year:
 
@@ -822,7 +984,7 @@ PI Review reads your headings and still the built-in ones and the earlier format
 
 The page has tabs. **Team members** is the first: the table described in the steps below. After it come Team overview's tabs: **Workload** (Team overview's Capacity and workload), **Streams**, **Plan quality**, **Old Calculation** and **Definitions**. Each of these works as on Team overview, with its own **Year**, **Quarter** and **Month** and filters at the top of the tab.
 
-1. Choose the month in the top bar.
+1. Choose the month in the top bar. To see a longer period, choose **Show: PI** (pick the PI) or **Show: Date range** (From and To) on the page's row; **Selected month** goes back to the top-bar month. For a PI or a Date range every figure is the sum of the months of the period. Whole months only: a month only partly in a Date range is left out (Time Writing books hours per month), and the line under the period names the months counted and the days left out; a range without a whole month counts nothing. Utilization and the statuses are worked out again from the sums. Your choice is kept in this browser.
 2. Narrow the team with **Region**, **Role** or **Team member**, the work with **Stream** (the capacity stays each member's own), and the rows with **Status**. **Reset filters** clears them.
 3. Read **Team workload**. It opens grouped by **Role**, then by **Region**, each group with its subtotals. Change the grouping with **Group by** on the filters' line, after Reset filters; your choice (also no grouping) is kept, and **Reset layout** goes back to Role and Region.
 4. Choose one member to see their Time Writing Tasks of the month.
@@ -1018,7 +1180,7 @@ The import is saved to Git so the team sees it; **Load from Git** reads the team
 
 The **Tool Validations** page has these tabs:
 
-- **Expiry list** — opens first: the table of the tools that are overdue, due soon or without a due date, with **Expiring in the next … days**, the Status filter — **Overdue (n)**, **Due soon (n)**, **No due date (n)**, the counts — and the search on its line of controls; what each count means, the window's last day and the highlight colours are in its **ⓘ Info** (TVL-64).
+- **Expiry list** — opens first: the table of the tools that are overdue, due soon or without a due date, with **Expiring in the next … days**, the Status filter — **Overdue (n)**, **Due soon (n)**, **No due date (n)**, the counts — and the search on its line of controls; what each count means, the window's last day and the highlight colours are in its **ⓘ Info** (TVL-64). The Status filter starts on **Overdue**; choose **All** to see every tool, and **Reset filters** comes back to Overdue (TVL-65).
 - **Master list** — every tool, with the team's **columns**, filters, **Filter by column**, **Group by**, **Columns** and **Export** (TVL-64). Tools come from the sources only. Next to Tool and Version: **ID**, **Used by**, **Validated**, **Type** and **Current Month Status** (**Completed**, **Supported**, both, or empty).
 - **Tool List [TFS]** — two sub tabs: **Table** (opens first) shows the Tool Validations query's rows, with every column the query selects, in its order — before a fetch it says to fetch the query with **↻** —, and **Source** shows what the query reads and its mapping and merge state.
 - **Validation Documents [TFS]** — only when Tool Validations reads two queries (see *Tool Validations from two queries* below): every signed document, with the same two sub tabs **Table** and **Source** (the Signed documents query it reads, its rows and when fetched).
@@ -1092,7 +1254,7 @@ Tool Validations can read two Azure DevOps queries: the **Tool List** query (the
 3. Choose the **Completion date (Completed)**: **Changed Date** (the last updated date) is the default, but it moves whenever someone edits the tool, so pick a date column of the Tools query that is set once, if there is one. Save the change to Git with the bar above.
 4. Open **Release Details → Tool Validations** for the month's counts: **Validations in {Month}**, **Completed** and **Supported** (TVL-64). **Completed** counts the tools completed in the month; **Supported** the tools with a document signed by a Quality role in the month. The tab **Tool List [TFS]** shows the Tools query, and **Validation Documents [TFS]** every document of the Signed documents query. A document whose Parent is not in the Tools query is marked **Not in Tool List (Azure)** and is not counted.
 
-Pulse Check, the Monthly pack and the cumulative chart show the same numbers, counted from the master list; Pulse Check's Tool Validations quadrant lists the tools with their ID and status. With only one Tool Validations connection there is no Validation Documents [TFS] tab, and a tool is Supported when it has a document in the month.
+Pulse Check (with its year-over-year cumulative chart) and the Monthly pack show the same numbers, counted from the master list; Pulse Check's Tool Validations quadrant lists the tools with their ID and status. With only one Tool Validations connection there is no Validation Documents [TFS] tab, and a tool is Supported when it has a document in the month.
 
 **If the master list says nothing was merged.** The master list remembers which connection its Tool List is. When the Tool Validations query is read from another connection — the Tool List connection was renamed or removed, or another connection took its role — the app merges nothing and writes nothing to Git, so no tool is marked *Not in source now* or removed, and a notice on the **Master list** and under **Setup → Sources** names both connections.
 
@@ -1705,6 +1867,12 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 ![Admin → Streams (here read only, with server names replaced by made-up ones)](user-guide/images/streams.png)
 
 **The streams and their sources.** Stream mapping shows each stream as a row, with its sources under it. Each source has a role. Digital Platform: its **Stream query** (the Release query). Clinical Platform: **Release tree** and **Names**. Content / Model Releases: **Stream query** and **Model releases (Windchill)**. Tool Validations: **Tool List** and **Validation Documents**. Service Platform and IEN (Capabilities): their **Windchill export**. Click ▾ to hide the sources of a stream, ▸ to show them again.
+
+**How to count IEN (Capabilities) from Epics on Pulse Check (Tool Owner).**
+1. Open **Admin → Streams → Stream mapping**. Under **IEN (Capabilities)**, find the row **Pulse Check source**.
+2. Click **Edit…**. Under **Count from**, choose **Epics** (or **Epics and Windchill**).
+3. Open **Epics**, type to filter, and tick one or more Epics ("#id title"). **Save** stays off until an Epic is ticked.
+4. Click **Save**. The row shows the source and the Epics; it is saved for everyone with the shared setup in Git. Choose **Windchill exports** to go back.
 
 **How to add a stream (Tool Owner).**
 1. Open **Admin → Streams → Stream mapping** and click **＋ Add stream…**.

@@ -97,6 +97,7 @@ async function open({ email = 'rita.gomez@example.com', when, form = builtInForm
 }
 const reminderDialog = (page) => page.getByRole('dialog').filter({ has: page.locator('.modal-actions', { hasText: 'Open My PI Review' }) })
 const moveDialog = (page) => page.getByRole('dialog').filter({ has: page.locator('.modal-actions', { hasText: 'Later' }) }).filter({ hasText: /^PI REVIEW/ }).filter({ has: page.locator('.data-table') })
+const completionDialog = (page) => page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Open PI Review', exact: true }) })
 const banner = (page) => page.locator('.notice.pir-reminder')
 async function myStatus(page, line) {
   await navigate(page, 'My PI Review')
@@ -151,7 +152,17 @@ test('TC-PIR-307: with the meeting on 23 Dec the reminder shows when the PI clos
   // 22 Dec, after the end date, the day before the meeting: still reminded.
   await page.clock.setFixedTime(at('2026-12-22'))
   await page.reload()
+  // Rita is a Scrum Master and 22 Dec is in the last 3 working days before the meeting, so her completion pop-up
+  // (PIR-230) is due too: of the two the one due first opens first and the other follows after Close (PIR-233).
+  const first = page.getByRole('dialog').filter({ has: page.locator('.modal-actions') })
+  await first.waitFor()
+  if (await completionDialog(page).count()) {
+    assert.match(await text(completionDialog(page)), /Review completion for PI 2026\.4: 0%/)
+    await completionDialog(page).locator('.modal-actions').getByRole('button', { name: 'Close' }).click()
+    await completionDialog(page).waitFor({ state: 'detached' })
+  }
   await reminderDialog(page).waitFor()
+  assert.equal(await page.getByRole('dialog').count(), 1, 'one start pop-up at a time')
   assert.deepEqual(await reminderDialog(page).locator('p:not(.eyebrow)').allInnerTexts(), ['PI 2026.4 closed on December 20, 2026.', 'PI Review meeting on December 23, 2026 — in 1 day.'])
   await reminderDialog(page).getByRole('button', { name: 'Later' }).click()
   // 23 Dec, the meeting day: no reminder (and nothing to move yet).
@@ -159,7 +170,9 @@ test('TC-PIR-307: with the meeting on 23 Dec the reminder shows when the PI clos
   const reads = state.iterationReads
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await until(async () => state.iterationReads >= reads + 3, 'the iterations read again')
+  // A fresh read of the iteration tree after the reload (NFR-12: read once per opening, no more re-reads at every render),
+  // then My PI Review's status, before nothing is asserted to show.
+  await until(async () => state.iterationReads >= reads + 1, 'the iterations read again')
   await myStatus(page, '0 of 5 reviewed')
   assert.equal(await reminderDialog(page).count(), 0)
   assert.equal(await banner(page).count(), 0)

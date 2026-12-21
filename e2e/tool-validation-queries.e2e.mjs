@@ -360,6 +360,8 @@ test('TC-TVL-27: tools from Azure DevOps are validated on their completion date 
   // TVL-08, TVL-29: the Expiry list — Minitab due 24 months after its completion date, said so.
   await tabs.getByRole('tab', { name: 'Expiry list' }).click()
   const expiry = panelTitled(page, 'Validation expiry')
+  // TVL-65: the list opens on Overdue; All shows the tools due later too.
+  await expiry.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'All', exact: true }).click()
   const minitabDue = expiry.locator('tbody tr', { hasText: 'Minitab' })
   await minitabDue.waitFor()
   assert.match(await text(minitabDue), new RegExp(`^Due soon Minitab 21 ${escape(await longDate(page, due))} .* completion date \\+ 24 months \\(default\\) ${escape(await longDate(page, day(-700)))} \\(completion date\\) 24 \\(default\\)$`))

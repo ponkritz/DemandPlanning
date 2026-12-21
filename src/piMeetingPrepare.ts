@@ -184,7 +184,7 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
       previousFeatures: previousPath ? meetingFeatures(earlier, discussionOf, setup, start, piName(previousPath)) : [],
       discussionOf: (feature: ExecFeature) => ownDiscussion(keyOf.get(feature.id) ?? ''),
       // PIR-285: the streams ticked for a team are read with those ticked under "Release-based streams" (the same read).
-      releases: span && releaseStreamsOf(settings).length ? meetingReleaseInputs(releaseStreamsOf(settings), piMonths(span), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill) : [],
+      releases: span && releaseStreamsOf(settings).length ? meetingReleaseInputs(releaseStreamsOf(settings), piMonths(span), ctx.releaseState, ctx.profiles, ctx.epicFile, ctx.windchill, ctx.items) : [],
       streamEpics, moveOf: (item) => latestMove(item, setup, start), history: ctx.history ?? null,
     }) : undefined
     // PIR-68: the Epics' Product Owners (display names) from the Epic setup in use.
@@ -205,7 +205,7 @@ export function prepareMeeting({ pi, rows, setup, start, config, pat, readBlocke
       progress('Reading the Insights…')
       const summary = piReviewSummaryOf({ features: rows.map((row) => row.item), pi, setup, entryOf: (item) => ownDiscussion(item.key), ...(span ? { span } : {}) }).rows
       const read = await insights({ pi, piText: name, today, ...(span ? { period: { start: span.start, end: span.end }, months: spanMonths(span) } : { months: [] }), summaryRows: summary.map((row) => ({ person: row.person, features: row.features, reviewed: row.reviewed, pending: row.pending, notRead: row.notRead, percent: row.percent, moves: row.moves, lastReview: row.lastReview, closed: row.closed })),
-        ...(ctx ? { releases: { state: ctx.releaseState, profiles: ctx.profiles, ...(ctx.windchill ? { windchill: ctx.windchill } : {}) } } : {}), ...(ctx?.site ? { site: ctx.site } : {}) })
+        ...(ctx ? { releases: { state: ctx.releaseState, profiles: ctx.profiles, items: ctx.items, ...(ctx.windchill ? { windchill: ctx.windchill } : {}) } } : {}), ...(ctx?.site ? { site: ctx.site } : {}) })
       if (read.insights?.items.length) meeting.insights = read.insights
       if (read.note) readNote += ` ${read.note}`
     }

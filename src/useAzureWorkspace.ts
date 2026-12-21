@@ -1,8 +1,8 @@
 import { fetchProblemKind, type FetchProblem } from './setupGuide'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { initialWorkEmail, saveWorkEmail } from './workEmail'
 import { countedTransport, guardSampleWrites, isCloudBase, type AzureConfig, type AzureTransport } from './azureClient'
-import { dependencyFields, fetchAzureWorkItems, mapAzureWorkItem, mergeAzureWorkItems, parseAzureProjectUrl, readFieldNames, savedBacklogItems, sameAzureScope, type AzureFetchResult } from './azureRead'
+import { dependencyFields, fetchAzureWorkItems, mapAzureWorkItem, mergeAzureWorkItems, parseAzureProjectUrl, readFieldNames, savedBoard, sameAzureScope, type AzureFetchResult } from './azureRead'
 import type { PageProps } from './pages/types'
 import type { AppState, AzureWorkItem } from './domain'
 import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile, composeAzureUrl, collectionUrlFrom, type AzureConnectionProfile, type AzureConnectionProfileSummary, type AzureConnectionRole, loadServerPat, serverKey, tokenOnServer } from './azureCredentials'
@@ -85,9 +85,12 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
   // fetch with the data kept) stay notices (DataNotices).
   const fetchResult = (key: string, label: string, text: string, failed = false) => { recordJob(`azure:${key}`, label, { text, failed }) }
   const [preview, setPreview] = useState<AzureFetchResult | null>(null)
-  let config: AzureConfig | null
-  try { const parsed = connectionConfig({ url: projectUrl, ...server }); config = { ...parsed, team: parsed.team || team.trim() } } catch { config = null }
-  const saved = savedBacklogItems(store.state.azureWorkItems ?? [], store.state.azureBacklogScope, config)
+  // NFR-12: the same config object while the connection is unchanged (it was a new object at every render, so every
+  // effect keyed on it — the Sprints read for the PI pickers — ran again at every render of the app).
+  const config = useMemo<AzureConfig | null>(() => { try { const parsed = connectionConfig({ url: projectUrl, ...server }); return { ...parsed, team: parsed.team || team.trim() } } catch { return null } }, [projectUrl, server, team])
+  // NFR-12: the same array while the saved work items, their scope and the connection's place are unchanged, so nothing
+  // that is worked out from azure.items is worked out again at every render.
+  const saved = savedBoard(store.state.azureWorkItems, store.state.azureBacklogScope, config)
   const items = preview && sameAzureScope(preview.scope, config) ? preview.items : saved
   const needsScopedRefresh = Boolean((store.state.azureWorkItems?.length ?? 0) && !sameAzureScope(store.state.azureBacklogScope, config))
   const isSample = Boolean(!preview && store.state.azureBacklogScope?.sample && sameAzureScope(store.state.azureBacklogScope, config))

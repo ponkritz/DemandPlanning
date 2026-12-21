@@ -163,3 +163,34 @@ test('TC-HLP-16: App actions opens page commands through existing controls', asy
     assert.deepEqual(errors, [])
   } finally { await context.close() }
 })
+
+// HLP-17 (TC-HLP-17, UAT): a concept question gets the User guide's concept — its heading, sentence and bullets with a
+// bold term each — with Go to … → links to the pages it names and Open in the User guide → at its section.
+test('TC-HLP-17: "concept of time writing" answers with the Time Writing concept as a heading and bullets; Go to Time Writing → opens the page', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true, scale: 2 })
+  const outside = []
+  page.on('request', (request) => { if (!request.url().startsWith(app.url)) outside.push(request.url()) })
+  try {
+    const drawer = await askPanel(page)
+    const turn = await ask(drawer, 'concept of time writing')
+    const card = turn.locator('.ask-concept')
+    await card.getByRole('heading', { name: 'Time Writing concept', level: 3 }).waitFor()
+    assert.match(await card.locator('.ask-source').innerText(), /^User guide › Concepts › Time Writing concept/)
+    const bullets = card.locator('.ask-concept-list > li')
+    const count = await bullets.count()
+    assert.ok(count >= 5 && count <= 8, `5–8 bullets: ${count}`)
+    assert.equal(await bullets.locator('strong').count(), count, 'every bullet starts with its bold term')
+    assert.match(await bullets.first().innerText(), /^Feature: /)
+    assert.match(await card.innerText(), /Original Estimate is your Plan and its Completed Work your Actual/)
+    assert.doesNotMatch(await card.innerText(), /\*\*|\]\(|<\/?[a-z]+>/, 'formatted, no Markdown or HTML marks')
+    await card.getByRole('button', { name: 'Open in the User guide →' }).waitFor()
+    const shot = process.env.ASK_CONCEPT_SCREENSHOT
+    if (shot) await drawer.screenshot({ path: shot })
+    // The link opens the page the concept names.
+    await card.getByRole('button', { name: 'Go to Time Writing →' }).click()
+    await drawer.waitFor({ state: 'detached' })
+    await page.locator('header.topbar h1', { hasText: 'Time Writing' }).waitFor()
+    assert.deepEqual(outside, [], 'HLP-09: no request leaves the app for an answer')
+    assert.deepEqual(errors, [])
+  } finally { await context.close() }
+})

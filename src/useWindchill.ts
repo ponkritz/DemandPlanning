@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadWindchillSettings, windchillServiceUrl } from './windchill'
-import { buildWindchillQuery, cleanSetup, loadWindchillViews, parseWindchillPage, windchillSearchUrl, saveWindchillViews, validateWindchillView, type WindchillLogic, type WindchillView } from './windchillViews'
+import { buildWindchillQuery, cleanSetup, loadWindchillViews, parseWindchillPage, setWindchillRemoved, windchillSearchUrl, saveWindchillViews, validateWindchillView, type WindchillLogic, type WindchillView } from './windchillViews'
 import type { WindchillSource } from './windchillSnapshots'
 import { queryWindchillInBrowser } from './windchillBrowser'
 import { bridgeKey, parseBridgeResults } from './windchillBridge'
@@ -31,6 +31,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     return view
   }
   function removeView(id: string) {
+    setWindchillRemoved(id, true)
     const next = views.filter((entry) => entry.id !== id)
     saveWindchillViews(next); setViews(next)
     store.update((draft) => { draft.windchillSources = (draft.windchillSources ?? []).filter((source) => source.viewId !== id); return draft })
@@ -100,6 +101,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     // A new export takes the chosen setup (Standard / ECP and its project folder, CON-87); a newer file keeps its export's.
     const view: WindchillView = cleanSetup({ ...(existing ?? { id: crypto.randomUUID().replaceAll('-', ''), entitySet: '', filters: [], showInMenu: true, ...(setup ? { logic: setup.logic, ...(setup.logic === 'ecp' ? { projectLevel: setup.projectLevel ?? 2 } : {}) } : {}) }), name: title, columns, exportFile: fileName })
     const next = [...views.filter((entry) => entry.id !== view.id), view]
+    setWindchillRemoved(view.id, false)
     saveWindchillViews(next); setViews(next)
     const message = `${rows.length} result${rows.length === 1 ? '' : 's'} imported from ${fileName}.`
     saveResults(view, `file:${fileName}`, rows, message)

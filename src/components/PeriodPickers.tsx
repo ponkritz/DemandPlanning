@@ -59,10 +59,11 @@ export function RangeFields({ draft, why, whyId, onChange }: { draft: DayRange; 
 // QV-84: a Release page's period — Show: Selected month | PI | Date range | All months in its source bar, remembered per
 // person and page in this browser (default Selected month). A new Date range starts as the header month. Returns the
 // period shown, the controls for the source bar, the notice about the period (a wrong range, a PI that cannot be counted)
-// and the ⓘ line that names the period and its rule (QV-86).
-export function useReleasePeriod(page: string, month: string, azure?: PiAzure) {
+// and the ⓘ line that names the period and its rule (QV-86). CAP-91: allMonths false leaves All months out (Team Capacity
+// adds hours up, so a period must have an end); a saved All months then opens Selected month.
+export function useReleasePeriod(page: string, month: string, azure?: PiAzure, { allMonths = true }: { allMonths?: boolean } = {}) {
   const key = releasePeriodKey(page)
-  const [choice, setChoiceState] = useState<ReleasePeriodChoice>(() => { try { return readReleasePeriod(JSON.parse(localStorage.getItem(key) ?? 'null')) } catch { return selectedMonth } })
+  const [choice, setChoiceState] = useState<ReleasePeriodChoice>(() => { try { const saved = readReleasePeriod(JSON.parse(localStorage.getItem(key) ?? 'null')); return saved.kind === 'all' && !allMonths ? selectedMonth : saved } catch { return selectedMonth } })
   const setChoice = (next: ReleasePeriodChoice) => { setChoiceState(next); try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* convenience only */ } }
   const range = useRangeDraft(() => choice.kind === 'range' && choice.from && choice.to ? { from: choice.from, to: choice.to } : monthRange(month), (next) => setChoice({ kind: 'range', key: '', ...next }))
   const pi = usePiSpans(azure, choice.kind === 'pi', choice.key)
@@ -74,12 +75,13 @@ export function useReleasePeriod(page: string, month: string, azure?: PiAzure) {
     range.setDraft(start); setChoice({ kind: 'range', key: '', ...start })
   }
   const whyId = `release-range-why-${page.replace(/[^\w-]+/g, '-')}`
-  const options: { key: ReleasePeriodKind; label: string; title: string }[] = [
+  const allOptions: { key: ReleasePeriodKind; label: string; title: string }[] = [
     { key: 'month', label: 'Selected month', title: `Only ${monthName(month)} (the month in the top bar)` },
     { key: 'pi', label: 'PI', title: 'A PI’s months — each month whose 15th day is inside the PI’s dates, as the PI deck counts' },
     { key: 'range', label: 'Date range', title: 'From and To, by the UTC day of each date' },
     { key: 'all', label: 'All months', title: 'Every month (the counts stay the selected month’s)' },
   ]
+  const options = allOptions.filter((option) => allMonths || option.key !== 'all')
   const bar = <>
     <Segmented label="Show" value={choice.kind} onChange={choose} options={options} />
     {choice.kind === 'pi' && <PiPicker pis={pi.pis} chosen={pi.chosen} done={pi.iterations.done} onChoose={(next) => setChoice({ kind: 'pi', key: next })} onUseDates={(next) => range.setRange(next)} />}

@@ -70,7 +70,10 @@ export function dpMonthCounts(items: AzureWorkItem[], month: string, timeZone?: 
 
 // QV-53: why a DP release is listed and counted in a month, for the DP table — the month of its DDT Date (what the list
 // filters on) and each milestone's month and status ("✓" when Done with a date, so it counts as Supported that month).
-const shortMonth = (month: string) => new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
+// NFR-12: one formatter and each month's text once (a new Intl.DateTimeFormat per cell took seconds on a large DP table).
+const shortMonthFormat = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+const shortMonths = new Map<string, string>()
+const shortMonth = (month: string) => { let text = shortMonths.get(month); if (text === undefined) { text = shortMonthFormat.format(new Date(`${month}-01T00:00:00Z`)); if (shortMonths.size < 5000) shortMonths.set(month, text) } return text }
 // QV-54: a release without a DDT Date is listed in the months of its planned milestones — status Planned or
 // ToBePlanned (case and spaces ignored) with a date — but never counted (Supported and Completed need Done).
 const isPlanned = (status: string | undefined) => ['planned', 'tobeplanned'].includes((status ?? '').replace(/\s+/g, '').toLowerCase())

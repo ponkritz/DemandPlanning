@@ -9,7 +9,7 @@ import { actions } from '../src/access.ts'
 import { settingsCatalogue } from '../src/pageSettings.ts'
 import { adminActions, normalize } from '../src/askHelp.ts'
 import { readdirSync, readFileSync } from 'node:fs'
-import { answer, askSourceWeights, brief, buildIndex, featureHeadings, maxBriefChars, isCapabilityQuestion, maxPassageChars, search, shorten, splitDocument, stem, targetsOf, terms, whereFrom } from '../src/askTheApp.ts'
+import { answer, askSourceWeights, brief, buildIndex, conceptsOf, conceptSubject, conceptWeight, featureHeadings, findConcept, maxConceptTargets, maxBriefChars, isCapabilityQuestion, maxPassageChars, search, shorten, splitDocument, stem, targetsOf, terms, whereFrom } from '../src/askTheApp.ts'
 import { parseMarkdown } from '../src/markdown.ts'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -338,4 +338,80 @@ test('HLP-16: page, feature, editor and custom page capabilities follow the live
   }
   assert.deepEqual(actions.map(a => a.key).filter(key => !covered.has(key)), [], 'Register new capabilities in Ask the app')
   assert.doesNotMatch(read('src/askActions.ts'), /fetch\(|localStorage|sessionStorage|https?:/)
+})
+
+test('HLP-17: every concept of the User guide is the top answer to "concept of <area>" and "what is <area>", formatted, with places that exist (TC-HLP-17)', () => {
+  const guide = sources[0].source.replace(/\r\n?/g, '\n') // a Windows checkout has CRLF line ends
+  const chapter = guide.split('\n## Concepts\n')[1].split('\n## ')[0]
+  const headings = [...chapter.matchAll(/^### (.+ concept)$/gm)].map((match) => match[1])
+  assert.ok(headings.length >= 10, `at least ten concepts: ${headings.length}`)
+  assert.deepEqual(index.concepts.map((concept) => concept.title), headings, 'every concept heading of the chapter, in order')
+  const menu = new Set(pages.filter((page) => !page.hidden && page.id !== 'admin').map((page) => page.label))
+  const tabs = new Map(settingsPages.map((tab) => [tab.label, tab.key]))
+  for (const concept of index.concepts) {
+    // The shape of the product owner's example: one sentence, 5–8 bullets "**Term:** one line", one closing sentence.
+    assert.ok(concept.lead && !concept.lead.includes('\n'), `${concept.title}: one sentence of what it is`)
+    assert.ok(concept.items.length >= 5 && concept.items.length <= 8, `${concept.title}: ${concept.items.length} bullets`)
+    for (const item of concept.items) assert.ok(item.term && item.text && !/\*\*|\]\(/.test(item.text), `${concept.title}: ${item.term} — a bold term and one line of plain text`)
+    assert.ok(concept.closing, `${concept.title}: a closing sentence`)
+    // Ask the app finds it first for the two questions of the coverage rule, and for a few more ways of asking.
+    for (const question of [`concept of ${concept.area}`, `what is ${concept.area}`, `What is the ${concept.area}?`, `${concept.area} concept`, `explain ${concept.area}`, `how does ${concept.area} work`]) {
+      const reply = answer(index, question)
+      assert.equal(reply.kind, 'passages', question)
+      assert.equal(reply.hits[0].concept?.title, concept.title, question)
+      assert.equal(reply.hits[0].passage.anchor, concept.anchor, `${question}: Open in the User guide opens its section`)
+      assert.ok(reply.hits.length <= 3 && reply.hits.slice(1).every((hit) => hit.passage !== reply.hits[0].passage), `${question}: at most two more answers`)
+    }
+    // Every place it names exists: a bold name in its sentences is a page of the menu, every "Admin → …" path a
+    // Settings page (and section) of the registry, and each of them is offered as a link.
+    assert.ok(concept.targets.length >= 1 && concept.targets.length <= maxConceptTargets, `${concept.title}: links`)
+    const sentences = [concept.raw.split('\n')[0], concept.raw.split('\n').at(-1)]
+    for (const [, bold] of sentences.join('\n').matchAll(/\*\*([^*]+?)\*\*/g)) {
+      if (bold === 'Ask the app') continue
+      assert.ok(menu.has(bold), `${concept.title}: **${bold}** is a page of the menu`)
+      assert.ok(concept.targets.some((target) => target.kind === 'page' && target.label === bold), `${concept.title}: ${bold} is a link`)
+    }
+    for (const [, path] of concept.raw.matchAll(/Admin → ([^.;,()]+)/g)) {
+      const [named, section] = path.trim().split(' → ')
+      const tab = [...tabs.keys()].find((label) => named === label || named.startsWith(label + ' '))
+      assert.ok(tab, `${concept.title}: Admin → ${named} is a Settings page`)
+      if (section) assert.ok(adminSections[tabs.get(tab)].flatMap((entry) => [entry, ...(entry.children ?? [])]).some((entry) => section === entry.label || section.startsWith(entry.label + ' ')), `${concept.title}: ${tab} → ${section} starts with a section`)
+    }
+    for (const target of concept.targets) {
+      if (target.kind === 'page') assert.ok(pages.some((page) => page.id === target.page && !page.hidden), target.label)
+      else assert.ok(index.destinations.some((entry) => entry.kind === 'settings' && entry.tab === target.tab && entry.section === target.section), target.label)
+    }
+  }
+  // The product owner's question and close variants, typos within the spelling help's tolerance.
+  for (const [question, title] of [['Give the Concept of Time Writing.', 'Time Writing concept'], ['concept of time writting', 'Time Writing concept'],
+    ['what is Pulse Check', 'Pulse Check concept'], ['how does Tool Validations work', 'Tool Validations concept'], ['explain streams', 'Streams and Release details concept'],
+    ['what are release details', 'Streams and Release details concept'], ['tell me about git storage', 'Git storage and shared setup concept'], ['what are roles', 'Access and roles concept'],
+    ['how does bulk creation work', 'Feature setup and bulk creation concept'], ['what is team capcity', 'Team Capacity concept'], ["what's the idea behind PI Review", 'PI Review concept']]) {
+    assert.equal(answer(index, question).hits?.[0]?.concept?.title, title, question)
+  }
+  // Not a concept question: a bare page name keeps its page lookup, other questions keep their answers.
+  assert.equal(answer(index, 'Pulse Check').hits[0].concept, undefined)
+  assert.equal(answer(index, 'Pulse Check').hits[0].targets[0].page, 'pulse')
+  assert.equal(answer(index, 'capacity').choices.length, 3)
+  assert.match(answer(index, 'What is my capacity?').text, /My dashboard/)
+  assert.equal(answer(index, 'what is View as').hits[0].concept, undefined)
+  assert.equal(answer(index, 'What can the app do?').kind, 'capabilities')
+  assert.equal(conceptSubject('how do I add a broadcast'), undefined)
+  assert.equal(conceptSubject('What is the concept of Pulse Check?'), 'pulse check')
+  assert.equal(findConcept(index.concepts, 'xyzzy'), undefined)
+  // In the free search a concept ranks below the how-to sections.
+  assert.ok(index.passages.filter((entry) => entry.trail[0] === 'Concepts').every((entry) => entry.weight === conceptWeight))
+  assert.equal(whereFrom(search(index, 'where do I find Backlog Health')[0].passage), 'User guide › Reports › Backlog Health')
+  // The parser: heading, sentence, bullets, closing; only "### … concept" under "## Concepts".
+  const parsed = conceptsOf(['## Concepts', '', '### Alpha and beta concept', '', '**Pulse Check** is a page.', '', '- **One:** first.', '- **Two:** second.', '', 'So it works.', '', '## Other', '', '### Gamma concept', '', 'Not a concept.'].join('\n'))
+  assert.deepEqual(parsed.map(({ title, area, anchor, lead, items, closing, names }) => ({ title, area, anchor, lead, items, closing, names })), [{
+    title: 'Alpha and beta concept', area: 'Alpha and beta', anchor: 'alpha-and-beta-concept', lead: 'Pulse Check is a page.',
+    items: [{ term: 'One', text: 'first.' }, { term: 'Two', text: 'second.' }], closing: 'So it works.', names: [['alpha', 'and', 'beta'], ['alpha'], ['beta']],
+  }])
+  assert.deepEqual(parsed[0].targets.map((target) => target.label), ['Pulse Check'])
+  // The panel renders a concept from the guide's words as text in its own elements: no innerHTML, no Markdown renderer.
+  const panel = read('src/components/AskTheApp.tsx')
+  assert.match(panel, /<p className="ask-concept-title" role="heading" aria-level=\{3\}>\{concept\.title\}<\/p>/)
+  assert.match(panel, /<li key=\{at\}>\{item\.term && <strong>\{item\.term\}:<\/strong>\} \{item\.text\}<\/li>/)
+  assert.match(panel, /openDoc\('USER-GUIDE\.md', concept\.anchor\) \}\}>Open in the User guide →<\/button>/)
 })

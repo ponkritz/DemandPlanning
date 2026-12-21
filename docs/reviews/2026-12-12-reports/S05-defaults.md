@@ -141,7 +141,7 @@ Read for evidence only (not part of the slice): `src/azureClient.ts` (guard defa
 | adminOverview.ts:35-36 | health order | todo, warn, info, ok | ADM-01 | Right |
 | AdminOverview.tsx:32 | latest changes shown | 5 | ADM-01 | Right |
 | setupGuide.ts:38-72 | "configured" thresholds | git: connected (read-only still Done); pat: connection+PAT and no auth failure; email: non-empty; fetch: fetched and no problem; region: region set; streams: every stream **and** data set connected | NAV-38…41 | Right |
-| setupGuide.ts:40 | data repository shown | `philips-internal/InD_DemandPlanningStorage`, branch `main` | `defaultGitRepository` (gitStorage.ts:32) | Right |
+| setupGuide.ts:40 | data repository shown | `example-org/InD_DemandPlanningStorage`, branch `main` | `defaultGitRepository` (gitStorage.ts:32) | Right |
 | SetupGuide.tsx:86 | "Four steps" line | hard-coded 4 | derived count used in the eyebrow | Weak (DEF-S05-12) |
 | settingsTabs.ts:92,118,173,180 | Admin page opened | `home` (Overview), and for any page the viewer may not see | SET-26 ("the page opened first") | Right |
 | settingsTabs.ts:202 | section shown | the one asked, else remembered, else the first | SET-26, §12 | Right |

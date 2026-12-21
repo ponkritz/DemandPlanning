@@ -35,7 +35,19 @@ export function dpTitleScore(boardTitle: string | PreparedTitle, title: string, 
 }
 
 // epicIds (QV-57): only Features and User Stories under these Epics are searched ([] = the whole board).
-export function dpBoardCandidates(board: AzureWorkItem[], epicIds: readonly number[] = []) {
+// NFR-12: the candidates of a board and Epics are worked out once and shared (the DP table, its QMS-0025 column, the
+// milestone Sprints and every copy of Digital Platform searching the same Epics), while the board array is the same.
+const candidateCache = new WeakMap<AzureWorkItem[], Map<string, PreparedCandidates>>()
+type PreparedCandidates = { item: AzureWorkItem; ready: PreparedTitle }[]
+export function dpBoardCandidates(board: AzureWorkItem[], epicIds: readonly number[] = []): PreparedCandidates {
+  const key = [...new Set(epicIds)].sort((a, b) => a - b).join(',')
+  let byEpics = candidateCache.get(board)
+  if (!byEpics) { byEpics = new Map(); candidateCache.set(board, byEpics) }
+  let found = byEpics.get(key)
+  if (!found) { found = boardCandidates(board, epicIds); byEpics.set(key, found) }
+  return found
+}
+function boardCandidates(board: AzureWorkItem[], epicIds: readonly number[]): PreparedCandidates {
   const wanted = new Set(epicIds)
   const byId = wanted.size ? new Map(board.map((item) => [item.id, item])) : undefined
   const inEpics = (item: AzureWorkItem) => { if (!byId) return true; const seen = new Set<number>(); for (let current: AzureWorkItem | undefined = item; current && !seen.has(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId)) { if (current.workItemType === 'Epic') return wanted.has(current.id); seen.add(current.id) } return false }
@@ -72,7 +84,24 @@ export function boardMatch(query: BoardQuery, candidates: DpBoardCandidates, thr
   return { ...(feature ? { feature } : {}), ...(story ? { story } : {}), ...(!feature && !story && hits[0] ? { closest: hits[0] } : {}), ...(featureTies.length ? { featureTies } : {}) }
 }
 
-export const dpBoardMatch = (row: AzureWorkItem, candidates: DpBoardCandidates, threshold = 80): BoardMatch =>
+// NFR-12: each DP row is matched once per candidates (board and Epics) and threshold, by what the search reads of it —
+// its Title, PsName, Release and SourceProgram — so the page, its QMS-0025 column, Create Features and the milestone
+// Sprints share one search, and opening the page again, or the same rows read again (a refresh, the copy saved to Git)
+// reuse it instead of searching the board again (seconds, KB-361).
+const matchCache = new WeakMap<DpBoardCandidates, Map<number, Map<string, BoardMatch>>>()
+const rowKey = (row: AzureWorkItem) => [row.title, fieldOf(row, 'PsName') ?? '', fieldOf(row, 'Release') ?? '', fieldOf(row, 'SourceProgram') ?? ''].join('\u0001')
+export function dpBoardMatch(row: AzureWorkItem, candidates: DpBoardCandidates, threshold = 80): BoardMatch {
+  let byThreshold = matchCache.get(candidates)
+  if (!byThreshold) { byThreshold = new Map(); matchCache.set(candidates, byThreshold) }
+  let byRow = byThreshold.get(threshold)
+  if (!byRow) { byRow = new Map(); byThreshold.set(threshold, byRow) }
+  const key = rowKey(row)
+  let found = byRow.get(key)
+  if (!found) { found = dpBoardMatchNow(row, candidates, threshold); byRow.set(key, found) }
+  return found
+}
+// The search itself, without the cache (the tests compare both).
+export const dpBoardMatchNow = (row: AzureWorkItem, candidates: DpBoardCandidates, threshold = 80): BoardMatch =>
   boardMatch({ names: [row.title, fieldOf(row, 'PsName') ?? ''], versions: [dpVersionOf(row), fieldOf(row, 'Release') ?? ''], program: dpProgramOf(row), created: dpFeatureTitle(row) }, candidates, threshold)
 
 export const boardMatchText = (match: BoardMatch) => [match.feature && `Feature ${match.feature.item.id} (${match.feature.score}%)`, match.story && `User Story ${match.story.item.id} (${match.story.score}%)`].filter(Boolean).join('; ') || (match.closest ? `No match (closest ${match.closest.item.workItemType} ${match.closest.item.id}, ${match.closest.score}%)` : 'No match')

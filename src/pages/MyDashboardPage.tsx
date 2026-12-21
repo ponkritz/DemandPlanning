@@ -27,7 +27,7 @@ import { ViewActions } from '../components/ViewActions'
 import { factoryOf, sizeFromOptions, withSizeOptions, type GridSize } from '../chartSize'
 import { blockDataset, blockTypeLabel, dashId, dataSources, narrowRows, type DashboardBlock, type Dataset } from '../dashboardPages'
 import { hoursLinesCached } from '../dashboardHours'
-import { defaultStreamReleases } from '../releaseOverview'
+import { countingReleases } from '../ienEpics'
 import { pulseStreamsKey, readPulseStreams } from '../pulseStreams'
 import { entryOf, removedSourceOf, sourceEntries, type LoadAction, type SourceInput } from '../dashboardSources'
 import { useToolValidationsEnv } from '../useToolValidations'
@@ -38,6 +38,8 @@ import { parseTracker, type KpiTracker } from '../kpiTracker'
 import { runInBackground } from '../backgroundJobs'
 import { adhocFigures, adhocHoursText, adhocShareText } from '../adhocFigures'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
+// STR-37: no Windchill exports loaded yet (one object, so ienCounting's cache holds).
+const noWindchill = { views: [], sources: [] }
 
 // What My dashboard's blocks read (MYD-15): the data the app has loaded, the viewer's areas and the loads they may start.
 export interface MyDashboardSources {
@@ -110,7 +112,8 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     const visibleStored = (id: string) => { const found = onDemand!.stored(id); return found ? withoutHidden(found) : null }
     const input: SourceInput = {
       sees, months: monthsKey ? monthsKey.split(',') : [], today: utcToday(), me: my.me, items, settings,
-      releases: { state: store.state, profiles: azure.connectionProfiles, streamsOf: (at) => defaultStreamReleases(store.state, azure.connectionProfiles, at), windchill: windchill ?? { views: [], sources: [] }, excluded: excludedKey ? excludedKey.split('\u0000') : [] },
+      // STR-37: IEN counted from its Pulse Check source, the same count as Pulse Check (ienEpics.ts countingReleases).
+      releases: { ...countingReleases({ state: store.state, profiles: azure.connectionProfiles, windchill: windchill ?? noWindchill }, items), excluded: excludedKey ? excludedKey.split('\u0000') : [] },
       kpi, history: { file: history!.file, loaded: history!.loaded, connected: sources.git.connected },
       windchill: store.state.windchillSources ?? [],
       pages: dataSources(onDemand!.pages, visibleStored, sources.isDashboard, ''),

@@ -236,10 +236,11 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const planUtil = capacityHours > 0 ? plannedHours / capacityHours * 100 : 0
     const actualUtil = capacityHours > 0 ? actualHours / capacityHours * 100 : 0
     // CAP-82: in the window, the person's own actual work (every counted stream, as CAP-72) below the set share of their own plan.
-    const actualsNotCompleted = actualsBehind(ownPlannedHours, own.reduce((hours, stream) => hours + stream.work, 0), check.open, actualsBelow)
+    const ownActualHours = own.reduce((hours, stream) => hours + stream.work, 0)
+    const actualsNotCompleted = actualsBehind(ownPlannedHours, ownActualHours, check.open, actualsBelow)
     const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
     const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotCompleted ? 'Actuals not completed' : bandStatus(actualUtil, settings)
-    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, planningNotCompleted, planStatus, actualStatus, tasks, history }
+    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, ownActualHours, planningNotCompleted, planStatus, actualStatus, tasks, history }
   }).filter((row) => matches(filter.planStatuses, row.planStatus) && matches(filter.actualStatuses, row.actualStatus))
   const totals = capacitySums(rows)
   return {
@@ -263,5 +264,78 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
       holidays: holidays.map(({ id, title, scope, hours }) => ({ id, title, scope, hours, people: rows.filter((person) => inScope(scope, person.region)).length })),
       unmappedPeople: rows.filter((person) => !person.region).map((person) => person.name),
     },
+  }
+}
+type TeamCapacityModel = ReturnType<typeof teamCapacity>
+type PeriodRow = TeamCapacityModel['rows'][number]
+
+// CAP-91…CAP-93: Team Capacity over a PI or a Date range — the whole months of the period, each counted by teamCapacity as
+// its own month, then added up per person, so a period is the sum of its months. Product owner, 21 Dec 2026: whole
+// months only — a month only partly in a Date range (slice.days) is left out, not pro-rated (Time Writing books hours per
+// month, not per day; LIM-781); wholeMonths names the months counted and left out. Utilization, Plan status and Actual
+// status are recomputed from the sums; the Plan status and Actual status filters apply after the sums. Actuals not
+// completed: a person (or the team) flagged in a month of the period whose check is open.
+export interface PeriodSlice { month: string; days?: { from: string; to: string } }
+export function wholeMonths(slices: readonly PeriodSlice[]): { counted: string[]; left: PeriodSlice[] } {
+  return { counted: slices.filter((slice) => !slice.days).map((slice) => slice.month), left: slices.filter((slice) => Boolean(slice.days)) }
+}
+// CAP-93: the line of the period bar and of the ⓘ — the months counted and the days left out ("Counts April 2026 – May
+// 2026; 1 Jun 2026 – 15 Jun 2026 is left out (whole months only)."); '' for a period of whole months only.
+export function wholeMonthsText(slices: readonly PeriodSlice[], monthName: (month: string) => string, dayName: (day: string) => string): string {
+  const { counted, left } = wholeMonths(slices)
+  if (!left.length) return ''
+  const months = counted.length === 0 ? '' : counted.length === 1 ? monthName(counted[0]) : `${monthName(counted[0])} – ${monthName(counted[counted.length - 1])}`
+  const out = left.map((slice) => `${dayName(slice.days!.from)} – ${dayName(slice.days!.to)}`).join(' and ')
+  return counted.length
+    ? `Counts ${months}; ${out} ${left.length === 1 ? 'is' : 'are'} left out (whole months only).`
+    : `No whole month in this range: ${out} ${left.length === 1 ? 'is' : 'are'} left out (whole months only), so nothing is counted.`
+}
+export function teamCapacityPeriod(input: Omit<TeamCapacityInput, 'month'>, slices: readonly PeriodSlice[], filter: TeamCapacityFilter = {}) {
+  const { counted } = wholeMonths(slices)
+  if (!counted.length) throw new Error('Choose a period with at least one whole month.')
+  const { planStatuses, actualStatuses, ...rowFilter } = filter
+  const months = counted.map((month) => ({ model: teamCapacity({ ...input, month }, rowFilter) }))
+  const last = months[months.length - 1].model
+  const { settings } = input
+  const summed = ['grossHours', 'holidayHours', 'ptoHours', 'sharedHours', 'capacityHours', 'plannedHours', 'actualHours', 'adhocPlannedHours', 'adhocActualHours', 'remainingHours', 'ownPlannedHours', 'ownActualHours'] as const
+  const merged = new Map<string, PeriodRow & { flagged: boolean }>()
+  for (const { model } of months) for (const row of model.rows) {
+    const known = merged.get(row.name)
+    const flagged = row.actualStatus === 'Actuals not completed'
+    if (!known) { merged.set(row.name, { ...row, tasks: [...row.tasks], flagged }); continue }
+    for (const key of summed) known[key] += row[key]
+    known.employedDays += row.employedDays; known.tasks.push(...row.tasks); known.flagged ||= flagged; known.history ||= row.history
+    // The latest month's region and role (People can change them between months).
+    known.region = row.region; known.role = row.role
+  }
+  const planBelow = last.planBelow
+  const rows = [...merged.values()].map(({ flagged, ...row }) => {
+    const planUtil = row.capacityHours > 0 ? row.plannedHours / row.capacityHours * 100 : 0
+    const actualUtil = row.capacityHours > 0 ? row.actualHours / row.capacityHours * 100 : 0
+    const planningNotCompleted = row.capacityHours > 0 && row.ownPlannedHours < row.capacityHours * planBelow / 100
+    const planStatus: TeamCapacityPlanStatus = row.capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
+    const actualStatus: TeamCapacityActualStatus = row.capacityHours <= 0 ? 'No capacity' : flagged ? 'Actuals not completed' : bandStatus(actualUtil, settings)
+    return { ...row, planningNotCompleted, planStatus, actualStatus }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+    .filter((row) => matches(planStatuses, row.planStatus) && matches(actualStatuses, row.actualStatus))
+  const totals = capacitySums(rows)
+  const open = months.find(({ model }) => model.actualsWindow.open)?.model
+  const union = <T>(lists: T[][], keyOf: (value: T) => string) => [...new Map(lists.flat().map((value) => [keyOf(value), value])).values()]
+  const roster = union(months.map(({ model }) => model.options.people), (name) => name).sort((a, b) => a.localeCompare(b))
+  return {
+    ...last,
+    month: last.month, workingDays: months.reduce((days, { model }) => days + model.workingDays, 0), rows, totals,
+    adhocTotals: adhocSums(rows), history: months.some(({ model }) => model.history),
+    actualsWindow: (open ?? last).actualsWindow,
+    actualsNotCompleted: rows.filter((row) => row.actualStatus === 'Actuals not completed').length,
+    teamActualsNotCompleted: months.some(({ model }) => model.actualsWindow.open && model.teamActualsNotCompleted),
+    options: {
+      regions: regions.filter((region) => months.some(({ model }) => model.options.regions.includes(region))),
+      roles: resourceRoles.filter((role) => months.some(({ model }) => model.options.roles.includes(role))),
+      people: roster,
+      streams: union(months.map(({ model }) => model.options.streams), ([key]) => key),
+    },
+    unmatchedProfiles: union(months.map(({ model }) => model.unmatchedProfiles), (entry) => entry.name).sort((a, b) => a.name.localeCompare(b.name)),
+    linkTargets: union(months.map(({ model }) => model.linkTargets), (name) => name).sort((a, b) => a.localeCompare(b)),
   }
 }

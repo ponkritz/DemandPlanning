@@ -26,7 +26,7 @@ export interface EnteredCounts { completed?: number; supported?: number }
 // toolValidations (TVL-19, TVL-20): Tool Validations' two queries — which connection is the Signed documents query
 // (its view name or name; "@none": none) and the field whose date makes a tool Completed (default System.ChangedDate).
 export interface ToolValidationsSettings { documentsQuery?: string; completionField?: string }
-export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpBulkDatesByStream?: Record<string, Partial<DpBulkDates>>; dpMilestoneSprintsByStream?: Record<string, DpMilestoneSprintSettings>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings }
+export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpBulkDatesByStream?: Record<string, Partial<DpBulkDates>>; dpMilestoneSprintsByStream?: Record<string, DpMilestoneSprintSettings>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings; ienPulse?: IenPulseSettings }
 export const defaultReleaseSourceSettings: ReleaseSourceSettings = {}
 export interface ReleaseSourceSnapshot { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[] }
 // origin, folder, windchillDocuments (CMR-05, CMR-06): a Windchill release of Content / Model Releases — its group
@@ -66,7 +66,8 @@ export function normalizeReleaseSourceSettings(value: unknown): ReleaseSourceSet
   const dpMilestoneSprintsByStream = byStream((input as Record<string, unknown>).dpMilestoneSprintsByStream, normalizeDpMilestoneSprints)
   const toolValidations = normalizeToolValidationsSettings((input as Record<string, unknown>).toolValidations)
   const modelReleases = normalizeModelReleaseSettings((input as Record<string, unknown>).modelReleases)
-  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}), ...(dpBulkDatesByStream ? { dpBulkDatesByStream } : {}), ...(dpMilestoneSprintsByStream ? { dpMilestoneSprintsByStream } : {}) }
+  const ienPulse = normalizeIenPulseSettings((input as Record<string, unknown>).ienPulse)
+  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}), ...(dpBulkDatesByStream ? { dpBulkDatesByStream } : {}), ...(dpMilestoneSprintsByStream ? { dpMilestoneSprintsByStream } : {}), ...(ienPulse ? { ienPulse } : {}) }
 }
 // STR-28: a map of a stream's name (2 to 40 characters, never a prototype key) to its normalized setting.
 const notStreamKeys = new Set(['__proto__', 'constructor', 'prototype'])
@@ -156,6 +157,35 @@ export function withModelReleaseSettings(state: AppState, next: ModelReleaseSett
   const { modelReleases: _dropped, ...rest } = current
   state.releaseSourceSettings = clean ? { ...rest, modelReleases: clean } : rest
   state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: 'model-releases', detail })
+  return state
+}
+// STR-32: where Pulse Check counts IEN (Capabilities, the built-in stream ECP) from — its Windchill exports (the default,
+// nothing stored), the Features under chosen QMS-0025 Epics ('epics'), or both ('both'). Set by the Tool Owner in Stream
+// mapping and saved to Git with the other release source settings. Read strictly (the setting comes from Git, SM-832):
+// another source, an ID that is not a whole number above 0, more than 100 Epics and unknown keys are dropped; 'epics' or
+// 'both' without an Epic is not kept (IEN counts from its Windchill exports).
+export type IenSource = 'windchill' | 'epics' | 'both'
+export interface IenPulseSettings { source: 'epics' | 'both'; epics: number[] }
+export const ienEpicLimit = 100
+export function normalizeIenPulseSettings(value: unknown): IenPulseSettings | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  const source = raw.source === 'epics' || raw.source === 'both' ? raw.source : undefined
+  const epics = Array.isArray(raw.epics) ? [...new Set(raw.epics.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))].slice(0, ienEpicLimit) : []
+  return source && epics.length ? { source, epics } : undefined
+}
+// The setting in force: the source and its Epics ([] with the Windchill exports).
+export function ienPulseSetting(settings: unknown): { source: IenSource; epics: number[] } {
+  const found = normalizeReleaseSourceSettings(settings).ienPulse
+  return found ? { source: found.source, epics: found.epics } : { source: 'windchill', epics: [] }
+}
+// STR-32: a change by the Tool Owner, audited like the other release source settings (and saved to Git with them).
+export function withIenPulseSettings(state: AppState, next: { source: IenSource; epics: number[] }, detail: string): AppState {
+  const current = normalizeReleaseSourceSettings(state.releaseSourceSettings)
+  const clean = next.source === 'windchill' ? undefined : normalizeIenPulseSettings(next)
+  const { ienPulse: _dropped, ...rest } = current
+  state.releaseSourceSettings = clean ? { ...rest, ienPulse: clean } : rest
+  state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: 'ien-pulse', detail })
   return state
 }
 // QV-58: the streams whose release counts can be entered, and the entered counts read from the shared settings:

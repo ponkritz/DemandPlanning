@@ -274,11 +274,24 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 
 - **Sections of a page**: `SectionTabs`; **views of one result** (Releases / Source data): `ResultTabs`. One look for
   both, with the chosen tab clearly highlighted; the choice is remembered per page.
-- **A nested result row** (approved 15 Dec 2026, TVL-51…TVL-53): a tab of a page may hold a **second `ResultTabs` row** under it
-  for the views of one thing it lists — on Tool Validations each source's own tab (TVL-58; until 17 Dec 2026 a sub tab of
-  Tool List [Other Source]) and Tool List [TFS], Validation Documents [TFS] have **Table | Source** (`mainLabel="Table"`, `rawLabel="Source"`).
-  The nested row has an `id` and a `label` of its own (never "Result", which names the page's own row); the first sub tab opens
-  first; a nested row is never put under another nested row.
+- **Three navigation layers, no more** (approved 21 Dec 2026, UI-63): the app is reached in at most three steps — **menu
+  group → page → tab**. Each step leads to *different* content (another area, another page, another list). A fourth
+  step is never a row of tabs: a page's setup is its **last tab, Setup**, not a page of its own elsewhere.
+  Three is the **most**, not a target: a page with one view has **no tabs** (group → page). A page shows **7 tabs at
+  most** as a tab row. **Above 7**, the page has a **section index on the left** instead of a tab row: its items are
+  grouped into **sections** under headings, with a **filter box** at the top (typing shows only the matching items), and
+  the item opens on the right. With **8–20 items** every section is **open**; the person may collapse any section and
+  the app remembers it for them. With **more than 20 items** the sections start **collapsed**, except the one of the
+  item shown. The index is the page's third layer, not
+  a fourth. Every tab is
+  **findable**: its name is listed in the menu search (Ctrl K), in Ask the app and in Home's jump links, and opens the
+  page on that tab.
+- **Views of one thing are a switch, not a layer** (UI-63): showing the *same* content another way — **Data · Insights**,
+  **Table · Source**, **Table · Chart**, **Releases · Source data** — is a view switch on the panel (`Segmented` in the
+  panel's action slot, or the page's own `ResultTabs` row when the whole page is the one thing), never a second tab row
+  under a tab. *(Retired — see UI-63: the "nested result row" of 15 Dec 2026, TVL-51…TVL-53. Tool Validations' source tabs
+  still carry a nested Table · Source row; they are converted with the menu redesign, and `tests/ui-three-layers.test.mjs`
+  allows only those two rows until then.)*
 - **Tabs look like tabs** (approved 14 Dec 2026, UI-44): every tab row (`SectionTabs`, `ResultTabs` and every other
   `overview-tabs` row — the dashboard, Pulse Check, Backlog Health and Documents tabs) is drawn by **one shared rule** in
   `src/fresh.css`, never per page: a **visible rule under the row** (`--field-border`, 3:1), each tab a **box with rounded top
@@ -529,6 +542,7 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-21 | §7 Tabs and filters: **three navigation layers as the most** — a page with one view has no tabs; 7 tabs at most as a tab row, above 7 a section index on the left with a filter box — sections open up to 20 items, collapsed above 20 except the current one, the person's choice remembered; every tab findable in the menu search, Ask the app and Home's jump links; (menu group → page → tab), a page's setup is its last tab, and views of one thing (Data · Insights, Table · Source, Table · Chart) are a switch on the panel, not a nested tab row; the nested result row of 15 Dec 2026 is retired (UI-63) | Product owner |
 | 2026-12-18 | §12, §1, §4, §4a, §7, §9: **Design defaults is an Admin page with a tab per kind of component** (UI-52, UI-59) — the settable values (Edit… with a live preview) and the fixed rules read only with their section; §4 / §4a **pop-up and drawer widths as a share of the window with an "at least" and an "at most"** (`clamp`, built in the same widths on a 1440 px screen; fonts and control heights fixed; UI-53, UI-54); §1 **the team page layout** with each person's own choice winning and "Team default" shown until they change it (UI-58); §9 **KPI tiles per row** 4, 5 or 6 instead of Auto, and Compact / Roomy (UI-55); §7 **the Filter by column row's start** (UI-56); §12 **dates and numbers only through the shared helpers**, in the team's format (UI-57). ("Make design defaults as a separate page in Admin and move sections as tabs"; "Also bring in the page layout into this"; "Do a clean up"; "Maybe we should set defaults in terms of percentages.. and not fixed numbers"; "Every UI / UX design is there — put it in Design Defaults.") | Product owner, 2026-12-18 |
 | 2026-12-18 | §4a Drawers: **the Record forms of Home in a drawer** — Record Risk, Record Improvement and Record AI Initiative open their form (one or more new records) in a `Drawer`, as a page's ＋ button on Home does, instead of a full-size pop-up; their own "Discard the … you typed?" question stays. ("All the home button should be a drawer like the new Buttons.." — REC-18.) | Product owner, 2026-12-18 |
 | 2026-12-18 | §12 UI defaults: **which default wins** — own choice → for everyone → Admin Design default → built-in, and **Admin tunes, rules stay** (sizes, formats and counts are settings; the safety rules are not); §4 Pop-ups: **widths** of the default, wide and large pop-ups from Admin → Design defaults → Pop-ups (built-in 620 / 680 / 1180 px); §3 applied to the Design defaults page itself (summaries with Edit…, Reset asks first). ("Lets talk more about defaults, like design defaults"; "Yes, agree with all three.. start the top 10" — UI-45…UI-47.) | Product owner, 2026-12-18 |

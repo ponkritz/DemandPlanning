@@ -268,7 +268,7 @@ test('QV-76: a release named like a formula is neutralised in the CSV export; th
   assert.match(panel, /label: period \? 'Months' : 'Month'/, 'the Month column (Months in a period view)')
   // The page draws its Supported summary from the same lines, and shows the table on the Month tabs and in the period view.
   const page = read('../src/pages/PulseCheckPage.tsx')
-  assert.match(page, /supportedLinesOf\(shown, windchill, at, azure\.connectionProfiles\)/)
+  assert.match(page, /supportedLinesOf\(shown, counting, at, azure\.connectionProfiles\)/, 'STR-34: the Windchill data Pulse Check counts with (IEN left out with Epics only)')
   assert.match(page, /<MonthCountedReleases /)
   assert.match(page, /<PeriodCountedReleases /)
   assert.equal(/windchillSupported/.test(page), false, 'no second derivation of the Windchill lines on the page')

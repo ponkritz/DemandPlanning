@@ -5,7 +5,7 @@
 import type { Area } from './access.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { WindchillInput } from './cumulativeReleases.ts'
-import type { AppState } from './domain'
+import type { AppState, AzureWorkItem } from './domain'
 import type { MeetingInsights } from './piMeetingInsights.ts'
 import type { SiteInput } from './piSummarySources.ts'
 
@@ -14,7 +14,7 @@ export interface InsightsInput {
   // PIS-13: months — every month the PI's dates touch; the release sources count each on the period's days only.
   pi: string; piText: string; today: string; period?: { start: string; end: string }; months: string[]
   summaryRows: { person: string; features: number; reviewed: number; pending: number; notRead: number; percent: number | null; moves: number; lastReview: string; closed?: number | null }[]
-  releases?: { state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput }
+  releases?: { state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput; items?: readonly AzureWorkItem[] }
   // PIS-17: every other source of the Summary dashboard (PIS-14), as the app has loaded it for the builder.
   site?: SiteInput
 }
@@ -38,10 +38,10 @@ export function insightsReader(git: InsightsGit | undefined, isSample: boolean, 
       if ((used.has('tools:master') || used.has('tools:expiry')) && can('release') && git.readToolValidations) {
         try { const { parseToolValidations } = await import('./toolValidations.ts'); tools = { file: parseToolValidations((await git.readToolValidations()).text).file, connected: true, loaded: true } } catch { tools = undefined }
       }
-      const [{ piReviewDatasets, piReviewSummaryDataset }, { buildInsights }, { defaultStreamReleases }] = await Promise.all([import('./builtinInsights.ts'), import('./piMeetingInsightsBuild.ts'), import('./releaseOverview.ts')])
+      const [{ piReviewDatasets, piReviewSummaryDataset }, { buildInsights }, { countingReleases }] = await Promise.all([import('./builtinInsights.ts'), import('./piMeetingInsightsBuild.ts'), import('./ienEpics.ts')])
       const state = input.releases?.state
       const loaded = Boolean(state && (state.releaseSource || state.azureSources?.length || (input.releases?.windchill?.sources.length ?? 0) > 0))
-      const releases = input.releases && state ? { loaded, input: { state, profiles: input.releases.profiles, streamsOf: (month: string, range?: { from: string; to: string }) => defaultStreamReleases(state, input.releases!.profiles, month, undefined, range), ...(input.releases.windchill ? { windchill: input.releases.windchill } : {}), excluded: [], ...(input.period ? { days: { from: input.period.start, to: input.period.end } } : {}) } } : undefined
+      const releases = input.releases && state ? { loaded, input: { ...countingReleases({ state, profiles: input.releases.profiles, ...(input.releases.windchill ? { windchill: input.releases.windchill } : {}) }, input.releases.items), excluded: [], ...(input.period ? { days: { from: input.period.start, to: input.period.end } } : {}) } } : undefined
       const six = piReviewDatasets({ sees: can, today: input.today, months: input.months, summary: piReviewSummaryDataset(input.summaryRows, input.piText), ...(tools ? { tools } : {}), ...(releases ? { releases } : {}) }, (key) => used.has(key))
       // PIS-17: a block over another source of the site — the registry's rows over the PI's months with the builder's rights
       // (fail closed); the KPI tracker is read for it when the builder may see it and it is not loaded in this visit.

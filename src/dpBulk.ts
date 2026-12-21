@@ -76,11 +76,35 @@ export function ioccPlan(releases: ReleaseEntry[], options: { setup?: EpicSetup;
 const versionParts = (version: string) => version.replace(/^v/i, '').split('.').map((part) => Number(part) || 0)
 const compareVersions = (a: string, b: string) => { const x = versionParts(a), y = versionParts(b); for (let at = 0; at < Math.max(x.length, y.length); at++) { const d = (x[at] ?? 0) - (y[at] ?? 0); if (d) return d } return 0 }
 const personName = (value: string) => value.replace(/\s*<[^>]*>\s*$/, '').trim()
-export function possibleQes(row: AzureWorkItem, rows: AzureWorkItem[], qe = ''): string[] {
-  const product = norm(dpReleaseName(row).name), own = norm(personName(row.assignedTo ?? '')), mapped = norm(qe)
+// NFR-12: the rows of each product, newest version first (a stable sort, so the order is the one the filter-then-sort
+// gave), worked out once per DP data set instead of scanning every row for every row (seconds with thousands of rows).
+const productIndexes = new WeakMap<AzureWorkItem[], Map<string, AzureWorkItem[]>>()
+function productIndex(rows: AzureWorkItem[]) {
+  let index = productIndexes.get(rows)
+  if (index) return index
+  index = new Map()
+  for (const other of rows) { const key = norm(dpReleaseName(other).name); const list = index.get(key); if (list) list.push(other); else index.set(key, [other]) }
+  for (const list of index.values()) list.sort((a, b) => compareVersions(dpRowVersion(b), dpRowVersion(a)))
+  productIndexes.set(rows, index)
+  return index
+}
+// The search over every row, without the index (the tests compare both).
+export function possibleQesScan(row: AzureWorkItem, rows: AzureWorkItem[], qe = ''): string[] {
+  const product = norm(dpReleaseName(row).name)
   if (!product) return []
   const earlier = rows.filter((other) => other.id !== row.id && norm(dpReleaseName(other).name) === product && compareVersions(dpRowVersion(other), dpRowVersion(row)) < 0)
     .sort((a, b) => compareVersions(dpRowVersion(b), dpRowVersion(a)))
+  return qeNames(earlier, row, qe)
+}
+export function possibleQes(row: AzureWorkItem, rows: AzureWorkItem[], qe = ''): string[] {
+  const product = norm(dpReleaseName(row).name)
+  if (!product) return []
+  const version = dpRowVersion(row)
+  return qeNames((productIndex(rows).get(product) ?? []).filter((other) => other.id !== row.id && compareVersions(dpRowVersion(other), version) < 0), row, qe)
+}
+// The people of the earlier releases, newest first: not the release's own Assigned To, not the QE, each once, at most 5.
+function qeNames(earlier: AzureWorkItem[], row: AzureWorkItem, qe: string) {
+  const own = norm(personName(row.assignedTo ?? '')), mapped = norm(qe)
   const names: string[] = []
   for (const other of earlier) {
     const name = personName(other.assignedTo ?? '')

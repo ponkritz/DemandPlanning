@@ -25,7 +25,7 @@ export interface StreamRelease { type?: string; name: string; release: string; d
 // the release, never in it: whatever copies, compares or saves a release or a Supported entry stays as it was.
 export interface ReleaseDetail { id?: number; url?: string; state?: string; date?: string; type?: string; documents?: number; noDocuments?: boolean; details?: { text: string; date?: string }[]; source?: string; fetchedAt?: string }
 const releaseDetails = new WeakMap<object, ReleaseDetail>()
-const withDetail = <T extends object>(entry: T, detail: ReleaseDetail): T => { releaseDetails.set(entry, detail); return entry }
+export const withDetail = <T extends object>(entry: T, detail: ReleaseDetail): T => { releaseDetails.set(entry, detail); return entry }
 export const releaseDetailOf = (entry: object): ReleaseDetail | undefined => releaseDetails.get(entry)
 export interface StreamDocument { id: number; title: string; url: string; release: string; approvalDate?: string }
 // supported: DP only — its releases are the Completed Releases and supported the Supported Releases (dpMilestones);
@@ -60,7 +60,7 @@ export function countedRows<R>(counted: readonly CountedRelease[], rows: readonl
 }
 // completedKeys (QV-97): Tool Validations (two queries) — the supportedEntries keys of its tools Completed in the month, for
 // the dashboard data sources' Supported-only rows (dashboardSources supportedOnly); the other streams read them from counted.
-export interface ReleaseStream { completedKeys?: string[]; counted?: CountedRelease[]; models?: ModelCount; noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number }
+export interface ReleaseStream { completedKeys?: string[]; counted?: CountedRelease[]; models?: ModelCount; noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number; about?: string }
 
 // CMR-04, CMR-05: the Windchill part of Content / Model Releases — the S&S IT export as imported and the folder filter
 // of the shared settings; undefined without a filter or without the export.

@@ -173,45 +173,62 @@ export function windchillDateValue(text: string): string | Date {
   const utc = new Date(at)
   return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), utc.getUTCHours(), utc.getUTCMinutes(), utc.getUTCSeconds())
 }
+// NFR-11: the patterns are compiled once, not on every call; the export of a large Windchill export reads tens of
+// thousands of dates, and compiling seven patterns per date froze the window for seconds.
+// CMR-13: a time-zone marker after the time ("Z", "UTC", "GMT", "CET", "CEST", "+01:00", "UTC+1") is allowed and
+// ignored — the date and time are read as written (wall clock, UTC, NAV-51), never shifted to another day.
+// CMR-16: also an IANA name ("Etc/UTC", "Europe/Berlin"), "Coordinated Universal Time", an offset with a name
+// ("+0000 UTC") and any of these in parentheses ("(UTC)") — read the same way, as written.
+const zoneName = String.raw`(?:Z|(?:UTC|GMT|CET|CEST|MET|MEST|WET|WEST|EET|EEST|BST|IST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|JST|KST|SGT|AEST|AEDT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{2}:?\d{2}|Coordinated\s+Universal\s+Time|(?:Etc|Europe|America|Asia|Africa|Australia|Pacific|Atlantic|Indian|Antarctica|Arctic)/[A-Za-z_]+(?:[+-]\d{1,2})?(?:/[A-Za-z_]+)?)`
+const zoneOne = String.raw`(?:${zoneName}|\(\s*${zoneName}\s*\))`
+const zone = String.raw`(?:\s*${zoneOne}(?:\s+${zoneOne})?)?`
+// CMR-16: the time after a space, a "T" or " at " ("October 27, 2026 at 9:15 AM").
+const clock = String.raw`(?:(?:,?\s+at\s+|,?[\sT]+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:(AM|PM))?)?${zone}`
+// A leading weekday ("Thu", "Thursday,") is allowed before a date with the month as a word.
+const weekday = String.raw`(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?`
+const isoDate = new RegExp(String.raw`^(\d{4})-(\d{2})-(\d{2})${clock}$`, 'i')
+const yearFirst = new RegExp(String.raw`^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})${clock}$`, 'i')
+const dayMonthWord = new RegExp(String.raw`^${weekday}(\d{1,2})[-\s.]([A-Za-z]{3})[A-Za-z]*\.?[-\s.,]+(\d{4}|\d{2})${clock}$`, 'i')
+const monthWordDay = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})${clock}$`, 'i')
+const javaDate = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?${zone}\s+(\d{4})$`, 'i')
+const dayMonthDotted = new RegExp(String.raw`^(\d{1,2})([.-])(\d{1,2})\2(\d{4})${clock}$`, 'i')
+const slashed = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})${clock}$`, 'i')
+const parsedDates = new Map<string, number | undefined>()
 export function parseExportDate(text: string): number | undefined {
   const value = text.trim()
   if (!value) return undefined
+  if (parsedDates.has(value)) return parsedDates.get(value)
+  const at = readExportDate(value)
+  if (parsedDates.size >= 20000) parsedDates.clear()
+  parsedDates.set(value, at)
+  return at
+}
+function readExportDate(value: string): number | undefined {
   const time = (hours = '0', minutes = '0', seconds = '0') => [Number(hours), Number(minutes), Number(seconds)]
   const stamp = (year: number, month: number, day: number, parts: number[] = [0, 0, 0]) => {
     if (month < 1 || month > 12 || day < 1 || day > 31) return undefined
     const at = Date.UTC(year, month - 1, day, ...parts)
     return new Date(at).getUTCDate() === day ? at : undefined
   }
-  // CMR-13: a time-zone marker after the time ("Z", "UTC", "GMT", "CET", "CEST", "+01:00", "UTC+1") is allowed and
-  // ignored — the date and time are read as written (wall clock, UTC, NAV-51), never shifted to another day.
-  // CMR-16: also an IANA name ("Etc/UTC", "Europe/Berlin"), "Coordinated Universal Time", an offset with a name
-  // ("+0000 UTC") and any of these in parentheses ("(UTC)") — read the same way, as written.
-  const zoneName = String.raw`(?:Z|(?:UTC|GMT|CET|CEST|MET|MEST|WET|WEST|EET|EEST|BST|IST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|JST|KST|SGT|AEST|AEDT)(?:\s*[+-]\d{1,2}(?::?\d{2})?)?|[+-]\d{2}:?\d{2}|Coordinated\s+Universal\s+Time|(?:Etc|Europe|America|Asia|Africa|Australia|Pacific|Atlantic|Indian|Antarctica|Arctic)/[A-Za-z_]+(?:[+-]\d{1,2})?(?:/[A-Za-z_]+)?)`
-  const zoneOne = String.raw`(?:${zoneName}|\(\s*${zoneName}\s*\))`
-  const zone = String.raw`(?:\s*${zoneOne}(?:\s+${zoneOne})?)?`
-  // CMR-16: the time after a space, a "T" or " at " ("October 27, 2026 at 9:15 AM").
-  const clock = String.raw`(?:(?:,?\s+at\s+|,?[\sT]+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:(AM|PM))?)?${zone}`
-  // A leading weekday ("Thu", "Thursday,") is allowed before a date with the month as a word.
-  const weekday = String.raw`(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?`
   const pm = (hours: string | undefined, marker: string | undefined) => { let h = Number(hours ?? 0); if (marker?.toUpperCase() === 'PM' && h < 12) h += 12; if (marker?.toUpperCase() === 'AM' && h === 12) h = 0; return String(h) }
   // A two-digit year ("10/1/26") is 20yy — only where a date is written with slashes or the month as a word.
   const year = (text: string) => text.length === 2 ? 2000 + Number(text) : Number(text)
-  let m = new RegExp(String.raw`^(\d{4})-(\d{2})-(\d{2})${clock}$`, 'i').exec(value)
+  let m = isoDate.exec(value)
   if (m) return stamp(Number(m[1]), Number(m[2]), Number(m[3]), time(pm(m[4], m[7]), m[5], m[6]))
   // Year first with slashes or dots, or a one-digit month or day: 2026/10/01, 2026.10.01, 2026-10-1.
-  m = new RegExp(String.raw`^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})${clock}$`, 'i').exec(value)
+  m = yearFirst.exec(value)
   if (m) return stamp(Number(m[1]), Number(m[3]), Number(m[4]), time(pm(m[5], m[8]), m[6], m[7]))
-  m = new RegExp(String.raw`^${weekday}(\d{1,2})[-\s.]([A-Za-z]{3})[A-Za-z]*\.?[-\s.,]+(\d{4}|\d{2})${clock}$`, 'i').exec(value)
+  m = dayMonthWord.exec(value)
   if (m) { const month = monthNames.indexOf(m[2].toLowerCase()) + 1; return month ? stamp(year(m[3]), month, Number(m[1]), time(pm(m[4], m[7]), m[5], m[6])) : undefined }
-  m = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s+(\d{4})${clock}$`, 'i').exec(value)
+  m = monthWordDay.exec(value)
   if (m) { const month = monthNames.indexOf(m[1].toLowerCase()) + 1; return month ? stamp(Number(m[3]), month, Number(m[2]), time(pm(m[4], m[7]), m[5], m[6])) : undefined }
   // Java's date text: "Thu Oct 01 09:15:23 UTC 2026" (the zone before the year).
-  m = new RegExp(String.raw`^${weekday}([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?${zone}\s+(\d{4})$`, 'i').exec(value)
+  m = javaDate.exec(value)
   if (m) { const month = monthNames.indexOf(m[1].toLowerCase()) + 1; return month ? stamp(Number(m[6]), month, Number(m[2]), time(m[3], m[4], m[5])) : undefined }
   // Day-month-year with dots, or with dashes (CMR-16: "27-10-2026"; a four-digit year only).
-  m = new RegExp(String.raw`^(\d{1,2})([.-])(\d{1,2})\2(\d{4})${clock}$`, 'i').exec(value)
+  m = dayMonthDotted.exec(value)
   if (m) return stamp(Number(m[4]), Number(m[3]), Number(m[1]), time(pm(m[5], m[8]), m[6], m[7]))
-  m = new RegExp(String.raw`^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})${clock}$`, 'i').exec(value)
+  m = slashed.exec(value)
   if (m) { const a = Number(m[1]), b = Number(m[2]); const [month, day] = a > 12 ? [b, a] : [a, b]; return stamp(year(m[3]), month, day, time(pm(m[4], m[7]), m[5], m[6])) }
   return undefined
 }

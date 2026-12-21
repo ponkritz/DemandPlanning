@@ -112,3 +112,17 @@ export function loadWindchillViews(storage: Pick<Storage, 'getItem'> = localStor
 }
 export function saveWindchillViews(views: WindchillView[], storage: Pick<Storage, 'setItem'> = localStorage) { storage.setItem(storageKey, JSON.stringify(views)) }
 export const isWindchillView = validStored
+
+// GIT-63: the Windchill exports this person removed here. The read from Git (GIT-61) never adds one of them back or
+// applies its results, so a removal holds; importing the export again here takes it off the list.
+const removedKey = 'demand-planning-windchill-removed-v1'
+export function loadRemovedWindchill(storage: Pick<Storage, 'getItem'> = localStorage): Set<string> {
+  try { const raw = JSON.parse(storage.getItem(removedKey) ?? '[]'); return new Set(Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string' && /^[\w-]{1,80}$/.test(id)) : []) } catch { return new Set() }
+}
+export function setWindchillRemoved(id: string, removed: boolean, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage) {
+  const ids = loadRemovedWindchill(storage)
+  if (removed) ids.add(id); else ids.delete(id)
+  try { storage.setItem(removedKey, JSON.stringify([...ids])) } catch { /* kept for this session only */ }
+}
+// The export files of a Git folder listing that this person has not removed here (the file name is the export's ID).
+export const notRemovedHere = <T extends { name: string }>(entries: T[], removed: Set<string>) => entries.filter((entry) => !removed.has(entry.name.replace(/\.json$/, '')))

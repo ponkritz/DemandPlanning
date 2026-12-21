@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppState, AuditEvent } from './domain'
 import { seedState } from './seed'
+import { applyUpdate } from './storeUpdate'
 import { loadBrowserState, indexedStateRepository, createStateWriter, validateBackup } from './browserState'
 
 // The app data is kept in this browser (IndexedDB). What the team shares lives in the Git data repository (Git storage);
@@ -46,8 +47,9 @@ export function useAppStore() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
+  // NFR-12: the large parts are copied only when the change touches them (storeUpdate.ts).
   function update(mutator: (draft: AppState) => AppState) {
-    setState((current) => mutator(structuredClone(current)))
+    setState((current) => applyUpdate(current, mutator))
   }
 
   function addAudit(event: Omit<AuditEvent, 'id' | 'timestamp'>) {

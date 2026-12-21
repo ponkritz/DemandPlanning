@@ -260,7 +260,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
       {pi && <SavedMeetings meeting={meeting} git={git} />}
       </> },
       { key: 'summary', label: 'Summary', node: <Suspense fallback={<p className="muted" role="status">Loading the summary…</p>}>
-        <PiReviewSummary pi={pi} iterations={iterations.list} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, ...(windchill ? { windchill } : {}), ...summarySite }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
+        <PiReviewSummary pi={pi} iterations={iterations.list} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, items: azure.items, ...(windchill ? { windchill } : {}), ...summarySite }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
           readingNote={[reviewStore.progress?.firstTime ? backfillText(reviewStore.progress) : '', ownReading > 0 ? (ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${ownReading.toLocaleString()} Features’ Discussions…`) : ''].filter(Boolean).join(' · ')} />
       </Suspense> },
     ]} />}

@@ -224,7 +224,11 @@ export function sheetName(name: string, used: Set<string>) {
 }
 // A cell of a written sheet (UI-11): text, a number, or a date — a date is written as a real Excel date-time (a serial
 // number with a date format), from the viewer's wall-clock time, so Excel can show it as a long date and time.
-export type XlsxCell = string | number | { date: Date; time?: boolean } | null | undefined
+// QV-108: a formula the app writes itself (never a value read from a source, CON-69) — written without its "=", with the
+// app's own result as the cached value (<v>, t="str" for a text) so the file shows it before Excel recalculates.
+export type XlsxFormula = { formula: string; cached: number | string }
+export type XlsxCell = string | number | { date: Date; time?: boolean } | XlsxFormula | null | undefined
+const isFormula = (value: object): value is XlsxFormula => 'formula' in value
 // OND-103…OND-105: a sheet may be hidden (state="hidden", e.g. the lists of a template's dropdowns), keep its first row in
 // view (freeze), give its columns widths (in characters), mark header cells ('required': bold on a light fill, 'muted':
 // bold grey, for a column not to edit) and carry data validations (<dataValidations>, ECMA-376 Part 1 §18.3.1.32).
@@ -241,7 +245,12 @@ export interface XlsxValidation {
   strict?: boolean
   promptTitle?: string; prompt?: string; errorTitle?: string; error?: string
 }
-export interface XlsxSheet { name: string; rows: XlsxCell[][]; hidden?: boolean; freeze?: boolean; widths?: number[]; headerMarks?: ('required' | 'muted' | '')[]; validations?: XlsxValidation[] }
+// QV-108: a line chart over cells of the workbook (ranges such as 'Summary'!$B$5:$B$16, built by the caller from the final
+// sheet names), each series with its values cached so it shows before recalculation; categories are dates (numRef with
+// a date format) or texts. from / to: the cells (column, row; 0-based) of the chart's top-left and bottom-right corners.
+export interface XlsxChartSeries { nameRef: string; name: string; values: string; cached: number[]; color: string }
+export interface XlsxChart { title: string; categories: string; categoryCache: (string | number)[]; categoryFormat?: string; series: XlsxChartSeries[]; axisTitles?: [string, string]; from: [number, number]; to: [number, number] }
+export interface XlsxSheet { name: string; rows: XlsxCell[][]; hidden?: boolean; freeze?: boolean; widths?: number[]; headerMarks?: ('required' | 'muted' | '')[]; validations?: XlsxValidation[]; charts?: XlsxChart[] }
 // The longest list source Excel takes in a data validation (its formula1), in characters.
 export const maxListFormula = 255
 // An inline list for a data validation: the items between double quotes, separated by commas, a quote inside an item
@@ -280,6 +289,24 @@ function validationXml(rule: XlsxValidation) {
   const body = rule.type === 'list' ? `<formula1>${escapeXml(list!)}</formula1>` : rule.type === 'none' ? '' : `<formula1>${formula(rule.formula1)}</formula1>${rule.formula2 != null && (rule.operator ?? 'between') === 'between' ? `<formula2>${formula(rule.formula2)}</formula2>` : ''}`
   return body ? `<dataValidation ${attrs}>${body}</dataValidation>` : `<dataValidation ${attrs}/>`
 }
+const relNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const drawingNs = 'http://schemas.openxmlformats.org/drawingml/2006'
+// QV-108: the drawing of a sheet — one two-cell anchored frame per chart, the chart part referenced as rId1, rId2, …
+function drawingXml(charts: XlsxChart[]) {
+  const corner = (tag: string, [col, row]: [number, number]) => `<xdr:${tag}><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="${drawingNs}/spreadsheetDrawing" xmlns:a="${drawingNs}/main">${charts.map((chart, at) => `<xdr:twoCellAnchor>${corner('from', chart.from)}${corner('to', chart.to)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${at + 2}" name="Chart ${at + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${drawingNs}/chart"><c:chart xmlns:c="${drawingNs}/chart" xmlns:r="${relNs}" r:id="rId${at + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('')}</xdr:wsDr>`
+}
+// QV-108: a line chart (DrawingML, ECMA-376 Part 1 §21.2) with its elements in the schema's order: lineChart (grouping,
+// varyColors, ser…, marker, axId ×2), each ser (idx, order, tx, spPr, marker, cat, val, smooth), then catAx and valAx.
+function chartXml(chart: XlsxChart) {
+  const rich = (text: string) => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${escapeXml(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/>`
+  const points = (values: (string | number)[]) => `<c:ptCount val="${values.length}"/>${values.map((value, at) => `<c:pt idx="${at}"><c:v>${escapeXml(String(value))}</c:v></c:pt>`).join('')}`
+  const categories = chart.categoryFormat ? `<c:numRef><c:f>${escapeXml(chart.categories)}</c:f><c:numCache><c:formatCode>${escapeXml(chart.categoryFormat)}</c:formatCode>${points(chart.categoryCache)}</c:numCache></c:numRef>` : `<c:strRef><c:f>${escapeXml(chart.categories)}</c:f><c:strCache>${points(chart.categoryCache)}</c:strCache></c:strRef>`
+  const color = (hex: string) => hex.replace(/[^0-9a-f]/gi, '').slice(0, 6).toUpperCase().padStart(6, '0')
+  const series = chart.series.map((entry, at) => `<c:ser><c:idx val="${at}"/><c:order val="${at}"/><c:tx><c:strRef><c:f>${escapeXml(entry.nameRef)}</c:f><c:strCache>${points([entry.name])}</c:strCache></c:strRef></c:tx><c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="${color(entry.color)}"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr><a:solidFill><a:srgbClr val="${color(entry.color)}"/></a:solidFill></c:spPr></c:marker><c:cat>${categories}</c:cat><c:val><c:numRef><c:f>${escapeXml(entry.values)}</c:f><c:numCache><c:formatCode>General</c:formatCode>${points(entry.cached)}</c:numCache></c:numRef></c:val><c:smooth val="0"/></c:ser>`).join('')
+  const axisTitle = (text: string | undefined) => text ? `<c:title>${rich(text)}</c:title>` : ''
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="${drawingNs}/chart" xmlns:a="${drawingNs}/main" xmlns:r="${relNs}"><c:roundedCorners val="0"/><c:chart><c:title>${rich(chart.title)}</c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/><c:axId val="10"/><c:axId val="20"/></c:lineChart><c:catAx><c:axId val="10"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>${axisTitle(chart.axisTitles?.[0])}${chart.categoryFormat ? `<c:numFmt formatCode="${escapeXml(chart.categoryFormat)}" sourceLinked="0"/>` : ''}<c:tickLblPos val="nextTo"/><c:crossAx val="20"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx><c:valAx><c:axId val="20"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>${axisTitle(chart.axisTitles?.[1])}<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="10"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx></c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+}
 export function writeXlsx(sheets: (WorkbookSheet | XlsxSheet)[], dateFormat = 'yyyy-mm-dd hh:mm'): Uint8Array {
   const dateTime = dateTimeFormats[dateFormat] ?? dateTimeFormats['yyyy-mm-dd hh:mm'], dateOnly = dateTime.replace(/\s*hh:mm$/, '')
   // Styles: 1 bold (a header), 4 a required header (bold on a light fill), 5 a column not to edit (bold grey).
@@ -287,26 +314,41 @@ export function writeXlsx(sheets: (WorkbookSheet | XlsxSheet)[], dateFormat = 'y
     if (value === '' || value == null) return ''
     const style = header ? ` s="${mark === 'required' ? 4 : mark === 'muted' ? 5 : 1}"` : ''
     if (typeof value === 'number') return Number.isFinite(value) ? `<c r="${ref}"${style}><v>${value}</v></c>` : ''
+    if (typeof value === 'object' && isFormula(value)) return `<c r="${ref}"${style}${typeof value.cached === 'string' ? ' t="str"' : ''}><f>${escapeXml(value.formula)}</f><v>${typeof value.cached === 'string' ? escapeXml(value.cached) : Number.isFinite(value.cached) ? value.cached : 0}</v></c>`
     if (typeof value === 'object') return Number.isNaN(value.date.getTime()) ? '' : `<c r="${ref}" s="${value.time === false ? 3 : 2}"><v>${excelSerial(value.date)}</v></c>`
     return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`
   }
   const used = new Set<string>()
   const named = (sheets.length ? sheets : [{ name: 'Sheet1', rows: [] }]).map((sheet) => ({ ...sheet, name: sheetName(sheet.name, used) }))
-  const sheetXml = (sheet: XlsxSheet | WorkbookSheet) => {
+  // QV-108: the charts, numbered over the workbook; one drawing per sheet that has charts.
+  let chartCount = 0
+  const drawings = named.map((sheet) => { const charts = (sheet as XlsxSheet).charts ?? []; return charts.length ? charts.map((chart) => ({ chart, number: ++chartCount })) : [] })
+  const drawingOf = (index: number) => drawings.slice(0, index + 1).filter((list) => list.length).length
+  const formulas = named.some((sheet) => sheet.rows.some((row) => row.some((cell) => cell != null && typeof cell === 'object' && isFormula(cell))))
+  const sheetXml = (sheet: XlsxSheet | WorkbookSheet, index: number) => {
     const { rows } = sheet, extra = sheet as XlsxSheet
     // The parts in the order the schema asks for: sheetViews, cols, sheetData, dataValidations.
     const views = extra.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>' : ''
     const cols = extra.widths?.length ? `<cols>${extra.widths.map((width, c) => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(4, Math.min(120, Math.round(width)))}" customWidth="1"/>`).join('')}</cols>` : ''
     const rules = (extra.validations ?? []).map(validationXml).filter(Boolean)
     const validations = rules.length ? `<dataValidations count="${rules.length}">${rules.join('')}</dataValidations>` : ''
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${views}${cols}<sheetData>${rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => cellXml(value, `${columnLetter(c)}${r + 1}`, r === 0, r === 0 ? extra.headerMarks?.[c] ?? '' : '')).join('')}</row>`).join('')}</sheetData>${validations}</worksheet>`
+    const drawing = drawings[index].length ? '<drawing r:id="rId1"/>' : ''
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${drawing ? ` xmlns:r="${relNs}"` : ''}>${views}${cols}<sheetData>${rows.map((row, r) => `<row r="${r + 1}">${row.map((value, c) => cellXml(value, `${columnLetter(c)}${r + 1}`, r === 0, r === 0 ? extra.headerMarks?.[c] ?? '' : '')).join('')}</row>`).join('')}</sheetData>${validations}${drawing}</worksheet>`
   }
+  const chartParts = drawings.flatMap((list, index) => list.length ? [
+    [`xl/worksheets/_rels/sheet${index + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${relNs}/drawing" Target="../drawings/drawing${drawingOf(index)}.xml"/></Relationships>`],
+    [`xl/drawings/drawing${drawingOf(index)}.xml`, drawingXml(list.map((entry) => entry.chart))],
+    [`xl/drawings/_rels/drawing${drawingOf(index)}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map((entry, at) => `<Relationship Id="rId${at + 1}" Type="${relNs}/chart" Target="../charts/chart${entry.number}.xml"/>`).join('')}</Relationships>`],
+    ...list.map((entry): [string, string] => [`xl/charts/chart${entry.number}.xml`, chartXml(entry.chart)]),
+  ] as [string, string][] : [])
+  const overrides = [...drawings.flatMap((list, index) => list.length ? [`<Override PartName="/xl/drawings/drawing${drawingOf(index)}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`] : []), ...drawings.flat().map((entry) => `<Override PartName="/xl/charts/chart${entry.number}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`)].join('')
   return zip([
-    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${named.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${named.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${overrides}</Types>`],
     ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${named.map((sheet, i) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${i + 1}"${(sheet as XlsxSheet).hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${named.map((sheet, i) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${i + 1}"${(sheet as XlsxSheet).hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${formulas ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ''}</workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${named.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${named.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="${escapeXml(dateTime)}"/><numFmt numFmtId="165" formatCode="${escapeXml(dateOnly)}"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF595959"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`],
-    ...named.map((sheet, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)]),
+    ...named.map((sheet, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet, i)]),
+    ...chartParts,
   ])
 }

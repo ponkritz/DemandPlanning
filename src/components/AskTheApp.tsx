@@ -5,7 +5,7 @@ import { pageMeta } from '../pages/registry'
 import { Drawer, EmptyState } from './ui'
 import { mediaUrl, projectDocs } from '../docs'
 import readme from '../../README.md?raw'
-import { answer, askSourceWeights, buildIndex, whereFrom, type AskAnswer, type AskHit, type AskSource, type AskTarget } from '../askTheApp'
+import { answer, askSourceWeights, buildIndex, whereFrom, type AskAnswer, type AskHit, type AskSource, type AskTarget, type Concept } from '../askTheApp'
 
 // HLP-01…HLP-10: Ask the app — a drawer that answers "how do I…", "where do I find…" and "what can the app do?" from
 // the documents of this build, searched in the browser (src/askTheApp.ts). Loaded on demand with its index (NFR-08).
@@ -53,7 +53,7 @@ export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; 
   }
   const go = (target: AskTarget) => { if (nav.canOpen(target)) { onClose(); nav.open(target) } }
   const openDoc = nav.openDoc
-  const hit = (entry: AskHit, key: string) => <PassageCard key={key} entry={entry} nav={nav} go={go} onClose={onClose} />
+  const hit = (entry: AskHit, key: string) => entry.concept ? <ConceptCard key={key} entry={entry} concept={entry.concept} nav={nav} go={go} onClose={onClose} /> : <PassageCard key={key} entry={entry} nav={nav} go={go} onClose={onClose} />
   return <Drawer eyebrow="HELP · DOCUMENTS OF THIS BUILD" title="Ask the app" onClose={onClose} guard={false} className="ask-drawer">
     <form className="ask-form" onSubmit={(event) => { event.preventDefault(); ask() }}>
       <label><span className="field-label">Your question</span><input ref={input} type="text" autoFocus autoComplete="off" maxLength={300} value={question} placeholder="How do I add a broadcast?" onChange={(event) => setQuestion(event.target.value)} /></label>
@@ -181,6 +181,25 @@ function PassageCard({ entry, nav, go, onClose }: { entry: AskHit; nav: AskNav; 
       {longer && <button type="button" className="text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
       {places.map(target => <TargetActions key={target.label} target={target} nav={nav} go={go} onClose={onClose} />)}
       {openDoc && <button type="button" className="text-button" onClick={() => { onClose(); openDoc(entry.passage.file, entry.passage.anchor) }}>Open in Documentation →</button>}
+    </div>}
+  </article>
+}
+
+// HLP-17: a concept of the User guide — its heading, the sentence of what it is, the bullets with their bold term and
+// the closing sentence, then the places it names and Open in the User guide → at its section. Text only: the parts are
+// the guide's words as plain text in elements of this component, never HTML from the document.
+function ConceptCard({ entry, concept, nav, go, onClose }: { entry: AskHit; concept: Concept; nav: AskNav; go: (target: AskTarget) => void; onClose: () => void }) {
+  const places = concept.targets.filter(nav.canOpen)
+  const openDoc = nav.openDoc
+  return <article className="ask-passage ask-concept">
+    <p className="ask-source">{whereFrom(entry.passage)}</p>
+    <p className="ask-concept-title" role="heading" aria-level={3}>{concept.title}</p>
+    {concept.lead && <p className="ask-concept-text">{concept.lead}</p>}
+    <ul className="ask-concept-list">{concept.items.map((item, at) => <li key={at}>{item.term && <strong>{item.term}:</strong>} {item.text}</li>)}</ul>
+    {concept.closing && <p className="ask-concept-text">{concept.closing}</p>}
+    {(places.length > 0 || openDoc) && <div className="button-row ask-links">
+      {places.map(target => <TargetActions key={target.label} target={target} nav={nav} go={go} onClose={onClose} />)}
+      {openDoc && <button type="button" className="text-button" onClick={() => { onClose(); openDoc('USER-GUIDE.md', concept.anchor) }}>Open in the User guide →</button>}
     </div>}
   </article>
 }
