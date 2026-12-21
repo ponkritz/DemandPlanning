@@ -71,7 +71,7 @@ By category: Bug 8, Weak Design 8, Improvement 13, Open Item 1, Future Item 0.
 | Default | Value | Location | Standard / requirement | Verdict |
 |---|---|---|---|---|
 | Remember token in this browser | **ticked** | `GitStorage.tsx:34,42` | §12 Pre-ticked "only for what is the person's own and safe"; CLAUDE.md "PATs stay in browser / desktop local storage" | OK — the token is the person's own and stays local; the tick box is visible with its label. Worth a `<small>` saying it is kept until Disconnect. |
-| Owner / Repository | `philips-internal` / `InD_DemandPlanningStorage` | `gitStorage.ts:32` used at `GitStorage.tsx:32` | §12 Pre-filled "a real default the person would keep" | OK — the team's data repository, shown in the fields (not only as a placeholder). |
+| Owner / Repository | `example-org` / `InD_DemandPlanningStorage` | `gitStorage.ts:32` used at `GitStorage.tsx:32` | §12 Pre-filled "a real default the person would keep" | OK — the team's data repository, shown in the fields (not only as a placeholder). |
 | Branch | `main` | same | §12 | OK |
 | Data file | `planning-data.json` | same | §12 | OK, but an emptied field silently falls back to the same value (`gitStorage.ts:48`) without saying so — see UX-S04-18. |
 | Empty-field fallbacks (branch, path) | `main`, `planning-data.json` | `gitStorage.ts:48` | §12 "a default that matters is visible" | Weak — invisible in the UI. |

@@ -5,7 +5,7 @@ import { deleteFile, fileSha, GitConflictError, gitRequestCount, listFolder, rea
 import { applySnapshots, parseSnapshot, serializeSnapshot, snapshotDigest, snapshotFile, snapshotFileName, snapshotFolder, type SnapshotFile, type ViewSnapshot } from './gitSnapshots'
 import { formatDateTime } from './format'
 import { applyWindchillSnapshots, parseWindchillSnapshot, windchillDigest, windchillFolder, windchillSnapshotFile, type WindchillSnapshotFile, type WindchillSource } from './windchillSnapshots'
-import { loadWindchillViews, saveWindchillViews, type WindchillView } from './windchillViews'
+import { loadRemovedWindchill, loadWindchillViews, notRemovedHere, saveWindchillViews, type WindchillView } from './windchillViews'
 import { windchillAnalysisFolder } from './fileNames'
 import { loadAzureConnectionProfile, saveAzureConnectionProfile, type AzureConnectionProfileSummary, listAzureConnectionProfiles } from './azureCredentials'
 import { connectionKey, parseViewsReset, resetPending, viewsResetPath } from './viewDefinitions'
@@ -192,6 +192,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   }
   async function pullWindchillOne(viewId: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
+    if (loadRemovedWindchill().has(viewId)) return null
     const text = await readRawFile(siblingConfig(config, `${windchillFolder}/${viewId}.json`), token)
     if (!text) return null
     const file = parseWindchillSnapshot(text)
@@ -208,7 +209,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function pullWindchillChanged(): Promise<{ changed: string[]; failed: string[] }> {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (!exportVersions.size) { const result = await pullWindchill(); return { changed: result.files ? [`${result.files} export${result.files === 1 ? '' : 's'}`] : [], failed: result.failed } }
-    const entries = (await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json'))
+    const entries = notRemovedHere((await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json')), loadRemovedWindchill())
     const changed: string[] = [], failed: string[] = []
     for (const entry of entries.filter((item) => exportVersions.get(item.name) !== item.sha)) {
       try { const result = await pullWindchillOne(entry.name.replace(/\.json$/, '')); exportVersions.set(entry.name, entry.sha); if (result) changed.push(entry.name.replace(/\.json$/, '')) } catch (failure) { failed.push(`${entry.name}: ${failure instanceof Error ? failure.message : String(failure)}`) }
@@ -217,7 +218,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   }
   async function pullWindchill() {
     if (!config || !token) throw new Error('Connect Git storage first.')
-    const entries = (await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json'))
+    const entries = notRemovedHere((await listFolder(siblingConfig(config, windchillFolder), token)).filter((entry) => entry.name.endsWith('.json')), loadRemovedWindchill())
     const files: WindchillSnapshotFile[] = [], failed: string[] = []
     for (const entry of entries) { try { const text = await readRawFile({ ...config, path: entry.path }, token); if (text) { files.push(parseWindchillSnapshot(text)); exportVersions.set(entry.name, entry.sha) } } catch { failed.push(entry.name) } }
     // Views not set up in this browser are added, to show their results.

@@ -15,7 +15,7 @@ type Counted = (stream: string) => boolean
 const monthsText = (row: CountedReleaseRow) => row.months.map(monthName).join(', ')
 
 // exportLabel (QV-83): the period in the Export's file name when it differs from the title's ("2026-12-01 to 2026-12-15").
-function CountedReleasesPanel({ rows, label, period, counted, note, exportLabel = label, range = false }: { rows: CountedReleaseRow[]; label: string; period: boolean; counted: Counted; note: string; exportLabel?: string; range?: boolean }) {
+function CountedReleasesPanel({ rows, label, period, counted, note, exportLabel = label, range = false, ien }: { rows: CountedReleaseRow[]; label: string; period: boolean; counted: Counted; note: string; exportLabel?: string; range?: boolean; ien?: string }) {
   const totals = countedTotals(rows, counted)
   const columns: DataColumn<CountedReleaseRow>[] = [
     // The stream's stored name stays the key (the Streams filter); the label shown is the shared one.
@@ -39,6 +39,7 @@ function CountedReleasesPanel({ rows, label, period, counted, note, exportLabel 
       {period
         ? <li>{label}: each release once, with every month of the period it was counted in; the Windchill exports’ releases are listed as Completed, as the period table counts them. Counts an Admin entered are not part of the period table, so they have no rows here. Date, State, ID and Details are those of the latest month the release was counted in; documents add up.</li>
         : <li>A Completed or Supported count an Admin entered for a month without data is listed as that many rows “(entered by an Admin)” with nothing else filled: no release rows stand behind it. The Windchill exports’ releases are listed as Supported, as the Supported summary counts them (in Quarter / Half-year / Year they are among the Completed).</li>}
+      {ien && <li>{ien} Its rows from the Epics are the Features: Release “#id title”, its link, Closed Date (Date), State and Epic (Details).</li>}
       <li>Only what the counted rows carry is filled: a link, the ID and the State where one work item stands for the release; the other cells stay empty. Nothing is read again for this table.</li>
       <li>The count of the panel is the rows of the streams counted.{note ? ` ${note} Their rows stay in the table, greyed, with Counted = Not counted.` : ''}</li>
       <li>Export writes the columns shown and every row that matches the filters to one file (Excel or CSV).</li>
@@ -48,21 +49,21 @@ function CountedReleasesPanel({ rows, label, period, counted, note, exportLabel 
 }
 
 // A Month tab (Releases, Current month releases): the rows of that month.
-export function MonthCountedReleases({ streams, windchill, month, profiles, counted, note }: { streams: ReleaseStream[]; windchill: WindchillData; month: string; profiles: readonly SourceProfile[]; counted: Counted; note: string }) {
-  const { views, sources } = windchill
+export function MonthCountedReleases({ streams, windchill, month, profiles, counted, note, ien }: { streams: ReleaseStream[]; windchill: WindchillData; month: string; profiles: readonly SourceProfile[]; counted: Counted; note: string; ien?: string }) {
+  const { views, sources, skip } = windchill
   // QV-51: worked out once per data set and month (the streams of a month are cached, so their list is the same object).
-  const rows = useMemo(() => monthReleaseRows(streams, { views, sources }, month, profiles), [streams, views, sources, month, profiles])
-  return <CountedReleasesPanel rows={rows} label={monthName(month)} period={false} counted={counted} note={note} />
+  const rows = useMemo(() => monthReleaseRows(streams, { views, sources, skip }, month, profiles), [streams, views, sources, skip, month, profiles])
+  return <CountedReleasesPanel rows={rows} label={monthName(month)} period={false} counted={counted} note={note} ien={ien} />
 }
 
 // Quarter / Half-year / Year, PI and Date range (QV-83): the rows of the period table. perMonth: the streams of each month
 // of the period, as the period table reads them (each month's list is cached, so a list changes only when its data
 // does); days: a Date range's days of each month (undefined: the whole month).
-export function PeriodCountedReleases({ months, label, perMonth, windchill, profiles, counted, note, days = [], exportLabel }: { months: string[]; label: string; perMonth: ReleaseStream[][]; windchill: WindchillData; profiles: readonly SourceProfile[]; counted: Counted; note: string; days?: (DayRange | undefined)[]; exportLabel?: string }) {
-  const { views, sources } = windchill, monthsKey = months.join(','), daysKey = days.map((entry) => entry ? `${entry.from}/${entry.to}` : '').join(',')
+export function PeriodCountedReleases({ months, label, perMonth, windchill, profiles, counted, note, days = [], exportLabel, ien }: { months: string[]; label: string; perMonth: ReleaseStream[][]; windchill: WindchillData; profiles: readonly SourceProfile[]; counted: Counted; note: string; days?: (DayRange | undefined)[]; exportLabel?: string; ien?: string }) {
+  const { views, sources, skip } = windchill, monthsKey = months.join(','), daysKey = days.map((entry) => entry ? `${entry.from}/${entry.to}` : '').join(',')
   // QV-51: the rows are built again only when a month's streams, the exports or the period change, not on every render.
   const [stable, setStable] = useState(perMonth)
   if (stable.length !== perMonth.length || stable.some((streams, index) => streams !== perMonth[index])) setStable(perMonth)
-  const rows = useMemo(() => periodReleaseRows(monthsKey.split(','), stable, { views, sources }, profiles, daysKey.split(',').map((entry) => entry ? { from: entry.slice(0, 10), to: entry.slice(11) } : undefined)), [monthsKey, daysKey, stable, views, sources, profiles])
-  return <CountedReleasesPanel rows={rows} label={label} period counted={counted} note={note} exportLabel={exportLabel} range={days.some(Boolean)} />
+  const rows = useMemo(() => periodReleaseRows(monthsKey.split(','), stable, { views, sources, skip }, profiles, daysKey.split(',').map((entry) => entry ? { from: entry.slice(0, 10), to: entry.slice(11) } : undefined)), [monthsKey, daysKey, stable, views, sources, skip, profiles])
+  return <CountedReleasesPanel rows={rows} label={label} period counted={counted} note={note} exportLabel={exportLabel} range={days.some(Boolean)} ien={ien} />
 }

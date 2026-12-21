@@ -2,6 +2,11 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { actionRow, cachedRoles, infoText, loadSample, navigate, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
+import { defaultGitRepository } from '../src/gitStorage.ts'
+
+// The team's default storage repository as the code has it (its name is not written in this file).
+const teamOrg = defaultGitRepository.owner, teamRepo = defaultGitRepository.repo
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Shell, navigation and first-run scenarios of the UAT (TC-NAV-01, TC-NAV-03, TC-NAV-37, TC-NAV-52, TC-NAV-53, TC-HIS-01, TC-ACC-04, TC-NAV-31, TC-NAV-33, TC-UI-01, TC-SMP-01,
 // TC-UPD-02, TC-GIT-06, TC-GIT-16, TC-GIT-17, TC-GIT-20, TC-SET-05, TC-UI-29), automated against the built web app.
@@ -89,7 +94,7 @@ test('TC-NAV-42: Home is the start page — a tile per area with links to its pa
   const release = page.locator('article[aria-label="Release Details"]')
   assert.equal(await release.locator('.home-link').count(), 7, 'six links and “+n more”')
   await release.getByRole('button', { name: /^Show \d+ more Release Details pages$/ }).click()
-  assert.ok(await release.getByRole('button', { name: 'Service Platform' }).isVisible(), 'the rest of the links are shown in the tile')
+  assert.ok(await release.getByRole('button', { name: 'Service Platform', exact: true }).isVisible(), 'the rest of the links are shown in the tile')
   // Search: a tile whose title matches keeps all its links; otherwise only its matching links stay.
   await page.getByLabel('Search pages').fill('people & access')
   assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['Admin'])
@@ -317,13 +322,13 @@ test('TC-GIT-06: Connect Git storage starts with the team repository prefilled; 
   const { page, context, errors } = await openPage(app, { guide: true })
   const guide = page.getByRole('dialog').filter({ hasText: 'Get started' })
   await guide.waitFor()
-  assert.match(await guide.getByLabel('GitHub token').getAttribute('placeholder') ?? '', /philips-internal\/InD_DemandPlanningStorage/, 'the Git step names the prefilled repository')
+  assert.match(await guide.getByLabel('GitHub token').getAttribute('placeholder') ?? '', new RegExp(`${escapeRe(teamOrg)}/${escapeRe(teamRepo)}`), 'the Git step names the prefilled repository')
   await guide.getByRole('button', { name: /Don.t show again automatically/ }).click()
   await openGitStorage(page)
   await page.getByRole('button', { name: 'Connect Git storage…' }).click()
   const form = page.getByRole('dialog').filter({ hasText: 'Connect Git storage' })
   await form.waitFor()
-  assert.equal(await form.getByLabel('Owner (user or organisation)').inputValue(), 'philips-internal')
+  assert.equal(await form.getByLabel('Owner (user or organisation)').inputValue(), teamOrg)
   assert.equal(await form.getByLabel('Repository', { exact: true }).inputValue(), 'InD_DemandPlanningStorage')
   assert.equal(await form.getByLabel('Branch', { exact: true }).inputValue(), 'main')
   assert.equal(await form.getByLabel('Data file', { exact: true }).inputValue(), 'planning-data.json')
@@ -346,23 +351,23 @@ test('TC-GIT-16, TC-GIT-17: a connection still saved to the old data repository 
   await page.reload()
   const notice = page.locator('.notice.git-moved')
   await notice.waitFor()
-  assert.match(await text(notice), /The team data has moved to philips-internal\/InD_DemandPlanningStorage\. This app is still connected to ponkritz\/DemandPlanningStorage, which is no longer updated\./)
+  assert.match(await text(notice), new RegExp(`The team data has moved to ${escapeRe(teamOrg)}/${escapeRe(teamRepo)}\\. This app is still connected to ponkritz\/DemandPlanningStorage, which is no longer updated\\.`))
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('demand-planning-git-storage-v1') ?? 'null')), old, 'nothing changes by itself')
   // KB-90: the Git storage panel is shown with the old connection before the switch.
   await openGitStorage(page)
   await page.getByRole('button', { name: 'Change connection…' }).waitFor()
   asked.length = 0
-  const read = page.waitForRequest((request) => new URL(request.url()).pathname.startsWith('/repos/philips-internal/InD_DemandPlanningStorage/'))
-  await notice.getByRole('button', { name: 'Switch to philips-internal/InD_DemandPlanningStorage' }).click()
+  const read = page.waitForRequest((request) => new URL(request.url()).pathname.startsWith(`/repos/${teamOrg}/${teamRepo}/`))
+  await notice.getByRole('button', { name: `Switch to ${teamOrg}/${teamRepo}` }).click()
   await read // the data is read from the new repository
   await notice.waitFor({ state: 'detached' })
-  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('demand-planning-git-storage-v1') ?? 'null')), { ...old, owner: 'philips-internal', repo: 'InD_DemandPlanningStorage' })
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('demand-planning-git-storage-v1') ?? 'null')), { ...old, owner: teamOrg, repo: teamRepo })
   assert.equal(await page.evaluate(() => localStorage.getItem('demand-planning-git-token-v1')), 'test-token', 'the token is kept')
   // TC-GIT-17 (GIT-13, KB-90): Change connection… opens with the connection in use now, not the one the panel was shown with.
   await page.getByRole('button', { name: 'Change connection…' }).click()
   const form = page.getByRole('dialog').filter({ hasText: 'Change Git storage' })
   await form.waitFor()
-  assert.equal(await form.getByLabel('Owner (user or organisation)').inputValue(), 'philips-internal')
+  assert.equal(await form.getByLabel('Owner (user or organisation)').inputValue(), teamOrg)
   assert.equal(await form.getByLabel('Repository', { exact: true }).inputValue(), 'InD_DemandPlanningStorage')
   assert.equal(await form.getByLabel('Branch', { exact: true }).inputValue(), 'main')
   await form.getByRole('button', { name: 'Cancel' }).click()
@@ -370,7 +375,7 @@ test('TC-GIT-16, TC-GIT-17: a connection still saved to the old data repository 
   // After a reload the start-up reads go to the new repository only (reads started before the click may still finish).
   asked.length = 0
   // GIT-42: the planning data is read first from its part files' folder (setup/ next to the data file).
-  const views = page.waitForRequest((request) => new URL(request.url()).pathname === '/repos/philips-internal/InD_DemandPlanningStorage/contents/setup')
+  const views = page.waitForRequest((request) => new URL(request.url()).pathname === `/repos/${teamOrg}/${teamRepo}/contents/setup`)
   await page.reload()
   await views
   assert.equal(await page.locator('.notice.git-moved').count(), 0, 'no notice after the switch')
@@ -2111,7 +2116,7 @@ test('TC-UI-11: a pop-up takes the focus, keeps Tab inside, closes on Escape and
   const dialog = page.getByRole('dialog').filter({ hasText: 'Connect Git storage' })
   await dialog.waitFor()
   const inside = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('placeholder')), 'philips-internal', 'the first field has the focus')
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('placeholder')), teamOrg, 'the first field has the focus')
   for (let step = 0; step < 25; step++) { await page.keyboard.press('Tab'); assert.equal(await inside(), true, `Tab ${step + 1} stays in the pop-up`) }
   for (let step = 0; step < 5; step++) { await page.keyboard.press('Shift+Tab'); assert.equal(await inside(), true, `Shift+Tab ${step + 1} stays in the pop-up`) }
   await page.keyboard.press('Escape')

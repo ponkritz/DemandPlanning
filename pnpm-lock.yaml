@@ -47,8 +47,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0
       electron:
-        specifier: ^44.13.2
-        version: 44.13.2(supports-color@11.0.0)
+        specifier: ^44.13.3
+        version: 44.13.3(supports-color@11.0.0)
       electron-builder:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@11.0.0)
@@ -127,8 +127,8 @@ packages:
   '@hapi/formula@3.0.2':
     resolution: {integrity: sha512-hY5YPNXzw1He7s0iqkRQi+uMGh383CGdyyIGYtB+W5N3KHPXoqychklvHhKCC9M3Xtv0OCs/IHw+r4dcHtBYWw==}
 
-  '@hapi/hoek@11.0.7':
-    resolution: {integrity: sha512-HV5undWkKzcB4RZUusqOpcgxOaq6VOAH7zhhIr2g3G8NF/MlFO75SjOr2NfuSx0Mh40+1FqCkagKLJRykUWoFQ==}
+  '@hapi/hoek@11.0.8':
+    resolution: {integrity: sha512-DVGVxcmIa9wtnuFU7MwD+Z5tFvG0R7PWzgsq5D3N6GZmHZBY06QxNJfwlBZHKiKYDUbeSi4ixAc9kTS5D8ODwA==}
 
   '@hapi/pinpoint@2.0.1':
     resolution: {integrity: sha512-EKQmr16tM8s16vTT3cA5L0kZZcTMU5DUOZTuvpnY738m+jyP3JIUj+Mm1xc1rsLkGBQ/gVnfKYPwOmPg1tUR4Q==}
@@ -737,8 +737,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@44.13.2:
-    resolution: {integrity: sha512-mPFzDQtGSoofC7PBjk1WKipxTfKTDt/KdCvZcTOcBy8wpJ4b3xkx/04H8vrd5LGBOw46BOHmfnb30dF6wqK1WQ==}
+  electron@44.13.3:
+    resolution: {integrity: sha512-VFCku/rEz2AcJHoHpN0uFPrgP73fYndX8QlDyG+EDJ/9i2Bv0sUHMmkEwgcbfjKgB6cmaKmXiP9ozX/HEHflNg==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -1752,11 +1752,11 @@ snapshots:
 
   '@hapi/address@5.1.1':
     dependencies:
-      '@hapi/hoek': 11.0.7
+      '@hapi/hoek': 11.0.8
 
   '@hapi/formula@3.0.2': {}
 
-  '@hapi/hoek@11.0.7': {}
+  '@hapi/hoek@11.0.8': {}
 
   '@hapi/pinpoint@2.0.1': {}
 
@@ -1764,7 +1764,7 @@ snapshots:
 
   '@hapi/topo@6.0.2':
     dependencies:
-      '@hapi/hoek': 11.0.7
+      '@hapi/hoek': 11.0.8
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -2337,7 +2337,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.13.2(supports-color@11.0.0):
+  electron@44.13.3(supports-color@11.0.0):
     dependencies:
       '@electron-internal/extract-zip': 1.0.11
       '@electron/get': 5.1.1(supports-color@11.0.0)
@@ -2608,7 +2608,7 @@ snapshots:
     dependencies:
       '@hapi/address': 5.1.1
       '@hapi/formula': 3.0.2
-      '@hapi/hoek': 11.0.7
+      '@hapi/hoek': 11.0.8
       '@hapi/pinpoint': 2.0.1
       '@hapi/tlds': 1.1.7
       '@hapi/topo': 6.0.2

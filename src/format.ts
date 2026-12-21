@@ -24,12 +24,16 @@ export function formatPercent(value: number | null | undefined, digits = 1) { re
 // Date, …) are stored in UTC, so the local calendar date can differ from the UTC one; the month filters and counts use
 // the UTC month (NAV-51, businessTime.ts). A plain YYYY-MM-DD is shown as that calendar date. timeZone is for
 // tests only.
+// NFR-12: each date format is made once (per time zone) and kept: a new Intl.DateTimeFormat for every table cell took
+// a large part of drawing a DP table of thousands of rows. The texts are the same.
+const formatters = new Map<string, Intl.DateTimeFormat>()
+function formatter(key: string, make: () => Intl.DateTimeFormat) { let found = formatters.get(key); if (!found) { found = make(); formatters.set(key, found) } return found }
 export function formatDate(value: string | undefined, fallback = '—', timeZone?: string, format: DisplayFormat = display) {
   if (!value) return fallback
   const plain = /^\d{4}-\d{2}-\d{2}$/.test(value)
   if (!plain && !Number.isFinite(Date.parse(value))) return value.slice(0, 10)
   if (format.dateFormat !== 'builtin') return dayIn(format.dateFormat, new Date(plain ? `${value}T00:00:00Z` : value), plain ? 'UTC' : timeZone)
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', ...(plain ? { timeZone: 'UTC' } : timeZone ? { timeZone } : {}) }).format(new Date(plain ? `${value}T00:00:00Z` : value))
+  return formatter(`long:${plain ? 'UTC' : timeZone ?? ''}`, () => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', ...(plain ? { timeZone: 'UTC' } : timeZone ? { timeZone } : {}) })).format(new Date(plain ? `${value}T00:00:00Z` : value))
 }
 // Date and time in the viewer's own time zone, with the zone shown (e.g. "20 Oct 2026, 21:05 CEST"): used for when
 // data was fetched or saved. timeZone is for tests only.
@@ -39,7 +43,7 @@ export function formatShortDate(value: string | undefined, fallback = '—', for
   const day = String(value ?? '').slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(`${day}T00:00:00Z`))) return fallback
   if (format.dateFormat !== 'builtin') return dayIn(format.dateFormat, new Date(`${day}T00:00:00Z`), 'UTC')
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  return formatter('short', () => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })).format(new Date(`${day}T00:00:00Z`))
 }
 export function formatDateTime(value: string | undefined, fallback = '—', timeZone?: string, format: DisplayFormat = display) {
   if (!value || !Number.isFinite(Date.parse(value))) return fallback
@@ -47,9 +51,9 @@ export function formatDateTime(value: string | undefined, fallback = '—', time
     const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(value))
     return `${dayIn(format.dateFormat, new Date(value), timeZone)}, ${time}`
   }
-  return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(value))
+  return formatter(`stamp:${timeZone ?? ''}`, () => new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}) })).format(new Date(value))
 }
-export function monthName(month: string) { return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`)) }
+export function monthName(month: string) { return formatter('month', () => new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' })).format(new Date(`${month}-01T00:00:00`)) }
 // Today's date (YYYY-MM-DD) in the viewer's time zone, for display and file names only; the business "today" (months,
 // overdue, current Sprint, locks) is utcToday() of businessTime.ts (NAV-51).
 export function todayIso(now = new Date(), timeZone?: string) { return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(now) }

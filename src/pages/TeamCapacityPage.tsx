@@ -10,9 +10,9 @@ import type { Bands } from '../dashboard'
 import { actualTint, adhocCell, teamCapacityColumns } from '../teamCapacityColumns'
 import { countedFromText, share, utilOf, type TeamCapacityRow } from '../teamCapacityColumnSpecs'
 import { recordJob } from '../backgroundJobs'
-import { formatDate, formatHours, monthName } from '../format'
+import { formatDate, formatHours, formatShortDate, monthName } from '../format'
 import { linkProfile } from '../people'
-import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityTask } from '../teamCapacity'
+import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityPeriod, wholeMonths, wholeMonthsText, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityTask } from '../teamCapacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { ReadOnlyContext, useWriteBlock } from '../useCan'
@@ -26,6 +26,8 @@ import { adhocFigures, adhocHoursText, adhocShareHint, adhocShareText, type Adho
 import { BuiltinInsights } from '../components/BuiltinInsights'
 import { ViewActions } from '../components/ViewActions'
 import { useBuiltinPageTabs } from '../useBuiltinPageTabs'
+import { useReleasePeriod } from '../components/PeriodPickers'
+import { rangeDays } from '../pulseRange'
 
 // CAP-65…CAP-67: Team Capacity — the month of the top bar (UI-STANDARDS §7: one period control), the people's capacity
 // after PTO, regional holidays and the shared monthly deductions, beside their planned and actual work.
@@ -71,6 +73,16 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   // UI-STANDARDS §6: the page ⚙ stays last in the page actions.
   const actions = <>{tabsUi.items.length > 0 && <ViewActions label="page Team Capacity" items={tabsUi.items} />}{settingsGear}</>
   const [filter, setFilter] = useState<TeamCapacityFilter>({})
+  // CAP-91: the period of Team members — Show: Selected month (default, the top-bar month) | PI | Date range, the Release
+  // pages' one period control (QV-84), remembered per person; no All months (hours are added up, CAP-92).
+  const period = useReleasePeriod('teamcapacity', month, azure, { allMonths: false })
+  const ranged = period.shown.kind === 'pi' || period.shown.kind === 'range'
+  // CAP-92 (product owner, 21 Dec 2026): whole months only — a month only partly in a Date range is left out.
+  const whole = ranged ? wholeMonths(period.shown.slices) : undefined
+  const wholeText = ranged ? wholeMonthsText(period.shown.slices, monthName, (day) => formatShortDate(day)) : ''
+  const nothingCounted = Boolean(whole && whole.counted.length === 0)
+  const periodName = !ranged ? monthName(month) : whole?.left.length && whole.counted.length ? (whole.counted.length === 1 ? monthName(whole.counted[0]) : `${monthName(whole.counted[0])} – ${monthName(whole.counted[whole.counted.length - 1])}`) : period.shown.label
+  const membersShown = shownTab === membersKey
   const [linking, setLinking] = useState<string | null>(null)
   // CAP-70: linking changes the People profiles, as the People drawer does (Edit people); PAL-04: saved to Git at once,
   // so it is disabled with the reason wherever such a save cannot be made (no writable Git token, sample, View as, the
@@ -94,7 +106,11 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
     actualFree: sums.capacityHours - sums.actualHours,
   })
   const statusValue = [...(filter.planStatuses ?? []).map(status => `plan:${status}`), ...(filter.actualStatuses ?? []).map(status => `actual:${status}`)]
-  const model = useMemo(() => teamCapacity({ items: azure.items, month, settings, people }, filter), [azure.items, month, settings, people, filter])
+  // CAP-92: a PI or a Date range adds up its whole months (teamCapacityPeriod); Selected month is counted as before. A
+  // range without a whole month counts nothing (the notice below; the selected month is computed only to keep the hooks).
+  const slicesKey = ranged && !nothingCounted ? JSON.stringify(period.shown.slices) : ''
+  const slices = useMemo(() => slicesKey ? JSON.parse(slicesKey) as typeof period.shown.slices : undefined, [slicesKey])
+  const model = useMemo(() => slices ? teamCapacityPeriod({ items: azure.items, settings, people }, slices, filter) : teamCapacity({ items: azure.items, month, settings, people }, filter), [azure.items, month, settings, people, filter, slices])
   const check = model.actualsWindow
   // CAP-86: the ad-hoc planned and actual work of a row, a group or the team, with their share of all planned / actual
   // work ("—" when that total is 0 h, and for a month of imported Historical hours, CAP-79) — highlighted in the ad-hoc colour.
@@ -125,7 +141,10 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const { totals } = model
   const teamAdhoc = adhocOf(model.adhocTotals)
   // CAP-79: the months before the cut-off of the Historical hours count the imported hours (HIS-05).
-  const historicalUntil = historyCutoff && month < historyCutoff ? monthName(historyCutoff) : ''
+  const historicalUntil = historyCutoff && (whole?.counted[0] ?? month) < historyCutoff ? monthName(historyCutoff) : ''
+  // CAP-93: the ⓘ line of a PI or a Date range — how it is counted.
+  const range = period.shown.range
+  const periodInfo = !ranged || !range ? '' : `Period: ${period.shown.label}${period.shown.kind === 'pi' ? `, its months ${(period.shown.months ?? []).map(monthName).join(', ')} (each month whose 15th day is inside the PI's dates)` : ` (${rangeDays(range).toLocaleString('en')} days, both included)`}. Whole months only: a month only partly in a Date range is left out, because Time Writing books hours per month, not per day.${wholeText ? ` ${wholeText}` : ''} Every figure is the sum of the months counted, each month counted as on its own; utilization and the statuses are worked out again from the sums. Actuals not completed is checked in a month of the period whose check is open. `
   const historyInfo = historyCutoff ? ` Hours before ${monthName(historyCutoff)} from Historical hours (Admin → Data & history → Historical hours); from ${monthName(historyCutoff)} on, Azure DevOps — never both for a month.` : ''
   const source = linking ? settings.profiles?.[linking] : undefined
   // CAP-70, PAL-04: the same change of the profiles as Admin's People drawer — one commit to Git at once with its
@@ -146,9 +165,11 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   }
   // PUB-11: the filters as set, for a published file (Team member: names — PUB-09).
   const publishFilters = [{ label: 'Region', values: [...(filter.regions ?? [])] }, { label: 'Role', values: [...(filter.roles ?? [])] }, { label: 'Team member', values: [...(filter.people ?? [])], person: true }, { label: 'Stream', values: [...(filter.streams ?? [])] }, { label: 'Status', values: [...statusValue] }]
-  return <Page publishFilters={publishFilters} intro={`Capacity in ${monthName(month)} after PTO, regional holidays and standard deductions, beside the planned and actual work${historicalUntil ? ` — from Historical hours, as every month before ${historicalUntil}` : ''}.`} actions={actions}>
+  return <Page className="team-capacity-page" publishFilters={publishFilters} bar={membersShown ? <>{period.bar}{wholeText && <small className="muted team-capacity-counted">{wholeText}</small>}</> : undefined} intro={`Capacity in ${periodName} after PTO, regional holidays and standard deductions, beside the planned and actual work${historicalUntil ? ` — from Historical hours, as every month before ${historicalUntil}` : ''}.`} actions={actions}>
     {tabsUi.notice}
     {withTabs(<>
+    {period.notice}
+    {nothingCounted ? <><Notice tone="warning" className="team-capacity-nothing">{wholeText} Choose a range that holds at least one whole month, a PI, or Selected month.</Notice><EmptyState title="Nothing counted in this range." detail="Team Capacity counts whole months only." /></> : <>
     <Metrics people={model.rows.length}>
       <Metric label="Full capacity (h)" setting={gear('fullCapacity')} value={hours(totals.grossHours)} />
       <Metric label="PTO (h)" setting={gear('pto')} value={hours(totals.ptoHours)} hint="Actual when recorded, otherwise planned" />
@@ -168,7 +189,7 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
         { label: 'Actuals', value: check.open ? String(model.actualsNotCompleted) : '—', note: check.open ? `Actuals not completed: ${model.actualsNotCompleted} of ${totals.people} people — actual work below ${model.actualsBelow}% of planned work (checked until ${formatDate(check.until)})` : `Actuals not completed is checked from ${formatDate(check.from)} until ${formatDate(check.until)}` },
       ]} />
     </Metrics>
-    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info={`Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. The Stream filter narrows work hours; capacity remains the person's own. Planning not completed (highlighted): the person has available hours in the month but their own planned work (Original Estimates on month Tasks of any stream, whatever the Stream filter) is below the set share of them, none planned included; someone with no available hours (e.g. a month of leave) is not flagged.${historyInfo}`}>
+    <TablePanel title="Team workload" count={`${model.rows.length} of ${model.options.people.length} people`} info={`${periodInfo}Everyone in the team for the month: the members of the Time Writing connection's team, the people with Tasks in the month and the people added in People — not those marked Not part of the team, in a role not counted, or not employed in the month (Time tracking started, Left on). PTO uses completed work when recorded, including zero, otherwise the original estimate. The Stream filter narrows work hours; capacity remains the person's own. Planning not completed (highlighted): the person has available hours in the month but their own planned work (Original Estimates on month Tasks of any stream, whatever the Stream filter) is below the set share of them, none planned included; someone with no available hours (e.g. a month of leave) is not flagged.${historyInfo}`}>
       {model.unmatchedProfiles.length > 0 && <Notice tone="warning" className="team-capacity-unmatched">
         <p>Dates saved for names with no work in Azure DevOps: {model.unmatchedProfiles.map(entry => `${entry.name} (${datesText(entry)})`).join(', ')}. They count for no one: a person Azure DevOps lists under another name is counted from the default (see Counted from). Link the saved name to that person with Same person as… (also in Admin → People & access → People, Status Not in Azure DevOps).</p>
         <WriteBlocked reason={blocked} />
@@ -196,11 +217,12 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
       } }} empty="No people match the selected filters." />
     </TablePanel>
     {/* PGB-39: the Insights over the rows above (with the table's filters). */}
-    <BuiltinInsights page="teamcapacity" dataset={teamCapacityDataset(model.rows, monthName(month))} />
-    {selected && <TablePanel title={`${selected.name} · Time Writing`} detail={`Counted from ${countedFromText(selected)}`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info={`Original Estimate and Completed Work from the selected month's Tasks.${historicalUntil ? ` Before ${historicalUntil} these are the rows of the imported Historical hours, marked (Historical hours): no link (they are not in Azure DevOps), and an Epic or Feature ID only where the row names one in the fetched data.` : ''}`}>
+    <BuiltinInsights page="teamcapacity" dataset={teamCapacityDataset(model.rows, periodName)} />
+    {selected && <TablePanel title={`${selected.name} · Time Writing`} detail={`Counted from ${countedFromText(selected)}`} count={`${selected.tasks.length} of ${selected.tasks.length} tasks`} info={`Original Estimate and Completed Work from the ${ranged ? `Tasks of ${periodName} (whole months only)` : `selected month's Tasks`}.${historicalUntil ? ` Before ${historicalUntil} these are the rows of the imported Historical hours, marked (Historical hours): no link (they are not in Azure DevOps), and an Epic or Feature ID only where the row names one in the fetched data.` : ''}`}>
       <DataTable className="team-capacity-striped" id="team-capacity-person" columns={taskColumns} rows={selected.tasks} rowKey={task => task.key} exportName="Team member Time Writing" publishPeople={{ kind: 'one' }}
-        groupFilter filterByColumn={false} groupTotals={tasks => { const sums = taskSums(tasks); return { plan: sums.originalEstimate ?? '', actual: sums.completedWork ?? '' } }} empty={`No Tasks in ${monthName(month)}.`} />
+        groupFilter filterByColumn={false} groupTotals={tasks => { const sums = taskSums(tasks); return { plan: sums.originalEstimate ?? '', actual: sums.completedWork ?? '' } }} empty={`No Tasks in ${periodName}.`} />
     </TablePanel>}
+    </>}
     </>)}
     {tabsUi.dialogs}
     {linking && source && <SamePersonDialog eyebrow="TEAM CAPACITY · SAME PERSON" from={linking} profile={source} blocked={blocked}

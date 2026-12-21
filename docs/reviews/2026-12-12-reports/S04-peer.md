@@ -97,4 +97,4 @@ A sane split, in the order I would do it: (1) `gitFiles.ts` — one declarative 
 - **Correctness of the merge algebra** (`merge3`, `mergeKeyed`, stamp comparison) and of the race handling in `writeQueuedText`/`SaveQueue.pump` — Developer and Tester scope. I judged only their shape and their documentation.
 - **Accessibility, wording and layout** of `GitStorage.tsx`, `OlderCopies.tsx`, `RetiredFiles.tsx`, `SnapshotsPage.tsx`, `VersionHistory.tsx` — UI/UX scope. I noted only structural items (PEER-S04-25, -31).
 - **Whether the lazy/eager split of the 13 merge functions is right for the bundle** (`NFR-08`) — I observed that the split has no stated criterion (4 lazy via inline `{ load }`, 6 eager), but the bundle effect is Code-review scope.
-- **The hard-coded default repository** (`gitStorage.ts:32`, `philips-internal/InD_DemandPlanningStorage`) and the empty-PUT write probe (`gitStorage.ts:143-152`) — defaults and security scope; I did not judge them.
+- **The hard-coded default repository** (`gitStorage.ts:32`, `example-org/InD_DemandPlanningStorage`) and the empty-PUT write probe (`gitStorage.ts:143-152`) — defaults and security scope; I did not judge them.

@@ -50,3 +50,45 @@ test('TC-GIT-60: Windchill exports load from Git at start, and a newer one loads
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized|Failed to fetch/.test(entry)), [])
   await context.close()
 })
+
+// GIT-63 (TC-GIT-61): an export removed here with Remove this export… stays removed — the read from Git (at start, after
+// each check, when Admin → Streams opens) never adds it back, even when a newer version of it is saved to Git.
+test('TC-GIT-61: a Windchill export removed here is not added back by the read from Git', async () => {
+  const ecpView = { ...exportView, id: 'wc-ecp-type-9', name: 'IEN (Capabilities) - Type 9', exportFile: 'ecp-type-9.csv', logic: 'ecp', projectLevel: 2 }
+  const ecpFile = (rows, fetchedAt) => JSON.stringify({ schema: 1, kind: 'windchill-view-snapshot', view: ecpView, source: { viewId: ecpView.id, name: ecpView.name, fetchedAt, query: '', columns, rows } })
+  const gh = fakeGitHub({ files: { 'access.json': cachedRoles('Tool Owner'), 'windchill-data/wc-ecp-type-9.json': ecpFile([row('DOC-1', 'Widget 1.0 Report')], '2026-11-24T08:00:00.000Z') } })
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 1000, roles: true, init: () => {
+    localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
+    localStorage.setItem('demand-planning-git-token-v1', 'test-token')
+    localStorage.setItem('demand-planning-work-email-v1', 'owner@example.com')
+  } })
+  await context.route('https://api.github.com/**', gh.route)
+  await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  for (const title of ['Get started', 'Could not fetch from Azure DevOps']) {
+    const dialog = page.getByRole('dialog').filter({ hasText: title })
+    await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click())
+  }
+  await page.reload()
+  const entry = page.locator('.sidebar nav button', { hasText: 'IEN (Capabilities) - Type 9' })
+  await entry.first().click()
+  await page.locator('.page-loading').waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'More actions: IEN (Capabilities) - Type 9' }).click()
+  page.once('dialog', (dialog) => { void dialog.accept() })
+  await page.getByRole('menuitem', { name: 'Remove this export…' }).click()
+  await entry.first().waitFor({ state: 'detached' })
+  // Someone saves a newer version to Git; opening Admin → Streams reads the folder again.
+  gh.put('windchill-data/wc-ecp-type-9.json', ecpFile([row('DOC-1', 'Widget 1.0 Report'), row('DOC-2', 'Widget 1.1 Report')], '2026-12-19T08:00:00.000Z'))
+  const seen = gh.calls.length
+  await navigate(page, /Streams$/)
+  while (!gh.calls.slice(seen).some((call) => /^GET .*\/contents\/windchill-data(\?|$)/.test(call))) await new Promise((resolve) => setTimeout(resolve, 50))
+  await page.waitForLoadState('networkidle')
+  assert.equal(await entry.count(), 0, 'not back after the check')
+  assert.equal(gh.calls.slice(seen).some((call) => /windchill-data\/wc-ecp-type-9\.json/.test(call)), false, 'its file is not read again')
+  // Nor after a new start.
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  await page.waitForLoadState('networkidle')
+  assert.equal(await entry.count(), 0, 'not back after a new start')
+  assert.deepEqual(errors.filter((item) => !/401|Unauthorized|Failed to fetch/.test(item)), [])
+  await context.close()
+})

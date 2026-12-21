@@ -7,7 +7,9 @@
 // releases Pulse Check counts for each month (cumulativeReleases.ts windchillReleasesOf, the Monthly pack's
 // WindchillData), and Content / Model Releases adds the model releases its page counts (releaseOverview.ts modelPartOf,
 // modelMonth) — both by their month, without a date.
-import { defaultStreamReleases, modelMonth, modelPartOf } from './releaseOverview.ts'
+import { modelMonth, modelPartOf } from './releaseOverview.ts'
+import { ienCounting, ienMonth, ienStreamDef, ienStreamsOf, type IenInput } from './ienEpics.ts'
+import type { AzureWorkItem } from './domain'
 import { windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
 import { allStreams, labelOf, sameStream, type StreamDef } from './streams.ts'
 import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings.ts'
@@ -17,7 +19,7 @@ import type { ReleaseInput } from './piMeetingData.ts'
 import type { AppState } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 
-type ReleaseState = Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>
+type ReleaseState = Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources' | 'azureBacklogScope'>>
 // The Epics of each ticked stream ([] when none is mapped).
 export function meetingStreamEpics(streams: readonly string[], settings: unknown): Record<string, number[]> {
   return Object.fromEntries(streams.map((name) => { const stream = allStreams().find((entry) => sameStream(entry.name, name)); return [name, stream?.custom ? stream.epics ?? [] : streamEpics(settings, stream?.name ?? name)] }))
@@ -26,6 +28,16 @@ export function meetingStreamEpics(streams: readonly string[], settings: unknown
 // export of it, a release once per export, as Pulse Check adds up the exports' lines); no Release Classification (the
 // slide shows "—"); PIR-244: Supported = the same releases (Pulse Check's Supported line). Without an imported export, the
 // reason.
+// STR-37: IEN (Capabilities) from its Pulse Check source, the same count as Pulse Check — with Epics, each Feature closed in
+// a month of the PI is a Completed release ("#id title"), and with Epics only its Windchill exports are not read and it has
+// no Supported releases (Supported: —, as Pulse Check); with Epics and Windchill the Windchill releases count as well
+// (Supported: those releases).
+function ienInput(name: string, months: readonly string[], ien: IenInput, windchill: WindchillInput): ReleaseInput {
+  const own = ienStreamDef()
+  const features = months.flatMap((month) => ienMonth(ien, month).counted.map(({ feature }) => ({ key: `ien|${feature.id}`, release: '', name: `#${feature.id} ${feature.title}`.trim(), month })))
+  const fromWindchill = ien.source === 'both' ? months.flatMap((month) => windchillReleasesOf(windchill, month).filter((line) => line.stream === own).flatMap((line) => line.releases.map((release) => ({ key: `${line.name}|${release.key}`.toLowerCase(), release: release.release, name: release.name, month })))) : []
+  return { stream: name, noClasses: true, releases: [...features, ...fromWindchill], ...(ien.source === 'epics' ? { noSupported: 'IEN counts from Epics: a Feature is never a Supported release (STR-33).' } : { supported: fromWindchill.map(({ key, release, name: label, month }) => ({ key, release, name: label ?? '', month })) }) }
+}
 function windchillInput(name: string, stream: StreamDef, months: readonly string[], windchill: WindchillInput | undefined): ReleaseInput {
   if (!windchill) return { stream: name, why: 'The Windchill exports were not given to this meeting.', releases: [] }
   const perMonth = months.map((month) => ({ month, lines: windchillReleasesOf(windchill, month).filter((line) => line.stream.name === stream.name) }))
@@ -35,8 +47,11 @@ function windchillInput(name: string, stream: StreamDef, months: readonly string
 // PIR-248 (b), OI-27: where Tool Validations' Periodic Review / New Validation are kept is not known yet.
 export const toolTypeWhy = 'Periodic Review / New Validation: where these values are kept is not known yet.'
 // PIR-243: months — the months of the PI (piMonths: each month whose 15th day is inside the PI's dates).
-export function meetingReleaseInputs(streams: readonly string[], months: readonly string[], state: ReleaseState, profiles: AzureConnectionProfileSummary[], epicFile: EpicSetupFile | null, windchill?: WindchillInput): ReleaseInput[] {
-  const perMonth = months.map((month) => ({ month, streams: defaultStreamReleases(state, profiles, month) }))
+// STR-37: items — the fetched board's work items, for IEN from its Pulse Check source (ienCounting).
+export function meetingReleaseInputs(streams: readonly string[], months: readonly string[], state: ReleaseState, profiles: AzureConnectionProfileSummary[], epicFile: EpicSetupFile | null, windchill?: WindchillInput, items?: readonly AzureWorkItem[]): ReleaseInput[] {
+  const { ien, windchill: counting } = ienCounting(state, items, windchill)
+  const streamsOf = ienStreamsOf(state, profiles, ien)
+  const perMonth = months.map((month) => ({ month, streams: streamsOf(month) }))
   const settings = normalizeReleaseSourceSettings(state.releaseSourceSettings)
   const epics = meetingStreamEpics(streams, state.releaseSourceSettings)
   // PIR-209: the Windchill part of Content / Model Releases (the S&S IT export, the folder filter), as its page reads it.
@@ -44,7 +59,8 @@ export function meetingReleaseInputs(streams: readonly string[], months: readonl
   return streams.map((name): ReleaseInput => {
     const stream = allStreams().find((entry) => sameStream(entry.name, name))
     if (!stream) return { stream: name, why: 'This stream is no longer set up (Admin → Streams).', releases: [] }
-    if (stream.source !== 'azure') return windchillInput(name, stream, months, windchill)
+    if (stream === ienStreamDef() && ien.source !== 'windchill') return ienInput(name, months, ien, counting)
+    if (stream.source !== 'azure') return windchillInput(name, stream, months, windchill && counting)
     const found = perMonth.map((entry) => ({ month: entry.month, stream: entry.streams.find((item) => sameStream(item.name, name)) }))
     // PIR-244 (QV-58): a month of DP, CP or IOCC without data uses the counts an Admin entered for it.
     const enteredOf = (entry: (typeof found)[number]) => entry.stream?.noData ? entry.stream.entered : undefined

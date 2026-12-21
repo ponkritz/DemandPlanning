@@ -220,6 +220,26 @@ export function savedBacklogItems(items: AzureWorkItem[], scope: AzureBacklogSco
   return items.filter((item) => keys.has(item.key) && item.organization.toLowerCase() === config!.organization.toLowerCase() && item.project.toLowerCase() === config!.project.toLowerCase() && item.state.trim().toLowerCase() !== 'removed')
 }
 
+// NFR-12: the saved board as ONE array per saved work items, scope and place of the connection. The app's work item
+// list (azure.items) was a new array at every render of the app (a new filter), so every page that works something out
+// from it — the QMS-0025 match of Digital Platform and of each copy of it, seconds on a large board — did it again at
+// every render; on a copy of Digital Platform, whose milestone Sprints view is handed up to the app, that never ended
+// (KB-361). Kept while the saved arrays are (each save makes new ones); the place by its server, organization, project, team.
+const noItems: AzureWorkItem[] = []
+const boardCache = new WeakMap<AzureWorkItem[], WeakMap<string[], Map<string, AzureWorkItem[]>>>()
+export function savedBoard(items: AzureWorkItem[] | undefined, scope: AzureBacklogScope | undefined, config: AzureConfig | null): AzureWorkItem[] {
+  if (!items || !scope || !config || !Array.isArray(scope.itemKeys)) return noItems
+  // The scope by its list of item keys (kept as the same array while the board is not saved again) and its place.
+  const place = [config.baseUrl ?? '', config.organization, config.project, config.team, scope.baseUrl ?? '', scope.organization, scope.project, scope.team].join('\u0000').toLowerCase()
+  let byScope = boardCache.get(items)
+  if (!byScope) { byScope = new WeakMap(); boardCache.set(items, byScope) }
+  let byPlace = byScope.get(scope.itemKeys)
+  if (!byPlace) { byPlace = new Map(); byScope.set(scope.itemKeys, byPlace) }
+  let found = byPlace.get(place)
+  if (!found) { found = savedBacklogItems(items, scope, config); if (!found.length) found = noItems; byPlace.set(place, found) }
+  return found
+}
+
 // Display name of an identity field (an object with displayName, or plain text).
 export const identityName = (value: unknown) => typeof value === 'string' ? value : value && typeof value === 'object' && 'displayName' in value ? String((value as { displayName: unknown }).displayName) : ''
 

@@ -30,7 +30,7 @@ Documents compared: `docs/REQUIREMENTS-SPECIFICATION.md` (GIT-01…GIT-47, SNP-0
 | Location | What it sets | Default value | Documented as | Verdict |
 |---|---|---|---|---|
 | `gitStorage.ts:30` | planning data file | `planning-data.json` | GIT-13, README:465 | matches |
-| `gitStorage.ts:32` | prefilled repository | `philips-internal/InD_DemandPlanningStorage`, branch `main`, path `planning-data.json` | GIT-13, CONFIGURATION-MANAGEMENT:17, README:460 | matches |
+| `gitStorage.ts:32` | prefilled repository | `example-org/InD_DemandPlanningStorage`, branch `main`, path `planning-data.json` | GIT-13, CONFIGURATION-MANAGEMENT:17, README:460 | matches |
 | `gitStorage.ts:35` | repositories moved away from | `ponkritz/DemandPlanningStorage` | GIT-24 | matches |
 | `gitStorage.ts:48` | empty branch / empty path fallback | `main` / `planning-data.json` | GIT-13 (prefill); fallback itself undocumented | acceptable, same as prefill |
 | `gitStorage.ts:42-43` | storage keys | `demand-planning-git-storage-v1`, `demand-planning-git-token-v1` | GIT-02 | matches |

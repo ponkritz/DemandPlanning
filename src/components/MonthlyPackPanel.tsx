@@ -37,7 +37,7 @@ export function MonthlyPackPanel({ month, azure, store, git, pack, windchill }: 
   // Empty bullets being typed are not saved, so they do not count as a change.
   const dirty = serializePackNotes(draft) !== serializePackNotes(pack.notes)
 
-  const streamsOf = useMemo(() => (at: string): StreamMonth[] => packStreamsOf(store.state, azure.connectionProfiles, windchill, at), [store.state, azure.connectionProfiles, windchill])
+  const streamsOf = useMemo(() => (at: string): StreamMonth[] => packStreamsOf(store.state, azure.connectionProfiles, windchill, at, azure.items), [store.state, azure.connectionProfiles, windchill, azure.items])
   const utilization = useMemo((): Utilization => packUtilization(azure.items, month, settings), [azure.items, month, settings])
   // The boxes follow the keyboard at once; the pack (generated lines, KPIs, slide text) follows the typed text a moment
   // later, so typing never waits for it (the data part is also kept between keystrokes, monthlyPack.packBase).

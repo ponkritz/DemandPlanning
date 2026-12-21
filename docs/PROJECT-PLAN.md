@@ -22,7 +22,7 @@ The 3–5 day target is viable for a testable Release 1, not for every productio
 - Entra public-client registration with delegated SharePoint/Graph permissions
 - Confirmed SharePoint schemas and security groups
 - TFS and Windchill export samples
-- Philips code-signing and approved executable distribution route
+- the company code-signing and approved executable distribution route
 
 ## Risks and mitigations
 
@@ -53,7 +53,7 @@ Deferred on request; to be decided again when needed:
 - **PI Review Discussions stored in Git** (OI-19, PIR-02, PIR-05, PIR-06; parked by the product owner on 25 Nov 2026 — the data is also wanted for another analysis): after Read all Discussions keep each Feature's latest review (text, author, date, split fields, comment count) in the Git data repository, loaded first and refreshed only for the Features that changed; the file format and the privacy of comment text and names in Git are to be designed.
 - **Windchill export removal marker and Delete for stream exports** (OI-20, OI-21; parked by the product owner on 25 Nov 2026): a marker so other browsers drop a deleted Windchill export, and Delete this export… for the S&S IT / ECP exports in Release Details.
 
-- **SharePoint central storage and SharePoint snapshots** (SNP-01…03, IF-04; moved here on 2026-11-23 because SharePoint is not functional). The app no longer keeps its data in a SharePoint file or signs in to Microsoft; LTE / PI Review snapshots are saved to the private Git data repository (`philips-internal/InD_DemandPlanningStorage`, folder `lte-snapshots/`) instead (SNP-04…08), and the shared setup already lives there. To bring SharePoint back: an Entra app registration with a site-scoped permission (`Sites.Selected`, PT-13), atomic first creation and etag checks (CR-P1-05/06), and no autosave with sample data. The KPI tracker still reads its workbook from SharePoint in the desktop app (KPT-02, unchanged).
+- **SharePoint central storage and SharePoint snapshots** (SNP-01…03, IF-04; moved here on 2026-11-23 because SharePoint is not functional). The app no longer keeps its data in a SharePoint file or signs in to Microsoft; LTE / PI Review snapshots are saved to the private Git data repository (`example-org/InD_DemandPlanningStorage`, folder `lte-snapshots/`) instead (SNP-04…08), and the shared setup already lives there. To bring SharePoint back: an Entra app registration with a site-scoped permission (`Sites.Selected`, PT-13), atomic first creation and etag checks (CR-P1-05/06), and no autosave with sample data. The KPI tracker still reads its workbook from SharePoint in the desktop app (KPT-02, unchanged).
 
 - **DP release matching and DHFI linking (Release Details → DP).** The DP page now shows only the DP connection's query with chosen columns (QV-22). Each DP row is matched again to its QMS-0025 Feature / User Story by SourceProgram + Title at 80%, with Create Feature when none matches (QV-29). The Pedestal and DHFI data sets were removed (STR-24). Pulse Check and the Dashboard count DP from its query by its milestones (QV-24, QV-25).
 

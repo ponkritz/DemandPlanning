@@ -1,6 +1,6 @@
 import { entryOf, sourceEntries, type SourceEntry, type SourceInput } from './dashboardSources.ts'
 import { hoursLinesCached } from './dashboardHours.ts'
-import { defaultStreamReleases } from './releaseOverview.ts'
+import { countingReleases } from './ienEpics.ts'
 import { periodMonths, type Period } from './dashboard.ts'
 import type { DayRange } from './businessTime.ts'
 import { piReviewSources } from './builtinInsights.ts'
@@ -25,11 +25,11 @@ export const isSummaryExtra = (key: string) => !six.has(key) && !key.startsWith(
 // PIS-14: the registry's sources over the months (the period of PIS-15); wanted(key): the rows worked out (a used source);
 // days (PIS-13): at the PI's period the release sources count only the PI's days (the sources counted per month: whole months).
 export function summaryEntries(site: SiteInput, months: string[], today: string, wanted: (key: string) => boolean = () => true, days?: DayRange): SourceEntry[] {
-  const { state, profiles } = site.releases
   const input: SourceInput = {
     ...site, months, today,
     hours: (allowed) => allowed ? hoursLinesCached(site.items, months, today, site.settings) : [],
-    releases: { ...site.releases, streamsOf: (month, range) => defaultStreamReleases(state, profiles, month, undefined, range), excluded: [], ...(days ? { days } : {}) },
+    // STR-37: IEN from its Pulse Check source, the same count as Pulse Check.
+    releases: { ...countingReleases(site.releases, site.items), excluded: [], ...(days ? { days } : {}) },
   }
   return sourceEntries(input, (key) => isSummaryExtra(key) && wanted(key)).filter((entry) => isSummaryExtra(entry.dataset.key))
 }

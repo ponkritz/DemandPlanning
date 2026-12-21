@@ -1,6 +1,6 @@
 import type { AzureWorkItem } from './domain'
 import type { ReleaseStream, StreamRelease, SupportedEntry } from './releaseOverview.ts'
-import { flowTypes, workFlow, type FlowCount, type FlowStream, type FlowType } from './pulseCheck.ts'
+import { flowTypes, workFlow, type FlowCount, type FlowItem, type FlowStream, type FlowType } from './pulseCheck.ts'
 import { pad2 } from './format.ts'
 import type { DayRange } from './businessTime.ts'
 
@@ -76,13 +76,15 @@ export function periodComparison(current: PeriodStream[], previous: PeriodStream
 // days[i] (QV-81, a Date range): the days of months[i] in the range; undefined: the whole month.
 export function periodWorkFlow(source: AzureWorkItem[], months: string[], absenceEpicId?: number, include?: (item: AzureWorkItem) => boolean, days: (DayRange | undefined)[] = []) {
   const streams = new Map<string, FlowStream>()
-  for (const [index, month] of months.entries()) for (const stream of workFlow(source, month, absenceEpicId, undefined, include, days[index]).streams) {
+  // QV-105: the items behind the counts — each (item, created / closed) of each month, as workFlow counted it.
+  const items: (FlowItem & { month: string })[] = []
+  for (const [index, month] of months.entries()) { const flow = workFlow(source, month, absenceEpicId, undefined, include, days[index]); items.push(...flow.items.map((entry) => ({ ...entry, month }))); for (const stream of flow.streams) {
     const found = streams.get(stream.key) ?? { ...stream, counts: { 'Feature': { created: 0, closed: 0 }, 'User Story': { created: 0, closed: 0 } } }
     for (const type of flowTypes) { found.counts[type].created += stream.counts[type].created; found.counts[type].closed += stream.counts[type].closed }
     streams.set(stream.key, found)
-  }
+  } }
   const sum = (type: FlowType, kind: keyof FlowCount) => [...streams.values()].reduce((total, stream) => total + stream.counts[type][kind], 0)
   const totals = Object.fromEntries(flowTypes.map((type) => [type, { created: sum(type, 'created'), closed: sum(type, 'closed') }])) as Record<FlowType, FlowCount>
   const weight = (stream: FlowStream) => flowTypes.reduce((total, type) => total + stream.counts[type].created + stream.counts[type].closed, 0)
-  return { streams: [...streams.values()].sort((a, b) => weight(b) - weight(a) || a.title.localeCompare(b.title)), totals }
+  return { streams: [...streams.values()].sort((a, b) => weight(b) - weight(a) || a.title.localeCompare(b.title)), totals, items }
 }

@@ -8,12 +8,12 @@ import { recordJob } from '../backgroundJobs'
 import { builtinDashboardId, builtinInsightsReason, builtinPages, builtinRowsText, insightTopicSuggestions, piReviewDatasets, piReviewSourcePattern, slideMarkOf, slideTopicsUsed, type BuiltinPage } from '../builtinInsights'
 import type { Area } from '../access'
 import type { AzureIteration } from '../azureRead'
-import type { AppState } from '../domain'
+import type { AppState, AzureWorkItem } from '../domain'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
 import type { WindchillInput } from '../cumulativeReleases'
 import { piSpanOf, spanMonths } from '../piSpan'
 import { meetingPi } from '../piMeeting'
-import { defaultStreamReleases } from '../releaseOverview'
+import { countingReleases } from '../ienEpics'
 import { utcToday, type DayRange } from '../businessTime'
 import { blockChartId, factoryOf, parseGridBox, sizeFromOptions, sizeText, type ChartSize } from '../chartSize'
 import type { Layout } from '../chartGrid'
@@ -39,7 +39,8 @@ import { ToolValidationsContext } from '../useToolValidations'
 // dashboards/builtin-<page>.json (queued, merged, GIT-17), each result in Background jobs. Builders: builtinInsightsReason.
 // PIS-01: PI Review's Insights read six sources — the people rows, the Tool Validations lists and the releases already
 // loaded — each Insight over one of them; the viewer's areas decide (fail closed).
-export interface InsightSources { site?: SiteInput; load?: (action: LoadAction) => void; iterations: AzureIteration[] | null; state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput }
+export interface InsightSources { site?: SiteInput; load?: (action: LoadAction) => void; iterations: AzureIteration[] | null; state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'windchillSources'>>; profiles: AzureConnectionProfileSummary[]; windchill?: WindchillInput; items?: readonly AzureWorkItem[] }
+// STR-37 (items): the fetched board's work items, so PI Review's release sources count IEN from its Pulse Check source.
 // PIS-14 (InsightSources): site — every other source of My dashboard's registry for the Summary's blocks; load — the app's own load of a source not loaded yet.
 export type PanelSources = InsightSources & { sees: (area: Area) => boolean; pi: string }
 const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', kpi: 'Load the KPI tracker', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
@@ -79,9 +80,9 @@ function InsightsPanel({ page, dataset, env, sources, tools }: { page: BuiltinPa
   const days = useMemo((): DayRange | undefined => span && (!summary || shown.atPi) ? { from: span.start, to: span.end } : undefined, [span, summary, shown.atPi])
   const releaseLoaded = Boolean(sources && (sources.state.releaseSource || sources.state.azureSources?.length || (sources.windchill?.sources.length ?? 0) > 0))
   const sixSets = useMemo(() => !sources ? [dataset] : piReviewDatasets({ sees: sources.sees, today: utcToday(), months: monthsKey ? monthsKey.split(',') : [], summary: dataset, tools: { file: tools.shown, connected: tools.connected, loaded: tools.loaded },
-    releases: { loaded: releaseLoaded, input: { state: sources.state, profiles: sources.profiles, streamsOf: (month: string, range?: DayRange) => defaultStreamReleases(sources.state, sources.profiles, month, undefined, range), ...(sources.windchill ? { windchill: sources.windchill } : {}), excluded: [], ...(days ? { days } : {}) } } }),
+    releases: { loaded: releaseLoaded, input: { ...countingReleases({ state: sources.state, profiles: sources.profiles, ...(sources.windchill ? { windchill: sources.windchill } : {}) }, sources.items), excluded: [], ...(days ? { days } : {}) } } }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [dataset, sources?.state, sources?.profiles, sources?.windchill, monthsKey, days, releaseLoaded, tools.shown, tools.connected, tools.loaded])
+  [dataset, sources?.state, sources?.profiles, sources?.windchill, sources?.items, monthsKey, days, releaseLoaded, tools.shown, tools.connected, tools.loaded])
   // PIS-14: the registry's other sources — rows only for those a block reads (all while the editor is open), as My dashboard.
   const usedKey = editing ? '*' : [...new Set(dashboard.blocks.map((block) => block.source))].sort().join(',')
   const site = summary ? sources?.site : undefined

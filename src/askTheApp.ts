@@ -1,7 +1,7 @@
 import { parseInline, parseMarkdown, type Block, type ListBlock } from './markdown.ts'
 import { pages, type Page } from './pages/registry.ts'
 import { adminSections, settingsPages, type AdminTab } from './settingsTabs.ts'
-import { destinations, destructive, guidance, normalize, type Guidance, type HelpContext } from './askHelp.ts'
+import { destinations, destructive, guidance, near, normalize, type Guidance, type HelpContext } from './askHelp.ts'
 
 // HLP-01…HLP-10: Ask the app — answers to "how do I…", "where do I find…" and "what can the app do?" from the app's own
 // documents of this build (the User guide first, then the README and the requirements), found by their words in the
@@ -19,9 +19,13 @@ export interface Passage {
   image?: AskImage
   terms: Map<string, number>; length: number; head: Set<string>; trailTerms: Set<string>; sequence: string[]; titleWords: string[]
 }
-export interface AskIndex { passages: Passage[]; df: Map<string, number>; averageLength: number; features: string[]; purpose?: Passage; destinations: AskTarget[]; byId: Map<string, Passage>; aliases: Map<string, Passage> }
+export interface AskIndex { passages: Passage[]; df: Map<string, number>; averageLength: number; features: string[]; purpose?: Passage; destinations: AskTarget[]; byId: Map<string, Passage>; aliases: Map<string, Passage>; concepts: Concept[] }
 export interface AskImage { alt: string; src: string }
-export interface AskHit { passage: Passage; score: number; text: string; brief: string; targets: AskTarget[] }
+export interface AskHit { passage: Passage; score: number; text: string; brief: string; targets: AskTarget[]; concept?: Concept }
+// HLP-17: a concept of the User guide's Concepts chapter — its heading, one sentence, the bullets "**Term:** one line"
+// and one closing sentence, as plain text (never HTML), with the places it names.
+export interface ConceptItem { term: string; text: string }
+export interface Concept { title: string; area: string; anchor: string; lead: string; items: ConceptItem[]; closing: string; raw: string; names: string[][]; targets: AskTarget[] }
 export type AskAnswer = Guidance | { kind: 'passages'; hits: AskHit[] } | { kind: 'capabilities'; intro?: AskHit; features: string[] } | { kind: 'none' }
 
 // HLP-02: the sources in order of preference; the weight favours the User guide when two passages match as well.
@@ -30,6 +34,10 @@ export const maxPassageChars = 900
 // HLP-04: the weight of a passage under a release-history heading of the User guide.
 export const whatsNewWeight = 0.3
 const whatsNew = /^(what's new|new in |release notes|version history)/i
+// HLP-17: the weight of a passage of the User guide's Concepts chapter in the free search — below the how-to sections;
+// a concept question ("concept of Time Writing", "what is Pulse Check") gets its concept first (conceptAnswer).
+export const conceptWeight = 0.5
+const conceptsChapter = /^concepts$/i
 export const maxHits = 3
 
 // Words that say nothing about the subject of a question.
@@ -151,7 +159,7 @@ function passage(doc: AskSource, title: string, trail: string[], anchor: string,
   const head = new Set(terms(title)), trailTerms = new Set(terms(trail.join(' ')))
   // Release history ("What's new", "New in …", the release notes) ranks well below the how-to sections: still shown
   // when nothing else matches.
-  const weight = trail.some((part) => whatsNew.test(part)) ? doc.weight * whatsNewWeight : doc.weight
+  const weight = trail.some((part) => whatsNew.test(part)) ? doc.weight * whatsNewWeight : doc.file === 'USER-GUIDE.md' && conceptsChapter.test(trail[0] ?? '') ? doc.weight * conceptWeight : doc.weight
   return { file: doc.file, docLabel: doc.label, inDocs: doc.inDocs, weight, title, trail, anchor, text, raw, terms: counts, length: sequence.length, head, trailTerms, sequence, titleWords: words(title.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')).map(stem) }
 }
 
@@ -185,7 +193,93 @@ export function buildIndex(sources: AskSource[], changes: string[] = []): AskInd
       }
     }
   }
-  return { passages, df, averageLength, destinations: destinations(), byId, aliases, features: readme ? featureHeadings(readme.source) : [], ...(purpose ? { purpose } : {}) }
+  const guideSource = sources.find((source) => source.file === 'USER-GUIDE.md')
+  const concepts = guideSource ? conceptsOf(guideSource.source) : []
+  return { passages, df, averageLength, destinations: destinations(), byId, aliases, concepts, features: readme ? featureHeadings(readme.source) : [], ...(purpose ? { purpose } : {}) }
+}
+
+// HLP-17: the concepts of the User guide — each "### <Area> concept" of the chapter "## Concepts": the paragraph before
+// its list is the sentence of what it is, each list item "**Term:** one line" a bullet, the paragraph after it the
+// closing sentence. Its names are the area and each part of it split at " and " ("Streams and Release details": streams,
+// release details), so no list of aliases needs upkeep. A concept names up to maxConceptTargets places.
+export const maxConceptTargets = 4
+const conceptHeading = /^(.+?) concept$/i
+const conceptTerm = /^\*\*([^*]+?):?\*\*:?\s*([\s\S]*)$/
+export function conceptsOf(source: string): Concept[] {
+  const out: Concept[] = []
+  let inChapter = false
+  let current: Concept | null = null
+  const raw: string[] = []
+  const finish = () => { if (current) out.push({ ...current, raw: raw.join('\n'), targets: targetsOf(raw.join('\n'), maxConceptTargets) }); current = null; raw.length = 0 }
+  for (const block of parseMarkdown(source)) {
+    if (block.kind === 'heading') {
+      if (block.level <= 3) finish()
+      if (block.level <= 2) inChapter = conceptsChapter.test(plain(block.text))
+      const area = block.level === 3 && inChapter ? conceptHeading.exec(plain(block.text))?.[1] : undefined
+      if (area) current = { title: plain(block.text), area, anchor: block.id, lead: '', items: [], closing: '', raw: '', targets: [],
+        names: [area, ...area.split(/ and | & /)].map((name) => words(name)).filter((name, at, all) => name.length && all.findIndex((other) => other.join(' ') === name.join(' ')) === at) }
+      continue
+    }
+    if (!current) continue
+    if (block.kind === 'paragraph') {
+      raw.push(block.text)
+      if (!current.items.length) current.lead = [current.lead, plain(block.text)].filter(Boolean).join(' ')
+      else current.closing = [current.closing, plain(block.text)].filter(Boolean).join(' ')
+    } else if (block.kind === 'list') {
+      for (const item of block.items) {
+        raw.push(item.text)
+        const lead = conceptTerm.exec(item.text)
+        current.items.push(lead ? { term: plain(lead[1]).replace(/:$/, ''), text: plain(lead[2]) } : { term: '', text: plain(item.text) })
+      }
+    }
+  }
+  finish()
+  return out
+}
+
+// HLP-17: the area a concept question asks about — "concept of X", "X concept", "what is X", "what are X", "how does X
+// work", "what does X do", "explain X", "tell me about X" — or undefined. A bare name ("Pulse Check") is not a concept
+// question: it keeps its page lookup (HLP-11).
+const conceptCues = [
+  /^(?:please )?(?:(?:give|tell|show|explain|describe)(?: me| us)? )?(?:the |a )?(?:concept|idea|basics?|overview)(?: of| behind| for| on)? (?:the )?(.+)$/,
+  /^(?:please )?(?:(?:give|tell|show|explain|describe)(?: me| us)? )?(?:the |a )?(.+?) (?:concept|basics|overview)$/,
+  /^what (?:is|are) (?:the |a )?(.+)$/,
+  /^whats (?:the |a )?(.+)$/,
+  /^what does (?:the )?(.+?) do$/,
+  /^how (?:does|do|is|are) (?:the )?(.+?) work(?:s|ing)?$/,
+  /^(?:please )?(?:explain|describe|define)(?: me| us)? (?:the )?(.+)$/,
+  /^(?:tell me )?about (?:the )?(.+)$/,
+]
+export function conceptSubject(question: string): string | undefined {
+  const q = normalize(question)
+  for (const cue of conceptCues) {
+    const subject = cue.exec(q)?.[1]
+    if (subject) return subject.replace(/^(?:the )?(?:concept|idea) (?:of|behind) (?:the )?/, '').replace(/ (?:page|concept|area)$/, '').trim()
+  }
+  return undefined
+}
+// HLP-17: the concept whose name is the subject, word by word — the same stem, or (words of five letters or more) one
+// letter added, left out, changed or two swapped, as the spelling help (HLP-11). An exact name wins; two concepts
+// matched only by spelling answer neither.
+export function findConcept(concepts: Concept[], subject: string): Concept | undefined {
+  const asked = words(subject).filter((word) => !['the', 'a', 'an'].includes(word))
+  if (!asked.length) return undefined
+  const fits = (fuzzy: boolean) => concepts.filter((concept) => concept.names.some((name) => name.length === asked.length &&
+    name.every((word, at) => stem(word) === stem(asked[at]) || (fuzzy && word.length >= 5 && asked[at].length >= 5 && near(word, asked[at])))))
+  const exact = fits(false)
+  if (exact.length) return exact[0]
+  const close = fits(true)
+  return close.length === 1 ? close[0] : undefined
+}
+export function conceptAnswer(index: AskIndex, question: string): AskAnswer | undefined {
+  const subject = conceptSubject(question)
+  const concept = subject === undefined ? undefined : findConcept(index.concepts, subject)
+  if (!concept) return undefined
+  const passage = index.passages.find((entry) => entry.file === 'USER-GUIDE.md' && entry.anchor === concept.anchor)
+  if (!passage) return undefined
+  const first: AskHit = { passage, score: 1, text: shorten(passage.text), brief: brief(passage.text), targets: concept.targets, concept }
+  const others = search(index, question).filter((hit) => hit.passage !== passage).slice(0, maxHits - 1)
+  return { kind: 'passages', hits: [first, ...others] }
 }
 
 const notFeatures = /^(run|github actions deployment|documentation|production prerequisites|planned adapters|maintenance-risk controls)$/i
@@ -208,7 +302,7 @@ export const isCapabilityQuestion = (question: string) => /\b(capabilit\w*|what 
 // HLP-05: the pages a passage names, as places to go: "Admin → <Settings page> → <section>" (or "Settings → …") and a
 // page of the menu written in bold, in the order they appear; at most three. Hidden pages are never offered.
 const settingsSectionsOf = (tab: AdminTab) => adminSections[tab].flatMap((section) => [section, ...(section.children ?? [])])
-export function targetsOf(raw: string): AskTarget[] {
+export function targetsOf(raw: string, limit = maxHits): AskTarget[] {
   const text = plain(raw)
   const found: { at: number; target: AskTarget }[] = []
   for (const tab of settingsPages) {
@@ -236,7 +330,7 @@ export function targetsOf(raw: string): AskTarget[] {
     const key = target.kind === 'page' ? target.page : `${target.tab}:${target.section ?? ''}`
     if (seen.has(key)) return false
     seen.add(key); return true
-  }).slice(0, maxHits)
+  }).slice(0, limit)
 }
 
 // HLP-03, HLP-04: rank the passages for a question — BM25 over the passage's words, words of its heading counted
@@ -330,6 +424,9 @@ export function answer(index: AskIndex, question: string, context: HelpContext =
     const intro = index.purpose ? { passage: index.purpose, score: 0, text: shorten(index.purpose.text), brief: brief(index.purpose.text), targets: targetsOf(index.purpose.raw) } : undefined
     return { kind: 'capabilities', features: index.features, ...(intro ? { intro } : {}) }
   }
+  // HLP-17: "concept of Time Writing", "what is Pulse Check", "how does Tool Validations work": the concept first.
+  const concept = conceptAnswer(index, question)
+  if (concept) return concept
   const help = guidance(question, context, index.destinations, word => index.df.has(stem(word)))
   // Keep the original guide passage, picture and deep link for exact page lookups.
   if (help?.lookup && help.targets.length === 1 && help.targets[0].kind === 'page') {

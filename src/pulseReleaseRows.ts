@@ -1,8 +1,8 @@
 import { completedCount, releaseDetailOf, supportedCount, type ReleaseDetail, type ReleaseStream, type StreamRelease, type SupportedEntry } from './releaseOverview.ts'
-import { allStreams, windchillOptionsForView, windchillStreamExports } from './streams.ts'
+import { allStreams, windchillOptionsForView } from './streams.ts'
 import { cachedWindchillReleases, parseExportDate, type WindchillRelease } from './windchillReleases.ts'
 import { windchillCell } from './windchillViews.ts'
-import { windchillLinesOf, windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
+import { readExports, windchillLinesOf, windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
 import { periodEntries } from './pulsePeriods.ts'
 import { inDays, utcMonthKey, type DayRange } from './businessTime.ts'
 import { formatDate } from './format.ts'
@@ -37,7 +37,7 @@ export interface CountedReleaseRow {
 }
 type Row = Omit<CountedReleaseRow, 'key'>
 // The Windchill exports as Pulse Check holds them; fetchedAt is when an export was imported.
-export interface WindchillData { views: WindchillInput['views']; sources: (WindchillInput['sources'][number] & { fetchedAt?: string })[] }
+export interface WindchillData { views: WindchillInput['views']; sources: (WindchillInput['sources'][number] & { fetchedAt?: string })[]; skip?: WindchillInput['skip'] }
 // The connections by id, for the Source of a stream's rows (its view name).
 export type SourceProfile = { id: string; viewName?: string; reason?: string }
 
@@ -65,7 +65,7 @@ const enteredRows = (stream: ReleaseStream, kind: CountedKind, count: number, mo
 // for its date and documents in the month. The row count is the line's; the release only fills the detail fields.
 // days (QV-81): only the days of the month in a Date range — the lines, the releases and their documents alike.
 function windchillMonth(windchill: WindchillData, month: string, days?: DayRange) {
-  const exports = windchillStreamExports(windchill.views), found = windchillReleasesOf(windchill, month, days)
+  const exports = readExports(windchill), found = windchillReleasesOf(windchill, month, days)
   return windchillLinesOf(windchill, month, days).map((line, index) => {
     const view = exports[index]?.view, source = view ? windchill.sources.find((entry) => entry.viewId === view.id) : undefined
     const releases = found[index]?.releases.length === line.releases.length ? found[index].releases : []

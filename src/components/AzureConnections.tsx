@@ -12,6 +12,9 @@ import { useTableFormulasEnv } from '../useTableFormulas'
 import { tableKey } from '../tableFormulas'
 import { epicMatchStreams, modelFilterSummary, normalizeReleaseSourceSettings, withToolValidationsSettings } from '../releaseSource'
 import { ModelReleaseSettingsDialog } from './ModelReleases'
+import { IenPulseSourceDialog } from './IenPulseSource'
+import { ienSourceSummary, ienStreamDef } from '../ienEpics'
+import { ienPulseSetting } from '../releaseSettings'
 import { collectionUrlFrom, composeAzureUrl, forgetKnownServer, listKnownServers, loadServerPat, saveKnownServer, saveServerPat, serverKey, defaultShowInMenu, listAzureConnectionProfiles, loadAzureConnectionProfile, showsInMenu, splitAzureUrl, viewNameOf, splitCollectionUrl, tokenOnServer, type AzureConnectionProfileSummary, type AzureConnectionRole } from '../azureCredentials'
 import { defaultReleaseQuery, projectQuery } from '../releaseQuery'
 import type { AzureWorkspace, ConnectionInput } from '../useAzureWorkspace'
@@ -77,6 +80,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   const [epicsFor, setEpicsFor] = useState<string | null>(null)
   // CMR-03: the Model releases from Windchill editor (Tool Owner).
   const [modelEdit, setModelEdit] = useState(false)
+  // STR-32: the Pulse Check source of IEN (Capabilities) editor (Tool Owner).
+  const [ienEdit, setIenEdit] = useState(false)
   // STR-16: the streams whose sources are folded in the Stream mapping (per visit; every stream starts open).
   const [folded, setFolded] = useState<string[]>([])
   // STR-17: ＋ Add stream…, Edit and Remove of the streams the Tool Owner adds, on the Stream mapping itself.
@@ -173,6 +178,8 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
       const tool = stream.rule === 'tool' && !stream.custom
       const further = own.filter((entry) => entry.profile !== profile && !(tool && entry.role === 'documents')).map((entry) => ({ ...row, extra: true, profile: entry.profile, preset: undefined, roleKey: entry.role, rule: streamRoleUse[entry.role] ?? row.rule, where: whereOf(entry.profile), query: entry.profile.query ?? '' }))
       // CMR-03: Content / Model Releases' second source, the S&S IT Windchill export by its folder filter (its own row).
+      // STR-32: IEN (Capabilities)' Pulse Check source — its Windchill exports, Epics, or both (its own row).
+      if (stream === ienStreamDef()) return [row, ...further, { ...row, name: `${stream.name} · Pulse Check source`, ienPulse: true, customEpics: undefined, windchill: false, profile: undefined, preset: undefined, rule: ienSourceSummary(store.state.releaseSourceSettings, azure.items), where: '', query: '', streamRow: false, roleKey: undefined }]
       if (stream.models && !stream.custom) return [row, ...further, { ...row, name: `${stream.name} · Model releases from Windchill`, modelReleases: true, customEpics: undefined, windchill: false, profile: undefined, preset: undefined, rule: modelFilterSummary(store.state.releaseSourceSettings), where: '', query: '', streamRow: false, roleKey: undefined }]
       // TVL-19: Tool Validations' second query, the Signed documents (its own row; Add query names it so it is found).
       // STR-16: CP reads its release names from a second connection (QV-44): a row for it while there is none.
@@ -193,13 +200,13 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
   type Row = typeof mapping[number]
   const groups = [{ key: 'Time Writing', label: 'Time Writing', added: undefined as CustomStreamEntry | undefined, stream: undefined as StreamDef | undefined }, ...allStreams().map((entry) => ({ key: entry.name, label: labelOf(entry), added: entry.custom ? streamEditor.entries.find((item) => sameStream(item.name, entry.name)) : undefined, stream: entry as StreamDef | undefined }))]
     .map((group) => ({ ...group, rows: mapping.filter((row) => row.group === group.key) }))
-  const roleText = (row: Row) => row.timeWriting ? 'Team backlog' : 'modelReleases' in row && row.modelReleases ? 'Model releases (Windchill)'
+  const roleText = (row: Row) => row.timeWriting ? 'Team backlog' : 'ienPulse' in row && row.ienPulse ? 'Pulse Check source' : 'modelReleases' in row && row.modelReleases ? 'Model releases (Windchill)'
     : 'cpNames' in row && row.cpNames ? streamRoleLabel.names : row.windchill ? 'Windchill export' : 'roleKey' in row && row.roleKey ? streamRoleLabel[row.roleKey]
       : 'toolDocuments' in row && row.toolDocuments ? streamRoleLabel.documents : allStreams().find((entry) => entry.name === row.group)?.rule === 'cp' ? streamRoleLabel.tree : row.group === toolStream?.name ? streamRoleLabel.tools : streamRoleLabel.query
   // The name a source not mapped yet is found by (the preset's view name, the name Add query gives it).
   const addAsOf = (row: Row) => 'addAs' in row && typeof row.addAs === 'string' ? row.addAs : undefined
   const expectedName = (row: Row) => row.preset ? row.preset.viewName || row.preset.name : addAsOf(row) ?? ('toolDocuments' in row && row.toolDocuments ? 'Tool Validations Signed documents' : row.windchill ? `Windchill export “${row.name}”` : row.name)
-  const groupStatus = (rows: Row[]): [Tone, string] => { const counted = rows.filter((row) => !row.windchill && !('modelReleases' in row && row.modelReleases)); const done = counted.filter((row) => row.profile).length; return !counted.length ? ['neutral', 'Windchill export'] : done === counted.length ? ['open', 'Mapped'] : done ? ['warning', `${done} of ${counted.length} mapped`] : ['warning', 'Not mapped'] }
+  const groupStatus = (rows: Row[]): [Tone, string] => { const counted = rows.filter((row) => !row.windchill && !('modelReleases' in row && row.modelReleases) && !('ienPulse' in row && row.ienPulse)); const done = counted.filter((row) => row.profile).length; return !counted.length ? ['neutral', 'Windchill export'] : done === counted.length ? ['open', 'Mapped'] : done ? ['warning', `${done} of ${counted.length} mapped`] : ['warning', 'Not mapped'] }
   // My views (SET-17) are listed in My settings only.
   const others = connectionProfiles.filter((profile) => !mapped.has(profile.id) && !profile.mine)
   const otherPresets = presets.filter((preset) => preset.role !== 'time-tracking' && !streamOfProfile({ viewName: preset.viewName, reason: preset.name, role: preset.role }))
@@ -425,6 +432,18 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
           </tr>
           return [parent, ...(open ? group.rows.map((row) => { const [tone, label] = row.profile ? statusTone(row.profile) : ['warning' as Tone, row.windchill ? 'Windchill export' : 'Not mapped']; const status = row.profile ? connectionStatus[row.profile.id] : undefined
           // CMR-03: the folder filter row — a summary and Edit… for the Tool Owner (streams.manage), read only for everyone else.
+          // STR-32: IEN's Pulse Check source — a summary and Edit… for the Tool Owner (streams.manage), read only for everyone else.
+          if ('ienPulse' in row) { const fromEpics = ienPulseSetting(store.state.releaseSourceSettings).source !== 'windchill'; return <tr key={row.name} className="stream-source ien-pulse-row" data-stream={group.key} data-source={row.name}>
+            <td><small>Pulse Check source</small></td>
+            <td><small className="plain stream-role">{roleText(row)}</small></td>
+            <td><span className="muted">—</span></td>
+            <td><small className="plain">{fromEpics ? 'QMS-0025 board (Time Writing connection)' : 'Windchill exports'}</small></td>
+            <td>—</td>
+            <td><small className="plain">{row.rule}</small></td>
+            <td><span className="muted">—</span></td>
+            <td><Pill tone={fromEpics ? 'open' : 'neutral'}>{fromEpics ? 'Epics' : 'Default'}</Pill></td>
+            <td><div className="button-row nowrap">{canManageStreams ? <button type="button" className="ghost" aria-label={`Edit where Pulse Check counts ${group.label} from`} onClick={() => setIenEdit(true)}>Edit…</button> : <small className="muted">Set by the Tool Owner</small>}</div></td>
+          </tr> }
           if ('modelReleases' in row) { const set = Boolean(normalizeReleaseSourceSettings(store.state.releaseSourceSettings).modelReleases?.folders?.length); return <tr key={row.name} className="stream-source model-releases-row" data-stream={group.key} data-source={row.name}>
             <td><small>Model releases from Windchill</small></td>
             <td><small className="plain stream-role">{roleText(row)}</small></td>
@@ -464,6 +483,7 @@ export function AzureConnections({ azure, store, git, onOpenBoard, canManage = f
     {show('mapping') && streamEditor.dialogs}
     {/* SET-29, AR-051: the Epics to match Features in of one stream, from its row. */}
     {modelEdit && <ModelReleaseSettingsDialog store={store} onClose={() => setModelEdit(false)} />}
+    {ienEdit && <IenPulseSourceDialog store={store} items={azure.items} onClose={() => setIenEdit(false)} />}
     {epicsFor && <Modal title={`Epics to match ${streamLabel(epicsFor)} Features in`} eyebrow="STREAMS · STREAM MAPPING" form={false} onClose={() => setEpicsFor(null)}>
       <FeatureEpicsPanel store={store} items={azure.items} canManage={canManage} fixed={epicsFor} />
       <div className="modal-actions"><button type="button" className="primary" onClick={() => setEpicsFor(null)}>Done</button></div>

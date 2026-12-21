@@ -230,7 +230,7 @@ test('TC-STR-18: the Stream mapping lists every stream with its sources and role
   assert.deepEqual(await roles('CP'), ['Release tree', 'Names'], 'CP: release tree and names')
   assert.deepEqual(await roles('Content'), ['Stream query', 'Model releases (Windchill)'], 'Content / Model Releases: two sources')
   assert.deepEqual(await roles('Tool Validations'), ['Tool List', 'Validation Documents'])
-  assert.deepEqual(await roles('ECP'), ['Windchill export'])
+  assert.deepEqual(await roles('ECP'), ['Windchill export', 'Pulse Check source'], 'IEN: its export and its Pulse Check source (STR-32)')
   assert.match(await text(mapping.locator('tr.stream-parent[data-stream="DP"]')), /Digital Platform ?1 source: Stream query /)
   assert.equal(await mapping.getByText(/Pedestal|DHFI/).count(), 0, 'no Pedestal or DHFI row')
   // ▾ / ▸ folds a stream's sources.

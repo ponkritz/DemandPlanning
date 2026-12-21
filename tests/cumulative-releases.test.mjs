@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { completedOf, completedRows, cumulativeYear, defaultSwitches, monthCounts, readSwitches, windchillLinesOf, yearMonthsOf } from '../src/cumulativeReleases.ts'
+import { completedOf, completedRows, cumulativeYear, monthCounts, windchillLinesOf, yearMonthsOf } from '../src/cumulativeReleases.ts'
 import { completedCount, defaultStreamReleases } from '../src/releaseOverview.ts'
 import { windchillSupported } from '../src/windchillReleases.ts'
 import { periodComparison, periodStreams } from '../src/pulsePeriods.ts'
 
-// QV-68, QV-69: Pulse Check → Year, the Completed releases of the year cumulative per stream — every month counted as
-// its Month tab counts it (the same functions), December's running total the sum of the twelve Month tabs. Synthetic data.
+// QV-111 (the counting of retired QV-68), MYD-25: the Completed releases of a year cumulative per stream — every month
+// counted as its Month tab counts it (the same functions), December's running total the sum of the twelve Month tabs. Synthetic data.
 const doc = (id, areaPath, title, approvalDate, fields) => ({ key: `o/p/${id}`, id, title, workItemType: 'Document', state: 'Approved', assignedTo: '', areaPath, iterationPath: 'DHP', tags: '', url: '', organization: 'o', project: 'p', syncedAt: '', approvalDate, ...(fields ? { fields } : {}) })
 const dp = (id, name, release, ddt) => doc(id, `DHP\\${name}`, `${name} ${release}`, undefined, { PsName: name, Release: release, 'Custom.DDTDate': `${ddt}T00:00:00Z`, 'Custom.DDTStatus': 'Done' })
 const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T00:00:00Z', items })
@@ -36,7 +36,7 @@ const monthTab = (month) => {
   return counts
 }
 
-test('QV-68: each month counts as its Month tab; December’s running total per stream is the sum of the twelve Month tabs (TC-QV-49)', () => {
+test('QV-111: each month counts as its Month tab; December’s running total per stream is the sum of the twelve Month tabs (TC-QV-101)', () => {
   const perMonth = months.map((month) => completedOf(state, profiles, windchill, month))
   for (const [index, month] of months.entries()) {
     const tab = monthTab(month)
@@ -58,7 +58,7 @@ test('QV-68: each month counts as its Month tab; December’s running total per 
   assert.equal(year.total.cumulative[11], [...sums.values()].reduce((sum, value) => sum + value, 0))
 })
 
-test('QV-68: the Year row counts each release once — the same for DP and Tool Validations; S&S IT’s release in two months and entered counts only in the chart (TC-QV-49)', () => {
+test('QV-111: the Year row counts each release once — the same for DP and Tool Validations; S&S IT’s release in two months and entered counts only in the cumulative counts (TC-QV-101)', () => {
   const year = cumulativeYear(months, months.map((month) => completedOf(state, profiles, windchill, month)), '2027-01-10')
   const rows = periodComparison(periodStreams(months.map((month) => defaultStreamReleases(state, profiles, month)), months.map((month) => windchillLinesOf(windchill, month))), [])
   const row = (name) => rows.find((entry) => entry.name === name)?.releases ?? 0
@@ -69,7 +69,7 @@ test('QV-68: the Year row counts each release once — the same for DP and Tool 
   assert.deepEqual([december('CP'), row('CP')], [2, 0], 'entered counts are in the Month tabs, not in the Year row')
 })
 
-test('QV-68: the lines stop at the current month; a stream not counted has no line and stays out of the sums (TC-QV-49)', () => {
+test('QV-111: the lines stop at the current month; a stream not counted has no line and stays out of the sums (TC-QV-101)', () => {
   const perMonth = months.map((month) => month > '2026-11' ? [] : completedOf(state, profiles, windchill, month))
   const year = cumulativeYear(months, perMonth, '2026-11-24', ['s&s it'])
   assert.equal(year.elapsed, 11)
@@ -83,13 +83,6 @@ test('QV-68: the lines stop at the current month; a stream not counted has no li
   assert.equal(cumulativeYear(yearMonthsOf(2027), [], '2026-11-24').total.cumulative.every((value) => value === null), true)
   // monthCounts: the Azure streams then the Windchill lines.
   assert.deepEqual(monthCounts([{ name: 'DP', releases: [{}, {}] }], [{ name: 'S&S IT', releases: ['a'] }]), [{ name: 'DP', completed: 2 }, { name: 'S&S IT', completed: 1 }])
-})
-
-test('QV-69: the switches — per stream and Month sum on, All streams off by default; only booleans read (TC-QV-49)', () => {
-  assert.deepEqual(defaultSwitches, { streams: true, all: false, sums: true })
-  assert.deepEqual(readSwitches({ all: true, sums: false, extra: 'x' }), { streams: true, all: true, sums: false })
-  assert.deepEqual(readSwitches({ streams: 'yes' }), defaultSwitches)
-  for (const value of [null, 'x', [], 3]) assert.equal(readSwitches(value), undefined)
 })
 
 test('MYD-25: Completed releases rows — one per stream and month up to the current one, with Counted in Pulse Check (TC-MYD-10)', () => {

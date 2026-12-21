@@ -91,7 +91,7 @@ const cannotSave = /\b(disabled|greyed out|grayed out|locked|read only|cannot|ca
 const corrections = ['capacity', 'timesheet', 'dashboard', 'broadcast', 'backlog', 'settings', 'export', 'documentation', 'writing', 'improvements', 'risks']
 
 // One insertion, deletion, replacement or adjacent swap. Only suggest unique corrections.
-function near(a: string, b: string) {
+export function near(a: string, b: string) {
   if (Math.abs(a.length - b.length) > 1 || a === b) return false
   let i = 0
   while (i < a.length && a[i] === b[i]) i++
