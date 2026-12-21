@@ -2,6 +2,14 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v16.2.0 — 2026-12-21
+
+**Added**
+- **Download the figures in Excel** — create editable Pulse Check period workbooks with source data and summaries (QV-105).
+- **Team Capacity** — view capacity for a PI or date range (CAP-91).
+- **IEN Pulse Check source** — count IEN releases from configured Epics as well as Windchill (STR-32).
+- **Concept answers** — answer area-concept questions using the build's local documentation (HLP-17).
+
 ## v16.1.0 — 2026-12-21
 
 **Added**

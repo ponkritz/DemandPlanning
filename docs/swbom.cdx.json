@@ -6,7 +6,7 @@
     "component": {
       "type": "application",
       "name": "demandplanning",
-      "version": "16.1.0"
+      "version": "16.2.0"
     },
     "tools": [
       {
@@ -408,20 +408,13 @@
     {
       "type": "library",
       "name": "@hapi/hoek",
-      "version": "11.0.7",
-      "purl": "pkg:npm/%40hapi/hoek@11.0.7",
+      "version": "11.0.8",
+      "purl": "pkg:npm/%40hapi/hoek@11.0.8",
       "scope": "excluded",
-      "licenses": [
-        {
-          "license": {
-            "id": "BSD-3-Clause"
-          }
-        }
-      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1d5e6e9dd5a42b3701e11654baca8ea5c83139aaba54e007ef386122bda0dc6f0d17f32514eef94a33abd8d7ee4b1d0c878d3ed45a8291a80a2c94729145a815"
+          "content": "0d5195c5c9886bdc2d9ee154eccc03f99e6d16f1b447b3d6ce0b2ae43dcde866661d9058d3a4313497f09416472a22980d46de4a2e22c4073d9134b90fc383c0"
         }
       ],
       "properties": [
@@ -4368,20 +4361,13 @@
     {
       "type": "library",
       "name": "electron",
-      "version": "44.13.2",
-      "purl": "pkg:npm/electron@44.13.2",
+      "version": "44.13.3",
+      "purl": "pkg:npm/electron@44.13.3",
       "scope": "required",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "98f1730d0b464a8a1f0bb3c18e4d562a2a714df2930edfca742bd971339c072f30a49e1bdf1931ff4e07f2fadde4b1813b0e3a04e1e67e76f7d1d17ac2a2b559"
+          "content": "5450a4bbfac4cf601c247a07a4dd2e14fae03fbddf627757f10943c86f840c9ffd8b606fd2c507326904c2071b7e32a007a72668a99788ff68cd7fc71077e536"
         }
       ],
       "properties": [
