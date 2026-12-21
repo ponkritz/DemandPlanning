@@ -411,6 +411,13 @@
       "version": "11.0.8",
       "purl": "pkg:npm/%40hapi/hoek@11.0.8",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -4364,6 +4371,13 @@
       "version": "44.13.3",
       "purl": "pkg:npm/electron@44.13.3",
       "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
