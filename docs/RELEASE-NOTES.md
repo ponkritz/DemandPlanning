@@ -2,6 +2,15 @@
 
 Version history of the I&D Quality Demand Planning app, newest first. Every merged change bumps the version in `package.json` and adds its entry here, in the same pull request (CI-09; [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) §4): **major** for a change that breaks existing data, shared setup files or the way users work; **minor** for a new or changed feature; **patch** for a fix, a dependency update or documentation only. `pnpm test` fails when the newest version here is not the version in `package.json`. CI tags each version `vX.Y.Z` on its merge commit and publishes its GitHub release with the installers and this entry (CI-10); the build number of a version is the CI build of that merge (shown in the app under Force Update, and in `latest.json`). Open bugs and accepted limitations of every version are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); the third-party components of every version are in [SWBOM.md](SWBOM.md).
 
+## v16.3.0 — 2026-12-22
+
+**Changed**
+- **Table column options** — use the shared Column options experience across supported tables, including rearranging, resizing, visibility, wrapping and density controls (UI-76).
+- **Pulse Check comparisons** — align cumulative totals with monthly release counts and support comparable period views (QV-128, QV-129, QV-130, QV-131).
+- **Records and sample data** — add records ownership/history improvements and sample-data safeguards (REC-29, REC-30, REC-31, REC-32, REC-33, REC-34, REC-35, SMP-05, SMP-06).
+
+TC-UI-68, TC-SMP-03.
+
 ## v16.2.1 — 2026-12-21
 
 **Fixed**
