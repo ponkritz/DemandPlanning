@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DataColumn } from '../components/DataTable'
 import { shownDateOf, type WorkItemComment } from '../azureDevOps'
-import { formatDate, formatDateTime } from '../format'
+import { formatDate, formatDateTime, formatInteger } from '../format'
 import { discussionOf, moveLabel, oneLine, piLabel, reviewHeadingNote, reviewHeadingOf, reviewModeLabel, type ReviewSplit, type SplitFrom } from '../piReview'
 import { customFields, type PiFormSetup } from '../piReviewSetup'
 import { oldFormatComments, oldFormatNote, oldFormatSearch } from '../piReviewOldFormat'
@@ -41,7 +41,7 @@ export interface ReviewColumnsInput {
   actions: DataColumn<Row>
   // DSC-03: the note after a review stored cut at 20,000 characters (cutNote of the store, passed so the store stays loaded on demand, DSC-14).
   cutNote: string
-  // PIR-408: the columns hidden until ticked in Columns (none: as each column says).
+  // PIR-408: the columns hidden until ticked in Column options (none: as each column says).
   hidden?: (id: string) => boolean
 }
 export function reviewColumns({ cutNote, pi, setup, latestOf, storeHint, ownerOf, readWhere, filters, reviewColumns: own, actions, hidden }: ReviewColumnsInput): DataColumn<Row>[] {
@@ -62,7 +62,7 @@ export function reviewColumns({ cutNote, pi, setup, latestOf, storeHint, ownerOf
     { id: 'target', label: 'Target date', value: ({ item }) => item.targetDate?.slice(0, 10) ?? '', render: ({ item }) => formatDate(item.targetDate), firstSortDesc: true },
     { id: 'iteration', label: 'Iteration', value: ({ item }) => item.iterationPath.split('\\').slice(1).join(' › ') || item.iterationPath },
     { id: 'comments', label: 'Comments', align: 'right', hint: `The number of comments in the Feature’s Discussion, once read (${readWhere}) — until then, in grey, the count of the last fetch (DSC-08). Read from Azure DevOps and kept for this page load only.`, firstSortDesc: true,
-      value: ({ item }) => commentsCell(item), render: ({ item }) => { const entry = discussionOf(item.key); return entry?.state === 'done' ? `${entry.comments.length.toLocaleString()}${entry.capped ? '+' : ''}` : entry?.state === 'loading' ? <span className="muted">…</span> : entry?.state === 'error' ? <span className="negative" title={entry.error}>Not read</span> : item.commentCount != null ? <span className="muted" title="The comment count of the last fetch: the Discussion is not read yet.">{item.commentCount.toLocaleString()}</span> : <span className="muted">—</span> } },
+      value: ({ item }) => commentsCell(item), render: ({ item }) => { const entry = discussionOf(item.key); return entry?.state === 'done' ? `${formatInteger(entry.comments.length)}${entry.capped ? '+' : ''}` : entry?.state === 'loading' ? <span className="muted">…</span> : entry?.state === 'error' ? <span className="negative" title={entry.error}>Not read</span> : item.commentCount != null ? <span className="muted" title="The comment count of the last fetch: the Discussion is not read yet.">{formatInteger(item.commentCount)}</span> : <span className="muted">—</span> } },
     // PIR-09, PIR-49: the latest review for the chosen PI and its split; "—" with the hint until the Discussion is read,
     // "Not reviewed" when it has no comment headed "Feature Review for <the chosen PI>".
     ...(own ?? [

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseThemePreference, nextThemePreference, resolveTheme, readThemePreference, themeStorageKey } from '../src/theme.ts'
-import { relativeTime } from '../src/format.ts'
+import { formatDate, relativeTime } from '../src/format.ts'
 
 const memory = () => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), store } }
 test('theme preference parses, cycles and resolves against the system setting', () => {
@@ -22,7 +22,7 @@ test('relative freshness labels', () => {
   assert.equal(relativeTime('2026-10-16T21:59:40Z', now), 'just now'); assert.equal(relativeTime('2026-10-16T21:58:50Z', now), '1 min ago')
   assert.equal(relativeTime('2026-10-16T21:35:00Z', now), '25 min ago'); assert.equal(relativeTime('2026-10-16T19:00:00Z', now), '3 h ago')
   assert.equal(relativeTime('2026-10-15T21:00:00Z', now), '1 day ago'); assert.equal(relativeTime('2026-10-13T21:00:00Z', now), '3 days ago')
-  assert.equal(relativeTime('2026-09-01T21:00:00Z', now), new Date('2026-09-01T21:00:00Z').toLocaleDateString())
+  assert.equal(relativeTime('2026-09-01T21:00:00Z', now), formatDate('2026-09-01T21:00:00Z'), 'beyond a week the date in the team format (UI-81)')
 })
 
 // ACT-33 (product owner, 3 Dec 2026: "a different colour … contrast and grouped", not the dark theme): Time Writing's

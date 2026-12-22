@@ -11,7 +11,7 @@ import { allStreams, defaultStreams, labelOf, profilesForStream, toolQueries, to
 import { viewSource } from './viewSources.ts'
 import { serverKeyOf, serverLabel, type AzureQueryRef } from './azureQueryRef.ts'
 import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
-import { pluralGrouped as plural } from './format.ts'
+import { pluralGrouped as plural, formatInteger } from './format.ts'
 
 // DSH-17…DSH-23 Azure DevOps queries as data sources of the dashboards' blocks, with all their columns as fields:
 // (a) the queries the app already reads — each Release Details stream's query (Stream mapping), the Tool Validations
@@ -280,7 +280,7 @@ export async function readWiqlQuery(query: WiqlQuery, pat: string, transport: Az
 export function wiqlTestText(result: Pick<QueryResult, 'columns' | 'items' | 'unresolved'>) {
   const { fields, dropped } = queryFields({ columns: result.columns, items: result.items })
   const count = result.items.length
-  return `${plural(count, 'work item')} · columns ${fields.map((field) => field.name).join(', ')}${dropped ? ` (and ${plural(dropped, 'more column')}, left out)` : ''}${count > maxQueryRows ? ` · only the first ${maxQueryRows.toLocaleString('en-US')} rows are shown` : ''}${result.unresolved?.length ? ` · not a field of this project: ${result.unresolved.map((entry) => `“${entry}”`).join(', ')}` : ''}.`
+  return `${plural(count, 'work item')} · columns ${fields.map((field) => field.name).join(', ')}${dropped ? ` (and ${plural(dropped, 'more column')}, left out)` : ''}${count > maxQueryRows ? ` · only the first ${formatInteger(maxQueryRows)} rows are shown` : ''}${result.unresolved?.length ? ` · not a field of this project: ${result.unresolved.map((entry) => `“${entry}”`).join(', ')}` : ''}.`
 }
 
 // The saved queries of a project (Shared Queries and the viewer's My Queries, two folder levels deep), for the picker.

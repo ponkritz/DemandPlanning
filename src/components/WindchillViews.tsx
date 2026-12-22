@@ -16,6 +16,7 @@ import { EmptyState, Notice, Page, Panel, Pill, TablePanel } from './ui'
 import { WindchillReleasesPanel, type ReleaseBoard } from './WindchillReleasesPanel'
 import { useWindchillReading } from '../useWindchillReading'
 import { usePageSettingsGear } from '../usePageSettingsGear'
+import { askConfirm } from '../confirm'
 
 // Opens the view's search in the browser, where the company sign-in works, and imports the results saved (Ctrl+S) or
 // copied from there; a next page from Windchill is added the same way. QV-63: a file or clipboard that cannot be read
@@ -89,7 +90,7 @@ export function WindchillPage({ view, windchill, git, gitNote, month, board, oth
     if (!file) return
     void file.text().then((text) => { try { windchill.importExport(text, file.name, '', view.id) } catch (failure) { importError(failure instanceof Error ? failure.message : String(failure)) } }, () => importError('The file could not be read.'))
   }} /> : null
-  const menu = [...(view.exportFile ? [{ key: 'upload', label: 'Upload latest export…', onClick: () => uploadInput.current?.click() }] : []), ...(git?.connected ? [{ key: 'git', label: 'Load from Git', disabled: loading, onClick: loadFromGit }] : []), ...(view.exportFile && !otherView?.other ? [{ key: 'remove', label: 'Remove this export…', danger: true, onClick: () => { if (window.confirm(`Remove the Windchill export “${shown}” from this app?`)) windchill.removeView(view.id) } }] : [])]
+  const menu = [...(view.exportFile ? [{ key: 'upload', label: 'Upload latest export…', onClick: () => uploadInput.current?.click() }] : []), ...(git?.connected ? [{ key: 'git', label: 'Load from Git', disabled: loading, onClick: loadFromGit }] : []), ...(view.exportFile && !otherView?.other ? [{ key: 'remove', label: 'Remove this export…', danger: true, onClick: async () => { if (await askConfirm({ eyebrow: 'WINDCHILL · EXPORTS', title: 'Remove this Windchill export?', body: `The Windchill export “${shown}” is removed from this app.`, action: 'Remove export', danger: true })) windchill.removeView(view.id) } }] : [])]
   // CON-118: an export under Other views has Delete this export… (its files in Git too) in place of Remove this export….
   const exportActions = useExportActions(view, windchill, git, otherView)
   // (2) QV-64: the releases (ECP: projects) with a document dated in the header month, as the Releases table lists

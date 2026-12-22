@@ -54,7 +54,22 @@ export function useGitRecords({ isSample, config, token, readOnly, trackRead, qu
     if (readOnly) throw new Error('Your Git token is read-only: it cannot save the setup of risks, improvements and AI initiatives.')
     return queueText(siblingConfig(config, recordsSetupFile), token, text, commitMessage, mergeRecordsSetupText)
   }
+  // REC-33…REC-35: the History of a kind's entries — its own file beside the data file (src/recordHistory.ts), read by
+  // everyone with Git storage, written after a save of the kind's data (queued, merged by log entry, GIT-17). Never with
+  // the sample, never with a read-only token, never in View as (writeTextFile refuses, CON-89).
+  const readRecordHistory = useCallback(async (kind: RecordFileKind) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const { historyPaths } = await import('./recordHistory')
+    return trackRead(siblingConfig(config, historyPaths[kind]), token)
+  }, [config, token])
+  async function writeRecordHistory(kind: RecordFileKind, text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    if (readOnly) throw new Error(`Your Git token is read-only: it cannot save the History of ${recordFiles[kind].name}.`)
+    const { historyPaths, mergeRecordHistoryText } = await import('./recordHistory')
+    return queueText(siblingConfig(config, historyPaths[kind]), token, text, commitMessage, mergeRecordHistoryText(kind))
+  }
   const readRisks = useCallback(() => readRecords('risks'), [readRecords])
   const writeRisks = (text: string, commitMessage: string) => writeRecords('risks', text, commitMessage)
-  return { readRecords, writeRecords, readRecordSetup, writeRecordsSetup, readRisks, writeRisks }
+  return { readRecords, writeRecords, readRecordHistory, writeRecordHistory, readRecordSetup, writeRecordsSetup, readRisks, writeRisks }
 }

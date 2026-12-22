@@ -1,9 +1,9 @@
-import { pageMeta, type Page } from './pages/registry'
+import { menuLabel, pageMeta, type Page } from './pages/registry'
 import { resourceMappingPage } from './qePage'
 import { visibleTiles, type HomeLink, type HomeTile } from './homeTiles'
 import { settingsPagesFor, mySettingsLabel, type SettingsTab } from './settingsTabs'
 import { profileForStream, releaseMenuEntries } from './streams'
-import { builtInPagesOf, hasGroupOrder, homeButtons, menuGroups, placementOf } from './menuLayout'
+import { builtInHidden, builtInPagesOf, hasGroupOrder, homeButtons, menuGroups, placementOf } from './menuLayout'
 import type { BacklogView } from './backlogViews'
 import type { AzureWorkspace } from './useAzureWorkspace'
 import type { WindchillWorkspace } from './useWindchill'
@@ -22,7 +22,7 @@ export interface HomeTilesInput {
 
 export function homeTilesOf({ allowed, setPage, access, azure, my, onDemand, menu, windchillViews, views, timeWriting, customGroups, openView, openConnection, openWindchill, openSettings, addedLinks }: HomeTilesInput) {
   // NAV-43: the Home tiles — one per area, each with links to its pages; only what the viewer may open.
-  const pageLink = (id: Page, note?: string): HomeLink[] => allowed(id) && !pageMeta(id).hidden ? [{ key: id, label: pageMeta(id).label, icon: pageMeta(id).icon, open: () => setPage(id), ...(note ? { note } : {}) }] : []
+  const pageLink = (id: Page, note?: string): HomeLink[] => allowed(id) && !pageMeta(id).hidden ? [{ key: id, label: menuLabel(id), icon: pageMeta(id).icon, open: () => setPage(id), ...(note ? { note } : {}) }] : []
   const tileOf = (tile: Omit<HomeTile, 'open'> & { open?: () => void }): HomeTile | null => tile.open ? { ...tile, open: tile.open } : tile.links.length ? { ...tile, open: tile.links[0].open } : null
   const firstAllowed = (...ids: Page[]) => { const id = ids.find((entry) => allowed(entry)); return id ? () => setPage(id) : undefined }
   const streamLinks: HomeLink[] = access.sees('release') ? [
@@ -44,7 +44,7 @@ export function homeTilesOf({ allowed, setPage, access, azure, my, onDemand, men
   // buttons in Home's head next to Record Risk (each adds a row to its page, AppPages), no longer a Quick links tile.
   const homePageButtons = homeButtons(menu.layout, (groupId) => addedLinks(groupId).map((link) => ({ id: link.key.slice('ondemand:'.length), name: link.label, link }))).map(({ page, label }) => ({ id: page.id, label, open: page.link.open }))
   // PGB-45: a tile's links to the built-in pages of its menu group follow the group's page order.
-  const groupLinks = (groupId: string, except: Page[] = []) => builtInPagesOf(menu.layout, groupId).filter((item) => !except.includes(item.id)).flatMap((item) => pageLink(item.id))
+  const groupLinks = (groupId: string, except: Page[] = []) => builtInPagesOf(menu.layout, groupId).filter((item) => !except.includes(item.id) && !builtInHidden(menu.layout, item.id)).flatMap((item) => pageLink(item.id))
   const tiles = [
     // NAV-53: My Work ends with the Time Writing backlog (QMS-0025), as in the menu.
     tileOf({ key: 'mywork', title: 'My Work', detail: `Your dashboard, Time Writing, your tasks, the Sprint check and your PI reviews.`, tone: 'sky', open: firstAllowed('activities', 'mywork'), links: [...groupLinks('my-work'), ...addedLinks('my-work')], ...(my.known && azure.items.length ? { badge: `${my.pending.length} open` } : {}) }),
@@ -57,7 +57,7 @@ export function homeTilesOf({ allowed, setPage, access, azure, my, onDemand, men
     ...(resourceMappingLink ? [tileOf({ key: 'resource-mapping', title: 'Resource Mapping', detail: 'Who is the QE of each platform and product — the source of the QE in Digital Platform Create Features.', tone: 'mint', open: resourceMappingLink.open, links: [] })] : []),
     tileOf({ key: 'ondemand', title: 'On-Demand', detail: 'Tables the team sets up itself: CoNQ (Cost of Non-Quality) and more.', tone: 'peach', links: addedLinks('on-demand') }),
     // PGB-04: a tile for each group of your own, with its pages.
-    ...customGroups.map((group) => tileOf({ key: `group:${group.id}`, title: group.name, detail: `Pages added to ${group.name}.`, tone: 'lilac', links: addedLinks(group.id) })),
+    ...customGroups.map((group) => tileOf({ key: `group:${group.id}`, title: group.name, detail: `Pages added to ${group.name}.`, tone: 'lilac', links: [...groupLinks(group.id), ...addedLinks(group.id)] })),
     // NAV-53: Backlog Health is linked here, after Snapshots and before Documentation (its menu group is Data & governance).
     tileOf({ key: 'records', title: 'Snapshots & Documents', detail: 'Point-in-time snapshots, Backlog Health and the project documents of this build.', tone: 'sand', links: [...groupLinks('data-governance'), ...addedLinks('data-governance')] }),
     tileOf({ key: 'admin', title: 'Admin', detail: 'Streams, Feature setup, PO and team mapping, PI Review setup, people and roles, capacity, pages and reports, data and history.', tone: 'sky', open: () => openSettings('home'), links: settingsLinks }),

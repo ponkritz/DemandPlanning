@@ -8,6 +8,7 @@ import { MultiSelect } from './MultiSelect'
 import { PersonPicker } from './PersonPicker'
 import { SearchSelect } from './SearchSelect'
 import { Drawer, Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
+import { formatInteger } from '../format'
 
 // RSK-02…RSK-07, IMP-02…IMP-04, AII-02…AII-05, REC-03, REC-07: the Record pop-up of the shared records for one kind
 // (risks, scopes for improvement, AI initiatives) — the Record form only, no tabs: one form, one pop-up and one save for
@@ -25,7 +26,7 @@ export interface Lists { titles: RecordSuggestion[]; adaptive: Record<string, Re
 // Examples (RCF-19); errors stay where they are (the reason beside Save, the error notice). What the help lines said
 // is in one ⓘ of the pop-up (FieldsInfo).
 function Count({ id, value, max }: { id: string; value: string; max: number }) {
-  return <small id={id} className={`field-count${value.length >= max ? ' at-limit' : ''}`}>{value.length.toLocaleString('en-US')} / {max.toLocaleString('en-US')}</small>
+  return <small id={id} className={`field-count${value.length >= max ? ' at-limit' : ''}`}>{formatInteger(value.length)} / {formatInteger(max)}</small>
 }
 function Foot({ id, examples, count }: { id: string; examples: string; count?: { value: string; max: number } }) {
   if (!examples && !count) return null

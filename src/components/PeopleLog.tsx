@@ -4,7 +4,7 @@ import { MultiSelect } from './MultiSelect'
 import { ChangeHistory } from './ChangeHistory'
 import { Modal, Notice, TablePanel, WriteBlocked } from './ui'
 import { runInBackground, recordJob } from '../backgroundJobs'
-import { formatDate, formatDateTime, plural } from '../format'
+import { formatDate, formatDateTime, plural, formatInteger } from '../format'
 import { changeLogRows, historyItems, personLog, whatGroup, logFolderName, type ChangeLogRow } from '../peopleLog'
 import type { PeopleLogState } from '../usePeopleLog'
 
@@ -95,7 +95,7 @@ function FillDialog({ plan, onClose, onFill }: { plan: BackfillPlan; onClose: ()
     <p>The change log is filled once from the Git history of these files, oldest to newest:</p>
     <ul className="fill-files">{plan.files.filter((file) => file.commits > 0).map((file) => <li key={file.path}><strong>{file.path}</strong>: {plural(file.commits, 'commit')}</li>)}</ul>
     {plan.toRead ? <>
-      <p>{plural(reading, 'version')} will be read{plan.toRead > maxVersions ? ` now (at most ${maxVersions.toLocaleString('en-US')} per run; the other ${(plan.toRead - maxVersions).toLocaleString('en-US')} on a later run)` : ''}: about {requests.toLocaleString('en-US')} GitHub requests on your token (GitHub allows 5,000 an hour). Progress and Stop are in Background jobs.</p>
+      <p>{plural(reading, 'version')} will be read{plan.toRead > maxVersions ? ` now (at most ${formatInteger(maxVersions)} per run; the other ${formatInteger((plan.toRead - maxVersions))} on a later run)` : ''}: about {formatInteger(requests)} GitHub requests on your token (GitHub allows 5,000 an hour). Progress and Stop are in Background jobs.</p>
       <p>The entries name the people of those commits — the app user named in each commit, else its GitHub author name — and are written to {logFolderName}/ in Git, for everyone who can read the repository.</p>
     </> : <p className="muted">Nothing to read: the history of these files is in the log already.</p>}
     <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={!plan.toRead} onClick={onFill}>Fill the log</button></div>

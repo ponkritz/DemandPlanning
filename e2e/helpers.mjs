@@ -143,6 +143,18 @@ export async function loadSample(page) {
   await page.locator('.notice', { hasText: 'synthetic sample dataset' }).first().waitFor()
 }
 
+// UI-76: a table's Column options — the button in its toolbar opens the one pop-up of every table; Apply (or Cancel)
+// closes it. `scope` is the table (or what holds its toolbar).
+export async function openColumnOptions(scope) {
+  await scope.getByRole('button', { name: /^Column options/ }).first().click()
+  const dialog = scope.page().getByRole('dialog', { name: 'Column options' })
+  await dialog.waitFor()
+  return dialog
+}
+export async function closeColumnOptions(dialog, button = 'Apply') {
+  await dialog.getByRole('button', { name: button, exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+}
 export const text = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ').trim()
 
 // CHT-25: the text of a panel's ⓘ (the one by its title), opened by pointing at it and closed with Escape.

@@ -26,7 +26,7 @@ function remember(pages: OnDemandPage[]) { try { localStorage.setItem(cacheKey, 
 
 interface State { scope: string; pages: OnDemandPage[]; inGit: string[]; errors: string[]; loaded: boolean; copies: Record<string, CopySet[]> }
 type Change = (page: OnDemandPage) => OnDemandPage
-type Saved = { sha: string; commitUrl: string; merged: boolean; unchanged: boolean; keptNewer: boolean; text: string; page: OnDemandPage }
+type Saved = { sha: string; commitUrl: string; merged: boolean; unchanged: boolean; keptNewer: boolean; text: string; page: OnDemandPage; local?: boolean }
 // saving: on its way; queued: kept in the GIT-17 queue after the retries (its Retry); failed: not queued (Retry, Discard).
 interface Kept { id: number; label: string; message: string; change: Change; state: 'saving' | 'queued' | 'failed'; error: string }
 let keptIds = 0
@@ -123,6 +123,10 @@ export function useOnDemand(git: GitStorage, isSample: (id: string) => boolean =
   const allPages = sortPages(saved.map(apply)).map(shown).map((page) => resolveLists(page, catalog))
   const pages = allPages.map(withoutHidden)
   const refuse = (id: string) => { if (isSample(id)) throw new SampleWriteError(stored.current.find((page) => page.id === id)?.name ?? id) }
+  const keepHere = (page: OnDemandPage) => {
+    stored.current = sortPages([...stored.current.filter((entry) => entry.id !== page.id), page])
+    setState((current) => ({ ...current, pages: sortPages([...current.pages.filter((entry) => entry.id !== page.id), page]) }))
+  }
   const put = (page: OnDemandPage) => {
     stored.current = sortPages([...stored.current.filter((entry) => entry.id !== page.id), page])
     setState((current) => { const list = sortPages([...current.pages.filter((entry) => entry.id !== page.id), page]); remember(list); return { ...current, pages: list, inGit: [...new Set([...current.inGit, page.id])] } })
@@ -131,6 +135,9 @@ export function useOnDemand(git: GitStorage, isSample: (id: string) => boolean =
   // Save to Git (queued, merged): the page as saved — merged with what others saved meanwhile — becomes the page shown.
   async function save(page: OnDemandPage, message: string): Promise<Saved> {
     refuse(page.id)
+    // SMP: with the synthetic sample loaded (Git storage refuses every save) a page is kept in this browser tab only —
+    // not in Git and not in the cache of the pages, so it is gone when the sample is replaced or the app reloaded.
+    if (git.isSample) { keepHere(page); return { sha: '', commitUrl: '', merged: false, unchanged: false, keptNewer: false, text: serializeOnDemandPage(page), page, local: true } }
     // OND-33: a row-file page saves its name and description (page.json) — never its rows from this copy.
     const known = stored.current.find((entry) => entry.id === page.id)
     if (known?.storage === 'rows') return update(page.id, (base) => ({ ...base, ...headOf(page), colors: page.colors }), message)

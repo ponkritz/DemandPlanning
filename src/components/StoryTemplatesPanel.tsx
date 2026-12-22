@@ -7,6 +7,7 @@ import type { FeatureSetup } from '../useFeatureSetup'
 import type { GitStorage } from '../useGitStorage'
 import { DataTable, type DataColumn } from './DataTable'
 import { EmptyState, Modal, Notice, Panel, RequiredLegend, RequiredMark } from './ui'
+import { askConfirm } from '../confirm'
 
 // STT-01 Admin → Feature setup → User Story templates: the shared library of User Stories (title and description)
 // tagged with the Epics and Release Classification values they are offered for. Setup per Epic picks them; a picked
@@ -30,9 +31,9 @@ export function StoryTemplatesPanel({ setup, featureSetup, git, items, canEdit }
   const templates = [...(file.storyTemplates ?? [])].sort((a, b) => a.title.localeCompare(b.title))
     .filter((item) => !find.trim() || `${item.title} ${item.description} ${item.classes.join(' ')}`.toLowerCase().includes(find.trim().toLowerCase()))
 
-  const remove = (item: StoryTemplateItem) => {
+  const remove = async (item: StoryTemplateItem) => {
     const uses = usedBy(item.id)
-    if (uses && !window.confirm(`“${item.title}” is linked in ${uses} place${uses === 1 ? '' : 's'}. Remove it? Those stories keep their last copy.`)) return
+    if (uses && !(await askConfirm({ eyebrow: 'SETTINGS · STORY TEMPLATES', title: 'Remove this linked template?', body: `“${item.title}” is removed; it is linked in ${uses} place${uses === 1 ? '' : 's'}. Those stories keep their last copy.`, action: 'Remove template', danger: true }))) return
     setup.setDraft({ ...file, storyTemplates: (file.storyTemplates ?? []).filter((entry) => entry.id !== item.id) }); setResult(null)
   }
   const columns: DataColumn<StoryTemplateItem>[] = [
@@ -59,7 +60,9 @@ export function StoryTemplatesPanel({ setup, featureSetup, git, items, canEdit }
     {!git.connected && <Notice tone="info">Connect Git storage (My settings → Servers and PATs) to change the templates; the ones last loaded here are shown.</Notice>}
     {git.connected && !editable && <Notice tone="info">{git.readOnly ? 'View only: your Git token can read but not save.' : 'View only: your role is not allowed “Edit Epic setup value lists and User Story templates”.'}</Notice>}
     {(file.storyTemplates ?? []).length ? <DataTable id="story-templates" columns={columns} rows={templates} rowKey={(item) => item.id} exportName="User Story templates" defaultSort={{ id: 'title' }}
-      toolbar={<><input className="search" type="search" aria-label="Search templates" placeholder="Search templates" value={find} onChange={(event) => setFind(event.target.value)} />{editable && <button type="button" className="ghost" onClick={() => setEditing({ id: newStoryTemplateId(file, 'story'), title: '', description: '', epics: [], classes: [] })}>＋ New template</button>}</>}
+      toolbar={<><input className="search" type="search" aria-label="Search templates" placeholder="Search templates" value={find} onChange={(event) => setFind(event.target.value)} /></>}
+      // UI-83: ＋ New template acts on the table: with its actions on the right, not on the filter line.
+      actions={editable && <button type="button" className="ghost" onClick={() => setEditing({ id: newStoryTemplateId(file, 'story'), title: '', description: '', epics: [], classes: [] })}>＋ New template</button>}
       status={`${templates.length} of ${(file.storyTemplates ?? []).length} templates`}
       empty={<EmptyState title="No template matches." />} />
       : <><EmptyState title="No User Story templates yet." detail={editable ? 'Add one with ＋ New template, or use “Save as template” on a User Story in Setup per Epic.' : undefined} />{editable && <button type="button" className="ghost" onClick={() => setEditing({ id: newStoryTemplateId(file, 'story'), title: '', description: '', epics: [], classes: [] })}>＋ New template</button>}</>}

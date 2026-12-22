@@ -5,11 +5,13 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { MultiSelect } from '../components/MultiSelect'
 import { ResultTabs } from '../components/ResultTabs'
 import { FieldsInfo, RecordFields, type Lists } from '../components/RecordDialog'
-import { Modal, Notice, Page, RequiredLegend, TablePanel, WriteBlocked } from '../components/ui'
+import { ChangeHistory, type ChangeHistoryItem } from '../components/ChangeHistory'
+import { ViewActions } from '../components/ViewActions'
+import { Drawer, Modal, Notice, Page, RequiredLegend, TablePanel, WriteBlocked } from '../components/ui'
 import type { AzureWorkItem } from '../domain'
-import { formatDate, formatShortDate } from '../format'
+import { formatDate, formatDateTime, formatShortDate } from '../format'
 import { improvementRecords } from '../improvements'
-import { entryValue, filterOptions, isBuiltIn, passesFilter, typedValue, valueText, type FieldDef, type FieldSetup } from '../recordFields'
+import { entryValue, fieldOf, filterOptions, isBuiltIn, passesFilter, typedValue, valueText, type FieldDef, type FieldSetup } from '../recordFields'
 import { featureChoices, featureTitles, movedIds, recordReason as reasonOf, recordStamp, type AnyRecords, type RecordDraft, type RecordFields as FieldsSetup, type RecordItem } from '../records'
 import { riskRecords } from '../risks'
 import { usePageSettingsGear } from '../usePageSettingsGear'
@@ -17,6 +19,8 @@ import { useWriteBlock } from '../useCan'
 import type { PersonalViewsStore } from '../usePersonalViews'
 import type { GitStorage } from '../useGitStorage'
 import { useRecords, type RecordsStore } from '../useRecords'
+import { useRecordOwners } from '../useRecordOwners'
+import { maxLog } from '../recordHistory'
 // RFE-01…RFE-08: Create Feature and the column Feature (improvements, AI initiatives).
 import { useRecordFeatures, type RecordsAzure } from '../components/RecordFeatures'
 
@@ -63,8 +67,11 @@ export interface RecordsPageProps {
 // Each kind is a page of its own: another kind opens afresh (its own file, search and pop-ups).
 export const RecordsPage = (props: RecordsPageProps) => <KindPage key={props.kind} {...props} />
 const noPeople: readonly string[] = []
-function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fields, people = noPeople, items, onRecord, version, views, azure }: RecordsPageProps) {
+function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage: manageRight, fields, people = noPeople, items, onRecord, version, views, azure }: RecordsPageProps) {
   const kind = kinds[key]
+  // REC-29…REC-31: the page's co-owners (named by the Tool Owner, ⋯ → Co-owners…) have the kind's manage rights here.
+  const owners = useRecordOwners(key)
+  const manage = manageRight || owners.owns
   const store = useRecords(git, { name, viewingAs, isSample }, kind)
   const { reload } = store
   // REC-01: read when the page opens, and again after a save from the Record pop-up.
@@ -76,12 +83,14 @@ function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fi
   const lists = useMemo(() => ({ titles: store.ready ? kind.titleSuggestions(store.file) : [], adaptive: Object.fromEntries(setup.fields.filter((field) => field.type === 'adaptive').map((field) => [field.key, kind.adaptiveOf(store.ready ? store.file : null, field.key, setup)])), choices, people }), [kind, store.ready, store.file, choices, setup, people])
   // REC-11, REC-13: what stops a manager's change of the order or the charts ('' = nothing).
   const block = useWriteBlock()
-  const manageReason = store.blocked || block.noteFor('on this page', `${key}.manage`)
-  // RIN-01, RIN-02: the Insights tab needs the kind's own Insights right (a role, or the person named in People & access).
-  const insightsReason = store.blocked || block.noteFor('on this page', `${key}.insights`)
+  const manageReason = store.blocked || (owners.owns ? '' : block.noteFor('on this page', `${key}.manage`))
+  // RIN-01, RIN-02: the Insights tab needs the kind's own Insights right (a role, or the person named in People & access);
+  // REC-30: or a co-owner of the page.
+  const insightsReason = store.blocked || (owners.owns ? '' : block.noteFor('on this page', `${key}.insights`))
   const table = <AllRecords kind={kind} kindKey={key} azure={azure} store={store} name={name} manage={manage} manageReason={manageReason} fields={fields} setup={setup} lists={lists} />
   const charts = kind.chartsOf(store.file)?.charts.length ?? 0
-  return <Page intro={intro[key]} actions={<><button type="button" className="ghost" onClick={onRecord}>{recordLabel[key]}</button>{settingsGear}</>}>
+  return <Page intro={intro[key]} actions={<><button type="button" className="ghost" onClick={onRecord}>{recordLabel[key]}</button><ViewActions label={`page ${kind.spec.Many}`} items={[owners.item]} />{settingsGear}</>}>
+    {owners.dialog}
     <ResultTabs id={`records:${key}`} mainLabel="Data" rawLabel="Insights" rawCount={charts} main={table}
       raw={store.listNote ? table : <Suspense fallback={<p className="muted" role="status">Loading the Insights…</p>}><RecordsInsights kind={kind} store={store} git={git} name={name} setup={setup} setupReason={insightsReason} views={views} /></Suspense>} />
   </Page>
@@ -89,7 +98,7 @@ function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage, fi
 
 // RSK-08, RSK-09, IMP-05, AII-06, REC-02: every record that is not removed, with who recorded it; Change…, Close / Reopen
 // and Remove… by the rights (a kind with statuses of its own has no Close / Reopen: Change… sets the status). RCF-11: one
-// column per field shown, in the order set up (hideable with Columns; the export follows), then Recorded by and Recorded.
+// column per field shown, in the order set up (hideable with Column options; the export follows), then Recorded by and Recorded.
 // RCF-12: a filter per dropdown field shown (Fixed, Adaptive, Assigned To; the Status too) before the search.
 function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, fields, setup, lists }: { kind: AnyRecords; kindKey: RecordsPageKind; azure?: RecordsAzure; store: RecordsStore; name: string; manage: boolean; manageReason: string; fields: FieldsSetup; setup: FieldSetup; lists: Lists }) {
   const { spec } = kind, { one, many } = spec
@@ -99,6 +108,8 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
   const [chosen, setChosen] = useState<Record<string, string[]>>({})
   const [changing, setChanging] = useState<RecordItem | null>(null)
   const [removing, setRemoving] = useState<RecordItem | null>(null)
+  // REC-32: the entry open in the drawer (by id, in the table's order as shown when it was opened).
+  const [open, setOpen] = useState<{ id: string; ids: string[] } | null>(null)
   // REC-11, REC-12: the entries in the order set for everyone (else as listed); a move shows at once and stays while its
   // save runs (a later move in the same visit wins, REC-15); a save that fails goes back to the order in Git.
   const [pendingOrder, setPendingOrder] = useState<{ ids: string[]; count: number } | null>(null)
@@ -208,7 +219,7 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
       {manage && !blocked && moveReason && all.length > 1 && <p className="muted">{moveReason}</p>}
       {gaps.length > 0 && <Notice tone="warning">{gaps.map((gap) => `${gap.count} ${gap.count === 1 ? one : many} without ${gap.field}`).join('; ')}: {gaps.length === 1 ? 'the field is' : 'these fields are'} required now. Fill {gaps.length === 1 ? 'it' : 'them'} with Change… — a change is saved only with every required field filled.</Notice>}
       <DataTable id={`${spec.key}-page`} columns={columns} rows={rows} rowKey={(entry) => entry.id} exportName={spec.Many} groupFilter oneLine actions={features?.tableAction}
-        onShown={(visible, view) => setShown({ ids: visible.map((entry) => entry.id), ...view })} empty={all.length ? `No ${one} matches the filters.` : `No ${many} are recorded yet.`}
+        onShown={(visible, view) => setShown({ ids: visible.map((entry) => entry.id), ...view })} onRowOpen={(entry, list) => setOpen({ id: entry.id, ids: list.map((item) => item.id) })} rowLabel={(entry) => `Open ${entry.title}`} empty={all.length ? `No ${one} matches the filters.` : `No ${many} are recorded yet.`}
         toolbar={<div className="button-row" role="group" aria-label={`${spec.One} filters`}>
           {filterFields.map((field) => <MultiSelect key={field.key} label={field.label} search inlineLabel options={filterOptions(field, all)} value={chosen[field.key] ?? []} onChange={(value) => setChosen((current) => ({ ...current, [field.key]: value }))} />)}
           <input type="search" placeholder="Search…" aria-label={`Search ${many}`} value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -216,6 +227,14 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
         </div>} />
     </TablePanel>
     {features?.dialogs}
+    {open && (() => {
+      const entry = all.find((item) => item.id === open.id)
+      if (!entry) return null
+      const at = open.ids.indexOf(entry.id)
+      const rights = kind.rights(entry, { name, manage })
+      return <RecordDrawer kind={kind} entry={entry} store={store} setup={setup} fields={shownFields} textOf={textOf} position={{ at, of: open.ids.length }} onStep={(by) => { const next = open.ids[at + by]; if (next) setOpen({ ...open, id: next }) }} onClose={() => setOpen(null)}
+        canChange={rights.change} canRemove={rights.remove} blocked={blocked} onChange={() => setChanging(entry)} onRemove={() => setRemoving(entry)} />
+    })()}
     {changing && <ChangeRecord kind={kind} entry={changing} store={store} name={name} manage={manage} fields={fields} setup={setup} lists={lists} onClose={() => setChanging(null)} />}
     {removing && <Modal eyebrow={`${area} · REMOVE`} title={`Remove “${short(removing)}”?`} form={false} onClose={() => setRemoving(null)}>
       <p>This removes the {one} “{removing.title}”, recorded by {removing.by} on {formatDate(removing.at)}, for everyone: it leaves the list{kind.withTool ? ' and the suggested titles and tools' : spec.meeting ? ', the suggested titles and the Risks slide of the PI Review Meeting' : ' and the suggested titles'}. It cannot be brought back.</p>
@@ -225,6 +244,44 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
       </div>
     </Modal>}
   </div>
+}
+
+// REC-32, REC-33 (UI-STANDARDS §4a): an entry in the drawer — opened from its row (click, Enter or Space), ‹ › in the
+// table's order as shown; its facts (who recorded it and when, changed, closed), every field shown as the table has it,
+// then its History (the shared ChangeHistory block, as an On-Demand row's: newest first, "Field: old → new"). Footer:
+// Remove… and Edit (Edit opens the Change… pop-up of REC-02), by the same rights as the row's actions.
+function RecordDrawer({ kind, entry, store, setup, fields, textOf, position, onStep, onClose, canChange, canRemove, blocked, onChange, onRemove }: { kind: AnyRecords; entry: RecordItem; store: RecordsStore; setup: FieldSetup; fields: FieldDef[]; textOf: (field: FieldDef, entry: RecordItem) => string; position: { at: number; of: number }; onStep: (by: -1 | 1) => void; onClose: () => void; canChange: boolean; canRemove: boolean; blocked: string; onChange: () => void; onRemove: () => void }) {
+  const { spec } = kind
+  const labelOf = (key: string) => fieldOf(setup, key)?.label ?? (key === 'status' ? 'Status' : '(removed field)')
+  const shown = (text: string) => text === '' ? '(empty)' : text
+  const items: ChangeHistoryItem[] = [...(store.history.entries[entry.id] ?? [])].reverse().map((log) => ({
+    id: log.id, head: log.added ? 'Recorded' : 'Changed', at: log.at, by: log.by,
+    lines: log.changes.map((change) => log.added ? { key: change.column, field: labelOf(change.column), text: shown(change.to) } : { key: change.column, field: labelOf(change.column), old: shown(change.from), new: shown(change.to) }),
+  }))
+  const reason = blocked || (!canChange && !canRemove ? `You can change the ${spec.many} you recorded; this one was recorded by ${entry.by}.` : '')
+  const empty = store.historyError ? `The History cannot be shown: ${store.historyError}.` : !store.historyLoaded ? 'Reading the History from Git…' : `No changes recorded yet: the ${spec.one} was recorded before its History was kept. Its next saved change is the first entry.`
+  return <Drawer eyebrow={`${spec.Many.toUpperCase()} · ENTRY`} title={entry.id} className="od-drawer rec-drawer" onClose={onClose}
+    restoreFocus={() => document.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(entry.id)}"]`)}
+    headerActions={position.of > 1 && <span className="button-row drawer-steps">
+      <button type="button" className="ghost" aria-label={`Previous ${spec.one}`} disabled={position.at <= 0} onClick={() => onStep(-1)}>‹</button>
+      <small className="muted">{position.at + 1} of {position.of}</small>
+      <button type="button" className="ghost" aria-label={`Next ${spec.one}`} disabled={position.at < 0 || position.at >= position.of - 1} onClick={() => onStep(1)}>›</button>
+    </span>}
+    footer={<>
+      <WriteBlocked reason={reason} />
+      <div className="drawer-actions">
+        {canRemove && <button type="button" className="text-button danger-text drawer-remove" disabled={Boolean(blocked)} title={blocked || undefined} onClick={onRemove}>Remove {spec.one}…</button>}
+        <button type="button" className="primary" disabled={!canChange || Boolean(blocked)} title={reason || undefined} onClick={onChange}>Edit</button>
+      </div>
+    </>}>
+    <dl className="od-row-facts">
+      <div><dt>Recorded</dt><dd>{formatDateTime(entry.at)} by {entry.by}</dd></div>
+      {entry.changedAt && <div><dt>Last changed</dt><dd>{formatDateTime(entry.changedAt)} by {entry.changedBy}</dd></div>}
+      {entry.closedAt && <div><dt>{kind.statusLabel('closed', store.file, setup)}</dt><dd>{formatDateTime(entry.closedAt)} by {entry.closedBy}</dd></div>}
+    </dl>
+    <dl className="od-row-values">{fields.map((field) => <div key={field.key}><dt>{field.label}</dt><dd>{textOf(field, entry) || <span className="muted">—</span>}</dd></div>)}</dl>
+    <ChangeHistory items={items} empty={empty} footer={`Every saved change is logged on its own. The last ${maxLog} changes of each ${spec.one} are kept, each value up to 500 characters; saved in Git beside the ${spec.many}.`} />
+  </Drawer>
 }
 
 // RSK-09, IMP-05, AII-06, REC-02, REC-07, RCF-04: Change… — the recorder's own record, or anyone's with the manage

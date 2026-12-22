@@ -1,3 +1,4 @@
+import { formatInteger } from './format.ts'
 // TVL-44…TVL-50 the Tool Validations master list's columns: the column set kept in tool-validations.json (schema 2), its
 // strict reading, the values of the columns that have no field of the entry, list values with aliases, and the pure edits of
 // Setup → Columns (add, change, reorder, remove — a list value renamed or removed rewrites the tools in the same save).
@@ -75,7 +76,7 @@ export function valueProblem(column: Pick<ColumnDef, 'type' | 'name' | 'values' 
   if (column.type === 'list') return column.values?.some((entry) => lower(entry) === lower(text)) ? '' : `${column.name}: “${text}” is not in the list.`
   if (column.type === 'calculated') return column.calculated === 'validationStatus' && !knownValidationStatuses.some((entry) => lower(entry) === lower(text)) ? `${column.name}: choose ${validationStatuses.join(', ')}.` : ''
   if (column.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`)) ? '' : `${column.name}: not a date.`
-  if (column.type === 'number') { const number = Number(text.replace(',', '.')); return Number.isFinite(number) && Math.abs(number) <= maxNumber ? '' : `${column.name}: a number with an absolute value up to ${maxNumber.toLocaleString('en-US')}.` }
+  if (column.type === 'number') { const number = Number(text.replace(',', '.')); return Number.isFinite(number) && Math.abs(number) <= maxNumber ? '' : `${column.name}: a number with an absolute value up to ${formatInteger(maxNumber)}.` }
   return text.length > maxText ? `${column.name}: at most ${maxText} characters.` : ''
 }
 // The value to keep for a typed or read text ('' / invalid: undefined). A list value is written as the list has it.

@@ -1,4 +1,5 @@
 import { emailPattern, textProblem } from './secretText.ts'
+import { formatInteger, formatNumber } from './format.ts'
 export { textProblem }
 
 // RCF-01…RCF-17 The fields of a kind of shared record (risks, scopes for improvement, AI initiatives) as its managers set
@@ -187,7 +188,7 @@ export function storedValueProblem(field: FieldDef, value: unknown): string {
     case 'number': return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= maxFieldNumber ? '' : 'is not a number in range'
     case 'date': return isIsoDate(value) ? '' : 'is not a date (YYYY-MM-DD)'
     case 'person': return isName(value) ? '' : 'is not a display name'
-    default: return typeof value === 'string' && value.trim() && value.length <= textLimit(field) && !emailPattern.test(value) ? '' : `is not a text of 1 to ${textLimit(field).toLocaleString('en-US')} characters without an e-mail address`
+    default: return typeof value === 'string' && value.trim() && value.length <= textLimit(field) && !emailPattern.test(value) ? '' : `is not a text of 1 to ${formatInteger(textLimit(field))} characters without an e-mail address`
   }
 }
 // The custom values of an entry read strictly against the setup ('' = usable).
@@ -212,21 +213,21 @@ export function draftValue(field: FieldDef, typed: string): string | number {
     const plain = text.replace(/^−/, '-')
     if (!/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(plain)) throw new Error(/^-?\d+,\d{1,2}$/.test(plain) ? `${field.label}: use a dot for decimals (${plain.replace(',', '.')})` : `${field.label} is not a number: write it with digits, a dot for decimals and commas only between thousands (1,500.25)`)
     const number = Number(plain.replace(/,/g, ''))
-    if (!Number.isFinite(number) || Math.abs(number) > maxFieldNumber) throw new Error(`${field.label} is not a number between −${maxFieldNumber.toLocaleString('en-US')} and ${maxFieldNumber.toLocaleString('en-US')}`)
+    if (!Number.isFinite(number) || Math.abs(number) > maxFieldNumber) throw new Error(`${field.label} is not a number between −${formatInteger(maxFieldNumber)} and ${formatInteger(maxFieldNumber)}`)
     return number
   }
   if (field.type === 'date' && !isIsoDate(text)) throw new Error(`${field.label} is not a date`)
   if (field.type === 'fixed' && !field.values?.some((value) => value.key === text)) throw new Error(`${field.label} is not one of its values`)
   if (field.type === 'person' && !isName(text)) throw new Error(`${field.label} is not a person's display name`)
   const limit = textLimit(field)
-  if (text.length > limit) throw new Error(`${field.label} may be up to ${limit.toLocaleString('en-US')} characters (it has ${text.length.toLocaleString('en-US')})`)
+  if (text.length > limit) throw new Error(`${field.label} may be up to ${formatInteger(limit)} characters (it has ${formatInteger(text.length)})`)
   return text
 }
 // A stored value as text (a Fixed dropdown value by its label, a number with thousands separators).
 export function valueText(field: FieldDef | undefined, value: unknown): string {
   if (value === undefined || value === null || value === '') return ''
   if (field?.type === 'fixed') return valueLabel(field, String(value))
-  if (typeof value === 'number') return value.toLocaleString('en-US', { maximumFractionDigits: 6 })
+  if (typeof value === 'number') return formatNumber(value, { maxDecimals: 6 })
   return String(value)
 }
 // The typed form of a stored value (the draft of Change…).
@@ -360,7 +361,7 @@ export function applySetup<E extends Entry>(entries: readonly E[], current: Fiel
 }
 // The report in words: the confirmation's list, the commit message and the Changes entry (RCF-07).
 export function reportLines(report: SetupReport, many: string): string[] {
-  const entries = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? many.replace(/s$/, '') : many}`
+  const entries = (count: number) => `${formatInteger(count)} ${count === 1 ? many.replace(/s$/, '') : many}`
   return [
     ...report.removedFields.map((field) => `Field “${field.label}” removed${field.count ? ` — its value is deleted from ${entries(field.count)}` : ' (no entry has a value)'}`),
     ...report.removedValues.map((value) => `Value “${value.value}” of “${value.field}” removed${value.count ? ` — ${value.to ? `${entries(value.count)} move to “${value.to}”` : `it is deleted from ${entries(value.count)}`}` : ' (no entry uses it)'}`),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { setSampleGitGuard } from './viewAs'
 import type { useAppStore } from './store'
 import { canWrite, historyUrl, loadGitConfig, loadGitToken, siblingConfig, type GitConfig } from './gitStorage'
 import { setupFolderOf } from './planningSplit'
@@ -61,6 +62,8 @@ export function useGitStorage(store: ReturnType<typeof useAppStore>, isSample: b
     return () => { active = false }
   }, [config, token])
   const readOnly = connected && writable.key === accessKey && writable.value === false
+  // SMP-07: every Git write is refused while the synthetic sample is loaded (viewAs.ts assertNotViewingAs).
+  useEffect(() => { setSampleGitGuard(isSample); return () => setSampleGitGuard(false) }, [isSample])
   const planning = useGitPlanning({ store, isSample, config, token, setConfig, setToken, connected, watch, forget: tracking.forget, remember, rememberSaved: tracking.rememberSaved })
   const { status, message, commitUrl, planningMode, dirty, load, startReadEnded, connect, save, disconnect } = planning
   const { watchTick, remoteChanges, checkSoon } = useGitUpdateWatch({ config, token, isSample, dirty, status, load, setMessage: planning.setMessage, watch, remote, setRemote: tracking.setRemote, otherWindows: tracking.otherWindows })

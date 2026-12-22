@@ -138,12 +138,19 @@ for (const scheme of ['light', 'dark']) {
     const { page, errors } = await openSampleOnGit(app, { width: 1440, height: 900, allFilters: false })
     await page.emulateMedia({ colorScheme: scheme })
     await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), scheme)
+    // The menu is complete only once the access roles (access.json) are read from Git: until then the app is read-only
+    // (CON-101) and the entries that need a right are not there yet (the ⋯ "Add a page to …" of a group, Import Windchill
+    // export, Admin pages). The walk goes by position, so it waits for them first: taken earlier, the list is shorter, and
+    // when the roles arrive mid-walk a position lands on ⋯ and its Add a page pop-up blocks the next click (KB-373).
+    await page.locator('.sidebar nav button.nav-group-more').first().waitFor()
     for (const group of await page.locator('.sidebar nav button.nav-group').all()) if ((await group.getAttribute('aria-expanded')) === 'false') await group.click()
     const labels = (await page.locator('.sidebar nav button:not(.nav-group)').allInnerTexts()).map((label) => label.replace(/\s+/g, ' ').trim())
     const counted = []
     const items = page.locator('.sidebar nav button:not(.nav-group)')
+    const labelAt = async (index) => (await items.nth(index).innerText()).replace(/\s+/g, ' ').trim()
     for (const [index, label] of labels.entries()) {
       if (/^⋯/.test(label)) continue
+      assert.equal(await labelAt(index), label, `the menu changed during the walk: position ${index + 1} is no longer ${label}`)
       await items.nth(index).click(); await page.locator('header.topbar h1').waitFor(); await page.locator('.page-loading').waitFor({ state: 'detached' })
       counted.push([label, await uniform(page, label)])
       await everyTab(page, label, counted)

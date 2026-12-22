@@ -5,6 +5,7 @@ import { downloadJson } from '../download'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { Notice, Panel } from './ui'
+import { askConfirm } from '../confirm'
 
 // Settings: keep the Azure DevOps connections (view names, queries, URLs, roles) in the Git data repository and
 // restore them on another computer. PATs are never written to Git.
@@ -46,7 +47,7 @@ export function AzureViewsGitPanel({ git, azure }: { git: GitStorage; azure: Azu
         setNotice({ tone: 'warning', text: servers.length === 1 ? `Confirm the server of the PAT (${servers[0]}), then Restore from Git again. A PAT is used for that one server only.` : `The connections in Git are on ${servers.length} servers. Choose the server of the PAT next to it, then Restore from Git again. A PAT is used for that one server only; connections on the other servers are restored without a PAT.` })
         return
       }
-      if (!window.confirm(`Restore ${views.length} connection${views.length === 1 ? '' : 's'} from Git? Connections with the same ID are overwritten (their PAT is kept); others here are not touched.${pat.trim() ? ` The PAT entered is used only for connections on ${patServer}.` : ''}`)) return
+      if (!(await askConfirm({ eyebrow: 'GIT STORAGE · CONNECTIONS', title: 'Restore the connections from Git?', body: `${views.length === 1 ? '1 connection is' : `${views.length} connections are`} restored from Git. Connections with the same ID are overwritten (their PAT is kept); others here are not touched.${pat.trim() ? ` The PAT entered is used only for connections on ${patServer}.` : ''}`, action: 'Restore connections' }))) return
       const result = restoreViews(views, pat.trim() ? { pat, server: patServer } : null)
       markViewsSynced(views.filter((view) => !result.skipped.includes(view.viewName || view.reason)))
       azure.reloadConnectionProfiles(); setPat(''); setPatServer('')
@@ -76,7 +77,7 @@ export function AzureViewsGitPanel({ git, azure }: { git: GitStorage; azure: Azu
   }
   async function cleanUp() {
     const list = listAzureConnectionProfiles()
-    if (!window.confirm(`Back up and remove all ${list.length} connection${list.length === 1 ? '' : 's'}?\n\n1. A backup is downloaded and saved to Git (${viewsBackupFolder}/).\n2. Every connection and its saved data is removed here and from the shared setup in Git (azure-views.json and azure-data/). Every other computer removes its connections at its next start.\n3. PATs stay, per server.\n\nThen add the correct connections in My settings → Servers and PATs (Stream mapping, Other views).`)) return
+    if (!(await askConfirm({ eyebrow: 'GIT STORAGE · CONNECTIONS', title: 'Back up and remove all connections?', body: `${list.length === 1 ? 'The connection is' : `All ${list.length} connections are`} backed up and removed:\n\n1. A backup is downloaded and saved to Git (${viewsBackupFolder}/).\n2. Every connection and its saved data is removed here and from the shared setup in Git (azure-views.json and azure-data/). Every other computer removes its connections at its next start.\n3. PATs stay, per server.\n\nThen add the correct connections in My settings → Servers and PATs (Stream mapping, Other views).`, action: 'Back up and remove', danger: true }))) return
     setBusy('clean'); setNotice(null)
     const at = new Date(), name = viewsBackupName(at), text = backupText()
     let backup = ''

@@ -286,6 +286,13 @@ export function rightsFor(policy: AccessPolicy | null, email: string, bootstrap 
   }
 }
 
+// SMP: the synthetic sample's own user — a Tool Owner with every menu area and every action, so every page and ＋ Add
+// page can be tried with the sample. Nothing it does leaves this browser: Azure DevOps refuses every write while the
+// sample is loaded (OI-10, azureClient) and Git storage refuses every save (useGitStorage isSample); pages it adds stay here.
+export function sampleOwnerRights(): Rights {
+  return { areas: new Set(allAreas), actions: new Set(allActions), roles: ['Tool Owner'], restricted: true }
+}
+
 // GIT-23: what changed in the viewer's own rights when a newer access.json was loaded quietly, in words: "you can now
 // {right}", "“{right}” removed", "you now see {area}", "{area} no longer shown" (menu areas first, in catalog order).
 // Nothing when the rights are the same (also when no file was loaded before: the fail-closed state is not a change).

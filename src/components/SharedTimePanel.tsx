@@ -3,6 +3,7 @@ import type { AzureWorkItem } from '../domain'
 import { capacityModel, regions, type CapacitySettings, type SharedTimeKind, type SharedTimeRule, type SharedTimeScope } from '../capacity'
 import { formatHours, monthName } from '../format'
 import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark } from './ui'
+import { askConfirm } from '../confirm'
 
 // Admin → Capacity & time: map an Epic or Feature (by ID) as regional / company holidays or as a common activity everyone
 // (or one region) attends, such as PI Planning or an audit. Its month Tasks then apply to every person in scope:
@@ -40,8 +41,8 @@ export function SharedTimePanel({ settings, items, month, onSave }: { settings: 
   function openEditor(rule?: SharedTimeRule) {
     setId(rule ? String(rule.id) : ''); setKind(rule?.kind ?? 'activity'); setScope(rule?.scope ?? 'everyone'); setLabel(rule?.label ?? ''); setError(''); setOpen(true)
   }
-  function remove(rule: SharedTimeRule) {
-    if (!window.confirm(`Remove the mapping of #${rule.id}? Its Tasks then count for their assignee again.`)) return
+  async function remove(rule: SharedTimeRule) {
+    if (!(await askConfirm({ eyebrow: 'SETTINGS · SHARED TIME', title: `Remove the mapping of #${rule.id}?`, body: `The mapping of #${rule.id} is removed. Its Tasks then count for their assignee again.`, action: 'Remove mapping', danger: true }))) return
     onSave(rules.filter((entry) => entry.id !== rule.id), `Removed the mapping of #${rule.id}`)
   }
 

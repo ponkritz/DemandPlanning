@@ -10,7 +10,7 @@
 import { lines } from './piMeetingText.ts'
 import { cellOf, contentWidth, flowSlides, paragraph, section, sectionOf, table, type Block } from './piMeetingLayout.ts'
 import { isEmptyArrangement, maxArrangementId, type MeetingArrangement } from './piMeetingArrange.ts'
-import { formatDate } from './format.ts'
+import { formatDate, formatInteger } from './format.ts'
 import { isRecordName, maxRecordDescription, newRecordId, type AnyRecords, type RecordFields } from './records.ts'
 import type { ExtraSlide, Slide } from './piMeeting.ts'
 import { hiddenKindsOf, type SlideKind } from './piMeetingSlides.ts'
@@ -146,7 +146,7 @@ const isStamp = (value: unknown): value is string => typeof value === 'string' &
 const isItemId = (value: unknown): value is string => typeof value === 'string' && /^t-[a-z0-9]{12}$/.test(value)
 // PIR-257 (PRT-11): what is wrong with a text ('' when nothing): too long, or holding an e-mail address.
 function textProblem(value: string, max: number, what: string): string {
-  if (value.length > max) return `${what} is longer than ${max.toLocaleString('en')} characters.`
+  if (value.length > max) return `${what} is longer than ${formatInteger(max)} characters.`
   if (emailPattern.test(value)) return `${what} holds an e-mail address: write the person’s name instead.`
   return ''
 }

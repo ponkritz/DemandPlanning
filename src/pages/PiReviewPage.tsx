@@ -9,7 +9,7 @@ import { Drawer, EmptyState, Notice, Page, Pill, TablePanel, WriteBlocked } from
 import { listJobs, recordJob, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { rateLimitWait, shownDateOf, type AzureConfig } from '../azureDevOps'
 import { capacityContext } from '../capacity'
-import { formatDate, formatDateTime } from '../format'
+import { formatDate, formatDateTime, formatInteger } from '../format'
 import type { Area } from '../access'
 import { discussionOf, discussionsVersion, epicOf, latestReviewFor, moveLabel, piFeatures, piLabel, stateOptionsOf, readDiscussions, waitingText, reviewHeadingNote, reviewHeadingOf, reviewModeLabel, reviewModes, reviewSplit, samePi, subscribeDiscussions } from '../piReview'
 import { discussionReadBlock, isReviewLead, ownFeatures, ownReadBlock, readDiscussionInto as readInto, reviewPageBlock, reviewPostBlock } from '../piReviewPost'
@@ -56,7 +56,7 @@ const tabKey = 'demand-planning-pi-review-tab-v1'
 const readTab = () => { try { return localStorage.getItem(tabKey) === 'summary' ? 'summary' : 'features' } catch { return 'features' } }
 const saveTab = (tab: string) => { try { localStorage.setItem(tabKey, tab) } catch { /* this visit only */ } }
 const jobKey = 'pireview:read-all'
-const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString()} ${count === 1 ? word : many}`
+const plural = (count: number, word: string, many = `${word}s`) => `${formatInteger(count)} ${count === 1 ? word : many}`
 // PIR-77: olds — the Old format filter (temporary, LIM-235).
 // PIR-249: reviews — the Review filter (the Summary's classes, featureClassOf).
 interface Filters { epics: string[]; states: string[]; people: string[]; moves: string[]; modes: string[]; reviews: string[]; text: string; olds: string[] }
@@ -253,7 +253,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
         {reviewStore.problems.map((problem) => <Notice key={problem} tone="warning">{problem}</Notice>)}
         {reviewStore.progress?.firstTime && <p className="muted" role="status">{backfillText(reviewStore.progress)}</p>}
         <DataTable id="pireview:features" className="pir-table" columns={columns} rows={shown} rowKey={(row) => row.item.key} exportName={`PI Review ${pi ? piLabel(pi) : ''}`.trim()} toolbar={toolbar}
-          status={<>{`${shown.length} of ${plural(rows.length, 'Feature')}`}{reviewStore.ready && rows.length > 0 && <span> · {storeStatusLine(rows.map((row) => row.item), reviewStore.record)}</span>}{ownReading > 0 && <span role="status"> · {ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${ownReading.toLocaleString()} Features’ Discussions…`}</span>}</>} defaultSort={{ id: 'id' }}
+          status={<>{`${shown.length} of ${plural(rows.length, 'Feature')}`}{reviewStore.ready && rows.length > 0 && <span> · {storeStatusLine(rows.map((row) => row.item), reviewStore.record)}</span>}{ownReading > 0 && <span role="status"> · {ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${formatInteger(ownReading)} Features’ Discussions…`}</span>}</>} defaultSort={{ id: 'id' }}
           onRowOpen={(row, order) => setOpen({ key: row.item.key, order: order.map((entry) => entry.item.key) })} rowLabel={(row) => `Feature ${row.item.id}: open`}
           empty={<EmptyState title={!pi ? 'Choose a PI.' : rows.length ? 'No Feature matches the filters.' : `No Features in ${piLabel(pi)}.`} detail={!pi ? 'Pick the PI to review in the PI list.' : rows.length ? 'Change the filters, or Reset filters.' : 'Tick “Also Features with User Stories in this PI”, choose another PI, or fetch the data again.'} />} />
       </TablePanel>
@@ -261,7 +261,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
       </> },
       { key: 'summary', label: 'Summary', node: <Suspense fallback={<p className="muted" role="status">Loading the summary…</p>}>
         <PiReviewSummary pi={pi} iterations={iterations.list} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, items: azure.items, ...(windchill ? { windchill } : {}), ...summarySite }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
-          readingNote={[reviewStore.progress?.firstTime ? backfillText(reviewStore.progress) : '', ownReading > 0 ? (ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${ownReading.toLocaleString()} Features’ Discussions…`) : ''].filter(Boolean).join(' · ')} />
+          readingNote={[reviewStore.progress?.firstTime ? backfillText(reviewStore.progress) : '', ownReading > 0 ? (ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${formatInteger(ownReading)} Features’ Discussions…`) : ''].filter(Boolean).join(' · ')} />
       </Suspense> },
     ]} />}
     {/* PIR-78 (temporary): Search Discussions… — the comments of the Discussions read. */}
@@ -302,13 +302,13 @@ function FeatureDrawer({ row, position, onStep, onClose, config, pat, blocked, p
     {entry?.state === 'done' ? <LatestComment comments={entry.comments} setup={setup} pi={pi} /> : stored && <LatestComment comments={stored} setup={setup} pi={pi} />}
     {entry?.state === 'done' && oldFormat}
     <section aria-label="Discussion" className="pir-discussion">
-      <div className="pir-discussion-head"><h3>Discussion{entry?.state === 'done' ? ` (${entry.comments.length.toLocaleString()}${entry.capped ? '+' : ''})` : ''}</h3>
+      <div className="pir-discussion-head"><h3>Discussion{entry?.state === 'done' ? ` (${formatInteger(entry.comments.length)}${entry.capped ? '+' : ''})` : ''}</h3>
         <button type="button" className="ghost" disabled={Boolean(blocked) || entry?.state === 'loading'} title={blocked || undefined} onClick={read}>↻ Read again</button></div>
       {blocked && <WriteBlocked reason={blocked} />}
       {entry?.state === 'loading' && <p className="muted" role="status">Loading the Discussion…</p>}
       {entry?.state === 'error' && <Notice tone="error">The Discussion was not read: {entry.error} Use ↻ Read again.</Notice>}
       {entry?.state === 'done' && !entry.comments.length && <EmptyState title={entry.ignored ? `No comments since ${reviewStartLabel(entry.from ?? '')}.` : 'No comments in the Discussion.'} />}
-      {entry?.state === 'done' && Boolean(entry.ignored) && <p className="muted">{entry.ignored === 1 ? '1 older comment' : `${entry.ignored?.toLocaleString()} older comments`} (before {reviewStartLabel(entry.from ?? '')}, when PI Review starts) {entry.ignored === 1 ? 'is' : 'are'} ignored.</p>}
+      {entry?.state === 'done' && Boolean(entry.ignored) && <p className="muted">{entry.ignored === 1 ? '1 older comment' : `${formatInteger(entry.ignored ?? 0)} older comments`} (before {reviewStartLabel(entry.from ?? '')}, when PI Review starts) {entry.ignored === 1 ? 'is' : 'are'} ignored.</p>}
       {entry?.state === 'done' && entry.capped && <p className="muted">Showing the newest 1,000 comments; older ones are not read.</p>}
       {entry?.state === 'done' && entry.comments.length > 0 && <ol className="pir-comments">
         {entry.comments.map((comment) => <li key={comment.id}>

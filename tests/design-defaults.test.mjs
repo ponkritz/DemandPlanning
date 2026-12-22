@@ -103,7 +103,7 @@ test('UI-56: the Filter by column row starts as the Design default says (TC-UI-5
 test('UI-57: dates and numbers — the shared helpers follow the team format; the built-in keeps today\'s output (TC-UI-52)', async () => {
   const format = await import('../src/format.ts')
   const builtIn = format.builtInDisplay
-  assert.deepEqual(builtIn, { dateFormat: 'builtin', hoursDecimals: 2, thousands: true })
+  assert.deepEqual(builtIn, { dateFormat: 'builtin', hoursDecimals: 2, thousands: true, numberStyle: 'comma' })
   assert.equal(format.formatShortDate('2026-12-05', '—', builtIn), '5 Dec 2026')
   const as = (dateFormat) => ({ ...builtIn, dateFormat })
   assert.equal(format.formatDate('2026-12-18', '—', undefined, as('d MMM yyyy')), '18 Dec 2026')

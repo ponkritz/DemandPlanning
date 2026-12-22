@@ -14,7 +14,7 @@
 // The slide maker is pure (no DOM, Git or network); the reader loads the master list's own rules on demand.
 import { sourceLabel } from './toolValidationsBasics.ts'
 import { text, plural } from './piMeetingText.ts'
-import { formatShortDate } from './format.ts'
+import { formatShortDate, formatInteger } from './format.ts'
 import { bodyRoom, cellOf, fixed, flow, flowSlides, paragraph, table, tiles, titleLines, type Block, type Cell } from './piMeetingLayout.ts'
 import { barChart, chartColours, halfWidth, pieChart, pieColourOf, pieceOfBlock, wholeShares } from './piMeetingExec.ts'
 import type { Meeting, Slide } from './piMeeting.ts'
@@ -45,14 +45,14 @@ export const toolsNotRead = {
 } as const
 export const noToolsText = 'No tools are on the Tool Validations master list.'
 export const nothingExpiringText = (days: number) => `Nothing is overdue or due in the next ${plural(days, 'day')} — every tool with a due date is valid beyond that.`
-export const moreToolsText = (count: number) => `+ ${count.toLocaleString('en')} more — see Tool Validations → Expiry list.`
-export const moreCompletedText = (count: number) => `+ ${count.toLocaleString('en')} more — see Tool Validations → Master list.`
-export const moreSourcesText = (count: number) => `+ ${count.toLocaleString('en')} more source${count === 1 ? '' : 's'} — see Tool Validations → Setup → Sources.`
+export const moreToolsText = (count: number) => `+ ${formatInteger(count)} more — see Tool Validations → Expiry list.`
+export const moreCompletedText = (count: number) => `+ ${formatInteger(count)} more — see Tool Validations → Master list.`
+export const moreSourcesText = (count: number) => `+ ${formatInteger(count)} more source${count === 1 ? '' : 's'} — see Tool Validations → Setup → Sources.`
 export const twoSourcesNote = 'A tool in two sources counts in each.'
 export const piDatesUnknown = 'PI dates unknown'
 export const noSource = 'No source'
 export const maxSourceBars = 6
-export const moreBarsText = (count: number) => `+ ${count.toLocaleString('en')} more source${count === 1 ? '' : 's'} with expiring tools — see Tool Validations → Expiry list.`
+export const moreBarsText = (count: number) => `+ ${formatInteger(count)} more source${count === 1 ? '' : 's'} with expiring tools — see Tool Validations → Expiry list.`
 
 // PIR-227: overdue first, the most days overdue first (larger to smaller), then due soon, the soonest first — one rule:
 // days left ascending; then the name and the version.
@@ -62,7 +62,7 @@ export const byCompleted = (a: MeetingCompleted, b: MeetingCompleted) => b.date.
 const daysText = (days: number) => days < 0 ? `${plural(-days, 'day')} overdue` : days === 0 ? 'Due today' : `${plural(days, 'day')} left`
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 const statusCell = (days: number): Cell => days < 0 ? { html: '<span class="pill overdue">Overdue</span>', plain: 'Overdue' } : { html: '<span class="pill due">Due soon</span>', plain: 'Due soon' }
-const number = (value: number) => value.toLocaleString('en')
+const number = (value: number) => formatInteger(value)
 
 // PIR-293: Tools per source as a pie (the deck's shared pieChart: one slice per source with tools, the legend with each
 // source's count and its share in whole per cent — wholeShares over the sum of the source counts, so they add up to 100)

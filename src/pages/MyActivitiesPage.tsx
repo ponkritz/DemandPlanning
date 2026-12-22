@@ -603,7 +603,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             for screen readers, so it is still named and reached as "Your activities for …". */}
         <h3 id="act-copy" className="sr-only">Your activities for {label}</h3>
         <p className="act-sub">Record your activities for {label}: your tasks with their hours. Add one from the suggestions (they appear here until you save) or with ＋ Add a new activity; enter or change hours and save once.</p>
-        {/* ACT-29: the shared table, so the User Story ID and Task ID columns can be hidden with Columns (kept per person) and exported. */}
+        {/* ACT-29: the shared table, so the User Story ID and Task ID columns can be hidden with Column options (kept per person) and exported. */}
         {/* ACT-31, ACT-33: work and training rows first (the Training rows to add among them, unticked); then the divider
             "Leave and holidays" and every leave and public holiday row of the month in the same table (so their hours sit
             under Planned (h) and Actual (h)), drawn as one block in its own colour; the Leave rows to add stay folded until

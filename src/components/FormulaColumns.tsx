@@ -8,7 +8,7 @@ import { useTableFormulasEnv } from '../useTableFormulas'
 
 // QFC-01…QFC-15 Formula columns in the tables of a view (Source data) and of a Release page (Releases): a computed column
 // per row from the other columns of the table, in the language and with the Formula field of the On-Demand pages (QFC-02).
-// useFormulaColumns gives a table its columns (after its own), the "Formula columns…" button for its Columns list and the
+// useFormulaColumns gives a table its columns (after its own), the "Formula columns…" button for its Column options and the
 // warnings about columns that cannot be computed; with no view id nothing is offered (a table that is not one of QFC-01).
 export interface FormulaColumnsUse<T> { columns: DataColumn<T>[]; columnsExtra: ReactNode; notices: ReactNode; active: boolean }
 
@@ -25,7 +25,7 @@ export function useFormulaColumns<T extends object>({ viewId, table, tableName, 
   const broken = setups.filter((setup) => model.problems.has(setup.id))
   const notices = <>
     {env.problem && <Notice tone="warning">The Formula columns of the tables are not used: {env.problem}</Notice>}
-    {broken.map((setup) => <Notice key={setup.id} tone="warning">The Formula column “{setup.name}” cannot be computed: {model.problems.get(setup.id)} Its cells show “—”{env.canChange ? '; correct it in Columns → Formula columns…' : '; someone who may change the Formula columns must correct it.'}</Notice>)}
+    {broken.map((setup) => <Notice key={setup.id} tone="warning">The Formula column “{setup.name}” cannot be computed: {model.problems.get(setup.id)} Its cells show “—”{env.canChange ? '; correct it in Column options → Formula columns…' : '; someone who may change the Formula columns must correct it.'}</Notice>)}
   </>
   const columnsExtra = <>
     <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>Formula columns…</button>

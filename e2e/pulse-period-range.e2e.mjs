@@ -73,6 +73,19 @@ async function countedRows(panel) {
 const perStream = (rows) => { const counts = {}; for (const row of rows) { counts[row.stream] ??= { Completed: 0, Supported: 0 }; counts[row.stream][row.kind]++ } return counts }
 const shape = (table) => Object.fromEntries(Object.entries(table).filter(([, value]) => value.Completed + value.Supported > 0).map(([name, value]) => [name, { Completed: value.Completed, Supported: value.Supported }]))
 
+// QV-129: the line charts of a period view — the monthly chart's header totals are the period table's Total row
+// (this period, the period compared with), and the cumulative chart ends at the same totals.
+async function linesMatchTable(page, table, label) {
+  const monthly = page.locator('.panel.pulse-yoy').filter({ has: page.locator('h2', { hasText: `Completed releases per month · ${label}` }) })
+  await monthly.locator('svg.viz-fixed').waitFor()
+  const totals = (await table.locator('tbody tr.matrix-total td').allInnerTexts()).map((cell) => cell.trim())
+  const header = (await monthly.locator('.record-count').innerText()).trim()
+  assert.deepEqual([...header.matchAll(/: (\d+|—)/g)].map((match) => match[1]).slice(0, 2), [totals[1], totals[2]], `${label}: the table’s Total`)
+  const cumulative = page.locator('.panel.pulse-yoy-cumulative')
+  assert.equal((await cumulative.locator('.record-count').innerText()).trim().replace(/ by \w+ \d{4}/, ''), header)
+  assert.equal(await page.locator('.pulse-compare').count(), 0, 'no Completed and Supported chart')
+}
+
 test('TC-QV-69: Pulse Check → Date range — starts as the month before the header month, counts by day, explains a wrong range and keeps the last valid one, exports the Counted releases named after the range, and is remembered', async () => {
   const { page, context, errors } = await open()
   const period = page.locator('.pulse-period select').first()
@@ -93,6 +106,7 @@ test('TC-QV-69: Pulse Check → Date range — starts as the month before the he
   assert.deepEqual(perStream(await countedRows(counted)), shape(october))
   assert.deepEqual([october['Digital Platform'].Completed, october['Digital Platform'].Supported, october.Interoperability.Completed], [2, 2, 1])
   assert.match(await infoText(page, releases), /Counted by the UTC day of each date/)
+  await linesMatchTable(page, releases, '1 Oct 2026 – 31 Oct 2026')
   // By day: from 4 Oct DoseNav's SFV (2 Oct) is left out but its DT (5 Oct) keeps it; IOCC's Release Plan of 3 Oct goes.
   await from.fill('2026-10-04')
   const narrowed = panelOf(page, /^Releases · 4 Oct 2026 – 31 Oct 2026 vs 6 Sept? 2026 – 3 Oct 2026/)
@@ -103,6 +117,15 @@ test('TC-QV-69: Pulse Check → Date range — starts as the month before the he
   const countedFourth = panelOf(page, /^Counted releases · 4 Oct 2026 – 31 Oct 2026/)
   await countedFourth.waitFor()
   assert.deepEqual(perStream(await countedRows(countedFourth)), shape(fourth))
+  await linesMatchTable(page, narrowed, '4 Oct 2026 – 31 Oct 2026')
+  // Under 28 days: the tiles and the table count it, the chart says why it is not drawn and there is no cumulative chart.
+  await from.fill('2026-10-20')
+  await panelOf(page, /^Releases · 20 Oct 2026 – 31 Oct 2026/).waitFor()
+  await page.locator('.panel.pulse-yoy').getByText('No month-by-month chart.').waitFor()
+  assert.match(await page.locator('.panel.pulse-yoy').innerText(), /shorter than 28 days/)
+  assert.equal(await page.locator('.panel.pulse-yoy-cumulative').count(), 0)
+  await from.fill('2026-10-04')
+  await panelOf(page, /^Releases · 4 Oct 2026 – 31 Oct 2026/).waitFor()
   // A wrong range: the reason under the fields, the last valid range still shown.
   await to.fill('2026-10-02')
   await page.locator('.notice.error', { hasText: 'To is before From' }).waitFor()
@@ -204,6 +227,7 @@ test('TC-QV-69: Pulse Check → PI — the iterations are read only once Period 
   await panelOf(page, /^Counted releases · PI 2026\.4/).waitFor()
   const table = await periodTable(releases)
   assert.deepEqual([table['Digital Platform'].Completed, table.Interoperability.Completed], [2, 1], 'DoseNav and Cora (October), not Vista (November)')
+  await linesMatchTable(page, releases, 'PI 2026.4 vs PI 2026.3')
   // Use the PI's dates: a Date range over the PI's exact days, where Vista's DT of 10 Nov counts.
   await page.getByRole('button', { name: 'Use the PI’s dates' }).click()
   const byDay = panelOf(page, /^Releases · 10 Sept? 2026 – 11 Nov 2026/)

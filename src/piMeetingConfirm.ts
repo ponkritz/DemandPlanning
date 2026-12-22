@@ -12,6 +12,7 @@ import type { MeetingScope } from './piMeetingArrange.ts'
 import type { AzureWorkItem } from './domain'
 import type { MeetingContext, MeetingRow } from './piMeetingPrepare.ts'
 import type { AzureConfig } from './azureClient.ts'
+import { formatInteger } from './format.ts'
 
 // What the pop-up counts from: the build's own inputs (the PI path, its rows, the context, the connection), the viewer's
 // display name ({builtBy}) and the Azure DevOps project ({team} when the settings name none).
@@ -43,7 +44,7 @@ export interface ConfirmModel {
   // PIR-90: the groups of the file left out, as the Groups panel says it ('' when none).
   groupNotes: string
 }
-export const insightsLineText = (count: number) => `Insights: ${count.toLocaleString('en')} slide${count === 1 ? '' : 's'} (the Insights ticked as slides in PI Review → Summary).`
+export const insightsLineText = (count: number) => `Insights: ${formatInteger(count)} slide${count === 1 ? '' : 's'} (the Insights ticked as slides in PI Review → Summary).`
 export const noGroupsText = 'No teams are set up: the meeting has no Agenda slide, no team dividers and no Features per team slide.'
 export const noSentence = '(no sentence)'
 export const noEpicName = 'No Epic'

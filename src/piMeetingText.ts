@@ -2,6 +2,7 @@
 // value goes through `text()` — e-mail addresses and identity ids are taken out and the rest HTML-escaped — so comment
 // text from Azure DevOps can never become markup or script; people by their display name only.
 import { escapeHtml } from './standaloneHtml.ts'
+import { formatInteger } from './format.ts'
 
 // PIR-43: no e-mail address and no identity id (a GUID, also as "@<GUID>") reaches the file; then HTML-escaped.
 const emailPattern = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[A-Za-z]{2,}/g
@@ -12,7 +13,7 @@ export const text = (value: unknown) => escapeHtml(scrub(value))
 export const unknown = 'Unknown'
 export const displayName = (value: unknown) => { const name = scrub(String(value ?? '').replace(/<[^>]*>/g, ' ')).replace(/\[email\]|\[id\]/g, ' ').replace(/\s+/g, ' ').trim(); return name || unknown }
 export const lines = (value: string) => value.split(/\r?\n/).map((line) => line.trim().replace(/^(?:[-*•+–◦▪]|\d{1,2}[.)])[ \t]+(?=\S)/, '')).filter(Boolean)
-export const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString('en')} ${count === 1 ? word : many}`
+export const plural = (count: number, word: string, many = `${word}s`) => `${formatInteger(count)} ${count === 1 ? word : many}`
 // PIR-64: how long lists and texts split over slides is worked out from the 16:9 canvas (piMeetingLayout.ts).
 // PIR-99: a Feature's person as the meeting groups by it — the Assigned To's display name, "Unassigned" when empty; people
 // in name order (letter case ignored), "Unassigned" last.

@@ -4,6 +4,7 @@ import { Notice, RequiredMark } from './ui'
 import { cellSortValue, cellText, displayText, hasOptions, valuesOf, type Insight, type ListSpec, type OnDemandPage, type OnDemandRow } from '../onDemand'
 import { listData } from '../onDemandInsights'
 import { emptyList, listCellText, listChoices, listColumns, listProblems, maxListLimit, movedListField, withListField, withListLimit, withListSort } from '../simpleTable'
+import { formatInteger, machineNumbers } from '../format'
 
 // CHT-84…CHT-86 The Simple table: the rows of its data source (after its own filters, the period and the filter row) with
 // the columns its owners ticked, in the shared table (UI-STANDARDS §5) — a search box, Filter by column, Group by, sort,
@@ -26,7 +27,7 @@ export function SimpleTableView({ page, insight, drill = true, narrowed = false 
     value: (row) => cellSortValue(column, row.cells[column.id]),
     shown: (row) => column.type === 'multi' ? valuesOf(row.cells[column.id]) : listCellText(column, row),
     filterOptions: hasOptions(column.type) ? column.options : undefined,
-    exportValue: (row) => column.type === 'currency' ? displayText(column, row.cells[column.id]) : cellSortValue(column, row.cells[column.id]),
+    exportValue: (row) => column.type === 'currency' ? displayText(column, row.cells[column.id], machineNumbers) : cellSortValue(column, row.cells[column.id]),
     emptyLast: true,
     render: (row) => column.type === 'longtext' ? <span className="od-long">{cellText(row.cells[column.id])}</span> : listCellText(column, row),
   }))
@@ -34,7 +35,7 @@ export function SimpleTableView({ page, insight, drill = true, narrowed = false 
   const empty = data.all ? needle ? 'No row matches the search.' : 'No row matches the filters.' : narrowed ? 'No row matches the filter row above: change it, or Reset filters.' : 'No rows in the data source yet.'
   return <DataTable id={`simple-table:${insight.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={drill ? title : undefined} groupFilter
     toolbar={<div className="button-row" role="group" aria-label={`${title} filters`}><input type="search" aria-label={`Search ${title}`} placeholder="Search…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
-    status={(count) => `${count.toLocaleString('en')} of ${data.matched.toLocaleString('en')} row${data.matched === 1 ? '' : 's'}${cut ? ` (the first ${limit!.toLocaleString('en')} listed)` : ''}`}
+    status={(count) => `${formatInteger(count)} of ${formatInteger(data.matched)} row${data.matched === 1 ? '' : 's'}${cut ? ` (the first ${formatInteger(limit!)} listed)` : ''}`}
     {...(sortBy ? { defaultSort: { id: sortBy, desc: Boolean(insight.list?.desc) } } : {})} empty={empty} />
 }
 
@@ -76,7 +77,7 @@ export function SimpleTableFields({ page, spec, onChange }: { page: OnDemandPage
     </div>
     <label>Row limit
       <input aria-label="Row limit" type="number" inputMode="numeric" min={1} max={maxListLimit} step={1} value={limitText} placeholder="All rows" onChange={(event) => { setLimitText(event.target.value); onChange(withListLimit(list, event.target.value)) }} />
-      <small>Empty: every row that passes the filters. At most {maxListLimit.toLocaleString('en')}; the first rows after the sort.</small>
+      <small>Empty: every row that passes the filters. At most {formatInteger(maxListLimit)}; the first rows after the sort.</small>
     </label>
   </>
 }

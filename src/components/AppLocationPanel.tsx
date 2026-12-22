@@ -6,6 +6,7 @@ import { useAppLocationContext } from '../useAppLocation'
 import { Modal, Notice, Panel, SettingsSummary, WriteBlocked } from './ui'
 
 import { appBuild } from '../buildInfo'
+import { formatShortDate } from '../format'
 
 // MOV-02 (product owner, 18 Dec 2026: "give a provision in the UI to point to the new link … preload the current address
 // so that it becomes easier for me to change it … a repo setting to enable or disable this"): Admin → Pages & reports →
@@ -26,7 +27,7 @@ export function AppLocationPanel({ git, canEdit, by }: { git: Pick<GitStorage, '
       ['GitHub repository', location.repo ? location.repo : `${builtInRepo} (built in)`],
       ['Desktop installers', <a href={links.checksums} target="_blank" rel="noopener noreferrer">{repo} · desktop-latest</a>],
       ['Desktop updates follow it', updaterAllowed() ? 'Yes (each computer confirms once)' : 'No — off in this build (ALLOW_UPDATE_SOURCE_CHANGE)'],
-      ...(location.by ? [['Last set', `${location.by}${location.at ? `, ${location.at.slice(0, 10)}` : ''}`] as [string, string]] : []),
+      ...(location.by ? [['Last set', `${location.by}${location.at ? `, ${formatShortDate(location.at)}` : ''}`] as [string, string]] : []),
     ]} />
     <WriteBlocked reason={canEdit} />
     {editing && <EditAppLocation location={location} onClose={() => setEditing(false)} onSave={async (next) => {

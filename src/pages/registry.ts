@@ -50,6 +50,11 @@ export const pages: PageMeta[] = [
 // On-Demand (OND-01): the pages the team sets up itself, each listed by its name.
 export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'Settings']
 export const pageMeta = (id: Page) => pages.find((page) => page.id === id)!
+// PGB-50: the names in the menu the Tool Owner gave the pages of the tool (menu-layout.json builtInPages), set by the app
+// from the layout it shows; the menu, Home and the top bar use menuLabel. Empty: the page's own label.
+let menuNames: Readonly<Record<string, string>> = {}
+export function setMenuNames(names: Readonly<Record<string, string>>) { menuNames = names }
+export const menuLabel = (id: Page) => menuNames[id] || pageMeta(id).label
 // PIR-261 (as SET-28, NAV-56): the pages removed, each with the page that took its place.
 export const retiredPages: Readonly<Record<string, Page>> = { pitesting: 'pireview' }
 // The page a key names — itself, the page that took a retired one's place, or null for a key that names no page.

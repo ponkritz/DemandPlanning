@@ -1,4 +1,5 @@
 import { cellSortValue, displayText, isHiddenFigure, hiddenFigure, type Insight, type ListSpec, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { formatInteger } from './format.ts'
 
 // CHT-84…CHT-90 The Simple table (chart type 'list', product owner, 17 Dec 2026: "In charts, I need a simple table with
 // filter, where I choose the columns while doing so"): the source's rows themselves — after the block's own filters, the
@@ -70,14 +71,14 @@ export const listCellText = (column: OnDemandColumn, row: OnDemandRow) => isHidd
 export function listSubject(page: OnDemandPage, insight: Pick<Insight, 'list'>) {
   const columns = listColumns(page, insight.list)
   const sort = insight.list?.sortBy ? page.columns.find((column) => column.id === insight.list?.sortBy) : undefined
-  return `The rows with ${columns.length ? columns.map((column) => column.name).join(', ') : 'no column chosen'}${sort ? `, sorted by ${sort.name}${insight.list?.desc ? ' (descending)' : ''}` : ''}${insight.list?.limit ? `, the first ${insight.list.limit.toLocaleString('en')}` : ''}`
+  return `The rows with ${columns.length ? columns.map((column) => column.name).join(', ') : 'no column chosen'}${sort ? `, sorted by ${sort.name}${insight.list?.desc ? ' (descending)' : ''}` : ''}${insight.list?.limit ? `, the first ${formatInteger(insight.list.limit)}` : ''}`
 }
 export function listRules(page: OnDemandPage, insight: Pick<Insight, 'list'>): string[] {
   const missing = (insight.list?.fields ?? []).length - listColumns(page, insight.list).length
   return [
     'Each row of the data source that passes the filters is one line of the table; nothing is added up.',
     insight.list?.sortBy ? 'Sorted as its owners chose (rows without a value last); a click on a heading sorts the table for you.' : 'In the order of the data source; a click on a heading sorts the table for you.',
-    ...(insight.list?.limit ? [`At most ${insight.list.limit.toLocaleString('en')} rows (the first after the sort); Export writes the rows shown.`] : []),
+    ...(insight.list?.limit ? [`At most ${formatInteger(insight.list.limit)} rows (the first after the sort); Export writes the rows shown.`] : []),
     ...(missing > 0 ? [`${missing} chosen column${missing === 1 ? ' is' : 's are'} no longer in the data source and left out.`] : []),
     'Search, Filter by column and Export work on the rows listed.',
   ]

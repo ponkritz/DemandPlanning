@@ -15,6 +15,7 @@ import { cellOf, flowSlides, paragraph, table, tiles, type Block } from './piMee
 import { defaultMeetingSettings, leaveOutGeneral } from './piMeetingSettings.ts'
 import { plural } from './piMeetingText.ts'
 import type { Meeting, MeetingFeature, Slide } from './piMeeting.ts'
+import { formatNumber } from './format.ts'
 
 // ---- the attribution: today's release-to-Feature name matching ----
 export const releaseLabel = (release: Pick<PiRelease, 'name' | 'release'>) => [release.name, release.release].filter((part) => part.trim()).join(' ')
@@ -77,7 +78,7 @@ export function epicReleaseFigures(meeting: Meeting, groups: readonly { label: s
 }
 
 // ---- the slides (PIR-163, PIR-164) ----
-const number = (value: number) => value.toLocaleString('en', { maximumFractionDigits: 1 })
+const number = (value: number) => formatNumber(value, { maxDecimals: 1 })
 const hoursText = (value: number | null) => value == null ? '—' : `${number(value)} h`
 const note = (value: string) => paragraph('note', value, { font: 13, lineHeight: 18, max: 3 })
 const kind = 'epic-releases' as const

@@ -14,6 +14,7 @@ import { ChartFrame, LegendBar, LegendLine, Tooltip, TooltipRow } from './Worklo
 import { NarrativeView } from './NarrativeView'
 import { NestedPivot } from './NestedPivot'
 import { SimpleTableView } from './SimpleTable'
+import { machineNumbers } from '../format'
 
 // OND-12 The charts and the summary table of an On-Demand insight, drawn from aggregate() (src/onDemandInsights.ts) in
 // the app's chart frame (UI-STANDARDS §9: legend, Data labels, Table / Chart, axis names) with the --viz-series-*
@@ -546,7 +547,7 @@ function DrillDialog({ page, insight, data, category, series, onClose }: { page:
 export function RowsBehind({ page, insight, rows, where, currency, onClose }: { page: OnDemandPage; insight: Insight; rows: OnDemandRow[]; where: string; currency: string; onClose: () => void }) {
   const columns: DataColumn<OnDemandRow>[] = [
     { id: 'drill-id', label: 'ID', value: (row) => rowId(page, row) || row.key || '', ...(page.rows.some((row) => row.link) ? { render: (row: OnDemandRow) => row.link && /^https:\/\//.test(row.link) ? <a href={row.link} target="_blank" rel="noreferrer">{rowId(page, row) || row.key || 'Open'}</a> : rowId(page, row) || row.key || '' } : {}) },
-    ...page.columns.map((column): DataColumn<OnDemandRow> => ({ id: `drill-${column.id}`, label: column.name, align: column.type === 'number' || column.type === 'currency' ? 'right' : undefined, value: (row) => displayText(column, row.cells[column.id]) })),
+    ...page.columns.map((column): DataColumn<OnDemandRow> => ({ id: `drill-${column.id}`, label: column.name, align: column.type === 'number' || column.type === 'currency' ? 'right' : undefined, value: (row) => displayText(column, row.cells[column.id]), exportValue: (row) => displayText(column, row.cells[column.id], machineNumbers) })),
   ]
   return <Modal eyebrow={`${insight.type === 'table' ? 'TABLE' : 'CHART'} · ${(insight.title || 'Untitled').toUpperCase()}`} title={`Rows behind ${where}`} wide form={false} onClose={onClose}>
     <p className="muted">{rows.length} row{rows.length === 1 ? '' : 's'} counted in {where} ({valueText(page, insight, currency)}{currency ? '; rows in the shown currency' : ''}){insight.options?.cumulative ? ' — this category’s own rows; the chart shows the running total' : ''}. Read only: edit rows on the table page.</p>

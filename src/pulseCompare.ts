@@ -1,5 +1,5 @@
 import type { DayRange } from './businessTime.ts'
-import { formatShortDate } from './format.ts'
+import { formatShortDate, formatInteger } from './format.ts'
 import { piMonths, spanDays, type PiSpan } from './piSpan.ts'
 import { periodContaining, previousPeriod, type PeriodChange, type PulsePeriod } from './pulsePeriods.ts'
 import { maxRangeDays, monthRange, previousRange, rangeSlices, type CompareWith, type RangeSlice } from './pulseRange.ts'
@@ -52,23 +52,48 @@ export function shownPeriod(target: CompareTarget): ComparedPeriod {
 // year before, the same as Previous period), the same days a year earlier (29 February → 28 February), for a PI the PI
 // with known dates that holds the day one year before this PI's middle day. why: there is none to compare with.
 export function comparedPeriod(mode: CompareWith, target: CompareTarget): ComparedPeriod {
-  if (target.kind === 'calendar') return calendar(mode === 'previous' ? previousPeriod(target.period) : periodContaining(target.period.kind, yearEarlierMonth(target.period.months[0])))
-  if (target.kind === 'range') { const range = mode === 'previous' ? previousRange(target.range) : yearEarlierRange(target.range); return { label: rangeLabel(range), slices: rangeSlices(range), dates: range } }
-  const { pi, pis } = target
-  if (mode === 'previous') {
-    const earlier = pis.filter((entry) => countable(entry.span) && entry.span!.start < pi.span.start).sort((a, b) => b.span!.start.localeCompare(a.span!.start))[0]
-    return earlier ? piPeriod(earlier as ComparePi & { span: PiSpan }) : { label: 'the PI before', slices: [], why: 'No earlier PI with known dates.' }
+  return comparedPeriods(mode, target, 1)[0]
+}
+
+// QV-130: the periods compared with, one step at a time — count 1: the period compared with; count 2: also the one
+// before that (Previous period: two periods back; Same period last year: two years back). A step with none to compare
+// with is empty and says why, and so is every step after it.
+export function comparedPeriods(mode: CompareWith, target: CompareTarget, count: number): ComparedPeriod[] {
+  const found: ComparedPeriod[] = []
+  if (target.kind === 'calendar') {
+    let period = target.period
+    for (let step = 0; step < count; step += 1) { period = mode === 'previous' ? previousPeriod(period) : periodContaining(period.kind, yearEarlierMonth(period.months[0])); found.push(calendar(period)) }
+    return found
   }
-  const day = yearEarlierDay(middleDay(pi.span))
-  const found = pis.find((entry) => countable(entry.span) && entry.span.start <= day && day <= entry.span.end && entry.pi !== pi.pi)
-  return found ? piPeriod(found as ComparePi & { span: PiSpan }) : { label: 'the PI a year earlier', slices: [], why: `No PI with known dates holds ${formatShortDate(day)}, one year before the middle of ${pi.label}.` }
+  if (target.kind === 'range') {
+    let range = target.range
+    for (let step = 0; step < count; step += 1) { range = mode === 'previous' ? previousRange(range) : yearEarlierRange(range); found.push({ label: rangeLabel(range), slices: rangeSlices(range), dates: range }) }
+    return found
+  }
+  const { pis } = target
+  let pi: ComparePi & { span: PiSpan } | undefined = target.pi
+  for (let step = 0; step < count; step += 1) {
+    const from: ComparePi & { span: PiSpan } | undefined = pi
+    if (!from) { found.push({ label: mode === 'previous' ? 'the PI before' : 'the PI a year earlier', slices: [], why: found[found.length - 1]?.why ?? 'No PI to compare with.' }); continue }
+    if (mode === 'previous') {
+      const earlier = pis.filter((entry) => countable(entry.span) && entry.span!.start < from.span.start).sort((a, b) => b.span!.start.localeCompare(a.span!.start))[0] as (ComparePi & { span: PiSpan }) | undefined
+      pi = earlier
+      found.push(earlier ? piPeriod(earlier) : { label: 'the PI before', slices: [], why: step === 0 ? 'No earlier PI with known dates.' : `No PI with known dates before ${from.label}.` })
+    } else {
+      const day = yearEarlierDay(middleDay(from.span))
+      const year = pis.find((entry) => countable(entry.span) && entry.span.start <= day && day <= entry.span.end && entry.pi !== from.pi) as (ComparePi & { span: PiSpan }) | undefined
+      pi = year
+      found.push(year ? piPeriod(year) : { label: 'the PI a year earlier', slices: [], why: `No PI with known dates holds ${formatShortDate(day)}, one year before the middle of ${from.label}.` })
+    }
+  }
+  return found
 }
 
 // The change of a count: the difference and the percentage of the base ('—' when the base is 0).
 export interface CountChange { delta: number; percent: number | null }
 export const countChange = (now: number, before: number): CountChange => ({ delta: now - before, percent: before === 0 ? null : Math.round((now - before) / before * 1000) / 10 })
 export const deltaText = (change: CountChange) => change.delta === 0 ? '±0' : `${change.delta > 0 ? '+' : '−'}${Math.abs(change.delta)}`
-export const percentText = (change: CountChange) => change.percent == null ? '—' : change.percent === 0 ? '0%' : `${change.percent > 0 ? '+' : '−'}${Math.abs(change.percent).toLocaleString('en')}%`
+export const percentText = (change: CountChange) => change.percent == null ? '—' : change.percent === 0 ? '0%' : `${change.percent > 0 ? '+' : '−'}${formatInteger(Math.abs(change.percent))}%`
 
 // The chart's groups: each stream of the period table (its Completed — the releases — and its Supported, where the stream
 // counts Supported releases), then "All streams", the sum over the streams counted. A stream the Streams filter leaves out

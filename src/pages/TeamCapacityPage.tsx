@@ -10,7 +10,7 @@ import type { Bands } from '../dashboard'
 import { actualTint, adhocCell, teamCapacityColumns } from '../teamCapacityColumns'
 import { countedFromText, share, utilOf, type TeamCapacityRow } from '../teamCapacityColumnSpecs'
 import { recordJob } from '../backgroundJobs'
-import { formatDate, formatHours, formatShortDate, monthName } from '../format'
+import { formatDate, formatHours, formatShortDate, monthName, formatInteger } from '../format'
 import { linkProfile } from '../people'
 import { adhocSums, capacitySums, taskSums, teamCapacity, teamCapacityPeriod, wholeMonths, wholeMonthsText, teamCapacityActualStatuses, teamCapacityPlanStatuses, type CapacitySums, type TeamCapacityActualStatus, type TeamCapacityFilter, type TeamCapacityPlanStatus, type TeamCapacityTask } from '../teamCapacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
@@ -144,7 +144,7 @@ export function TeamCapacityPage({ azure, store, month, git, team, historyCutoff
   const historicalUntil = historyCutoff && (whole?.counted[0] ?? month) < historyCutoff ? monthName(historyCutoff) : ''
   // CAP-93: the ⓘ line of a PI or a Date range — how it is counted.
   const range = period.shown.range
-  const periodInfo = !ranged || !range ? '' : `Period: ${period.shown.label}${period.shown.kind === 'pi' ? `, its months ${(period.shown.months ?? []).map(monthName).join(', ')} (each month whose 15th day is inside the PI's dates)` : ` (${rangeDays(range).toLocaleString('en')} days, both included)`}. Whole months only: a month only partly in a Date range is left out, because Time Writing books hours per month, not per day.${wholeText ? ` ${wholeText}` : ''} Every figure is the sum of the months counted, each month counted as on its own; utilization and the statuses are worked out again from the sums. Actuals not completed is checked in a month of the period whose check is open. `
+  const periodInfo = !ranged || !range ? '' : `Period: ${period.shown.label}${period.shown.kind === 'pi' ? `, its months ${(period.shown.months ?? []).map(monthName).join(', ')} (each month whose 15th day is inside the PI's dates)` : ` (${formatInteger(rangeDays(range))} days, both included)`}. Whole months only: a month only partly in a Date range is left out, because Time Writing books hours per month, not per day.${wholeText ? ` ${wholeText}` : ''} Every figure is the sum of the months counted, each month counted as on its own; utilization and the statuses are worked out again from the sums. Actuals not completed is checked in a month of the period whose check is open. `
   const historyInfo = historyCutoff ? ` Hours before ${monthName(historyCutoff)} from Historical hours (Admin → Data & history → Historical hours); from ${monthName(historyCutoff)} on, Azure DevOps — never both for a month.` : ''
   const source = linking ? settings.profiles?.[linking] : undefined
   // CAP-70, PAL-04: the same change of the profiles as Admin's People drawer — one commit to Git at once with its

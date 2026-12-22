@@ -1,11 +1,11 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { openPage, rolesFile, startApp, text } from './helpers.mjs'
+import { closeColumnOptions, openColumnOptions, openPage, rolesFile, startApp, text } from './helpers.mjs'
 
 // Formula columns in the tables of a view and of a Release page (QFC-01…QFC-17; the UAT case “Add a formula column to a
 // view's table and to the Releases table; the team sees it; sort; export”) against a mocked GitHub and a mocked Azure
-// DevOps: a Tool Owner opens the Source data of the stream “Labeling”, adds Formula columns in Columns → Formula columns…
+// DevOps: a Tool Owner opens the Source data of the stream “Labeling”, adds Formula columns in Column options → Formula columns…
 // (the preview on the first rows, a wrong formula refused with its reason), saves them to Git — one file, table-formulas.json,
 // with the formulas by column ids and no value — sees them after the table's own columns with the ƒx mark, sorts one by its
 // number and exports the table (a text that starts with = made safe); a viewer without the right sees the columns and the
@@ -86,7 +86,6 @@ const openSource = async (page) => {
   await table.locator('tbody tr').first().waitFor()
   return table
 }
-const columnsPanel = async (scope) => { const panel = scope.locator('fieldset.column-chooser'); if (!await panel.isVisible()) await scope.getByRole('button', { name: /^Columns/ }).click(); await panel.waitFor(); return panel }
 
 test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of a Release page — preview, a wrong formula refused, saved to Git as formulas only, shown with the ƒx mark, sorted by their result, exported formula-safe; a viewer sees them read only', async () => {
   const files = sharedFiles()
@@ -96,8 +95,8 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   assert.deepEqual(own, ['ID', 'Name', 'Release', 'Title', 'State', 'Hours'].filter((name) => own.includes(name)).length ? own : own, 'the table’s own columns first')
   assert.ok(own.includes('Hours') && own.includes('State'), `the query's columns: ${own.join(', ')}`)
 
-  // Columns → Formula columns…: the pop-up of the table; a first column with its preview on the first 3 rows.
-  const panel = await columnsPanel(page.locator('.query-view'))
+  // Column options → Formula columns…: the pop-up of the table (on top of Column options, UI-76); a first column with its preview on the first 3 rows.
+  const panel = await openColumnOptions(page.locator('.query-view'))
   await panel.getByRole('button', { name: 'Formula columns…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Formula columns' })
   await dialog.waitFor()
@@ -123,6 +122,9 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   await dialog.getByLabel('Formula column 3 formula').fill('IF([State]="Closed","Done","Open")')
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.waitFor({ state: 'detached' })
+  // Column options is still open beneath it: the new columns are in its list, shown.
+  await panel.getByRole('checkbox', { name: 'Hours x2' }).waitFor()
+  await closeColumnOptions(panel, 'Cancel')
 
   // One file in Git: the formulas by column ids, no value, no PAT, no email.
   await until(() => writes.some((entry) => entry.path === 'table-formulas.json'), 'the table-formulas.json write')
@@ -169,7 +171,7 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   await page.getByRole('tab', { name: /^Releases/ }).click()
   const releases = page.locator('.release-register')
   await releases.waitFor()
-  const releasePanel = await columnsPanel(page.locator('.release-register').locator('xpath=ancestor::article[1]'))
+  const releasePanel = await openColumnOptions(page.locator('.release-register').locator('xpath=ancestor::article[1]'))
   await releasePanel.getByRole('button', { name: 'Formula columns…' }).click()
   const releaseDialog = page.getByRole('dialog', { name: 'Formula columns' })
   assert.match(await text(releaseDialog.locator('.eyebrow, header').first()), /FORMULA COLUMNS · RELEASES/)
@@ -178,6 +180,7 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   await releaseDialog.getByLabel('Formula column 1 formula').fill('[Booked (h)] - [Planned (h)]')
   await releaseDialog.getByRole('button', { name: 'Save to Git' }).click()
   await releaseDialog.waitFor({ state: 'detached' })
+  await closeColumnOptions(releasePanel, 'Cancel')
   await releases.locator('thead th', { hasText: 'Over plan (h)' }).waitFor()
   await until(() => writes.filter((entry) => entry.path === 'table-formulas.json').pop()?.data.tables['labeling/releases'], 'the Releases table in the file')
   const both = writes.filter((entry) => entry.path === 'table-formulas.json').pop().data.tables
@@ -192,7 +195,7 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   const viewerTable = await openSource(viewer.page)
   await viewerTable.locator('thead th', { hasText: 'Hours x2' }).waitFor()
   assert.deepEqual((await headersOf(viewerTable)).slice(-3), ['Hours x2', 'Shout', 'Open?'], 'everyone who may see the table sees the columns')
-  const viewerPanel = await columnsPanel(viewer.page.locator('.query-view'))
+  const viewerPanel = await openColumnOptions(viewer.page.locator('.query-view'))
   await viewerPanel.getByRole('button', { name: 'Formula columns…' }).click()
   const readOnly = viewer.page.getByRole('dialog', { name: 'Formula columns' })
   await readOnly.waitFor()

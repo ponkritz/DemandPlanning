@@ -2,6 +2,8 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { cachedRoles, navigate, openPage, startApp } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
+// UI-84: the app's own confirmation pop-up (not the browser's box): wait for it by its question, click its action.
+const confirmInApp = async (page, title, action) => { const ask = page.getByRole('dialog', { name: title }); await ask.waitFor(); const text = (await ask.innerText()).replace(/\s+/g, ' ').trim(); await ask.locator('.modal-actions').getByRole('button', { name: action, exact: true }).click(); await ask.waitFor({ state: 'detached' }); return text }
 
 // TC-CON-103 (CON-141, AR-005): Restore from Git with a PAT typed for the restore. The shared setup in the mocked GitHub
 // (e2e/fakeGitHub.mjs) names connections on two servers; the PAT is used only for the server chosen next to it, saved
@@ -47,8 +49,8 @@ test('TC-CON-103: a PAT typed for Restore from Git is used only for the server c
 
   // With the server chosen: only that server gets the PAT; the other connection says it has none.
   await server.selectOption(alpha)
-  page.once('dialog', (dialog) => { assert.match(dialog.message(), /The PAT entered is used only for connections on https:\/\/alpha\.example\.invalid\/tfs\./); void dialog.accept() })
   await panel.getByRole('button', { name: 'Restore from Git' }).click()
+  assert.match(await confirmInApp(page, 'Restore the connections from Git?', 'Restore connections'), /The PAT entered is used only for connections on https:\/\/alpha\.example\.invalid\/tfs\./)
   await panel.locator('.notice', { hasText: 'No PAT here for: Content' }).waitFor()
   assert.deepEqual(await serverPats(page), { [alpha]: 'alpha-only-pat' }, 'saved as the chosen server\'s PAT only')
   const tokens = await page.evaluate(() => Object.fromEntries(JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '[]').map((profile) => [profile.id, profile.token ?? ''])))

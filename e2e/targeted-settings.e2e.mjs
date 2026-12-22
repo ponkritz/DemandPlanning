@@ -600,7 +600,7 @@ const contrast = (first, second) => { const [light, dark] = [luminance(first), l
 // The colour tokens of the theme in use, resolved by the browser.
 const tokens = (page) => page.evaluate(() => {
   const probe = document.createElement('span'); document.body.append(probe)
-  const resolved = Object.fromEntries(['--settings-icon', '--settings-icon-hover', '--settings-icon-soft', '--accent', '--warning'].map((name) => { probe.style.color = `var(${name})`; return [name, getComputedStyle(probe).color] }))
+  const resolved = Object.fromEntries(['--settings-icon', '--settings-icon-hover', '--settings-icon-soft', '--accent', '--warning', '--surface'].map((name) => { probe.style.color = `var(${name})`; return [name, getComputedStyle(probe).color] }))
   probe.remove()
   return resolved
 })
@@ -630,7 +630,7 @@ async function setTheme(page, theme) {
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), theme, `the ${theme} theme is on`)
 }
 
-test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme; a disabled one stays muted', async () => {
+test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark theme — the page ⚙ solid orange (SET-57); a disabled one stays muted', async () => {
   const { page, context, errors } = await open()
   const oranges = {}
   for (const theme of ['light', 'dark']) {
@@ -642,7 +642,7 @@ test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark
     // The item ⚙ of the Capacity tile and the page ⚙ on Time Writing; the ⚙ PI Review Setup on My PI Review.
     for (const [name, gearOf, kind] of [
       ['Time Writing', () => change(tile(page, 'Capacity'), 'Standard deductions'), 'item'],
-      ['Time Writing', () => pageGear(page, 'Time Writing'), 'page'],
+      ['Time Writing', () => pageGear(page, 'Time Writing'), 'solid'],
       ['My PI Review', () => page.getByRole('button', { name: 'PI Review Setup', exact: true }), 'page'],
     ]) {
       await navigate(page, name)
@@ -651,25 +651,30 @@ test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark
       const label = `${theme} · ${await gear.getAttribute('aria-label')}`
       assert.match(await gear.getAttribute('class'), /(^| )settings-gear( |$)/, `${label}: the shared class`)
       await page.mouse.move(0, 0)
-      const rest = await settled(page, gear, token['--settings-icon'], `${label}: the glyph in --settings-icon`)
+      // SET-57: the page ⚙ "Settings for <page>" is filled with --settings-icon, its glyph in --surface.
+      const solid = kind === 'solid'
+      const rest = solid ? await settled(page, gear, token['--surface'], `${label}: the glyph in --surface on --settings-icon`, token['--settings-icon']) : await settled(page, gear, token['--settings-icon'], `${label}: the glyph in --settings-icon`)
       assert.equal(rest.disabled, false)
       if (kind === 'item') assert.equal(rest.glyph, token['--settings-icon'], `${label}: its CSS glyph too`)
       else { assert.ok(rest.borderWidth > 0, `${label}: it has a border`); assert.equal(rest.border, token['--settings-icon'], `${label}: the border in --settings-icon`) }
       assert.ok(contrast(rest.color, rest.background) >= 3, `${label}: contrast ${contrast(rest.color, rest.background).toFixed(2)}:1 of ${rest.color} on ${rest.background} is at least 3:1`)
+      if (solid) { const pageBack = await gear.evaluate((element) => { let behind = element.parentElement, background = 'rgba(0, 0, 0, 0)'; while (behind && /rgba\(.*, 0\)$|transparent/.test(background)) { background = getComputedStyle(behind).backgroundColor; behind = behind.parentElement } return background }); assert.ok(contrast(rest.own, pageBack) >= 3, `${label}: the orange fill ${contrast(rest.own, pageBack).toFixed(2)}:1 against the page`) }
       // Another secondary (ghost) button of the page that can be used has another colour.
       const other = page.locator('main button.ghost:not(.settings-gear):not(:disabled)').first()
       await other.waitFor()
       assert.notEqual((await drawn(other)).color, rest.color, `${label}: not the colour of the other secondary buttons`)
       // Pointer over it, and reached with the keyboard: --settings-icon-hover on --settings-icon-soft.
       await gear.hover()
-      const hover = await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on hover`, token['--settings-icon-soft'])
+      const hover = solid ? await settled(page, gear, token['--surface'], `${label}: --surface on --settings-icon-hover on hover`, token['--settings-icon-hover']) : await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on hover`, token['--settings-icon-soft'])
       assert.ok(contrast(hover.color, hover.own) >= 3, `${label}: hover contrast ${contrast(hover.color, hover.own).toFixed(2)}:1`)
       await page.mouse.move(0, 0)
-      await settled(page, gear, token['--settings-icon'], `${label}: back to --settings-icon`)
+      if (solid) await settled(page, gear, token['--surface'], `${label}: back to the orange fill`, token['--settings-icon'])
+      else await settled(page, gear, token['--settings-icon'], `${label}: back to --settings-icon`)
       await page.keyboard.press('Tab')
       await gear.focus()
       assert.equal(await gear.evaluate((element) => element.matches(':focus-visible')), true, `${label}: keyboard focus`)
-      await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on keyboard focus`, token['--settings-icon-soft'])
+      if (solid) await settled(page, gear, token['--surface'], `${label}: --surface on --settings-icon-hover on keyboard focus`, token['--settings-icon-hover'])
+      else await settled(page, gear, token['--settings-icon-hover'], `${label}: --settings-icon-hover on --settings-icon-soft on keyboard focus`, token['--settings-icon-soft'])
       await gear.blur()
     }
     // Every settings ⚙ shown on Time Writing (the page ⚙ and the three item ⚙s) is orange.
@@ -679,7 +684,11 @@ test('TC-SET-40: every settings ⚙ is drawn in orange in the light and the dark
     await page.mouse.move(0, 0)
     const all = page.locator('.settings-gear')
     assert.equal(await all.count(), 4)
-    for (let index = 0; index < 4; index++) await settled(page, all.nth(index), token['--settings-icon'], `${theme}: ⚙ ${index + 1} of Time Writing in --settings-icon`)
+    for (let index = 0; index < 4; index++) {
+      const isPage = await all.nth(index).evaluate((element) => element.classList.contains('page-settings-gear'))
+      if (isPage) await settled(page, all.nth(index), token['--surface'], `${theme}: the page ⚙ of Time Writing solid in --settings-icon`, token['--settings-icon'])
+      else await settled(page, all.nth(index), token['--settings-icon'], `${theme}: ⚙ ${index + 1} of Time Writing in --settings-icon`)
+    }
   }
   assert.notEqual(oranges.light, oranges.dark, 'each theme has its own orange')
   // No settings ⚙ is ever rendered disabled by the app (a person without the right gets no ⚙ at all, SET-53), so the

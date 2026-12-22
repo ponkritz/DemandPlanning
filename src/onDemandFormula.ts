@@ -1,4 +1,5 @@
 import type { OnDemandType, OnDemandValue } from './onDemand.ts'
+import { formatInteger } from './format.ts'
 
 // OND-145…OND-152 The Formula column of an On-Demand table: a value computed per row from other columns of the same
 // row, typed Excel-style by those who set up the table's columns. This module is pure (no React, no DOM, nothing of the
@@ -509,7 +510,7 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
     if (typeof value === 'number') return Number.isFinite(value) ? { value: { type: 'number', value } } : { error: 'the result is not a number' }
     if (typeof value === 'object') return { value: { type: 'date', value: isoDay(value.day) } }
     if (typeof value === 'boolean') return { error: 'the formula gives a condition, not a value' }
-    if (context.maxText) return value.length > context.maxText ? { error: `the result is longer than ${context.maxText.toLocaleString('en-US')} characters` } : { value: { type: 'text', value } }
+    if (context.maxText) return value.length > context.maxText ? { error: `the result is longer than ${formatInteger(context.maxText)} characters` } : { value: { type: 'text', value } }
     return { value: { type: 'text', value: value.slice(0, 2000) } }
   } catch (failure) {
     if (failure instanceof RowError) return { error: failure.message }

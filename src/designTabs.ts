@@ -68,6 +68,7 @@ export const designTabs: DesignTab[] = [
   ] },
   { key: 'formats', label: 'Dates & numbers', heading: '12. UI defaults', settable: true, rules: [
     'Exports keep their own formats: real dates in Excel and CSV (with the Excel date format of Tables), file names YYYY-MM-DD.',
+    'Every date and number on screen comes from the shared formatter (src/format.ts), never formatted by hand; set for everyone, no person\'s own format.',
     'Months and the business "today" are UTC (NAV-51); dates are shown in the viewer\'s time zone.',
   ] },
   { key: 'defaults', label: 'UI defaults', heading: '12. UI defaults', settable: false, rules: [

@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { seedState } from '../src/seed.ts'
 import { defaultCapacitySettings } from '../src/capacity.ts'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { closeColumnOptions, navigate, openColumnOptions, openPage, startApp, text } from './helpers.mjs'
 
 // Time Writing — the unsaved row's colour and the per-row lock while a save runs (ACT-39…ACT-44; TC-ACT-32 UAT,
 // TC-ACT-33…TC-ACT-37). Against a mocked dev.azure.com that records every POST and PATCH and can hold one request until
@@ -392,16 +392,18 @@ test('TC-ACT-33: every cell of an unsaved row has the amber tint in the light an
   assert.equal((await look(b)).backgrounds.includes(amber.light), false)
   assert.deepEqual([(await look(holiday)).backgrounds, (await look(divider)).backgrounds], [[teal.light], [teal.light]], 'the rest of the block keeps the teal')
   assert.deepEqual(await d.evaluate((tr) => [getComputedStyle(tr.cells[0]).boxShadow, getComputedStyle(tr.cells[tr.cells.length - 1]).boxShadow]), edgesBefore, 'the outline of the block is unchanged on the marked row')
-  // A column hidden and shown again with Columns: every cell shown has the tint.
+  // A column hidden and shown again with Column options (UI-76): every cell shown has the tint.
   const cells = await a.locator('td').count()
-  await table.getByRole('button', { name: /^Columns/ }).click()
-  await table.locator('.column-chooser').getByRole('checkbox', { name: 'User Story ID' }).uncheck()
+  let options = await openColumnOptions(table)
+  await options.getByRole('checkbox', { name: 'User Story ID' }).uncheck()
+  await closeColumnOptions(options)
   await table.locator('thead th').filter({ hasText: 'User Story ID' }).waitFor({ state: 'detached' })
   assert.equal(await a.locator('td').count(), cells - 1)
   assert.deepEqual((await look(a)).backgrounds, [amber.light])
-  await table.locator('.column-chooser').getByRole('checkbox', { name: 'User Story ID' }).check()
+  options = await openColumnOptions(table)
+  await options.getByRole('checkbox', { name: 'User Story ID' }).check()
+  await closeColumnOptions(options)
   await table.locator('thead th').filter({ hasText: 'User Story ID' }).waitFor()
-  await table.getByRole('button', { name: /^Columns/ }).click()
   await page.mouse.move(1, 1)
   assert.equal(await a.locator('td').count(), cells)
   assert.deepEqual((await look(a)).backgrounds, [amber.light], 'also the column shown again')

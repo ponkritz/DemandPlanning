@@ -9,7 +9,7 @@ import { listSlideTable, maxListSlideRows } from './simpleTable.ts'
 import { narrativeLines } from './narratives.ts'
 import { notAvailable } from './dashboardHours.ts'
 import { cleanPage, cleanTopic, defaultInsightTopic, insightNoData, insightNotAvailable, insightNotRead, type InsightChart, type InsightTable, type MeetingInsight, type MeetingInsights } from './piMeetingInsights.ts'
-import { formatShortDate } from './format.ts'
+import { formatShortDate, formatInteger } from './format.ts'
 
 export const maxSnapshotInsights = 40
 const maxFigureRows = 50
@@ -17,7 +17,7 @@ export interface InsightPeriod { start: string; end: string }
 export interface InsightBuildInput { blocks: readonly DashboardBlock[]; datasets: readonly Dataset[]; period?: InsightPeriod; pi: string }
 // PIS-06: the rows of a block with a period (Date) column limited to the PI's first and last day (both included, UTC days).
 const limited = (dataset: Dataset, block: DashboardBlock, period: InsightPeriod) => narrowToDays(dataset, block, period)
-const countedText = (matched: number, all: number, outside: number, noDate: number) => `${matched.toLocaleString('en')} of ${all.toLocaleString('en')} row${all === 1 ? '' : 's'} counted${outside || noDate ? ` (${[outside ? `${outside.toLocaleString('en')} outside the PI` : '', noDate ? `${noDate.toLocaleString('en')} without a date` : ''].filter(Boolean).join(', ')})` : ''}`
+const countedText = (matched: number, all: number, outside: number, noDate: number) => `${formatInteger(matched)} of ${formatInteger(all)} row${all === 1 ? '' : 's'} counted${outside || noDate ? ` (${[outside ? `${formatInteger(outside)} outside the PI` : '', noDate ? `${formatInteger(noDate)} without a date` : ''].filter(Boolean).join(', ')})` : ''}`
 
 export function insightOf(block: DashboardBlock, dataset: Dataset | undefined, period: InsightPeriod | undefined, pi: string): MeetingInsight {
   const base: MeetingInsight = { id: block.id, title: block.title, type: block.type === 'list' ? 'table' : block.type, topic: cleanTopic(block.slideTopic) || defaultInsightTopic, page: cleanPage(block.slidePage) }
@@ -39,7 +39,7 @@ export function insightOf(block: DashboardBlock, dataset: Dataset | undefined, p
   if (block.type === 'list') {
     const { rows } = listData(page, insight)
     if (!rows.length) return { ...out, note: insightNoData }
-    return { ...out, table: listSlideTable(page, insight, rows), ...(rows.length > maxListSlideRows ? { detail: `The first ${maxListSlideRows} of ${rows.length.toLocaleString('en')} rows; the Insights panel in PI Review → Summary lists them all.` } : {}) }
+    return { ...out, table: listSlideTable(page, insight, rows), ...(rows.length > maxListSlideRows ? { detail: `The first ${maxListSlideRows} of ${formatInteger(rows.length)} rows; the Insights panel in PI Review → Summary lists them all.` } : {}) }
   }
   const data = blockData(page, block)
   if (!data.categories.length) return { ...out, note: insightNoData }

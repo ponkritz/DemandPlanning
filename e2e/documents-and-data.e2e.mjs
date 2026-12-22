@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { actionRow, fixture, loadSample, navigate, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, closeColumnOptions, fixture, loadSample, navigate, openColumnOptions, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
 // CMR-01: the menu shows Content as “Content / Model Releases” (its stored name stays “Content”; STR-11: ⋯, ⚙ and About show the name too).
 const shownName = (name) => ({ Content: 'Content \\/ Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability', 'S&S IT': 'Service Platform' })[name] ?? name
 // STR-11: the name as the page shows it (⋯, ⚙, About, the bulk creation rows).
@@ -350,10 +350,12 @@ test('TC-UI-04 / TC-UI-05: every table follows the table default — move, hide,
   const table = page.getByRole('tabpanel')
   const headings = () => table.locator('thead th').allTextContents()
   assert.deepEqual((await headings()).map((h) => h.trim()), ['Number', 'Name', 'State', 'Last Modified'])
-  // Move with the Columns list (↑) and hide a column there; the order and choice stay for this table.
-  await table.getByRole('button', { name: /^Columns/ }).click()
-  await table.getByRole('button', { name: 'Move Name up' }).click()
-  await table.locator('.column-choice', { hasText: 'State' }).getByRole('checkbox').uncheck()
+  // Move with Column options (↑) and hide a column there, then Apply (UI-76); the order and choice stay for this table.
+  const options = await openColumnOptions(table)
+  await options.getByRole('button', { name: 'Move Name up' }).click()
+  await options.getByRole('checkbox', { name: 'State', exact: true }).uncheck()
+  assert.deepEqual((await headings()).map((h) => h.trim()), ['Number', 'Name', 'State', 'Last Modified'], 'nothing changes before Apply')
+  await closeColumnOptions(options)
   assert.deepEqual((await headings()).map((h) => h.trim()), ['Name', 'Number', 'Last Modified'], '1, 2, 3 → 2, 1, 3; State hidden')
   await table.getByLabel('Row density').selectOption('compact')
   assert.equal(await table.locator('.data-table-compact').count(), 1)
@@ -473,7 +475,7 @@ test('TC-UI-46: Alternating row colours — switched on in Design defaults → T
   await context.close()
 })
 
-test('TC-UI-06: the page tables follow the table default too — My Work keeps its tree, Backlog Health its lists, each with Columns and one Export', async () => {
+test('TC-UI-06: the page tables follow the table default too — My Work keeps its tree, Backlog Health its lists, each with Column options and one Export', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   await page.getByRole('button', { name: 'Load synthetic sample' }).click()
   await navigate(page, 'My Tasks [Board]')
@@ -482,11 +484,11 @@ test('TC-UI-06: the page tables follow the table default too — My Work keeps i
   const work = page.locator('.data-table').first()
   await work.locator('button.tree-toggle').first().click()
   assert.ok(await work.locator('tr.work-child').count() > 0, 'a Feature opens its children as rows of the same table')
-  assert.equal(await work.getByRole('button', { name: /^Columns/ }).count(), 1)
+  assert.equal(await work.getByRole('button', { name: /^Column options/ }).count(), 1)
   assert.equal(await work.getByRole('button', { name: /^Export/ }).count(), 1)
   await navigate(page, 'Backlog Health')
   assert.equal(await page.getByRole('button', { name: 'Export CSV' }).count(), 0, 'no second export: the table has its own')
-  assert.equal(await page.locator('.data-table').getByRole('button', { name: /^Columns/ }).count(), 1)
+  assert.equal(await page.locator('.data-table').getByRole('button', { name: /^Column options/ }).count(), 1)
   assert.deepEqual(errors, [])
   await context.close()
 })

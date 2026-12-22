@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { epicColors } from '../chartUtils'
-import { formatDate, formatDateTime, formatHours, formatInteger, formatShortDate } from '../format'
+import { formatCurrency, formatDate, formatDateTime, formatHours, formatInteger, formatPercent, formatShortDate } from '../format'
 import { referenceScreen, widthOn, type TableDefaults, type WidthSize } from '../tableDefaults'
 import { DataTable, type DataColumn } from './DataTable'
 import { TableDefaultsContext } from './tableDesign'
@@ -25,8 +25,8 @@ const sampleRows: SampleRow[] = [
 const sampleColumns: DataColumn<SampleRow>[] = [
   { id: 'release', label: 'Release', value: (row) => row.release },
   { id: 'owner', label: 'Owner', value: (row) => row.owner },
-  { id: 'due', label: 'Due date', value: (row) => row.due, firstSortDesc: true },
-  { id: 'hours', label: 'Planned (h)', value: (row) => row.hours, align: 'right', firstSortDesc: true },
+  { id: 'due', label: 'Due date', value: (row) => row.due, render: (row) => formatShortDate(row.due), firstSortDesc: true },
+  { id: 'hours', label: 'Planned (h)', value: (row) => row.hours, render: (row) => formatHours(row.hours), align: 'right', firstSortDesc: true },
   { id: 'note', label: 'Note', value: (row) => row.note },
 ]
 const sampleWork: ParetoItem[] = [{ key: 'a', title: 'Sample A', work: 48 }, { key: 'b', title: 'Sample B', work: 30 }, { key: 'c', title: 'Sample C', work: 14 }, { key: 'd', title: 'Sample D', work: 8 }]
@@ -78,6 +78,8 @@ export function DesignPreview({ defaults, parts }: { defaults: TableDefaults; pa
           <dt>Fetched at</dt><dd data-sample="datetime">{formatDateTime('2026-12-18T09:05:00Z', '—', 'UTC', defaults)}</dd>
           <dt>Hours</dt><dd data-sample="hours">{formatHours(1234.567, defaults)}</dd>
           <dt>A count</dt><dd data-sample="count">{formatInteger(12345, defaults)}</dd>
+          <dt>A share</dt><dd data-sample="percent">{formatPercent(87.5, 1, defaults)}</dd>
+          <dt>An amount</dt><dd data-sample="currency">{formatCurrency(1950, 'EUR', defaults)}</dd>
         </dl>
       </div>}
     </div>

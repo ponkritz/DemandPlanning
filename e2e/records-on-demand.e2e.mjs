@@ -69,7 +69,7 @@ test('TC-REC-11: a manager moves a risk up — the order is saved for everyone a
   await until(() => fileOf(gh).order?.ids.join('|') === [rid(3), rid(1), rid(2)].join('|'), 'the order in Git')
   assert.equal(fileOf(gh).schema, 3)
   assert.equal(fileOf(gh).order.changedBy, tom.displayName)
-  assert.match(gh.writes.at(-1).message, /^Risks: order changed by Tom Owner/)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Risks: order changed by Tom Owner/)
   await until(async () => await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Move Supplier delay up', 'the focus on the moved row')
   // UI-25: Group by a dropdown field — grouped, the moves wait (with the reason) until Reset layout.
   await panel.getByRole('combobox', { name: 'Group by' }).selectOption({ label: 'Severity' })
@@ -179,7 +179,7 @@ test('TC-CON-58: a person with Tool Owner and Team Member, the Team Member denyi
 })
 
 // UI-40: the controls of a records table on one line at 1440 px — the filters (Status, Severity), Search, Reset filters,
-// Filter by column, Group by and the table's actions (Columns, Wrap text, density, Export) — at one height; wrapping at
+// Filter by column, Group by and the table's actions (Column options, Wrap text, density, Export) — at one height; wrapping at
 // 800 px without a sideways scroll of the page; the groups keep their names and the keyboard follows the line.
 test('TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter by column, Group by and Export on one line of one control height at 1440 px, wrapping at 800 px', async () => {
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'risks/risks.json': risksFile(1) } })
@@ -190,7 +190,7 @@ test('TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter b
   const filters = panel.getByRole('group', { name: 'Risk filters' })
   await filters.getByRole('button', { name: 'Reset filters' }).waitFor()
   // The controls in view on the table's line, in their order: the fold, the filters shown, Reset filters, More filters (when
-  // something waits behind it) and the table's actions (Columns, Wrap text, density, Export).
+  // something waits behind it) and the table's actions (Column options, Wrap text, density, Export).
   const boxes = () => panel.locator('.data-table-toolbar').evaluate((bar) => [...bar.querySelectorAll('button, select, input:not([type="checkbox"]), .multi-select')]
     .filter((control) => !control.closest('[data-filter-hidden], .multi-select .multi-list') && !(control.matches('button') && control.closest('.multi-select')) && control.getClientRects().length > 0)
     .map((control) => { const box = control.getBoundingClientRect(); return { name: (control.getAttribute('aria-label') ?? control.textContent).trim(), x: box.x, y: box.y, height: box.height } }))
@@ -203,7 +203,7 @@ test('TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter b
     if (index) assert.ok(box.x > shown[index - 1].x, `${box.name} after ${shown[index - 1].name}`)
   }
   const names = shown.map((box) => box.name)
-  for (const name of ['Fold the filters', 'Search risks', 'Reset filters', 'Columns', 'Row density']) assert.ok(names.includes(name), `${name} in view`)
+  for (const name of ['Fold the filters', 'Search risks', 'Reset filters', 'Column options', 'Row density']) assert.ok(names.includes(name), `${name} in view`)
   assert.equal(names.some((name) => /^▾ More filters \(\d+\)$/.test(name)), await panel.locator('[data-filter-hidden]').count() > 0, 'More filters exactly when something is hidden')
   const label = filters.getByRole('button', { name: 'Status: All' })
   assert.equal(await text(label), 'Status: All ▾', 'the label beside the choice, inside the field')
@@ -212,7 +212,7 @@ test('TC-UI-36: the Risks table has its filters, Search, Reset filters, Filter b
   const order = ['Fold the filters']
   for (let step = 0; step < names.length + 2; step++) { await page.keyboard.press('Tab'); order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim())) }
   const at = (name) => order.findIndex((entry) => entry === name)
-  const sequence = ['Fold the filters', 'Status: All', 'Search risks', 'Reset filters', 'Columns', 'Row density'].map(at)
+  const sequence = ['Fold the filters', 'Status: All', 'Search risks', 'Reset filters', 'Column options', 'Row density'].map(at)
   assert.ok(sequence.every((index, position) => index >= 0 && (!position || index > sequence[position - 1])), `Tab follows the line: ${order.join(' → ')}`)
   await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
   await panel.scrollIntoViewIfNeeded()

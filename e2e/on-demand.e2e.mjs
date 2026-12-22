@@ -376,7 +376,7 @@ test('TC-OND-16: row details — Long text and Currency columns with a descripti
   assert.match(await text(entries.nth(1)), /^Added · .* Category: Rework Details: The seal ring was cut too short\./)
   await row.getByRole('button', { name: 'Close' }).click()
   await row.waitFor({ state: 'detached' })
-  // Last updated by / on: hidden at first, offered in the Columns list.
+  // Last updated by / on: hidden at first, offered in Column options.
   assert.doesNotMatch(await text(table.locator('thead')), /Last updated/)
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
   await context.close()

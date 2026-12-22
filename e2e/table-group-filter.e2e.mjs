@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { loadSample, navigate, openSection, reloadWithSample, openPage, startApp, text } from './helpers.mjs'
+import { loadSample, navigate, openColumnOptions, openSection, reloadWithSample, openPage, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -92,8 +92,9 @@ test('TC-UI-20: the Tool Owner saves Group by State → Assignee, a column filte
     '▾ State: (blank) 1 row', '  ▾ Assignee: Rita Gomez 1 row', 'Sensor drift',
   ], 'nested, natural order, (blank) last, a count per group')
   // Save view for everyone: the pop-up names the grouping and the filter and offers Start collapsed.
-  await table.getByRole('button', { name: /^Columns/ }).click()
-  await table.locator('fieldset.column-chooser').getByRole('button', { name: 'Save view for everyone' }).click()
+  // UI-76: from the table's Column options.
+  const options = await openColumnOptions(table)
+  await options.getByRole('button', { name: 'Save view for everyone' }).click()
   const dialog = owner.page.getByRole('dialog', { name: 'Save view for everyone' })
   await dialog.waitFor()
   assert.match(await text(dialog), /Group by: State → Assignee\./)
@@ -103,6 +104,7 @@ test('TC-UI-20: the Tool Owner saves Group by State → Assignee, a column filte
   await collapsed.check()
   await dialog.getByRole('button', { name: 'Save view for everyone' }).click()
   await until(() => Boolean(shared(gh)[tableKey]), 'the view for everyone written to Git')
+  await options.waitFor({ state: 'detached' })
   const saved = shared(gh)[tableKey]
   assert.deepEqual(saved.groupBy, ['c2', 'c3'])
   assert.deepEqual(saved.filters, { c4: 'Berlin' })

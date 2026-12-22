@@ -145,10 +145,10 @@ test('GIT-16: loading from Git asks first only when there are unsaved changes, a
   const asked = []
   const yes = (text) => { asked.push(text); return true }
   const no = (text) => { asked.push(text); return false }
-  assert.equal(confirmReplace(false, false, no), true, 'nothing unsaved: loads without asking')
+  assert.equal(await confirmReplace(false, false, no), true, 'nothing unsaved: loads without asking')
   assert.equal(asked.length, 0)
-  assert.equal(confirmReplace(true, false, no), false, 'unsaved and declined: nothing is loaded')
-  assert.equal(confirmReplace(true, false, yes), true, 'unsaved and confirmed: loads')
+  assert.equal(await confirmReplace(true, false, no), false, 'unsaved and declined: nothing is loaded')
+  assert.equal(await confirmReplace(true, false, yes), true, 'unsaved and confirmed: loads')
   assert.match(asked[0], /not saved to Git yet \(the region \/ role mapping, the capacity settings/)
   assert.match(asked[0], /replaces them with the copy in Git, and they are lost/)
   assert.doesNotMatch(asked[0], /Someone else saved/)

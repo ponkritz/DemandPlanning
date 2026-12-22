@@ -151,7 +151,7 @@ test('TC-RSK-01: the monthly question — Not now returns at the next load, No r
   assert.match(at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
   assert.deepEqual(saved, { title: 'Supplier delivers the lab rig late', description: 'The supplier announced two more weeks; the rig is needed for the verification.', features: [{ id: 205, title: 'Lab rig upgrade' }, { id: 206, title: 'Fixture library refresh' }], by: 'Tia Member', status: 'open' })
   assert.doesNotMatch(gh.files()['risks/risks.json'], /@|test-token/, 'no e-mail address and no token in the file')
-  const write = gh.writes.at(-1)
+  const write = gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1)
   assert.deepEqual(write.paths, ['risks/risks.json'])
   assert.match(write.message, /^Risks: 1 recorded by Tia Member \[saved /)
   // RSK-11: a saved risk answers the month.
@@ -220,7 +220,7 @@ test('TC-RSK-01: the monthly question — Not now returns at the next load, No r
   await other.getByRole('button', { name: 'Close Supplier delivers the lab rig late' }).click()
   await until(() => risksOf(gh)[0].status === 'closed', 'the closed risk in Git')
   assert.equal(risksOf(gh)[0].closedBy, 'Tom Owner')
-  assert.match(gh.writes.at(-1).message, /^Risks: 1 closed by Tom Owner \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Risks: 1 closed by Tom Owner \[saved /)
   await theirs.locator('.record-count', { hasText: '1 of 1 risks · 0 open' }).waitFor()
   assert.match(await text(other), /Closed .* by Tom Owner/)
   assert.deepEqual(await other.getByRole('button').allInnerTexts(), ['↑', '↓', 'Change…', 'Reopen', 'Remove…'])

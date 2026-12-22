@@ -1,4 +1,5 @@
 import { hiddenFigure, isHiddenFigure, type InsightType } from './onDemand.ts'
+import { formatNumber } from './format.ts'
 
 // CHT-26…CHT-35 Chart elements, modelled on Excel's Chart Elements: chart title, axes, axis titles, data labels (on / off,
 // position, contents, number format), data table, gridlines, legend and a linear trendline. The page owner (or the
@@ -128,10 +129,10 @@ export function withElement<K extends keyof ChartElements>(type: InsightType, op
 // decimals: thousand separators and exactly that many decimals; with the currency code: "1,950.00 EUR".
 export function labelNumber(value: number, { decimals, code, currency = '', short }: { decimals?: 0 | 1 | 2; code?: boolean; currency?: string; short: (value: number) => string }) {
   if (isHiddenFigure(value)) return hiddenFigure // OND-143
-  const text = decimals == null ? short(value) : value.toLocaleString('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  const text = decimals == null ? short(value) : formatNumber(value, { minDecimals: decimals, maxDecimals: decimals })
   return code && currency ? `${text} ${currency}` : text
 }
-export const labelPercent = (share: number, decimals: 0 | 1 | 2 | undefined, fallback: 0 | 1 | 2) => isHiddenFigure(share) ? hiddenFigure : `${share.toLocaleString('en', { minimumFractionDigits: decimals ?? 0, maximumFractionDigits: decimals ?? fallback })}%`
+export const labelPercent = (share: number, decimals: 0 | 1 | 2 | undefined, fallback: 0 | 1 | 2) => isHiddenFigure(share) ? hiddenFigure : `${formatNumber(share, { minDecimals: decimals ?? 0, maxDecimals: decimals ?? fallback })}%`
 // The parts of one label, in the order of `content`, joined with ", " as Excel does.
 export function labelText(parts: Partial<Record<LabelContent, string>>, content: LabelContent[]) {
   return content.map((entry) => parts[entry]).filter((part): part is string => Boolean(part)).join(', ')

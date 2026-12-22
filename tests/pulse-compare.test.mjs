@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compareGroups, compareOptions, comparedPeriod, countChange, deltaText, middleDay, percentText, shownPeriod, yearEarlierDay, yearEarlierMonth, yearEarlierRange } from '../src/pulseCompare.ts'
-import { compareViewKey, defaultCompare, previousRange, rangeDays, rangeSlices, readCompare } from '../src/pulseRange.ts'
+import { compareGroups, compareOptions, comparedPeriod, comparedPeriods, countChange, deltaText, middleDay, percentText, shownPeriod, yearEarlierDay, yearEarlierMonth, yearEarlierRange } from '../src/pulseCompare.ts'
+import { compareViewKey, defaultCompare, defaultPeriodsCount, periodsViewKey, previousRange, rangeDays, rangeSlices, readCompare, readPeriodsCount } from '../src/pulseRange.ts'
 import { periodComparison, periodContaining, previousPeriod } from '../src/pulsePeriods.ts'
 
 // QV-101, QV-102: Pulse Check's period-over-period chart — the period compared with for every period kind (Previous
@@ -121,4 +121,32 @@ test('QV-102: Compare with is remembered as { with } — only previous or year a
   assert.equal(readCompare({ with: 'year' }), 'year')
   assert.equal(readCompare({ with: 'previous' }), 'previous')
   for (const value of [null, undefined, 'year', ['year'], {}, { with: 'YEAR' }, { with: 1 }]) assert.equal(readCompare(value), undefined)
+})
+
+test('QV-130: Periods 3 — two steps back with Previous period, two years back with Same period last year; a PI with none says why; the remembered count (TC-QV-116)', () => {
+  const quarter = { kind: 'calendar', period: periodContaining('quarter', '2027-01') }
+  assert.deepEqual(comparedPeriods('previous', quarter, 2).map((period) => period.label), ['Q4 2026', 'Q3 2026'])
+  assert.deepEqual(comparedPeriods('year', quarter, 2).map((period) => period.label), ['Q1 2026', 'Q1 2025'])
+  assert.deepEqual(comparedPeriods('previous', quarter, 1), [comparedPeriod('previous', quarter)])
+  const range = { kind: 'range', range: { from: '2026-10-01', to: '2026-11-14' } }
+  const [one, two] = comparedPeriods('previous', range, 2)
+  assert.deepEqual(one.dates, previousRange(range.range))
+  assert.deepEqual(two.dates, previousRange(one.dates))
+  assert.deepEqual(comparedPeriods('year', range, 2)[1].dates, { from: '2024-10-01', to: '2024-11-14' })
+  const pis = [
+    { pi: 'PI 26.4', label: 'PI 26.4', span: span('2026-09-10', '2026-11-11') },
+    { pi: 'PI 26.3', label: 'PI 26.3', span: span('2026-06-25', '2026-09-09') },
+    { pi: 'PI 26.2', label: 'PI 26.2', span: span('2026-04-09', '2026-06-24') },
+  ]
+  const pi = { kind: 'pi', pi: pis[0], pis }
+  assert.deepEqual(comparedPeriods('previous', pi, 2).map((period) => period.label), ['PI 26.3', 'PI 26.2'])
+  const short = comparedPeriods('previous', { kind: 'pi', pi: pis[1], pis }, 2)
+  assert.equal(short[0].label, 'PI 26.2')
+  assert.equal(short[1].slices.length, 0)
+  assert.match(short[1].why, /No PI with known dates before PI 26\.2/)
+  assert.equal(periodsViewKey, 'pulse-periods')
+  assert.equal(defaultPeriodsCount, 2)
+  assert.equal(readPeriodsCount({ count: 3 }), 3)
+  assert.equal(readPeriodsCount({ count: 2 }), 2)
+  for (const bad of [{ count: 4 }, { count: '3' }, [3], null, 'x', { count: 1 }]) assert.equal(readPeriodsCount(bad), undefined)
 })

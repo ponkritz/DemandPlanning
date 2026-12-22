@@ -18,6 +18,7 @@ import { shownKinds } from './piMeetingSlides.ts'
 import { assignedName, plural, text } from './piMeetingText.ts'
 import { charWidth, cellOf, contentWidth, fixed, flowSlides, gap, paragraph, table, tiles, type Block, type Cell, type Column, type Piece, type TableSpec, type Tile } from './piMeetingLayout.ts'
 import type { Meeting, MeetingFeature, Slide, SlideKind } from './piMeeting.ts'
+import { formatNumber } from './format.ts'
 
 // Light, print-friendly series colours (validated categorical slots 1 and 2, a neutral grey for "other"; PIR-98: slot 3
 // for Created during the PI and a darker grey for In the PI).
@@ -25,7 +26,7 @@ export const chartColours = { closed: '#257de0', carried: '#f47230', created: '#
 const settingsOf = (meeting: Meeting): MeetingSettings => meeting.settings ?? defaultMeetingSettings()
 export const noData = 'Not worked out: the executive figures were not given to this meeting.'
 const execOf = (meeting: Meeting): MeetingExec | undefined => meeting.exec
-const number = (value: number, digits = 0) => value.toLocaleString('en', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+const number = (value: number, digits = 0) => formatNumber(value, { maxDecimals: digits })
 const hours = (value: number) => `${number(value, 1)} h`
 const percent = (value: number | null) => value == null ? '—' : `${number(value, 1)} %`
 const clip = (value: string, max: number) => [...value].length > max ? `${[...value].slice(0, Math.max(1, max - 1)).join('')}…` : value

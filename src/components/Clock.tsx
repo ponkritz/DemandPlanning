@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useNow } from '../useNow'
-import { localTimeZone, timeZoneLabel } from '../format'
+import { formatDateTime, formatTime, formatWeekday, localTimeZone, timeZoneLabel } from '../format'
 import { applyTheme, chooseTheme, nextThemePreference, readThemePreference, themeEvent, type ThemePreference } from '../theme'
 
 // System clock in the viewer's own time zone; every freshness label in the app is relative to this.
 export function Clock() {
   const now = useNow(1000)
   const zone = localTimeZone()
-  return <div className="clock" title={`${now.toLocaleString()} · ${zone}`} aria-live="off">
-    <strong>{now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong>
-    <small>{now.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short' })} · {timeZoneLabel(now)}</small>
+  return <div className="clock" title={`${formatDateTime(now.toISOString())} · ${zone}`} aria-live="off">
+    <strong>{formatTime(now, true)}</strong>
+    <small>{formatWeekday(now)} · {timeZoneLabel(now)}</small>
   </div>
 }
 

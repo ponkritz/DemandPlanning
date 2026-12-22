@@ -13,6 +13,11 @@ export const builtinTabsFile = 'builtin-page-tabs.json'
 // The built-in pages that take tabs: their name and their menu group (the group of src/pages/registry.ts).
 export const builtinTabHosts: Record<string, { name: string; group: string }> = { teamcapacity: { name: 'Team Capacity', group: 'data-insights' } }
 export const isBuiltinTabHost = (id: string) => Object.hasOwn(builtinTabHosts, id)
+// REC-29: the built-in pages with co-owners of their own in this file — the tab hosts and the pages of the shared records
+// (Risks, Improvements, AI Initiatives: their co-owners change, close, reopen, remove and order anyone's entries, set
+// their charts and their Epic, as the kind's manage right does). A record page takes no tabs here.
+export const builtinOwnerHosts: Record<string, { name: string; group: string }> = { ...builtinTabHosts, risks: { name: 'Risks', group: 'data-insights' }, improvements: { name: 'Improvements', group: 'data-insights' }, initiatives: { name: 'AI Initiatives', group: 'data-insights' } }
+export const isBuiltinOwnerHost = (id: string) => Object.hasOwn(builtinOwnerHosts, id)
 // The ids an added page may not take (PGB-05): a tab page names its host by id, so an added page "teamcapacity" would be
 // mistaken for Team Capacity.
 export const reservedPageIds = Object.keys(builtinTabHosts)
@@ -24,7 +29,8 @@ export const builtinEntry = (file: BuiltinTabsFile, id: string): BuiltinTabsEntr
 
 // ---- the file (PGB-42) ----
 // Anything that is not this file is refused (the page shows the error; nothing is saved over it); a page that takes no
-// tabs is dropped; co-owners are work emails (PGB-08); the tabs follow the rules of a page file's tabs (PGB-37).
+// tabs (nor co-owners, REC-29) is dropped; co-owners are work emails (PGB-08); the tabs follow the rules of a page file's
+// tabs (PGB-37) — a record page keeps its co-owners only.
 export function parseBuiltinTabs(raw: string): BuiltinTabsFile {
   let data: unknown
   try { data = JSON.parse(raw) } catch { throw new Error(`${builtinTabsFile} is not valid JSON.`) }
@@ -33,9 +39,9 @@ export function parseBuiltinTabs(raw: string): BuiltinTabsFile {
   const pages: Record<string, BuiltinTabsEntry> = {}
   const record = file.pages && typeof file.pages === 'object' && !Array.isArray(file.pages) ? file.pages as Record<string, unknown> : {}
   for (const [id, value] of Object.entries(record)) {
-    if (!isBuiltinTabHost(id) || !value || typeof value !== 'object') continue
+    if (!isBuiltinOwnerHost(id) || !value || typeof value !== 'object') continue
     const entry = value as { owners?: unknown; tabs?: unknown }
-    pages[id] = { owners: ownersOf(entry.owners), tabs: parsePageTabs(entry.tabs, id) }
+    pages[id] = { owners: ownersOf(entry.owners), tabs: isBuiltinTabHost(id) ? parsePageTabs(entry.tabs, id) : [] }
   }
   return { schema: 1, kind: 'builtin-page-tabs', pages }
 }
@@ -78,7 +84,7 @@ export function builtinTabsReason(viewer: Viewer, git: Git, file: BuiltinTabsFil
 }
 // The co-owners of a built-in page: the Tool Owner only.
 export function builtinOwnersReason(viewer: Viewer, git: Git, id: string): string {
-  const name = builtinTabHosts[id]?.name ?? id
+  const name = builtinOwnerHosts[id]?.name ?? id
   return gitReasonOf(git) || (viewer.readOnly ? readOnlyMenuReason : viewer.viewingAs ? 'View as is on: nothing is saved.' : '')
     || (viewer.manager ? '' : `Only the Tool Owner (“Manage pages and menu groups”) names the co-owners of ${name}.`)
 }

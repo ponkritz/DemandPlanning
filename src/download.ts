@@ -59,3 +59,7 @@ export function downloadFile(contents: Uint8Array, mime: string, filename: strin
   document.body.appendChild(anchor); anchor.click(); anchor.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
+
+export function downloadPng(contents: Blob, filename: string) {
+  saveBlob(contents, 'image/png', filename)
+}

@@ -9,7 +9,7 @@ import type { DayRange } from '../businessTime'
 import { countedTotals, monthReleaseRows, periodReleaseRows, type CountedReleaseRow, type SourceProfile, type WindchillData } from '../pulseReleaseRows'
 
 // QV-75, QV-76 Pulse Check → "Counted releases · {month or period}": the releases behind the view's Completed and
-// Supported counts, every stream in one table, with the shared table's search, sort, Filter by column, Group by, Columns
+// Supported counts, every stream in one table, with the shared table's search, sort, Filter by column, Group by, Column options
 // and Export. The rows come from pulseReleaseRows (the page's own counting functions); nothing is read or written here.
 type Counted = (stream: string) => boolean
 const monthsText = (row: CountedReleaseRow) => row.months.map(monthName).join(', ')

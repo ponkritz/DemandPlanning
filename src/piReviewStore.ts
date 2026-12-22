@@ -12,7 +12,7 @@ import { commentsFrom, discussionOf, piFeatures, piOptions, readDiscussions, rev
 import { piCutoff, piOptionsFrom, reviewStartOf } from './piReviewStart.ts'
 import { commentText } from './workItemEdit.ts'
 import { secretIn } from './myStoryTemplates.ts'
-import { formatDate } from './format.ts'
+import { formatDate, formatInteger } from './format.ts'
 import { ReviewEnvContext, type PiReviewGit, type ReviewEnv } from './reviewEnv.ts'
 import type { Merge } from './gitSaveQueue.ts'
 import type { WorkItemComment } from './azureDevOps.ts'
@@ -42,7 +42,7 @@ export const emailMask = '[e-mail address]'
 const emailPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/
 const emailsPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/g
 const bytesOf = (text: string) => new TextEncoder().encode(text).length
-const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? word : many}`
+const plural = (count: number, word: string, many = `${word}s`) => `${formatInteger(count)} ${count === 1 ? word : many}`
 // DSC-02, DSC-03: a text cut to at most `max` UTF-16 units — the measure of the strict read (`.length`) — never between
 // the two halves of a surrogate pair (an emoji): a cut that would split one ends before it (KB-288).
 export function capUnits(text: string, max: number): string {
@@ -111,7 +111,7 @@ function entryProblem(value: unknown, folderPi: string): string {
   if (typeof entry.featureTitle !== 'string' || entry.featureTitle.length > maxFeatureTitle) return `${where(entry)} has a Feature title of more than ${maxFeatureTitle} characters`
   if (!isStoreName(entry.by)) return `${where(entry)} does not name its author by a display name`
   if (!isDate(entry.written) || (entry.updated !== undefined && !isDate(entry.updated))) return `${where(entry)} has a date that is not valid`
-  if (typeof entry.text !== 'string' || entry.text.length > maxText) return `${where(entry)} has a text of more than ${maxText.toLocaleString('en-US')} characters`
+  if (typeof entry.text !== 'string' || entry.text.length > maxText) return `${where(entry)} has a text of more than ${formatInteger(maxText)} characters`
   for (const key of textKeys) if (entry[key] !== undefined && (typeof entry[key] !== 'string' || (entry[key] as string).length > maxText)) return `${where(entry)} has a field that is not usable`
   if (entry.moveValue !== undefined && entry.moveValue !== 'Yes' && entry.moveValue !== 'No' && entry.moveValue !== 'Partly') return `${where(entry)} has a Move value that is not usable`
   if (entry.extra !== undefined && (!entry.extra || typeof entry.extra !== 'object' || Array.isArray(entry.extra) || Object.entries(entry.extra).some(([key, text]) => key.length > 100 || typeof text !== 'string' || text.length > maxText))) return `${where(entry)} has fields of the form setup that are not usable`
@@ -124,7 +124,7 @@ function entryProblem(value: unknown, folderPi: string): string {
 // DSC-03: a person's file read strictly — any problem throws with the reason (the file is then not used and never
 // written over). folder: the folder it is in ("PI-26.4"), whose PI every entry must be headed for.
 export function parsePersonFile(text: string, folder: string): PersonFile {
-  if (bytesOf(text) > maxFileBytes) throw new Error(`it is larger than ${maxFileBytes.toLocaleString('en-US')} bytes`)
+  if (bytesOf(text) > maxFileBytes) throw new Error(`it is larger than ${formatInteger(maxFileBytes)} bytes`)
   let value: unknown
   try { value = JSON.parse(text) } catch { throw new Error('it is not valid JSON') }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('it is not a PI review file')
@@ -153,7 +153,7 @@ export const serializePersonFile = (file: PersonFile) => `${JSON.stringify({ sch
 // DSC-03: the limits of a file about to be saved — throws with the reason (the save is refused for that file).
 export function checkLimits(file: PersonFile, path = 'The file'): string {
   const text = serializePersonFile(file)
-  if (file.reviews.length > maxEntries || bytesOf(text) > maxFileBytes) throw new Error(`${path} would pass its limits (${maxEntries} entries, ${maxFileBytes.toLocaleString('en-US')} bytes): nothing was written to it.`)
+  if (file.reviews.length > maxEntries || bytesOf(text) > maxFileBytes) throw new Error(`${path} would pass its limits (${maxEntries} entries, ${formatInteger(maxFileBytes)} bytes): nothing was written to it.`)
   return text
 }
 
@@ -221,7 +221,7 @@ export interface CheckedRecord { count?: number; changed: string; at: string; no
 export interface CheckedFile { schema: 1; kind: typeof checkedKind; lastCheck?: { at: string; by?: string }; features: Record<string, CheckedRecord> }
 export const emptyChecked = (): CheckedFile => ({ schema: 1, kind: checkedKind, features: {} })
 export function parseChecked(text: string): CheckedFile {
-  if (bytesOf(text) > maxFileBytes) throw new Error(`it is larger than ${maxFileBytes.toLocaleString('en-US')} bytes`)
+  if (bytesOf(text) > maxFileBytes) throw new Error(`it is larger than ${formatInteger(maxFileBytes)} bytes`)
   let value: unknown
   try { value = JSON.parse(text) } catch { throw new Error('it is not valid JSON') }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('it is not a check record')
@@ -232,7 +232,7 @@ export function parseChecked(text: string): CheckedFile {
   const features = file.features
   if (!features || typeof features !== 'object' || Array.isArray(features)) throw new Error('it has no Features')
   const entries = Object.entries(features as Record<string, unknown>)
-  if (entries.length > maxCheckedFeatures) throw new Error(`it holds more than ${maxCheckedFeatures.toLocaleString('en-US')} Features`)
+  if (entries.length > maxCheckedFeatures) throw new Error(`it holds more than ${formatInteger(maxCheckedFeatures)} Features`)
   for (const [id, record] of entries) {
     const entry = record as Record<string, unknown> | null
     if (!/^[1-9]\d{0,14}$/.test(id) || !entry || typeof entry !== 'object' || Array.isArray(entry) || !onlyKeys(entry, ['count', 'changed', 'at', 'notStored'])
@@ -249,7 +249,7 @@ export function mergeChecked(theirs: CheckedFile, mine: CheckedFile): CheckedFil
   for (const [id, record] of Object.entries(mine.features)) if (!features[id] || later(record.at, features[id].at)) features[id] = record
   const lastCheck = !mine.lastCheck ? theirs.lastCheck : !theirs.lastCheck || later(mine.lastCheck.at, theirs.lastCheck.at) ? mine.lastCheck : theirs.lastCheck
   const merged: CheckedFile = { schema: 1, kind: checkedKind, ...(lastCheck ? { lastCheck } : {}), features }
-  if (Object.keys(features).length > maxCheckedFeatures || bytesOf(serializeChecked(merged)) > maxFileBytes) throw new Error(`The check record would pass its limits (${maxCheckedFeatures.toLocaleString('en-US')} Features, ${maxFileBytes.toLocaleString('en-US')} bytes): nothing was written to it.`)
+  if (Object.keys(features).length > maxCheckedFeatures || bytesOf(serializeChecked(merged)) > maxFileBytes) throw new Error(`The check record would pass its limits (${formatInteger(maxCheckedFeatures)} Features, ${formatInteger(maxFileBytes)} bytes): nothing was written to it.`)
   return merged
 }
 export const mergeCheckedText: Merge = (_base, mineText, theirsText) => {
@@ -335,7 +335,7 @@ async function readFolder(git: PiReviewGit, folder: string, known: FolderState |
   let state: FolderState
   try {
     const entries = (await git.list(folderPath(folder))).filter((entry) => entry.type === 'file' && /\.json$/.test(entry.name))
-    if (entries.length > maxFolderFiles) state = { ...withFiles(new Map(), [`${folderPath(folder)} holds more than ${maxFolderFiles.toLocaleString('en-US')} files: the PI review store of ${piOfFolder(folder)} is not used.`], true) }
+    if (entries.length > maxFolderFiles) state = { ...withFiles(new Map(), [`${folderPath(folder)} holds more than ${formatInteger(maxFolderFiles)} files: the PI review store of ${piOfFolder(folder)} is not used.`], true) }
     else {
       const texts = await git.readBlobs(entries.map((entry) => entry.sha))
       const files = new Map<string, PersonFile>(), problems: string[] = []
@@ -427,12 +427,12 @@ export function changeHint(item: PlanItem, record: CheckedFile | null): string {
 export function storeStatusLine(items: readonly PlanItem[], record: CheckedFile | null): string {
   const changed = items.filter((item) => record?.features[String(item.id)] && changedSince(item, record.features[String(item.id)])).length
   const never = items.filter((item) => !record?.features[String(item.id)]).length
-  return `Reviews from Git storage · ${record?.lastCheck ? `checked against Azure DevOps on ${formatDate(record.lastCheck.at)}` : 'not checked against Azure DevOps yet'} · ${plural(changed, 'Feature')} changed since${never ? ` · ${never.toLocaleString('en-US')} not checked yet` : ''}`
+  return `Reviews from Git storage · ${record?.lastCheck ? `checked against Azure DevOps on ${formatDate(record.lastCheck.at)}` : 'not checked against Azure DevOps yet'} · ${plural(changed, 'Feature')} changed since${never ? ` · ${formatInteger(never)} not checked yet` : ''}`
 }
 // DSC-11: "Last checked against Azure DevOps on {date} by {name}".
 export const lastCheckedText = (record: CheckedFile | null) => record?.lastCheck ? `Last checked against Azure DevOps on ${formatDate(record.lastCheck.at)}${record.lastCheck.by ? ` by ${record.lastCheck.by}` : ''}` : 'Not checked against Azure DevOps yet'
 // DSC-12: the line while the first check (the backfill) runs.
-export const backfillText = (progress: CheckProgress) => `PI reviews are being stored in Git for the first time: ${progress.done.toLocaleString('en-US')} of ${progress.total.toLocaleString('en-US')} Features checked.`
+export const backfillText = (progress: CheckProgress) => `PI reviews are being stored in Git for the first time: ${formatInteger(progress.done)} of ${formatInteger(progress.total)} Features checked.`
 
 // DSC-06, DSC-09: why the store is not used here ('' when it is), and why it cannot be written or checked.
 export function storeOffReason(env: Pick<ReviewEnv, 'isSample' | 'reviewGit'> | null | undefined): string {
@@ -515,7 +515,7 @@ export async function runCheck(input: CheckInput): Promise<CheckResult> {
   // Feature whose stored entries would be compared is not recorded as checked while one exists (KB-287).
   const stores = new Map<string, FolderState>()
   for (const folder of folderNames) stores.set(folder, await loadFolder(git, folder, { fresh: true }))
-  const notCompared = [...stores].flatMap(([folder, state]) => state.status !== 'ready' ? [`${folderPath(folder)} could not be read`] : state.tooMany ? [`${folderPath(folder)} holds more than ${maxFolderFiles.toLocaleString('en-US')} files`] : state.unusable ? [`${plural(state.unusable, 'file')} of ${folderPath(folder)} not used`] : [])
+  const notCompared = [...stores].flatMap(([folder, state]) => state.status !== 'ready' ? [`${folderPath(folder)} could not be read`] : state.tooMany ? [`${folderPath(folder)} holds more than ${formatInteger(maxFolderFiles)} files`] : state.unusable ? [`${plural(state.unusable, 'file')} of ${folderPath(folder)} not used`] : [])
   const notComparedWhy = notCompared.length ? `not recorded as checked: ${notCompared.join(', ')}` : ''
   progressNow = { done: 0, total: todo.length, firstTime }
   emit()

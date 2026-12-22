@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { navigate, openPage, startApp, text, toggleFilter } from './helpers.mjs'
+import { closeColumnOptions, navigate, openColumnOptions, openPage, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
@@ -55,7 +55,6 @@ async function open(gh, email) {
 }
 const table = (page, cls) => page.locator(cls ? `.data-table.${cls}` : '.data-table').first()
 const headers = async (scope) => (await scope.locator('thead th').evaluateAll((cells) => cells.map((cell) => cell.textContent))).map((entry) => entry.replace(/[▴▾]/g, '').trim()).filter(Boolean)
-const columnsPanel = async (scope) => { const panel = scope.locator('fieldset.column-chooser'); if (!await panel.isVisible()) await scope.getByRole('button', { name: /^Columns/ }).click(); await panel.waitFor(); return panel }
 async function openConq(page) {
   await navigate(page, 'CoNQ')
   const data = table(page)
@@ -70,11 +69,13 @@ test('TC-UI-16: the Tool Owner saves the CoNQ table’s view for everyone; anoth
   let data = await openConq(owner.page)
   const builtIn = await headers(data)
   assert.ok(builtIn.includes('Sites') && builtIn.indexOf('Category') < builtIn.indexOf('Cost (EUR)'), `the built-in view: ${builtIn.join(', ')}`)
-  let panel = await columnsPanel(data)
+  // UI-76: the columns in Column options, applied; the widths and the sort on the table itself.
+  let panel = await openColumnOptions(data)
   assert.match(await text(panel.getByRole('group', { name: /^View for everyone/ })), /The built-in view Save view for everyone/)
   await panel.getByRole('checkbox', { name: 'Sites', exact: true }).uncheck()
   await panel.getByRole('button', { name: 'Move Cost (EUR) up' }).click()
   await panel.getByRole('button', { name: 'Move Cost (EUR) up' }).click()
+  await closeColumnOptions(panel)
   const handle = data.getByRole('separator', { name: 'Resize Category column' })
   const box = await handle.boundingBox()
   await owner.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -90,6 +91,7 @@ test('TC-UI-16: the Tool Owner saves the CoNQ table’s view for everyone; anoth
   assert.ok(ownerView.indexOf('Cost (EUR)') < ownerView.indexOf('Category'), `Cost first: ${ownerView.join(', ')}`)
   const width = await data.locator('thead th', { hasText: 'Category' }).evaluate((cell) => cell.style.width)
   assert.match(width, /^\d+px$/, 'Category has a width of its own')
+  panel = await openColumnOptions(data)
   await panel.getByRole('button', { name: 'Save view for everyone' }).click()
   // On an On-Demand table (grouping and column filters, UI-28) the save is confirmed in a pop-up that names them.
   const confirm = owner.page.getByRole('dialog', { name: 'Save view for everyone' })
@@ -102,7 +104,10 @@ test('TC-UI-16: the Tool Owner saves the CoNQ table’s view for everyone; anoth
   assert.deepEqual(saved[tableKey].sort, { id: 'c4', desc: true })
   assert.equal(`${saved[tableKey].widths.c1}px`, width)
   assert.equal(saved[`by:${tableKey}`].by, 'owner@example.com', 'who saved it, and when')
+  await panel.waitFor({ state: 'detached' })
+  panel = await openColumnOptions(data)
   await panel.getByText(/The view for everyone, saved by owner@example\.com/).waitFor()
+  await closeColumnOptions(panel, 'Cancel')
   assert.deepEqual(owner.errors, [])
   await owner.context.close()
 
@@ -113,21 +118,25 @@ test('TC-UI-16: the Tool Owner saves the CoNQ table’s view for everyone; anoth
   assert.equal(await data.locator('thead th', { hasText: 'Found on' }).getAttribute('aria-sort'), 'descending', 'sorted as saved')
   assert.equal(await data.locator('thead th', { hasText: 'Category' }).evaluate((cell) => cell.style.width), width, 'the saved width')
   assert.deepEqual(await data.locator('tbody tr td').allInnerTexts().then((cells) => cells.filter((cell) => /^\d{4}-/.test(cell.trim())).map((cell) => cell.trim().slice(5, 7))), ['03', '02', '01'], 'newest first')
-  panel = await columnsPanel(data)
+  panel = await openColumnOptions(data)
   assert.equal(await member.page.getByRole('button', { name: 'Save view for everyone' }).count(), 0, 'no right: no Save option')
   assert.equal(await member.page.getByRole('button', { name: 'Clear the view for everyone' }).count(), 0)
   await panel.getByText(/The view for everyone, saved by owner@example\.com/).waitFor()
   // Their own change: Sites shown again — kept after a reload; "Use the view for everyone" goes back.
   await panel.getByRole('checkbox', { name: 'Sites', exact: true }).check()
+  await closeColumnOptions(panel)
+  panel = await openColumnOptions(data)
   await panel.getByRole('button', { name: 'Use the view for everyone' }).waitFor()
+  await closeColumnOptions(panel, 'Cancel')
   const mine = await headers(data)
   assert.ok(mine.includes('Sites'))
   await member.page.reload()
   data = await openConq(member.page)
   assert.deepEqual(await headers(data), mine, 'my own view after a reload')
-  panel = await columnsPanel(data)
+  panel = await openColumnOptions(data)
   assert.match(await text(panel.getByRole('group', { name: /^View for everyone/ })), /^Your own view · Use the view for everyone$/)
   await panel.getByRole('button', { name: 'Use the view for everyone' }).click()
+  await panel.waitFor({ state: 'detached' })
   await until(async () => JSON.stringify(await headers(data)) === JSON.stringify(ownerView), 'the view for everyone again')
   assert.deepEqual(member.errors, [])
   await member.context.close()
@@ -140,19 +149,22 @@ test('TC-UI-17: the People list and its filters saved for everyone by the Tool O
   let people = table(owner.page, 'people-table')
   await people.locator('tr[data-row-key="Rita Gomez"]').waitFor()
   // The list: Email shown, Region hidden, sorted by Person descending; the filters: Status also "Not part of the team".
-  const panel = await columnsPanel(people)
+  let panel = await openColumnOptions(people)
   await panel.getByRole('checkbox', { name: 'Email', exact: true }).check()
   await panel.getByRole('checkbox', { name: 'Region', exact: true }).uncheck()
+  await closeColumnOptions(panel)
   const person = people.locator('thead th', { hasText: 'Person' })
   await person.getByRole('button').click()
   assert.equal(await person.getAttribute('aria-sort'), 'descending', 'the second click on the default sort column')
   const ownerView = await headers(people)
+  panel = await openColumnOptions(people)
   await panel.getByRole('button', { name: 'Save view for everyone' }).click()
   // UI-61: the People list has Group by (by default), so the save is confirmed in the pop-up that names the grouping (UI-28).
   const confirm = owner.page.getByRole('dialog', { name: 'Save view for everyone' })
   assert.match(await text(confirm), /Group by: no grouping\./)
   await confirm.getByRole('button', { name: 'Save view for everyone' }).click()
   await confirm.waitFor({ state: 'detached' })
+  await panel.waitFor({ state: 'detached' })
   await toggleFilter(owner.page, 'Status', 'Not part of the team')
   const filters = owner.page.getByRole('group', { name: 'View for everyone: People filters' })
   await filters.getByRole('button', { name: 'Save view for everyone' }).click()

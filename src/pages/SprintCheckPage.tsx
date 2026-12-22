@@ -16,6 +16,7 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { MyWork } from '../useMyWork'
 import type { PageProps } from './types'
 import { fetchAfterSave } from '../connectionSpeed'
+import { askConfirm } from '../confirm'
 
 type Log = { tone: 'success' | 'error' | 'info'; text: string }
 type Pair = IterationPair
@@ -92,7 +93,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
       const rows = item.workItemType === 'Feature' ? closeTree(azure.items, item, my.me) : storyCloseRows(azure.items, item, my.me)
       if (rows.length) { setCloseAsk({ item, rows }); return }
     }
-    if (blocked || !config || !window.confirm(`Set ${item.workItemType} #${item.id} “${item.title}” to ${state} in Azure DevOps?`)) return
+    if (blocked || !config || !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `Set #${item.id} to ${state}?`, body: `${item.workItemType} #${item.id} “${item.title}” is set to ${state} in Azure DevOps.`, action: `Set to ${state}` }))) return
     setBusy(`check-${item.id}`)
     // SPD-09: only this item written (read back and merged): nothing is fetched again. SPD-10: the full refresh when a
     // Feature was set to Active with it, related items were closed or a write failed.
@@ -102,7 +103,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
       // ATM-28: a User Story set Active makes its New Feature Active too.
       if (state === 'Active' && updated.workItemType === 'User Story') { outcome.failed = 1; const feature = await activateFeatureOf(config, pat, azure.items, updated); outcome.failed = 0; if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'State check', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now ${feature.state} too.` }) } }
       // Closing the last open User Story offers to close its Feature too (closeChain).
-      if (state === 'Closed') { const result = await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)); outcome.others += result.closed.length; outcome.failed += result.failed.length; if (result.closed.length) { azure.applyWorkItems(result.closed, 'State check', result.closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')); note({ tone: 'success', text: `Also closed ${result.closed.map((entry) => `#${entry.id}`).join(', ')}.` }) } for (const text of [...result.skipped, ...result.failed]) note({ tone: result.failed.includes(text) ? 'error' : 'info', text }) }
+      if (state === 'Closed') { const result = await closeRelated(config, pat, azure.items, updated, (question) => askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: 'Close the related items too?', body: question, action: 'Close related items' })); outcome.others += result.closed.length; outcome.failed += result.failed.length; if (result.closed.length) { azure.applyWorkItems(result.closed, 'State check', result.closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')); note({ tone: 'success', text: `Also closed ${result.closed.map((entry) => `#${entry.id}`).join(', ')}.` }) } for (const text of [...result.skipped, ...result.failed]) note({ tone: result.failed.includes(text) ? 'error' : 'info', text }) }
       if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }
     }
     // SPD-10: a failed or unconfirmed write may still have reached Azure DevOps: fetch again.
@@ -111,7 +112,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
   }
   // ATM-30: move a Feature to the PI of its Active User Stories (Iteration Path only; the state stays).
   async function moveToPi(item: AzureWorkItem, pi: string) {
-    if (blocked || !config || !window.confirm(`Move Feature #${item.id} “${item.title}” to ${pi} in Azure DevOps?`)) return
+    if (blocked || !config || !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `Move Feature #${item.id} to ${pi}?`, body: `Feature #${item.id} “${item.title}” moves to ${pi} in Azure DevOps.`, action: `Move to ${pi}` }))) return
     setBusy(`check-${item.id}`)
     try {
       // SPD-09: only the Feature's Iteration Path was written (read back and merged): nothing is fetched again.
@@ -138,7 +139,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
   async function moveAll() {
     if (blocked || !config || !target) return
     const rows = toMove.filter(({ item }) => !skipMove.has(item.id))
-    if (!rows.length || !window.confirm(`Move ${rows.length} item${rows.length === 1 ? '' : 's'} to ${shortPath(target)} in Azure DevOps?`)) return
+    if (!rows.length || !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}?`, body: `${rows.length === 1 ? '1 item moves' : `${rows.length} items move`} to ${shortPath(target)} in Azure DevOps.`, action: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}` }))) return
     // A background job: the page stays usable; the top bar shows progress and the result.
     const started = runInBackground('bulk:move', `Move ${rows.length} item${rows.length === 1 ? '' : 's'} to ${shortPath(target)}`, async (progress) => {
       // NAV-59: the Sprint chosen is checked again right before the first write.

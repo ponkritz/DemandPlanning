@@ -919,20 +919,32 @@ export const documentsTabLabel = 'Validation Documents [TFS]'
 export const toolTabOther = 'tool-other'
 export const toolSourceTab = (id: string) => `tool-source:${id}`
 export const customTabKey = (pageId: string) => `tool-tab:${pageId}`
-// `source`: the tab of an other source (key toolSourceTab, TVL-58) and, TVL-37, its table page (`custom`).
-export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab }
+// `source`: the tab of an other source (key toolSourceTab, TVL-58) and, TVL-37, its table page (`custom`). TVL-87:
+// `working` — the Working Page tab of a manual list's table page (key customTabKey of the page): the page to enter its rows.
+export interface ToolTab { key: string; label: string; source?: ToolSource; custom?: CustomTab; working?: ToolSource }
 // TVL-15: the owners' tabs in their order — passed to toolTabs as `between`.
 export const customToolTabs = (file: Pick<ToolValidationsFile, 'tabs'>): ToolTab[] => (file.tabs ?? []).map((tab) => ({ key: customTabKey(tab.pageId), label: tab.name, custom: tab }))
-// TVL-37: a table page that is both a manual-list source and one of the owners' tabs is ONE tab — the source's, whose
-// Table sub tab also shows the page (`custom`) to enter its rows; the owners' tab of that page is left out.
+// TVL-87: the name of a manual list's Working Page tab — "Working Page", or "Working Page · <source>" when more than one
+// manual list has one, so that the names stay unique.
+export const workingPageLabel = 'Working Page'
+export const workingTabLabel = (source: Pick<ToolSource, 'name'>, count: number) => count > 1 ? `${workingPageLabel} · ${source.name}` : workingPageLabel
+// TVL-37, TVL-87: a table page that is both a manual-list source and one of the owners' tabs is shown once as its page:
+// the source's tab (its rows as mapped, Preview before merge · Source, TVL-88) is followed at once by the page's own tab,
+// named Working Page (key customTabKey, as the owners' tab of that page), to enter its rows; the owners' tab of that page
+// is not shown a second time among the owners' tabs.
 export const toolTabs = (file: Pick<ToolValidationsFile, 'sources'>, between: ToolTab[] = [], documents = true): ToolTab[] => {
   const pageOf = (source: ToolSource) => source.kind === 'ondemand' && source.ref ? between.find((tab) => tab.custom?.pageId === source.ref)?.custom : undefined
   const sources = file.sources.filter((source) => source.id !== streamSourceId)
   const joined = new Set(sources.map((source) => pageOf(source)?.pageId).filter(Boolean))
+  const working = sources.filter((source) => pageOf(source)).length
   return [
     { key: toolTabExpiry, label: 'Expiry list' }, { key: toolTabMaster, label: 'Master list' }, { key: toolTabTools, label: toolListTabLabel },
     ...(documents ? [{ key: toolTabDocuments, label: documentsTabLabel }] : []),
-    ...sources.map((source): ToolTab => { const custom = pageOf(source); return { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) } }),
+    ...sources.flatMap((source): ToolTab[] => {
+      const custom = pageOf(source)
+      const tab: ToolTab = { key: toolSourceTab(source.id), label: source.name, source, ...(custom ? { custom } : {}) }
+      return custom ? [tab, { key: customTabKey(custom.pageId), label: workingTabLabel(source, working), custom, working: source }] : [tab]
+    }),
     ...between.filter((tab) => !tab.custom || !joined.has(tab.custom.pageId)),
     { key: toolTabSetup, label: 'Setup' },
   ]
@@ -950,13 +962,15 @@ export function openToolTab(chosen: string, keys: string[], sub = ''): string {
   return keys.includes(key) ? key : toolTabExpiry
 }
 // ---- TVL-15, TVL-16: the owners' tabs — add, rename, reorder (← →), remove ----
-const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), 'setup']
+// TVL-87: "Working Page" is reserved too (a manual list's page tab).
+const fixedTabNames = ['expiry list', 'master list', toolListTabLabel.toLowerCase(), documentsTabLabel.toLowerCase(), 'setup', workingPageLabel.toLowerCase()]
+const reservedName = (lower: string) => fixedTabNames.includes(lower) || lower.startsWith(`${workingPageLabel.toLowerCase()} ·`)
 // Why a tab name cannot be used ('' when it can): 1 to 40 characters, not the name of another tab of the page.
 export function tabNameProblem(file: Pick<ToolValidationsFile, 'tabs' | 'sources'>, name: string, except = '') {
   const clean = name.replace(/\s+/g, ' ').trim()
   if (!clean || clean.length > maxTabName) return `Enter a tab name of up to ${maxTabName} characters.`
   const lower = clean.toLowerCase()
-  if (fixedTabNames.includes(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.toLowerCase() === lower) || file.tabs.some((tab) => tab.pageId !== except && tab.name.toLowerCase() === lower)) return `The page already has a tab named “${clean}”.`
+  if (reservedName(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.toLowerCase() === lower) || file.tabs.some((tab) => tab.pageId !== except && tab.name.toLowerCase() === lower)) return `The page already has a tab named “${clean}”.`
   return ''
 }
 // TVL-38: the columns a new manual list starts with when ＋ Add source… creates its page as a Tool List — named so that
@@ -1013,7 +1027,7 @@ export const setTeam = (file: ToolValidationsFile, days: number, owners: string[
 // owners' tab of another page (case and spaces ignored); the owners' tab of its own table page joins it (TVL-37).
 const sourceNameTaken = (file: Pick<ToolValidationsFile, 'sources' | 'tabs'>, ref: string, name: string) => {
   const lower = name.replace(/\s+/g, ' ').trim().toLowerCase()
-  return fixedTabNames.includes(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.replace(/\s+/g, ' ').trim().toLowerCase() === lower) || (file.tabs ?? []).some((tab) => tab.pageId !== ref && tab.name.toLowerCase() === lower)
+  return reservedName(lower) || file.sources.some((source) => source.id !== streamSourceId && source.name.replace(/\s+/g, ' ').trim().toLowerCase() === lower) || (file.tabs ?? []).some((tab) => tab.pageId !== ref && tab.name.toLowerCase() === lower)
 }
 export const sourceProblem = (file: ToolValidationsFile, kindKey: ToolSourceKind, ref: string, name: string) => !name.trim() || name.trim().length > 80 ? 'Enter a name of up to 80 characters.' : !ref ? 'Choose what to read.' : file.sources.length >= maxSources ? `At most ${maxSources} sources.` : file.sources.some((source) => source.kind === kindKey && source.ref === ref) ? 'This one is already a source.' : sourceNameTaken(file, ref, name) ? `The page already has a tab named “${name.replace(/\s+/g, ' ').trim()}”.` : ''
 

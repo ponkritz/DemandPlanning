@@ -88,7 +88,7 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'design', section: 'kpi', page: 'Design defaults', label: 'KPI cards', words: 'design defaults kpi cards tiles per row compact roomy metrics' },
   { tab: 'design', section: 'charts', page: 'Design defaults', label: 'Charts', words: 'design defaults charts data labels chart defaults' },
   { tab: 'design', section: 'colours', page: 'Design defaults', label: 'Colours & type', words: 'design defaults colours colors type font spacing tokens' },
-  { tab: 'design', section: 'formats', page: 'Design defaults', label: 'Dates & numbers', words: 'design defaults dates numbers date format decimals hours thousands separator' },
+  { tab: 'design', section: 'formats', page: 'Design defaults', label: 'Dates & numbers', words: 'design defaults dates numbers date format decimals hours thousands separator decimal mark number style comma dot space' },
   { tab: 'design', section: 'defaults', page: 'Design defaults', label: 'UI defaults', words: 'design defaults ui defaults which default wins pre-ticked pre-selected' },
   { tab: 'pages', section: 'broadcasts', page: 'Pages & reports', label: 'Broadcasts', words: 'broadcast notification notice announcement banner message days everyone audience' },
   { tab: 'look', section: 'layout', page: 'Look & feel', label: 'Page layout', words: 'margins border width padding' },

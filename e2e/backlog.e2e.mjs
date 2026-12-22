@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadSample, navigate, openPage, reloadWithSample, startApp, text } from './helpers.mjs'
+import { closeColumnOptions, loadSample, navigate, openColumnOptions, openPage, reloadWithSample, startApp, text } from './helpers.mjs'
 
 // New User Story under a Feature (BKL-19, TC-BKL-10): the form opens from a Feature row of the Backlogs, laid out like
 // New Feature with the Azure DevOps User Story fields. Nothing is written: the sample has no Azure DevOps connection.
@@ -474,15 +474,17 @@ test('TC-BKL-36: QMS-0025 starts on the column order saved for everyone; Apply k
   const headers = async () => (await page.locator('.backlog-table thead th').allInnerTexts()).map((entry) => entry.trim()).filter((entry) => entry && entry !== '＋−')
   await page.locator('.backlog-table thead th').first().waitFor()
   assert.deepEqual(await headers(), ['ID', 'Title', 'State', 'Assigned To'], 'the team default order')
-  await page.getByRole('button', { name: '⚙ Column Options' }).click()
-  const dialog = page.getByRole('dialog')
+  // UI-76: the board's columns in the one Column options pop-up of every table.
+  let dialog = await openColumnOptions(page.locator('.backlog-toolbar'))
   assert.equal(await dialog.getByRole('button', { name: 'Save view for everyone' }).count(), 0, 'sample data, no Git: nothing can be saved for everyone')
-  await dialog.getByRole('button', { name: 'Move title column up' }).click()
-  await dialog.getByRole('button', { name: 'Apply' }).click()
+  assert.match(await text(dialog.getByRole('group', { name: /^View for everyone/ })), /^The view for everyone/, 'the team default named')
+  assert.equal(await dialog.getByRole('checkbox', { name: 'Title (always shown)' }).isDisabled(), true, 'Title always shown')
+  await dialog.getByRole('button', { name: 'Move Title up' }).click()
+  await closeColumnOptions(dialog)
   assert.deepEqual(await headers(), ['Title', 'ID', 'State', 'Assigned To'], 'my own order')
-  await page.getByRole('button', { name: '⚙ Column Options' }).click()
+  dialog = await openColumnOptions(page.locator('.backlog-toolbar'))
   await dialog.getByRole('button', { name: 'Reset to the team default' }).click()
-  await dialog.getByRole('button', { name: 'Apply' }).click()
+  await closeColumnOptions(dialog)
   assert.deepEqual(await headers(), ['ID', 'Title', 'State', 'Assigned To'], 'back to the team default')
   assert.deepEqual(errors, [])
   await context.close()

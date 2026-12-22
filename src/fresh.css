@@ -297,12 +297,11 @@ td small{color:var(--text-3)}
 /* Disabled: flat and grey, clearly not clickable */
 .primary:disabled,.ghost:disabled,.danger-button:disabled,.text-button:disabled,.git-bar .primary:disabled{background:var(--surface-2);border-color:var(--line);color:var(--text-3,var(--muted));box-shadow:none;transform:none;opacity:.8;cursor:not-allowed}
 /* All shared setups: fixed columns so the row buttons always stay in view; buttons stack in their column. */
-.column-chooser{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;background:var(--surface)}.column-chooser legend{font-size:12px;font-weight:700;color:var(--text-2);padding:0 4px}.column-chooser-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin-top:8px}.column-chooser-list small{display:block;width:100%;font-size:10px}
-.column-chooser-list label{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:8px}.column-chooser-list label small{grid-column:2}
+.column-options-tools{margin:8px 0 0}
 /* Group rows of a release table (ReleaseView), shaded by level. */
 .qe-group td{background:var(--surface-2);font-weight:600}.qe-group-1 td,.qe-group-2 td,.qe-group-3 td{background:color-mix(in srgb,var(--surface-2) 45%,var(--surface));font-weight:600}
 .dp-counted{margin:0 0 12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.dp-counted>summary{cursor:pointer;font-weight:600;font-size:13px}
-ol.column-chooser-list{list-style:none;padding:0;margin:8px 0 0}.column-choice{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;padding:4px 6px;border:1px solid transparent;border-radius:8px;cursor:grab}.column-choice:hover{border-color:var(--line);background:var(--surface-2,transparent)}.column-choice.dragging{opacity:.45}.drag-grip{color:var(--text-3,#999);font-size:12px;letter-spacing:-2px;user-select:none}.column-move{display:inline-flex;gap:2px}.column-move .text-button{padding:2px 6px}
+ol.column-options{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px;max-height:55vh;overflow:auto}.column-option{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:6px;padding:4px 6px;border:1px solid transparent;border-bottom-color:var(--line-soft);border-radius:8px}.column-option-movable{cursor:grab}.column-option:hover{border-color:var(--line);background:var(--surface-2,transparent)}.column-option.dragging{opacity:.45}.column-option label{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-weight:400}.drag-grip{color:var(--text-3,#999);font-size:12px;letter-spacing:-2px;user-select:none}.column-move{display:inline-flex;gap:2px}.column-move .text-button{padding:2px 6px}
 .view-for-everyone{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 8px;font-size:12px}.view-for-everyone-state{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}.view-for-everyone .text-button{padding:2px 0}.view-for-everyone .button-row{align-items:center}.page-view-for-everyone{margin:0 0 12px}
 .milestone-chip{display:inline-flex;align-items:baseline;gap:4px;margin:0 6px 2px 0;padding:1px 7px;border-radius:999px;background:var(--surface-2,rgba(91,91,214,.08));border:1px solid var(--line);font-weight:600;font-size:12px;white-space:nowrap}.milestone-chip small{font-weight:400;opacity:.75}
 .inline-field{display:inline-flex;align-items:center;gap:6px;font-size:12px}.inline-field select{width:auto}
@@ -312,6 +311,12 @@ ol.column-chooser-list{list-style:none;padding:0;margin:8px 0 0}.column-choice{d
 table.resizable,.azure-table table.resizable{width:auto;min-width:0}
 table.resizable.no-wrap th,table.resizable.no-wrap td{white-space:nowrap}
 table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wrap:break-word;max-width:none}
+/* UI-78 (KB-369): with Wrap text on, the table takes the full width of its box, and the text blocks that cap their own
+   width in a cell (Long text of On-Demand, the record texts of Risks / Improvements / AI Initiatives, template and
+   Backlog Health descriptions) lose that cap, so long text wraps at its column's share of the box — not at a fixed
+   180-672px. A dragged column keeps its width (inline, QV-38) and the other columns share the rest. Off: as before. */
+.azure-table.data-table-scroll>table.wrap{width:100%}
+.azure-table.data-table-scroll>table.wrap :is(.od-long,.risk-cell,.risk-description,.stt-description,.description-cell){max-width:none}
 .wrap-toggle{white-space:nowrap}
 /* Monthly pack (PCK): two slides as boxes — generated lines, then the month's text; the KPI table with typed values. */
 .pack-slide{margin-top:14px}.pack-slide-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.pack-slide-head h3{margin:0}
@@ -1299,6 +1304,10 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
    settings-icon tokens of index.css — tokens only, so light and dark both work; a disabled one keeps the muted colour of every disabled button. */
 .ghost.settings-gear:not(:disabled){color:var(--settings-icon);border-color:var(--settings-icon)}
 .ghost.settings-gear:not(:disabled):hover,.ghost.settings-gear:not(:disabled):focus-visible{color:var(--settings-icon-hover);border-color:var(--settings-icon-hover);background:var(--settings-icon-soft)}
+/* SET-57: the page ⚙ "Settings for <page>" is solid orange — the orange of the settings icons as its fill, the glyph in
+   the surface colour (white in light, dark in dark: 4.30:1 and 7.69:1); hover / focus the darker settings orange. */
+.ghost.settings-gear.page-settings-gear:not(:disabled){background:var(--settings-icon);color:var(--surface);border-color:var(--settings-icon)}
+.ghost.settings-gear.page-settings-gear:not(:disabled):hover,.ghost.settings-gear.page-settings-gear:not(:disabled):focus-visible{background:var(--settings-icon-hover);color:var(--surface);border-color:var(--settings-icon-hover)}
 /* SET-46: the item ⚙ "Change <setting>" — small, right after the label of a tile or the title of a panel; no box of its
    own (it sits in a line of text), a 24 px target, the focus ring of every button. Not printed. */
 .ghost.setting-gear{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;height:24px;padding:0 4px;margin:-4px 0 -4px 4px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:14px;font-weight:400;line-height:1;letter-spacing:0;text-transform:none;vertical-align:middle;transform:none}
@@ -1449,7 +1458,7 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .dp-bulk td.nowrap{white-space:nowrap}
 
 /* GIT-30: the forced Load everything from Git stays above every other pop-up. */
-.modal-backdrop:has(.streams-update){z-index:1001}.streams-update p{margin:0 0 10px}.streams-update ul{margin:6px 0 6px 18px;padding:0}
+.modal-backdrop:has(.streams-update){z-index:1001}.modal-backdrop:has(.confirm-body){z-index:1002}.streams-update p{margin:0 0 10px}.streams-update ul{margin:6px 0 6px 18px;padding:0}
 
 /* GIT-33: at phone width the Background jobs list opens over the page (the top-bar actions scroll sideways and clipped it). */
 @media(max-width:700px){.jobs-panel{position:fixed;left:16px;right:16px;top:72px;width:auto;max-height:70vh}}
@@ -1658,6 +1667,14 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .azure-table tr.stream-source td:first-child{padding-left:30px}
 .stream-epics{display:grid;gap:6px}
 .azure-table tr.stream-parent td:first-child strong{display:inline}
+.tool-view-switch{display:flex;margin:0 0 12px}
+/* CON-163: the divider of Setup per Epic — between the Epic list and the setup; drag or arrow keys; hidden when stacked. */
+.efe-divider{flex:0 0 8px;align-self:stretch;min-height:120px;margin:0 -8px;border-radius:4px;cursor:col-resize;touch-action:none;background:transparent;position:relative}
+.efe-divider::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;border-radius:2px;background:var(--line)}
+.efe-divider:hover::after,.efe-divider:focus-visible::after{background:var(--accent)}
+.efe-divider:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.efe[data-list-width] .efe-epics{flex:0 0 var(--efe-list-width);max-width:none}
+@media(max-width:860px){.efe-divider{display:none}.efe[data-list-width] .efe-epics{flex:1 1 240px}}
 /* CAP-91: Team Capacity's period bar (Show, PI or From / To) wraps its fields; on a phone it takes its own line. */
 .team-capacity-page>.page-toolbar-bar>.page-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
 @media(max-width:760px){.team-capacity-page>.page-toolbar-bar{flex-wrap:wrap;row-gap:8px}.team-capacity-page>.page-toolbar-bar>.page-bar{flex-basis:100%}}

@@ -3,7 +3,7 @@ import { piMonths, spanDays, type PiSpan } from './piSpan.ts'
 import { periodEntries } from './pulsePeriods.ts'
 import { releasesOnDays } from './windchillReleases.ts'
 import { dpMilestones, dpMonthCounts, uniqueReleases, type CountedMilestone } from './dpMilestones.ts'
-import { formatShortDate, monthName } from './format.ts'
+import { formatShortDate, monthName, formatInteger } from './format.ts'
 import type { DayRange } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
 import type { CountedRelease, ReleaseStream } from './releaseOverview.ts'
@@ -45,7 +45,7 @@ export function releasePeriodOf(choice: ReleasePeriodChoice, month: string, pi?:
   if (!pi) return { ...header, problem: 'No PI is known: the PIs come from the Time Writing connection’s iterations and the fetched items.' }
   if (!pi.span) return { ...header, problem: `${pi.label} cannot be counted. ${pi.why}` }
   // QV-82, SM-742: a PI longer than a Date range may be (absurd iteration dates) is not counted, so the page cannot hang.
-  if (spanDays(pi.span) > maxRangeDays) return { ...header, problem: `${pi.label} cannot be counted: its dates span more than ${maxRangeDays.toLocaleString('en')} days.` }
+  if (spanDays(pi.span) > maxRangeDays) return { ...header, problem: `${pi.label} cannot be counted: its dates span more than ${formatInteger(maxRangeDays)} days.` }
   // A PI counts its months — each month whose 15th day is inside its dates (PIR-55, PIR-243), as the PI deck does.
   const months = piMonths(pi.span)
   if (!months.length) return { ...header, problem: `${pi.label} cannot be counted: no month has its 15th day inside the PI’s dates.` }

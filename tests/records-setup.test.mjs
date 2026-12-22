@@ -274,7 +274,8 @@ test('RIN-02, RIN-03: a person named in People & access gets a kind\'s Insights 
   assert.doesNotMatch(serializeAccess(withGrants(given, 'tia@example.com', [])), /grants/)
   // The page: the Insights tab needs the kind's Insights right (not its manage right).
   const page = readFileSync(new URL('../src/pages/RecordsPage.tsx', import.meta.url), 'utf8')
-  assert.match(page, /const insightsReason = store\.blocked \|\| block\.noteFor\('on this page', `\$\{key\}\.insights`\)/)
+  // REC-30: a co-owner of the page needs no Insights right; everyone else keeps the role check.
+  assert.match(page, /const insightsReason = store\.blocked \|\| \(owners\.owns \? '' : block\.noteFor\('on this page', `\$\{key\}\.insights`\)\)/)
   assert.match(page, /<RecordsInsights [^\n]*setupReason=\{insightsReason\}/)
   // People & access: the person's drawer offers Add Insights, saved with their roles in one access.json save.
   const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')

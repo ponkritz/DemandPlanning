@@ -36,6 +36,11 @@ export function viewAsPeople(items: Pick<AzureWorkItem, 'assignedTo' | 'assigned
 let viewing = ''
 export function setViewAsGuard(label: string) { viewing = label }
 export const viewingAs = () => viewing
+// SMP-07 (SM-833): while the synthetic sample is loaded nothing is written to Git — the one place every Git write passes
+// (gitStorage, gitTrees, planningSplit), so the sample user's Tool Owner rights can never reach the team's repository.
+let sampleLoaded = false
+export function setSampleGitGuard(on: boolean) { sampleLoaded = on }
 export function assertNotViewingAs() {
   if (viewing) throw new Error(`Read only while viewing as ${viewing}: nothing is saved to Azure DevOps or Git. Exit View as to make changes.`)
+  if (sampleLoaded) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
 }

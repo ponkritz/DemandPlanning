@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { canManagePages, canManageStreams, parseAccess, rightsFor, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
+import { canManagePages, canManageStreams, parseAccess, rightsFor, sampleOwnerRights, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
 import { setAppLocationGuard, setBroadcastDoneGuard, setBroadcastsGuard, setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
 import { blobSha } from './planningSplit'
 import type { PeopleSave } from './useGitPeople'
@@ -51,10 +51,15 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   const bootstrap = Boolean(scope) && state.scope === scope && state.loaded && !state.error && !state.policy
 
   // The viewer's own rights decide who may use View as; while it is on, the page follows the person's or role's rights.
-  const ownRights = rightsFor(current.policy, email, bootstrap)
+  // SMP-07: with the synthetic sample loaded the viewer is its sample user, a Tool Owner with every right (sampleOwnerRights);
+  // its writes stay in this browser (Azure DevOps and Git storage refuse them while the sample is loaded).
+  // Only for the sample's own user — no roles file is in force (the demo without Git, CON-101 would make it read-only);
+  // with a roles file a person keeps their own rights on the sample too (no one gains a right by loading it).
+  const sampleOwner = azure.isSample && !current.policy
+  const ownRights = sampleOwner ? sampleOwnerRights() : rightsFor(current.policy, email, bootstrap)
   const active = viewAs && canViewAs(ownRights) ? viewAs : null
   const rights = active ? viewAsRights(current.policy, active) : ownRights
-  const readOnly = !current.policy
+  const readOnly = !current.policy && !(sampleOwner && !active)
   useEffect(() => { guardAzureWrites((permission) => rights.actions.has(permission), readOnly ? 'The app is read-only until the access roles (access.json) are loaded: connect Git storage in Admin → Data & history. Nothing was changed.' : undefined, active ? '' : email) })
   useEffect(() => { setViewAsGuard(active ? viewAsLabel(active) : ''); return () => setViewAsGuard('') }, [active])
   // CON-133: Git storage writes the shared stream mapping only for those who may change it (CON-93).
@@ -98,6 +103,8 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
     can: (action: Action) => rights.actions.has(action),
     // CON-93: the stream mapping and its query logic: Tool Owners (or, while none exists, those who manage access).
     canManageStreams: streamsAllowed,
+    // SMP: the sample user manages the pages and menu (a Tool Owner) whatever the roles file says.
+    sampleOwner: sampleOwner && !active,
     reload: load, save,
   }
 }

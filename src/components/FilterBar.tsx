@@ -63,7 +63,7 @@ export function FilterBar({ id, children, active, label = 'Filters', className =
       let off = all.filter((item) => !pinned.includes(item) && below(item))
       for (const item of off) item.setAttribute('data-filter-hidden', 'true')
       const shown = all.filter((item) => !pinned.includes(item) && !item.hasAttribute('data-filter-hidden') && item.getClientRects().length > 0)
-      // On a one-line table (UI-40) the row flows on the table's own line: its controls (Columns, Export) must stay on it too.
+      // On a one-line table (UI-40) the row flows on the table's own line: its controls (Column options, Export) must stay on it too.
       const line = getComputedStyle(box).display === 'contents' ? [...(box.parentElement?.querySelectorAll<HTMLElement>(':scope > .data-table-controls > *') ?? [])] : []
       const stray = () => [...pinned, ...line, ...(off.length && moreButton ? [moreButton] : [])].some(below)
       while (stray() && shown.length) { const last = shown.pop()!; last.setAttribute('data-filter-hidden', 'true'); off = [...off, last] }

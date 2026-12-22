@@ -2,6 +2,7 @@ import { merge3, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { insightOut, mergeInsightParts, parseColors, parseInsightFilterSetup, parseInsights, type ColorPins, type Insight, type InsightFilterSetup } from './onDemand.ts'
 import { secretIn } from './myStoryTemplates.ts'
 import { adaptiveSuggestions, applySetup, builtInField, builtInFieldSetup, cleanEntry, draftValue, endStatus, entryValue, fieldOf, isBuiltIn, mergeSetups, modeIn, parseFieldSetup, requiredGaps, setupForFile, setupProblem, startStatus, typedValue, valueLabel, valuesProblem, type EntryValues, type FieldDef, type FieldSetup, type SetupReport } from './recordFields.ts'
+import { formatInteger } from './format.ts'
 
 // RSK-05…RSK-09, IMP-02…IMP-05, AII-02…AII-06 Shared records: what every person records for everyone — project risks,
 // scopes for improvement, AI initiatives — is one mechanism with a descriptor per kind (RecordSpec): one file of the Git
@@ -94,7 +95,7 @@ const isCreatedFeature = (value: unknown): value is RecordCreatedFeature => {
 const onlyKeys = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every((key) => keys.includes(key))
 const line = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 const person = (name: string) => line(name).toLowerCase()
-const thousands = (value: number) => value.toLocaleString('en-US')
+const thousands = (value: number) => formatInteger(value)
 // A value as JSON with the keys of every object sorted: two values that differ only in the order of keys are one.
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item)
 const stringsIn = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(stringsIn) : value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : []

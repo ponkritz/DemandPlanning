@@ -8,7 +8,7 @@ import { timeWritingMonth } from '../azureInsights'
 import { timeWritingMoveCandidates, type Me } from '../myWork'
 import type { AzureWorkItem } from '../domain'
 import type { AzureWorkspace } from '../useAzureWorkspace'
-import { plural } from '../format'
+import { formatShortDate, plural } from '../format'
 import { fetchAfterSave } from '../connectionSpeed'
 
 const shortPath = (path: string) => path.split('\\').slice(1).join(' › ') || path
@@ -93,7 +93,7 @@ function MoveTimeWritingDialog({ azure, rows, onClose, restoreFocus }: { azure: 
         {!iterations && !error && <p className="muted" role="status">Loading the current Sprint…</p>}
         {error && <Notice tone="error">{error}</Notice>}
         {iterations && !pair && <EmptyState title="No current Sprint found." detail="No team iteration with start and finish dates covering today under a PI: check the team’s iteration dates in Azure DevOps, then try again." />}
-        {pair && <p>These {plural(list.length, 'item')} move from the project root to <strong>{pair.pi.name} › {pair.sprint.name}</strong> ({pair.sprint.attributes?.startDate?.slice(0, 10)} – {pair.sprint.attributes?.finishDate?.slice(0, 10)}){betweenSuffix(pair)}, the Sprint new Time Writing items get. Only the Iteration Path changes; the state and hours stay.</p>}
+        {pair && <p>These {plural(list.length, 'item')} move from the project root to <strong>{pair.pi.name} › {pair.sprint.name}</strong> ({formatShortDate(pair.sprint.attributes?.startDate)} – {formatShortDate(pair.sprint.attributes?.finishDate)}){betweenSuffix(pair)}, the Sprint new Time Writing items get. Only the Iteration Path changes; the state and hours stay.</p>}
         <DataTable id="sprint-check:time-writing-move" groupFilter={false} rows={list} rowKey={rowKey} columns={columns} status={`${plural(list.length, 'item')}`} empty="No Time Writing item to move." />
       </div>
       <div className="modal-actions">

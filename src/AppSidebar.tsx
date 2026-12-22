@@ -1,9 +1,9 @@
 import { BrandMark } from './components/BrandMark'
-import { navKeyOf, pages, pageGroups, pageMeta, type Page } from './pages/registry'
+import { menuLabel, navKeyOf, pages, pageGroups, pageMeta, type Page } from './pages/registry'
 import { settingsPagesFor, type SettingsTab } from './settingsTabs'
 import { labelOf, releaseMenuEntries } from './streams'
 import { isReleasePinId, releaseEntryTarget, releasePins } from './releasePins'
-import { addPageReason, builtInGroupOf, builtInPagesOf, isHidden, menuGroups, placementOf, type Viewer } from './menuLayout'
+import { addPageReason, builtInGroupOf, builtInGroupOfPage, builtInHidden, builtInPagesOf, editableBuiltIn, isHidden, menuGroups, placementOf, type Viewer } from './menuLayout'
 import type { StartView } from './homeTiles'
 import type { BacklogView, otherMenuViews } from './backlogViews'
 import type { GitStorage } from './useGitStorage'
@@ -41,9 +41,6 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
   // PGB-04, PGB-44: the menu groups in the menu layout's order (by default the built-in ones, with the custom groups
   // after On-Demand); Admin (Settings) is always last.
   const navGroups: string[] = [...menuGroups(menu.layout).map((entry) => entry.name), ...pageGroups.filter((group) => group === 'Settings')]
-  // PGB-45: a built-in group's own pages in the order the Tool Owner set.
-  const builtInOrder = (group: string) => { const id = builtInGroupOf(group); return id ? builtInPagesOf(menu.layout, id).map((item) => item.id as string) : [] }
-  const inOrder = <T extends { id: string }>(group: string, list: T[]) => { const order = builtInOrder(group); const rank = (item: T) => { const at = order.indexOf(item.id); return at < 0 ? order.length : at }; return [...list].sort((a, b) => rank(a) - rank(b)) }
   const groupIdOf = (name: string) => builtInGroupOf(name) || customGroups.find((entry) => entry.name === name)?.id || ''
   // Expand all / Collapse all (NAV-37): every heading at once.
   const navKeys = navGroups.map(navKeyOf)
@@ -68,11 +65,11 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
           const added = id.startsWith('ondemand:') ? onDemand.pages.find((entry) => `ondemand:${entry.id}` === id) : undefined
           if (added) return allowed('ondemand') && !isHidden(menu.layout, added.id) ? [{ key: id, icon: placementOf(menu.layout, added.id).icon, label: added.name, active: page === 'ondemand' && onDemandPage?.id === added.id, open: () => openOnDemand(added.id) }] : []
           const item = pages.find((entry) => entry.id === id)
-          return item && !item.hidden && allowed(item.id) ? [{ key: id, icon: item.icon, label: item.label, active: page === item.id, open: () => setPage(item.id) }] : []
+          return item && !item.hidden && allowed(item.id) ? [{ key: id, icon: item.icon, label: menuLabel(item.id), active: page === item.id, open: () => setPage(item.id) }] : []
         })
         return pinned.length ? <div className="nav-section nav-pinned"><span className="nav-group"><span className="nav-group-dot nav-group-dot-other" aria-hidden="true" />Pinned</span><div className="nav-items">{pinned.map((item) => <button key={`pin:${item.key}`} className={item.active ? 'nav-active' : ''} aria-current={item.active ? 'page' : undefined} onClick={item.open}><span className="nav-icon">{item.icon}</span>{item.label}</button>)}</div></div> : null
       })()}{navGroups.map((group) => {
-        const pageButton = (item: typeof pages[number]) => !allowed(item.id) ? [] : [<button key={item.id} title={menuMini ? item.label : undefined} className={page === item.id ? 'nav-active' : ''} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}><span className="nav-icon">{item.icon}</span>{item.label}{item.id === 'mywork' && my.pending.length > 0 && <span className="nav-badge" aria-label={`${my.pending.length} pending`}>{my.pending.length}</span>}</button>]
+        const pageButton = (item: typeof pages[number]) => !allowed(item.id) ? [] : [<button key={item.id} title={menuMini ? menuLabel(item.id) : undefined} className={page === item.id ? 'nav-active' : ''} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}><span className="nav-icon">{item.icon}</span>{menuLabel(item.id)}{item.id === 'mywork' && my.pending.length > 0 && <span className="nav-badge" aria-label={`${my.pending.length} pending`}>{my.pending.length}</span>}</button>]
         const windchillMeta = pageMeta('windchill')
         // NAV-52: Release Details is one list — BRITE at its root (CON-84), then every stream's entry (Azure DevOps and
         // Windchill exports, built-in and custom) A–Z, then "＋ ECP export" (CON-87) and Import Windchill export. A stream
@@ -88,7 +85,7 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
         ] : group === 'Other views' ? [{ key: group, entries: [
           ...others.azure.filter((entry) => access.sees(entry.onPrem ? 'release' : 'board')).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))),
           ...(access.sees('release') ? others.windchill.map((entry) => navButton(entry.id, pageMeta('windchill').icon, entry.name, page === 'windchill' && windchillView?.id === entry.id, () => openWindchill(entry.id))) : []),
-        ] }] : group === 'On-Demand' ? [{ key: group, entries: addedButtons('on-demand') }] : group === 'Settings' ? [{ key: group, entries: settingsPagesFor(access.can).map((entry) => navButton(`settings:${entry.key}`, pageMeta('admin').icon, entry.label, page === 'admin' && settingsTab === entry.key, () => openSettings(entry.key))) }] : [{ key: group, entries: inOrder(group, pages.filter((item) => !personalViews.menu.hidden.includes(item.id) && item.group === group && !item.hidden)).flatMap((item) => item.id === 'board' ? (access.sees('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, item.icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : []) : pageButton(item)) }]
+        ] }] : group === 'On-Demand' ? [{ key: group, entries: addedButtons('on-demand') }] : group === 'Settings' ? [{ key: group, entries: settingsPagesFor(access.can).map((entry) => navButton(`settings:${entry.key}`, pageMeta('admin').icon, entry.label, page === 'admin' && settingsTab === entry.key, () => openSettings(entry.key))) }] : [{ key: group, entries: (groupIdOf(group) ? builtInPagesOf(menu.layout, groupIdOf(group)) : []).filter((item) => !personalViews.menu.hidden.includes(item.id) && !builtInHidden(menu.layout, item.id)).flatMap((item) => item.id === 'board' ? (access.sees('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, item.icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : []) : pageButton(item)) }]
         function toolSourceButtons(): React.ReactNode[] {
           return [
             ...(others.tool?.azure ?? []).filter((entry) => access.sees(entry.onPrem ? 'release' : 'board')).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))),
@@ -107,7 +104,7 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
         const shown = sections.filter((section) => section.entries.length)
         if (!shown.length) return null
         const open = !collapsed.includes(navKeyOf(group))
-        const holdsActive = group === (isOther ? 'Other views' : page === 'board' ? (view.readOnly ? 'Release Details' : meta.group) : page === 'ondemand' && onDemandPage ? groupNameOf(placementOf(menu.layout, onDemandPage.id).group) : meta.group)
+        const holdsActive = group === (isOther ? 'Other views' : page === 'board' ? (view.readOnly ? 'Release Details' : meta.group) : page === 'ondemand' && onDemandPage ? groupNameOf(placementOf(menu.layout, onDemandPage.id).group) : editableBuiltIn(meta.id) ? groupNameOf(builtInGroupOfPage(menu.layout, meta)) : meta.group)
         // PGB-05: ⋯ on a group the viewer may add a page to opens ＋ Add page for it.
         const canAdd = Boolean(groupId) && !menuGitReason && !addPageReason(viewer, menu.layout, groupId)
         return <div key={group} className="nav-section">

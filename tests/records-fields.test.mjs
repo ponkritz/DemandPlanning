@@ -427,7 +427,7 @@ test('RCF-19, RCF-21: the Record pop-up and Change… show a value\'s Examples i
   assert.match(dialog, /<FieldsInfo kind=\{kind\} setup=\{setup\} \/>/, 'the Record pop-up has the one ⓘ')
   for (const gone of ['Choose one of the values.', 'A day.', 'A number.', 'One line, up to', 'A paragraph, up to', 'How far it is.', 'yours come first;', 'The AI tool used']) assert.ok(!dialog.includes(`>${gone}`) && !dialog.includes(`'${gone}`) && !dialog.includes(`\`${gone}`), `no help line "${gone}"`)
   assert.doesNotMatch(dialog, /<small>\{help\[/)
-  assert.match(dialog, /\{value\.length\.toLocaleString\('en-US'\)\} \/ \{max\.toLocaleString\('en-US'\)\}/, 'the count "35 / 2,000"')
+  assert.match(dialog, /\{formatInteger\(value\.length\)\} \/ \{formatInteger\(max\)\}/, 'the count "35 / 2,000"')
 })
 
 test('RCF-22: Paste values… reads a Markdown table (header, separator and number column skipped), tab-separated lines and "Value — Examples"; same names get their examples, new ones are appended, nothing removed (TC-RCF-19)', () => {

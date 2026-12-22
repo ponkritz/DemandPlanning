@@ -6,7 +6,7 @@ import { defaultPi, piLabel, piOptions, samePi } from '../piReview'
 import { piMonths, piSpanOf, type PiSpan } from '../piSpan'
 import { monthRange, rangeDays, rangeProblem } from '../pulseRange'
 import { readReleasePeriod, releasePeriodKey, releasePeriodOf, selectedMonth, type ReleasePeriod, type ReleasePeriodChoice, type ReleasePeriodKind } from '../releasePeriod'
-import { formatShortDate, monthName } from '../format'
+import { formatShortDate, monthName, formatInteger } from '../format'
 import type { DayRange } from '../businessTime'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 
@@ -90,7 +90,7 @@ export function useReleasePeriod(page: string, month: string, azure?: PiAzure, {
   const notice: ReactNode = choice.kind === 'range' && range.why ? <div id={whyId}><Notice tone="error">{range.why} Still showing the last valid range.</Notice></div>
     : shown.problem ? <Notice tone="warning">{shown.problem} Showing {monthName(month)} (the selected month) instead; a Date range still counts by day.</Notice>
     : piState === 'loading' ? <p className="muted" role="status">Loading the PIs and their dates…</p> : null
-  const about: ReactNode = shown.kind === 'range' && shown.range ? <li><strong>Period</strong>: {shown.label} ({rangeDays(shown.range).toLocaleString('en')} day{rangeDays(shown.range) === 1 ? '' : 's'}, both included), counted by the UTC day of each date — every piece of evidence by its own date, each release once over the period, as Pulse Check counts a Date range. Below, “the month” means these days. Counts an Admin entered for a month are not part of a range.</li>
+  const about: ReactNode = shown.kind === 'range' && shown.range ? <li><strong>Period</strong>: {shown.label} ({formatInteger(rangeDays(shown.range))} day{rangeDays(shown.range) === 1 ? '' : 's'}, both included), counted by the UTC day of each date — every piece of evidence by its own date, each release once over the period, as Pulse Check counts a Date range. Below, “the month” means these days. Counts an Admin entered for a month are not part of a range.</li>
     : shown.kind === 'pi' && piState && piState !== 'loading' && piState.span ? <li><strong>Period</strong>: {shown.label}, {formatShortDate(piState.span.start)} – {formatShortDate(piState.span.end)}. A PI counts its months — each month whose 15th day is inside its dates: {piMonths(piState.span).map(monthName).join(', ')} — as the PI deck and Pulse Check count it, each release once; Use the PI’s dates counts its exact days as a Date range. Below, “the month” means these months. Counts an Admin entered for a month are not part of a PI.</li>
     : undefined
   return { choice, shown, bar, notice, about }

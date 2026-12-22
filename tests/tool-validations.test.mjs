@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addMonths, addSource, toolListColumns, mergeSummary, aggregate, azureFieldOptions, azureInputs, azureLock, completionDated, dueFromText, azureValue, cleanDays, dayOf, daysLeftText, defaultValidityMonths, dueFromLabel, dueOf, editOf, editProblem, emptyFile, entryState, expiryRows, guessMapping, inputsFromRows, listReason, mappingFor, markMerged, mergeSource, mergeToolValidationsText, monthsOf, nameKey, openToolTab, toolTabs, ownersReason, parseToolValidations, removeSource, noHandAddReason, toolsOnlyIn, inNoSource, removeTool, saveTool, serializeToolValidations, setMapping, setTeam, sourceProblem, streamSourceId, toolKey, toolValidationsFile, addTab, addTabReason, customTabKey, customToolTabs, maxCustomTabs, moveTab, removeTab, renameTab, tabNameProblem, validityOf, bandCounts, bandFor, bandLabel, bandShort, bandsOf, defaultHighlights, highlightColours, highlightsProblem, maxHighlights, setHighlights, sortBands, categoryLabel, categoryOf, categoryProblem, feedsMasterList, setCategory, sourceCategories, guessAzureFields, noField, mapped } from '../src/toolValidations.ts'
+import { readFileSync } from 'node:fs'
+import { addMonths, addSource, toolListColumns, mergeSummary, aggregate, azureFieldOptions, azureInputs, azureLock, completionDated, dueFromText, azureValue, cleanDays, dayOf, daysLeftText, defaultValidityMonths, dueFromLabel, dueOf, editOf, editProblem, emptyFile, entryState, expiryRows, guessMapping, inputsFromRows, listReason, mappingFor, markMerged, mergeSource, mergeToolValidationsText, monthsOf, nameKey, openToolTab, toolTabs, ownersReason, parseToolValidations, removeSource, noHandAddReason, toolsOnlyIn, inNoSource, removeTool, saveTool, serializeToolValidations, setMapping, setTeam, sourceProblem, streamSourceId, toolKey, toolValidationsFile, addTab, addTabReason, customTabKey, customToolTabs, toolSourceTab, maxCustomTabs, moveTab, removeTab, renameTab, tabNameProblem, validityOf, bandCounts, bandFor, bandLabel, bandShort, bandsOf, defaultHighlights, highlightColours, highlightsProblem, maxHighlights, setHighlights, sortBands, categoryLabel, categoryOf, categoryProblem, feedsMasterList, setCategory, sourceCategories, guessAzureFields, noField, mapped } from '../src/toolValidations.ts'
 import { pagesOfFile, fileLabel } from '../src/gitWatch.ts'
 
 // TVL-01…TVL-13: the Tool Validations master list (tool-validations.json in Git), its sources, merges and expiry view.
@@ -335,12 +336,12 @@ test('TVL-15, TVL-16: the owners’ tabs in tool-validations.json — validated 
   // TVL-37: a table page that is both a manual-list source and an owners' tab is one tab — the source's, carrying the page.
   const both = addSource(file, { kind: 'ondemand', name: 'Checklist source', ref: 'checklist', mapping: guessMapping('ondemand', []) })
   const joined = toolTabs(both, customToolTabs(both))
-  assert.deepEqual(joined.map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Windchill tools', 'Checklist source', 'Tool dashboard', 'Setup'], 'the page once, as its source tab (TVL-37, TVL-58)')
+  assert.deepEqual(joined.map((entry) => entry.label), ['Expiry list', 'Master list', 'Tool List [TFS]', 'Validation Documents [TFS]', 'Windchill tools', 'Checklist source', 'Working Page', 'Tool dashboard', 'Setup'], 'the page once, as the Working Page tab right after its source tab (TVL-37, TVL-58, TVL-87)')
   const subs = joined.filter((entry) => entry.source)
   assert.deepEqual(subs.map((entry) => entry.label), ['Windchill tools', 'Checklist source'])
   assert.equal(subs.find((entry) => entry.label === 'Checklist source').custom.pageId, 'checklist', 'the source tab shows the page to enter rows')
   assert.equal(subs.find((entry) => entry.label === 'Windchill tools').custom, undefined, 'a source that is not a table page carries no page')
-  assert.equal(openToolTab(customTabKey('checklist'), joined.map((entry) => entry.key)), 'tool-expiry', 'the owners\u2019 tab key of a joined page no longer exists')
+  assert.equal(openToolTab(customTabKey('checklist'), joined.map((entry) => entry.key)), customTabKey('checklist'), 'the owners\u2019 tab key of a joined page opens its Working Page tab (TVL-87)')
   assert.deepEqual(toolTabs(removeSource(both, both.sources.find((source) => source.ref === 'checklist').id), customToolTabs(both)).map((entry) => entry.label).slice(-3), ['Checklist', 'Tool dashboard', 'Setup'], 'removed as a source, it is an owners\u2019 tab again')
   // TVL-38: a new manual list's page starts with these columns as a Tool List, and the mapping is guessed from them.
   assert.deepEqual(toolListColumns().map((column) => `${column.name}:${column.type}:${column.required}`), ['Tool:text:true', 'Version:text:false', 'Validation date:date:false', 'Validity (months):number:false'])
@@ -875,4 +876,37 @@ test('TVL-57: the built-in source is shown as “Tool List [TFS]” wherever a s
   assert.deepEqual(toolRows(file, '2026-11-24')[0].cells['tv-sources'], ['Tool Validations'], 'the cell keeps the stored name')
   assert.equal(toolFields.find((field) => field.id === 'tv-sources').shown('Tool Validations'), 'Tool List [TFS]', 'shown as Tool List [TFS]')
   assert.deepEqual(toolsBySource({ ...file, sources: [{ ...stream, name: 'TFS tools APAC' }] }, undefined).sources, [{ name: 'TFS tools APAC', count: 1 }])
+})
+
+test('TVL-87: a manual list’s table page is its own Working Page tab right after the source tab — “Working Page · {source}” with more than one, keys kept, the name reserved (TC-TVL-90)', () => {
+  const file = parseToolValidations(fileWith([], { tabs: [{ pageId: 'checklist', name: 'Checklist', kind: 'table' }] })).file
+  const both = addSource(file, { kind: 'ondemand', name: 'Checklist source', ref: 'checklist', mapping: guessMapping('ondemand', []) })
+  const joined = toolTabs(both, customToolTabs(both))
+  assert.deepEqual(joined.map((entry) => entry.label).slice(4), ['Checklist source', 'Working Page', 'Setup'])
+  // The Working Page tab keeps the key of the page's owners' tab, so a tab remembered before opens it.
+  const work = joined.find((entry) => entry.working)
+  assert.deepEqual([work.key, work.custom.pageId, work.working.ref, work.source], [customTabKey('checklist'), 'checklist', 'checklist', undefined])
+  assert.equal(openToolTab(customTabKey('checklist'), joined.map((entry) => entry.key)), customTabKey('checklist'), 'the remembered key of the page opens its Working Page tab')
+  assert.equal(openToolTab(toolSourceTab(both.sources.find((source) => source.ref === 'checklist').id), joined.map((entry) => entry.key)), toolSourceTab(both.sources.find((source) => source.ref === 'checklist').id), 'the remembered source tab opens itself')
+  // More than one manual list with its page: "Working Page · <source>", unique; a source without a page gets none.
+  const register = { pageId: 'register', name: 'Register', kind: 'table' }
+  const two = addSource({ ...both, tabs: [...both.tabs, register] }, { kind: 'ondemand', name: 'Register list', ref: 'register', mapping: guessMapping('ondemand', []) })
+  const twoTabs = toolTabs(two, customToolTabs(two))
+  assert.deepEqual(twoTabs.map((entry) => entry.label).slice(4, -1), ['Checklist source', 'Working Page · Checklist source', 'Register list', 'Working Page · Register list'])
+  assert.equal(new Set(twoTabs.map((entry) => entry.key)).size, twoTabs.length, 'unique keys')
+  assert.equal(twoTabs.filter((entry) => entry.working).length, 2)
+  // "Working Page" is a reserved tab name.
+  assert.match(tabNameProblem(file, 'working page'), /already has a tab named/)
+  assert.match(tabNameProblem(file, 'Working Page · Extra'), /already has a tab named/)
+})
+
+test('TVL-88: a Tool List source tab reads Preview before merge · Source with Merge into master list… on the preview; a Validation Documents source keeps Table · Source (TC-TVL-91)', () => {
+  const source = readFileSync(new URL('../src/components/ToolValidations.tsx', import.meta.url), 'utf8').replace(/\r\n?/g, '\n')
+  assert.match(source, /const previewLabel = 'Preview before merge'/)
+  assert.match(source, /<TableOrSource id=\{id\} first=\{feeds \? previewLabel : 'Table'\}/, 'the first view is named by the category: only a Tool List source merges')
+  const preview = source.slice(source.indexOf('function ToolListSourceTab('), source.indexOf('// A save of the list from a pop-up'))
+  assert.match(preview, />Merge into master list…<\/button>/, 'the merge is offered on the preview')
+  assert.match(preview, /<MergeDialog env=\{env\} source=\{source\}/, 'the same pop-up as on Source and Setup → Sources (TVL-05)')
+  assert.match(preview, /disabled=\{Boolean\(why \|\| read\.missing\)\}/, 'disabled with the reason as everywhere (TVL-11)')
+  assert.ok(!/<CustomTabView/.test(source.slice(source.indexOf('function SourceTab('), source.indexOf('// TVL-52: the Source sub tab'))), 'the table page is not on the source tab any more (TVL-87)')
 })

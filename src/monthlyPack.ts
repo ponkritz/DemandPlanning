@@ -11,6 +11,7 @@ import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 // Epics feed each slide line, which Epic each KPI reads) is shared in Git as monthly-pack-setup.json; the month's
 // text as monthly-pack/<month>.json.
 import { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile } from './monthlyPackBasics.ts'
+import { monthText } from './format.ts'
 export { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile }
 export type KpiMetric = 'open' | 'closed-month' | 'closed-ytd' | 'percent-closed' | 'utilization-month' | 'utilization-ytd' | 'manual'
 export const kpiMetrics: Record<KpiMetric, string> = {
@@ -209,8 +210,8 @@ export function buildMonthlyPack(input: PackInputs): MonthlyPack {
 
 // ---- Slide text ----
 const signed = (value: number | null) => value == null ? 'n/a' : `${value > 0 ? '+' : ''}${value}%`
-export function monthLabel(month: string) { return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) }
-const short = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })
+export function monthLabel(month: string) { return monthText(month, { month: 'long', year: 'numeric' }, 'en-GB') }
+const short = (month: string) => monthText(month, { month: 'short' }, 'en-GB')
 export interface SlideBox { key: string; title: string; lines: string[]; generated: string[]; note?: NoteKey }
 export interface Slide { title: string; subtitle: string; boxes: SlideBox[] }
 

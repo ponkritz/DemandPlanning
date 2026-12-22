@@ -5,6 +5,7 @@ import { fieldKey } from '../featureSetup'
 import type { EpicSetupStore } from '../useEpicSetup'
 import type { GitStorage } from '../useGitStorage'
 import { EmptyState, Notice, Panel, Pill } from './ui'
+import { askConfirm } from '../confirm'
 
 // EPS-01…05 Admin → Feature setup: per Epic, the extra fields of a new Feature (Program, Platform…), where each goes
 // (Description, Title or both), what an empty one does (Optional, Warn, Block), the title pattern, and the shared value
@@ -95,7 +96,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
         <div className="epic-copy-list">{epics.filter((epic) => epic.id !== chosen).map((epic) => <label key={epic.id} className="inline-check"><input type="checkbox" checked={copyTo.includes(epic.id)} onChange={(event) => setCopyTo((current) => event.target.checked ? [...current, epic.id] : current.filter((id) => id !== epic.id))} />#{epic.id} {epic.title}{file.epics.some((item) => item.epicId === epic.id && item.fields.length) && <Pill tone="warning">has fields</Pill>}</label>)}</div>
         <button type="button" className="ghost" disabled={!copyTo.length} onClick={() => { change(copyEpicFields(upsertEpicFields(file, { ...entry, epicTitle: entry.epicTitle || chosenTitle }), chosen, epics.filter((epic) => copyTo.includes(epic.id)))); setResult({ tone: 'success', text: `Copied to ${copyTo.length} Epic${copyTo.length === 1 ? '' : 's'} — Save to Git to keep it.` }); setCopyTo([]) }}>Copy to {copyTo.length || ''} Epic{copyTo.length === 1 ? '' : 's'}</button>
       </details>}
-      {editFields && file.epics.some((item) => item.epicId === chosen) && <div className="button-row"><button type="button" className="text-button danger-text" onClick={() => { if (window.confirm(`Remove the Epic setup of #${chosen}? New Features under it get no extra fields.`)) change({ ...file, epics: file.epics.filter((item) => item.epicId !== chosen) }) }}>Remove this Epic's setup</button></div>}
+      {editFields && file.epics.some((item) => item.epicId === chosen) && <div className="button-row"><button type="button" className="text-button danger-text" onClick={async () => { if (await askConfirm({ eyebrow: 'SETTINGS · EPIC SETUP', title: `Remove the Epic setup of #${chosen}?`, body: `The Epic setup of #${chosen} is removed. New Features under it get no extra fields.`, action: 'Remove Epic setup', danger: true })) change({ ...file, epics: file.epics.filter((item) => item.epicId !== chosen) }) }}>Remove this Epic's setup</button></div>}
     </>}
     {saveBar}
     {result && <Notice tone={result.tone}>{result.text}</Notice>}

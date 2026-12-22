@@ -4,6 +4,7 @@ import { FormulaBar } from './FormulaBar'
 import { checkFormula, formulaFromParts } from '../formula'
 import { absenceKindsOf, allProfiles, bucketKeys, bucketLabel, defaultProfile, defaultTerms, npraPartLabel, npraParts, npraPartsOf, plannedSourceLabel, plannedSources, profileFormula, formulaSentence, termHints, termKeys, termMeaning, termsOf, type CalculationProfile, type ProfileTerms, type TermKey } from '../calculationProfiles'
 import { absenceKinds, sharedTimeScopeLabel, sharedTimeScopes, type CapacitySettings } from '../capacity'
+import { askConfirm } from '../confirm'
 
 // CAP-41/42: Admin → Capacity & time → Calculation profiles. Every profile can be copied and edited (built-ins too, CAP-53, with Reset to built-in); custom
 // profiles are edited here by roles that manage shared settings. One profile is the default for every page.
@@ -24,8 +25,8 @@ export function CalculationProfilesPanel({ settings, canEdit, onSave, onSaveTerm
           <button type="button" className="text-button" onClick={() => copy(profile)}>Copy</button>
           <button type="button" className="text-button" onClick={() => setNaming({ id: profile.id, name: profile.name, terms: termsOf(settings, profile.id) })}>Names</button>
           <button type="button" className="text-button" onClick={() => setDraft({ ...profile, treatment: { ...profile.treatment }, plannedSource: { ...profile.plannedSource }, excludedGroups: [...profile.excludedGroups] })}>Edit</button>
-          {profile.edited && <button type="button" className="text-button" onClick={() => { if (window.confirm(`Reset “${profile.name}” to the built-in profile? Its changes are removed; locked months keep their figures.`)) save(custom.filter((entry) => entry.id !== profile.id), current.id, `Calculation profile ${profile.name} reset to the built-in one`) }}>Reset to built-in</button>}
-          {!profile.builtIn && profile.id !== current.id && <button type="button" className="text-button" onClick={() => { if (window.confirm(`Delete the profile “${profile.name}”?`)) save(custom.filter((entry) => entry.id !== profile.id), current.id, `Calculation profile ${profile.name} deleted`) }}>Delete</button>}
+          {profile.edited && <button type="button" className="text-button" onClick={async () => { if (await askConfirm({ eyebrow: 'SETTINGS · CALCULATION PROFILES', title: 'Reset this profile to the built-in one?', body: `“${profile.name}” is reset to the built-in profile. Its changes are removed; locked months keep their figures.`, action: 'Reset profile', danger: true })) save(custom.filter((entry) => entry.id !== profile.id), current.id, `Calculation profile ${profile.name} reset to the built-in one`) }}>Reset to built-in</button>}
+          {!profile.builtIn && profile.id !== current.id && <button type="button" className="text-button" onClick={async () => { if (await askConfirm({ eyebrow: 'SETTINGS · CALCULATION PROFILES', title: 'Delete this profile?', body: `The calculation profile “${profile.name}” is deleted.`, action: 'Delete profile', danger: true })) save(custom.filter((entry) => entry.id !== profile.id), current.id, `Calculation profile ${profile.name} deleted`) }}>Delete</button>}
         </>}</td>
       </tr>)}
     </tbody></table></div>

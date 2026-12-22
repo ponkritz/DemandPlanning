@@ -4,7 +4,7 @@
 import { isCloudBase, collectionUrl, requestAzure, type AzureConfig, type AzureTransport } from './azureClient.ts'
 import { writeBlockedReason, type Action } from './access.ts'
 import { isMine, piName, piPathOf, type Me } from './myWork.ts'
-import { formatDate } from './format.ts'
+import { formatDate, formatInteger } from './format.ts'
 import { commentText } from './workItemEdit.ts'
 import { readDiscussion } from './azureDevOps.ts'
 import { commentsFrom, discussionsFrom, headingText, isReviewFor, piPlaceholder, reviewFooter, reviewHeadingIn, reviewHeadingOf, reviewSplit, samePiNumber, setDiscussion, tidyReviewText, type ReviewSplit } from './piReview.ts'
@@ -345,7 +345,7 @@ export function reviewFormProblems(form: ReviewForm, { optionalTexts = false, se
   }
   if (problems.length) return problems
   const text = buildReviewComment(form, setup)
-  if (text.length > maxReviewLength) return [`The review is too long (${text.length.toLocaleString()} characters; at most ${maxReviewLength.toLocaleString()}).`]
+  if (text.length > maxReviewLength) return [`The review is too long (${formatInteger(text.length)} characters; at most ${formatInteger(maxReviewLength)}).`]
   const differs = readBackDiffers(form, setup, readBackReview(text, setup))
   if (differs.length) problems.push(`PI Review would read ${differs.join(', ')} back differently: a line looks like a heading (e.g. “Issues:”, “Next PI:” or “Remarks”). Reword that line, e.g. without the colon.`)
   return problems

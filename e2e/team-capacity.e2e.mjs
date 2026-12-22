@@ -435,7 +435,7 @@ test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even ti
     assert.equal(shown.lined, true, `${width} px: the filter bar and the notice line up with the panel title`)
     assert.equal(shown.resetOnFieldLine, true, `${width} px: Reset filters on the fields' line, as tall as a field`)
     assert.equal(shown.groupByOnFieldLine, true, `${width} px: Group by after Reset filters on the filters' line`)
-    assert.deepEqual([...new Set(shown.controlHeights)], [36], `${width} px: Columns, the density pick list and Export share one height`)
+    assert.deepEqual([...new Set(shown.controlHeights)], [36], `${width} px: Column options, the density pick list and Export share one height`)
     assert.deepEqual(shown.rows, [5, 5], `${width} px: ten tiles (CAP-86: Ad-hoc plan and Ad-hoc actual added) in two rows of five`)
     assert.equal(shown.widths, 1, `${width} px: every tile as wide as the others`)
   }

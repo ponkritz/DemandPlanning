@@ -3,6 +3,7 @@ import type { AppState, AuditEvent } from './domain'
 import { seedState } from './seed'
 import { applyUpdate } from './storeUpdate'
 import { loadBrowserState, indexedStateRepository, createStateWriter, validateBackup } from './browserState'
+import { formatTime } from './format.ts'
 
 // The app data is kept in this browser (IndexedDB). What the team shares lives in the Git data repository (Git storage);
 // the SharePoint central storage is in the backlog (it was not functional).
@@ -33,7 +34,7 @@ export function useAppStore() {
     const timer = window.setTimeout(() => {
       setCache({ status: 'saving', message: 'Saving to browser database…' })
       void writer.current(state).then(() => {
-        if (active) { pendingSave.current = false; setCache({ status: 'saved', message: `Saved in this browser at ${new Date().toLocaleTimeString()}.` }) }
+        if (active) { pendingSave.current = false; setCache({ status: 'saved', message: `Saved in this browser at ${formatTime(new Date(), true)}.` }) }
       }).catch(() => {
         if (active) setCache({ status: 'error', message: 'Browser database save failed. Current changes are in memory only; the last committed data is unchanged. Export a JSON backup before closing, then retry saving. Check available disk space or browser storage policies.' })
       })

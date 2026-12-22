@@ -1,14 +1,14 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp } from './helpers.mjs'
+import { closeColumnOptions, navigate, openColumnOptions, openPage, startApp } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
 import { defaultMeetingSettings } from '../src/piMeetingSettings.ts'
 
-// PIR-408…PIR-410 (TC-PIR-409, UAT): My PI Review — every column of PI Review offered in Columns, the columns of before
+// PIR-408…PIR-410 (TC-PIR-409, UAT): My PI Review — every column of PI Review offered in Column options, the columns of before
 // shown by default; Preview My PI Presentation shows a slide for each reviewed Feature with its Learnings and Struggles
 // and the person's Learnings and Struggles, whatever the team's Meeting presentation setup hides, and downloads a copy
 // (.pptx and HTML); the Product Owner of the Epics of someone else's Features may preview them; on another person's list
@@ -83,13 +83,13 @@ async function open() {
   return { page, context, errors }
 }
 const columnsOf = async (page, picture) => {
-  await page.locator('main').getByRole('button', { name: /^Columns/ }).first().click()
-  const list = page.locator('.column-chooser-list .column-choice')
+  const dialog = await openColumnOptions(page.locator('main'))
+  const list = dialog.locator('.column-options .column-option')
   await list.first().waitFor()
   const all = (await list.allInnerTexts()).map((label) => label.replace('⋮⋮', '').trim().split('\n')[0].trim())
-  const shown = await page.locator('.column-chooser-list .column-choice input[type="checkbox"]').evaluateAll((boxes) => boxes.map((box) => box.checked))
+  const shown = await dialog.locator('.column-options .column-option input[type="checkbox"]').evaluateAll((boxes) => boxes.map((box) => box.checked))
   if (picture) await shot(page, picture)
-  await page.locator('main').getByRole('button', { name: /^Columns/ }).first().click()
+  await closeColumnOptions(dialog, 'Cancel')
   return { all, shown: all.filter((_, at) => shown[at]) }
 }
 const deckOf = (page) => page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
@@ -109,7 +109,7 @@ async function slideTexts(dialog) {
 
 test('TC-PIR-409: Preview My PI Presentation — every PI Review column offered on My PI Review (today’s shown by default); the preview shows a slide per reviewed Feature with its Learnings and Struggles and downloads a copy; the Product Owner may preview another person’s list; on someone else’s list no Preview, download or Export', async () => {
   const { page, context, errors } = await open()
-  // PI Review's Columns, for the comparison.
+  // PI Review's Column options, for the comparison.
   await navigate(page, 'PI Review')
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
   const piReview = await columnsOf(page)

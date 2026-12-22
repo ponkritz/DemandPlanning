@@ -3,7 +3,7 @@ import { defaultModelFolderLevel, defaultModelReleaseDepth, depthLabel, levelLab
 import { windchillCell } from '../windchillViews'
 import { betterModelDepth, windchillDateValue, type ModelBreakdown, type ModelDocument } from '../windchillReleases'
 import type { ModelFolderFilter } from '../releaseSettings'
-import { monthName } from '../format'
+import { monthName, formatInteger } from '../format'
 import { labelForView, labelOf, modelStream, sitStream } from '../streams'
 import type { PageProps } from '../pages/types'
 import { DataTable, type DataColumn } from './DataTable'
@@ -82,7 +82,7 @@ export function WindchillDocumentsTable({ documents, columns, exportName, dateCo
 // level, the months that do have releases and the date column, with what to check first. A warning about the data shown
 // (UI-STANDARDS §8), on the page below the source bar and in the Windchill documents tab.
 export interface ModelZeroInput extends ModelBreakdown { locationColumn?: string; dateColumn?: string }
-const docs = (count: number) => `${count.toLocaleString('en')} document${count === 1 ? '' : 's'}`
+const docs = (count: number) => `${formatInteger(count)} document${count === 1 ? '' : 's'}`
 export function ModelZeroBreakdown({ result, filter, month, exportName }: { result: ModelZeroInput; filter: ModelFolderFilter; month: string; exportName: string }) {
   const { funnel, levelFolders, releaseMonths, locationColumn, dateColumn, depths = [] } = result
   const level = filter.level, names = filter.folders.join(', '), inMonth = funnel.byMonth[month] ?? 0
@@ -91,7 +91,7 @@ export function ModelZeroBreakdown({ result, filter, month, exportName }: { resu
   const where = 'Admin → Streams → Stream mapping → Model releases from Windchill'
   // CMR-21: another release-folder depth that counts releases in the month (else at all), the nearest first.
   const better = betterModelDepth(depths, depth, month, allLoose)
-  const releasesText = (count: number) => `${count.toLocaleString('en')} release${count === 1 ? '' : 's'}`
+  const releasesText = (count: number) => `${formatInteger(count)} release${count === 1 ? '' : 's'}`
   const depthHint = better ? `With the release folder ${depthLabel(better.depth)} (folder ${level + better.depth} of the Location), ${releasesText(better.byMonth[month] ?? 0)} would be counted in ${monthName(month)} (${releasesText(better.releases)} in all months). Set Release folder to “${depthLabel(better.depth)}” in ${where}.` : ''
   const next = !locationColumn ? `The export has no Location column: export the list with its Location column.`
     : !funnel.withLocation ? `No document has a ${locationColumn}: export the list with its ${locationColumn} filled in.`
@@ -103,7 +103,7 @@ export function ModelZeroBreakdown({ result, filter, month, exportName }: { resu
     : depthHint ? ''
     : releaseMonths.length ? `Choose a month with releases in the header, or Show: All months.` : ''
   const steps = [
-    `${docs(funnel.documents)} read; ${funnel.withLocation.toLocaleString('en')} with a ${locationColumn || 'Location'}.`,
+    `${docs(funnel.documents)} read; ${formatInteger(funnel.withLocation)} with a ${locationColumn || 'Location'}.`,
     `${docs(funnel.atLevel)} with a folder at level ${level}.`,
     `${docs(funnel.inGroup)} in a group folder (${names}).`,
     `${docs(funnel.inModel)} in a release folder ${depthLabel(depth)} (folder ${position}): the documents of the releases.`,

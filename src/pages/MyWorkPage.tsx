@@ -22,6 +22,7 @@ import { WorkItemEditor } from '../components/WorkItemEditor'
 import { completeChildrenOn, type FeatureSetups } from '../featureSetup'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { fetchAfterSave } from '../connectionSpeed'
+import { askConfirm } from '../confirm'
 
 type Log = { tone: 'success' | 'error' | 'info'; text: string }
 const stateTone = (state: string): Tone => /new|proposed|to do/i.test(state) ? 'info' : /active|in progress|committed|doing/i.test(state) ? 'open' : 'neutral'
@@ -105,7 +106,7 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
       if (rows.length) { setCloseAsk({ item, rows }); return }
     }
     if (blocked || !config) return
-    if (!window.confirm(`${state === 'Active' ? 'Set' : 'Close'} ${item.workItemType} #${item.id} “${item.title}”${state === 'Active' ? ' to Active' : ''}? Its State is set to ${state} in Azure DevOps.`)) return
+    if (!(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `${state === 'Active' ? 'Set' : 'Close'} #${item.id}${state === 'Active' ? ' to Active' : ''}?`, body: `${item.workItemType} #${item.id} “${item.title}”: its State is set to ${state} in Azure DevOps.`, action: state === 'Active' ? 'Set to Active' : `Close ${item.workItemType}` }))) return
     setBusy(`state-${item.id}`)
     // SPD-09: when only this item was written (read back and merged above) nothing is fetched again. SPD-10: the whole
     // backlog is refreshed from Azure when a Feature was set to Active with it, related items were closed or a write failed.
@@ -115,7 +116,7 @@ export function MyWorkPage({ azure, store, my, month: headerMonth, onOpenActivit
       // Closing a Feature offers to close its open User Stories; closing the last open User Story offers to close the Feature.
       // ATM-28: a User Story set to Active makes its New Feature Active.
       if (state === 'Active') { try { const feature = await activateFeatureOf(config, pat, azure.items, updated); if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'Set Active', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now Active (one of its User Stories is Active).` }) } } catch (failure) { outcome.failed += 1; note({ tone: 'error', text: `The Feature could not be set to Active: ${failure instanceof Error ? failure.message : 'update failed'}` }) } }
-      if (state === 'Closed') { const related = await closeRelated(config, pat, azure.items, updated, (question) => window.confirm(question)); outcome.others += related.closed.length; outcome.failed += related.failed.length; noteFollowUp(related, (closed) => azure.applyWorkItems(closed, 'Close item', closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', '))) }
+      if (state === 'Closed') { const related = await closeRelated(config, pat, azure.items, updated, (question) => askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: 'Close the related items too?', body: question, action: 'Close related items' })); outcome.others += related.closed.length; outcome.failed += related.failed.length; noteFollowUp(related, (closed) => azure.applyWorkItems(closed, 'Close item', closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', '))) }
       if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }
     }
     // SPD-10: a write that failed or could not be confirmed may still have reached Azure DevOps: fetch again.

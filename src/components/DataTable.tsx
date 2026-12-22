@@ -4,11 +4,13 @@ import { useCan } from '../useCan'
 import { ExportNoteContext } from '../exportNote'
 import { csvCell } from '../csv'
 import { useTableDefaults } from './tableDesign'
-import { compareCells, moveId, moveIdTo, orderedIds, tableCsv, tableSheet, totalsRow, type CellValue, type ExportFormat, type TableDensity } from '../tableDefaults'
+import { compareCells, moveIdTo, orderedIds, tableCsv, tableSheet, totalsRow, type CellValue, type ExportFormat, type TableDensity } from '../tableDefaults'
 import { chooseTableView, fitTableView, tableGrouping, newerForEveryone, parseTableView, readOwnView, shareableView, startOwnView, writeOwnView, type TableView } from '../tableViews'
 import { viewEntryKey } from '../personalViews'
 import { resizeHandle, widthStyle } from './columnWidths'
 import { ViewForEveryoneBar } from './ViewForEveryone'
+import { ColumnOptions, ColumnOptionsButton } from './ColumnOptions'
+import type { ColumnChoice } from '../columnOptions'
 import { useViewsForEveryone } from '../useViewsForEveryone'
 import { downloadCsv, downloadXlsx } from '../download'
 import { writeXlsx } from '../xlsx'
@@ -17,10 +19,11 @@ import { StickyScrollbar } from './StickyScrollbar'
 import { registerPublishTable } from '../publishCollect'
 import type { CollectedTable, ReportCell } from '../publishReport'
 import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupMode, groupValueKey, offeredByDefault, uniqueOptions, groupedOrder, groupKeys, groupLines, groupRowLayout, groupTree, isGroupOpen, maxGroupLevels, toggleGroup, visibleRows, type GroupState, type ShownValue } from '../tableGroups'
+import { formatDateTime } from '../format'
 
 // The one table of the app (UI-07…12). Every table is built on it and follows the design default (Settings → Table
-// defaults): resizable columns, columns moved by dragging a heading or with ↑ ↓ in the Columns list, columns ticked on
-// or off, Wrap text, Compact / Comfortable, and one Export that offers Excel or CSV — dates written as real date-times.
+// defaults): resizable columns, columns moved by dragging a heading or in Column options (UI-76), columns ticked on
+// or off there, Wrap text, Compact / Comfortable, and one Export that offers Excel or CSV — dates written as real date-times.
 // A table's own choices (widths, order, hidden columns, wrap, density, sort) are kept per table in the viewer's browser;
 // UI-20…UI-23: a Tool Owner can save a table's view for everyone, which a viewer sees until they change their own.
 // UI-24: a table wider than its box keeps a horizontal scroll bar at the bottom of the screen, above the footer, while
@@ -32,7 +35,7 @@ import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupMode
 // UI-37: a table with Group by only (filterByColumn false) and its own filter bar (toolbar) draws Group by on the filters'
 // line, after them; defaultGroupBy is its built-in grouping until a view chooses one (Team Capacity, CAP-80).
 // UI-40: oneLine puts all the table's controls on one wrapping line — the filters (toolbar), Filter by column and Group by,
-// then Columns, Wrap text, density and Export on the right — at one control height (Risks, Improvements, AI Initiatives);
+// then Column options, Wrap text, density and Export on the right — at one control height (Risks, Improvements, AI Initiatives);
 // actions: the table's own actions (e.g. ↻ read again), first among them on the right (RFE-06).
 
 export interface DataColumn<T> {
@@ -45,7 +48,7 @@ export interface DataColumn<T> {
   sortable?: boolean
   // false: never exported; 'always': exported even while hidden (e.g. the document names behind a count).
   export?: boolean | 'always'
-  // Hidden until the viewer ticks it in the Columns list.
+  // Hidden until the viewer ticks it in Column options.
   defaultHidden?: boolean
   // What the column holds or how to fill it, behind ⓘ next to the heading (e.g. an On-Demand column's description).
   hint?: string
@@ -53,7 +56,7 @@ export interface DataColumn<T> {
   exportValue?: (row: T) => CellValue
   // The first click sorts descending (newest / largest first), e.g. a date or a count.
   firstSortDesc?: boolean
-  // QFC-11: a short mark before the heading and in the Columns list (the ƒx of a computed column); never exported.
+  // QFC-11: a short mark before the heading and in Column options (the ƒx of a computed column); never exported.
   mark?: string
   // QFC-11: a row without a value stays last in either direction (a Formula column's "—").
   emptyLast?: boolean
@@ -135,8 +138,8 @@ export interface DataTableProps<T> {
   // the count in the first shown columns and each subtotal under its column, following order and hidden columns. Not
   // exported (Export writes the rows and the Total row, UI-25). Without it a group row is one line across the table.
   groupTotals?: (rows: T[]) => Record<string, ReactNode>
-  // QFC-03: the table's own settings of its columns, drawn in the Columns list under "Show all" (e.g. Formula columns…); the
-  // Columns button is offered whenever it is given.
+  // QFC-03: the table's own settings of its columns, drawn in Column options beside "Show all" (e.g. Formula columns…); the
+  // Column options button is offered whenever it is given.
   columnsExtra?: ReactNode
   // UI-29: kept up to date with the rows actually visible (in the order shown, closed groups left out), for an action
   // outside the row click (e.g. a row's Edit button) that needs Previous / Next in that order.
@@ -207,7 +210,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     if (!column) return ''
     if (column.shown) return column.shown(row)
     const value = valueOf(column, row)
-    return value instanceof Date ? value.toLocaleString() : value == null ? '' : String(value)
+    return value instanceof Date ? formatDateTime(value.toISOString()) : value == null ? '' : String(value)
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- offered by the rows' values as shown; shownOf reads the columns
   const groupable = useMemo(() => ownColumns.filter((column) => filterable(column) && (byDefault ? offeredByDefault(column, rows.map((row) => shownOf(row, column.id)), chosenLevels.includes(column.id)) : column.groupable !== false)), [ownColumns, rows, grouping, byDefault, chosenKey])
@@ -238,7 +241,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   useEffect(() => { onShown?.(visible, { sorted: Boolean(sortColumn?.value), grouped: levels.length > 0 }) }, [shownSig])
   // UI-56: the Filter by column row starts shown when Design defaults → Tabs & filters says so (each table's own Hide filters wins).
   const [filterRow, setFilterRow] = useState(defaults.filterRowOpen)
-  const [savingView, setSavingView] = useState<{ collapsed: boolean } | null>(null)
+  const [savingView, setSavingView] = useState<{ collapsed: boolean; choice?: ColumnChoice } | null>(null)
   const setFilter = (id: string, text: string) => { const next = { ...filters }; if (text.trim()) next[id] = text; else delete next[id]; setLayout({ filters: next }) }
   const regroup = (next: string[]) => setLayout({ groupBy: next })
 
@@ -265,7 +268,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     const next = { id: column.id, desc: sort?.id === column.id ? !sort.desc : Boolean(column.firstSortDesc) }
     if (onSort) onSort(next); else setLayout({ sort: next })
   }
-  // Moving columns: drag a heading onto another, or ↑ ↓ in the Columns list.
+  // Moving columns: drag a heading onto another, or in Column options (UI-76).
   const dragType = 'application/x-table-column'
   const dragProps = (column: DataColumn<T>) => defaults.reorder && !column.fixed ? {
     draggable: true,
@@ -287,7 +290,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     } : {}
     return [<tr key={`${prefix}${key}`} className={[rowClassName?.(row), onRowOpen ? 'data-table-row-open' : ''].filter(Boolean).join(' ') || undefined} {...opens}>{shownColumns.map((column) => {
       const value = valueOf(column, row)
-      return <td key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', column.cellClassName?.(row) ?? ''].filter(Boolean).join(' ') || undefined} title={column.title?.(row) ?? (typeof value === 'string' && value.length > 40 ? value : undefined)}>{column.render ? column.render(row) : value instanceof Date ? value.toLocaleString() : value ?? ''}</td>
+      return <td key={column.id} style={defaults.resize ? widths.style(column.id) : undefined} className={[column.align ? `align-${column.align}` : '', column.className ?? '', column.cellClassName?.(row) ?? ''].filter(Boolean).join(' ') || undefined} title={column.title?.(row) ?? (typeof value === 'string' && value.length > 40 ? value : undefined)}>{column.render ? column.render(row) : value instanceof Date ? formatDateTime(value.toISOString()) : value ?? ''}</td>
     })}</tr>, ...(detail ? [<tr key={`${prefix}${key}/detail`} className="data-table-detail"><td colSpan={shownColumns.length}>{detail}</td></tr>] : []), ...(subRows?.(row) ?? []).flatMap((child, childIndex) => rowLines(child, childIndex, `${prefix}${key}/`))]
   }
   // UI-25: a group row — ▸ / ▾, the column, the value ("(blank)" for none) and its row count — indented by its level.
@@ -339,8 +342,21 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   const changed = source === 'own'
   // UI-21: the view as it is now (columns that no longer exist left out), saved for everyone; the Tool Owner then follows it.
   const what = `${caption || exportName || id} table`
-  const currentView = (): TableView => shareableView(fitTableView({ order, hidden, widths: layout.widths, wrap, density, ...(controlledSort === undefined && sort ? { sort } : {}), ...(grouping ? { groupBy: levels, filters } : {}) }, movable.map((column) => column.id)))
-  const saveForEveryone = (startCollapsed = false) => { shared.save(viewKey, { ...currentView(), ...(startCollapsed && levels.length ? { startCollapsed: true } : {}) }, what, () => setOwn(undefined)) }
+  // UI-76: saved from Column options, the columns as the pop-up shows them (not yet applied) with the rest of the view.
+  const currentView = (choice?: ColumnChoice): TableView => shareableView(fitTableView({ order: choice && defaults.reorder ? choice.order : order, hidden: choice && defaults.chooseColumns ? choice.hidden : hidden, widths: layout.widths, wrap, density, ...(controlledSort === undefined && sort ? { sort } : {}), ...(grouping ? { groupBy: levels, filters } : {}) }, movable.map((column) => column.id)))
+  const saveForEveryone = (startCollapsed = false, choice?: ColumnChoice) => { setPicking(false); shared.save(viewKey, { ...currentView(choice), ...(startCollapsed && levels.length ? { startCollapsed: true } : {}) }, what, () => setOwn(undefined)) }
+  // UI-76: Column options — the columns as the table shows them; Reset brings back the view for everyone, else the
+  // table's built-in columns; Apply changes only what differs (no own view for an unchanged Apply).
+  const movableIds = movable.map((column) => column.id)
+  const choiceNow: ColumnChoice = { order, hidden }
+  const builtInChoice: ColumnChoice = { order: defaults.reorder ? orderedIds(movableIds, everyone?.order) : movableIds, hidden: defaults.chooseColumns ? (everyone?.hidden ?? movable.filter((column) => column.defaultHidden).map((column) => column.id)).filter((key) => movableIds.includes(key)) : hidden }
+  const applyColumns = (choice: ColumnChoice) => {
+    setPicking(false)
+    const change: Partial<TableView> = {}
+    if (defaults.reorder && choice.order.join('\n') !== order.join('\n')) change.order = choice.order
+    if (defaults.chooseColumns && [...choice.hidden].sort().join('\n') !== [...hidden].sort().join('\n')) change.hidden = choice.hidden
+    if (Object.keys(change).length) setLayout(change)
+  }
   const filterNames = Object.keys(filters).map((id) => byId.get(id)?.label ?? id)
   const statusText = typeof status === 'function' ? status(shownRows.length) : status
 
@@ -365,7 +381,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       {statusText && <span className="muted data-table-status">{statusText}</span>}
       <span className="data-table-controls">
         {actions}
-        {(defaults.chooseColumns || defaults.reorder || columnsExtra) && (movable.length > 1 || columnsExtra) && <button type="button" className="ghost data-table-button" aria-expanded={picking} onClick={() => setPicking(!picking)}>Columns{hidden.length ? ` (${shownColumns.length - fixed.length} of ${movable.length})` : ''}</button>}
+        {(defaults.chooseColumns || defaults.reorder || columnsExtra) && (movable.length > 1 || columnsExtra) && <ColumnOptionsButton shown={shownColumns.length - fixed.length} total={movable.length} open={picking} onOpen={() => setPicking(true)} />}
         {defaults.wrapToggle && <label className="check wrap-toggle"><input type="checkbox" checked={wrap} onChange={(event) => setLayout({ wrap: event.target.checked })} />Wrap text</label>}
         {defaults.densityToggle && <select className="data-table-density" aria-label="Row density" value={density} onChange={(event) => setLayout({ density: event.target.value as TableDensity })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>}
         {changed && <button type="button" className="text-button" title={everyone ? `Back to the view for everyone: its widths, order, columns, wrap, density and sort${groupShown ? columnFilters ? ', grouping and column filters' : ', grouping' : ''}` : `Back to the table\u2019s default widths, order, columns, wrap, density and sort${groupShown ? `${defaultGroupBy?.length ? ', its default grouping' : ', without grouping'}${columnFilters ? ' and no column filters' : ''}` : ''}`} onClick={() => { setOwn(undefined); setOpenGroups({ sig: '', state: { closed: false, flipped: [] } }) }}>Reset layout</button>}
@@ -377,16 +393,11 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       </span>
     </div>
     {groupShown && !groupInToolbar && !groupOnly && groupBar}
-    {picking && <fieldset className="column-chooser"><legend>Columns — {defaults.chooseColumns ? 'tick the ones to show; ' : ''}{defaults.reorder ? 'drag or use ↑ ↓ to move' : ''}</legend>
-      <ViewForEveryoneBar entryKey={viewKey} what={what} source={source} hasEveryone={Boolean(everyone)} newer={newerForEveryone(own, everyoneMeta?.at)} canSave={shared.canSave} meta={everyoneMeta}
-        onUse={() => setOwn(undefined)} onSave={() => { if (groupShown) setSavingView({ collapsed: Boolean(everyone?.startCollapsed) }); else saveForEveryone() }} onClear={() => { shared.clear(viewKey, what) }} />
-      {(defaults.chooseColumns || columnsExtra) && <div className="button-row">{defaults.chooseColumns && <button type="button" className="text-button" onClick={() => setLayout({ hidden: [] })}>Show all</button>}{columnsExtra}</div>}
-      <ol className="column-chooser-list">{ordered.map((column, index) => <li key={column.id} className={`column-choice${dragging === column.id ? ' dragging' : ''}`} {...dragProps(column)} {...dropProps(column)}>
-        {defaults.reorder && <span className="drag-grip" aria-hidden="true">⋮⋮</span>}
-        {defaults.chooseColumns ? <label className="check"><input type="checkbox" checked={!hidden.includes(column.id)} disabled={!hidden.includes(column.id) && shownColumns.length - fixed.length < 2} onChange={(event) => setLayout({ hidden: event.target.checked ? hidden.filter((key) => key !== column.id) : [...hidden, column.id] })} />{column.mark && <span className="column-mark" aria-hidden="true">{column.mark}</span>}{column.label}{column.mark && <span className="sr-only"> (Formula column)</span>}</label> : <span>{column.label}</span>}
-        {defaults.reorder && <span className="column-move"><button type="button" className="text-button" aria-label={`Move ${column.label} up`} disabled={index === 0} onClick={() => setLayout({ order: moveId(order, column.id, -1) })}>↑</button><button type="button" className="text-button" aria-label={`Move ${column.label} down`} disabled={index === ordered.length - 1} onClick={() => setLayout({ order: moveId(order, column.id, 1) })}>↓</button></span>}
-      </li>)}</ol>
-    </fieldset>}
+    {picking && <ColumnOptions what={caption || exportName ? what : 'table'} columns={ordered.map((column) => ({ id: column.id, label: column.label, mark: column.mark }))} value={choiceNow} baseline={builtInChoice}
+      resetLabel={everyone ? 'Reset to the view for everyone' : 'Reset defaults'} canHide={defaults.chooseColumns} canMove={defaults.reorder} extra={columnsExtra}
+      view={(draft) => <ViewForEveryoneBar entryKey={viewKey} what={what} source={source} hasEveryone={Boolean(everyone)} newer={newerForEveryone(own, everyoneMeta?.at)} canSave={shared.canSave} meta={everyoneMeta}
+        onUse={() => { setOwn(undefined); setPicking(false) }} onSave={() => { if (groupShown) setSavingView({ collapsed: Boolean(everyone?.startCollapsed), choice: draft }); else saveForEveryone(false, draft) }} onClear={() => { shared.clear(viewKey, what) }} />}
+      onApply={applyColumns} onClose={() => setPicking(false)} />}
     {rows.length || !empty ? <><div className="azure-table data-table-scroll" ref={scrollBox}><table className={defaults.resize ? widths.tableClass : wrap ? 'wrap' : 'no-wrap'}>
       {caption && <caption className="sr-only">{caption}</caption>}
       <thead><tr>{shownColumns.map((column) => {
@@ -414,7 +425,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       </ul>
       <label className="check"><input type="checkbox" checked={savingView.collapsed && levels.length > 0} disabled={!levels.length} onChange={(event) => setSavingView({ collapsed: event.target.checked })} />Start collapsed</label>
       <small className="muted">{levels.length ? 'Only the outermost group rows show at first; each person opens the groups they need. Off: the groups open expanded.' : 'Choose a Group by first: without grouping there is nothing to collapse.'}</small>
-      <div className="modal-actions"><button type="button" className="ghost" onClick={() => setSavingView(null)}>Cancel</button><button type="button" className="primary" onClick={() => { const collapsed = savingView.collapsed; setSavingView(null); saveForEveryone(collapsed) }}>Save view for everyone</button></div>
+      <div className="modal-actions"><button type="button" className="ghost" onClick={() => setSavingView(null)}>Cancel</button><button type="button" className="primary" onClick={() => { const collapsed = savingView.collapsed; setSavingView(null); saveForEveryone(collapsed, savingView.choice) }}>Save view for everyone</button></div>
     </Modal>}
   </div>
 }

@@ -12,6 +12,8 @@ Windows desktop MVP for demand planning, effort tracking, capacity, release mile
 
 The app is written in TypeScript against the React API and rendered with Preact. An Electron shell makes the desktop app. It starts with synthetic sample data until you connect Azure DevOps and Git. IDs: NFR-10.
 
+With the synthetic sample loaded and no roles file in force (the demo without Git storage) you are its sample user, a **Tool Owner with every right**: every page, Admin included, and **＋ Add page…** can be tried. What you add stays in the open app only — nothing is written to Azure DevOps or Git, and a reload forgets it. IDs: SMP-07, LIM-787.
+
 Implemented in the MVP UI:
 
 - **Menu**: Home, QMS-0025, Data insights, My work, Release Details, Insights, Data & governance and Admin. Each heading can be collapsed; the app remembers it in this browser. IDs: NAV-58.
@@ -29,11 +31,13 @@ Implemented in the MVP UI:
 - **Sharing through a private Git repository**: planning data, the shared connection setup, on-premises view data and Windchill exports. Use **Load from Git** to read them.
 - **Windchill exports**: import a Windchill search exported to CSV. It becomes a page under Release Details that lists the releases and their documents.
 - **IEN (Capabilities)**: a Windchill stream (key ECP). Import its export under a name that starts with "ECP"; each release is a project with its documents. IDs: STR-19.
-- **Tables** follow one design default: resize and move columns, sort, filter, group, export, and choose the columns you see. IDs: LIM-14, LIM-103, OND-132, UI-24, UI-25…UI-28.
+- **Tables** follow one design default: resize and move columns, sort, filter, group, export, and choose the columns you see. With **Wrap text** on, a table takes the full width of its panel and long text wraps at its column's width. IDs: LIM-14, LIM-103, OND-132, UI-24, UI-25…UI-28, UI-78.
 - **Charts** name their axes and can show **Data labels** (the values on the bars, points and slices).
-- **Design defaults** (Admin → Design defaults): the team's shared design, with a tab for each kind of component, from Page layout to UI defaults. Each tab shows its values and fixed rules; **Edit…** changes them with a preview. IDs: UI-45…UI-47, UI-50, UI-51, UI-52…UI-59, LIM-719.
+- **Design defaults** (Admin → Design defaults): the team's shared design, with a tab for each kind of component, from Page layout to UI defaults. Each tab shows its values and fixed rules; **Edit…** changes them with a preview. **Dates & numbers** sets one on-screen format for everyone: dates as 2026-12-18, 18 Dec 2026 or 18/12/2026, the hour decimals, the thousands separator and the number style 1,234.5, 1.234,5 or 1 234,5; exports, Git files and Azure DevOps keep their own formats. IDs: UI-45…UI-47, UI-50, UI-51, UI-52…UI-59, UI-80, UI-81, LIM-719.
+- **KPI tiles with a change**: a tile that compares shows its change one way on every page — +, − or ±0 with the difference, green or red when one direction is good, and "against" what it is compared with (Pulse Check's Change, Team overview). IDs: UI-82.
 - **Group by on every table** (UI-61, UI-62): every table has **Group by** in its filter row. It lists the columns whose values repeat. Values that differ only in case form one group (LIM-720).
 - **Filter rows on one line** (UI-49): the filters of a table or dashboard stand on one line. **▾ More filters (n)** shows the rest, and **▾** folds the row.
+- **A table's actions on the right** (UI-83): **＋ Add row**, **＋ New template**, the bulk edit of the ticked rows and **Create Features (n)** stand on the right of the table, before **Columns** and **Export** — not among the filters, and still shown when the filters are folded.
 - **Content / Model Releases**: the Content stream also lists the model releases from the Service Platform Windchill export. IDs: CMR-01…CMR-21.
 - **Content releases by Title**: Content names each release by its document title everywhere.
 - **Stream names**: the streams DP, CP and IOCC are shown as Digital Platform, Clinical Platform and Interoperability. IDs: LIM-600, LIM-601, STR-11…STR-14.
@@ -49,6 +53,8 @@ Implemented in the MVP UI:
 - **Pedestal and DHFI removed**: the retired data sets of Digital Platform are gone. A saved connection named after one is an ordinary connection under Other views. IDs: STR-24.
 - **Tool Validations**: the built-in source is shown as "Tool List [TFS]". IDs: TVL-57.
 - **Tool Validations**: each other source has its own tab. IDs: TVL-58.
+- **Tool Validations**: on a source's tab a switch **Table · Source** chooses the view (Table first); each tab keeps its own choice. IDs: TVL-76.
+- **Tool Validations**: on each other Tool List source the switch reads **Preview before merge · Source** — the rows as mapped, Merged / Not merged yet and **Merge into master list…** — and a manual list's table page is its own tab **Working Page** right after the source ("Working Page · {source}" with more than one). IDs: TVL-87, TVL-88.
 - **Every Release page looks the same**: the source bar, up to three count tiles, then the tabs Releases and Source data. IDs: QV-70, QV-72, QV-73, QV-74, QV-84, TVL-23, UI-33.
 - **Interoperability** is counted by its document titles, whatever its query returns. IDs: LIM-711, QV-36, QV-90…QV-103, QV-104.
 - **Formula columns**: add a column that is worked out from other columns to the Source data and Releases tables. IDs: LIM-587, LIM-588, OND-145…OND-152, QFC-01…QFC-18.
@@ -63,7 +69,7 @@ Implemented in the MVP UI:
 - **Pulse Check → this period against another**: compare the Completed and Supported counts of two periods (Month, Quarter, Half-year, PI and Date range). IDs: QV-101, QV-102.
 - **Pulse Check → Download (Excel)**: one Excel file of a quarter, half-year, year, PI or date range — one sheet per period with every release behind its counts, every Feature and User Story, with their dates. IDs: LIM-773, QV-105.
 - **Pulse Check workbook: Summary from the data, with charts**: the Summary counts the rows of the file with Excel formulas, shows the app's numbers beside them and a line chart of the months. IDs: QV-108.
-- **Pulse Check → Year against last year**: two line charts, shown at once in the Year view — the completed releases per month and their running total, this year beside last year; the only charts of the Year view. IDs: QV-110, QV-111, QV-112.
+- **Pulse Check → this period against another**: two line charts, shown at once in the Year, Quarter, Half-year, PI and Date range views — the completed releases per month and their running total (which ends at the period table's Total, exactly), the period beside the one compared with (Compare with: Previous period or Same period last year; a Year against last year), with Years / Periods 2 · 3; the Month view keeps the Completed and Supported chart. Each chart exports as an image, Excel or CSV, and the period tables export too. IDs: QV-110, QV-111, QV-112, QV-128, QV-129, QV-130, QV-131.
 - **IEN Pulse Check source**: the Tool Owner chooses whether Pulse Check counts IEN from its Windchill exports (default), from the Features of chosen Epics (also those under their child Epics), or from both — one count on every part of Pulse Check, and the same number on My dashboard, in the Monthly pack and in PI Review. IDs: LIM-783, LIM-784, STR-32…STR-37.
 - **Release pages → PI and Date range**: every Release page can show a PI or a date range. IDs: LIM-693, LIM-694, QV-84…QV-86.
 - **BRITE**: a place at the root of Release Details, not set up yet — it will list releases once its exports and rules are known.
@@ -311,6 +317,8 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Order, columns and Insights on the records pages.** Each records page has the tabs **Data** and **Insights**. IDs: LIM-493, REC-10…REC-17, UI-40.
 
+**Co-owners and History on the records pages.** The Tool Owner names the co-owners of Risks, Improvements or AI Initiatives (⋯ → Co-owners…); they manage everyone's entries there. A row opens the entry in a drawer with its History: who changed what, and when. IDs: LIM-791, LIM-792, REC-29…REC-35.
+
 **Who adds Insights on the records pages.** Each page has its own right to add and change Insights. IDs: LIM-713, RIN-01…RIN-03.
 
 **Create Feature from an improvement or an AI initiative.** The managers create an Azure DevOps Feature from an entry, under a set Epic. IDs: RFE-01…RFE-08.
@@ -370,6 +378,8 @@ Each Azure DevOps connection has a **role**: *Time tracking (Read & Write)* or *
 **Look & feel** (profile menu): page layout, theme, menu and clock settings, one tab each. Until you change the page layout, the team default of Admin → Design defaults applies. IDs: NAV-50, SET-18, UI-58.
 
 **Pop-ups.** In Settings, adding or editing opens a pop-up over the page. IDs: UI-48.
+
+**Confirmations are app pop-ups.** Remove, reset, discard and one-click writes ask in the app's own pop-up — the question, what will happen, Cancel, then the action (e.g. Remove server) — never in a browser box. Cancel, × and Escape change nothing. IDs: UI-84.
 
 **All shared Feature setups.** Admin → Feature setup → **All Epic setups** lists every Epic's setup.
 
@@ -469,11 +479,11 @@ Each Azure DevOps connection has a **role**: *Time tracking (Read & Write)* or *
 
 The Tool Owner (and anyone holding the right *Table, chart and page defaults*, such as the Admin) sets how tables and page filters look **the first time** for everyone (UI-20…UI-23):
 
-- **Tables**: **Save view for everyone** saves a table's columns, widths and sort for everyone.
+- **Tables**: **Save view for everyone** (in the table's **Column options**) saves a table's columns, widths and sort for everyone.
 - **Which view you see**: your own view, else the view for everyone, else the built-in view.
 - **Changed columns**: columns that no longer exist are ignored; columns added after the view was saved come at the end and are shown.
 - **Page filters**: some pages remember their period and filters, and can save them for everyone.
-- The QMS-0025 board's **Column Options** use the same entries and wording.
+- **One Column options on every table** (UI-76): every table — the QMS-0025 board included — has one **Column options** button that opens the same pop-up: tick columns on or off, move them with ↑ ↓ or by dragging, **Show all**, **Reset defaults**, then **Cancel** or **Apply**. The choices you saved before are kept.
 
 ### Sprint check
 
@@ -490,7 +500,7 @@ Settings are split in two (v7.28.0):
 - **My settings** — click your name at the bottom of the sidebar. It holds what only you use, kept on this computer. IDs: SET-55, SPD-08, SPD-36.
 - **Admin** — the shared setup, in nine pages. IDs: SET-26, SET-27, SET-37, SET-42, SET-55.
 - **Where the former pages went**: each old settings page and where it is now. IDs: SET-28, SET-42.
-- **Settings right where they count**: a small **⚙** next to a tile or panel opens only the setting it uses. IDs: SET-46…SET-54.
+- **Settings right where they count**: a small **⚙** next to a tile or panel opens only the setting it uses. The page ⚙ "Settings for <page>" is solid orange on every page. IDs: SET-46…SET-54, SET-57.
 
 **Admin → Overview** lists what is left to set up, each with a link to the setting.
 
@@ -516,6 +526,7 @@ Every section shows a **scope chip** that says whom a change affects.
 - Four sections, in the order a Feature is built: Fields & title, Definition of Done, User Stories, Estimate.
 - **Use my own version (only me)** edits your personal copy of the Epic's setup.
 - **One Save to Git** (bottom bar) saves fields, DoD, stories and Task together; *Discard* drops every change.
+- **The divider** between the Epic list and the setup can be dragged (or moved with ← → after Tab) to make the list wider or narrower; double-click puts it back. The width is kept for you in this browser. IDs: CON-163.
 
 All Epics holds the defaults. An Epic without its own setup uses them.
 
@@ -555,7 +566,7 @@ Each role has default rights. The table of roles and their defaults is in TECHNI
 
 **Broadcasts**: an Admin or the Tool Owner shows the team a notice for a set number of days. IDs: BRD-01…BRD-12, LIM-705.
 
-**Links and tasks**: a broadcast can carry up to three links, to a page of the app or to a web page. IDs: BRD-13…BRD-20, BRD-21, LIM-712.
+**Links and tasks**: a broadcast can carry up to three links, to a page of the app or to a web page. The Page field is searchable and lists every page of the menu, in menu order, with its group: the built-in pages, the Release Details streams, the added pages of every group and the Admin pages. Someone who cannot open the page sees that their role cannot open it. IDs: BRD-13…BRD-20, BRD-21, BRD-37, LIM-712.
 
 ### Ask the app
 
@@ -631,6 +642,9 @@ As a **Tool Owner** you add your own pages and use them at once. **Admin → Pag
 - **The Add page pop-up is never stuck**: you can close it while the page is saved. IDs: GIT-46, PGB-32.
 - **Menu groups** (PGB-44): every group moves with **↑ ↓**, the built-in groups too, for everyone. Admin is always last. **Restore the default order** goes back. You can add groups of your own.
 - **The order of the pages** (PGB-45…PGB-47): the Tool Owner moves each group's pages with **↑ ↓**: the tool's own pages first, then the added pages.
+- **The two tables always open in menu order** (PGB-48): sorted by another column, ↑ ↓ wait and the panel offers **Sort by Order**.
+- **Pages of the tool** (PGB-49…PGB-51): **Edit…** on a page of the tool moves it to another group — a group of your own too, e.g. PI Review and Backlog Health into "Scrum activities" — gives it another name in the menu or hides it; who may open it does not change. **Restore the default pages** puts them all back.
+- **On-Demand and Other views** (PGB-52) can be removed from the menu when they hold no added page, and restored; Other views' connections stay in Admin → Streams.
 - **Tool Validations sources** (NAV-63): a source of Tool Validations is in the menu under Release Details, right after Tool Validations.
 - **Pages**: edit, order, hide, show and remove added pages.
 - **Who may do what**: the Tool Owner, group co-owners and page co-owners.
@@ -740,7 +754,7 @@ The **report pages** can also be published as an offline HTML file: Team Capacit
 
 **Team Holidays and Training.** The absence Epic holds each person's PTO, sick leave and training stories.
 
-**Rearrange columns.** Drag a column heading, or use **Columns**. The app remembers the order per view.
+**Rearrange columns.** Drag a column heading, or use **Column options**. The app remembers the order per view.
 
 **DP → QMS-0025 match.** The DP table shows the Feature and User Story on your Time Writing board that match each release.
 
@@ -852,7 +866,7 @@ Connection settings can hold several named configurations. Exactly one is active
 
 **Edit.** **Edit** on a row reads the item fresh from Azure DevOps and lets you change its title, assignee, state and Sprint.
 
-**Column Options**: show, hide and order the columns. The app saves them in this browser. IDs: BKL-47, UI-20.
+**Column options**: show, hide and order the columns, in the same pop-up as every other table. The app saves them in this browser. IDs: BKL-47, UI-20, UI-76.
 
 Order is a displayed root-row number, not a write to Azure backlog priority.
 

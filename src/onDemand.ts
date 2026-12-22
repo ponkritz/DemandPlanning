@@ -1,5 +1,6 @@
 import { kindOf, parseGridBox, type GridBox, type GridKind } from './chartSize.ts'
 import { csvCell } from './csv.ts'
+import { currencyDigits, formatCurrency, machineNumbers, type DisplayFormat } from './format.ts'
 import type { Merge } from './gitSaveQueue.ts'
 import { cleanElements, type ChartElements } from './chartElements.ts'
 import { pageSourceOut, parsePageSource, type PageSource } from './pageType.ts'
@@ -403,9 +404,10 @@ export function moneyOf(value: OnDemandValue | undefined, fallback = defaultCurr
   return { amount: Number(match[1]), currency: match[2]?.toUpperCase() ?? (currencyPattern.test(fallback) ? fallback : defaultCurrency) }
 }
 // The digits a currency is written with (JPY 0, EUR 2 …), from the browser's currency data; 2 for a code it does not know.
-export function currencyDigits(code: string) { try { return new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2 } catch { return 2 } }
-// "1,200.00 EUR": the amount with the currency's digits and the code after it.
-export const formatMoney = (money: Money) => `${money.amount.toLocaleString('en', { minimumFractionDigits: currencyDigits(money.currency), maximumFractionDigits: Math.max(currencyDigits(money.currency), 2) })} ${money.currency}`
+export { currencyDigits }
+// "1,200.00 EUR": the amount with the currency's digits and the code after it. UI-80: on screen in the team's number
+// style; exports pass machineNumbers so that a file keeps "1,200.00 EUR" whatever the style.
+export const formatMoney = (money: Money, format?: DisplayFormat) => formatCurrency(money.amount, money.currency, format)
 
 // OND-06: a value that does not fit its column is kept, and shown with why: not in the list, not a number, not a date,
 // not an amount, or (a Long text made Text) longer than a Text allows.
@@ -421,8 +423,9 @@ export function cellProblem(column: OnDemandColumn, value: OnDemandValue | undef
 }
 export const cellText = (value: OnDemandValue | undefined) => valuesOf(value).join(', ')
 // The value as shown and exported: a Currency amount as "1,200.00 EUR", the text otherwise.
-export function displayText(column: OnDemandColumn, value: OnDemandValue | undefined) {
-  if (column.type === 'currency') { const money = moneyOf(value, column.currency); if (money) return formatMoney(money) }
+// UI-80: on screen in the team's number style; an export passes machineNumbers (exportText).
+export function displayText(column: OnDemandColumn, value: OnDemandValue | undefined, format?: DisplayFormat) {
+  if (column.type === 'currency') { const money = moneyOf(value, column.currency); if (money) return formatMoney(money, format) }
   return column.shown ? valuesOf(value).map((entry) => optionLabel(column, entry)).join(', ') : cellText(value)
 }
 // The value to sort by: a number for a Number column, the amount for a Currency column, the text otherwise.
@@ -672,7 +675,7 @@ const refsPart = (refs: Record<string, string[]>) => Object.keys(refs).length ? 
 // The table as exported (OND-03, OND-19…23): ID, Key, the columns (a Currency as "1,200.00 EUR", a Long text in full),
 // Added by / on and Last updated by / on (UTC). The update log itself is not exported (it is in the page file).
 // OND-150: a Formula column as computed now (today: the viewer's date), '' for a row that gives no value.
-export const tableRows = (page: OnDemandPage, rows = page.rows, today = localToday()) => { const context = formulaContext(page.columns, today); return [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => column.type === 'formula' ? formulaText(formulaCell(column, row, context)) : displayText(column, row.cells[column.id])), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })] }
+export const tableRows = (page: OnDemandPage, rows = page.rows, today = localToday()) => { const context = formulaContext(page.columns, today); return [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => column.type === 'formula' ? formulaText(formulaCell(column, row, context)) : displayText(column, row.cells[column.id], machineNumbers)), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })] }
 export const tableCsv = (page: OnDemandPage, rows = page.rows, today = localToday()) => tableRows(page, rows, today).map((row) => row.map(csvCell).join(',')).join('\r\n')
 // OND-150: the published interactive HTML page (OND-90) holds the computed values, not the formula: each Formula column
 // as a column of its result type (Number, Date or Text; Text when its formula is not valid) with the value of each row

@@ -12,7 +12,7 @@ import { useState, type ReactNode } from 'react'
 const storageKey = 'demand-planning-result-tab-v1'
 export interface ExtraTab { key: string; label: string; node: ReactNode }
 export function remembered(id: string): string { try { const value = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}')[id]; return typeof value === 'string' ? value : '' } catch { return '' } }
-function remember(id: string, tab: string) { try { const all = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}'); sessionStorage.setItem(storageKey, JSON.stringify({ ...all, [id]: tab })) } catch { /* this visit only */ } }
+export function remember(id: string, tab: string) { try { const all = JSON.parse(sessionStorage.getItem(storageKey) ?? '{}'); sessionStorage.setItem(storageKey, JSON.stringify({ ...all, [id]: tab })) } catch { /* this visit only */ } }
 const firstKnown = (chosen: string, keys: string[]) => keys.includes(chosen) ? chosen : keys[0]
 
 export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Releases', rawLabel = 'Source data', rawCount, extra = [], after = [], open = firstKnown, label = 'Result' }: { id: string; label?: string; main: ReactNode; raw?: ReactNode; mainKey?: string; mainLabel?: string; rawLabel?: string; rawCount?: number; extra?: ExtraTab[]; after?: ExtraTab[]; open?: (chosen: string, keys: string[]) => string }) {

@@ -18,8 +18,8 @@ import type { RawColumn } from '../tableFormulas'
 // queryOnly: exactly the query's columns (no Name / Release read from the paths); choose: a column chooser whose
 // choice is remembered per view in this browser, and the columns can be rearranged (drag a heading onto another, or
 // ← → in the chooser; the order is remembered per view too). extra: one more column after the query's (DP: the board match),
-// searched and exported with its text. actions: the table's own actions before the search box (DP: the bulk selection
-// toolbar "n selected · Select all shown · Clear · Create Features (n)", UI-STANDARDS §10).
+// searched and exported with its text. actions: the table's own actions, on the right with Columns / Export — never on the search's
+// filter line (UI-83; DP: the bulk selection "n selected · Select all shown · Clear · Create Features (n)", UI-STANDARDS §10).
 export interface ExtraColumn { name: string; text: (item: AzureWorkItem) => string; cell: (item: AzureWorkItem) => ReactNode; className?: string; cellClassName?: (item: AzureWorkItem) => string | undefined; hint?: string }
 const noMore: DataColumn<AzureWorkItem>[] = []
 export function QueryView({ name, items, columns, orderBy = [], unresolved = [], queryOnly = false, extra, lead = noMore, more = noMore, summary: withSummary = true, actions, formulaView }: { formulaView?: string; actions?: ReactNode; name: string; items: AzureWorkItem[]; columns?: QueryColumn[]; orderBy?: QueryOrder[]; unresolved?: string[]; queryOnly?: boolean; choose?: boolean; extra?: ExtraColumn; lead?: DataColumn<AzureWorkItem>[]; more?: DataColumn<AzureWorkItem>[]; summary?: boolean }) {
@@ -77,7 +77,7 @@ export function QueryView({ name, items, columns, orderBy = [], unresolved = [],
     {/* UI-07…12: the table follows the shared design default (resize, move, choose columns, wrap, density, Export). */}
     <DataTable id={`query:${name}`} columns={tableColumns} rows={shown} rowKey={(item) => item.key} exportName={name} limit={500} columnsExtra={formulas.columnsExtra}
       sort={sort[0] ? { id: sort[0].ref, desc: Boolean(sort[0].desc) } : null} onSort={(next) => setSort([{ ref: next.id, desc: next.desc }])}
-      toolbar={<>{actions}<input className="search" aria-label={`Search ${name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /></>}
+      toolbar={<input className="search" aria-label={`Search ${name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} />} actions={actions}
       status={`${shown.length} of ${items.length} items${state || type ? ' · filtered' : ''}`} />
   </div>
 }

@@ -82,7 +82,9 @@ test('PGB-06: groups — a name is required and unique (built-in names too), a b
   const ids = pages.map((page) => page.id)
   assert.match(removeGroupReason(next, quality, ids), /Move or remove its 1 page first/)
   assert.throws(() => removeGroup(next, quality, ids), /only an empty group/)
-  assert.match(removeGroupReason(next, 'on-demand', ids), /built-in group cannot be removed/)
+  assert.match(removeGroupReason(next, 'data-insights', ids), /built-in group cannot be removed/)
+  // PGB-52: On-Demand may be removed once it holds no added page (here CoNQ and the pages without a placement).
+  assert.match(removeGroupReason(next, 'on-demand', ids), /Move or remove its \d+ pages? first/)
   const emptied = removePlacement(next, 'supplier-issues')
   assert.equal(removeGroupReason(emptied, quality, ids), '')
   assert.equal(menuGroups(removeGroup(emptied, quality, ids)).some((group) => group.id === quality), false)

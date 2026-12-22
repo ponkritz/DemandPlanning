@@ -38,6 +38,8 @@ export function useMenuLayout(git: GitStorage) {
 
   // Saves the layout (queued, merged with what others saved meanwhile); the merged layout replaces the one here.
   async function save(layout: MenuLayout, message: string) {
+    // SMP: with the synthetic sample loaded the layout is kept in this browser tab only (not in Git, not cached).
+    if (git.isSample) { setState((current) => ({ ...current, layout })); return { sha: '', commitUrl: '', merged: false, unchanged: false, keptNewer: false, text: serializeMenuLayout(layout), layout, local: true } }
     const result = await git.writeMenuLayout(serializeMenuLayout(layout), message)
     const merged = parseMenuLayout(result.text)
     remember(merged)
@@ -76,7 +78,7 @@ export async function createPage(store: OnDemandStore, menu: MenuLayoutStore, in
   const saved = await store.save(created, `Pages & menu: add the ${kindLabel(input.kind)}${input.source ? ' (Query)' : ''} page ${created.name} to ${groupName}`)
   layout = placePage(layout, id, { type: input.kind, group, icon: input.icon, owners: input.owners, ...(input.hidden ? { hidden: true } : {}), ...(input.home ? { home: true, homeLabel: input.homeLabel } : {}), ...(input.ownersFromList?.length ? { ownersFromList: input.ownersFromList } : {}), ...(input.contribute ? { contribute: input.contribute, ...(input.contribute === 'named' ? { contributors: input.contributors ?? [] } : {}) } : {}) }, store.pages.map((page) => page.id))
   const placed = await menu.save(layout, input.hidden ? `Pages & menu: place ${created.name} (${input.tabOf ? `a tab of the page ${input.tabOf}` : 'a tab of Tool Validations'}, hidden from the menu)` : `Pages & menu: place ${created.name} in ${groupName}${input.newGroup != null ? ' (new group)' : ''}`)
-  recordJob(`pages:${id}`, `Add page · ${created.name}`, { text: `${outcomeText(saved)} ${store.filePath(id)}; ${outcomeText(placed).toLowerCase()} ${menu.path}` })
+  recordJob(`pages:${id}`, `Add page · ${created.name}`, { text: saved.local ? 'Synthetic sample data is loaded: the page and its place in the menu are kept in this browser only, not saved to Git.' : `${outcomeText(saved)} ${store.filePath(id)}; ${outcomeText(placed).toLowerCase()} ${menu.path}` })
   return id
 }
 

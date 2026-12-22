@@ -38,11 +38,6 @@
 .backlog-action{background:transparent;border:0;color:var(--accent);font-size:11px;padding:3px;white-space:nowrap}
 .backlog-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:11px;color:var(--muted)}
 .backlog-empty{padding:20px}
-.backlog-column-options{display:grid;gap:3px;margin-top:15px;max-height:55vh;overflow:auto}
-.backlog-column-choice{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line-soft);padding:7px 0;gap:12px}
-.backlog-column-choice label{font-weight:400;font-size:12px}
-.backlog-column-choice .ghost{padding:4px 9px}
-.backlog-column-choice button:disabled{opacity:.35;cursor:default}
 .backlog-preference-status{font-size:11px;margin:8px 0 0}
 .build-status{margin-top:8px;font-size:12px}
 .sidebar{overflow-y:auto}.sidebar nav{flex-shrink:0}

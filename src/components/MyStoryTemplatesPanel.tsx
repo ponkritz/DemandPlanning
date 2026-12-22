@@ -46,7 +46,7 @@ export function MyStoryTemplatesPanel({ email, viewingAs, items, epicFile }: { e
   return <Panel className="admin-section my-story-templates" eyebrow="ONLY YOU · THIS BROWSER" title="My templates" info="User Story templates of your own: the same fields as a shared template. Only you see them — they are kept in this browser on this computer, not in Git, a backup or SharePoint — and the New User Story form and Your own User Story on New Feature offer them after the shared ones, labelled “Mine”. The shared templates above stay as they are.">
     <WriteBlocked reason={blocked} />
     {mine.templates.length ? <DataTable id="my-story-templates" columns={columns} rows={mine.templates} rowKey={(item) => item.id} exportName="My User Story templates" defaultSort={{ id: 'title' }}
-      toolbar={newButton} status={`${mine.templates.length} of ${maxMyStoryTemplates} templates of your own`} empty={<EmptyState title="No template of your own." />} />
+      actions={newButton} status={`${mine.templates.length} of ${maxMyStoryTemplates} templates of your own`} empty={<EmptyState title="No template of your own." />} />
       : <><EmptyState title="No templates of your own yet." detail={mine.blocked ? undefined : 'Add one with ＋ New template…: only you see it, in this browser.'} />{newButton}</>}
     {editing && <TemplateEditor item={editing} epics={epics} epicName={epicName} knownValues={knownValues} eyebrow="MY TEMPLATES · ONLY YOU" maxDescription={maxMyDescription} onCancel={() => setEditing(null)} onSave={save} />}
     {removing && <Modal title={`Remove “${removing.title}”?`} eyebrow="MY TEMPLATES · ONLY YOU" onClose={() => setRemoving(null)} form={false}>

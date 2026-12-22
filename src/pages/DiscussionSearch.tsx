@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DataTable, type DataColumn } from '../components/DataTable'
 import { EmptyState, Info, Modal, Pill } from '../components/ui'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatInteger } from '../format'
 import { discussionOf, oneLine } from '../piReview'
 import { oldFormatLabel, oldFormatNote, searchComments, type SearchHit } from '../piReviewOldFormat'
 import { shownDateOf } from '../azureDevOps'
@@ -29,12 +29,12 @@ export function DiscussionSearch({ items, onOpen, onClose }: { items: readonly A
     <input type="search" className="search" aria-label="Search Discussions" placeholder="Search comments, e.g. Struggles" title="Every word typed, in the comment or its author (letter case ignored)" value={query} onChange={(event) => setQuery(event.target.value)} />
     <button type="button" className="ghost" disabled={!query} onClick={() => setQuery('')}>Reset filters</button>
   </span>
-  const readNote = unread ? `${unread.toLocaleString()} of ${items.length.toLocaleString()} Discussions not read yet: they are not searched — ↻ Read all Discussions first.` : ''
+  const readNote = unread ? `${formatInteger(unread)} of ${formatInteger(items.length)} Discussions not read yet: they are not searched — ↻ Read all Discussions first.` : ''
   const about = `Searches the comments of the Discussions read in this page load (the Features of the chosen PI; on or after “PI Review starts from”), for every word typed. Each matching comment is listed with its Feature, author and date; Old format marks a comment written as “Struggles / Learnings / Moving to next PI” without the heading “Feature Review for PI …” — it does not count as a review until its author converts it (My PI Review or the Feature’s drawer). Temporary, until every old-format review is converted.`
   return <Modal title="Search Discussions" eyebrow="PI REVIEW · DISCUSSIONS" wide onClose={onClose}>
-    <p className="muted pir-search-note"><Info iconOnly label="About Search Discussions">{about}</Info> {readNote ? <span role="status">{readNote}</span> : `All ${items.length.toLocaleString()} Discussions of the PI are read.`}</p>
+    <p className="muted pir-search-note"><Info iconOnly label="About Search Discussions">{about}</Info> {readNote ? <span role="status">{readNote}</span> : `All ${formatInteger(items.length)} Discussions of the PI are read.`}</p>
     <DataTable id="pireview:search" groupFilter={false} className="pir-search" columns={columns} rows={hits} rowKey={(hit) => `${hit.item.key}|${hit.comment.id}`} onRowOpen={(hit) => onOpen(hit.item)} rowLabel={(hit) => `Comment of ${hit.comment.author} on Feature ${hit.item.id}: open the Feature`} toolbar={toolbar} exportName="PI Review search"
-      status={query.trim() ? `${hits.length.toLocaleString()}${more ? '+' : ''} matching comment${hits.length === 1 ? '' : 's'} in ${read.length.toLocaleString()} of ${items.length.toLocaleString()} Discussions` : `${read.length.toLocaleString()} of ${items.length.toLocaleString()} Discussions read`} defaultSort={{ id: 'date', desc: true }}
+      status={query.trim() ? `${formatInteger(hits.length)}${more ? '+' : ''} matching comment${hits.length === 1 ? '' : 's'} in ${formatInteger(read.length)} of ${formatInteger(items.length)} Discussions` : `${formatInteger(read.length)} of ${formatInteger(items.length)} Discussions read`} defaultSort={{ id: 'date', desc: true }}
       empty={<EmptyState title={query.trim() ? 'No comment matches the search.' : 'Type to search the comments.'} detail={query.trim() ? (unread ? 'Read all Discussions to search them all, or change the words.' : 'Change the words, or Reset filters.') : 'For example “Struggles” finds the reviews written in the old format.'} />} />
   </Modal>
 }

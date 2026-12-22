@@ -1,5 +1,5 @@
 import { optionLabel, additive, blankNarrative, hiddenFigure, isHiddenFigure, cleanOptions, hasOptions, moneyOf, narrativeError, valuesOf, type DateGroup, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandType } from './onDemand.ts'
-import { pad2 } from './format.ts'
+import { pad2, formatInteger } from './format.ts'
 import { emptyList, listProblems, listRules, listSubject, sortedListRows } from './simpleTable.ts'
 
 // OND-11…OND-17 Insights of an On-Demand page: what each chart or summary table is made of, the checks of its column
@@ -427,9 +427,9 @@ export function drillRows(page: OnDemandPage, insight: Insight, data: InsightDat
 }
 
 // ---- words (OND-11, OND-14) ----
-export const formatValue = (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : Number(value.toFixed(2)).toLocaleString('en')
+export const formatValue = (value: number | null | undefined) => value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : formatInteger(Number(value.toFixed(2)))
 // CHT-06: a value as the chart shows it — a share in % with one decimal, else as formatValue.
-export const formatShown = (value: number | null | undefined, unit: '' | '%' = '') => unit === '%' ? value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : `${Number(value.toFixed(1)).toLocaleString('en')}%` : formatValue(value)
+export const formatShown = (value: number | null | undefined, unit: '' | '%' = '') => unit === '%' ? value == null ? '—' : isHiddenFigure(value) ? hiddenFigure : `${formatInteger(Number(value.toFixed(1)))}%` : formatValue(value)
 const measureName: Record<InsightMeasure, string> = { count: 'Count of rows', sum: 'Sum', average: 'Average', min: 'Minimum', max: 'Maximum', distinct: 'Distinct count' }
 // currency: the currency shown (OND-24), named after the column: "Sum of Cost (EUR)".
 export function measureText(page: OnDemandPage, insight: Insight, currency = '') {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { loadAzureConnectionProfile, type AzureConnectionProfileSummary } from '../azureCredentials'
 import { latestOf, overrides, reasonOf, recordOf, saveOverride, type MeasurementSource, type Override, type SpeedReason, type SpeedThresholds } from '../connectionSpeed'
-import { formatDateTime, formatInteger } from '../format'
+import { formatDateTime, formatInteger, formatNumber } from '../format'
 import { drawsOf, longestFreezeOf, medianMs, type GitRead } from '../pageSpeed'
 import { useConnectionSpeed } from '../useConnectionSpeed'
 import { usePageSpeed } from '../usePageSpeed'
@@ -19,7 +19,7 @@ const overrideLabels: Record<Override, string> = { auto: 'Automatic', always: 'A
 const sourceLabels: Record<MeasurementSource, string> = { azure: 'Azure DevOps', git: 'Git copy' }
 const notMeasured = 'Not measured'
 // Seconds as measured (to the millisecond), so a value just over its threshold never reads as equal to it.
-const seconds = (value: number) => Number(value.toFixed(3)).toLocaleString('en-US', { maximumFractionDigits: 3 })
+const seconds = (value: number) => formatNumber(Number(value.toFixed(3)))
 const freezeText = (value: number | null) => value == null ? notMeasured : seconds(value)
 const inSeconds = (ms: number | null) => ms == null ? null : ms / 1000
 // SPD-08: the value and the threshold it is over; for a connection kept Heavy, what ends it.

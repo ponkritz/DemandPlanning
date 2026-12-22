@@ -1,6 +1,7 @@
 import { secretIn } from './secretText.ts'
 import { cleanStoryTemplate, templatesFor, type EpicSetupFile, type StoryTemplateItem } from './epicSetup.ts'
 import { fillTitle } from './featureSetup.ts'
+import { formatInteger } from './format.ts'
 
 // STT-04…STT-07: My User Story templates — each person's own templates, with the same fields as a shared one (title,
 // description, Epic and Release Classification tags), kept in this browser's local storage (like the other "My …"
@@ -66,7 +67,7 @@ export function withMyTemplates(file: MyStoryTemplatesFile, email: string, list:
     if (!item.title.trim()) throw new Error('Every template needs a title.')
     const found = secretIn(`${item.title}\n${item.description}\n${item.classes.join('\n')}`)
     if (found) throw new Error(`Not saved: “${item.title.trim().slice(0, 60)}” holds what looks like ${found}. Never put a PAT or a token in a template.`)
-    if (item.description.length > maxMyDescription) throw new Error(`Not saved: a description of your own template may be up to ${maxMyDescription.toLocaleString('en-US')} characters.`)
+    if (item.description.length > maxMyDescription) throw new Error(`Not saved: a description of your own template may be up to ${formatInteger(maxMyDescription)} characters.`)
   }
   if (list.length > maxMyStoryTemplates) throw new Error(`Not saved: you can keep up to ${maxMyStoryTemplates} templates of your own.`)
   const people = { ...file.people }

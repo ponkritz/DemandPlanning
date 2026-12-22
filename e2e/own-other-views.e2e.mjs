@@ -4,6 +4,8 @@ import { mkdirSync } from 'node:fs'
 import { navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
+// UI-84: the app's own confirmation pop-up (not the browser's box): wait for it by its question, click its action.
+const confirmInApp = async (page, title, action) => { const ask = page.getByRole('dialog', { name: title }); await ask.waitFor(); const text = (await ask.innerText()).replace(/\s+/g, ' ').trim(); await ask.locator('.modal-actions').getByRole('button', { name: action, exact: true }).click(); await ask.waitFor({ state: 'detached' }); return text }
 
 // TC-CON-79 (UAT), TC-GIT-25 and TC-GIT-26: Other views per person and the forced "Load latest Release Details"
 // (CON-119…CON-124, GIT-29…GIT-31, GIT-60, SET-20), against one mocked GitHub shared by three browsers. The older shared setup
@@ -177,8 +179,8 @@ test('TC-GIT-26: a failed load names what failed and shows the Git storage setup
   // The person saves the connection again (a new token, kept in this browser only).
   await setup.getByRole('textbox', { name: /^GitHub token/ }).fill('test-token-2')
   // As in the Git storage panel, unsaved planning changes here are confirmed before the load replaces them (GIT-16).
-  person.page.once('dialog', (dialog) => void dialog.accept())
   await setup.getByRole('button', { name: 'Update & load' }).click()
+  await confirmInApp(person.page, 'Load from Git and lose your changes?', 'Load from Git')
   await setup.getByText('Saved: the connection is updated. Press Retry to load everything with it.').waitFor()
   assert.equal(await person.page.evaluate(() => localStorage.getItem('demand-planning-git-token-v1')), 'test-token-2')
   assert.equal(JSON.stringify(gh.files()).includes('test-token-2'), false, 'the token is never written to Git')
@@ -242,8 +244,8 @@ test('TC-GIT-28: Load latest Release Details runs as a background job reading th
   gate = { promise: new Promise((resolve) => { release = resolve }) }
   const fullFrom = gh.calls.length
   // Unsaved planning changes here are confirmed before the planning data is replaced (GIT-16): accepted.
-  person.page.once('dialog', (dialog) => void dialog.accept())
   await full.getByRole('button', { name: 'Load everything from Git', exact: true }).click()
+  await confirmInApp(person.page, 'Load from Git and lose your changes?', 'Load from Git')
   // One load at a time: the button says the load is running and starts nothing.
   const busy = full.getByRole('button', { name: 'Loading in the background…' })
   await busy.waitFor()

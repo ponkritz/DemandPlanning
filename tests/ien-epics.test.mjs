@@ -182,7 +182,7 @@ test('STR-36: the ⓘ says where IEN counts from; the Release page keeps its Win
   assert.match(ienSourceNote({ source: 'both', epics: [12], items }), /counts once, as the Windchill release/)
   assert.equal(epicsText([12, 5], items), '#12 IEN Beta, #5')
   const page = readFileSync(new URL('../src/pages/PulseCheckPage.tsx', import.meta.url), 'utf8')
-  for (const place of ['supportedLinesOf(shown, counting, at', 'windchill={counting} month={at}', 'windchillLinesOf(counting, slice.month, slice.days)', 'windchill: counting, profiles', 'perMonth={streamsOf(view.slices)} windchill={counting}', 'monthCounts(streamsAt(at), windchillLinesOf(counting, at))', 'releaseComparison(current, previous)']) assert.ok(page.includes(place), place)
+  for (const place of ['supportedLinesOf(shown, counting, at', 'windchill={counting} month={at}', 'windchillLinesOf(counting, slice.month, slice.days)', 'windchill: counting, profiles', 'perMonth={streamsOf(view.slices)} windchill={counting}', 'periodEntries(streamsOf(period.slices), linesOf(period.slices))', 'releaseComparison(current, previous)']) assert.ok(page.includes(place), place)
   assert.equal(/defaultStreamReleases\(store\.state, azure\.connectionProfiles, (month|last|at|slice\.month)\b/.test(page.replace('defaultStreamReleases(store.state, azure.connectionProfiles, at, undefined, days)', '')), false, 'every count takes its streams from streamsAt')
   const dialog = readFileSync(new URL('../src/components/IenPulseSource.tsx', import.meta.url), 'utf8')
   assert.match(dialog, /<MultiSelect label="Epics" required search/, 'the Epic picker')

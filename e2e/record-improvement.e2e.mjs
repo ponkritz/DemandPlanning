@@ -72,8 +72,8 @@ test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a F
   const file = JSON.parse(gh.files()['improvements/improvements.json'])
   assert.deepEqual([file.schema, file.kind, Object.keys(file)], [1, 'scope-for-improvements', ['schema', 'kind', 'improvements']])
   assert.doesNotMatch(gh.files()['improvements/improvements.json'], /@|test-token/, 'no e-mail address and no token in the file')
-  assert.deepEqual(gh.writes.at(-1).paths, ['improvements/improvements.json'])
-  assert.match(gh.writes.at(-1).message, /^Improvements: 1 recorded by Tia Member \[saved /)
+  assert.deepEqual(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).paths, ['improvements/improvements.json'])
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Improvements: 1 recorded by Tia Member \[saved /)
   // IMP-03: the risks file is not written; IMP-06: the month of the risk question is not answered.
   assert.equal(gh.files()['risks/risks.json'], undefined)
   assert.equal(gh.files()['ai-initiatives/ai-initiatives.json'], undefined)
@@ -127,7 +127,7 @@ test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a F
   await other.getByRole('button', { name: 'Close Review checklists earlier in the sprint' }).click()
   await until(() => listOf(gh)[0].status === 'closed', 'the closed improvement in Git')
   assert.equal(listOf(gh)[0].closedBy, 'Tom Owner')
-  assert.match(gh.writes.at(-1).message, /^Improvements: 1 closed by Tom Owner \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Improvements: 1 closed by Tom Owner \[saved /)
   await theirs.locator('.record-count', { hasText: '1 of 1 improvements · 0 open' }).waitFor()
   assert.match(await text(other), /Closed .* by Tom Owner/)
   // RFE-01: no Create Feature… on a closed improvement — it is reopened first, and then offered again.
@@ -145,7 +145,7 @@ test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a F
   await until(() => 'removedAt' in listOf(gh)[0], 'the removal in Git')
   assert.deepEqual(Object.keys(listOf(gh)[0]), ['id', 'removedAt', 'removedBy'])
   assert.equal(listOf(gh)[0].removedBy, 'Tom Owner')
-  assert.match(gh.writes.at(-1).message, /^Improvements: 1 removed by Tom Owner \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Improvements: 1 removed by Tom Owner \[saved /)
   await other.waitFor({ state: 'detached' })
   assert.equal(gh.files()['risks/risks.json'], undefined, 'the risks file was never written')
   assert.deepEqual(second.errors, [])

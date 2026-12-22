@@ -18,7 +18,7 @@ import { commentsFrom, discussed, isNoneText, latestReviewFor, moveLabel, offlin
 import { customFields, type PiFormSetup } from './piReviewSetup.ts'
 import { piText } from './piReviewPost.ts'
 import { piName } from './myWork.ts'
-import { formatDate, formatDateTime, formatShortDate } from './format.ts'
+import { formatDate, formatDateTime, formatShortDate, formatInteger, formatNumber } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, epicWithId, hasTag, lines, plural, text, unassigned, unknown as unknownName } from './piMeetingText.ts'
@@ -289,7 +289,7 @@ function facts(list: { label: string; value: string }[], className: string, max:
   // layout never counted.
   return fixed(`<dl class="${className}${list.length === 4 ? ' n4' : ''}">${html}</dl>`, 16 + 20 * most)
 }
-const hoursText = (hours: number | null) => hours == null ? '— h' : `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`
+const hoursText = (hours: number | null) => hours == null ? '— h' : `${formatNumber(hours, { maxDecimals: 1 })} h`
 // PIR-102: "Team · hours in the PI  Rita Gomez (owner) 40 h · Ken Ito 12 h", at most two lines (the whole list in a title).
 // PIR-112: the Team as one line of text (also the {Team} of the PowerPoint deck).
 export const teamText = (team: readonly TeamMember[]) => team.map((member) => `${member.name}${member.owner ? ' (owner)' : ''} ${hoursText(member.hours)}`).join(' · ')
@@ -697,7 +697,7 @@ const riskSlides = (meeting: Meeting): Slide[] => {
     ]
     const sum = columnsOf.reduce((total, entry) => total + entry.column.width, 0)
     const more = meeting.risksMore ?? []
-    return flowSlides('risks', `RISKS · ${risks.length.toLocaleString('en')} OPEN`, 'Risks', [table({ label: 'Risks',
+    return flowSlides('risks', `RISKS · ${formatInteger(risks.length)} OPEN`, 'Risks', [table({ label: 'Risks',
       columns: columnsOf.map((entry) => ({ ...entry.column, width: Math.max(1, Math.round(entry.column.width * 100 / sum)) })),
       rows: risks.map((risk) => columnsOf.map((entry) => entry.cell(risk))) }),
     ...(more.length ? [paragraph('muted', `Not on the slide (at most ${maxRiskSlideFields} fields fit): ${more.join(', ')} — see the page Risks.`, { font: 12, lineHeight: 16, max: 2 })] : [])])
@@ -712,7 +712,7 @@ const riskSlides = (meeting: Meeting): Slide[] => {
     { key: 'day', column: { label: 'Recorded', width: 10 }, cell: (risk: typeof risks[number]) => cellOf(risk.day) },
   ].filter((entry) => !hidden.has(entry.key as 'description' | 'features'))
   const total = all.reduce((sum, entry) => sum + entry.column.width, 0)
-  return flowSlides('risks', `RISKS · ${risks.length.toLocaleString('en')} OPEN`, 'Risks', [table({ label: 'Risks',
+  return flowSlides('risks', `RISKS · ${formatInteger(risks.length)} OPEN`, 'Risks', [table({ label: 'Risks',
     columns: all.map((entry) => ({ ...entry.column, width: Math.round(entry.column.width * 100 / total) })),
     rows: risks.map((risk) => all.map((entry) => entry.cell(risk))) })])
 }

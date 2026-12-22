@@ -3,6 +3,7 @@ import { utcToday } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingItem, isTimeWritingStory, isTrainingWork, planMonthStory, timeWritingMonth, timeWritingStoryIds } from './azureInsights.ts'
 import { defaultCapacitySettings, sharedTimeOf, type CapacitySettings } from './capacity.ts'
+import { monthText } from './format.ts'
 
 // "Me" is matched by Azure email (Assigned To unique name) when known, otherwise by display name.
 export interface Me { email?: string; name?: string }
@@ -412,7 +413,7 @@ export function monthsUntilTarget(monthLabel: string, targetDate: string | undef
     date.setUTCMonth(date.getUTCMonth() + 1)
     const key = date.toISOString().slice(0, 7)
     if (key > to) break
-    labels.push(date.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }))
+    labels.push(monthText(key, { month: 'long', year: 'numeric' }, 'en-US'))
   }
   return labels
 }

@@ -1,4 +1,5 @@
 import { capLog, cellText, currentValue, listRefs, newId, valuesOf, type LogEntry, type OnDemandColumn, type OnDemandPage, type OnDemandValue } from './onDemand.ts'
+import { formatInteger } from './format.ts'
 
 // OND-100…OND-102 Replace…: one value of one column replaced by another in every row that holds it — e.g. a QE
 // who leaves hands their releases over to one person. A cell matches when it is the value as a whole, ignoring case and
@@ -57,7 +58,7 @@ export function replaceError(column: OnDemandColumn | undefined, find: string, t
   if (!replaceableTypes.includes(column.type)) return `${column.name} is a ${column.type === 'currency' ? 'Currency' : column.type === 'number' ? 'Number' : 'Date'} column: only Text, Long text, Dropdown and Multi-select values are replaced.`
   if (!find.trim()) return 'Choose or type the value to find.'
   if (!to.trim()) return 'Type the new value.'
-  if (to.trim().length > maxReplaceValue) return `The new value is longer than ${maxReplaceValue.toLocaleString('en-US')} characters.`
+  if (to.trim().length > maxReplaceValue) return `The new value is longer than ${formatInteger(maxReplaceValue)} characters.`
   // LST-10: a built-in list column takes only a value of its list (the list is changed in Admin, not here).
   if (column.list && !column.options.includes(to.trim())) return `“${to.trim()}” is not in the built-in list of ${column.name}. Choose one of its values, or add it to the list (Admin → Feature setup → Lists) first.`
   if ((column.type === 'dropdown' || column.type === 'multi') && !column.options.includes(to.trim())) return `“${to.trim()}” is not an option of ${column.name}. Add it with Set up columns… first, or choose one of its options.`

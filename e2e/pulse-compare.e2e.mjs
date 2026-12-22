@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { infoText, navigate, openPage, startApp, text } from './helpers.mjs'
 import { seedState } from '../src/seed.ts'
 
-// Pulse Check → the period-over-period chart (QV-101, QV-102; TC-QV-92 UAT): in the Quarter view the panel
-// "Completed and Supported · Q4 2026 vs Q3 2026" compares with the Previous period by default — its All streams equal the
-// period table's Total — then Compare with → Same period last year compares with Q4 2025 and the Table view's numbers
-// change; the choice is kept after a reload. Synthetic data only (DP and Tool Validations views as fetched); nothing
+// Pulse Check → the period-over-period comparison (QV-101, QV-102, QV-129; TC-QV-92 UAT): the Month view keeps the panel
+// "Completed and Supported · Oct 2026 vs Sep 2026"; in the Quarter view the line chart "Completed releases per month ·
+// Q4 2026 vs Q3 2026" compares with the Previous period by default — each line's Total equals the period table's Total —
+// then Compare with → Same period last year compares with Q4 2025 and the Table view's numbers change; the choice is
+// kept after a reload. Synthetic data only (DP and Tool Validations views as fetched); nothing
 // leaves the machine. Every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -30,7 +31,7 @@ const state = {
 const connection = (id, reason) => ({ id, url: `https://tfs.example.invalid/tfs/DHP/Project/_queries/query/${id}`, reason, token: 'x'.repeat(52), role: 'reference', baseUrl: 'https://tfs.example.invalid/tfs/DHP' })
 const profiles = [connection('dp', 'DP'), connection('tv', 'Tool Validations')]
 const panelOf = (page, title) => page.locator('.panel').filter({ has: page.locator('h2', { hasText: title }) }).first()
-// The chart's Table view: the header names and each row's cells, by stream.
+// The chart's Table view: the header names and each row's cells, by its first cell.
 async function compareTable(panel) {
   const table = panel.locator('.viz-table')
   await table.waitFor()
@@ -39,7 +40,7 @@ async function compareTable(panel) {
   return { headers, rows: Object.fromEntries(rows.map((cells) => [cells[0], Object.fromEntries(cells.map((cell, index) => [index, cell]))])) }
 }
 
-test('TC-QV-92: Pulse Check → Quarter — Completed and Supported against the Previous period (the table’s Total), Compare with → Same period last year changes the numbers, remembered after a reload', async () => {
+test('TC-QV-92: Pulse Check → Month keeps Completed and Supported; Quarter — the line charts against the Previous period (the table’s Total), Compare with → Same period last year changes the numbers, remembered after a reload', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, initArg: { state, profiles }, init: (data) => {
     if (sessionStorage.getItem('pulse-compare')) return
     localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data.state))
@@ -55,36 +56,43 @@ test('TC-QV-92: Pulse Check → Quarter — Completed and Supported against the 
   assert.match(await infoText(page, monthPanel), /The month counts as the Quarter, Half-year and Year views count it/)
 
   await page.locator('.pulse-period select').first().selectOption('quarter')
-  const panel = panelOf(page, /^Completed and Supported · Q4 2026 vs Q3 2026/)
-  await panel.waitFor()
+  // QV-129: the Quarter view compares in the two line charts — Completed releases per month and their running total.
+  const panel = panelOf(page, /^Completed releases per month · Q4 2026 vs Q3 2026/)
+  await panel.locator('svg.viz-fixed').waitFor()
+  assert.equal(await page.locator('.pulse-compare').count(), 0, 'no Completed and Supported chart in the Quarter view')
   const compareWith = panel.getByRole('radiogroup', { name: 'Compare with' })
   assert.equal(await compareWith.getByRole('radio', { name: 'Previous period' }).getAttribute('aria-checked'), 'true', 'Previous period by default')
   const legend = panel.locator('.viz-legend')
-  for (const name of ['Completed · Q4 2026', 'Completed · Q3 2026']) await legend.getByText(name, { exact: true }).waitFor()
+  for (const name of ['Q4 2026', 'Q3 2026']) await legend.getByText(name, { exact: true }).waitFor()
   const info = await infoText(page, panel)
-  assert.match(info, /Q4 2026: 1 Oct 2026 – 31 Dec 2026\. Compared with Q3 2026: 1 Jul 2026 – 30 Sept? 2026\./)
-  assert.match(info, /counted as the period table counts/)
+  assert.match(info, /Q4 2026: 1 Oct 2026 – 31 Dec 2026\. Q3 2026: 1 Jul 2026 – 30 Sept? 2026\./)
+  assert.match(info, /counted as it counts them/)
+  assert.match(info, /Month by position/)
 
-  // Previous period: All streams equals the period table's Total, in both periods.
+  // Previous period: the Total of each line equals the period table's Total, in both periods.
   const periodTable = panelOf(page, /^Releases · Q4 2026 vs Q3 2026/)
   const totals = (await periodTable.locator('tbody tr.matrix-total td').allInnerTexts()).map((cell) => cell.trim())
   await panel.getByRole('button', { name: 'Table', exact: true }).click()
   const previous = await compareTable(panel)
-  assert.deepEqual(previous.headers.slice(0, 5), ['Stream', 'Completed · Q4 2026', 'Completed · Q3 2026', 'Completed Δ', 'Completed %'])
-  const all = previous.rows['All streams']
+  assert.deepEqual(previous.headers, ['Month', 'Q4 2026', 'Q3 2026', 'Change'])
+  assert.deepEqual(Object.keys(previous.rows), ['October / July', 'November / August', 'December / September', 'Total'])
+  const all = previous.rows.Total
   assert.equal(all[1], totals[1], 'this quarter: the table’s Total')
   assert.equal(all[2], totals[2], 'the previous quarter: the table’s Total')
-  assert.deepEqual([all[1], all[2], all[3], all[4]], ['3', '2', '+1', '+50%'])
+  assert.deepEqual([all[1], all[2], all[3]], ['3', '2', '+1 (+50%)'])
+  // The cumulative chart ends at the same totals.
+  const cumulative = panelOf(page, /^Completed releases · Q4 2026 and Q3 2026, cumulative/)
+  assert.equal((await cumulative.locator('.record-count').first().innerText()).trim().replace(/ by \w+ \d{4}/, ''), 'Q4 2026: 3 · Q3 2026: 2')
 
   // Same period last year: Q4 2025 — the numbers change.
   await compareWith.getByRole('radio', { name: 'Same period last year' }).click()
-  const yearPanel = panelOf(page, /^Completed and Supported · Q4 2026 vs Q4 2025/)
+  const yearPanel = panelOf(page, /^Completed releases per month · Q4 2026 vs Q4 2025/)
   await yearPanel.waitFor()
-  await yearPanel.locator('.viz-table thead th', { hasText: 'Completed · Q4 2025' }).waitFor()
+  await yearPanel.locator('.viz-table thead th', { hasText: 'Q4 2025' }).waitFor()
   const year = await compareTable(yearPanel)
-  assert.deepEqual([year.rows['All streams'][1], year.rows['All streams'][2], year.rows['All streams'][3], year.rows['All streams'][4]], ['3', '3', '±0', '0%'])
-  assert.notEqual(year.rows['All streams'][2], all[2], 'the comparison column changed')
-  assert.match(await infoText(page, yearPanel), /Compared with Q4 2025: 1 Oct 2025 – 31 Dec 2025\..*Same period last year/s)
+  assert.deepEqual([year.rows.Total[1], year.rows.Total[2], year.rows.Total[3]], ['3', '3', '±0 (0%)'])
+  assert.notEqual(year.rows.Total[2], all[2], 'the comparison column changed')
+  assert.match(await infoText(page, yearPanel), /Q4 2025: 1 Oct 2025 – 31 Dec 2025\./)
   // The period table still compares with the period before.
   await periodTable.waitFor()
 
@@ -92,11 +100,11 @@ test('TC-QV-92: Pulse Check → Quarter — Completed and Supported against the 
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, 'Pulse Check')
-  const again = panelOf(page, /^Completed and Supported · Q4 2026 vs Q4 2025/)
+  const again = panelOf(page, /^Completed releases per month · Q4 2026 vs Q4 2025/)
   await again.waitFor()
   assert.equal(await again.getByRole('radiogroup', { name: 'Compare with' }).getByRole('radio', { name: 'Same period last year' }).getAttribute('aria-checked'), 'true')
   await again.getByRole('radiogroup', { name: 'Compare with' }).getByRole('radio', { name: 'Previous period' }).click()
-  await panelOf(page, /^Completed and Supported · Q4 2026 vs Q3 2026/).waitFor()
+  await panelOf(page, /^Completed releases per month · Q4 2026 vs Q3 2026/).waitFor()
   assert.ok((await text(page.locator('.pulse-period'))).length > 0)
   await page.locator('.pulse-period select').first().selectOption('month')
   assert.deepEqual(errors, [])

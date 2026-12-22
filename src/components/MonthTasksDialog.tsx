@@ -12,6 +12,7 @@ import { adhocAfterLock } from '../planningLock'
 import { isAdhocTask } from '../workItemEdit'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { PersonPicker } from './PersonPicker'
+import { askConfirm } from '../confirm'
 
 // BKL-34 "＋ Time Writing Task": the months to add a Time Writing Task for — the month in the header first — each with
 // its hours (Original Estimate; Completed Work for a month not in the future), "＋ Add month" for the next one, any month
@@ -54,7 +55,7 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
   const set = (index: number, change: Partial<Row>) => setRows((now) => now.map((row, at) => at === index ? { ...row, ...change } : row))
   const addMonth = () => setRows((now) => { const last = [...now.map((row) => row.key)].filter(Boolean).sort().pop() ?? start; let key = nextKey(last); while (now.some((row) => row.key === key)) key = nextKey(key); return [...now, { key, plan: '', done: '' }] })
 
-  function save() {
+  async function save() {
     if (!feature) { setError(`#${item.id} has no Feature above it to hold a Time Writing Task.`); return }
     if (rows.some((row) => !/^\d{4}-\d{2}$/.test(row.key))) { setError('Choose a month for every row.'); return }
     if (duplicate) { setError(`${monthLabelOfKey(duplicate)} is listed twice.`); return }
@@ -66,7 +67,7 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
     try { entries = [...rows].sort((a, b) => a.key.localeCompare(b.key)).map((row) => { const label = monthLabelOfKey(row.key); return { month: label, originalEstimate: hours(planOf(row), `Original Estimate of ${label}`), completedWork: isFutureMonth(label, todayLabel) ? undefined : hours(row.done, `Completed Work of ${label}`) } }) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Check the hours.'); return }
     const existing = rows.flatMap((row) => { const task = mine.get(row.key); return task ? [{ label: monthLabelOfKey(row.key), task, typed: Boolean(row.plan.trim() || row.done.trim()) }] : [] })
-    if (existing.length && !window.confirm(overrideConfirmText(existing))) return
+    if (existing.length && !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: 'Override the existing Time Writing Tasks?', body: overrideConfirmText(existing), action: 'Override Tasks' }))) return
     setError('')
     const started = startMonthTasksJob({ config, pat, items, item, assignee, entries, setups: featureSetup, storyHours, onDone, onFailed })
     if (!started) { setError('These Time Writing Tasks are already being added in the background (see the top bar).'); return }

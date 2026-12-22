@@ -52,6 +52,8 @@ does not.
 - `--qms-soft` — `src/index.css`
 - `qmsColumn` — `src/components/matchedFeatureColumns.tsx`
 - `Modal` — `src/components/ui.tsx`
+- `askConfirm` — `src/confirm.ts`
+- `ConfirmHost` — `src/components/ui.tsx`
 - `Drawer` — `src/components/ui.tsx`
 - `ChangeHistory` — `src/components/ChangeHistory.tsx`
 - `Notice` — `src/components/ui.tsx`
@@ -91,7 +93,7 @@ Run this on your diff before every push.
 - [ ] Every new page is in `Page`; every piece of content is in a `Panel` or `TablePanel`; no `h2`/`h3` outside a panel; no `h4`.
 - [ ] Every list of records is a `DataTable` in a `TablePanel`; numbers right-aligned, unit in the header.
 - [ ] Every pop-up is a `Modal` (eyebrow ALL CAPS, title sentence case); footer `.modal-actions`, Cancel first, one primary last.
-- [ ] No `window.confirm` for a write or a removal.
+- [ ] No `window.confirm` or `confirm()` anywhere: a confirmation is `askConfirm` (UI-84, see `ui-popups`).
 - [ ] Main action labels are a verb with its object (Save, Save to Git, Add …, Remove …) — never Apply, OK, Done, Confirm.
 - [ ] Every disabled button says why in visible text (`WriteBlocked` for permissions).
 - [ ] Results of actions go to Background jobs (`runInBackground` / `recordJob`), not a notice on the page.

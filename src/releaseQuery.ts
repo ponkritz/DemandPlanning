@@ -13,6 +13,7 @@ import { pickFields, queryLayout } from './queryView.ts'
 
 
 import { defaultReleaseSourceSettings, type ReleaseSourceSettings, type ReleaseSourceSnapshot } from './releaseSettings.ts'
+import { formatInteger } from './format.ts'
 
 type Transport = (request: AzureRequest) => Promise<unknown>
 // NFR-08: split from releaseSource.ts (which re-exports it) so that the first script does not carry the release register.
@@ -69,10 +70,10 @@ export async function runWorkItemQuery(config: AzureConfig, pat: string, wiql: s
     // every link, each once in the order met (parents before their children), are then read in batches.
     const result = await request('query', { query: linkQueryText(wiql) }) as { workItemRelations?: { source?: { id: number } | null; target?: { id: number } | null }[] }
     if (!Array.isArray(result.workItemRelations)) throw new Error('The tree or links query returned no link list. Check the query in Azure DevOps.')
-    if (result.workItemRelations.length >= linkQueryLimit) throw new Error(`The query returned ${linkQueryLimit.toLocaleString()} links or more. Narrow the query.`)
+    if (result.workItemRelations.length >= linkQueryLimit) throw new Error(`The query returned ${formatInteger(linkQueryLimit)} links or more. Narrow the query.`)
     const ids = [...new Set(result.workItemRelations.flatMap((link) => [link.source?.id, link.target?.id]).filter((id): id is number => id != null))]
     if (ids.some((id) => !Number.isSafeInteger(id) || id < 1)) throw new Error('Unexpected tree or links query response. Nothing was saved.')
-    if (ids.length > limit) throw new Error(`The query returned more than ${limit.toLocaleString()} items. Narrow the query.`)
+    if (ids.length > limit) throw new Error(`The query returned more than ${formatInteger(limit)} items. Narrow the query.`)
     return ids.length ? fillClosedDates(await readWorkItems(request, ids, map), request) : []
   }
   const where = releaseQueryWhere(wiql)
@@ -86,7 +87,7 @@ export async function runWorkItemQuery(config: AzureConfig, pat: string, wiql: s
     if (ids.some((id) => !Number.isSafeInteger(id) || id <= afterId)) throw new Error('Unexpected query paging response. Nothing was saved.')
     items.push(...await readWorkItems(request, ids, map))
     afterId = Math.max(...ids)
-    if (items.length > limit) throw new Error(`The query returned more than ${limit.toLocaleString()} items. Narrow the query.`)
+    if (items.length > limit) throw new Error(`The query returned more than ${formatInteger(limit)} items. Narrow the query.`)
   }
   return fillClosedDates(items, request)
 }

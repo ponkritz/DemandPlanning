@@ -13,6 +13,7 @@ import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
 import { readSheets, uploadAccept, uploadName } from '../bulkUpload'
 import { fileColumns } from '../startFromFile'
 import type { StartFile } from './StartFromFileDialog'
+import { formatInteger } from '../format'
 
 // PGB-05…PGB-08: the pop-ups of the page builder (UI-STANDARDS §3/§4), shared by Admin → Pages & reports → Menu groups & pages, the ⋯ of a menu
 // group and ＋ Add page… on a page: add a page, edit a page's place in the menu, add or edit a group.
@@ -81,7 +82,7 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
   return <div className="field-with-error"><label>Start from a file<input type="file" accept={uploadAccept} aria-label="Start from a file" aria-invalid={value.problem ? true : undefined} aria-describedby={value.problem ? 'start-file-problem' : undefined} onChange={(event) => void choose(event.target.files?.[0])} />
     <small>An Excel (.xlsx) or CSV file: its first row names the columns. After Add page you check each column’s suggested type and the rows, then Save to Git. Without a file the page starts empty.</small></label>
     {value.reading && <small className="muted" role="status">Reading {value.reading}…</small>}
-    {value.file && read && !read.refused && <small className="muted" role="status">{uploadName(value.file.name)}: {read.columns.length} column{read.columns.length === 1 ? '' : 's'} and {read.rows.toLocaleString('en-US')} row{read.rows === 1 ? '' : 's'} read{value.file.sheets.length > 1 ? ` from “${value.file.sheets[0].name}”` : ''}.</small>}
+    {value.file && read && !read.refused && <small className="muted" role="status">{uploadName(value.file.name)}: {read.columns.length} column{read.columns.length === 1 ? '' : 's'} and {formatInteger(read.rows)} row{read.rows === 1 ? '' : 's'} read{value.file.sheets.length > 1 ? ` from “${value.file.sheets[0].name}”` : ''}.</small>}
     {value.problem && <small id="start-file-problem" className="field-error" role="alert">{value.problem}</small>}
   </div>
 }

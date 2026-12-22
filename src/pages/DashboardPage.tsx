@@ -2,7 +2,7 @@ import { FilterBar } from '../components/FilterBar'
 import { streamLabel } from '../streams'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { collectPage, registerPublishParts, type CollectedPart, type PublishParts } from '../publishCollect'
-import { EmptyState, Info, Metric, Metrics, Notice, Page, Panel, Pill, RequiredLegend, RequiredMark, TablePanel } from '../components/ui'
+import { DeltaLine, DeltaValue, EmptyState, Info, Metric, Metrics, Notice, Page, Panel, Pill, RequiredLegend, RequiredMark, TablePanel, type MetricDelta } from '../components/ui'
 import { EpicMixChart, ParetoChart } from '../components/WorkloadCharts'
 import { BuiltInChart, BuiltInGrid } from '../components/ChartSize'
 import { builtInCharts } from '../chartSize'
@@ -35,6 +35,7 @@ const T = (bands: Bands) => bands.thresholds ?? defaultInsightThresholds
 import { activeFigureLock, defaultProfile, groupUtilization, defaultTerms, lockedPeople, profileFormula, termsOf, withViewedProfile, type TermKey } from '../calculationProfiles'
 import { ProfilePicker } from '../components/CalculationProfilesPanel'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
+import { askConfirm } from '../confirm'
 
 // Dashboard: demand (planned hours), recorded hours and capacity per person and month, over a period, with one
 // utilization model everywhere — the bands from Admin → Capacity & time (overloaded strictly above overloadedAt %, spare
@@ -72,6 +73,8 @@ const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 const h = (value: number | undefined) => value == null ? '—' : formatHours(value)
 // A difference in hours or percent: direction and size, no colour (colour is for utilization only).
+// UI-82: on a tile the shared delta of ui.tsx (hours, no good direction: the plain text colour).
+const hoursDelta = (value: number, against: string): MetricDelta => ({ value, against, unit: 'h', format: formatHours })
 const signed = (value: number | undefined, unit = 'h') => value == null ? <span className="muted">—</span> : <span className="delta">{value > 0 ? '+' : value < 0 ? '−' : ''}{formatHours(Math.abs(value))}{unit}</span>
 const short = (month: string) => new Intl.DateTimeFormat('en', { month: 'short', year: '2-digit' }).format(new Date(`${month}-01T00:00:00`))
 const statusLabel = { elapsed: 'Elapsed', partial: 'Partial', future: 'Future' } as const
@@ -244,10 +247,10 @@ export function DashboardPage({ month, azure, store, my, views, navigate, canSet
       <Metrics people={all.people}>
         <Metric label="Planned utilization" setting={gear('plannedUtilization')} value={<Util value={all.planUtil} bands={bands} />} hint={`${formatHours(all.plan)}h plan / ${formatHours(all.capacity)}h capacity`} />
         <Metric label="Actual utilization" value={<Util value={all.actualUtil} bands={bands} />} hint={`${formatHours(all.actual)}h recorded`} />
-        <Metric label="Elapsed months: recorded vs planned" value={elapsed.ratio == null ? '—' : formatPercent(elapsed.ratio)} hint={elapsed.plan ? <>{signed(Math.round((elapsed.actual - elapsed.plan) * 100) / 100)} · {formatHours(elapsed.actual)}h of {formatHours(elapsed.plan)}h</> : 'No elapsed month with a plan in the period'} />
-        <Metric label={forecast ? `${short(thisMonth)}: projected vs plan` : 'This month: projected vs plan'} value={forecast && forecast.people.length ? signed(forecast.vsPlan) : '—'} hint={forecast && forecast.people.length ? `${formatHours(forecast.projected)}h projected · ${forecast.share}% of the month gone · ${forecast.counts['over-capacity']} heading over capacity` : 'The current month is not in the period'} tone={forecast && forecast.counts['over-capacity'] ? 'negative' : undefined} />
+        <Metric label="Elapsed months: recorded vs planned" value={elapsed.ratio == null ? '—' : formatPercent(elapsed.ratio)} delta={elapsed.plan ? hoursDelta(Math.round((elapsed.actual - elapsed.plan) * 100) / 100, 'planned') : undefined} hint={elapsed.plan ? `${formatHours(elapsed.actual)}h of ${formatHours(elapsed.plan)}h` : 'No elapsed month with a plan in the period'} />
+        <Metric label={forecast ? `${short(thisMonth)}: projected vs plan` : 'This month: projected vs plan'} value={forecast && forecast.people.length ? undefined : '—'} delta={forecast && forecast.people.length ? hoursDelta(forecast.vsPlan, 'plan') : undefined} hint={forecast && forecast.people.length ? `${formatHours(forecast.projected)}h projected · ${forecast.share}% of the month gone · ${forecast.counts['over-capacity']} heading over capacity` : 'The current month is not in the period'} tone={forecast && forecast.counts['over-capacity'] ? 'negative' : undefined} />
         <Metric label="Planned overload" value={`${overload.over.length} / ${overload.people}`} hint={`People planned above ${bands.overloadedAt}% of capacity over the period`} tone={overload.over.length ? 'negative' : undefined} />
-        <Metric label="Unplanned capacity" setting={gear('unplannedCapacity')} value={signed(all.gap)} hint={all.gap >= 0 ? 'Capacity − plan over the period: not yet allocated' : 'Capacity − plan: the plan is above capacity'} />
+        <Metric label="Unplanned capacity" setting={gear('unplannedCapacity')} delta={hoursDelta(all.gap, 'plan')} hint={all.gap >= 0 ? 'Capacity − plan over the period: not yet allocated' : 'Capacity − plan: the plan is above capacity'} />
       </Metrics>
       <div className="overview-tabs dash-tabs" role="tablist" aria-label="Dashboard sections">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={saved.tab === key} className={`backlog-tab ${saved.tab === key ? 'backlog-tab-active' : ''}`} onClick={() => update({ tab: key })}>{label}</button>)}</div>
       {saved.tab !== 'overview' && <nav className="dash-trail" aria-label="Where you are"><button type="button" className="text-button" onClick={() => update({ tab: 'overview' })}>Team overview</button> › <span>{tabs.find(([key]) => key === saved.tab)?.[1]}</span></nav>}
@@ -262,8 +265,10 @@ function Section({ eyebrow, title, info, children, action, item }: { eyebrow?: s
   const gear = useSettingGear()
   return <Panel className="dash-section" eyebrow={eyebrow} title={title} info={info} action={action} setting={item ? gear(item) : undefined}>{children}</Panel>
 }
-function Card({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'danger' | 'warning' | 'ok' }) {
-  return <div className={`dash-card ${tone ? `dash-card-${tone}` : ''}`}><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</div>
+// UI-82: delta as on Metric — under the value, or as the card's number with "against …" under it.
+function Card({ label, value, hint, tone, delta }: { label: string; value?: ReactNode; hint?: ReactNode; tone?: 'danger' | 'warning' | 'ok'; delta?: MetricDelta }) {
+  const own = value !== undefined || !delta
+  return <div className={`dash-card ${tone ? `dash-card-${tone}` : ''}`}><span>{label}</span><strong>{own ? value : <DeltaValue delta={delta} />}</strong>{delta && (own ? <DeltaLine delta={delta} /> : <small className="metric-delta-line">against {delta.against}</small>)}{hint && <small>{hint}</small>}</div>
 }
 function monthSeries(rows: PersonMonth[], months: string[]) {
   return months.map((month) => { const entries = rows.filter((row) => row.month === month); return { month, status: entries[0]?.status, rows: entries, ...totals(entries), planLines: entries.reduce((sum, row) => sum + row.planLines, 0), blankActuals: entries.reduce((sum, row) => sum + row.blankActuals, 0) } })
@@ -433,7 +438,7 @@ function Comparison({ rows, months, bands }: { rows: PersonMonth[]; months: stri
     <div className="dash-cards dash-cards-4">
       <Card label={`${short(current)} recorded`} value={`${formatHours(now.actual)}h`} hint={<>Utilization <Util value={now.actualUtil} bands={bands} /></>} />
       <Card label={`${short(previous)} recorded`} value={`${formatHours(before.actual)}h`} hint={<>Utilization <Util value={before.actualUtil} bands={bands} /></>} />
-      <Card label="Change" value={signed(Math.round((now.actual - before.actual) * 100) / 100)} hint={before.actual > 0 ? signedPct(Math.round((now.actual - before.actual) / before.actual * 1000) / 10) : 'New from zero'} />
+      <Card label="Change" delta={{ ...hoursDelta(Math.round((now.actual - before.actual) * 100) / 100, short(previous)), percent: before.actual > 0 ? Math.round((now.actual - before.actual) / before.actual * 1000) / 10 : undefined }} hint={before.actual > 0 ? undefined : 'New from zero'} />
       <Card label="People with entries" value={`${new Set(now.rows.filter((row) => row.actual > 0).map((row) => row.person)).size} / ${now.people}`} hint={short(current)} />
     </div>
     <div className="dash-columns">{series.map((point) => <div key={point.month} className={point.month === current ? 'is-current' : point.month === previous ? 'is-previous' : ''}><span>{formatHours(point.actual)}</span><i style={{ height: `${point.actual / max * 140}px` }} /><small>{short(point.month)}</small></div>)}</div>
@@ -565,7 +570,7 @@ function InsightsTab({ rows, months, today, bands, delivery, parts }: { rows: Pe
     {show('forecast') && <Section item="forecast" eyebrow="FORECAST" title={`Where ${monthName(current)} is heading`} info={`Run rate: the hours recorded so far, divided by the share of the month's weekdays already gone (today included), project each person's month-end total. On track = within ±${T(bands).forecastOnTrack}% of the plan; behind / more than planned beyond that; heading over capacity = the projection reaches ${bands.overloadedAt}% of net capacity. Holidays and absence are already netted out of capacity. For a past month the projection equals the recorded hours.`}>
       <div className="dash-cards dash-cards-4">
         <Card label="Month elapsed" value={`${forecast.share}%`} hint="Share of weekdays gone" />
-        <Card label="Projected hours" value={`${formatHours(forecast.projected)}h`} hint={<>{signed(forecast.vsPlan)} against {formatHours(forecast.plan)}h planned</>} />
+        <Card label="Projected hours" value={`${formatHours(forecast.projected)}h`} delta={hoursDelta(forecast.vsPlan, `${formatHours(forecast.plan)}h planned`)} />
         <Card label="Needs attention" value={attention.length} tone={attention.length ? 'danger' : undefined} hint={`${forecast.counts.behind} behind plan · ${forecast.counts['over-capacity']} heading over capacity`} />
         <Card label="On track" value={`${forecast.counts['on-track']} / ${forecast.people.length}`} hint={`${forecast.counts.ahead} more than planned · ${forecast.counts['no-data']} nothing recorded yet`} />
       </div>
@@ -638,7 +643,7 @@ function UtilizationTab({ items, months, headerMonth, settings, filter, profiles
   return <Section eyebrow="UTILIZATION" title={`${monthName(chosen)} · ${people.length} ${people.length === 1 ? 'person' : 'people'}`} info={info} action={<label className="dash-select">Month<select value={chosen} onChange={(event) => setPicked(event.target.value)}>{months.map((entry) => <option key={entry} value={entry}>{monthName(entry)}</option>)}</select></label>}>
     <div className="standard-hours" role="group" aria-label="Figures of the month">
       {lock ? <strong>🔒 Figures locked on {formatDateTime(lock.lockedOn)} by {lock.lockedBy}, profile {lock.profileName}</strong> : <span>Profile: <strong>{model.profile.name}</strong> · live figures{gear('profileLine')}</span>}
-      {canLock && !lock && people.length > 0 && <button type="button" className="ghost" onClick={() => { if (window.confirm(`Lock the figures of ${monthName(chosen)}? They will stay as they are now for everyone, whatever changes later, until an Admin unlocks them.`)) onLock(chosen) }}>Lock figures</button>}
+      {canLock && !lock && people.length > 0 && <button type="button" className="ghost" onClick={async () => { if (await askConfirm({ eyebrow: 'DASHBOARD · LOCK', title: `Lock the figures of ${monthName(chosen)}?`, body: `The figures of ${monthName(chosen)} stay as they are now for everyone, whatever changes later, until an Admin unlocks them.`, action: 'Lock figures' })) onLock(chosen) }}>Lock figures</button>}
       {canLock && lock && unlockReason == null && <button type="button" className="ghost" onClick={() => setUnlockReason('')}>Unlock…</button>}
       {!canLock && <span className="muted"> (Admins lock and unlock figures)</span>}
       {history.length > 0 && <small className="muted">Unlocked before: {history.map((entry) => `${formatDateTime(entry.unlockedOn!)} by ${entry.unlockedBy} — ${entry.unlockReason}`).join(' · ')}</small>}
@@ -762,10 +767,10 @@ function OverviewTiles({ rows, months, today, bands, all, overload, forecast, de
   void today
   return <div className="dash-tiles" role="list" aria-label="Headline tiles">
     {tile('Utilization', <><Util value={all.planUtil} bands={bands} /> planned</>, <>Recorded <Util value={all.actualUtil} bands={bands} /> · {formatHours(all.capacity)}h capacity · {all.people} {all.people === 1 ? 'person' : 'people'}</>, 'Capacity and workload', () => open('capacity'))}
-    {tile('Overload and headroom', `${overload.over.length} / ${overload.people}`, <>planned above {bands.overloadedAt}% · {signed(all.gap)} unplanned capacity</>, 'Who and when', () => open('capacity'), overload.over.length ? 'danger' : undefined)}
+    {tile('Overload and headroom', `${overload.over.length} / ${overload.people}`, <>planned above {bands.overloadedAt}% · <DeltaValue delta={hoursDelta(all.gap, 'plan')} /> unplanned capacity</>, 'Who and when', () => open('capacity'), overload.over.length ? 'danger' : undefined)}
     {tile('Plan accuracy', pctText(accuracy.team.error), accuracy.months ? <>team error over {accuracy.months} elapsed month{accuracy.months === 1 ? '' : 's'} · bias {signedPct(accuracy.team.bias)}</> : 'No elapsed month with a plan yet', 'Plan quality', () => open('quality'))}
     {tile('Plan health', health.overall.score ?? '—', 'score 0–100: balance, recording, resilience', 'Plan quality', () => open('quality'), health.overall.score == null ? undefined : health.overall.score >= T(bands).healthGreen ? 'ok' : health.overall.score >= T(bands).healthAmber ? 'warning' : 'danger')}
     {tile('Delivery', releases, `releases in the period · ${delivery.filter((stream) => !stream.notSetUp).length} streams counted`, 'Pulse Check', openPulse)}
-    {tile('Forecast', forecast && forecast.people.length ? signed(forecast.vsPlan) : '—', forecast && forecast.people.length ? <>{formatHours(forecast.projected)}h projected this month · {attention} need attention</> : 'The period does not include this month', 'Capacity and workload', () => open('capacity'), attention ? 'warning' : undefined)}
+    {tile('Forecast', forecast && forecast.people.length ? <DeltaValue delta={hoursDelta(forecast.vsPlan, 'plan')} /> : '—', forecast && forecast.people.length ? <>{formatHours(forecast.projected)}h projected this month · {attention} need attention</> : 'The period does not include this month', 'Capacity and workload', () => open('capacity'), attention ? 'warning' : undefined)}
   </div>
 }

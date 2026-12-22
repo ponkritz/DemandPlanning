@@ -115,7 +115,7 @@ test('TC-RFE-07: a manager sets the Epic for created Features, creates a Feature
   await until(() => listOf(gh).featureEpic?.id === 300, 'the Epic in the improvements file')
   assert.equal(listOf(gh).schema, 4)
   assert.equal(listOf(gh).featureEpic.changedBy, 'Tom Owner')
-  assert.match(gh.writes.at(-1).message, /^Improvements: Epic for created Features #300 by Tom Owner/)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^Improvements: Epic for created Features #300 by Tom Owner/)
   await epicPanel.getByText('#300 Improvements Epic').waitFor()
   await shot(settings, 'settings-epic')
   await page.keyboard.press('Escape')
@@ -176,12 +176,12 @@ test('TC-RFE-07: a manager sets the Epic for created Features, creates a Feature
   await cell.filter({ hasText: '#1001 · New · 0 of 3 closed' }).waitFor()
   assert.equal(await cell.getByRole('link', { name: 'Open Feature #1001 in Azure DevOps' }).getAttribute('href'), 'https://dev.azure.com/example/Project/_workitems/edit/1001')
   assert.equal(await row.getByRole('button', { name: /^Create Feature for/ }).count(), 0)
-  // RFE-06 with UI-40: ↻ stands among the table's actions on the one line of its controls at 1440 px (before Columns,
+  // RFE-06 with UI-40: ↻ stands among the table's actions on the one line of its controls at 1440 px (before Column options,
   // the same top within 3 px, 36 px tall) — no line of its own above the table.
   const refresh = panel.getByRole('button', { name: 'Read the created Features again' })
   const filters = panel.getByRole('group', { name: 'Improvement filters' })
   // UI-49: the controls in view on the line — the fold ▾, the filters shown, Search, Reset filters, ▾ More filters when
-  // something waits behind it, ↻ and the table's actions (Columns, density, Export).
+  // something waits behind it, ↻ and the table's actions (Column options, density, Export).
   const boxes = await panel.locator('.data-table-toolbar').first().evaluate((bar) => [...bar.querySelectorAll('button, select, input:not([type="checkbox"])')]
     .filter((control) => !control.closest('[data-filter-hidden], .multi-list, [role="menu"]') && control.getClientRects().length > 0)
     .map((control) => { const box = control.getBoundingClientRect(); return { name: (control.getAttribute('aria-label') ?? control.textContent).trim(), x: box.x, y: box.y, height: box.height } }))
@@ -192,7 +192,7 @@ test('TC-RFE-07: a manager sets the Epic for created Features, creates a Feature
   }
   const names = boxes.map((box) => box.name)
   for (const name of ['Fold the filters', 'Reset filters', 'Read the created Features again', 'Row density']) assert.ok(names.includes(name), `${name} on the line: ${names.join(', ')}`)
-  assert.ok(names.indexOf('Read the created Features again') < names.findIndex((name) => /^Columns/.test(name)), '↻ before Columns')
+  assert.ok(names.indexOf('Read the created Features again') < names.findIndex((name) => /^Column options/.test(name)), '↻ before Column options (UI-76)')
   void refresh; void filters
   assert.equal(await panel.locator('.data-table-controls').getByRole('button', { name: 'Read the created Features again' }).count(), 1)
   assert.equal(await panel.locator('.record-feature-note').count(), 0, 'no line above the table once Create Feature can be used')

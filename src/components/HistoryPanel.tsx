@@ -7,6 +7,7 @@ import { readXlsx } from '../xlsx'
 import { formatDateTime, formatHours, monthName } from '../format'
 import { EmptyState, Metric, Metrics, Notice, Panel, SaveQueueStatus, SettingsSummary } from './ui'
 import { outcomeText } from '../gitSaveQueue'
+import { askConfirm } from '../confirm'
 
 interface Draft { source: string; sheet: string; rows: HistoryRow[]; skipped: SkippedRow[]; unreadable: UnreadableId[]; cutoff: string; people: Record<string, string>; streamEpics: Record<string, number> }
 
@@ -72,7 +73,7 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
     setBusy(false)
   }
   const remove = async () => {
-    if (!window.confirm('Remove the historical hours for everyone? The reports then show only Azure DevOps hours, also before the cut-off month.')) return
+    if (!(await askConfirm({ eyebrow: 'SETTINGS · HISTORY', title: 'Remove the historical hours?', body: 'The historical hours are removed for everyone. The reports then show only Azure DevOps hours, also before the cut-off month.', action: 'Remove historical hours', danger: true }))) return
     setBusy(true)
     try { await history.remove('Remove the historical hours'); setStatus('Removed.') } catch (failure) { setStatus(`Not removed: ${failure instanceof Error ? failure.message : String(failure)}`) }
     setBusy(false)

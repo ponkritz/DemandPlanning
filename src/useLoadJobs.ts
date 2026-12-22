@@ -23,7 +23,7 @@ export function useLoadJobs({ git, azure, windchill, access, setupSynced, starte
   async function loadEverything(progress: (text: string) => void = () => undefined) {
     const loaded: string[] = [], failed: string[] = []
     const step = async (label: string, run: () => Promise<string>) => { progress(`Loading ${label.toLowerCase()}…`); try { loaded.push(await run()) } catch (failure) { failed.push(`${label}: ${failure instanceof Error ? failure.message : String(failure)}`) } }
-    await step('Planning data', async () => { if (!confirmReplace(git.dirty, git.status === 'conflict')) return 'planning data skipped: your unsaved changes were kept'; await git.load(); return 'planning data (region / role mapping, capacity settings)' })
+    await step('Planning data', async () => { if (!(await confirmReplace(git.dirty, git.status === 'conflict'))) return 'planning data skipped: your unsaved changes were kept'; await git.load(); return 'planning data (region / role mapping, capacity settings)' })
     await step('Starter views', () => startersRef.current())
     await step('Connection setup', loadConnectionSetup)
     await step('Custom streams', loadCustomStreams)

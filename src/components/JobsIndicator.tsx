@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { clearFinishedJobs, listJobs, runJobAction, shownJob, subscribeJobs, type Job } from '../backgroundJobs'
+import { formatTime } from '../format'
 
 const stateLabel: Record<Job['state'], string> = { running: 'Running', done: 'Done', error: 'Needs a look' }
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const time = (at: number) => formatTime(at)
 
 // Top bar: the background jobs of this page load (New Feature, Bulk actions, Monthly Time Writing). Hidden until the
 // first job; "n running" while any runs, else the last result. Leaving the page while a job runs asks first.

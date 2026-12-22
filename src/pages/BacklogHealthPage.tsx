@@ -44,7 +44,7 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
   const [person, setPerson] = useState('')
   const [iteration, setIteration] = useState('')
   const [stateFilter, setStateFilter] = useState('')
-  // The list's own columns (chosen before the table default) start shown; the table's Columns list changes them now.
+  // The list's own columns (chosen before the table default) start shown; the table's Column options change them now.
   const [columnsByList] = useState<Record<List, HealthColumn[]>>(() => ({ sprints: loadColumns('sprints'), dod: loadColumns('dod'), unassigned: loadColumns('unassigned') }))
   const canRead = Boolean(config && pat.trim() && !azure.isSample)
   // Sprint dates come from the team's iterations in Azure DevOps (read once per visit).
@@ -120,7 +120,7 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
       {can('data.export') && <button type="button" className="ghost" onClick={exportAll}>Export all lists</button>}
     </div>
     <TablePanel title={current.label} count={withNote(`${shownSplit.counted.length} item${shownSplit.counted.length === 1 ? '' : 's'}`, shownSplit.notCounted.length)} empty={shown.length ? undefined : list === 'sprints' && !iterations ? 'Waiting for the Sprint dates from Azure DevOps.' : 'Nothing here.'}>
-      {/* UI-07: each list on the table default — its columns (the list's own first, the others ticked on in Columns), sort, layout and one Export. */}
+      {/* UI-07: each list on the table default — its columns (the list's own first, the others ticked on in Column options), sort, layout and one Export. */}
       <DataTable key={list} id={`health:${list}`} rows={shown} rowKey={(item) => item.key} exportName={`${current.file}-${todayIso()}`} columns={[...columns, ...healthColumns.map((column) => column.id).filter((id) => !columns.includes(id))].map((column) => ({
         id: column, label: healthColumnLabel(column), defaultHidden: !columns.includes(column), fixed: column === 'id', firstSortDesc: column === 'createdDate' || column === 'changedDate',
         value: (item: AzureWorkItem) => column === 'id' ? item.id : column === 'createdDate' ? item.createdDate ?? '' : column === 'changedDate' ? item.changedDate ?? '' : column === 'description' ? descriptionText(item) : healthValue(column, item, byId, dated),

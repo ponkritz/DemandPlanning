@@ -67,7 +67,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   assert.equal(stored.setup.changedBy, 'Tom Owner')
   assert.deepEqual(stored.initiatives, [])
   assert.doesNotMatch(gh.files()['ai-initiatives/ai-initiatives.json'], /@|test-token/, 'no e-mail address and no token')
-  assert.match(gh.writes.at(-1).message, /^AI initiatives: fields changed by Tom Owner/)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^AI initiatives: fields changed by Tom Owner/)
   assert.equal(gh.files()['records-setup.json'], undefined, 'the fields are not in the records setup')
   await fields.locator('.settings-summary', { hasText: 'Required' }).waitFor()
 
@@ -132,7 +132,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   await change.waitFor({ state: 'detached' })
   await until(() => listOf(gh)[0].status === 'in-use', 'the change in Git')
   assert.deepEqual([listOf(gh)[0].by, listOf(gh)[0].changedBy], ['Tia Member', 'Pia Owner'])
-  assert.match(gh.writes.at(-1).message, /^AI initiatives: 1 changed by Pia Owner \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^AI initiatives: 1 changed by Pia Owner \[saved /)
   await theirs.locator('td', { hasText: /^In use$/ }).waitFor()
   assert.equal(gh.files()['improvements/improvements.json'], undefined, 'nothing was written for the kind turned off')
   assert.deepEqual(owner.errors, [])

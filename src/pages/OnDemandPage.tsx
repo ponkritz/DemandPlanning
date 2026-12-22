@@ -11,7 +11,7 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { ResultTabs } from '../components/ResultTabs'
 import { Drawer, EmptyState, Info, Modal, Notice, Page, Pill, RequiredLegend, RequiredMark, SaveQueueStatus, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText, type QueuedOutcome } from '../gitSaveQueue'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatInteger, machineNumbers } from '../format'
 import { applyColumns, draftColumns, formulaProblem, hasTable, isRowHidden, withoutHidden, hasRowKeys, setKeyPrefix, cellProblem, cellSortValue, cellText, columnDrafts, columnEffects, columnsError, currencyCodes, defaultCurrency, displayText, filterRows, hasOptions, lastUpdate, maxLog, maxLongValue, moneyOf, newId, onDemandPath, pageFileBytes, suggestRowFiles, renamePage, rowError, rowId, rowSave, valuesOf, type ColumnDraft, type OnDemandColumn, type OnDemandPage as PageFile, type OnDemandRow, type OnDemandValue } from '../onDemand'
 import { useWriteBlock } from '../useCan'
 import type { GitStorage } from '../useGitStorage'
@@ -40,6 +40,7 @@ import { TemplateDialog, UploadDialog } from '../components/BulkUploadDialogs'
 import { applyUpload, uploadCommit, uploadName, uploadResult, type UploadDone, type UploadPlan } from '../bulkUpload'
 import { StartFromFileDialog, type StartFile } from '../components/StartFromFileDialog'
 import { startCommit, withNewColumns, type StartDraft } from '../startFromFile'
+import { askConfirm } from '../confirm'
 
 // OND-03…OND-07 One On-Demand page (CoNQ, or one added under On-Demand): a work table in the shared DataTable — one
 // column per configured column, search, sort, the row count and Export. OND-27: a click on a row (or Enter / Space on it)
@@ -167,6 +168,8 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const lockReason = (row: OnDemandRow) => { const lock = holderOf(row); return lock ? lockedText(lock, rowId(page, row) || row.key || 'this row', timeoutMinutes) : '' }
   const meReason = rowFiles && !me ? 'Set your work email in My settings to edit rows of this page: the row lock names who is editing.' : ''
   const editRowsReason = rowsReason || meReason
+  // UI-83: the reason of a disabled ＋ Add row that no Notice or WriteBlocked line above the table says already.
+  const addRowWhy = gitReason || sampleBlock || (!rights.rows && viewer.readOnly) ? '' : editRowsReason
   // PGR-04: a contributor changes, hides and shows the rows they added; the owners change anyone's.
   const rowReason = (row: OnDemandRow) => editRowsReason || (rights.anyRow || ownRow(row, me) ? '' : `You can change the rows you added; this row was added by ${row.addedBy || 'someone else'}. The owners of ${page.name} change anyone's rows.`)
   const isNewRow = (row: OnDemandRow) => !page.rows.some((entry) => entry.id === row.id)
@@ -293,7 +296,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       // OND-132: a Multi-select row is in the group of each of its values; a Date and a Currency as shown ("1,200.00 EUR").
       shown: (row) => column.type === 'multi' ? valuesOf(row.cells[column.id]) : displayText(column, row.cells[column.id]),
       filterOptions: hasOptions(column.type) ? column.options : undefined,
-      exportValue: (row) => column.type === 'currency' ? displayText(column, row.cells[column.id]) : cellSortValue(column, row.cells[column.id]),
+      exportValue: (row) => column.type === 'currency' ? displayText(column, row.cells[column.id], machineNumbers) : cellSortValue(column, row.cells[column.id]),
       title: (row) => { const text = cellText(row.cells[column.id]); return text.length > 40 ? text : undefined },
       render: (row) => { const value = row.cells[column.id], problem = cellProblem(column, value); return <>{column.type === 'longtext' ? <span className="od-long">{cellText(value)}</span> : displayText(column, value)}{problem && <>{' '}<small className="od-flag" title={`Kept as it was: ${problem} of “${column.name}”`}>{problem}</small></>}</> },
     })),
@@ -314,7 +317,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const saveBar = <>
     <SaveQueueStatus state={queue} onRetry={() => void retry()} />
     {pending.length > 0 && <Notice tone="warning" className="od-pending">Not saved to Git: {pending.length === 1 ? `the change to the ${pending[0].label}` : `${pending.length} changes`} of {page.name}, kept here — {pending[pending.length - 1].error}{' '}
-      <span className="button-row"><button type="button" className="ghost" onClick={() => { if (window.confirm(`Discard the changes to ${page.name} that are not saved to Git?`)) store.discard(page.id) }}>Discard</button><button type="button" className="primary" onClick={() => void retry()}>Retry</button></span>
+      <span className="button-row"><button type="button" className="ghost" onClick={async () => { if (await askConfirm({ eyebrow: eyebrowOf(page), title: `Discard the changes to ${page.name}?`, body: `The changes to ${page.name} that are not saved to Git are discarded.`, action: 'Discard changes', danger: true })) store.discard(page.id) }}>Discard</button><button type="button" className="primary" onClick={() => void retry()}>Retry</button></span>
     </Notice>}
   </>
   const current = drawer ? page.rows.find((entry) => entry.id === drawer.id) ?? drawer.draft : undefined
@@ -344,12 +347,12 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       { key: 'replace', label: 'Replace…', disabled: Boolean(replaceReason), title: replaceReason || 'Replace a value of one column in every row that holds it', onClick: () => setReplacing(true) },
       { key: 'publish', label: 'Publish interactive HTML…', disabled: Boolean(publishReason), title: publishReason || undefined, onClick: () => setPublishing(true) },
       ...(showConvert ? [{ key: 'convert', label: 'Convert to row files…', disabled: Boolean(convertReason), title: convertReason || undefined, onClick: () => setConverting(true) }] : []),
-      ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: () => { if (pending.length && !window.confirm(`Discard the changes to ${page.name} that are not saved to Git?`)) return; store.discard(page.id); void store.reload() } }] : []),
+      ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: async () => { if (pending.length && !(await askConfirm({ eyebrow: eyebrowOf(page), title: `Discard the changes to ${page.name}?`, body: `The changes to ${page.name} that are not saved to Git are discarded.`, action: 'Discard changes', danger: true }))) return; store.discard(page.id); void store.reload() } }] : []),
     ]} /></>}>
     {/* OND-65: the banner of a page in Sample — on both tabs, above everything else. */}
     {sample && <Notice tone="warning" className="od-sample-banner"><strong>{sampleNotice}.</strong> You see {sampleRowCount} made-up rows generated from the columns of {page.name} — only you, here, in the Insights and in the On-Demand Dashboards that read {page.name}. Changes, charts and the page setup cannot be saved, and exports are marked “Sample”. Choose <strong>Live</strong> to see and change the real rows.</Notice>}
     {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(true)}>Publish interactive HTML…</button>}</Notice>}
-    {suggestConvert && !sample && <Notice tone="info" className="od-convert-hint">This page has {page.rows.length.toLocaleString('en-US')} rows; converting it to row files keeps it fast and lets several people edit at once.{' '}<button type="button" className="ghost" onClick={() => setConverting(true)}>Convert to row files…</button>{' '}<button type="button" className="text-button" onClick={dismissHint}>Dismiss</button></Notice>}
+    {suggestConvert && !sample && <Notice tone="info" className="od-convert-hint">This page has {formatInteger(page.rows.length)} rows; converting it to row files keeps it fast and lets several people edit at once.{' '}<button type="button" className="ghost" onClick={() => setConverting(true)}>Convert to row files…</button>{' '}<button type="button" className="text-button" onClick={dismissHint}>Dismiss</button></Notice>}
     {gitReason && <Notice tone={git.isSample ? 'warning' : 'info'}>{gitReason}{!git.connected && store.inGit(page.id) ? ' The page last loaded in this browser is shown.' : ''}</Notice>}
     {store.errors.map((error) => <Notice key={error} tone="error">On-Demand: {error}</Notice>)}
     {hidden && !embedded && <Notice tone="info" className="od-hidden-note">{page.name} is hidden: it is not in the menu, on Home or in search for anyone. Its rows stay in Git and dashboards keep reading them; it opens from Admin → Pages & reports → Menu groups & pages.{!hidingReason && <>{' '}<button type="button" className="ghost" onClick={toggleHidden}>Show page</button></>}</Notice>}
@@ -359,7 +362,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     {locking.active && git.lockFallback && <Notice tone="info">Row locks are kept in the folder locks/ of the data branch: the data repository did not allow a branch “locks”. They work the same.</Notice>}
     {locking.error && <Notice tone="warning">The row locks of {page.name} could not be read ({locking.error}). Who is editing a row is not shown; two edits of the same row are still merged field by field.</Notice>}
     {tabsUi.wrap((() => { const table = <TablePanel className="od-panel" eyebrow={groupName.toUpperCase()} title={page.name} detail={page.description || undefined}
-      info={<>Click a row (or press Enter on it) to open it on the right: its ID, key, who added it and when, every value with its column’s description, and its History; Edit there changes it, and Save to Git saves it for everyone at once. Each column has a type — Text, Long text (a paragraph), Number, Currency (an amount and its currency), Date, Dropdown (one value) or Multi-select with the options of its list — and may have a description (ⓘ on its heading) saying how or what to fill. A value that no longer fits its column (an option removed, the type changed) is kept and marked, e.g. “not in the list”, until it is changed. Every row gets a readable ID such as {page.keyPrefix}-0001 when it is saved to Git, and records who added it and when; every saved change is logged in the row’s History (who, when, what changed — the last {maxLog}). Last updated by / on can be shown with Columns. The export holds the IDs, values, Added by / on and Last updated by / on (in UTC), not the History. Every change — a row, the columns, the name, a chart — is saved to Git {rowFiles ? <>in {path} the moment it is saved: each row is its own file, so two people adding or editing rows at the same time never get in each other’s way. Edit takes the row’s lock — others see who is editing it and cannot edit that row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity (the unsaved values are then kept in that browser as a draft for one day)</> : <>as {path} the moment it is saved (no separate Save to Git); two saves at the same time are merged row by row and column by column, the later one winning where both changed the same</>}.{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners (set up the page and edit its rows): {[...new Set(owners)].join(', ')}.</>}</>}
+      info={<>Click a row (or press Enter on it) to open it on the right: its ID, key, who added it and when, every value with its column’s description, and its History; Edit there changes it, and Save to Git saves it for everyone at once. Each column has a type — Text, Long text (a paragraph), Number, Currency (an amount and its currency), Date, Dropdown (one value) or Multi-select with the options of its list — and may have a description (ⓘ on its heading) saying how or what to fill. A value that no longer fits its column (an option removed, the type changed) is kept and marked, e.g. “not in the list”, until it is changed. Every row gets a readable ID such as {page.keyPrefix}-0001 when it is saved to Git, and records who added it and when; every saved change is logged in the row’s History (who, when, what changed — the last {maxLog}). Last updated by / on can be shown with Column options. The export holds the IDs, values, Added by / on and Last updated by / on (in UTC), not the History. Every change — a row, the columns, the name, a chart — is saved to Git {rowFiles ? <>in {path} the moment it is saved: each row is its own file, so two people adding or editing rows at the same time never get in each other’s way. Edit takes the row’s lock — others see who is editing it and cannot edit that row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity (the unsaved values are then kept in that browser as a draft for one day)</> : <>as {path} the moment it is saved (no separate Save to Git); two saves at the same time are merged row by row and column by column, the later one winning where both changed the same</>}.{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners (set up the page and edit its rows): {[...new Set(owners)].join(', ')}.</>}</>}
       action={<span className="button-row">{!page.columns.length && <button type="button" className="ghost" disabled={Boolean(startReason)} title={startReason || 'Make the columns from the header of an Excel or CSV file and add its rows, after a preview'} onClick={() => setStarting({})}>Start from a file…</button>}<button type="button" className="ghost" disabled={!canSetup} title={setupReason || undefined} onClick={() => setColumnsOpen(true)}>Set up columns…</button></span>}>
       {!gitReason && <WriteBlocked reason={block.noteFor('on this page', ...blocked)} />}
       {/* OND-151: a formula that cannot be computed (a column it uses removed, a file edited by hand) is named with why. */}
@@ -367,10 +370,14 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       {page.columns.length ? <DataTable id={`on-demand:${page.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={page.name} groupFilter shownRef={shownRef}
         selection={selectable ? { selected: chosen, onChange: (keys) => setSelected(keys.slice(0, maxBulkRows)), label: (row) => rowId(page, row) || row.key || rowLabel(page, row), blocked: tickBlock } : undefined}
         onRowOpen={(row, shown) => open(row, shown)} rowLabel={(row) => `Open row ${rowId(page, row) || row.key || rowLabel(page, row)}`}
+        // UI-83: the filters (search, Show hidden rows) are the table's filter line; ＋ Add row and the bulk edit of the ticked
+        // rows act on the table, so they are its actions on the right — never among the filters. A reason shown nowhere
+        // else (only the owners add rows, no work email) is said in visible text next to the disabled ＋ Add row.
         toolbar={<><input className="search" type="search" aria-label={`Search ${page.name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} />
-          <button type="button" className="ghost" disabled={Boolean(editRowsReason)} title={editRowsReason || undefined} onClick={() => { const draft = { id: newId('r'), cells: {} }; setDrawer({ id: draft.id, order: [], draft, edit: true }) }}>＋ Add row</button>
-          {chosen.length > 0 && <><button type="button" className="ghost od-bulk-edit" onClick={() => setBulkEditing(true)}>Edit selected rows ({chosen.length})…</button><button type="button" className="text-button" onClick={() => setSelected([])}>Clear selection</button></>}
           {(hiddenCount > 0 || showHidden) && <label className="check od-show-hidden"><input type="checkbox" checked={showHidden} onChange={(event) => toggleHiddenRows(event.target.checked)} />Show hidden rows ({hiddenCount})</label>}</>}
+        actions={<>{chosen.length > 0 && <><button type="button" className="ghost od-bulk-edit" onClick={() => setBulkEditing(true)}>Edit selected rows ({chosen.length})…</button><button type="button" className="text-button" onClick={() => setSelected([])}>Clear selection</button></>}
+          <button type="button" className="ghost od-add-row" disabled={Boolean(editRowsReason)} title={editRowsReason || undefined} onClick={() => { const draft = { id: newId('r'), cells: {} }; setDrawer({ id: draft.id, order: [], draft, edit: true }) }}>＋ Add row</button>
+          {addRowWhy && <small className="muted od-add-row-why" role="note">{addRowWhy}</small>}</>}
         rowClassName={(row) => row.hidden ? 'od-row-hidden' : undefined}
         status={(shown) => `${shown} of ${showHidden ? page.rows.length : visibleCount} row${(showHidden ? page.rows.length : visibleCount) === 1 ? '' : 's'}${hiddenCount ? ` (${hiddenCount} hidden${showHidden ? ', shown' : ''})` : ''}`}
         empty={<EmptyState title={visibleCount || (showHidden && page.rows.length) ? 'No row matches the search.' : 'No rows yet.'} detail={page.rows.length ? undefined : canRows ? 'Add the first one with ＋ Add row.' : undefined} />} />
@@ -767,7 +774,7 @@ function Field({ column, value, first, onChange }: { column: OnDemandColumn; val
   if (column.type === 'currency') return <CurrencyField column={column} label={label} value={value} first={first} onChange={onChange} help={help} flag={flag} />
   if (column.type === 'longtext') return <label>{label}
     <textarea autoFocus={first} aria-label={column.name} required={column.required} rows={5} maxLength={maxLongValue} value={cellText(value)} onChange={(event) => onChange(event.target.value)} />
-    {help}<small className="muted">{cellText(value).length.toLocaleString('en')} of {maxLongValue.toLocaleString('en')} characters.</small>
+    {help}<small className="muted">{formatInteger(cellText(value).length)} of {formatInteger(maxLongValue)} characters.</small>
   </label>
   return <label>{label}
     {column.type === 'dropdown'

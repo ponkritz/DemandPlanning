@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { clampSplit, readSplit, splitByKey, splitDefault, splitMax, splitMin, writeSplit } from '../splitWidth'
 import type { AzureWorkItem } from '../domain'
 import { classificationOf, classRuleProblems, releaseParts, toggleClassRule, usualClassRules, type ClassRule, copyEpicFields, emptyEpicSetup, newStoryTemplateId, templatesFor, upsertStoryTemplate, type StoryTemplateItem, featureFromFields, fieldTypes, ifEmptyOptions, intoOptions, maxEpicFields, serializeEpicSetup, upsertEpicFields, type EpicField, type EpicFields, type EpicSetupFile, withoutEpicFields } from '../epicSetup'
 import { chooseSetup, classSetKey, emptySetup, fieldKey, inheritFields, serializeFeatureSetup, setForClass, setupFor, type EpicSetup, type FeatureSetupFile, type InheritField, type SetupDefaults, type StoryTemplate } from '../featureSetup'
@@ -11,6 +12,7 @@ import { useBulkEpic } from '../useStreamEpics'
 import { dpDateColumns, dpDateLabel } from '../dpBulkDates'
 import { Notice, RequiredLegend, RequiredMark } from './ui'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
+import { askConfirm } from '../confirm'
 
 // CON-97 Admin → Feature setup → Setup per Epic: one screen per Epic. The Epic list (All Epics first) on the
 // left; on the right a preview of a new Feature and four sections in the order it is built — Fields & title, Definition
@@ -28,6 +30,9 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
   const [epicId, setEpicId] = useState<number>(initialEpicId) // 0 = All Epics
   const [mine, setMine] = useState(false)
   const [find, setFind] = useState('')
+  // CON-163: the Epic list's width, dragged on the divider (or set with its arrow keys), kept per person in this browser.
+  const [listWidth, setListWidthState] = useState<number | null>(() => readSplit())
+  const setListWidth = (width: number | null, keep = true) => { setListWidthState(width); if (keep) writeSplit(width) }
   // DPF-07: the Release Classification value whose DoD and User Stories are shown ('' = the Epic's default).
   const [cls, setCls] = useState('')
   const [shared, setShared] = useState<FeatureSetupFile | null>(null)
@@ -107,10 +112,10 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
     const value: EpicFields = structuredClone(fieldsEntry ?? { epicId, epicTitle: known.get(epicId) ?? '', fields: [] })
     update(value); epicSetup.setDraft(upsertEpicFields(epicFile, value)); setResult(null)
   }
-  function toggle(section: Section, on: boolean) {
+  async function toggle(section: Section, on: boolean) {
     if (section === 'fields') {
       if (on) changeFields((value) => { if (!value.fields.length) value.fields.push({ label: 'Program', type: 'text', ifEmpty: 'optional', into: 'title' }) })
-      else if (window.confirm(`Remove the Feature fields of ${title}? New Features under it then ask only for the title.`)) epicSetup.setDraft(withoutEpicFields(epicFile, epicId))
+      else if (await askConfirm({ eyebrow: 'SETTINGS · EPIC SETUP', title: 'Remove the Feature fields?', body: `The Feature fields of ${title} are removed. New Features under it then ask only for the title.`, action: 'Remove Feature fields', danger: true })) epicSetup.setDraft(withoutEpicFields(epicFile, epicId))
       return
     }
     const field = sectionField[section]
@@ -145,9 +150,9 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
     setResult({ tone: 'success', text: `Saved “${story.title.trim()}” as a template, linked here — Save to Git to keep it.` })
   }
   // A value's own set: on, it starts from what applies to the value now; off, the value uses the Epic's default again.
-  const toggleValue = (on: boolean) => {
+  const toggleValue = async (on: boolean) => {
     if (on) changeEntry((item) => { item.classSets = { ...(item.classSets ?? {}), [value]: { featureDoD: '', stories: structuredClone(stories) } } })
-    else if (window.confirm(`Use the Epic’s default DoD and User Stories for ${value} again? Save to keep it.`)) changeEntry((item) => { const next = { ...(item.classSets ?? {}) }; delete next[ownKey!]; if (Object.keys(next).length) item.classSets = next; else delete item.classSets })
+    else if (await askConfirm({ eyebrow: 'SETTINGS · EPIC SETUP', title: 'Use the Epic’s default again?', body: `${value} uses the Epic’s default DoD and User Stories again. Save to keep it.`, action: 'Use the default' })) changeEntry((item) => { const next = { ...(item.classSets ?? {}) }; delete next[ownKey!]; if (Object.keys(next).length) item.classSets = next; else delete item.classSets })
   }
 
   async function save() {
@@ -182,7 +187,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
   const switchView = (section: Section, label: string) => !isAll && <button type="button" role="switch" aria-checked={custom[section]} aria-label={`Customize ${label} for this Epic`} className="efe-switch" disabled={section === 'fields' ? !canFields || useMine : !editable} onClick={() => toggle(section, !custom[section])}><span className="efe-track" data-on={custom[section]}><span /></span>Customize for this Epic</button>
   const fromDefaults = (text: string) => <div className="efe-inherited"><small>FROM ALL EPICS</small><span>{text}</span></div>
 
-  return <div className="efe">
+  return <div className="efe" data-list-width={listWidth != null ? '' : undefined} style={listWidth != null ? { '--efe-list-width': `${listWidth}px` } as CSSProperties : undefined}>
     <nav className="efe-epics" aria-label="Epics">
       <label>Search Epics<input type="search" value={find} placeholder="Epic or number" onChange={(event) => setFind(event.target.value)} /></label>
       <button type="button" aria-current={isAll} className="efe-epic" onClick={() => pick(0)}><span><strong>All Epics</strong><small>Defaults for every Epic</small></span><span className="efe-badge efe-badge-all">Defaults</span></button>
@@ -192,6 +197,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
       </button>)}
       {!epics.length && <p className="muted">Load the QMS-0025 board to list its Epics.</p>}
     </nav>
+    <SplitDivider width={listWidth} onChange={setListWidth} />
 
     <div className="efe-main">
       {!value && !isAll && custom.dod && <RequiredLegend />}
@@ -256,7 +262,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
         <small className="muted">{completeChildrenHere ? 'A Feature without optional User Stories shows Complete children; its pop-up lists this Epic’s User Stories, none ticked, so the person decides which to add.' : 'Hidden on this Epic’s Features; single User Stories are still added with ＋ User Story.'}</small>
       </section>}
 
-      {!isAll && entry && editable && <div className="button-row"><button type="button" className="text-button danger-text" onClick={() => { if (!window.confirm(`${useMine ? 'Remove your own version of' : 'Reset'} ${title}${useMine ? '' : ' to the defaults'}? Save to keep it.`)) return; putLayer({ ...layerFile, epics: layerFile.epics.filter((item) => item.epicId !== epicId) }) }}>{useMine ? 'Remove my own version' : 'Reset this Epic to the defaults'}</button>
+      {!isAll && entry && editable && <div className="button-row"><button type="button" className="text-button danger-text" onClick={async () => { if (!(await askConfirm({ eyebrow: 'SETTINGS · EPIC SETUP', title: useMine ? 'Remove your own version?' : 'Reset this Epic to the defaults?', body: `${useMine ? `Your own version of ${title} is removed` : `${title} is reset to the defaults`}. Save to keep it.`, action: useMine ? 'Remove my own version' : 'Reset Epic', danger: true }))) return; putLayer({ ...layerFile, epics: layerFile.epics.filter((item) => item.epicId !== epicId) }) }}>{useMine ? 'Remove my own version' : 'Reset this Epic to the defaults'}</button>
         {useMine && can('setup.feature') && canShared && <button type="button" className="ghost" onClick={() => { const next = structuredClone(sharedFile); next.epics = [...next.epics.filter((item) => item.epicId !== epicId), structuredClone(entry)]; setShared(next); setResult({ tone: 'success', text: 'Your version will be the shared one — Save to keep it.' }) }}>Share my version with everyone</button>}
       </div>}
 
@@ -362,4 +368,22 @@ function ClassRulesEditor({ field, values, disabled, onChange }: { field: EpicFi
       {!usual.length && <small className="muted">No value is named Major, Minor, MLD, Platform Update or PU.</small>}
     </div>}
   </fieldset>
+}
+
+// CON-163: the divider between the Epic list and the setup — a focusable separator: drag it, or ← → (Shift: larger
+// steps), Home / End; double-click puts the built-in width back. The width is saved when the drag ends.
+function SplitDivider({ width, onChange }: { width: number | null; onChange: (width: number | null, keep?: boolean) => void }) {
+  const now = width ?? splitDefault
+  const keys = (event: ReactKeyboardEvent<HTMLDivElement>) => { const next = splitByKey(now, event.key, event.shiftKey); if (next == null) return; event.preventDefault(); onChange(next) }
+  const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const list = event.currentTarget.previousElementSibling as HTMLElement | null
+    const startX = event.clientX, start = list?.getBoundingClientRect().width ?? now
+    let latest = now
+    const move = (moved: PointerEvent) => { latest = clampSplit(start + moved.clientX - startX); onChange(latest, false) }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); onChange(latest) }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+  }
+  return <div role="separator" aria-orientation="vertical" aria-label="Width of the Epic list" aria-valuenow={now} aria-valuemin={splitMin} aria-valuemax={splitMax} tabIndex={0}
+    title="Drag, or use ← →, to change the width of the Epic list; double-click for the built-in width" className="efe-divider" onKeyDown={keys} onPointerDown={drag} onDoubleClick={() => onChange(null)} />
 }

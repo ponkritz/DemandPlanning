@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadSample, navigate, openPage, startApp } from './helpers.mjs'
+import { closeColumnOptions, loadSample, navigate, openColumnOptions, openPage, startApp } from './helpers.mjs'
 
 // UI-24 (TC-UI-18, UAT): a wide table keeps its horizontal scroll bar at the bottom of the screen, right above the
 // sticky footer, while its own bottom is out of view — PI Review's Features table with the synthetic sample, wider than
@@ -65,12 +65,15 @@ test('TC-UI-18: a wide table’s horizontal scroll bar stays above the footer wh
   await until(page, inSync, 20)
   await page.mouse.move(5, 5)
 
-  // A column hidden: the bar follows the new width.
-  await page.locator('.pir-table').getByRole('button', { name: /^Columns/ }).click()
+  // A column hidden in Column options (UI-76): the bar follows the new width.
   const before = (await state(page)).scrollWidth
-  await page.locator('.pir-table .column-chooser-list input[type="checkbox"]:checked').last().uncheck()
+  const options = await openColumnOptions(page.locator('.pir-table'))
+  await options.locator('.column-options input[type="checkbox"]:checked').last().uncheck()
+  await closeColumnOptions(options)
+  // Column options is a pop-up, so nothing above the table moves it: the table's top 400 px down keeps its bottom out of view.
+  await page.evaluate(() => window.scrollTo(0, Math.max(0, document.querySelector('.pir-table .data-table-scroll').getBoundingClientRect().top + window.scrollY - 400)))
+  await until(page, barShown)
   await until(page, (width) => { const box = document.querySelector('.pir-table .data-table-scroll'), bar = document.querySelector('.pir-table .data-table-hscroll'); return box.scrollWidth < width && Math.abs(bar.firstElementChild.getBoundingClientRect().width - box.scrollWidth) <= 1 }, before)
-  await page.locator('.pir-table').getByRole('button', { name: /^Columns/ }).click()
 
   // The table's bottom in view: the sticky bar goes, so the table's own bar is the only one.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))

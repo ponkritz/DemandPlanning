@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom'
 import { PublishButtonContext, PublishNoticeContext } from '../usePublishButton'
 import type { PageFilter } from '../publishReport'
 import { useTableDefaults } from './tableDesign'
+import { confirmParagraphs, watchConfirm, type PendingConfirm } from '../confirm'
+import { deltaText, deltaTone, type MetricDelta } from '../metricDelta'
+export { deltaText, deltaTone, type MetricDelta }
 
 export type Tone = 'neutral' | 'open' | 'locked' | 'warning' | 'danger' | 'info'
 
@@ -115,10 +118,17 @@ export function Metrics({ children, compact = true, people }: { children: ReactN
 // or the Utilization band of the figure ('over' red, 'balanced' green, 'spare' blue); a utilization inside keeps its
 // arrow in the band's text colour, readable on the tint (AA). No band: the plain tile.
 export type BandTint = 'warning' | 'over' | 'balanced' | 'spare'
+// UI-82 (UI-STANDARDS §9): the one change (delta) format of a tile — src/metricDelta.ts.
+// The difference alone (a tile's number, or inline in a hint); DeltaLine the difference and "against …" under a value.
+export const DeltaValue = ({ delta }: { delta: MetricDelta }) => <span className={`metric-delta ${deltaTone(delta)}`}>{deltaText(delta)}</span>
+export const DeltaLine = ({ delta }: { delta: MetricDelta }) => <small className="metric-delta-line"><DeltaValue delta={delta} /> against {delta.against}</small>
 // onPress: the tile is a toggle over the whole tile (e.g. a Release page's Completed filters its Releases table), pressed while on.
-export function Metric({ label, value, hint, tone, setting, band, onPress, pressed = false, pressLabel }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode; band?: BandTint; onPress?: () => void; pressed?: boolean; pressLabel?: string }) {
+// delta (UI-82): the change of the tile's figure, drawn in the shared format — under the value, or, without a value, as
+// the tile's number with "against …" under it (a Change tile). Never build a delta by hand in value or hint.
+export function Metric({ label, value, hint, tone, setting, band, onPress, pressed = false, pressLabel, delta }: { label: string; value?: ReactNode; hint?: ReactNode; tone?: 'positive' | 'negative'; setting?: ReactNode; band?: BandTint; onPress?: () => void; pressed?: boolean; pressLabel?: string; delta?: MetricDelta }) {
   const classes = [band ? `band-tint band-tint-${band}` : '', onPress ? 'metric-pressable' : '', pressed ? 'metric-pressed' : ''].filter(Boolean).join(' ')
-  return <article className={classes || undefined} data-band={band}>{onPress && <button type="button" className="metric-press" aria-pressed={pressed} aria-label={pressLabel ?? label} title={pressLabel ?? label} onClick={onPress} />}<span>{label}{setting}</span><strong className={tone ?? ''}>{value}</strong>{hint && <small>{hint}</small>}</article>
+  const own = value !== undefined || !delta
+  return <article className={classes || undefined} data-band={band}>{onPress && <button type="button" className="metric-press" aria-pressed={pressed} aria-label={pressLabel ?? label} title={pressLabel ?? label} onClick={onPress} />}<span>{label}{setting}</span><strong className={tone ?? ''}>{own ? value : <DeltaValue delta={delta} />}</strong>{delta && (own ? <DeltaLine delta={delta} /> : <small className="metric-delta-line">against {delta.against}</small>)}{hint && <small>{hint}</small>}</article>
 }
 // UI-36 (UI-STANDARDS §9): one tile holding two counts side by side (e.g. Not completed: Planning | Actuals) — the same
 // width and height as the other tiles of its row: the shared title, then each half its number and a short label, a
@@ -208,7 +218,7 @@ const openDialogs: object[] = []
 // "Discard your changes?" — Keep editing (first) / Discard changes. Cancel and the main action are the person's own choice
 // and close at once. dirty (when given) is the pop-up's own answer instead of the detection; guard={false} leaves it to
 // onClose (a pop-up that asks with its own words).
-const notTracked = (target: EventTarget | null) => !(target instanceof HTMLElement) || (target instanceof HTMLInputElement && target.type === 'search') || Boolean(target.closest('[data-guard="off"], .data-table-toolbar, .data-table-group-bar, .data-table-filters, .column-chooser'))
+const notTracked = (target: EventTarget | null) => !(target instanceof HTMLElement) || (target instanceof HTMLInputElement && target.type === 'search') || Boolean(target.closest('[data-guard="off"], .data-table-toolbar, .data-table-group-bar, .data-table-filters, .column-options'))
 export function useUnsavedGuard(box: RefObject<HTMLElement | null>, on: boolean, dirty: boolean | undefined) {
   const changed = useRef(false)
   const [asking, setAsking] = useState<(() => void) | null>(null)
@@ -281,6 +291,30 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
   }, [])
   // The question is outside the backdrop, so a click in it never reaches the backdrop's own handler.
   return <>{createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{!blocking && <button type="button" className="icon-button" onClick={attempt} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
+}
+// UI-84: the app's own confirmation pop-up (askConfirm in src/confirm.ts), mounted once in App — never the browser's box.
+// A Modal: eyebrow, the question as title, the body (what will happen), Cancel first and the action last (danger-button
+// for a removal). The focus lands on the pop-up itself; Enter there is the action, Enter on Cancel is Cancel. Cancel, ×
+// and Escape answer no; a click beside it does nothing (UI-19). One question at a time, the next one after it; above
+// every other pop-up, also the blocking Load latest Release Details (z-index in fresh.css).
+export function ConfirmHost() {
+  const [question, setQuestion] = useState<PendingConfirm | null>(null)
+  const action = useRef<HTMLButtonElement>(null)
+  useEffect(() => watchConfirm(setQuestion), [])
+  useEffect(() => {
+    if (!question) return
+    const enter = (event: KeyboardEvent) => {
+      const box = action.current?.closest('.modal')
+      if (event.key === 'Enter' && box && event.target === box) { event.preventDefault(); question.answer(true) }
+    }
+    document.addEventListener('keydown', enter)
+    return () => document.removeEventListener('keydown', enter)
+  }, [question])
+  if (!question) return null
+  return <Modal key={question.id} eyebrow={question.eyebrow} title={question.title} guard={false} onClose={() => question.answer(false)}>
+    <div className="confirm-body">{confirmParagraphs(question.body).map((text, index) => <p key={index}>{text.split('\n').map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}</div>
+    <div className="modal-actions"><button type="button" className="ghost" onClick={() => question.answer(false)}>Cancel</button><button ref={action} type="button" className={question.danger ? 'danger-button' : 'primary'} onClick={() => question.answer(true)}>{question.action}</button></div>
+  </Modal>
 }
 // OND-27: a drawer — one record beside the page it belongs to, sliding in from the right (about 520 px; the full width
 // on a phone). Rendered into <body> like a pop-up and sharing its keyboard rules (UI-18): the focus moves into it (the

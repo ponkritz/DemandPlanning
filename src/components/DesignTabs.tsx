@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DesignTabKey } from '../designTabs'
-import { builtInDisplay, formatDate } from '../format'
-import { dateFormats, excelDateFormats, pageMarginRange, widthChoices, type DateFormat, type ExcelDateFormat, type ExportFormat, type TableDefaults, type WidthSize } from '../tableDefaults'
+import { builtInDisplay, formatDate, formatNumber } from '../format'
+import { dateFormats, excelDateFormats, numberStyles, type NumberStyle, pageMarginRange, widthChoices, type DateFormat, type ExcelDateFormat, type ExportFormat, type TableDefaults, type WidthSize } from '../tableDefaults'
 import { widthName, type PreviewPart } from './DesignPreview'
 
 // UI-52…UI-58: what each settable tab of Admin → Design defaults shows in its summary, the fields of its Edit… pop-up
@@ -21,6 +21,8 @@ const widthFields = (draft: TableDefaults, set: SetPatch, size: WidthSize) => {
 const widthInvalid = (sizes: WidthSize[]) => (draft: TableDefaults) => { const bad = sizes.find((size) => draft[size].min > draft[size].max); return bad ? `${widthName[bad]}: “At least” is more than “At most”.` : '' }
 const popupSizes: WidthSize[] = ['popupWidth', 'popupWideWidth', 'popupLargeWidth']
 const dateLabel = (format: DateFormat) => format === 'builtin' ? 'As built in (18 December 2026 in text, 18 Dec 2026 in tables)' : formatDate('2026-12-18', '—', undefined, { ...builtInDisplay, dateFormat: format })
+// UI-80: each number style shown by its sample (1,234.5 · 1.234,5 · 1 234,5).
+const numberLabel = (style: NumberStyle) => formatNumber(1234.5, {}, { ...builtInDisplay, numberStyle: style })
 const sides = [['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']] as const
 
 export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
@@ -51,8 +53,8 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
       return <>
         <fieldset className="plain-fieldset"><legend className="field-label">Every table offers</legend>
           {flag(draft, set, 'resize', 'Resize columns', 'drag the edge of a heading; double-click resets it')}
-          {flag(draft, set, 'reorder', 'Move columns', 'drag a heading onto another, or ↑ ↓ in the Columns list')}
-          {flag(draft, set, 'chooseColumns', 'Choose columns', 'tick columns on or off in the Columns list')}
+          {flag(draft, set, 'reorder', 'Move columns', 'drag a heading onto another, or ↑ ↓ in Column options')}
+          {flag(draft, set, 'chooseColumns', 'Choose columns', 'tick columns on or off in Column options')}
           {flag(draft, set, 'wrapToggle', 'Wrap text', 'a switch between wrapped and one-line cells')}
           {flag(draft, set, 'densityToggle', 'Compact / Comfortable', 'a switch between tight and roomy rows')}
         </fieldset>
@@ -91,12 +93,13 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
   },
   formats: {
     title: 'Edit the dates and numbers', preview: ['formats'],
-    summary: (value) => [['Dates on screen', dateLabel(value.dateFormat)], ['Hours', `At most ${value.hoursDecimals} decimal${value.hoursDecimals === 1 ? '' : 's'}`], ['Thousands separator', yes(value.thousands)]],
+    summary: (value) => [['Dates on screen', dateLabel(value.dateFormat)], ['Hours', `At most ${value.hoursDecimals} decimal${value.hoursDecimals === 1 ? '' : 's'}`], ['Thousands separator', yes(value.thousands)], ['Number style', numberLabel(value.numberStyle)]],
     fields: (draft, set) => <>
       <label>Dates on screen<select value={draft.dateFormat} onChange={(event) => set({ dateFormat: event.target.value as DateFormat })}>{dateFormats.map((entry) => <option key={entry} value={entry}>{dateLabel(entry)}</option>)}</select></label>
       <label>Decimals for hours<select value={draft.hoursDecimals} onChange={(event) => set({ hoursDecimals: Number(event.target.value) as TableDefaults['hoursDecimals'] })}><option value={0}>0 (1,235)</option><option value={1}>1 (1,234.6)</option><option value={2}>2 (1,234.57)</option></select></label>
       {flag(draft, set, 'thousands', 'Thousands separator', 'hours and counts grouped in thousands (1,234)')}
-      <small className="muted">Applies wherever the app formats dates and numbers with its shared helpers; exports keep real dates (Excel and CSV) and file names YYYY-MM-DD.</small>
+      <label>Number style<select value={draft.numberStyle} onChange={(event) => set({ numberStyle: event.target.value as NumberStyle })}>{numberStyles.map((entry) => <option key={entry} value={entry}>{numberLabel(entry)}</option>)}</select></label>
+      <small className="muted">Applies wherever the app formats dates and numbers with its shared helpers; exports, Git files and Azure DevOps keep their own formats (real dates and plain numbers in Excel and CSV, file names YYYY-MM-DD).</small>
     </>,
   },
 }

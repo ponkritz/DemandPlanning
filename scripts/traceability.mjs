@@ -12,7 +12,7 @@ const read = (file) => readFileSync(new URL(file, docs), 'utf8').replace(/\r\n/g
 const out = fileURLToPath(new URL('TRACEABILITY-MATRIX.md', docs))
 
 const cells = (line) => line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim())
-const idPattern = /\b([A-Z]{2,4})-(\d{2,3})(?:\s*(?:…|\.\.\.|–)\s*(?:\1-)?(\d{2,3}))?/g
+const idPattern = /\b([A-Z]{2,4})-(\d{2,})(?!\d)(?:\s*(?:…|\.\.\.|–)\s*(?:\1-)?(\d{2,})(?!\d))?/g
 // Every requirement ID in a text, with ranges ("ATM-07…09", "NAV-01…04") expanded.
 export function idsIn(text) {
   const ids = new Set()

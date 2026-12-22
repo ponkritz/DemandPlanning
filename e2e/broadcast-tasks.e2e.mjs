@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { openPage, openSection, peopleRepo, sampleOnGitState, startApp } from './helpers.mjs'
 import { sampleProfiles } from '../src/sampleData.ts'
+import { defaultPolicy } from '../src/access.ts'
 
 // BRD-13…BRD-20 (TC-BRD-13, UAT): the Tool Owner adds a broadcast with a page link and a web link, assigned to two people
 // (saved to a mocked GitHub: their display names, never an e-mail); each of them gets it as a pop-up at the start (Later
@@ -24,6 +25,15 @@ const until = async (check, what) => { for (const end = Date.now() + 60000; Date
 const file = (repo) => JSON.parse(repo.read('broadcasts.json') ?? '{"broadcasts":{}}')
 const task = (repo) => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Sign the PI 2027.1 release plan.')
 const message = 'Sign the PI 2027.1 release plan.'
+// BRD-37: the Page field is the shared searchable select — type to narrow it, then pick the option (its menu group beside it).
+const pageOptions = (dialog) => dialog.getByRole('listbox', { name: 'Pages of the menu' }).getByRole('option')
+async function pickPage(dialog, text, name = text) {
+  const field = dialog.getByRole('combobox', { name: 'Page' }).last()
+  await field.click()
+  await field.fill(text)
+  await pageOptions(dialog).filter({ hasText: name }).first().click()
+  await dialog.getByRole('listbox', { name: 'Pages of the menu' }).waitFor({ state: 'detached' })
+}
 
 test('TC-BRD-13: a broadcast with links assigned to two people pops up for them, each marks it done, then it is completed; nobody else sees it', async () => {
   const repo = peopleRepo({ profiles: sampleProfiles })
@@ -35,7 +45,7 @@ test('TC-BRD-13: a broadcast with links assigned to two people pops up for them,
   const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
   await dialog.getByRole('textbox', { name: 'Message' }).fill(message)
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
-  await dialog.getByRole('combobox', { name: 'Page' }).selectOption({ label: 'Pulse Check' })
+  await pickPage(dialog, 'Pulse Check')
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
   await dialog.getByRole('combobox', { name: 'Link 2' }).selectOption('url')
   await dialog.getByRole('textbox', { name: 'Web link' }).fill('http://example.invalid/plan')
@@ -111,21 +121,60 @@ test('TC-BRD-14: a link to a Release Details stream — it is in the Page list u
   const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
   await dialog.getByRole('textbox', { name: 'Message' }).fill('Check the Clinical Platform releases.')
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
-  const pageList = dialog.getByRole('combobox', { name: 'Page' })
-  const groups = await pageList.locator('optgroup').evaluateAll((list) => list.map((group) => group.label))
-  assert.ok(groups.includes('Release Details'), `grouped as in the menu: ${groups.join(', ')}`)
-  const streams = await pageList.locator('optgroup[label="Release Details"] option').evaluateAll((list) => list.map((option) => ({ value: option.value, label: option.textContent })))
-  const stream = streams.find((entry) => /^release:/.test(entry.value))
-  assert.ok(stream, `a stream by the menu's key: ${streams.map((entry) => entry.value).join(', ')}`)
-  await pageList.selectOption(stream.value)
+  // Typing the group's name lists its pages (the group is each option's second text).
+  await dialog.getByRole('combobox', { name: 'Page' }).click()
+  await dialog.getByRole('combobox', { name: 'Page' }).fill('Release Details')
+  await pageOptions(dialog).first().waitFor()
+  const streams = await pageOptions(dialog).allTextContents()
+  assert.ok(streams.every((text) => text.includes('Release Details')), `the pages of the menu group: ${streams.join(', ')}`)
+  await pageOptions(dialog).filter({ hasText: 'Clinical Platform' }).first().click()
   await dialog.getByRole('button', { name: 'Add broadcast' }).click()
   await dialog.waitFor({ state: 'detached' })
   const saved = () => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Check the Clinical Platform releases.')
   await until(() => Boolean(saved()), 'broadcasts.json saved to Git')
-  assert.deepEqual(saved().links, [{ label: stream.label, page: stream.value }])
+  const [stream] = saved().links
+  assert.match(stream.page, /^release:/, `a stream by the menu's key: ${stream.page}`)
   // Everyone (the sender too) sees it. The sample's streams have no connection in this browser, so the link says why it
   // cannot open (as the menu's "not set up" entry) instead of "your role cannot open this page".
   await banner(owner.page).getByText(`${stream.label}: not set up on this computer`).waitFor()
   assert.deepEqual(owner.errors, [])
   await owner.context.close()
+})
+
+// BRD-37 (TC-BRD-25): the Page field offers every page of the menu, the Admin pages too, searchable by name or group; the
+// link opens the Admin page as the menu does, and someone whose role does not show that Admin page sees the link's
+// "your role cannot open this page" instead of a button.
+test('TC-BRD-25: a link to an Admin page — found by typing, opens it for the Tool Owner; a Team Member without the right sees that their role cannot open it', async () => {
+  const policy = defaultPolicy(); policy.defaultRole = 'Team Member'; policy.members = { 'emil@example.com': ['Tool Owner'] }
+  assert.ok(!policy.roles['Team Member'].actions.includes('layout.defaults'), 'the synthetic roles: a Team Member cannot set the design defaults')
+  const repo = peopleRepo({ profiles: sampleProfiles, policy })
+  const owner = await open(repo, 'emil@example.com')
+  await openSection(owner.page, 'Pages & reports', 'Broadcasts')
+  await owner.page.locator('.broadcasts-setup').getByRole('button', { name: '＋ Add broadcast…' }).click()
+  const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
+  await dialog.getByRole('textbox', { name: 'Message' }).fill('Check the new design defaults.')
+  await dialog.getByRole('button', { name: '＋ Add link' }).click()
+  await dialog.getByRole('combobox', { name: 'Page' }).click()
+  await dialog.getByRole('combobox', { name: 'Page' }).fill('Admin')
+  await pageOptions(dialog).first().waitFor()
+  const admin = await pageOptions(dialog).allTextContents()
+  for (const name of ['Overview', 'Streams', 'People & access', 'Pages & reports', 'Design defaults', 'Data & history']) assert.ok(admin.some((text) => text.startsWith(name)), `the Admin page ${name}: ${admin.join(', ')}`)
+  await dialog.getByRole('combobox', { name: 'Page' }).fill('Design def')
+  await pageOptions(dialog).filter({ hasText: 'Design defaults' }).first().click()
+  await dialog.getByRole('button', { name: 'Add broadcast' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  const saved = () => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Check the new design defaults.')
+  await until(() => Boolean(saved()), 'broadcasts.json saved to Git')
+  assert.deepEqual(saved().links, [{ label: 'Design defaults', page: 'admin:design' }])
+  await openSection(owner.page, 'Data & history', 'Changes')
+  await banner(owner.page).getByRole('button', { name: 'Design defaults →' }).click()
+  await owner.page.locator('header.topbar h1', { hasText: 'Design defaults' }).waitFor()
+  assert.deepEqual(owner.errors, [])
+  await owner.context.close()
+
+  const chen = await open(repo, 'chen@example.com')
+  await banner(chen.page).getByText('Design defaults: your role cannot open this page').waitFor()
+  assert.equal(await banner(chen.page).getByRole('button', { name: 'Design defaults →' }).count(), 0)
+  assert.deepEqual(chen.errors, [])
+  await chen.context.close()
 })

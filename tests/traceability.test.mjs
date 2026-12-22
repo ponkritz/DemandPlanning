@@ -12,6 +12,19 @@ test('requirement IDs expand ranges and keep their width', () => {
   assert.deepEqual(idsIn('CON-68…CON-70'), ['CON-68', 'CON-69', 'CON-70'])
 })
 
+// KB-368 (DOC-10, DOC-11): an ID is read whole with two or more digits and never as a shorter ID inside a longer one, so
+// a four-digit DFMEA row that is missing or mistyped is reported ("DF-1695" is DF-1695, never DF-169).
+test('IDs with four digits are read whole, also at both ends of a range', () => {
+  assert.deepEqual(idsIn('DF-1695'), ['DF-1695'])
+  assert.ok(!idsIn('see DF-1695 and SM-812').includes('DF-169'), 'DF-169 is not matched inside DF-1695')
+  assert.deepEqual(idsIn('see DF-1695 and SM-812'), ['DF-1695', 'SM-812'])
+  assert.deepEqual(idsIn('DF-1681…1683'), ['DF-1681', 'DF-1682', 'DF-1683'])
+  assert.deepEqual(idsIn('DF-1681…DF-1683'), ['DF-1681', 'DF-1682', 'DF-1683'])
+  assert.deepEqual(idsIn('DF-998...1001'), ['DF-998', 'DF-999', 'DF-1000', 'DF-1001'])
+  assert.deepEqual(idsIn('LIM-701, OV-10 and ATM-07–09'), ['LIM-701', 'OV-10', 'ATM-07', 'ATM-08', 'ATM-09'])
+  assert.deepEqual(idsIn('DF-12345'), ['DF-12345'])
+})
+
 test('the requirements have three levels, chained without gaps, with unique IDs', () => {
   const { useCases, userReqs, systemReqs, detailed } = readRequirements()
   assert.ok(useCases.length >= 20 && userReqs.length >= 15 && systemReqs.length >= 20 && detailed.length >= 300)

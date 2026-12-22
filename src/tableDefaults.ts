@@ -19,12 +19,15 @@ export type KpiSize = 'compact' | 'roomy'
 // UI-57: the on-screen date format ('builtin': as before — long dates in text, "5 Dec 2026" in tables).
 export const dateFormats = ['builtin', 'd MMM yyyy', 'yyyy-mm-dd', 'dd/mm/yyyy'] as const
 export type DateFormat = typeof dateFormats[number]
+// UI-80: the marks of a number on screen — 'comma' 1,234.5 · 'dot' 1.234,5 · 'space' 1 234,5 (a no-break space).
+export const numberStyles = ['comma', 'dot', 'space'] as const
+export type NumberStyle = typeof numberStyles[number]
 // UI-58: the team's page layout (the person's own in Look & feel wins).
 export interface TeamPageLayout { top: number; right: number; bottom: number; left: number; border: boolean }
 export interface TableDefaults {
   resize: boolean // drag a heading's edge to size a column
-  reorder: boolean // drag a heading, or ↑ ↓ in the Columns list, to move a column
-  chooseColumns: boolean // tick columns on or off in the Columns list
+  reorder: boolean // drag a heading, or ↑ ↓ in Column options, to move a column
+  chooseColumns: boolean // tick columns on or off in Column options
   wrapToggle: boolean // offer Wrap text
   densityToggle: boolean // offer Compact / Comfortable
   exportFormats: ExportFormat[] // the formats Export offers (none: no Export)
@@ -46,6 +49,7 @@ export interface TableDefaults {
   dateFormat: DateFormat // UI-57
   hoursDecimals: 0 | 1 | 2 // UI-57: hours shown with at most this many decimals
   thousands: boolean // UI-57: hours and counts grouped in thousands (1,234)
+  numberStyle: NumberStyle // UI-80: the thousands separator and decimal mark (thousands false: no separator, the mark kept)
   pageLayout: TeamPageLayout // UI-58
 }
 export type PopupSize = 'popupWidth' | 'popupWideWidth' | 'popupLargeWidth'
@@ -65,7 +69,7 @@ export const tableDefaults: TableDefaults = {
   resize: true, reorder: true, chooseColumns: true, wrapToggle: true, densityToggle: true, exportFormats: ['xlsx', 'csv'], defaultDensity: 'comfortable', defaultWrap: false, stripedRows: false, excelDateFormat: 'yyyy-mm-dd hh:mm', chartDataLabels: false,
   // On a 1440 px screen: 620, 680 and 1180 px (the fixed widths before UI-53), the drawer 520 px.
   popupWidth: { pct: 50, min: 480, max: 620 }, popupWideWidth: { pct: 50, min: 560, max: 680 }, popupLargeWidth: { pct: 90, min: 720, max: 1180 }, drawerWidth: { pct: 40, min: 400, max: 520 },
-  kpiPerRow: 'auto', kpiSize: 'compact', filterRowOpen: false, filterBarFolded: false, dateFormat: 'builtin', hoursDecimals: 2, thousands: true, pageLayout: builtInPageLayout,
+  kpiPerRow: 'auto', kpiSize: 'compact', filterRowOpen: false, filterBarFolded: false, dateFormat: 'builtin', hoursDecimals: 2, thousands: true, numberStyle: 'comma', pageLayout: builtInPageLayout,
 }
 
 // The width a rule gives on a screen this wide (px), as CSS clamp() does.
@@ -116,6 +120,7 @@ export function normalizeTableDefaults(raw: unknown): TableDefaults {
     dateFormat: oneOf(dateFormats, value.dateFormat, tableDefaults.dateFormat),
     hoursDecimals: oneOf([0, 1, 2] as const, value.hoursDecimals, tableDefaults.hoursDecimals),
     thousands: flag('thousands'),
+    numberStyle: oneOf(numberStyles, value.numberStyle, tableDefaults.numberStyle),
     pageLayout: normalizeTeamPageLayout(value.pageLayout),
   }
 }

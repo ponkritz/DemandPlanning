@@ -8,7 +8,7 @@ import { piReviewSummaryDataset } from '../builtinInsights'
 import { discussionOf, piLabel, reviewHeadingNote, reviewHeadingOf } from '../piReview'
 import { localDay, meetingDateOf } from '../piReviewReminder'
 import { daysToMeeting, filterSummaryRows, meetingText, piReviewSummaryOf, summaryTotalsOf, unassignedLabel, type SummaryReview, type SummaryRow } from '../piReviewSummary'
-import { formatDate, formatDateTime } from '../format'
+import { formatDate, formatDateTime, formatInteger } from '../format'
 import type { PiFormSetup } from '../piReviewSetup'
 import type { StoredComment } from '../piReviewStore'
 import type { AzureWorkItem } from '../domain'
@@ -20,7 +20,7 @@ import { piSpanOf } from '../piSpan'
 // are the PI Review page's (PIR-03), each Feature's status the one shared rule (reviewStatusOf: the assignee's own review
 // headed "Feature Review for <the PI>", from the Discussions read in this page load or the PI review store, DSC-08).
 // Nothing is guessed: a Feature not read yet is counted as Not read and a share that depends on it is "—".
-const plural = (count: number, word: string, many = `${word}s`) => `${count.toLocaleString()} ${count === 1 ? word : many}`
+const plural = (count: number, word: string, many = `${word}s`) => `${formatInteger(count)} ${count === 1 ? word : many}`
 const percentCell = (value: number | null) => value == null ? '—' : String(value)
 // PIR-250: the Review filter of the Summary (a person with every Feature reviewed, or with one Pending or Not read).
 const reviewOptions: [SummaryReview, string][] = [['reviewed', 'Reviewed'], ['notReviewed', 'Not reviewed']]
@@ -61,18 +61,18 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
     { id: 'features', label: 'Features', align: 'right', firstSortDesc: true, value: (row) => row.features, hint: 'The person’s own Features in the chosen PI — those the Features tab lists (with its “Also Features with User Stories in this PI” toggle), whatever its filters.' },
     { id: 'reviewed', label: 'Reviewed', align: 'right', firstSortDesc: true, value: (row) => row.reviewed, hint: `Features whose Assigned To wrote a review headed “${reviewHeadingOf(shownPi || 'PI …')}” — the rule of My PI Review and the PI review reminder. ${reviewHeadingNote}` },
     { id: 'pending', label: 'Pending', align: 'right', firstSortDesc: true, value: (row) => row.pending, hint: 'Features without the person’s review for the chosen PI (none yet, or only a review for another PI) — the count of the PI review reminder.' },
-    { id: 'not-read', label: 'Not read', align: 'right', firstSortDesc: true, value: (row) => row.notRead, render: (row) => row.notRead ? row.notRead.toLocaleString() : <span className="muted">0</span>, hint: 'Features whose Discussion is not read yet (and not in the PI review store), being read, or could not be read: their status is not known. ↻ Read all Discussions reads them.' },
+    { id: 'not-read', label: 'Not read', align: 'right', firstSortDesc: true, value: (row) => row.notRead, render: (row) => row.notRead ? formatInteger(row.notRead) : <span className="muted">0</span>, hint: 'Features whose Discussion is not read yet (and not in the PI review store), being read, or could not be read: their status is not known. ↻ Read all Discussions reads them.' },
     { id: 'percent', label: 'Complete (%)', align: 'right', firstSortDesc: true, value: (row) => row.percent, render: (row) => percentCell(row.percent), title: (row) => row.percent == null && row.notRead ? `${plural(row.notRead, 'Feature')} not read yet: not worked out.` : undefined, hint: 'Reviewed ÷ Features, in whole per cent; “—” while a Feature is Not read.' },
     { id: 'moves', label: 'Moves to next PI (Yes)', align: 'right', firstSortDesc: true, value: (row) => row.moves, hint: 'Reviewed Features whose review answers Move to next PI with Yes (not Partly or No) — those PIR-220 offers to move after the meeting.' },
     { id: 'last-review', label: 'Last review', firstSortDesc: true, value: (row) => row.lastReview, render: (row) => row.lastReview ? formatDateTime(row.lastReview) : <span className="muted">—</span>, hint: 'When the person’s newest counted review was written or last updated, in your time zone.' },
     // PIS-19: the person's Features closed in the PI; the count opens the list of those Features.
     { id: 'closed', label: 'Features closed in the PI', align: 'right', firstSortDesc: true, value: (row) => row.closed, exportValue: (row) => row.closed ?? '',
-      render: (row) => row.closed == null ? <span className="muted" title={spanWhy}>—</span> : row.closed ? <button type="button" className="text-button" aria-label={`List the ${plural(row.closed, 'Feature')} ${row.person} closed in ${shownPi}`} onClick={() => setClosedOf(row)}>{row.closed.toLocaleString()}</button> : <span className="muted">0</span>,
+      render: (row) => row.closed == null ? <span className="muted" title={spanWhy}>—</span> : row.closed ? <button type="button" className="text-button" aria-label={`List the ${plural(row.closed, 'Feature')} ${row.person} closed in ${shownPi}`} onClick={() => setClosedOf(row)}>{formatInteger(row.closed)}</button> : <span className="muted">0</span>,
       hint: `The person’s Features (work item type Feature, from those the Features tab lists) whose Closed Date falls on a day from the PI’s start to its finish (${span ? `${formatDate(span.start)} – ${formatDate(span.end)}` : 'not known'}, UTC days), counted for the Feature’s Assigned To — its owner, not who closed it (Closed By). A Feature without a Closed Date is not counted; “—” while the PI’s dates are not known. Click a count to list the Features.` },
   ]
   const moves = shownRows.reduce((sum, row) => sum + row.moves, 0)
   const closed = span ? shownRows.reduce((sum, row) => sum + (row.closed ?? 0), 0) : null
-  const totalsRow = { label: filtered ? 'Total of the people shown' : 'Total', values: { features: shown.features.toLocaleString(), reviewed: shown.reviewed.toLocaleString(), pending: shown.pending.toLocaleString(), 'not-read': shown.notRead.toLocaleString(), percent: percentCell(shown.percent), moves: moves.toLocaleString(), closed: percentCell(closed) },
+  const totalsRow = { label: filtered ? 'Total of the people shown' : 'Total', values: { features: formatInteger(shown.features), reviewed: formatInteger(shown.reviewed), pending: formatInteger(shown.pending), 'not-read': formatInteger(shown.notRead), percent: percentCell(shown.percent), moves: formatInteger(moves), closed: percentCell(closed) },
     exportValues: { features: shown.features, reviewed: shown.reviewed, pending: shown.pending, 'not-read': shown.notRead, percent: shown.percent, moves, closed } }
   const personOptions = rows.map((row): [string, string] => [row.key, row.person])
   const toolbar = <div className="button-row pir-filters" role="group" aria-label="Summary filters">{picker}
@@ -83,8 +83,8 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
   return <>
     {pi && features.length > 0 && <Metrics>
       <Metric label="Review completion (%)" value={percentCell(shown.percent)} hint={notReadHint ?? `${plural(shown.features, 'Feature')} ${filtered ? 'of the people shown' : `of ${shownPi}`}`} />
-      <Metric label="Features reviewed" value={`${shown.reviewed.toLocaleString()} of ${shown.features.toLocaleString()}`} hint={notReadHint ?? `${plural(shown.pending, 'Feature')} pending`} />
-      <Metric label="People with pending reviews" value={shown.peoplePending.toLocaleString()} hint={`of ${plural(shown.people, 'person', 'people')}${shown.notRead ? ' · some not read yet' : ''}`} />
+      <Metric label="Features reviewed" value={`${formatInteger(shown.reviewed)} of ${formatInteger(shown.features)}`} hint={notReadHint ?? `${plural(shown.pending, 'Feature')} pending`} />
+      <Metric label="People with pending reviews" value={formatInteger(shown.peoplePending)} hint={`of ${plural(shown.people, 'person', 'people')}${shown.notRead ? ' · some not read yet' : ''}`} />
       <Metric label="Days to the PI Review meeting" value={meetingText(days)} hint={meeting ? formatDate(meeting) : 'Admin → PI Review setup → Review start'} />
     </Metrics>}
     <TablePanel title="Review completion by person" info={`One row per person for ${shownPi || 'the chosen PI'}: their own Features (Assigned To) and how many have their review for the PI — Reviewed, Pending (none yet, or only a review for another PI) and Not read (the Discussion is not read yet, nor in the PI review store). The same rule as My PI Review and the PI review reminder: a review counts when the Feature’s Assigned To wrote it headed “${reviewHeadingOf(shownPi || 'PI …')}”. ${reviewHeadingNote} The reviews come from the Discussions read in this page load and the PI review store in Git; ↻ Read all Discussions reads the others. Nothing is saved.`}>

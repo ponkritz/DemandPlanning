@@ -3,7 +3,7 @@ import { readOwnView, writeOwnView, type TableView } from './tableViews.ts'
 // PIR-408: the columns of the Features table of My PI Review — every column of PI Review's Features table (the same
 // ids, labels, order and cells: src/pages/piReviewColumns.tsx builds both), with My PI Review's own review columns
 // ("My review" / "Their review" and its date) in place of PI Review's Date and Time of Comment. The columns My PI Review
-// showed before stay the ones shown by default; the others are offered in Columns, hidden until ticked.
+// showed before stay the ones shown by default; the others are offered in Column options, hidden until ticked.
 
 // PI Review's order (PIR-04, PIR-69, PIR-296); a field added in the PI Review form setup ("field-<id>", PIR-20) comes
 // after Reviewed PI. Product Owner and Old format exist only while Product Owners are set up and the old-format search is on.

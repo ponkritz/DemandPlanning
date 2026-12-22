@@ -21,6 +21,7 @@ import type { PiFormSetup } from './piReviewSetup.ts'
 import type { AzureIteration } from './azureRead.ts'
 import type { AzureWorkItem } from './domain'
 import { inSpan, piMonths, piSpanOf, spanDays, type PiSpan } from './piSpan.ts'
+import { formatInteger } from './format.ts'
 
 // The Feature as the executive slides need it (a subset of MeetingFeature, piMeeting.ts). PIR-91, PIR-92: movedTo — the
 // later PI the Feature was moved to in Azure DevOps ("PI 27.1"), wasIn — the PIs its Iteration Path was in (its history).
@@ -279,7 +280,7 @@ export function piBuckets(span: PiSpan): { by: 'sprint' | 'month'; buckets: Buck
   }
   return { by: 'month', buckets: months }
 }
-const top = (counts: Map<string, number>, unit = '') => [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([name, value]) => `${name} ${round(value).toLocaleString('en')}${unit}`).join(', ')
+const top = (counts: Map<string, number>, unit = '') => [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([name, value]) => `${name} ${formatInteger(round(value))}${unit}`).join(', ')
 export function meetingTrends(features: readonly ExecFeature[], span: PiSpan | undefined, spanWhy: string, hours: HoursFigures): { by: string; trends: Trend[] } {
   const hourPoints = hours.byMonth.filter((entry) => !entry.missing).map((entry) => ({ label: monthLabel(entry.month), value: entry.total, detail: top(new Map(entry.byEpic.map((epic) => [epic.title, epic.hours])), ' h') }))
   const hourTrend: Trend = { ...trendOf('Actual hours (team, by month)', 'h', hourPoints, hours.why), ...(hours.missingWhy && !hours.why ? { missing: hours.missingWhy } : {}), ...(hours.history?.months.length && !hours.why ? { source: historyNote(hours.history.cutoff) } : {}) }

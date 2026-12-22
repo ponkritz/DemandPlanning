@@ -8,11 +8,11 @@ import { cellOf, contentWidth, flowSlides, paragraph, pointList, pointsOf, table
 import { streamsOfGroup } from './piMeetingSettings.ts'
 import { sameStream, streamLabel } from './streams.ts'
 import { assigneeOf } from './piMeetingText.ts'
-import { formatShortDate } from './format.ts'
+import { formatShortDate, formatInteger } from './format.ts'
 import { carriedForward, closedInPi, isClosedState, type StreamReleases } from './piMeetingData.ts'
 import type { GroupSection, Meeting, MeetingFeature, Slide } from './piMeeting.ts'
 
-const number = (value: number) => value.toLocaleString('en')
+const number = (value: number) => formatInteger(value)
 // PIR-295: Still open — the Features in the PI whose state is not Closed / Done and that are not carried forward (moved to
 // a later PI, or Move to next PI = Yes); closedOutside — Closed / Done, not carried forward, but without a Closed Date in
 // the PI's dates (counted nowhere else, so named under the tile). Without the PI's dates closedOutside is 0.

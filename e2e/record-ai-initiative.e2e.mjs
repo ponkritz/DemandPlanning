@@ -82,8 +82,8 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   const file = JSON.parse(gh.files()[path])
   assert.deepEqual([file.schema, file.kind, Object.keys(file)], [1, 'ai-initiatives', ['schema', 'kind', 'initiatives']])
   assert.doesNotMatch(gh.files()[path], /@|test-token/, 'no e-mail address and no token in the file')
-  assert.deepEqual(gh.writes.at(-1).paths, [path])
-  assert.match(gh.writes.at(-1).message, /^AI initiatives: 1 recorded by Tia Member \[saved /)
+  assert.deepEqual(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).paths, [path])
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^AI initiatives: 1 recorded by Tia Member \[saved /)
   assert.equal(gh.files()['risks/risks.json'], undefined, 'nothing is written into the risks file')
   assert.equal(gh.files()['improvements/improvements.json'], undefined)
   // AII-05, AII-03: nothing is written to Azure DevOps, and no request goes to any other host (no AI tool is called).
@@ -124,7 +124,7 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   await change.waitFor({ state: 'detached' })
   assert.equal(listOf(gh)[0].status, 'in-use')
   assert.equal(listOf(gh)[0].changedBy, 'Tia Member')
-  assert.match(gh.writes.at(-1).message, /^AI initiatives: 1 changed by Tia Member \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^AI initiatives: 1 changed by Tia Member \[saved /)
   await row.locator('td', { hasText: /^In use$/ }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
@@ -142,7 +142,7 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   await asking.getByRole('button', { name: 'Remove AI initiative' }).click()
   await until(() => 'removedAt' in listOf(gh)[0], 'the removal in Git')
   assert.deepEqual(Object.keys(listOf(gh)[0]), ['id', 'removedAt', 'removedBy'])
-  assert.match(gh.writes.at(-1).message, /^AI initiatives: 1 removed by Tom Owner \[saved /)
+  assert.match(gh.writes.filter((write) => !write.paths.some((path) => path.endsWith('-history.json'))).at(-1).message, /^AI initiatives: 1 removed by Tom Owner \[saved /)
   await other.waitFor({ state: 'detached' })
   // A removed initiative leaves the suggestions: the Tool list is the starters again (Record AI initiative… of the page).
   await second.page.locator('.page-actions').getByRole('button', { name: 'Record AI initiative…' }).click()

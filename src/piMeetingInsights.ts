@@ -10,6 +10,7 @@ import { text } from './piMeetingText.ts'
 import { barChart, chartColours, pieChart } from './piMeetingExec.ts'
 import { cellOf, contentWidth, fixed, flowSlides, paragraph, table, tiles, type Block, type Cell, type Column } from './piMeetingLayout.ts'
 import type { Meeting, Slide } from './piMeeting.ts'
+import { formatInteger } from './format.ts'
 
 export const maxInsightSlides = 10
 export const maxInsightTopic = 40
@@ -53,12 +54,12 @@ export function insightGroups(items: readonly MeetingInsight[]): InsightGroup[] 
   }
   return [...topics.entries()].flatMap(([key, entry]) => [...entry.pages.entries()].sort((a, b) => a[0] - b[0]).map(([page, list], at) => ({ topic: entry.topic, key, page, items: list, first: at === 0 })))
 }
-export const moreInsightSlidesText = (count: number) => `+ ${count.toLocaleString('en')} more Insight slide${count === 1 ? '' : 's'} — see the Insights panel in PI Review → Summary.`
+export const moreInsightSlidesText = (count: number) => `+ ${formatInteger(count)} more Insight slide${count === 1 ? '' : 's'} — see the Insights panel in PI Review → Summary.`
 // PIS-04: how many Insight slides the panel's ticked Insights give, for the confirmation (before the cap).
 export const insightSlideCount = (items: readonly { topic?: string; page?: number }[]) => insightGroups(items.map((item, at) => ({ id: String(at), title: '', type: 'kpi' as const, topic: item.topic ?? '', page: item.page ?? 1 }))).length
 
 const palette = [chartColours.bar, chartColours.carried, chartColours.created, chartColours.total, chartColours.other]
-const number = (value: number | null, unit: '' | '%') => value == null ? '—' : unit === '%' ? `${Number(value.toFixed(1)).toLocaleString('en')}%` : Number(value.toFixed(2)).toLocaleString('en')
+const number = (value: number | null, unit: '' | '%') => value == null ? '—' : unit === '%' ? `${formatInteger(Number(value.toFixed(1)))}%` : formatInteger(Number(value.toFixed(2)))
 const clip = (value: string, max: number) => [...value].length > max ? `${[...value].slice(0, Math.max(1, max - 1)).join('')}…` : value
 const maxChartRows = 20, maxFigureColumns = 6
 

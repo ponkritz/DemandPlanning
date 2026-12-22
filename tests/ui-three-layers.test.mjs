@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (path) => readFileSync(join(root, path), 'utf8').replace(/\r\n?/g, '\n')
 // Known nested rows, converted with the menu redesign: file → count. Lower it (or remove the entry) when one goes.
-const known = { 'src/components/ToolValidations.tsx': 2 }
+const known = {}
 
 const nestedRows = () => {
   const found = {}

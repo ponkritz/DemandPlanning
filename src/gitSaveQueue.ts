@@ -1,4 +1,5 @@
 import { deleteFile, fileCommits, fileSha, GitConflictError, GitServerError, isNetworkFailure, isGitTimeout, gitRequestMs, readTextFile, writeBinaryFile, writeTextFile, type GitConfig, gitFetch } from './gitStorage.ts'
+import { formatInteger } from './format.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to these shared Git files — the
 // historical hours, the default views, the KPI tracker copy, the connection backups and the Monthly pack template — are
@@ -120,7 +121,7 @@ export const isTransient = (failure: unknown) => failure instanceof GitServerErr
 // The size of the file (KB) and, for a page kept in one file (on-demand/<id>.json), the hint to convert it (OND-32).
 const sizeHint = (path: string, bytes: number) => {
   const kb = Math.max(1, Math.round(bytes / 1000))
-  return /(^|\/)on-demand\/[^/]+\.json$/.test(path) ? `the page file is ${kb.toLocaleString('en-US')} KB — a page with many rows saves faster as row files (the page’s ⋯ → Convert to row files…)` : `the file is ${kb.toLocaleString('en-US')} KB`
+  return /(^|\/)on-demand\/[^/]+\.json$/.test(path) ? `the page file is ${formatInteger(kb)} KB — a page with many rows saves faster as row files (the page’s ⋯ → Convert to row files…)` : `the file is ${formatInteger(kb)} KB`
 }
 export function saveFailureText(failure: unknown, path: string, bytes = 0): string {
   const raw = failure instanceof Error ? failure.message : String(failure ?? '')

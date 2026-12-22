@@ -1,3 +1,4 @@
+import { formatInteger } from './format.ts'
 // CAP-86, MYD-32, ACT-53 (product owner, 12 Dec 2026: "highlight the ad-hoc plan and Actual separately and also show a %
 // of Ad-Hoc plan and Actual.. we would like to monitor it."): the ad-hoc share of a scope's planned and actual hours.
 // Ad-hoc planned (h) = the Original Estimate and ad-hoc actual (h) = the Completed Work of the month Time Writing Tasks
@@ -38,7 +39,7 @@ export function adhocHoursOf(tasks: readonly { tags?: string; originalEstimate?:
 }
 
 // The texts of the figures: hours without a unit (the unit is in the label or header) and a share with one decimal.
-export const adhocHoursText = (value: number | null) => value == null ? '—' : Number(value.toFixed(2)).toLocaleString('en-US')
+export const adhocHoursText = (value: number | null) => value == null ? '—' : formatInteger(Number(value.toFixed(2)))
 export const adhocShareText = (value: number | null) => value == null ? '—' : `${value.toFixed(1)}%`
 // The hint of a tile: "12.5% of planned work" ("—" when the share cannot be told).
 export const adhocShareHint = (value: number | null, of: string) => value == null ? `— of ${of}` : `${adhocShareText(value)} of ${of}`

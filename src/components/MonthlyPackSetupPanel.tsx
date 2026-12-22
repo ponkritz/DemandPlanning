@@ -6,6 +6,7 @@ import { defaultCapabilitiesLabel, kpiMetrics, type KpiMetric, type KpiRow, type
 import { allStreams, streamLabel } from '../streams'
 import { FileButton, Notice, Panel, SaveQueueStatus } from './ui'
 import { checkTemplate, maxTemplateBytes, packTemplateFile } from '../pptxTemplate'
+import { askConfirm } from '../confirm'
 
 // Admin → Pages & reports → Monthly pack: which streams and Epics feed each slide line, and which Epic (with which metric) each KPI
 // row reads. Shared in Git as monthly-pack-setup.json. Also the department name of the exported title and the team's
@@ -54,7 +55,7 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
     finally { setBusy(false) }
   }
   async function removeTemplate() {
-    if (!window.confirm('Remove the PowerPoint template from Storage? The export then uses the plain layout.')) return
+    if (!(await askConfirm({ eyebrow: 'SETTINGS · MONTHLY PACK', title: 'Remove the PowerPoint template?', body: 'The PowerPoint template is removed from Storage. The export then uses the plain layout.', action: 'Remove template', danger: true }))) return
     setBusy(true)
     try {
       const result = await git.writePackTemplate(null, 'Remove Monthly pack template')
