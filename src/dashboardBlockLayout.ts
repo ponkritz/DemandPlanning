@@ -22,3 +22,4 @@ export function withBlockBox(block: DashboardBlock, box: GridBox): DashboardBloc
   else delete out.options
   return out
 }
+

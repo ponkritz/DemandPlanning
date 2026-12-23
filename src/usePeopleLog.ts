@@ -24,3 +24,4 @@ export function usePeopleLog(git: Pick<GitStorage, 'readPeopleLog' | 'onLogEntri
   const shown = key && state.key === key
   return { entries: enabled ? state.entries : [], problems: shown ? state.problems : [], loading: Boolean(key) && (!shown || state.loading), error: shown ? state.error : '', enabled, reload: () => setTick((count) => count + 1) }
 }
+

@@ -16,3 +16,4 @@ export function useSaving(env: ToolValidationsEnv, onClose: () => void) {
 }
 export const stampNow = () => new Date().toISOString().slice(0, 19) + 'Z'
 export const Actions = ({ busy, onCancel, label, why, danger = false }: { busy: boolean; onCancel: () => void; label: string; why?: string; danger?: boolean }) => <div className="modal-actions">{why && <WriteBlocked reason={why} />}<button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className={danger ? 'danger-button' : 'primary'} disabled={busy || Boolean(why)}>{busy ? 'Saving to Git…' : label}</button></div>
+

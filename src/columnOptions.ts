@@ -30,3 +30,4 @@ export const sameColumnChoice = (a: ColumnChoice, b: ColumnChoice) => a.order.jo
 // other columns in the board's built-in order, hidden.
 export const choiceFromShown = (all: string[], shown: string[]): ColumnChoice => ({ order: [...shown.filter((id) => all.includes(id)), ...all.filter((id) => !shown.includes(id))], hidden: all.filter((id) => !shown.includes(id)) })
 export const shownFromChoice = (choice: ColumnChoice) => choice.order.filter((id) => !choice.hidden.includes(id))
+

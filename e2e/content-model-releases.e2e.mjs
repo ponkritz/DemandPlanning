@@ -115,8 +115,8 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
 // "10/5/26 9:15 AM"), formats the app did not read before (both pages then showed 0 for every month). The Windchill
 // documents tab says which column dates the documents and names a value it cannot read; in a month without releases the
 // tab stays.
-test('TC-CMR-13: model releases are counted in the month of their documents’ Last Modified, as S&S IT counts; Create Feature on Windchill rows; the documents tab names the date column and an unreadable value', async () => {
-  const { page, context, errors } = await openPage(app, { roles: true, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
+for (const [timezoneId, displayedDay] of [['UTC', 'October 1, 2026'], ['Asia/Kolkata', 'October 2, 2026']]) test(`TC-CMR-13: model releases are counted in the month of their documents’ Last Modified, as S&S IT counts; Create Feature on Windchill rows; the documents tab names the date column and an unreadable value (${timezoneId})`, async () => {
+  const { page, context, errors } = await openPage(app, { roles: true, timezoneId, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
   await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   for (const name of ['Get started', 'Could not fetch from Azure DevOps']) {
     const dialog = page.getByRole('dialog').filter({ hasText: name })
@@ -151,7 +151,7 @@ test('TC-CMR-13: model releases are counted in the month of their documents’ L
   const modelX = table.locator('tbody tr', { hasText: 'Model X' }).filter({ hasText: 'Windchill' })
   await modelX.waitFor()
   assert.match(await text(modelX), /Model X 1\.0 October 5, 2026 2 Windchill GRP-A/, 'both documents, the newest Last Modified as Approved')
-  assert.match(await text(table.locator('tbody tr', { hasText: 'Model Y' })), /October 1, 2026 1 Windchill GRP-B/, '23:30 UTC stays on October 1')
+  assert.ok((await text(table.locator('tbody tr', { hasText: 'Model Y' }))).includes(`${displayedDay} 1 Windchill GRP-B`), '23:30 UTC is shown in the viewer’s time zone')
   assert.equal(await table.locator('tbody tr', { hasText: 'Model W' }).count(), 0, 'no readable date: in no month')
   // CMR-08: Create Feature and Select on a Windchill row (creation itself is disabled with the sample data).
   await modelX.getByRole('button', { name: /Create Feature/ }).waitFor()

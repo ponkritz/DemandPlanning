@@ -192,3 +192,4 @@ test('TC-PUB-06: Team overview is published as totals without names — the tabl
   await member.page.getByText('Your role does not allow “Publish report pages as interactive HTML”.', { exact: false }).first().waitFor()
   assert.equal(await button.isDisabled(), true)
 })
+

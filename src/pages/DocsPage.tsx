@@ -4,24 +4,18 @@ import { Markdown } from '../components/Markdown'
 import { parseMarkdown, plainText } from '../markdown'
 import { docPhases, mediaUrl, projectDocs } from '../docs'
 import { downloadMarkdown } from '../download'
-import { ToolValidationPackage } from '../components/ToolValidationPackage'
-import type { GitStorage } from '../useGitStorage'
 import { VersionHistory } from '../components/VersionHistory'
 
-// Documentation: project files from this build and the separate private Tool Validation Package view.
+// Documentation: the requirements, test plan and other project documents of this build, read in the app. The chosen
+// document is remembered in this browser; links between documents and to sections stay in the page.
 const docKey = 'demand-planning-docs-tab-v1'
 const files = projectDocs.map((doc) => doc.file)
+// DOC-15: the Version history is a tab of its own (a table read from the release notes), right before them.
 const historyTab = 'version-history'
 const initialDoc = () => { try { const saved = localStorage.getItem(docKey); return saved && (files.includes(saved) || saved === historyTab) ? saved : files[0] } catch { return files[0] } }
 
-export function DocsPage({ git, onConfigure, at = '' }: { git: GitStorage; onConfigure: () => void; at?: string }) {
-  const [showPackage, setShowPackage] = useState(false)
-  return <Page className="docs-page" actions={<button type="button" className="ghost" onClick={() => setShowPackage(!showPackage)}>{showPackage ? 'Back to project documentation' : 'Tool Validation Package'}</button>}>
-    {showPackage ? <ToolValidationPackage key={git.accessScope} git={git} onConfigure={onConfigure} /> : <ProjectDocumentation at={at} />}
-  </Page>
-}
-
-function ProjectDocumentation({ at }: { at: string }) {
+// at (HLP-06): the section to show first — Ask the app's "Open in Documentation →" (a heading's anchor).
+export function DocsPage({ at = '' }: { at?: string }) {
   const [file, setFileState] = useState(initialDoc)
   const history = file === historyTab
   const doc = projectDocs.find((entry) => entry.file === (history ? 'RELEASE-NOTES.md' : file)) ?? projectDocs[0]
@@ -33,10 +27,9 @@ function ProjectDocumentation({ at }: { at: string }) {
     if (next && next !== file) open(next)
     requestAnimationFrame(() => { const element = target ? document.getElementById(target) : null; if (element) element.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 }) })
   }
-  // at (HLP-06): the section to show first — Ask the app's "Open in Documentation →" (a heading's anchor).
   useEffect(() => { if (at) requestAnimationFrame(() => document.getElementById(at)?.scrollIntoView({ block: 'start' })) }, [at])
-  return <>
-    {/* DOC-17: tabs grouped under the phases of the V-model in their order. */}
+  return <Page className="docs-page">
+    {/* DOC-17: one tab row, its tabs grouped under the phases of the V-model in their order; the phase names each tab's group. */}
     <div className="overview-tabs docs-tabs" role="tablist" aria-label="Documents">{docPhases.map((phase, index) => {
       const entries = projectDocs.filter((entry) => entry.phase === phase).flatMap((entry) => entry.file === 'RELEASE-NOTES.md' ? [{ file: historyTab, label: 'Version history' }, entry] : [entry])
       if (!entries.length) return null
@@ -52,5 +45,5 @@ function ProjectDocumentation({ at }: { at: string }) {
         <Markdown blocks={blocks} docs={files} onLink={go} media={mediaUrl} />
       </Panel>}
     </div>
-  </>
+  </Page>
 }

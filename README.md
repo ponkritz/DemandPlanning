@@ -93,7 +93,7 @@ Implemented in the MVP UI:
 
 **SWBOM.** `docs/SWBOM.md` and `docs/swbom.cdx.json` list every third-party component with its version, licence and hash. Regenerate them with `pnpm swbom`.
 
-The same documents are in the app under **Data & governance → Documentation**. They come with each build. The tabs are grouped by V-model phase (DOC-17). A separate **Tool Validation Package** view reads native files from the configured private Git storage repository (DOC-18).
+The same documents are in the app under **Data & governance → Documentation**. They come with each build. The tabs are grouped by V-model phase (DOC-17).
 
 - [User guide](docs/USER-GUIDE.md): for end users — how to set up the app and do each task. IDs: DOC-12…DOC-14.
 - [Validation package](docs/VALIDATION-PACKAGE.md): the index of the validation documents, with the V-model map and the approval table.
@@ -145,8 +145,8 @@ macOS disk image (on a Mac): `pnpm build:mac` (universal: Intel + Apple silicon)
 
 CI packages a Windows installer (`Demand-Planning-Hub-Setup.exe`) and a universal macOS disk image (`Demand-Planning-Hub-mac.dmg`). It publishes them on the `desktop-latest` release:
 
-- Windows: `https://github.com/ponkritz/DemandPlanning/releases/download/desktop-latest/Demand-Planning-Hub-Setup.exe`
-- macOS: `https://github.com/ponkritz/DemandPlanning/releases/download/desktop-latest/Demand-Planning-Hub-mac.dmg`
+- Windows: `https://github.com/ponkritz/Test/releases/download/desktop-latest/Demand-Planning-Hub-Setup.exe`
+- macOS: `https://github.com/ponkritz/Test/releases/download/desktop-latest/Demand-Planning-Hub-mac.dmg`
 
 **Updating the desktop app.** The desktop app checks for a new build at start and every 4 hours. Choose **Update now** to install it.
 
@@ -210,7 +210,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Fetch at start.** Each start fetches the Time Writing connection and the read-only connections that have a PAT in this browser. IDs: GIT-47.
 
-**My dashboard and team insights.** The app opens on **My dashboard**. It shows your hours against your capacity, your open work and your streams. IDs: MYD-37…MYD-40, MYD-41…MYD-44.
+**My dashboard and team insights.** The app opens on **My dashboard**. It shows your hours against your capacity, your open work and your streams. IDs: MYD-37…MYD-40, MYD-41…MYD-44. The Azure DevOps work source offers Description as a text field (MYD-16).
 
 **PI Review** (Data Insights). Choose a **PI** and see its Features, their reviews and who still has to review. IDs: LIM-574, PIR-01…PIR-18, PIR-49, PIR-205, PIR-253, PIR-254.
 

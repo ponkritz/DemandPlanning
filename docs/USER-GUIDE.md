@@ -672,7 +672,7 @@ Its built-in sections — My hours, My open work and My streams and releases —
 
 The data sources are what the app has already loaded:
 
-- **Azure DevOps work** — Features, User Stories and Tasks by type, state, assignee, area, Epic, Feature, PI, Sprint, dates, hours and tags. A click on a bar lists the items with their #ID links. With only *My Tasks [Board]* you see your own items.
+- **Azure DevOps work** — Features, User Stories and Tasks by title, description, type, state, assignee, area, Epic, Feature, PI, Sprint, dates, hours and tags. In a **Simple table**, tick **Description** under **Columns** to show the work item's description as plain text. A click on a bar lists the items with their #ID links. With only *My Tasks [Board]* you see your own items.
 - **Releases per stream** — a row per release as Pulse Check counts it, except that a release **Completed** in the dashboard's period is not also **Supported** in it (in no month of the period), so a table of Completed, Supported and Total per stream counts it once, as Completed.
 - **Completed releases per stream per month** — each stream's Completed releases in each month up to this one, as Pulse Check's Month tabs count them, with **Counted in Pulse Check** (Yes / No, from your own Streams not counted). A line chart by Month, split by Stream, with **Running total** is Pulse Check's Year chart.
 - **Pulse Check · Counted releases** — the rows of Pulse Check's **Counted releases** table, month by month over the dashboard's period. Over a quarter or a year it is the sum of the months: use **Distinct count** of **Release key** to count a release once. Also offered in PI Review → Summary's Insights.
@@ -2068,10 +2068,6 @@ The desktop app checks for a newer build at start and every four hours. **Update
 What changed in each version is in **Documentation → Version history** and in [RELEASE-NOTES.md](RELEASE-NOTES.md). IDs of the recent changes: PIS-13, PIS-14…PIS-18, PIS-19, PIR-234…PIR-238, PIR-275…PIR-278, PIR-297, BRD-01…BRD-12, BRD-13…BRD-20, CON-156…CON-158.
 
 This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
-
-### Download a private Tool Validation Package document
-
-Open **Data & governance → Documentation → Tool Validation Package** on the web or Windows desktop. In **Connection settings**, select the private Git storage repository and branch and configure a PAT with **Contents: Read** for that repository. Choose **Load documents**, search by name, category or format, and select **Download** on the matching row. **Refresh documents** reads the current list again. Documents retain their native formats. The package distinguishes blank templates and draft records; approval and execution are separate controlled activities.
 
 ![This guide on the Documentation page](user-guide/images/documentation.png)
 

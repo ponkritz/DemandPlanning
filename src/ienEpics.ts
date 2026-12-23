@@ -190,3 +190,4 @@ export function ienSourceSummary(settings: unknown, items: readonly AzureWorkIte
   const { source, epics } = ienPulseSetting(settings)
   return source === 'windchill' ? `${ienSourceLabel.windchill} (default)` : `${ienSourceLabel[source]} · ${epics.length} Epic${epics.length === 1 ? '' : 's'}: ${epicsText(epics, items)}`
 }
+
