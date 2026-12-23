@@ -2067,7 +2067,7 @@ The desktop app checks for a newer build at start and every four hours. **Update
 
 What changed in each version is in **Documentation → Version history** and in [RELEASE-NOTES.md](RELEASE-NOTES.md). IDs of the recent changes: PIS-13, PIS-14…PIS-18, PIS-19, PIR-234…PIR-238, PIR-275…PIR-278, PIR-297, BRD-01…BRD-12, BRD-13…BRD-20, CON-156…CON-158.
 
-This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
+This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. The PR column lists each pull request recorded for a release. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
 
 ![This guide on the Documentation page](user-guide/images/documentation.png)
 

@@ -37,6 +37,8 @@ TC-UI-68, TC-SMP-03.
 
 ## v16.0.1 — 2026-12-19
 
+This DemandPlanning release includes pull requests #49 and #50 together.
+
 **Fixed**
 - **Ask the app feature lookup** — exact feature labels from release history now resolve to the current requirement before similarly worded page actions (HLP-13).
 
