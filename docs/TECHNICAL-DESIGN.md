@@ -756,7 +756,7 @@ Detail for DOC-xx requirements goes here. The first entries:
 
 *README section: *
 
-**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips made from synthetic data. In the app it is the first tab of **Documentation** and **User guide** in the profile menu. **Documentation → Version history** lists every version of the app as a table — Date, Version, Kind (Added, Changed, Fixed …), Changes and PR, one row per release, newest first — with a Kind filter, search and Export (DOC-15); **Release notes** next to it is the same history as a document.
+**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips made from synthetic data. In the app it is the first tab of **Documentation** and **User guide** in the profile menu. **Documentation → Version history** lists every version of the app as a table — Date, Version, Kind (Added, Changed, Fixed …), Changes and PR, one row per release, newest first — with a Kind filter, search and Export (DOC-15); the PR column includes each pull request recorded for that release; **Release notes** next to it is the same history as a document.
 
 *README section: Documentation*
 

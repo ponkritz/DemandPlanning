@@ -67,6 +67,14 @@ test('DOC-15: one row per release — its date, kinds, changes and PR, newest fi
   assert.deepEqual(versionReleases([]), [])
 })
 
+test('DOC-15: every PR in a DemandPlanning release is kept once (TC-DOC-05)', () => {
+  const source = readFileSync(new URL('../docs/RELEASE-NOTES.md', import.meta.url), 'utf8')
+  const release = versionReleases(versionHistory(source)).find((row) => row.version === '16.0.1')
+  assert.deepEqual(release.prs, [49, 50])
+  const sample = '## v1.0.0 — 2026-01-01\n\n- One.\n\nPR #1.\n\n- Two.\n\nPR #2.\n\nPR #1.\n'
+  assert.deepEqual(versionReleases(versionHistory(sample))[0].prs, [1, 2])
+})
+
 test('DOC-15: change titles and inline markdown (TC-DOC-05)', () => {
   assert.deepEqual(splitChange('**Title** — text'), { title: 'Title', text: 'text' })
   assert.deepEqual(splitChange('**Title:** text'), { title: 'Title', text: 'text' })
