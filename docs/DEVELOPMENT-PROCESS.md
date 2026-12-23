@@ -164,7 +164,7 @@ Product owner's decision, 18 Dec 2026: "Write documents in Simple English. Preci
 
 ### 12.2 Where each document belongs
 
-The documents follow the V-model and the design-control elements of ISO 13485. [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1 shows the map. The Documentation page groups the documents by the same phases (DOC-18).
+The documents follow the V-model and the design-control elements of ISO 13485. [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1 shows the map. The Documentation page groups the documents by the same phases (DOC-17).
 
 | Phase | Documents | Design-control element | What the text holds |
 |---|---|---|---|

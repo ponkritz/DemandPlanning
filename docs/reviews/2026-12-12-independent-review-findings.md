@@ -2718,3 +2718,4 @@ None. No finding was refuted by another role or by report Appendix A, and every 
 - **CR-S09-04** (chart colours copied by hand) — still open; values match today, no test ties them (DEF-S22-15, TST-S22-07).
 - **KB-93** (indent comment) — comment out of date: says 24px, code uses 32px (CR-S22-09).
 - **KB-88** (ViewActions pop-up via fixed position) — fixed there; the same clipping defect is open for the top-bar pop-ups (DEV-S22-02).
+

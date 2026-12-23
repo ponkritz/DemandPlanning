@@ -63,6 +63,20 @@ const tile = (page, title) => page.locator('.content .my-dash-tile', { has: page
 const quiet = (errors) => errors.filter((entry) => !/401|Unauthorized/.test(entry))
 const month = new Date().toISOString().slice(0, 7)
 
+test('MYD-16: Description is selectable in a Simple table of Azure DevOps work', async () => {
+  const { page, context, errors } = await open('ana.costa@example.com', {}, 'Tool Owner')
+  await addBlock(page, { title: 'Work descriptions', type: 'Simple table', source: 'Azure DevOps work', more: async (dialog) => {
+    await dialog.getByRole('checkbox', { name: 'Title', exact: true }).check()
+    await dialog.getByRole('checkbox', { name: 'Description', exact: true }).check()
+    await dialog.getByLabel('Period filter on').selectOption({ value: '' })
+    await dialog.locator('th').filter({ hasText: 'Description' }).waitFor()
+    await dialog.getByText('Feature DoD: IQOQ finished and checklist uploaded.', { exact: true }).first().waitFor()
+  } })
+  await panel(page, 'Work descriptions').locator('th').filter({ hasText: 'Description' }).waitFor()
+  assert.deepEqual(quiet(errors), [])
+  await context.close()
+})
+
 // Adds a block through the block pop-up: title, type, data source and any further choices.
 async function addBlock(page, { title, type, source, more }) {
   await page.getByRole('button', { name: '＋ Add block…' }).click()

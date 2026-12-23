@@ -13,8 +13,6 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 
 ## 1. Documents of the package
 
-The app also provides **Documentation → Tool Validation Package** for native files held in the configured private storage repository under `tool-validation/demandplanning`. Select **Load documents** to browse draft records, blank templates and process references with a read-authorized GitHub token (DOC-18). Downloading a file does not record execution or approval.
-
 | # | Document | ID | Content | Standard clause |
 |---|---|---|---|---|
 | 1 | [REQUIREMENTS-SPECIFICATION.md](REQUIREMENTS-SPECIFICATION.md) | SRS-DPH-001 | Intended use and system boundary; stakeholders and use cases; **user requirements** (UR), **system requirements** (SR) and **detailed requirements** (verifiable "shall" rows with verification method, priority and trace); non-functional and interface requirements | ISO 13485 §7.3.3; IEC 62304 §5.2 |
@@ -34,7 +32,7 @@ The app also provides **Documentation → Tool Validation Package** for native f
 | 11a | [UI-STANDARDS.md](UI-STANDARDS.md) | UIS-DPH-001 | One way for each component type (pages, panels, forms, pop-ups, tables, buttons, tabs, messages, KPI tiles and charts, Release pages, colours and type) and the UI defaults; checked by the UI/UX reviewer | Design control (usability, consistency) |
 | 12 | [azure-devops-connection.md](azure-devops-connection.md) | — | Set-up guide for the Azure DevOps connections | User documentation |
 | 12a | [USER-GUIDE.md](USER-GUIDE.md) | UG-DPH-001 | The user guide: tasks with steps for every area, with screenshots and short clips made from synthetic data by `scripts/user-guide-shots.mjs`; the first document on the Documentation page | User documentation |
-| 13 | [README.md](https://github.com/ponkritz/DemandPlanning/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
+| 13 | [README.md](https://github.com/ponkritz/Test/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
 | 14 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) | TDS-DPH-001 | How the app does what the requirements say: the architecture overview, then the detail of each requirement area (labels, texts, layout, formats, algorithms, code names) under the requirement's ID | Design outputs |
 | 14a | [HANDOVER.md](HANDOVER.md) | HO-DPH-001 | What moves with the repository, what a new owner sets up again, and how a coding agent keeps the app and its UI the same (CI-17) | Design transfer |
 | 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: the brief for the CP release reporting | Reference |

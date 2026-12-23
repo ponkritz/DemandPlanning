@@ -79,7 +79,7 @@ async function teamOverview(page) {
   await page.getByRole('tab', { name: 'Capacity and workload' }).click()
   await page.locator('table[data-publish-name="Change by stream"] tbody tr', { hasText: 'DP stream' }).waitFor()
 }
-const hhmm = (at) => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+const hhmm = (at) => `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')}`
 
 test('TC-PUB-13: Schedule Team overview, published the next time it is opened', async () => {
   const git = { publish: true }
@@ -103,7 +103,7 @@ test('TC-PUB-13: Schedule Team overview, published the next time it is opened', 
     return json({ message: 'Not Found' }, 404)
   })
   // The page's clock from the 15th of this month, 10:00 (so the synthetic month Tasks stay this month's).
-  await page.clock.install({ time: new Date(today.getFullYear(), today.getMonth(), 15, 10, 0) })
+  await page.clock.install({ time: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 15, 10, 0)) })
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   const dialog = page.getByRole('dialog', { name: 'Publish interactive HTML' })

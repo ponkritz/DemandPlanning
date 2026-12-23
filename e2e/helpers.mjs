@@ -89,8 +89,9 @@ export async function openSampleOnGit(app, { email = 'lead@example.com', policy,
   } })
   return { ...opened, repo }
 }
-export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, loadFromGit = true, riskQuestion = false, routes, git, allFilters = true } = {}) {
-  const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(scale ? { deviceScaleFactor: scale } : {}) })
+// CI uses UTC; explicit overrides exercise viewer-local dates independently of the host machine.
+export async function openPage(app, { width = 1300, height = 1000, guide = false, tour = false, roles, init, initArg, scale, timezoneId = 'UTC', loadFromGit = true, riskQuestion = false, routes, git, allFilters = true } = {}) {
+  const context = await app.browser.newContext({ viewport: { width, height }, acceptDownloads: true, locale: 'en-US', ...(timezoneId ? { timezoneId } : {}), ...(scale ? { deviceScaleFactor: scale } : {}) })
   const errors = []
   if (!guide) await context.addInitScript(() => { localStorage.setItem('demand-planning-setup-guide-v1', 'dismissed') })
   if (!tour) await context.addInitScript(() => { localStorage.setItem('demand-planning-tour-v1', 'seen') })

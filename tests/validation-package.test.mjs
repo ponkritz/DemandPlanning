@@ -79,8 +79,8 @@ test('TECHNICAL-DESIGN.md has a section for every requirement area prefix', () =
   for (const prefix of prefixes) assert.match(design, new RegExp(String.raw`^### .+ \(${prefix}\)`, 'm'), `TECHNICAL-DESIGN.md has a section for ${prefix}`)
 })
 
-// DOC-18 (TC-DOC-08): the Documentation page groups the documents by the phases of the V-model map, in its order.
-test('DOC-18: every bundled document has a phase, in the order of the V-model map (TC-DOC-08)', () => {
+// DOC-17 (TC-DOC-07): the Documentation page groups the documents by the phases of the V-model map, in its order.
+test('DOC-17: every bundled document has a phase, in the order of the V-model map (TC-DOC-07)', () => {
   const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const phases = JSON.parse(/export const docPhases = (\[[^\]]+\])/.exec(bundled)[1].replaceAll("'", '"'))
   assert.deepEqual(phases, ['Start here', '1 Plan', '2 Design inputs', '3 Risk and security', '4 Design outputs', '5 Verification', '6 Validation', '7 Release and transfer', 'Reference'])

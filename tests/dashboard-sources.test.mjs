@@ -73,6 +73,17 @@ test('MYD-16: Azure DevOps work — Features, User Stories and Tasks with their 
   assert.equal(fieldsDataset('azure:work', 'X', 'k', 'n', azureWorkFields, [{ key: '#1', link: 'javascript:alert(1)', cells: {} }]).page.rows[0].link, undefined, 'https links only')
 })
 
+test('MYD-16: Azure DevOps work offers Description as plain text, including empty descriptions', () => {
+  const rows = azureWorkRows([
+    { ...feature, description: '<div>First &amp; second</div><script>unsafe()</script><div>Next</div>' },
+    { ...story, description: undefined },
+  ])
+  const dataset = fieldsDataset(azureWorkSource, 'Work', 'Azure DevOps', '', azureWorkFields, rows)
+  assert.deepEqual(dataset.page.columns.find((column) => column.id === 'aw-description')?.name, 'Description')
+  assert.equal(dataset.page.rows[0].cells['aw-description'], 'First & second · Next')
+  assert.equal(dataset.page.rows[1].cells['aw-description'], '')
+})
+
 test('MYD-17: Releases per stream — a row per release Pulse Check counts; Completed and Supported per stream and month equal Pulse Check’s, entered counts included (TC-MYD-08)', () => {
   const streams = {
     '2026-09': [

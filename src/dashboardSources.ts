@@ -18,6 +18,7 @@ import { monthReleaseRows } from './pulseReleaseRows.ts'
 import { monthDays, type DayRange } from './businessTime.ts'
 import { isCounted } from './pulseStreams.ts'
 import { columnCell, columnsOf, completionDated, daysBetween, dueFromText, dueOf, entryState, entryStateLabel, noDueStatus, validityOf, type ToolValidationsFile } from './toolValidations.ts'
+import { formatCell } from './queryView.ts'
 
 // MYD-15…MYD-22 The data sources of My dashboard's blocks, as one registry so that more can be added: each kind of
 // source declares its fields (text, category, date, number, currency), the menu area a role needs to see it
@@ -121,6 +122,7 @@ function tableDataset(key: string, name: string, kind: string, note: string, hea
 export const azureWorkSource = 'azure:work'
 export const azureWorkFields: SourceField[] = [
   { id: 'aw-id', name: 'ID', type: 'text' }, { id: 'aw-title', name: 'Title', type: 'text' },
+  { id: 'aw-description', name: 'Description', type: 'text' },
   { id: 'aw-type', name: 'Type', type: 'category' }, { id: 'aw-state', name: 'State', type: 'category' },
   { id: 'aw-assigned', name: 'Assigned to', type: 'category' }, { id: 'aw-area', name: 'Area', type: 'category' },
   { id: 'aw-epic', name: 'Epic (stream)', type: 'category' }, { id: 'aw-feature', name: 'Feature', type: 'text' },
@@ -144,7 +146,7 @@ export function azureWorkRows(items: AzureWorkItem[], mineOnly?: Me): SourceRow[
       const rest = pi ? item.iterationPath.slice(pi.length + 1) : ''
       const feature = item.workItemType === 'Feature' ? item : above(item, 'Feature')
       return { key: `#${item.id}`, link: item.url, cells: {
-        'aw-id': `#${item.id}`, 'aw-title': item.title, 'aw-type': item.workItemType, 'aw-state': item.state, 'aw-assigned': item.assignedTo || 'Unassigned',
+        'aw-id': `#${item.id}`, 'aw-title': item.title, 'aw-description': formatCell(item.description), 'aw-type': item.workItemType, 'aw-state': item.state, 'aw-assigned': item.assignedTo || 'Unassigned',
         'aw-area': item.areaPath, 'aw-epic': above(item, 'Epic')?.title ?? '', 'aw-feature': feature?.title ?? '', 'aw-pi': piName, 'aw-sprint': rest ? rest.slice(rest.lastIndexOf('\\') + 1) : '',
         'aw-created': dateOf(item.createdDate), 'aw-changed': dateOf(item.changedDate), 'aw-closed': dateOf(item.closedDate), 'aw-target': dateOf(item.targetDate),
         'aw-estimate': numberText(item.originalEstimate), 'aw-completed': numberText(item.completedWork),

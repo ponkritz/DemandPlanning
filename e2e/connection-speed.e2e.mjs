@@ -274,7 +274,9 @@ test('TC-SPD-16: a failed fetch is shown as Last fetch failed, with its reason, 
   // The PAT is refused from the start: the fetch at start fails for both connections on dev.azure.com.
   const { page, context, azure } = await openApp(true, true)
   let panel = await openSpeed(page)
-  const failedText = /^Last fetch failed [A-Z][a-z]{2} \d{2}, \d{4}, \d{2}:\d{2} [AP]M UTC: \S.+/
+  // The app formats times in the browser's local time zone, which can be UTC or an offset such as GMT+5:30.
+  const zone = '(?:[A-Z]{2,5}(?:[+-]\\d{1,2}(?::\\d{2})?)?)'
+  const failedText = new RegExp(`^Last fetch failed [A-Z][a-z]{2} \\d{2}, \\d{4}, \\d{2}:\\d{2} [AP]M ${zone}: \\S.+`)
   for (const name of ['Time Writing', 'Team B backlog']) {
     const row = rowOf(panel, name)
     await row.getByText(/Last fetch failed/).waitFor()
@@ -310,7 +312,7 @@ test('TC-SPD-16: a failed fetch is shown as Last fetch failed, with its reason, 
   await page.locator('.fetch-time-writing:not([disabled])').click()
   await rowOf(panel, 'Time Writing').getByText(/Last fetch failed/).waitFor()
   const after = await cellsOf(rowOf(panel, 'Time Writing'))
-  assert.match(after[2], /UTC ?Last fetch failed [A-Z][a-z]{2} \d{2}, \d{4}, \d{2}:\d{2} [AP]M UTC$/); assert.equal(after[1], 'Azure DevOps'); assert.equal(after[4], '131')
+  assert.match(after[2], new RegExp(`${zone} ?Last fetch failed [A-Z][a-z]{2} \\d{2}, \\d{4}, \\d{2}:\\d{2} [AP]M ${zone}$`)); assert.equal(after[1], 'Azure DevOps'); assert.equal(after[4], '131')
   const kept = await stored(page)
   assert.deepEqual(kept.tw.measurements, fetchedNow.tw.measurements); assert.match(kept.tw.failedAt, /Z$/)
   assert.deepEqual(azure.writes, [], 'nothing was written to Azure DevOps')

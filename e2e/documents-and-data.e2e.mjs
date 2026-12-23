@@ -42,12 +42,12 @@ test('TC-DOC-01: the Documentation page has one tab per document in docs/, each 
   await context.close()
 })
 
-test('TC-DOC-08: Documentation groups the document tabs under the V-model phases, in order', async () => {
+test('TC-DOC-07: Documentation groups the document tabs under the V-model phases, in order', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
   const tablist = page.getByRole('tablist', { name: 'Documents' })
   await tablist.getByRole('tab').first().waitFor()
-  // DOC-18: the phase names above the tabs, in the order of VALIDATION-PACKAGE.md §1.1, with Start here first (DOC-12).
+  // DOC-17: the phase names above the tabs, in the order of VALIDATION-PACKAGE.md §1.1, with Start here first (DOC-12).
   const phases = (await tablist.locator('.docs-phase-label').allInnerTexts()).map((label) => label.trim().toLowerCase())
   assert.deepEqual(phases, ['start here', '1 plan', '2 design inputs', '3 risk and security', '4 design outputs', '5 verification', '6 validation', '7 release and transfer', 'reference'])
   const tabsOf = async (phase) => (await tablist.locator('.docs-phase').filter({ has: page.locator('.docs-phase-label', { hasText: new RegExp(`^${phase}$`, 'i') }) }).getByRole('tab').allInnerTexts()).map((label) => label.trim())
@@ -79,15 +79,13 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   const count = page.locator('.record-count').filter({ hasText: /^\d+ of \d+ versions$/ })
   const all = await text(count)
   // Search narrows the rows; Reset filters brings them back.
-  // DemandPlanning v10.1.0 grouped dependency changes with release features in one entry.
-  await page.getByRole('searchbox', { name: 'Search the version history' }).fill('v10.1.0')
+  // #49 brought v15.5.0, one row with its two changes (Added and Changed); the Kind filter keeps it for Added, not for Fixed.
+  await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#49')
   await count.filter({ hasText: /^1 of / }).waitFor()
-  const release = table.locator('tbody tr').first()
-  assert.deepEqual((await release.locator('td').allInnerTexts()).slice(0, 3), ['2026-12-02', 'v10.1.0', 'Dependencies, Changed, Added'])
-  assert.match(await text(release), /Hours per User Story/)
-  await toggleFilter(page, 'Kind', 'Changed')
+  assert.match(await text(table.locator('tbody tr').first()), /v15\.5\.0\s+Added, Changed\s+Calculation v3 with standard deductions; Calculation versions\s+#49$/)
+  await toggleFilter(page, 'Kind', 'Added')
   await count.filter({ hasText: /^1 of / }).waitFor()
-  await toggleFilter(page, 'Kind', 'Changed')
+  await toggleFilter(page, 'Kind', 'Added')
   await toggleFilter(page, 'Kind', 'Fixed')
   await count.filter({ hasText: /^0 of / }).waitFor()
   await page.getByRole('button', { name: 'Reset filters' }).click()
