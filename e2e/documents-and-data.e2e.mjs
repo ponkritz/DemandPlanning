@@ -1,6 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { versionAuthors } from '../src/versionAuthors.ts'
 import { actionRow, closeColumnOptions, fixture, loadSample, navigate, openColumnOptions, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
 // CMR-01: the menu shows Content as “Content / Model Releases” (its stored name stays “Content”; STR-11: ⋯, ⚙ and About show the name too).
 const shownName = (name) => ({ Content: 'Content \\/ Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability', 'S&S IT': 'Service Platform' })[name] ?? name
@@ -71,7 +72,7 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   await tabs.filter({ hasText: /^Version history$/ }).click()
   const table = page.locator('.content table').first()
   await table.locator('tbody tr').first().waitFor()
-  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.replace(/[▾▴]/g, '').trim().toLowerCase()).slice(0, 5), ['date', 'version', 'kind', 'changes', 'pr'])
+  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.replace(/[▾▴ⓘ]/g, '').trim().toLowerCase()).slice(0, 6), ['date', 'version', 'kind', 'changes', 'pr', 'author'])
   // The newest version of this build first, as in package.json and the release notes.
   const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const first = table.locator('tbody tr').first()
@@ -82,7 +83,23 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   // DemandPlanning released PRs #49 and #50 together in v16.0.1. Both remain searchable.
   await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#49')
   await count.filter({ hasText: /^1 of / }).waitFor()
-  assert.match(await text(table.locator('tbody tr').first()), /v16\.0\.1\s+Fixed\s+Ask the app feature lookup; Edit selected rows on On-Demand pages\s+#49, #50$/)
+  assert.match(await text(table.locator('tbody tr').first()), /v16\.0\.1\s+Fixed\s+Ask the app feature lookup; Edit selected rows on On-Demand pages\s+#49, #50/)
+  // Headings and their cells use the same horizontal inset, including right-aligned PR.
+  const insets = await table.evaluate((element) => {
+    const heads = [...element.tHead.rows[0].cells]
+    const cells = [...element.tBodies[0].rows[0].cells]
+    return heads.map((head, i) => {
+      const h = getComputedStyle(head), c = getComputedStyle(cells[i])
+      return [h.paddingLeft, h.paddingRight, c.paddingLeft, c.paddingRight, h.textAlign, c.textAlign]
+    })
+  })
+  for (const [headLeft, headRight, cellLeft, cellRight] of insets) {
+    assert.deepEqual([headLeft, headRight], [cellLeft, cellRight], 'heading and values have matching insets')
+  }
+  assert.deepEqual(insets[4].slice(4), ['right', 'right'], 'PR heading and values are right aligned')
+  const merger = versionAuthors['16.0.1']?.[0]?.login
+  assert.ok(merger, 'the DemandPlanning merge is present in the bundled index')
+  assert.match(await text(table.locator('tbody tr').first()), new RegExp(`@${merger}`))
   await toggleFilter(page, 'Kind', 'Fixed')
   await count.filter({ hasText: /^1 of / }).waitFor()
   await toggleFilter(page, 'Kind', 'Fixed')
@@ -92,6 +109,11 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#50')
   await count.filter({ hasText: /^1 of / }).waitFor()
   assert.match(await text(table.locator('tbody tr').first()), /v16\.0\.1/)
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await count.filter({ hasText: all }).waitFor()
+  await page.getByRole('searchbox', { name: 'Search the version history' }).fill(`@${merger}`)
+  await table.locator('tbody tr').first().waitFor()
+  assert.match(await text(table.locator('tbody tr').first()), new RegExp(`@${merger}`, 'i'))
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await count.filter({ hasText: all }).waitFor()
   // The release notes themselves stay one tab further, as a document.

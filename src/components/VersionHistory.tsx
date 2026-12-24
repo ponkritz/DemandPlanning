@@ -3,8 +3,10 @@ import { DataTable, type DataColumn } from './DataTable'
 import { MultiSelect } from './MultiSelect'
 import { TablePanel } from './ui'
 import { changeText, versionHistory, versionReleases, type VersionRelease } from '../versionHistory'
+import { versionAuthors } from '../versionAuthors'
 
-// DOC-15: the Version history on the Documentation page — one row per release (Date, Version, Kind, Changes, PR),
+const authorsOf = (row: VersionRelease) => (versionAuthors[row.version] ?? []).map(({ login, name }) => name ? `${name} (@${login})` : `@${login}`).join(', ')
+// DOC-15: the Version history on the Documentation page — one row per release (Date, Version, Kind, Changes, PR, Author),
 // newest first, read from the release notes of this build. Its Changes cell lists the changes'
 // titles, separated by "; " (the full text in search and Export). Kind filter and search narrow it.
 const columns: DataColumn<VersionRelease>[] = [
@@ -14,6 +16,7 @@ const columns: DataColumn<VersionRelease>[] = [
   { id: 'kind', label: 'Kind', value: (row) => row.kinds.join(', ') },
   { id: 'changes', label: 'Changes', value: (row) => row.changes.map(changeText).join(' · '), render: (row) => row.changes.map((change) => change.title || change.text).join('; '), groupable: false },
   { id: 'pr', label: 'PR', value: (row) => row.prs?.map((pr) => `#${pr}`).join(', ') ?? '', align: 'right', groupable: false },
+  { id: 'author', label: 'Author', value: authorsOf, hint: 'GitHub accounts that merged the pull requests in this release.' },
 ]
 
 export function VersionHistory({ source }: { source: string }) {
@@ -22,8 +25,8 @@ export function VersionHistory({ source }: { source: string }) {
   const [chosen, setChosen] = useState<string[]>([])
   const [text, setText] = useState('')
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = rows.filter((row) => (!chosen.length || row.kinds.some((kind) => chosen.includes(kind))) && words.every((word) => `v${row.version} ${row.date} ${row.kinds.join(' ')} ${row.changes.map(changeText).join(' ')} ${row.prs?.map((pr) => `#${pr}`).join(' ') ?? ''}`.toLowerCase().includes(word)))
-  return <TablePanel title="Version history" info="Every version of this build's app, newest first: one row per release with its date, the kinds of its changes, the changes (their titles; search and Export use the full text) and its pull request. Read from docs/RELEASE-NOTES.md (Release notes), written by CI for each merged change." count={`${shown.length} of ${rows.length} versions`}>
+  const shown = rows.filter((row) => (!chosen.length || row.kinds.some((kind) => chosen.includes(kind))) && words.every((word) => `v${row.version} ${row.date} ${row.kinds.join(' ')} ${row.changes.map(changeText).join(' ')} ${row.prs?.map((pr) => `#${pr}`).join(' ') ?? ''} ${authorsOf(row)}`.toLowerCase().includes(word)))
+  return <TablePanel title="Version history" info="Every version of this build's app, newest first: one row per release with its date, kinds of changes, changes, pull requests and the GitHub accounts that merged them. An empty Author means the merge could not be identified. Read from the release notes and GitHub merge records bundled with this build." count={`${shown.length} of ${rows.length} versions`}>
     <div className="button-row" role="group" aria-label="Version history filters">
       <MultiSelect label="Kind" options={kinds.map((kind) => [kind, kind])} value={chosen} onChange={setChosen} />
       <input type="search" placeholder="Search…" aria-label="Search the version history" value={text} onChange={(event) => setText(event.target.value)} />

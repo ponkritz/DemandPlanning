@@ -458,6 +458,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .data-table-compact td{padding:5px 10px;font-size:12px}
 .data-table-compact th{padding:7px 10px}
 .data-table-comfortable td{padding:11px 14px}
+.data-table-comfortable th{padding-inline:14px}
 .data-table td.align-right,.data-table th.align-right{text-align:right}
 .data-table td.align-center,.data-table th.align-center{text-align:center}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
