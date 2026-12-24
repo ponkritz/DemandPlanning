@@ -902,3 +902,5 @@ Shared data is kept in the private Git data repository. Each save is a commit. A
 ## Maintenance-risk controls
 
 The solution is documented, typed, version-controlled and built on adapters, to reduce the single-maintainer risk. Before production, name a second maintainer and use pull-request review.
+
+In Get started, an Azure DevOps PAT entered before Git is kept for the organization in the project URL. The matching connection can then detect the work email.

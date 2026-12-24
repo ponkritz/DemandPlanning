@@ -79,6 +79,8 @@ A new user sees **Get started**, a short list of what to set up, in order. Each 
 3. **Your work email.** **Detect from my token** reads your email from a work item assigned to, created or changed by you; confirm it with **Save email**.
 4. **Fetch data** with **Fetch now**.
 
+To enter the Azure DevOps PAT before Git, enter your Azure DevOps project URL with the PAT. After Git loads the matching connection, choose **Detect from my token** and check the email before saving.
+
 Each step has **ⓘ Info**; a step waits until the one above it is done (*After the step above*). The optional steps under them (such as **Region and role**) can be done later.
 
 The pop-up opens by itself while a required step is open, until you tick *Don't show again automatically*. The **Setup · n/4** button in the top bar opens it again at any time.

@@ -226,6 +226,7 @@ test('TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps 
   assert.equal(await dialog.getByRole('link', { name: /Create a GitHub token/ }).getAttribute('href'), 'https://github.com/settings/personal-access-tokens/new')
   assert.match(await dialog.getByRole('link', { name: /Create an Azure DevOps PAT/ }).getAttribute('href') ?? '', /^https:\/\/dev\.azure\.com\/.+\/_usersSettings\/tokens$/)
   assert.ok(await dialog.getByLabel('Your work email').isDisabled(), 'the email waits for the token')
+  if (await dialog.getByLabel('Azure DevOps project URL').count()) await dialog.getByLabel('Azure DevOps project URL').fill('https://dev.azure.com/example-org/Example')
   await dialog.getByLabel('Azure DevOps PAT').fill('synthetic-token-for-the-test')
   await dialog.getByRole('button', { name: 'Save PAT' }).click()
   await dialog.getByRole('button', { name: 'Detect from my token' }).waitFor()
@@ -240,6 +241,45 @@ test('TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps 
   assert.equal(await page.getByRole('dialog').filter({ hasText: 'Get started' }).count(), 0)
   await page.getByRole('button', { name: /^Setup ·/ }).click()
   await page.getByRole('dialog').filter({ hasText: 'Get started' }).waitFor()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-NAV-39: Azure PAT before Git detects the email after the shared connection loads', async () => {
+  const project = 'https://dev.azure.com/early-org/Quality'
+  const view = { id: 'qms-early', url: `${project}/_backlogs/backlog/Team/Epics`, reason: 'QMS-0025', role: 'time-tracking' }
+  const repo = fakeGitHub({ owner: teamOrg, repo: teamRepo, files: { 'azure-views.json': JSON.stringify({ schema: 1, kind: 'azure-devops-views', views: [view] }) } })
+  let ownerQueries = 0
+  const { page, context, errors } = await openPage(app, { guide: true, routes: async (ctx) => {
+    await ctx.route('https://api.github.com/**', repo.route)
+    await ctx.route('https://dev.azure.com/**', async (route) => {
+      const request = route.request(), url = request.url(), body = request.postDataJSON() ?? {}
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS', 'access-control-allow-headers': '*' } })
+      if (url.includes('/_apis/wit/wiql') && /@Me/.test(body.query ?? '')) {
+        assert.equal(request.headers().authorization, `Basic ${Buffer.from(':early-test-token').toString('base64')}`)
+        ownerQueries += 1
+        return route.fulfill({ json: { workItems: [{ id: 123 }] }, headers: { 'access-control-allow-origin': '*' } })
+      }
+      if (url.includes('/_apis/wit/workitemsbatch')) return route.fulfill({ json: { value: [{ id: 123, fields: { 'System.AssignedTo': { displayName: 'Sample Person', mailAddress: 'sample@example.com' } } }] }, headers: { 'access-control-allow-origin': '*' } })
+      return route.fulfill({ json: { value: [], workItems: [] }, headers: { 'access-control-allow-origin': '*' } })
+    })
+  } })
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
+  await dialog.getByLabel('Azure DevOps project URL').fill(project)
+  await dialog.getByLabel('Azure DevOps PAT').fill('early-test-token')
+  await dialog.getByRole('button', { name: 'Save PAT' }).click()
+  await dialog.getByLabel('GitHub token').fill('git-test-token')
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '[]').some((profile) => profile.id === 'qms-early'))
+  await dialog.getByRole('button', { name: 'Detect from my token' }).click()
+  await dialog.getByLabel('Your work email').waitFor()
+  await dialog.getByText(/Found Sample Person, sample@example.com/).waitFor()
+  assert.equal(await dialog.getByLabel('Your work email').inputValue(), 'sample@example.com')
+  assert.ok(ownerQueries > 0)
+  await page.reload()
+  await dialog.getByRole('button', { name: 'Detect from my token' }).click()
+  await dialog.getByText(/Found Sample Person, sample@example.com/).waitFor()
+  assert.equal(await dialog.getByLabel('Your work email').inputValue(), 'sample@example.com', 'the Git connection uses the saved PAT after reload')
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -303,11 +343,12 @@ test('TC-UPD-02: Force Update shows the running version, build number and build 
 })
 
 test('TC-NAV-41: a fetch that fails shows the reason in Get started and opens the token step again', async () => {
-  const { page, context, errors } = await openPage(app, { guide: true })
+  const { page, context, errors } = await openPage(app, { guide: true, init: () => localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([{ id: 'qms', url: 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics', reason: 'QMS', role: 'time-tracking', token: '' }])) })
   // Every Azure DevOps request fails as an expired token would.
   await context.route(/dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"Unauthorized"}' }))
   const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
   await dialog.waitFor()
+  if (await dialog.getByLabel('Azure DevOps project URL').count()) await dialog.getByLabel('Azure DevOps project URL').fill('https://dev.azure.com/example-org/Example')
   await dialog.getByLabel('Azure DevOps PAT').fill('synthetic-expired-token')
   await dialog.getByRole('button', { name: 'Save PAT' }).click()
   await dialog.getByLabel('Your work email').fill('ana.costa@example.com')

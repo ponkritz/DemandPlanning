@@ -20,9 +20,11 @@ const apiVersion = (input) => typeof input.apiVersion === 'string' && /^\d{1,2}\
 
 function azureReadRequest(input) {
   if (!input || typeof input !== 'object') throw new Error('Invalid Azure DevOps request.')
-  for (const field of ['organization', 'project', 'team', 'pat']) {
+  for (const field of ['organization', 'project', 'pat']) {
     if (typeof input[field] !== 'string' || !input[field].trim() || input[field].length > 4096) throw new Error('Invalid connection details.')
   }
+  // WIQL and work-item batches are project endpoints and do not require a team.
+  if (typeof input.team !== 'string' || input.team.length > 4096 || (!input.team.trim() && !['query', 'items'].includes(input.operation))) throw new Error('Invalid connection details.')
   const base = projectBase(input)
   let endpoint, body
   if (input.operation === 'areas') endpoint = `${encodeURIComponent(input.team)}/_apis/work/teamsettings/teamfieldvalues`

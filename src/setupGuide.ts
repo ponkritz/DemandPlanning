@@ -18,8 +18,9 @@ export type StepState = 'done' | 'todo' | 'blocked'
 export type FetchProblemKind = 'auth' | 'network' | 'other'
 export interface FetchProblem { kind: FetchProblemKind; message: string; at: string }
 export function fetchProblemKind(message: string): FetchProblemKind {
-  if (/\b40[13]\b|unauthori[sz]ed|forbidden|expired|revoked|\bPAT\b|token|sign[- ]?in|credentials/i.test(message)) return 'auth'
-  if (/failed to fetch|network|timed? ?out|offline|ENOTFOUND|ECONN|DNS|could not reach|unreachable|\b50[234]\b/i.test(message)) return 'network'
+  if (/\b40[13]\b|unauthori[sz]ed|forbidden|expired|revoked|sign[- ]?in|credentials/i.test(message)) return 'auth'
+  if (/failed to fetch|network|timed? ?out|offline|ENOTFOUND|ECONN|DNS|could not (?:be )?reach(?:ed)?|unreachable|cross-origin|CORS|\b50[234]\b/i.test(message)) return 'network'
+  if (/\bPAT\b|token/i.test(message)) return 'auth'
   return 'other'
 }
 // input (NAV-38): the value the step needs, entered in the pop-up itself — the Git token, your work email, your PAT.

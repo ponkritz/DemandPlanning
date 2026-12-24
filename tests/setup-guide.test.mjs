@@ -81,6 +81,8 @@ test('NAV-41: a failed fetch reopens the token step (token problems) and the Fet
   assert.equal(fetchProblemKind('Azure DevOps returned 401 Unauthorized'), 'auth')
   assert.equal(fetchProblemKind('The PAT has expired'), 'auth')
   assert.equal(fetchProblemKind('No PAT in this browser for the Time Writing connection.'), 'auth')
+  assert.equal(fetchProblemKind('Azure DevOps could not be reached. Check your network/VPN. If browser cross-origin access is blocked, use the desktop package with the same PAT.'), 'network')
+  assert.equal(fetchProblemKind('Access denied (403); check PAT and network permissions.'), 'auth')
   assert.equal(fetchProblemKind('TypeError: Failed to fetch'), 'network')
   assert.equal(fetchProblemKind('Request timed out'), 'network')
   assert.equal(fetchProblemKind('The team was not found'), 'other')
@@ -89,4 +91,50 @@ test('NAV-41: a failed fetch reopens the token step (token problems) and the Fet
   assert.deepEqual([states({ ...ready, fetchProblem: 'auth' }).pat, states({ ...ready, fetchProblem: 'auth' }).fetch], ['todo', 'todo'])
   assert.deepEqual([states({ ...ready, fetchProblem: 'network' }).pat, states({ ...ready, fetchProblem: 'network' }).fetch], ['done', 'todo'])
   assert.equal(requiredOpen(setupSteps({ ...ready, fetchProblem: 'auth' })), 2)
+})
+
+
+test('NAV-39: an Azure PAT entered before Git stays scoped to its project organization', async () => {
+  const { saveSetupProjectPat, loadSetupProject, loadAzureConnectionProfile } = await import('../src/azureCredentials.ts')
+  const { restoreViews } = await import('../src/viewDefinitions.ts')
+  const values = new Map()
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) }
+  assert.throws(() => saveSetupProjectPat('https://example.com/org/project', 'test-pat', storage))
+  assert.throws(() => saveSetupProjectPat('https://dev.azure.com/org', 'test-pat', storage))
+  saveSetupProjectPat('https://dev.azure.com/my-org/My%20Project', 'test-pat', storage)
+  assert.equal(loadSetupProject(storage), 'https://dev.azure.com/my-org/My%20Project')
+  const own = { id: 'mine', url: 'https://dev.azure.com/my-org/My%20Project', reason: 'QMS', role: 'time-tracking' }
+  const other = { id: 'other', url: 'https://dev.azure.com/other-org/Other', reason: 'Other', role: 'reference' }
+  const result = restoreViews([own, other], null, storage)
+  assert.deepEqual(result.noPat, ['Other'])
+  assert.equal(loadAzureConnectionProfile('mine', storage).token, 'test-pat')
+  assert.equal(loadAzureConnectionProfile('other', storage).token, '')
+})
+
+
+test('NAV-39: email detection checks other identity formats and recent matching items', async () => {
+  const config = { organization: 'org', project: 'Quality', team: 'T' }
+  const transport = async (request) => request.operation === 'query'
+    ? { workItems: [{ id: 1 }, { id: 2 }] }
+    : { value: [{ id: 1, fields: { 'System.AssignedTo': { displayName: 'Person', uniqueName: 'opaque-id' } } }, { id: 2, fields: { 'System.AssignedTo': { displayName: 'Person', uniqueName: 'opaque-id', mailAddress: 'person@example.com' } } }] }
+  assert.deepEqual(await detectWorkEmail(config, 'test-pat', transport), { email: 'person@example.com', name: 'Person', via: 'Assigned To' })
+})
+
+
+test('NAV-39: Windows proxy carries the scoped PAT for email detection', async () => {
+  const { createRequire } = await import('node:module')
+  const { requestAzureDevOps, azureReadRequest } = createRequire(import.meta.url)('../electron/azure-devops.cjs')
+  const urls = []
+  const fetchStub = async (url, options) => {
+    urls.push(url)
+    assert.equal(options.headers.Authorization, `Basic ${Buffer.from(':test-pat').toString('base64')}`)
+    const response = url.includes('/wiql') ? { workItems: [{ id: 7 }] } : { value: [{ id: 7, fields: { 'System.AssignedTo': { mailAddress: 'person@example.com', displayName: 'Person' } } }] }
+    return new Response(JSON.stringify(response), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const config = { organization: 'org', project: 'Quality', team: '' }
+  const result = await detectWorkEmail(config, 'test-pat', (input) => requestAzureDevOps(input, fetchStub))
+  assert.equal(result.email, 'person@example.com')
+  assert.throws(() => azureReadRequest({ ...config, pat: 'test-pat', operation: 'areas' }), /Invalid connection details/ )
+  assert.equal(urls.length, 2)
+  assert.ok(urls.every((url) => url.startsWith('https://dev.azure.com/org/Quality/')))
 })

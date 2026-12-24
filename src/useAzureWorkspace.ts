@@ -5,7 +5,7 @@ import { countedTransport, guardSampleWrites, isCloudBase, type AzureConfig, typ
 import { dependencyFields, fetchAzureWorkItems, mapAzureWorkItem, mergeAzureWorkItems, parseAzureProjectUrl, readFieldNames, savedBoard, sameAzureScope, type AzureFetchResult } from './azureRead'
 import type { PageProps } from './pages/types'
 import type { AppState, AzureWorkItem } from './domain'
-import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile, composeAzureUrl, collectionUrlFrom, type AzureConnectionProfile, type AzureConnectionProfileSummary, type AzureConnectionRole, loadServerPat, serverKey, tokenOnServer } from './azureCredentials'
+import { loadAzurePat, saveAzurePat, forgetAzurePat, loadSetupProject, saveSetupProjectPat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile, composeAzureUrl, collectionUrlFrom, type AzureConnectionProfile, type AzureConnectionProfileSummary, type AzureConnectionRole, loadServerPat, serverKey, tokenOnServer } from './azureCredentials'
 import { normalizeReleaseSourceSettings } from './releaseSettings'
 import { approvalDateFrom, checkWorkItemQuery, defaultReleaseQuery, fetchReleaseSource, projectQuery, runWorkItemQuery, withAncestors } from './releaseQuery'
 import { utcMonthKey } from './businessTime'
@@ -53,21 +53,22 @@ export type FetchListener = (profile: AzureConnectionProfileSummary, source: Non
 // null when Git has nothing for the view.
 export interface GitDataSource { available: (id: string) => boolean; load: (id: string) => Promise<{ text: string; items: number } | null> }
 export function useAzureWorkspace(store: PageProps['store'], onFetched?: { current: FetchListener | undefined }, gitData?: { current: GitDataSource | undefined }) {
-  const [projectUrl, setProjectUrl] = useState(defaultUrl)
+  const initialTimeWriting = () => listAzureConnectionProfiles().find((profile) => profile.role === 'time-tracking')
+  const [projectUrl, setProjectUrl] = useState(() => initialTimeWriting()?.url || loadSetupProject() || defaultUrl)
   const [team, setTeam] = useState('Example Team')
   const [connectionProfiles, setConnectionProfiles] = useState<AzureConnectionProfileSummary[]>(() => listAzureConnectionProfiles())
-  const [activeConnectionProfileId, setActiveConnectionProfileId] = useState(() => listAzureConnectionProfiles()[0]?.id ?? '')
-  const [pat, setPat] = useState(() => { const first = listAzureConnectionProfiles()[0]?.id; return first ? loadAzureConnectionProfile(first)?.token ?? '' : loadAzurePat(defaultConfig) })
+  const [activeConnectionProfileId, setActiveConnectionProfileId] = useState(() => initialTimeWriting()?.id ?? '')
+  const [pat, setPat] = useState(() => { const id = initialTimeWriting()?.id; const pending = loadSetupProject(); return id ? loadAzureConnectionProfile(id)?.token ?? '' : pending ? loadServerPat(serverKey({ url: pending })) : loadAzurePat(defaultConfig) })
   // Your work email is a setting of its own (CON-82), never taken from whichever connection happens to be first.
   const [creatorEmail, setWorkEmailState] = useState(() => initialWorkEmail())
   const setCreatorEmail = (email: string) => { const value = saveWorkEmail(email); setWorkEmailState(value); return value }
-  const [role, setRole] = useState<AzureConnectionRole>(() => listAzureConnectionProfiles()[0]?.role ?? 'time-tracking')
+  const [role, setRole] = useState<AzureConnectionRole>('time-tracking')
   const [connectionStatus, setConnectionStatus] = useState<Record<string, ConnectionStatus>>({})
   // The last status of each connection, readable at once after a fetch (QV-63: the Release page's ↻ and Load from Git
   // turn it into their Background jobs entry).
   const lastStatus = useRef<Record<string, ConnectionStatus>>({})
   const statusFor = (id: string, status: ConnectionStatus) => { lastStatus.current = { ...lastStatus.current, [id]: status }; setConnectionStatus((current) => ({ ...current, [id]: status })) }
-  const [server, setServer] = useState<Pick<AzureConfig, 'baseUrl' | 'apiVersion'>>(() => { const first = listAzureConnectionProfiles()[0]; return first ? { baseUrl: first.baseUrl, apiVersion: first.apiVersion } : {} })
+  const [server, setServer] = useState<Pick<AzureConfig, 'baseUrl' | 'apiVersion'>>(() => { const profile = initialTimeWriting(); return profile ? { baseUrl: profile.baseUrl, apiVersion: profile.apiVersion } : {} })
   const [busy, setBusy] = useState(false)
   const fetching = useRef(false)
   const [lastRefreshed, setLastRefreshed] = useState('')
@@ -146,6 +147,13 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
       fetchResult('refresh', `Refresh from Azure · ${result.scope.team || result.scope.project}`, `${kept || `${result.items.length} work items fetched from ${result.scope.team}'s Epic backlog and saved.`}${tokenWarning}`, Boolean(kept || tokenWarning))
     } catch (failure) { const text = failure instanceof Error ? failure.message : 'Unable to fetch Azure DevOps data.'; setError(text); setFetchProblem(text) }
     finally { fetching.current = false; setBusy(false) }
+  }
+
+  function rememberSetupPat(value: string, project: string) {
+    const url = saveSetupProjectPat(project, value)
+    const parsed = parseAzureProjectUrl(url)
+    setProjectUrl(url); setServer({}); setTeam(parsed.team || '')
+    setActiveConnectionProfileId(''); setPat(value.trim()); setError('')
   }
 
   function rememberPat(value = pat) {
@@ -546,7 +554,7 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
     return replaced
   }
 
-  return { fetchProblem, clearFetchProblem: () => setFetchProblem(null), removeAllConnectionsHere, reloadConnectionProfiles, makeTimeWriting, projectUrl, changeProjectUrl, team, setTeam, pat, setPat, creatorEmail, setCreatorEmail, role, setRole, connectionStatus, saveConnection, removeConnection, fetchConnection, loadFromGit: (id: string) => loadFromGit(id), canLoadFromGit, fetchFailures, connectionResult: (id: string): ConnectionStatus | undefined => lastStatus.current[id], fetchAll, fetchTimeWriting, fetchCloud, testConnection, applyWorkItems, isSample, loadSampleData, connectionProfiles, activeConnectionProfileId, selectConnectionProfile, saveConnectionProfile, forgetConnectionProfile, busy, error, setError, message, setMessage, preview, setPreview, discardPreview, saved, items, config, needsScopedRefresh, fetchPreview, refresh, lastRefreshed, rememberPat, forgetPat, featureCreated, savePreview, saveTimeWritingEffort }
+  return { fetchProblem, clearFetchProblem: () => setFetchProblem(null), removeAllConnectionsHere, reloadConnectionProfiles, makeTimeWriting, projectUrl, changeProjectUrl, team, setTeam, pat, setPat, creatorEmail, setCreatorEmail, role, setRole, connectionStatus, saveConnection, removeConnection, fetchConnection, loadFromGit: (id: string) => loadFromGit(id), canLoadFromGit, fetchFailures, connectionResult: (id: string): ConnectionStatus | undefined => lastStatus.current[id], fetchAll, fetchTimeWriting, fetchCloud, testConnection, applyWorkItems, isSample, loadSampleData, connectionProfiles, activeConnectionProfileId, selectConnectionProfile, saveConnectionProfile, forgetConnectionProfile, busy, error, setError, message, setMessage, preview, setPreview, discardPreview, saved, items, config, needsScopedRefresh, fetchPreview, refresh, lastRefreshed, rememberPat, rememberSetupPat, forgetPat, featureCreated, savePreview, saveTimeWritingEffort }
 }
 
 export type AzureWorkspace = ReturnType<typeof useAzureWorkspace>

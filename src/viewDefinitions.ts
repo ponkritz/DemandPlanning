@@ -49,6 +49,9 @@ export function restoreViews(views: AzureConnectionProfileSummary[], entered: En
     if (existing) return existing
     // AR-005: the typed PAT only for views on the server it was entered for; views on other servers stay without it.
     if (entered?.pat.trim() && entered.server && serverKey(view).toLowerCase() === entered.server.toLowerCase()) return entered.pat.trim()
+    // An earlier setup may have saved the PAT before this connection came from Git.
+    const serverPat = loadServerPat(serverKey(view), storage)
+    if (serverPat) return serverPat
     const same = local.find((profile) => serverKey(profile) === serverKey(view))
     return same ? loadAzureConnectionProfile(same.id, storage)?.token ?? '' : ''
   }

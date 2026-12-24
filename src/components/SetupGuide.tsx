@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Info, Modal, Notice, Pill } from './ui'
+import { Info, Modal, Notice, Pill, RequiredLegend, RequiredMark } from './ui'
 import { defaultGitRepository, type SetupLinks } from '../gitStorage'
 import type { FetchProblem, SetupInput, SetupStep } from '../setupGuide'
 import type { SettingsTab } from '../settingsTabs'
@@ -11,7 +11,7 @@ import type { SettingsTab } from '../settingsTabs'
 // lets the browser suggest the address it has saved (autocomplete "email"), as My settings → Your work email does.
 // detectEmail (NAV-39): reads the token owner's email from their work items; the found email fills the field and is saved
 // only when the user presses Save email.
-export interface SetupInputs { connectGit: (token: string) => Promise<void>; saveEmail: (email: string) => void; savePat: (pat: string) => void; detectEmail?: () => Promise<{ email: string; name: string; via: string } | null>; gitMessage?: string }
+export interface SetupInputs { connectGit: (token: string) => Promise<void>; saveEmail: (email: string) => void; savePat: (pat: string, project?: string) => void; needsProject?: boolean; detectEmail?: () => Promise<{ email: string; name: string; via: string } | null>; gitMessage?: string }
 const inputLabel: Record<SetupInput, { label: string; placeholder: string; button: string; secret: boolean }> = {
   'git-token': { label: 'GitHub token', placeholder: `github_pat_… for ${defaultGitRepository.owner}/${defaultGitRepository.repo}`, button: 'Connect', secret: true },
   email: { label: 'Your work email', placeholder: 'name@company.com', button: 'Save email', secret: false },
@@ -19,6 +19,7 @@ const inputLabel: Record<SetupInput, { label: string; placeholder: string; butto
 }
 function StepInput({ kind, disabled, inputs }: { kind: SetupInput; disabled: boolean; inputs: SetupInputs }) {
   const [value, setValue] = useState('')
+  const [project, setProject] = useState('')
   const [note, setNote] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const meta = inputLabel[kind]
@@ -31,7 +32,7 @@ function StepInput({ kind, disabled, inputs }: { kind: SetupInput; disabled: boo
     try {
       if (kind === 'git-token') await inputs.connectGit(clean)
       else if (kind === 'email') inputs.saveEmail(clean)
-      else inputs.savePat(clean)
+      else inputs.savePat(clean, inputs.needsProject ? project : undefined)
       setValue(''); setNote({ tone: 'ok', text: kind === 'git-token' ? 'Connecting… the step turns Done when the shared setup is loaded.' : 'Saved in this browser.' })
     } catch (failure) { setNote({ tone: 'error', text: failure instanceof Error ? failure.message : 'Not saved.' }) }
     finally { setBusy(false) }
@@ -47,6 +48,8 @@ function StepInput({ kind, disabled, inputs }: { kind: SetupInput; disabled: boo
     finally { setBusy(false) }
   }
   return <form className="setup-input" onSubmit={(event) => void submit(event)}>
+    {kind === 'pat' && inputs.needsProject && <RequiredLegend />}
+    {kind === 'pat' && inputs.needsProject && <label className="setup-project"><span className="field-label">Azure DevOps project URL<RequiredMark /></span><input type="url" value={project} placeholder="https://dev.azure.com/organization/project" required disabled={disabled || busy} onChange={(event) => setProject(event.target.value)} /></label>}
     <label><span className="sr-only">{meta.label}</span><input type={meta.secret ? 'password' : 'email'} name={meta.secret ? undefined : 'email'} autoComplete={meta.secret ? 'off' : 'email'} value={value} placeholder={meta.placeholder} disabled={disabled || busy} onChange={(event) => setValue(event.target.value)} /></label>
     <button type="submit" className="primary" disabled={disabled || busy || !value.trim()}>{busy ? 'Saving…' : meta.button}</button>
     {note && <small className={note.tone === 'error' ? 'negative' : 'muted'} role={note.tone === 'error' ? 'alert' : 'status'}>{note.text}</small>}
@@ -82,7 +85,7 @@ export function SetupGuide({ steps, busy, problem, inputs, links, linkDefaults, 
   </li>
   return <Modal title="Get started" form={false} eyebrow={`SETUP · ${doneCount} OF ${required.length} REQUIRED STEPS DONE`} onClose={onClose}>
     <div className="setup-guide">
-      {problem && <Notice tone="error" className="setup-problem"><strong>Could not fetch from Azure DevOps.</strong> {problem.kind === 'auth' ? 'Your token is missing, wrong or expired: create a new one and Save PAT in step 2, then Fetch now.' : problem.kind === 'network' ? 'Azure DevOps could not be reached: check your network or VPN, then Fetch now in step 4.' : 'Check steps 2 and 4, then Fetch now.'} <Info label="Details">{problem.message}</Info></Notice>}
+      {problem && <Notice tone="error" className="setup-problem"><strong>Could not fetch from Azure DevOps.</strong> {problem.kind === 'auth' ? 'Your token is missing, wrong or expired: create a new one and Save PAT in step 2, then Fetch now.' : problem.kind === 'network' ? 'Azure DevOps could not be reached or the browser blocked its response. Check your network, VPN and PAT; try the Windows app if the browser blocks access.' : 'Check steps 2 and 4, then Fetch now.'} <Info label="Details">{problem.message}</Info></Notice>}
       {!problem && <p className="muted">{doneCount === required.length ? 'You are set up.' : 'Four steps. ⓘ explains each one.'}</p>}
       <ol className="setup-steps">{required.map((step, index) => card(step, index))}</ol>
       <h3>Optional</h3>
