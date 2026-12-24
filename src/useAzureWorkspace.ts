@@ -19,7 +19,6 @@ import { gitRequestCount } from './gitStorage'
 // A made-up project, so the synthetic sample can be loaded before any connection is set up; the team's own connections
 // come from the presets in Git storage (connection-presets.json), never from the source code.
 const defaultUrl = 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics'
-const defaultConfig = parseAzureProjectUrl(defaultUrl)
 // A saved connection as an Azure config: its project URL read against its own base URL (cloud or on-prem collection).
 export function connectionConfig(profile: Pick<AzureConnectionProfile, 'url' | 'baseUrl' | 'apiVersion'>): AzureConfig {
   return { ...parseAzureProjectUrl(profile.url, profile.baseUrl), ...(profile.apiVersion ? { apiVersion: profile.apiVersion } : {}) }
@@ -58,7 +57,7 @@ export function useAzureWorkspace(store: PageProps['store'], onFetched?: { curre
   const [team, setTeam] = useState('Example Team')
   const [connectionProfiles, setConnectionProfiles] = useState<AzureConnectionProfileSummary[]>(() => listAzureConnectionProfiles())
   const [activeConnectionProfileId, setActiveConnectionProfileId] = useState(() => initialTimeWriting()?.id ?? '')
-  const [pat, setPat] = useState(() => { const id = initialTimeWriting()?.id; const pending = loadSetupProject(); return id ? loadAzureConnectionProfile(id)?.token ?? '' : pending ? loadServerPat(serverKey({ url: pending })) : loadAzurePat(defaultConfig) })
+  const [pat, setPat] = useState(() => { const id = initialTimeWriting()?.id; const pending = loadSetupProject(); return id ? loadAzureConnectionProfile(id)?.token ?? '' : pending ? loadServerPat(serverKey({ url: pending })) : '' })
   // Your work email is a setting of its own (CON-82), never taken from whichever connection happens to be first.
   const [creatorEmail, setWorkEmailState] = useState(() => initialWorkEmail())
   const setCreatorEmail = (email: string) => { const value = saveWorkEmail(email); setWorkEmailState(value); return value }
