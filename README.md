@@ -4,7 +4,7 @@
 
 Windows desktop MVP for demand planning, effort tracking, capacity, release milestones, governance and monthly reporting.
 
-**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips. In the app, open it from **Documentation** or from **User guide** in the profile menu. **Ask the app** in the top bar answers questions from it (HLP-01). **Documentation → Version history** lists every version and its pull requests as a table. IDs: DOC-15.
+**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips. In the app, open it from **Documentation** or from **User guide** in the profile menu. **Ask the app** in the top bar answers questions from it (HLP-01). **Documentation → Version history** lists every version, its pull requests and their GitHub mergers as a table. IDs: DOC-15.
 
 **How it works:** [docs/TECHNICAL-DESIGN.md](docs/TECHNICAL-DESIGN.md) holds the detail of each feature, under its requirement ID.
 

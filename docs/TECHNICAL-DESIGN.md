@@ -756,7 +756,7 @@ Detail for DOC-xx requirements goes here. The first entries:
 
 *README section: *
 
-**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips made from synthetic data. In the app it is the first tab of **Documentation** and **User guide** in the profile menu. **Documentation → Version history** lists every version of the app as a table — Date, Version, Kind (Added, Changed, Fixed …), Changes and PR, one row per release, newest first — with a Kind filter, search and Export (DOC-15); the PR column includes each pull request recorded for that release; **Release notes** next to it is the same history as a document.
+**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips made from synthetic data. In the app it is the first tab of **Documentation** and **User guide** in the profile menu. **Documentation → Version history** lists every version of the app as a table — Date, Version, Kind (Added, Changed, Fixed …), Changes, PR and Author, one row per release, newest first — with a Kind filter, search and Export (DOC-15); the PR column includes each pull request recorded for that release; Author lists distinct GitHub accounts that merged PRs in that release; a release without a verified GitHub merge has no author; **Release notes** next to it is the same history as a document.
 
 *README section: Documentation*
 
@@ -2662,3 +2662,5 @@ Role rights lists the app access of emails that nobody in Azure DevOps has. You 
 3. Choose **Remove…** on a row to take that access away. It asks first.
 
 **NAV-39 setup before Git:** Before a Time Writing connection is available, Get started asks for an Azure DevOps project URL. It stores the PAT for that cloud organization on this computer. A connection later loaded from Git uses only the PAT for its own organization. Email detection reads up to ten matching work items per identity field and accepts uniqueName, mailAddress or a displayed address. Network and browser cross-origin restrictions can still prevent a request.
+
+**DOC-15 author provenance:** CI reads merged pull requests from the current GitHub repository and matches their merge commit IDs to first-parent release history. It bundles each merger’s public display name and account login per release, without email addresses. The runtime does not contact GitHub. If the lookup fails, CI keeps the last index and reports a warning; releases without a verified match stay blank.

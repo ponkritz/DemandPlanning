@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
     concurrency:
       group: release-commit
       cancel-in-progress: false
@@ -63,9 +64,10 @@ jobs:
           for attempt in 1 2 3; do
             git fetch -q origin main && git reset -q --hard origin/main
             version=$(node scripts/release-changes.mjs --apply)
+            node scripts/version-authors.mjs --refresh "$version" || echo "::warning::GitHub merge authors could not be refreshed; keeping the previous author index."
             node scripts/swbom.mjs
             node scripts/traceability.mjs
-            git add -A package.json docs
+            git add -A package.json docs src/versionAuthors.ts
             if git diff --cached --quiet; then
               echo "::notice::No change notes and the generated documents are current: nothing to commit."
               break
