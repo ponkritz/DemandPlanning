@@ -245,6 +245,18 @@ test('TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps 
   await context.close()
 })
 
+test('TC-NAV-39: a sample-project PAT from an older setup does not stand in for the real connection', async () => {
+  const { page, context, errors } = await openPage(app, { guide: true, init: () => {
+    localStorage.setItem('demand-planning-azure-pat:example-org:example', 'old-sample-token')
+  } })
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
+  await dialog.getByLabel('Azure DevOps project URL').waitFor()
+  assert.equal(await dialog.getByLabel('Azure DevOps PAT').inputValue(), '')
+  assert.ok(await dialog.getByRole('button', { name: 'Detect from my token' }).isDisabled())
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 test('TC-NAV-39: Azure PAT before Git detects the email after the shared connection loads', async () => {
   const project = 'https://dev.azure.com/early-org/Quality'
   const view = { id: 'qms-early', url: `${project}/_backlogs/backlog/Team/Epics`, reason: 'QMS-0025', role: 'time-tracking' }
