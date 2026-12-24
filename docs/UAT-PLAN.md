@@ -45,4 +45,4 @@ Each issue should capture scenario, expected/actual result, screenshot, severity
 
 **TC-NAV-39, PAT before Git:** In a new browser and the Windows app, enter the Azure DevOps project URL and PAT before connecting Git. Connect Git, then select Detect from my token. Verify the displayed email and save it. Check that an unrelated organization does not receive that PAT.
 
-**TC-DOC-05, release author:** Open Documentation → Version history. Check Author next to PR against the GitHub account that merged the release. Search for the account and export the table. A release without a verified merger has an empty Author.
+**TC-DOC-05, release author and pull requests:** Open Documentation → Version history. Check Author against the GitHub account when a release note names it; older notes without an author stay blank. Search for a PR that is not the last PR named in a release and confirm the single release row shows every distinct PR in notes order. Export the table and confirm all PRs are included.

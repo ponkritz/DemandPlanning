@@ -14,7 +14,7 @@ const columns: DataColumn<VersionRelease>[] = [
   { id: 'kind', label: 'Kind', value: (row) => row.kinds.join(', ') },
   { id: 'changes', label: 'Changes', value: (row) => row.changes.map(changeText).join(' · '), render: (row) => row.changes.map((change) => change.title || change.text).join('; '), groupable: false },
   { id: 'author', label: 'Author', value: (row) => row.author ?? '' },
-  { id: 'pr', label: 'PR', value: (row) => row.pr ?? null, render: (row) => row.pr ? `#${row.pr}` : '', align: 'right', groupable: false },
+  { id: 'pr', label: 'PR', value: (row) => row.prs.join(', '), render: (row) => row.prs.map((pr) => `#${pr}`).join(', '), exportValue: (row) => row.prs.map((pr) => `#${pr}`).join(', '), align: 'right', groupable: false },
 ]
 
 export function VersionHistory({ source }: { source: string }) {
@@ -23,7 +23,7 @@ export function VersionHistory({ source }: { source: string }) {
   const [chosen, setChosen] = useState<string[]>([])
   const [text, setText] = useState('')
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = rows.filter((row) => (!chosen.length || row.kinds.some((kind) => chosen.includes(kind))) && words.every((word) => `v${row.version} ${row.date} ${row.kinds.join(' ')} ${row.changes.map(changeText).join(' ')} ${row.author ?? ''} ${row.pr ? `#${row.pr}` : ''}`.toLowerCase().includes(word)))
+  const shown = rows.filter((row) => (!chosen.length || row.kinds.some((kind) => chosen.includes(kind))) && words.every((word) => `v${row.version} ${row.date} ${row.kinds.join(' ')} ${row.changes.map(changeText).join(' ')} ${row.author ?? ''} ${row.prs.map((pr) => `#${pr}`).join(' ')}`.toLowerCase().includes(word)))
   const toolbar = <div className="button-row" role="group" aria-label="Version history filters">
     <MultiSelect label="Kind" options={kinds.map((kind) => [kind, kind])} value={chosen} onChange={setChosen} />
     <input type="search" placeholder="Search…" aria-label="Search the version history" value={text} onChange={(event) => setText(event.target.value)} />

@@ -93,15 +93,19 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   const count = page.locator('.record-count').filter({ hasText: /^\d+ of \d+ versions$/ })
   const all = await text(count)
   // Search narrows the rows; Reset filters brings them back.
-  // #49 brought v15.5.0, one row with its two changes (Added and Changed); the Kind filter keeps it for Added, not for Fixed.
+  // #49 is one of two PRs recorded for v16.0.1; the row lists both and is Fixed.
   await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#49')
   await count.filter({ hasText: /^1 of / }).waitFor()
-  assert.match(await text(table.locator('tbody tr').first()), /v15\.5\.0\s+Added, Changed\s+Calculation v3 with standard deductions; Calculation versions\s+ponkritz\s+#49$/)
+  const match = await table.locator('tbody tr').first().locator('td').allInnerTexts()
+  assert.equal(match[1], 'v16.0.1')
+  assert.equal(match[2], 'Fixed')
+  assert.match(match[3], /Ask the app feature lookup; Edit selected rows on On-Demand pages/)
+  assert.equal(match[5], '#49, #50')
   await toggleFilter(page, 'Kind', 'Added')
-  await count.filter({ hasText: /^1 of / }).waitFor()
+  await count.filter({ hasText: /^0 of / }).waitFor()
   await toggleFilter(page, 'Kind', 'Added')
   await toggleFilter(page, 'Kind', 'Fixed')
-  await count.filter({ hasText: /^0 of / }).waitFor()
+  await count.filter({ hasText: /^1 of / }).waitFor()
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await count.filter({ hasText: all }).waitFor()
   // The release notes themselves stay one tab further, as a document.

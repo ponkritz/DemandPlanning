@@ -681,6 +681,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-android-arm-eabi@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -704,6 +711,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-android-arm64@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -727,6 +741,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-darwin-arm64@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -750,6 +771,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-darwin-x64@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -773,6 +801,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-freebsd-x64@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -796,6 +831,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-arm-gnueabihf@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -819,6 +861,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-arm-musleabihf@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -842,6 +891,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-arm64-gnu@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -865,6 +921,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-arm64-musl@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -888,6 +951,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-ppc64-gnu@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -911,6 +981,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-riscv64-gnu@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -934,6 +1011,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-riscv64-musl@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -957,6 +1041,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-s390x-gnu@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -980,6 +1071,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-x64-gnu@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -1003,6 +1101,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-linux-x64-musl@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -1026,6 +1131,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-openharmony-arm64@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -1049,6 +1161,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-win32-arm64-msvc@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
@@ -1072,6 +1191,13 @@
       "version": "1.99.0",
       "purl": "pkg:npm/%40oxlint/binding-win32-ia32-msvc@1.99.0",
       "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
